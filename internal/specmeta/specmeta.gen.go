@@ -61,9 +61,11 @@ var Operations = map[string]Operation{
 	"listBranches":             {ID: "listBranches", Method: "GET", Path: "/repos/{owner}/{repo}/branches", Permission: "repo.contents.read", Resource: "repo", Surface: "both", AuditEvent: "", Agent: "allow", Scopes: []string{"repo:admin", "repo:read", "repo:write"}},
 	"listCollaborators":        {ID: "listCollaborators", Method: "GET", Path: "/repos/{owner}/{repo}/collaborators", Permission: "repo.collaborators.read", Resource: "repo", Surface: "both", AuditEvent: "", Agent: "allow", Scopes: []string{"repo:admin", "repo:write"}},
 	"listCompareFiles":         {ID: "listCompareFiles", Method: "GET", Path: "/repos/{owner}/{repo}/compare/files", Permission: "repo.contents.read", Resource: "repo", Surface: "both", AuditEvent: "", Agent: "allow", Scopes: []string{"repo:admin", "repo:read", "repo:write"}},
+	"listEnterpriseAuditLog":   {ID: "listEnterpriseAuditLog", Method: "GET", Path: "/enterprises/{enterprise}/audit-log", Permission: "enterprise.audit.read", Resource: "enterprise", Surface: "both", AuditEvent: "", Agent: "deny", Scopes: []string{"audit:read"}},
 	"listEnterpriseRulesets":   {ID: "listEnterpriseRulesets", Method: "GET", Path: "/enterprises/{enterprise}/rulesets", Permission: "enterprise.rulesets.read", Resource: "enterprise", Surface: "both", AuditEvent: "", Agent: "allow", Scopes: []string{"enterprise:admin", "enterprise:read"}},
 	"listForks":                {ID: "listForks", Method: "GET", Path: "/repos/{owner}/{repo}/forks", Permission: "repo.metadata.read", Resource: "repo", Surface: "both", AuditEvent: "", Agent: "allow", Scopes: []string{"repo:admin", "repo:read", "repo:write"}},
 	"listMyApprovals":          {ID: "listMyApprovals", Method: "GET", Path: "/user/approvals", Permission: "approvals.read", Resource: "self", Surface: "both", AuditEvent: "", Agent: "allow", Scopes: []string{"approvals"}},
+	"listOrgAuditLog":          {ID: "listOrgAuditLog", Method: "GET", Path: "/orgs/{org}/audit-log", Permission: "org.audit.read", Resource: "org", Surface: "both", AuditEvent: "", Agent: "deny", Scopes: []string{"audit:read"}},
 	"listOrgIdpGroups":         {ID: "listOrgIdpGroups", Method: "GET", Path: "/orgs/{org}/idp-groups", Permission: "org.teams.write", Resource: "org", Surface: "both", AuditEvent: "", Agent: "allow", Scopes: []string{"org:teams"}},
 	"listOrgMembers":           {ID: "listOrgMembers", Method: "GET", Path: "/orgs/{org}/members", Permission: "org.members.read", Resource: "org", Surface: "both", AuditEvent: "", Agent: "allow", Scopes: []string{"org:members", "org:members:read"}},
 	"listOrgRepositories":      {ID: "listOrgRepositories", Method: "GET", Path: "/orgs/{org}/repos", Permission: "org.repos.list", Resource: "org", Surface: "both", AuditEvent: "", Agent: "allow", Scopes: []string{"org:repos", "repo:admin", "repo:read", "repo:write"}},
@@ -97,6 +99,7 @@ var Operations = map[string]Operation{
 	"updateRepository":         {ID: "updateRepository", Method: "PATCH", Path: "/repos/{owner}/{repo}", Permission: "repo.settings.write", Resource: "repo", Surface: "both", AuditEvent: "repo.updated", Agent: "approve", Scopes: []string{"repo:admin"}},
 	"updateRole":               {ID: "updateRole", Method: "PATCH", Path: "/enterprises/{enterprise}/roles/{level}/{role}", Permission: "enterprise.roles.write", Resource: "enterprise", Surface: "both", AuditEvent: "role.updated", Agent: "deny", Scopes: []string{"enterprise:admin"}},
 	"updateTeam":               {ID: "updateTeam", Method: "PATCH", Path: "/orgs/{org}/teams/{team}", Permission: "team.settings.write", Resource: "team", Surface: "both", AuditEvent: "team.updated", Agent: "deny", Scopes: []string{"org:teams"}},
+	"verifyEnterpriseAuditLog": {ID: "verifyEnterpriseAuditLog", Method: "GET", Path: "/enterprises/{enterprise}/audit-log/verify", Permission: "enterprise.audit.read", Resource: "enterprise", Surface: "both", AuditEvent: "", Agent: "deny", Scopes: []string{"audit:read"}},
 }
 
 // ByHandler maps the name oapi-codegen passes to strict middleware (the
@@ -146,9 +149,11 @@ var ByHandler = map[string]Operation{
 	"ListBranches":             Operations["listBranches"],
 	"ListCollaborators":        Operations["listCollaborators"],
 	"ListCompareFiles":         Operations["listCompareFiles"],
+	"ListEnterpriseAuditLog":   Operations["listEnterpriseAuditLog"],
 	"ListEnterpriseRulesets":   Operations["listEnterpriseRulesets"],
 	"ListForks":                Operations["listForks"],
 	"ListMyApprovals":          Operations["listMyApprovals"],
+	"ListOrgAuditLog":          Operations["listOrgAuditLog"],
 	"ListOrgIdpGroups":         Operations["listOrgIdpGroups"],
 	"ListOrgMembers":           Operations["listOrgMembers"],
 	"ListOrgRepositories":      Operations["listOrgRepositories"],
@@ -182,16 +187,19 @@ var ByHandler = map[string]Operation{
 	"UpdateRepository":         Operations["updateRepository"],
 	"UpdateRole":               Operations["updateRole"],
 	"UpdateTeam":               Operations["updateTeam"],
+	"VerifyEnterpriseAuditLog": Operations["verifyEnterpriseAuditLog"],
 }
 
 // Permissions in the catalogue, with the resource kind each applies to.
 var Permissions = map[string]string{
 	"approvals.decide":          "self",
 	"approvals.read":            "self",
+	"enterprise.audit.read":     "enterprise",
 	"enterprise.roles.read":     "enterprise",
 	"enterprise.roles.write":    "enterprise",
 	"enterprise.rulesets.read":  "enterprise",
 	"enterprise.rulesets.write": "enterprise",
+	"org.audit.read":            "org",
 	"org.members.read":          "org",
 	"org.members.write":         "org",
 	"org.repos.create":          "org",
@@ -225,9 +233,9 @@ var Permissions = map[string]string{
 // Roles are the built-in presets, as "level/role", flattened through extends.
 var Roles = map[string][]string{
 	"enterprise/member": {"enterprise.roles.read"},
-	"enterprise/owner":  {"enterprise.roles.read", "enterprise.roles.write", "enterprise.rulesets.read", "enterprise.rulesets.write"},
+	"enterprise/owner":  {"enterprise.audit.read", "enterprise.roles.read", "enterprise.roles.write", "enterprise.rulesets.read", "enterprise.rulesets.write"},
 	"org/member":        {"org.members.read", "org.repos.list", "org.teams.read"},
-	"org/owner":         {"org.members.read", "org.members.write", "org.repos.create", "org.repos.list", "org.rulesets.read", "org.rulesets.write", "org.teams.read", "org.teams.write", "org.transfers.respond"},
+	"org/owner":         {"org.audit.read", "org.members.read", "org.members.write", "org.repos.create", "org.repos.list", "org.rulesets.read", "org.rulesets.write", "org.teams.read", "org.teams.write", "org.transfers.respond"},
 	"org/viewer":        {"org.repos.list"},
 	"repo/admin":        {"repo.branches.delete", "repo.branches.write", "repo.collaborators.read", "repo.collaborators.write", "repo.contents.read", "repo.delete", "repo.fork", "repo.metadata.read", "repo.properties.read", "repo.properties.write", "repo.restore", "repo.rulesets.read", "repo.rulesets.write", "repo.settings.write", "repo.transfer"},
 	"repo/maintain":     {"repo.branches.delete", "repo.branches.write", "repo.collaborators.read", "repo.contents.read", "repo.fork", "repo.metadata.read", "repo.properties.read", "repo.rulesets.read", "repo.settings.write"},
@@ -239,6 +247,7 @@ var Roles = map[string][]string{
 // Scopes are OAuth scopes, flattened through extends to their permissions.
 var Scopes = map[string][]string{
 	"approvals":        []string{"approvals.decide", "approvals.read"},
+	"audit:read":       []string{"enterprise.audit.read", "org.audit.read"},
 	"enterprise:admin": []string{"enterprise.roles.read", "enterprise.roles.write", "enterprise.rulesets.read", "enterprise.rulesets.write"},
 	"enterprise:read":  []string{"enterprise.roles.read", "enterprise.rulesets.read"},
 	"org:members":      []string{"org.members.read", "org.members.write"},

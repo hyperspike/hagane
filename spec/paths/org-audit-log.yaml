@@ -1,0 +1,42 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/OrgParam'
+get:
+  operationId: listOrgAuditLog
+  summary: Read an org's audit log
+  description: |
+    The records about the org: its members, teams, rulesets and transfers,
+    and its repos.
+  tags: [audit]
+  x-permission: org.audit.read
+  x-surface: both
+  x-agent: deny
+  parameters:
+    - name: actor
+      in: query
+      description: The actor's login.
+      schema: {type: string, maxLength: 100}
+    - name: event
+      in: query
+      description: An event, or a prefix ending in a dot (team.).
+      schema: {type: string, maxLength: 100}
+    - name: resource
+      in: query
+      description: A resource, as kind:id.
+      schema: {type: string, maxLength: 200}
+    - name: since
+      in: query
+      schema: {type: string, format: date-time}
+    - name: until
+      in: query
+      description: Records before this time.
+      schema: {type: string, format: date-time}
+    - $ref: '../openapi.yaml#/components/parameters/CursorParam'
+    - $ref: '../openapi.yaml#/components/parameters/LimitParam'
+  responses:
+    '200':
+      description: A page of records, newest first.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/AuditEventPage'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

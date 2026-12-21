@@ -56,6 +56,12 @@ tags:
       restrict what may happen to the refs they match, over git and the API
       alike. Every layer applies, so the most restrictive wins; a ruleset's
       bypass actors are exempt from it alone, and agents never are.
+  - name: audit
+    description: |
+      The audit log: one record per audited write, sign-in, SCIM change and
+      git rule evaluation, in the same transaction as what it records. Each
+      enterprise's records form a hash chain, so a change after the fact
+      shows.
   - name: approvals
     description: |
       Human approval of agent operations marked `x-agent: approve`. The agent's
@@ -872,6 +878,165 @@ paths:
           $ref: '#/components/responses/NotFoundResponse'
         '409':
           $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /enterprises/{enterprise}/audit-log:
+    parameters:
+      - $ref: '#/components/parameters/EnterpriseParam'
+    get:
+      operationId: listEnterpriseAuditLog
+      summary: Read the enterprise's audit log
+      description: |
+        Every record of the enterprise: API writes, sign-ins, SCIM, git rule
+        evaluations and the CLI's changes.
+      tags:
+        - audit
+      x-permission: enterprise.audit.read
+      x-surface: both
+      x-agent: deny
+      parameters:
+        - name: actor
+          in: query
+          description: The actor's login.
+          schema:
+            type: string
+            maxLength: 100
+        - name: event
+          in: query
+          description: An event, or a prefix ending in a dot (team.).
+          schema:
+            type: string
+            maxLength: 100
+        - name: resource
+          in: query
+          description: A resource, as kind:id.
+          schema:
+            type: string
+            maxLength: 200
+        - name: since
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: until
+          in: query
+          description: Records before this time.
+          schema:
+            type: string
+            format: date-time
+        - name: org
+          in: query
+          description: Only the records about this org.
+          schema:
+            type: string
+            maxLength: 100
+        - $ref: '#/components/parameters/CursorParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: A page of records, newest first.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditEventPage'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /enterprises/{enterprise}/audit-log/verify:
+    parameters:
+      - $ref: '#/components/parameters/EnterpriseParam'
+    get:
+      operationId: verifyEnterpriseAuditLog
+      summary: Verify the audit log's hash chain
+      description: |
+        Recomputes every record's hash from from_seq on: each is
+        sha256(prev_hash || canonical), where canonical is the UTF-8 text of
+        the JSON array [enterprise_id, seq, at in microseconds since the epoch,
+        event, operation, actor_id, actor, actor_kind, on_behalf_of id,
+        on_behalf_of, credential_id, resource, approval_id, approved_by id,
+        approved_by, source_ip, user_agent, detail, org_id], as PostgreSQL's
+        json_build_array writes it. A record changed, removed or inserted out of
+        order breaks the chain there.
+      tags:
+        - audit
+      x-permission: enterprise.audit.read
+      x-surface: both
+      x-agent: deny
+      parameters:
+        - name: from_seq
+          in: query
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+            default: 1
+      responses:
+        '200':
+          description: The result.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditVerification'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/audit-log:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+    get:
+      operationId: listOrgAuditLog
+      summary: Read an org's audit log
+      description: |
+        The records about the org: its members, teams, rulesets and transfers,
+        and its repos.
+      tags:
+        - audit
+      x-permission: org.audit.read
+      x-surface: both
+      x-agent: deny
+      parameters:
+        - name: actor
+          in: query
+          description: The actor's login.
+          schema:
+            type: string
+            maxLength: 100
+        - name: event
+          in: query
+          description: An event, or a prefix ending in a dot (team.).
+          schema:
+            type: string
+            maxLength: 100
+        - name: resource
+          in: query
+          description: A resource, as kind:id.
+          schema:
+            type: string
+            maxLength: 200
+        - name: since
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: until
+          in: query
+          description: Records before this time.
+          schema:
+            type: string
+            format: date-time
+        - $ref: '#/components/parameters/CursorParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: A page of records, newest first.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditEventPage'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
   /enterprises/{enterprise}/rulesets:
@@ -2464,6 +2629,7 @@ components:
             enterprise:admin: Manage the enterprise's custom roles and rulesets.
             user:repos: Create your own repositories.
             approvals: See and decide agent approval requests.
+            audit:read: Read the audit logs you may.
     session:
       type: apiKey
       in: cookie
@@ -4212,6 +4378,119 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/AppliedRule'
+    AuditEvent:
+      type: object
+      required:
+        - seq
+        - at
+        - event
+        - operation
+        - actor
+        - actor_kind
+        - on_behalf_of
+        - resource
+        - org
+        - approved_by
+        - source_ip
+        - user_agent
+        - detail
+        - hash
+        - prev_hash
+      properties:
+        seq:
+          type: integer
+          format: int64
+          description: The record's place in its enterprise's hash chain, from 1.
+        at:
+          type: string
+          format: date-time
+        event:
+          type: string
+          description: The x-audit event, such as team.created.
+        operation:
+          type: string
+          description: The operationId, or the subsystem (login, scim, git, cli).
+        actor:
+          type: string
+          description: The principal's login when it acted (kept after it is gone).
+        actor_id:
+          type: string
+          format: uuid
+          nullable: true
+        actor_kind:
+          type: string
+          description: user, bot or agent; an identity provider for SCIM; operator for the CLI.
+        on_behalf_of:
+          type: string
+          description: For an agent, the human it acted for.
+        credential_id:
+          type: string
+          format: uuid
+          nullable: true
+        resource:
+          type: string
+          description: What it was about, as kind:id (repo:..., team:..., principal:...).
+        org:
+          type: string
+          description: The org it was about, if any.
+        approval_id:
+          type: string
+          format: uuid
+          nullable: true
+        approved_by:
+          type: string
+          description: Who approved the agent's request, if one was needed.
+        source_ip:
+          type: string
+        user_agent:
+          type: string
+        detail:
+          type: object
+          additionalProperties: true
+          description: What changed, by event.
+        hash:
+          type: string
+          description: Hex sha256(prev_hash || canonical form); see verifyEnterpriseAuditLog.
+        prev_hash:
+          type: string
+          description: The previous record's hash, hex; 64 zeros for the first.
+    AuditEventPage:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AuditEvent'
+        next_cursor:
+          type: string
+          nullable: true
+    AuditVerification:
+      type: object
+      required:
+        - verified
+        - checked
+        - last_seq
+        - last_hash
+      properties:
+        verified:
+          type: boolean
+          description: Every record from from_seq links to the one before and hashes to its hash.
+        checked:
+          type: integer
+          format: int64
+        broken_at:
+          type: integer
+          format: int64
+          nullable: true
+          description: The first record (or gap) that doesn't.
+        last_seq:
+          type: integer
+          format: int64
+        last_hash:
+          type: string
+          description: 'The hash of the last record checked, hex: anchor it to compare later.'
     Approval:
       type: object
       required:

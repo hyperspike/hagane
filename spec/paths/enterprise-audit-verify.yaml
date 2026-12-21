@@ -1,0 +1,30 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/EnterpriseParam'
+get:
+  operationId: verifyEnterpriseAuditLog
+  summary: Verify the audit log's hash chain
+  description: |
+    Recomputes every record's hash from from_seq on: each is
+    sha256(prev_hash || canonical), where canonical is the UTF-8 text of
+    the JSON array [enterprise_id, seq, at in microseconds since the epoch,
+    event, operation, actor_id, actor, actor_kind, on_behalf_of id,
+    on_behalf_of, credential_id, resource, approval_id, approved_by id,
+    approved_by, source_ip, user_agent, detail, org_id], as PostgreSQL's
+    json_build_array writes it. A record changed, removed or inserted out of
+    order breaks the chain there.
+  tags: [audit]
+  x-permission: enterprise.audit.read
+  x-surface: both
+  x-agent: deny
+  parameters:
+    - name: from_seq
+      in: query
+      schema: {type: integer, format: int64, minimum: 1, default: 1}
+  responses:
+    '200':
+      description: The result.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/AuditVerification'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

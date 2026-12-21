@@ -709,6 +709,71 @@ type ApprovalPage struct {
 	NextCursor *string    `json:"next_cursor"`
 }
 
+// AuditEvent defines model for AuditEvent.
+type AuditEvent struct {
+	// Actor The principal's login when it acted (kept after it is gone).
+	Actor   string              `json:"actor"`
+	ActorId *openapi_types.UUID `json:"actor_id"`
+
+	// ActorKind user, bot or agent; an identity provider for SCIM; operator for the CLI.
+	ActorKind  string              `json:"actor_kind"`
+	ApprovalId *openapi_types.UUID `json:"approval_id"`
+
+	// ApprovedBy Who approved the agent's request, if one was needed.
+	ApprovedBy   string              `json:"approved_by"`
+	At           time.Time           `json:"at"`
+	CredentialId *openapi_types.UUID `json:"credential_id"`
+
+	// Detail What changed, by event.
+	Detail map[string]any `json:"detail"`
+
+	// Event The x-audit event, such as team.created.
+	Event string `json:"event"`
+
+	// Hash Hex sha256(prev_hash || canonical form); see verifyEnterpriseAuditLog.
+	Hash string `json:"hash"`
+
+	// OnBehalfOf For an agent, the human it acted for.
+	OnBehalfOf string `json:"on_behalf_of"`
+
+	// Operation The operationId, or the subsystem (login, scim, git, cli).
+	Operation string `json:"operation"`
+
+	// Org The org it was about, if any.
+	Org string `json:"org"`
+
+	// PrevHash The previous record's hash, hex; 64 zeros for the first.
+	PrevHash string `json:"prev_hash"`
+
+	// Resource What it was about, as kind:id (repo:..., team:..., principal:...).
+	Resource string `json:"resource"`
+
+	// Seq The record's place in its enterprise's hash chain, from 1.
+	Seq       int64  `json:"seq"`
+	SourceIp  string `json:"source_ip"`
+	UserAgent string `json:"user_agent"`
+}
+
+// AuditEventPage defines model for AuditEventPage.
+type AuditEventPage struct {
+	Items      []AuditEvent `json:"items"`
+	NextCursor *string      `json:"next_cursor"`
+}
+
+// AuditVerification defines model for AuditVerification.
+type AuditVerification struct {
+	// BrokenAt The first record (or gap) that doesn't.
+	BrokenAt *int64 `json:"broken_at"`
+	Checked  int64  `json:"checked"`
+
+	// LastHash The hash of the last record checked, hex: anchor it to compare later.
+	LastHash string `json:"last_hash"`
+	LastSeq  int64  `json:"last_seq"`
+
+	// Verified Every record from from_seq links to the one before and hashes to its hash.
+	Verified bool `json:"verified"`
+}
+
 // BlameRange defines model for BlameRange.
 type BlameRange struct {
 	CommitId string `json:"commit_id"`
@@ -1608,6 +1673,34 @@ type NotFoundResponse = Problem
 // PreconditionFailedResponse An error, as RFC 9457 problem details.
 type PreconditionFailedResponse = Problem
 
+// ListEnterpriseAuditLogParams defines parameters for ListEnterpriseAuditLog.
+type ListEnterpriseAuditLogParams struct {
+	// Actor The actor's login.
+	Actor *string `form:"actor,omitempty" json:"actor,omitempty"`
+
+	// Event An event, or a prefix ending in a dot (team.).
+	Event *string `form:"event,omitempty" json:"event,omitempty"`
+
+	// Resource A resource, as kind:id.
+	Resource *string    `form:"resource,omitempty" json:"resource,omitempty"`
+	Since    *time.Time `form:"since,omitempty" json:"since,omitempty"`
+
+	// Until Records before this time.
+	Until *time.Time `form:"until,omitempty" json:"until,omitempty"`
+
+	// Org Only the records about this org.
+	Org *string `form:"org,omitempty" json:"org,omitempty"`
+
+	// Cursor Opaque cursor from a previous page's `next_cursor`.
+	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// VerifyEnterpriseAuditLogParams defines parameters for VerifyEnterpriseAuditLog.
+type VerifyEnterpriseAuditLogParams struct {
+	FromSeq *int64 `form:"from_seq,omitempty" json:"from_seq,omitempty"`
+}
+
 // ListRolesParams defines parameters for ListRoles.
 type ListRolesParams struct {
 	Level *RoleLevel `form:"level,omitempty" json:"level,omitempty"`
@@ -1619,6 +1712,26 @@ type ListRolesParams struct {
 
 // ListEnterpriseRulesetsParams defines parameters for ListEnterpriseRulesets.
 type ListEnterpriseRulesetsParams struct {
+	// Cursor Opaque cursor from a previous page's `next_cursor`.
+	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// ListOrgAuditLogParams defines parameters for ListOrgAuditLog.
+type ListOrgAuditLogParams struct {
+	// Actor The actor's login.
+	Actor *string `form:"actor,omitempty" json:"actor,omitempty"`
+
+	// Event An event, or a prefix ending in a dot (team.).
+	Event *string `form:"event,omitempty" json:"event,omitempty"`
+
+	// Resource A resource, as kind:id.
+	Resource *string    `form:"resource,omitempty" json:"resource,omitempty"`
+	Since    *time.Time `form:"since,omitempty" json:"since,omitempty"`
+
+	// Until Records before this time.
+	Until *time.Time `form:"until,omitempty" json:"until,omitempty"`
+
 	// Cursor Opaque cursor from a previous page's `next_cursor`.
 	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
 	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
@@ -2169,6 +2282,28 @@ type ClientInterface interface {
 	// Corresponds with POST /approvals/{approval_id}/reject (the `RejectApproval` operationId).
 	RejectApproval(ctx context.Context, approvalId ApprovalIDParam, body RejectApprovalJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ListEnterpriseAuditLog Read the enterprise's audit log
+	//
+	// Every record of the enterprise: API writes, sign-ins, SCIM, git rule
+	// evaluations and the CLI's changes.
+	//
+	// Corresponds with GET /enterprises/{enterprise}/audit-log (the `ListEnterpriseAuditLog` operationId).
+	ListEnterpriseAuditLog(ctx context.Context, enterprise EnterpriseParam, params *ListEnterpriseAuditLogParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// VerifyEnterpriseAuditLog Verify the audit log's hash chain
+	//
+	// Recomputes every record's hash from from_seq on: each is
+	// sha256(prev_hash || canonical), where canonical is the UTF-8 text of
+	// the JSON array [enterprise_id, seq, at in microseconds since the epoch,
+	// event, operation, actor_id, actor, actor_kind, on_behalf_of id,
+	// on_behalf_of, credential_id, resource, approval_id, approved_by id,
+	// approved_by, source_ip, user_agent, detail, org_id], as PostgreSQL's
+	// json_build_array writes it. A record changed, removed or inserted out of
+	// order breaks the chain there.
+	//
+	// Corresponds with GET /enterprises/{enterprise}/audit-log/verify (the `VerifyEnterpriseAuditLog` operationId).
+	VerifyEnterpriseAuditLog(ctx context.Context, enterprise EnterpriseParam, params *VerifyEnterpriseAuditLogParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListRoles List the enterprise's roles
 	//
 	// Built-in and custom, at every level.
@@ -2276,6 +2411,14 @@ type ClientInterface interface {
 	//
 	// Corresponds with PATCH /enterprises/{enterprise}/rulesets/{ruleset_id} (the `UpdateEnterpriseRuleset` operationId).
 	UpdateEnterpriseRuleset(ctx context.Context, enterprise EnterpriseParam, rulesetId RulesetIDParam, body UpdateEnterpriseRulesetJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListOrgAuditLog Read an org's audit log
+	//
+	// The records about the org: its members, teams, rulesets and transfers,
+	// and its repos.
+	//
+	// Corresponds with GET /orgs/{org}/audit-log (the `ListOrgAuditLog` operationId).
+	ListOrgAuditLog(ctx context.Context, org OrgParam, params *ListOrgAuditLogParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListOrgIdpGroups List the IdP groups a team in the org can link to
 	//
@@ -3053,6 +3196,48 @@ func (c *Client) RejectApproval(ctx context.Context, approvalId ApprovalIDParam,
 	return c.Client.Do(req)
 }
 
+// ListEnterpriseAuditLog Read the enterprise's audit log
+//
+// Every record of the enterprise: API writes, sign-ins, SCIM, git rule
+// evaluations and the CLI's changes.
+//
+// Corresponds with GET /enterprises/{enterprise}/audit-log (the `ListEnterpriseAuditLog` operationId).
+func (c *Client) ListEnterpriseAuditLog(ctx context.Context, enterprise EnterpriseParam, params *ListEnterpriseAuditLogParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListEnterpriseAuditLogRequest(c.Server, enterprise, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// VerifyEnterpriseAuditLog Verify the audit log's hash chain
+//
+// Recomputes every record's hash from from_seq on: each is
+// sha256(prev_hash || canonical), where canonical is the UTF-8 text of
+// the JSON array [enterprise_id, seq, at in microseconds since the epoch,
+// event, operation, actor_id, actor, actor_kind, on_behalf_of id,
+// on_behalf_of, credential_id, resource, approval_id, approved_by id,
+// approved_by, source_ip, user_agent, detail, org_id], as PostgreSQL's
+// json_build_array writes it. A record changed, removed or inserted out of
+// order breaks the chain there.
+//
+// Corresponds with GET /enterprises/{enterprise}/audit-log/verify (the `VerifyEnterpriseAuditLog` operationId).
+func (c *Client) VerifyEnterpriseAuditLog(ctx context.Context, enterprise EnterpriseParam, params *VerifyEnterpriseAuditLogParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewVerifyEnterpriseAuditLogRequest(c.Server, enterprise, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // ListRoles List the enterprise's roles
 //
 // Built-in and custom, at every level.
@@ -3291,6 +3476,24 @@ func (c *Client) UpdateEnterpriseRulesetWithBody(ctx context.Context, enterprise
 // Corresponds with PATCH /enterprises/{enterprise}/rulesets/{ruleset_id} (the `UpdateEnterpriseRuleset` operationId).
 func (c *Client) UpdateEnterpriseRuleset(ctx context.Context, enterprise EnterpriseParam, rulesetId RulesetIDParam, body UpdateEnterpriseRulesetJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewUpdateEnterpriseRulesetRequest(c.Server, enterprise, rulesetId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListOrgAuditLog Read an org's audit log
+//
+// The records about the org: its members, teams, rulesets and transfers,
+// and its repos.
+//
+// Corresponds with GET /orgs/{org}/audit-log (the `ListOrgAuditLog` operationId).
+func (c *Client) ListOrgAuditLog(ctx context.Context, org OrgParam, params *ListOrgAuditLogParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListOrgAuditLogRequest(c.Server, org, params)
 	if err != nil {
 		return nil, err
 	}
@@ -5001,6 +5204,212 @@ func NewRejectApprovalRequestWithBody(server string, approvalId ApprovalIDParam,
 	return req, nil
 }
 
+// NewListEnterpriseAuditLogRequest constructs an http.Request for the ListEnterpriseAuditLog method
+func NewListEnterpriseAuditLogRequest(server string, enterprise EnterpriseParam, params *ListEnterpriseAuditLogParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/audit-log"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Actor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "actor", *params.Actor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Event != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "event", *params.Event, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Resource != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "resource", *params.Resource, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Since != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "since", *params.Since, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: "date-time"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Until != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "until", *params.Until, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: "date-time"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Org != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "org", *params.Org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewVerifyEnterpriseAuditLogRequest constructs an http.Request for the VerifyEnterpriseAuditLog method
+func NewVerifyEnterpriseAuditLogRequest(server string, enterprise EnterpriseParam, params *VerifyEnterpriseAuditLogParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/audit-log/verify"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.FromSeq != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "from_seq", *params.FromSeq, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewListRolesRequest constructs an http.Request for the ListRoles method
 func NewListRolesRequest(server string, enterprise EnterpriseParam, params *ListRolesParams) (*http.Request, error) {
 	var err error
@@ -5542,6 +5951,139 @@ func NewUpdateEnterpriseRulesetRequestWithBody(server string, enterprise Enterpr
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewListOrgAuditLogRequest constructs an http.Request for the ListOrgAuditLog method
+func NewListOrgAuditLogRequest(server string, org OrgParam, params *ListOrgAuditLogParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/audit-log"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Actor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "actor", *params.Actor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Event != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "event", *params.Event, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Resource != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "resource", *params.Resource, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Since != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "since", *params.Since, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: "date-time"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Until != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "until", *params.Until, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: "date-time"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
 
 	return req, nil
 }
@@ -9773,6 +10315,32 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /approvals/{approval_id}/reject (the `RejectApproval` operationId).
 	RejectApprovalWithResponse(ctx context.Context, approvalId ApprovalIDParam, body RejectApprovalJSONRequestBody, reqEditors ...RequestEditorFn) (*RejectApprovalResponse, error)
 
+	// ListEnterpriseAuditLogWithResponse Read the enterprise's audit log
+	//
+	// Every record of the enterprise: API writes, sign-ins, SCIM, git rule
+	// evaluations and the CLI's changes.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /enterprises/{enterprise}/audit-log (the `ListEnterpriseAuditLog` operationId).
+	ListEnterpriseAuditLogWithResponse(ctx context.Context, enterprise EnterpriseParam, params *ListEnterpriseAuditLogParams, reqEditors ...RequestEditorFn) (*ListEnterpriseAuditLogResponse, error)
+
+	// VerifyEnterpriseAuditLogWithResponse Verify the audit log's hash chain
+	//
+	// Recomputes every record's hash from from_seq on: each is
+	// sha256(prev_hash || canonical), where canonical is the UTF-8 text of
+	// the JSON array [enterprise_id, seq, at in microseconds since the epoch,
+	// event, operation, actor_id, actor, actor_kind, on_behalf_of id,
+	// on_behalf_of, credential_id, resource, approval_id, approved_by id,
+	// approved_by, source_ip, user_agent, detail, org_id], as PostgreSQL's
+	// json_build_array writes it. A record changed, removed or inserted out of
+	// order breaks the chain there.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /enterprises/{enterprise}/audit-log/verify (the `VerifyEnterpriseAuditLog` operationId).
+	VerifyEnterpriseAuditLogWithResponse(ctx context.Context, enterprise EnterpriseParam, params *VerifyEnterpriseAuditLogParams, reqEditors ...RequestEditorFn) (*VerifyEnterpriseAuditLogResponse, error)
+
 	// ListRolesWithResponse List the enterprise's roles
 	//
 	// Built-in and custom, at every level.
@@ -9892,6 +10460,16 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with PATCH /enterprises/{enterprise}/rulesets/{ruleset_id} (the `UpdateEnterpriseRuleset` operationId).
 	UpdateEnterpriseRulesetWithResponse(ctx context.Context, enterprise EnterpriseParam, rulesetId RulesetIDParam, body UpdateEnterpriseRulesetJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateEnterpriseRulesetResponse, error)
+
+	// ListOrgAuditLogWithResponse Read an org's audit log
+	//
+	// The records about the org: its members, teams, rulesets and transfers,
+	// and its repos.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /orgs/{org}/audit-log (the `ListOrgAuditLog` operationId).
+	ListOrgAuditLogWithResponse(ctx context.Context, org OrgParam, params *ListOrgAuditLogParams, reqEditors ...RequestEditorFn) (*ListOrgAuditLogResponse, error)
 
 	// ListOrgIdpGroupsWithResponse List the IdP groups a team in the org can link to
 	//
@@ -10845,6 +11423,116 @@ func (r RejectApprovalResponse) ContentType() string {
 	return ""
 }
 
+type ListEnterpriseAuditLogResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *AuditEventPage
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListEnterpriseAuditLogResponse) GetJSON200() *AuditEventPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListEnterpriseAuditLogResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListEnterpriseAuditLogResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListEnterpriseAuditLogResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListEnterpriseAuditLogResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListEnterpriseAuditLogResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListEnterpriseAuditLogResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type VerifyEnterpriseAuditLogResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *AuditVerification
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r VerifyEnterpriseAuditLogResponse) GetJSON200() *AuditVerification {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r VerifyEnterpriseAuditLogResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r VerifyEnterpriseAuditLogResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r VerifyEnterpriseAuditLogResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r VerifyEnterpriseAuditLogResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r VerifyEnterpriseAuditLogResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r VerifyEnterpriseAuditLogResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListRolesResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -11424,6 +12112,61 @@ func (r UpdateEnterpriseRulesetResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r UpdateEnterpriseRulesetResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListOrgAuditLogResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *AuditEventPage
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListOrgAuditLogResponse) GetJSON200() *AuditEventPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListOrgAuditLogResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListOrgAuditLogResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListOrgAuditLogResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListOrgAuditLogResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListOrgAuditLogResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListOrgAuditLogResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -15589,6 +16332,44 @@ func (c *ClientWithResponses) RejectApprovalWithResponse(ctx context.Context, ap
 	return ParseRejectApprovalResponse(rsp)
 }
 
+// ListEnterpriseAuditLogWithResponse Read the enterprise's audit log
+//
+// Every record of the enterprise: API writes, sign-ins, SCIM, git rule
+// evaluations and the CLI's changes.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /enterprises/{enterprise}/audit-log (the `ListEnterpriseAuditLog` operationId).
+func (c *ClientWithResponses) ListEnterpriseAuditLogWithResponse(ctx context.Context, enterprise EnterpriseParam, params *ListEnterpriseAuditLogParams, reqEditors ...RequestEditorFn) (*ListEnterpriseAuditLogResponse, error) {
+	rsp, err := c.ListEnterpriseAuditLog(ctx, enterprise, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListEnterpriseAuditLogResponse(rsp)
+}
+
+// VerifyEnterpriseAuditLogWithResponse Verify the audit log's hash chain
+//
+// Recomputes every record's hash from from_seq on: each is
+// sha256(prev_hash || canonical), where canonical is the UTF-8 text of
+// the JSON array [enterprise_id, seq, at in microseconds since the epoch,
+// event, operation, actor_id, actor, actor_kind, on_behalf_of id,
+// on_behalf_of, credential_id, resource, approval_id, approved_by id,
+// approved_by, source_ip, user_agent, detail, org_id], as PostgreSQL's
+// json_build_array writes it. A record changed, removed or inserted out of
+// order breaks the chain there.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /enterprises/{enterprise}/audit-log/verify (the `VerifyEnterpriseAuditLog` operationId).
+func (c *ClientWithResponses) VerifyEnterpriseAuditLogWithResponse(ctx context.Context, enterprise EnterpriseParam, params *VerifyEnterpriseAuditLogParams, reqEditors ...RequestEditorFn) (*VerifyEnterpriseAuditLogResponse, error) {
+	rsp, err := c.VerifyEnterpriseAuditLog(ctx, enterprise, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseVerifyEnterpriseAuditLogResponse(rsp)
+}
+
 // ListRolesWithResponse List the enterprise's roles
 //
 // Built-in and custom, at every level.
@@ -15791,6 +16572,22 @@ func (c *ClientWithResponses) UpdateEnterpriseRulesetWithResponse(ctx context.Co
 		return nil, err
 	}
 	return ParseUpdateEnterpriseRulesetResponse(rsp)
+}
+
+// ListOrgAuditLogWithResponse Read an org's audit log
+//
+// The records about the org: its members, teams, rulesets and transfers,
+// and its repos.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /orgs/{org}/audit-log (the `ListOrgAuditLog` operationId).
+func (c *ClientWithResponses) ListOrgAuditLogWithResponse(ctx context.Context, org OrgParam, params *ListOrgAuditLogParams, reqEditors ...RequestEditorFn) (*ListOrgAuditLogResponse, error) {
+	rsp, err := c.ListOrgAuditLog(ctx, org, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListOrgAuditLogResponse(rsp)
 }
 
 // ListOrgIdpGroupsWithResponse List the IdP groups a team in the org can link to
@@ -17233,6 +18030,86 @@ func ParseRejectApprovalResponse(rsp *http.Response) (*RejectApprovalResponse, e
 	return response, nil
 }
 
+// ParseListEnterpriseAuditLogResponse parses an HTTP response from a ListEnterpriseAuditLogWithResponse call
+func ParseListEnterpriseAuditLogResponse(rsp *http.Response) (*ListEnterpriseAuditLogResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListEnterpriseAuditLogResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AuditEventPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseVerifyEnterpriseAuditLogResponse parses an HTTP response from a VerifyEnterpriseAuditLogWithResponse call
+func ParseVerifyEnterpriseAuditLogResponse(rsp *http.Response) (*VerifyEnterpriseAuditLogResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &VerifyEnterpriseAuditLogResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AuditVerification
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseListRolesResponse parses an HTTP response from a ListRolesWithResponse call
 func ParseListRolesResponse(rsp *http.Response) (*ListRolesResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -17654,6 +18531,46 @@ func ParseUpdateEnterpriseRulesetResponse(rsp *http.Response) (*UpdateEnterprise
 			return nil, err
 		}
 		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListOrgAuditLogResponse parses an HTTP response from a ListOrgAuditLogWithResponse call
+func ParseListOrgAuditLogResponse(rsp *http.Response) (*ListOrgAuditLogResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListOrgAuditLogResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AuditEventPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundResponse

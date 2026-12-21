@@ -430,6 +430,83 @@ export interface paths {
         patch: operations["updateRole"];
         trace?: never;
     };
+    "/enterprises/{enterprise}/audit-log": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Read the enterprise's audit log
+         * @description Every record of the enterprise: API writes, sign-ins, SCIM, git rule
+         *     evaluations and the CLI's changes.
+         */
+        get: operations["listEnterpriseAuditLog"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/enterprises/{enterprise}/audit-log/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Verify the audit log's hash chain
+         * @description Recomputes every record's hash from from_seq on: each is
+         *     sha256(prev_hash || canonical), where canonical is the UTF-8 text of
+         *     the JSON array [enterprise_id, seq, at in microseconds since the epoch,
+         *     event, operation, actor_id, actor, actor_kind, on_behalf_of id,
+         *     on_behalf_of, credential_id, resource, approval_id, approved_by id,
+         *     approved_by, source_ip, user_agent, detail, org_id], as PostgreSQL's
+         *     json_build_array writes it. A record changed, removed or inserted out of
+         *     order breaks the chain there.
+         */
+        get: operations["verifyEnterpriseAuditLog"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/audit-log": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Read an org's audit log
+         * @description The records about the org: its members, teams, rulesets and transfers,
+         *     and its repos.
+         */
+        get: operations["listOrgAuditLog"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/enterprises/{enterprise}/rulesets": {
         parameters: {
             query?: never;
@@ -1890,6 +1967,66 @@ export interface components {
             ref: string;
             rules: components["schemas"]["AppliedRule"][];
         };
+        AuditEvent: {
+            /**
+             * Format: int64
+             * @description The record's place in its enterprise's hash chain, from 1.
+             */
+            seq: number;
+            /** Format: date-time */
+            at: string;
+            /** @description The x-audit event, such as team.created. */
+            event: string;
+            /** @description The operationId, or the subsystem (login, scim, git, cli). */
+            operation: string;
+            /** @description The principal's login when it acted (kept after it is gone). */
+            actor: string;
+            /** Format: uuid */
+            actor_id?: string | null;
+            /** @description user, bot or agent; an identity provider for SCIM; operator for the CLI. */
+            actor_kind: string;
+            /** @description For an agent, the human it acted for. */
+            on_behalf_of: string;
+            /** Format: uuid */
+            credential_id?: string | null;
+            /** @description What it was about, as kind:id (repo:..., team:..., principal:...). */
+            resource: string;
+            /** @description The org it was about, if any. */
+            org: string;
+            /** Format: uuid */
+            approval_id?: string | null;
+            /** @description Who approved the agent's request, if one was needed. */
+            approved_by: string;
+            source_ip: string;
+            user_agent: string;
+            /** @description What changed, by event. */
+            detail: {
+                [key: string]: unknown;
+            };
+            /** @description Hex sha256(prev_hash || canonical form); see verifyEnterpriseAuditLog. */
+            hash: string;
+            /** @description The previous record's hash, hex; 64 zeros for the first. */
+            prev_hash: string;
+        };
+        AuditEventPage: {
+            items: components["schemas"]["AuditEvent"][];
+            next_cursor?: string | null;
+        };
+        AuditVerification: {
+            /** @description Every record from from_seq links to the one before and hashes to its hash. */
+            verified: boolean;
+            /** Format: int64 */
+            checked: number;
+            /**
+             * Format: int64
+             * @description The first record (or gap) that doesn't.
+             */
+            broken_at?: number | null;
+            /** Format: int64 */
+            last_seq: number;
+            /** @description The hash of the last record checked, hex: anchor it to compare later. */
+            last_hash: string;
+        };
         Approval: {
             /** Format: uuid */
             id: string;
@@ -2883,6 +3020,110 @@ export interface operations {
             400: components["responses"]["BadRequestResponse"];
             404: components["responses"]["NotFoundResponse"];
             409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listEnterpriseAuditLog: {
+        parameters: {
+            query?: {
+                /** @description The actor's login. */
+                actor?: string;
+                /** @description An event, or a prefix ending in a dot (team.). */
+                event?: string;
+                /** @description A resource, as kind:id. */
+                resource?: string;
+                since?: string;
+                /** @description Records before this time. */
+                until?: string;
+                /** @description Only the records about this org. */
+                org?: string;
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["CursorParam"];
+                limit?: components["parameters"]["LimitParam"];
+            };
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of records, newest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditEventPage"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    verifyEnterpriseAuditLog: {
+        parameters: {
+            query?: {
+                from_seq?: number;
+            };
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The result. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditVerification"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listOrgAuditLog: {
+        parameters: {
+            query?: {
+                /** @description The actor's login. */
+                actor?: string;
+                /** @description An event, or a prefix ending in a dot (team.). */
+                event?: string;
+                /** @description A resource, as kind:id. */
+                resource?: string;
+                since?: string;
+                /** @description Records before this time. */
+                until?: string;
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["CursorParam"];
+                limit?: components["parameters"]["LimitParam"];
+            };
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of records, newest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditEventPage"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
             default: components["responses"]["ErrorResponse"];
         };
     };

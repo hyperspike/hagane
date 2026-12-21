@@ -201,11 +201,12 @@ func (q *Queries) InsertApproval(ctx context.Context, arg InsertApprovalParams) 
 
 const insertAudit = `-- name: InsertAudit :exec
 INSERT INTO audit_log (enterprise_id, at, event, operation, actor_id, actor_login, actor_kind, on_behalf_of,
-  on_behalf_login, credential_id, resource, approval_id, approved_by, approved_by_login, source_ip, user_agent, detail)
+  on_behalf_login, credential_id, resource, approval_id, approved_by, approved_by_login, source_ip, user_agent, detail, org_id)
 VALUES ($1, $2, $3, $4, $5,
   $6, $7, $8, $9,
   $10, $11, $12, $13,
-  $14, $15, $16, coalesce($17::jsonb, '{}'))
+  $14, $15, $16, coalesce($17::jsonb, '{}'),
+  $18::uuid)
 `
 
 type InsertAuditParams struct {
@@ -226,6 +227,7 @@ type InsertAuditParams struct {
 	SourceIp        string
 	UserAgent       string
 	Detail          []byte
+	OrgID           *uuid.UUID
 }
 
 func (q *Queries) InsertAudit(ctx context.Context, arg InsertAuditParams) error {
@@ -247,6 +249,7 @@ func (q *Queries) InsertAudit(ctx context.Context, arg InsertAuditParams) error 
 		arg.SourceIp,
 		arg.UserAgent,
 		arg.Detail,
+		arg.OrgID,
 	)
 	return err
 }
@@ -346,7 +349,7 @@ func (q *Queries) ListApprovals(ctx context.Context, arg ListApprovalsParams) ([
 }
 
 const listAudit = `-- name: ListAudit :many
-SELECT id, enterprise_id, at, event, operation, actor_id, actor_login, actor_kind, on_behalf_of, on_behalf_login, credential_id, resource, approval_id, approved_by, approved_by_login, source_ip, user_agent, detail FROM audit_log WHERE id > $1 ORDER BY id LIMIT $2
+SELECT id, enterprise_id, at, event, operation, actor_id, actor_login, actor_kind, on_behalf_of, on_behalf_login, credential_id, resource, approval_id, approved_by, approved_by_login, source_ip, user_agent, detail, org_id, seq, prev_hash, hash FROM audit_log WHERE id > $1 ORDER BY id LIMIT $2
 `
 
 type ListAuditParams struct {
@@ -382,6 +385,10 @@ func (q *Queries) ListAudit(ctx context.Context, arg ListAuditParams) ([]AuditLo
 			&i.SourceIp,
 			&i.UserAgent,
 			&i.Detail,
+			&i.OrgID,
+			&i.Seq,
+			&i.PrevHash,
+			&i.Hash,
 		); err != nil {
 			return nil, err
 		}

@@ -92,7 +92,7 @@ type requestState struct {
 	resource string         // set by handlers that create the resource
 	detail   map[string]any // what changed, for the audit record
 	// From the request, for the audit record.
-	sourceIP, userAgent string
+	sourceIP, userAgent, org string
 }
 
 func stateFrom(ctx context.Context) *requestState {
@@ -222,8 +222,16 @@ func (s *Server) record(ctx context.Context, rec AuditRecord, approvedBy string)
 		Resource: rec.Resource, ApprovalID: uuidPtr(rec.ApprovalID),
 		ApprovedBy: uuidPtr(approvedBy), ApprovedByLogin: rec.ApprovedBy,
 	}
-	if st := stateFrom(ctx); st != nil {
-		arg.SourceIp, arg.UserAgent = st.sourceIP, st.userAgent
+	st := stateFrom(ctx)
+	arg.SourceIp, arg.UserAgent = st.sourceIP, st.userAgent
+	// The org the record is about: the request's repo's, or the org in its
+	// path, so the org's owners can read it.
+	if repo, ok := ctx.Value(repoKey).(*repoRow); ok {
+		arg.OrgID = uuidPtr(repo.OrgID)
+	} else if st.org != "" {
+		if o, err := q(ctx).AuthorizeOrg(ctx, st.org); err == nil {
+			arg.OrgID = &o.OrgID
+		}
 	}
 	if len(rec.Detail) > 0 {
 		b, err := json.Marshal(rec.Detail)
@@ -260,7 +268,7 @@ func uuidPtr(s string) *uuid.UUID {
 func (s *Server) audit(f StrictHandlerFunc, operationID string) StrictHandlerFunc {
 	meta := specmeta.ByHandler[operationID]
 	return func(ctx context.Context, w http.ResponseWriter, r *http.Request, req any) (any, error) {
-		st := &requestState{sourceIP: sourceIP(r), userAgent: r.UserAgent()}
+		st := &requestState{sourceIP: sourceIP(r), userAgent: r.UserAgent(), org: r.PathValue("org")}
 		ctx = context.WithValue(ctx, stateKey, st)
 		resp, err := f(ctx, w, r, req)
 		if err != nil || meta.AuditEvent == "" || st.replayed {

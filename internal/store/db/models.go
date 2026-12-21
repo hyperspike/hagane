@@ -48,6 +48,10 @@ type AuditLog struct {
 	SourceIp        string
 	UserAgent       string
 	Detail          []byte
+	OrgID           *uuid.UUID
+	Seq             int64
+	PrevHash        []byte
+	Hash            []byte
 }
 
 type Credential struct {

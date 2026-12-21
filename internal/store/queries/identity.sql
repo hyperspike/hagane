@@ -67,11 +67,12 @@ RETURNING id;
 
 -- name: InsertAudit :exec
 INSERT INTO audit_log (enterprise_id, at, event, operation, actor_id, actor_login, actor_kind, on_behalf_of,
-  on_behalf_login, credential_id, resource, approval_id, approved_by, approved_by_login, source_ip, user_agent, detail)
+  on_behalf_login, credential_id, resource, approval_id, approved_by, approved_by_login, source_ip, user_agent, detail, org_id)
 VALUES (sqlc.arg(enterprise_id), sqlc.arg(at), sqlc.arg(event), sqlc.arg(operation), sqlc.narg(actor_id),
   sqlc.arg(actor_login), sqlc.arg(actor_kind), sqlc.narg(on_behalf_of), sqlc.arg(on_behalf_login),
   sqlc.narg(credential_id), sqlc.arg(resource), sqlc.narg(approval_id), sqlc.narg(approved_by),
-  sqlc.arg(approved_by_login), sqlc.arg(source_ip), sqlc.arg(user_agent), coalesce(sqlc.narg(detail)::jsonb, '{}'));
+  sqlc.arg(approved_by_login), sqlc.arg(source_ip), sqlc.arg(user_agent), coalesce(sqlc.narg(detail)::jsonb, '{}'),
+  sqlc.narg(org_id)::uuid);
 
 -- name: ListAudit :many
 SELECT * FROM audit_log WHERE id > sqlc.arg(after) ORDER BY id LIMIT sqlc.arg(lim);

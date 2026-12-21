@@ -1,0 +1,40 @@
+AuditEvent:
+  type: object
+  required: [seq, at, event, operation, actor, actor_kind, on_behalf_of, resource, org, approved_by, source_ip, user_agent, detail, hash, prev_hash]
+  properties:
+    seq: {type: integer, format: int64, description: 'The record''s place in its enterprise''s hash chain, from 1.'}
+    at: {type: string, format: date-time}
+    event: {type: string, description: 'The x-audit event, such as team.created.'}
+    operation: {type: string, description: 'The operationId, or the subsystem (login, scim, git, cli).'}
+    actor: {type: string, description: 'The principal''s login when it acted (kept after it is gone).'}
+    actor_id: {type: string, format: uuid, nullable: true}
+    actor_kind: {type: string, description: 'user, bot or agent; an identity provider for SCIM; operator for the CLI.'}
+    on_behalf_of: {type: string, description: 'For an agent, the human it acted for.'}
+    credential_id: {type: string, format: uuid, nullable: true}
+    resource: {type: string, description: 'What it was about, as kind:id (repo:..., team:..., principal:...).'}
+    org: {type: string, description: 'The org it was about, if any.'}
+    approval_id: {type: string, format: uuid, nullable: true}
+    approved_by: {type: string, description: 'Who approved the agent''s request, if one was needed.'}
+    source_ip: {type: string}
+    user_agent: {type: string}
+    detail:
+      type: object
+      additionalProperties: true
+      description: What changed, by event.
+    hash: {type: string, description: 'Hex sha256(prev_hash || canonical form); see verifyEnterpriseAuditLog.'}
+    prev_hash: {type: string, description: 'The previous record''s hash, hex; 64 zeros for the first.'}
+AuditEventPage:
+  type: object
+  required: [items]
+  properties:
+    items: {type: array, items: {$ref: '#/AuditEvent'}}
+    next_cursor: {type: string, nullable: true}
+AuditVerification:
+  type: object
+  required: [verified, checked, last_seq, last_hash]
+  properties:
+    verified: {type: boolean, description: 'Every record from from_seq links to the one before and hashes to its hash.'}
+    checked: {type: integer, format: int64}
+    broken_at: {type: integer, format: int64, nullable: true, description: 'The first record (or gap) that doesn''t.'}
+    last_seq: {type: integer, format: int64}
+    last_hash: {type: string, description: 'The hash of the last record checked, hex: anchor it to compare later.'}

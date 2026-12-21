@@ -75,6 +75,9 @@ permissions:
   org.rulesets.write:
     resource: org
     description: Create, change and delete the org's rulesets, which apply to its repos.
+  org.audit.read:
+    resource: org
+    description: Read the audit records about the org and its repos and teams.
   org.teams.read:
     resource: org
     description: See the org's teams, their members and their repositories.
@@ -96,6 +99,9 @@ permissions:
   enterprise.roles.write:
     resource: enterprise
     description: Create, change and delete the enterprise's custom roles.
+  enterprise.audit.read:
+    resource: enterprise
+    description: Read the enterprise's whole audit log, and verify its hash chain.
   enterprise.rulesets.read:
     resource: enterprise
     description: See the enterprise's rulesets.
@@ -152,6 +158,8 @@ scopes:
     permissions: [user.repos.create]
   approvals:
     permissions: [approvals.read, approvals.decide]
+  audit:read:
+    permissions: [enterprise.audit.read, org.audit.read]
 
 roles:
   repo:
@@ -179,7 +187,7 @@ roles:
     owner:
       extends: member
       permissions: [org.repos.create, org.teams.write, org.transfers.respond, org.members.write,
-                    org.rulesets.read, org.rulesets.write]
+                    org.rulesets.read, org.rulesets.write, org.audit.read]
   team:
     # A team's maintainers, and the org's owners (org.teams.write) on every
     # team in the org.
@@ -192,4 +200,4 @@ roles:
     # Made with `hagane enterprise-owner`.
     owner:
       extends: member
-      permissions: [enterprise.roles.write, enterprise.rulesets.read, enterprise.rulesets.write]
+      permissions: [enterprise.roles.write, enterprise.rulesets.read, enterprise.rulesets.write, enterprise.audit.read]

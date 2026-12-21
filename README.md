@@ -125,6 +125,13 @@ Signing keys live in `signing_keys` (KMS later). `hagane rotate-signing-key` sig
 
 The gitdb tests run gitdb in-process (`github.com/hyperspike/gitdb/gitdbtest`) on the same test PostgreSQL. Until gitdb is published, `go.mod` replaces both gitdb modules with `../gitdb`, so this repo needs gitdb checked out beside it.
 
+**Audit log.** Every audited write (`x-audit`), sign-in, SCIM change, git rule evaluation and CLI change is recorded in the same transaction as the change itself. Each record carries the actor, the human an agent acted for, the credential, the approval, the source address, the user agent, the org it concerns and a `detail` object saying what changed:
+- each enterprise's records form a **hash chain**: `seq` counts them from 1, and `hash` is `sha256(prev_hash || canonical)`. The canonical form is a JSON array of the fields in a fixed order, documented on `verifyEnterpriseAuditLog`, so a verifier outside Hagane can recompute it. Records can't be changed or deleted, by the server or the schema owner, outside an explicit maintenance session. `GET /api/v1/enterprises/{enterprise}/audit-log/verify[?from_seq=]` recomputes the chain and names the first broken record;
+- the enterprise's owners read all of it (`/enterprises/{enterprise}/audit-log`, `enterprise.audit.read`), and an org's owners read the records about their org and its repos (`/orgs/{org}/audit-log`, `org.audit.read`). Agents read none of it. Filters: `actor`, `event` (exact, or a prefix ending in `.`), `resource`, `org`, `since` and `until`. Pages are newest first;
+- writes to one enterprise's log are serialized (one advisory lock per enterprise, held until commit). That is fine at this scale, and is the thing to watch under load.
+
+Not yet: anchoring the chain's head in object storage under Object Lock, CSV export, SIEM push, the Iceberg export, retention, and honouring a trusted proxy's forwarded address for `source_ip`.
+
 **How authorization is enforced.** Each request runs in one transaction that sets `hagane.principal_id` and `hagane.credential_id`. One SQL function, `hagane_effective_repo_perms`, computes what a request may do on a repo: visibility, repo grants (counted only for org members, which includes team members), the repo role an org role carries, team repo roles, the agent cap (the intersection with its human) and credential narrowing. The RLS policies call it, so a list query returns exact pages; the authorize middleware calls it too, for 404 versus 403 and `insufficient_scope`. The server connects as `hagane_app`, which owns nothing, so RLS always applies to it.
 
 ## Where the design lives

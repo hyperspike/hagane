@@ -56,6 +56,12 @@ tags:
       restrict what may happen to the refs they match, over git and the API
       alike. Every layer applies, so the most restrictive wins; a ruleset's
       bypass actors are exempt from it alone, and agents never are.
+  - name: audit
+    description: |
+      The audit log: one record per audited write, sign-in, SCIM change and
+      git rule evaluation, in the same transaction as what it records. Each
+      enterprise's records form a hash chain, so a change after the fact
+      shows.
   - name: approvals
     description: |
       Human approval of agent operations marked `x-agent: approve`. The agent's
@@ -102,6 +108,12 @@ paths:
     $ref: paths/enterprise-roles.yaml
   /enterprises/{enterprise}/roles/{level}/{role}:
     $ref: paths/enterprise-role.yaml
+  /enterprises/{enterprise}/audit-log:
+    $ref: paths/enterprise-audit-log.yaml
+  /enterprises/{enterprise}/audit-log/verify:
+    $ref: paths/enterprise-audit-verify.yaml
+  /orgs/{org}/audit-log:
+    $ref: paths/org-audit-log.yaml
   /enterprises/{enterprise}/rulesets:
     $ref: paths/enterprise-rulesets.yaml
   /enterprises/{enterprise}/rulesets/{ruleset_id}:
@@ -195,6 +207,7 @@ components:
             enterprise:admin: Manage the enterprise's custom roles and rulesets.
             user:repos: Create your own repositories.
             approvals: See and decide agent approval requests.
+            audit:read: Read the audit logs you may.
     session:
       type: apiKey
       in: cookie
@@ -527,6 +540,12 @@ components:
       $ref: components/rulesets.yaml#/AppliedRule
     RefRules:
       $ref: components/rulesets.yaml#/RefRules
+    AuditEvent:
+      $ref: components/audit.yaml#/AuditEvent
+    AuditEventPage:
+      $ref: components/audit.yaml#/AuditEventPage
+    AuditVerification:
+      $ref: components/audit.yaml#/AuditVerification
     Approval:
       $ref: components/approvals.yaml#/Approval
     ApprovalPage:
