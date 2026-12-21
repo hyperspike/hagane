@@ -307,6 +307,8 @@ paths:
     $ref: paths/user.yaml
   /user/avatar:
     $ref: paths/user-avatar.yaml
+  /user/orgs:
+    $ref: paths/user-orgs.yaml
   /users/{login}:
     $ref: paths/users-login.yaml
   /users/{login}/avatar:
@@ -928,6 +930,8 @@ components:
       $ref: components/users.yaml#/IdentityProviderList
     Organization:
       $ref: components/users.yaml#/Organization
+    OrganizationPage:
+      $ref: components/users.yaml#/OrganizationPage
     CommitPage:
       $ref: components/code.yaml#/CommitPage
     Tag:

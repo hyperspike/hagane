@@ -5364,6 +5364,34 @@ paths:
           $ref: '#/components/responses/UnauthorizedResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /user/orgs:
+    get:
+      operationId: listAuthenticatedUserOrgs
+      summary: List your organizations
+      description: |
+        The orgs of your enterprise you are a member of, directly or through a
+        team (an agent: its human's), by login, each with what you may do in it.
+      tags:
+        - users
+      x-permission: user.read
+      x-surface: both
+      x-agent: allow
+      parameters:
+        - $ref: '#/components/parameters/CursorParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: A page of orgs.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganizationPage'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /users/{login}:
     parameters:
       - $ref: '#/components/parameters/LoginParam'
@@ -9238,6 +9266,18 @@ components:
         avatar_url:
           type: string
           description: The avatar, a URL on this host that carries its hash (cache it for good); absent when none is set.
+    OrganizationPage:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Organization'
+        next_cursor:
+          type: string
+          nullable: true
     CommitPage:
       type: object
       required:

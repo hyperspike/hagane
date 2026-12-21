@@ -3350,6 +3350,49 @@
     }
   },
   {
+    "name": "list_authenticated_user_orgs",
+    "title": "List your organizations",
+    "description": "List your organizations. The orgs of your enterprise you are a member of, directly or through a\nteam (an agent: its human's), by login, each with what you may do in it.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "cursor": {
+          "description": "Opaque cursor from a previous page's `next_cursor`.",
+          "maxLength": 512,
+          "type": "string"
+        },
+        "limit": {
+          "default": 30,
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "cursor": {
+          "in": "query",
+          "name": "cursor"
+        },
+        "limit": {
+          "in": "query",
+          "name": "limit"
+        }
+      },
+      "id": "listAuthenticatedUserOrgs",
+      "method": "GET",
+      "path": "/user/orgs"
+    }
+  },
+  {
     "name": "list_bots",
     "title": "List the org's bots",
     "description": "List the org's bots.",

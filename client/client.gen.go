@@ -2761,6 +2761,12 @@ type Organization struct {
 	ViewerPermissions []string `json:"viewer_permissions"`
 }
 
+// OrganizationPage defines model for OrganizationPage.
+type OrganizationPage struct {
+	Items      []Organization `json:"items"`
+	NextCursor *string        `json:"next_cursor"`
+}
+
 // OwnerRef defines model for OwnerRef.
 type OwnerRef struct {
 	Id    openapi_types.UUID `json:"id"`
@@ -4597,6 +4603,13 @@ type ListMyApprovalsParams struct {
 
 // ListMyApprovalsParamsState defines parameters for ListMyApprovals.
 type ListMyApprovalsParamsState string
+
+// ListAuthenticatedUserOrgsParams defines parameters for ListAuthenticatedUserOrgs.
+type ListAuthenticatedUserOrgsParams struct {
+	// Cursor Opaque cursor from a previous page's `next_cursor`.
+	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
+}
 
 // CreateUserRepositoryParams defines parameters for CreateUserRepository.
 type CreateUserRepositoryParams struct {
@@ -7442,6 +7455,14 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /user/git-tokens (the `CreateGitToken` operationId).
 	CreateGitToken(ctx context.Context, body CreateGitTokenJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListAuthenticatedUserOrgs List your organizations
+	//
+	// The orgs of your enterprise you are a member of, directly or through a
+	// team (an agent: its human's), by login, each with what you may do in it.
+	//
+	// Corresponds with GET /user/orgs (the `ListAuthenticatedUserOrgs` operationId).
+	ListAuthenticatedUserOrgs(ctx context.Context, params *ListAuthenticatedUserOrgsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CreateUserRepositoryWithBody Create a repository owned by the caller
 	//
@@ -12760,6 +12781,24 @@ func (c *Client) CreateGitTokenWithBody(ctx context.Context, contentType string,
 // Corresponds with POST /user/git-tokens (the `CreateGitToken` operationId).
 func (c *Client) CreateGitToken(ctx context.Context, body CreateGitTokenJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewCreateGitTokenRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListAuthenticatedUserOrgs List your organizations
+//
+// The orgs of your enterprise you are a member of, directly or through a
+// team (an agent: its human's), by login, each with what you may do in it.
+//
+// Corresponds with GET /user/orgs (the `ListAuthenticatedUserOrgs` operationId).
+func (c *Client) ListAuthenticatedUserOrgs(ctx context.Context, params *ListAuthenticatedUserOrgsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListAuthenticatedUserOrgsRequest(c.Server, params)
 	if err != nil {
 		return nil, err
 	}
@@ -25651,6 +25690,72 @@ func NewCreateGitTokenRequestWithBody(server string, contentType string, body io
 	return req, nil
 }
 
+// NewListAuthenticatedUserOrgsRequest constructs an http.Request for the ListAuthenticatedUserOrgs method
+func NewListAuthenticatedUserOrgsRequest(server string, params *ListAuthenticatedUserOrgsParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/user/orgs"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewCreateUserRepositoryRequest calls the generic CreateUserRepository builder with application/json body
 func NewCreateUserRepositoryRequest(server string, params *CreateUserRepositoryParams, body CreateUserRepositoryJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -28499,6 +28604,16 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /user/git-tokens (the `CreateGitToken` operationId).
 	CreateGitTokenWithResponse(ctx context.Context, body CreateGitTokenJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateGitTokenResponse, error)
+
+	// ListAuthenticatedUserOrgsWithResponse List your organizations
+	//
+	// The orgs of your enterprise you are a member of, directly or through a
+	// team (an agent: its human's), by login, each with what you may do in it.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /user/orgs (the `ListAuthenticatedUserOrgs` operationId).
+	ListAuthenticatedUserOrgsWithResponse(ctx context.Context, params *ListAuthenticatedUserOrgsParams, reqEditors ...RequestEditorFn) (*ListAuthenticatedUserOrgsResponse, error)
 
 	// CreateUserRepositoryWithBodyWithResponse Create a repository owned by the caller
 	//
@@ -41580,6 +41695,68 @@ func (r CreateGitTokenResponse) ContentType() string {
 	return ""
 }
 
+type ListAuthenticatedUserOrgsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *OrganizationPage
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *UnauthorizedResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListAuthenticatedUserOrgsResponse) GetJSON200() *OrganizationPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ListAuthenticatedUserOrgsResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r ListAuthenticatedUserOrgsResponse) GetApplicationproblemJSON401() *UnauthorizedResponse {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListAuthenticatedUserOrgsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListAuthenticatedUserOrgsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListAuthenticatedUserOrgsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListAuthenticatedUserOrgsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListAuthenticatedUserOrgsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 // CreateUserRepositoryResponse201Headers the declared response headers of an HTTP 201 response for CreateUserRepository
 type CreateUserRepositoryResponse201Headers struct {
 	ETag *string
@@ -46163,6 +46340,22 @@ func (c *ClientWithResponses) CreateGitTokenWithResponse(ctx context.Context, bo
 		return nil, err
 	}
 	return ParseCreateGitTokenResponse(rsp)
+}
+
+// ListAuthenticatedUserOrgsWithResponse List your organizations
+//
+// The orgs of your enterprise you are a member of, directly or through a
+// team (an agent: its human's), by login, each with what you may do in it.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /user/orgs (the `ListAuthenticatedUserOrgs` operationId).
+func (c *ClientWithResponses) ListAuthenticatedUserOrgsWithResponse(ctx context.Context, params *ListAuthenticatedUserOrgsParams, reqEditors ...RequestEditorFn) (*ListAuthenticatedUserOrgsResponse, error) {
+	rsp, err := c.ListAuthenticatedUserOrgs(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListAuthenticatedUserOrgsResponse(rsp)
 }
 
 // CreateUserRepositoryWithBodyWithResponse Create a repository owned by the caller
@@ -56363,6 +56556,53 @@ func ParseCreateGitTokenResponse(rsp *http.Response) (*CreateGitTokenResponse, e
 			return nil, err
 		}
 		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListAuthenticatedUserOrgsResponse parses an HTTP response from a ListAuthenticatedUserOrgsWithResponse call
+func ParseListAuthenticatedUserOrgsResponse(rsp *http.Response) (*ListAuthenticatedUserOrgsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListAuthenticatedUserOrgsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest OrganizationPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest UnauthorizedResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest ErrorResponse

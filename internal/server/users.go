@@ -11,6 +11,7 @@ import (
 	"github.com/hyperspike/hagane/internal/api"
 	"github.com/hyperspike/hagane/internal/specmeta"
 	"github.com/hyperspike/hagane/internal/store"
+	"github.com/hyperspike/hagane/internal/store/db"
 )
 
 func (s *Server) GetAuthenticatedUser(ctx context.Context, _ api.GetAuthenticatedUserRequestObject) (api.GetAuthenticatedUserResponseObject, error) {
@@ -94,4 +95,35 @@ func (s *Server) GetOrganization(ctx context.Context, req api.GetOrganizationReq
 	}
 	return api.GetOrganization200JSONResponse{Id: o.ID, Login: o.Login, Name: o.Name, CreatedAt: o.CreatedAt, ViewerPermissions: perms,
 		AvatarUrl: orgAvatarURL(ctx, o.Login, hash)}, nil
+}
+
+// ListAuthenticatedUserOrgs pages the caller's orgs by login. Each one's
+// viewer_permissions are those getOrganization would give it.
+func (s *Server) ListAuthenticatedUserOrgs(ctx context.Context, req api.ListAuthenticatedUserOrgsRequestObject) (api.ListAuthenticatedUserOrgsResponseObject, error) {
+	after, err := cursorOr(req.Params.Cursor)
+	if err != nil {
+		return nil, err
+	}
+	limit := limitOr(req.Params.Limit)
+	rows, err := q(ctx).ListMyOrgs(ctx, db.ListMyOrgsParams{After: after, Lim: int32(limit + 1)})
+	if err != nil {
+		return nil, internalError(err)
+	}
+	page := api.OrganizationPage{Items: []api.Organization{}}
+	for i, o := range rows {
+		if i == limit {
+			page.NextCursor = encodeCursor(page.Items[limit-1].Login)
+			break
+		}
+		perms := []string{}
+		for _, p := range o.Effective {
+			if specmeta.Permissions[p] == "org" {
+				perms = append(perms, p)
+			}
+		}
+		slices.Sort(perms)
+		page.Items = append(page.Items, api.Organization{Id: o.ID, Login: o.Login, Name: o.Name, CreatedAt: o.CreatedAt,
+			ViewerPermissions: perms, AvatarUrl: orgAvatarURL(ctx, o.Login, o.AvatarHash)})
+	}
+	return api.ListAuthenticatedUserOrgs200JSONResponse(page), nil
 }

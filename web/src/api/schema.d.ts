@@ -2627,6 +2627,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/user/orgs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List your organizations
+         * @description The orgs of your enterprise you are a member of, directly or through a
+         *     team (an agent: its human's), by login, each with what you may do in it.
+         */
+        get: operations["listAuthenticatedUserOrgs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/users/{login}": {
         parameters: {
             query?: never;
@@ -4237,6 +4258,10 @@ export interface components {
             viewer_permissions: string[];
             /** @description The avatar, a URL on this host that carries its hash (cache it for good); absent when none is set. */
             avatar_url?: string;
+        };
+        OrganizationPage: {
+            items: components["schemas"]["Organization"][];
+            next_cursor?: string | null;
         };
         CommitPage: {
             items: components["schemas"]["GitCommit"][];
@@ -10674,6 +10699,33 @@ export interface operations {
                 };
                 content?: never;
             };
+            401: components["responses"]["UnauthorizedResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listAuthenticatedUserOrgs: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["CursorParam"];
+                limit?: components["parameters"]["LimitParam"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of orgs. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrganizationPage"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
             401: components["responses"]["UnauthorizedResponse"];
             default: components["responses"]["ErrorResponse"];
         };

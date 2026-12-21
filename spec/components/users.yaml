@@ -33,6 +33,12 @@ Organization:
       items: {type: string}
       description: The caller's org-level permissions (permissions.yaml), so a client can show only what will work.
     avatar_url: {type: string, description: 'The avatar, a URL on this host that carries its hash (cache it for good); absent when none is set.'}
+OrganizationPage:
+  type: object
+  required: [items]
+  properties:
+    items: {type: array, items: {$ref: '#/Organization'}}
+    next_cursor: {type: string, nullable: true}
 UserProfile:
   type: object
   required: [login, display_name, kind, created_at]
