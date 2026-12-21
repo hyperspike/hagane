@@ -62,6 +62,12 @@ const ICONS = [
   "dot-fill", "file", "file-binary", "file-directory-fill", "file-submodule", "file-symlink-file",
   "git-branch", "git-commit", "git-compare", "history", "home", "link", "lock", "mark-github",
   "organization", "people", "repo", "repo-forked", "search", "shield-lock", "tag", "x",
+  // Settings, members, bots and agents, approvals and the audit log (S2).
+  "archive", "clock", "cpu", "eye", "gear", "globe", "hubot", "inbox", "kebab-horizontal", "key", "law", "log",
+  "pencil", "person", "person-add", "plus", "shield", "sign-out", "sync", "trash", "undo", "unlock",
+  // Issues, pull requests and reviews (S3).
+  "checklist", "comment", "comment-discussion", "filter", "git-merge", "git-pull-request", "git-pull-request-closed",
+  "issue-closed", "issue-opened", "issue-reopened", "mention", "milestone", "skip",
 ];
 const data = JSON.parse(fs.readFileSync(path.join(root, "node_modules/@primer/octicons/build/data.json"), "utf8"));
 const pkg = JSON.parse(fs.readFileSync(path.join(root, "node_modules/@primer/octicons/package.json"), "utf8"));

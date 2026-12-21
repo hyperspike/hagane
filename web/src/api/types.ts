@@ -3,6 +3,10 @@ import type { components } from "./schema";
 
 type S = components["schemas"];
 export type Repository = S["Repository"];
+export type UpdateRepository = S["UpdateRepository"];
+export type Collaborator = S["Collaborator"];
+export type Role = S["Role"];
+export type Transfer = S["Transfer"];
 export type Branch = S["Branch"];
 export type Tag = S["Tag"];
 export type AuthenticatedUser = S["AuthenticatedUser"];

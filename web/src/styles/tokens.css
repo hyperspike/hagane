@@ -102,6 +102,9 @@
   --color-syntax-gi: oklch(0.480 0.15 150);
   --color-syntax-gd: oklch(0.522 0.19 25);
   --color-syntax-c: oklch(0.499 0.02 260);
+  --color-danger-bg: #dc2626;
+  --color-danger-text: oklch(0.53 0.17 27);
+  --color-success-text: oklch(0.50 0.17 145);
 }
 
 :root[data-theme="dark"] {
@@ -155,6 +158,9 @@
   --color-syntax-gi: oklch(0.780 0.15 150);
   --color-syntax-gd: oklch(0.780 0.15 25);
   --color-syntax-c: oklch(0.683 0.02 260);
+  --color-danger-bg: #b91c1c;
+  --color-danger-text: oklch(0.72 0.19 27);
+  --color-success-text: oklch(0.68 0.19 145);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -209,6 +215,9 @@
     --color-syntax-gi: oklch(0.780 0.15 150);
     --color-syntax-gd: oklch(0.780 0.15 25);
     --color-syntax-c: oklch(0.683 0.02 260);
+    --color-danger-bg: #b91c1c;
+    --color-danger-text: oklch(0.72 0.19 27);
+    --color-success-text: oklch(0.68 0.19 145);
   }
 }
 

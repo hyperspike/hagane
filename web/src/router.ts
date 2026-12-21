@@ -22,6 +22,7 @@ export const router = createRouter({
         { path: "commit/:sha([0-9a-f]{40}|[0-9a-f]{64})", name: "commit", component: () => import("@/pages/CommitPage.vue") },
         { path: "branches", name: "branches", component: () => import("@/pages/BranchesPage.vue") },
         { path: "compare", name: "compare", component: () => import("@/pages/ComparePage.vue") },
+        { path: "settings", name: "settings", component: () => import("@/pages/SettingsPage.vue") },
       ],
     },
     { path: "/:rest(.*)*", name: "not-found", component: () => import("@/pages/NotFoundPage.vue") },

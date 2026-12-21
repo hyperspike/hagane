@@ -46,6 +46,8 @@ export const compareLink = (r: RepoRef, base: string, head: string): RouteLocati
   query: { base, head },
 });
 
+export const settingsLink = (r: RepoRef): RouteLocationRaw => ({ name: "settings", params: { owner: r.owner, repo: r.repo } });
+
 export const ownerLink = (owner: string): RouteLocationRaw => ({ name: "owner", params: { owner } });
 
 /** A route param as one string (repeatable params arrive as arrays). */
