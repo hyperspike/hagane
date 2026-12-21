@@ -359,6 +359,14 @@ MCP server adds three tools; without them they are not offered.
 - **`pr_triage`:** the pull requests worth reviewing, each with its
   impact, ranked by status, then blast radius, then age.
 
+`pr_impact` and `pr_triage` take `diagram: true` to add each pull
+request's architecture: the modules and dependencies it adds, removes or
+changes, the `.codeboard/rules` violations it introduces or fixes, and a
+Mermaid diagram of them for a review comment. The server draws branches
+that have been synced to it. For other branches, `architecture_error`
+gives the command that draws the diagram locally. The tools only read;
+they post nothing to GitHub.
+
 The client calls GitHub itself; the Codeboard server only receives the
 branch names and paths, never the token.
 

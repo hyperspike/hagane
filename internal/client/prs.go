@@ -66,6 +66,24 @@ type PR struct {
 	Impact json.RawMessage `json:"impact,omitempty"`
 	// ImpactError says why there is no impact.
 	ImpactError string `json:"impact_error,omitempty"`
+	// Architecture is the change drawn at module level, when asked for
+	// (graph_diff with diagram: mermaid); ArchitectureError says why there
+	// is none.
+	Architecture      *PRArchitecture `json:"architecture,omitempty"`
+	ArchitectureError string          `json:"architecture_error,omitempty"`
+}
+
+// PRArchitecture is the part of graph_diff's module diagram a review
+// needs: the counts, the rule violations introduced and fixed, and the
+// Mermaid diagram to paste into a comment. The modules and dependencies
+// themselves are in the diagram.
+type PRArchitecture struct {
+	Counts     json.RawMessage `json:"counts,omitempty"`
+	Introduced json.RawMessage `json:"introduced,omitempty"`
+	Fixed      json.RawMessage `json:"fixed,omitempty"`
+	Truncated  bool            `json:"truncated,omitempty"`
+	Warning    string          `json:"warning,omitempty"`
+	Diagram    string          `json:"diagram"`
 }
 
 // GitHubPR is a pull request as GitHub reports it (gh's JSON field names).
@@ -151,7 +169,10 @@ type PRTools struct {
 	Source PRSource
 	// Impact calls the server's graph_impact with base, head and files.
 	Impact func(ctx context.Context, base, head string, files []string) (json.RawMessage, error)
-	Now    func() time.Time
+	// Architecture calls the server's graph_diff with diagram: mermaid for
+	// base, head and files. It needs the head branch synced.
+	Architecture func(ctx context.Context, base, head string, files []string) (json.RawMessage, error)
+	Now          func() time.Time
 }
 
 func (t *PRTools) now() time.Time {
@@ -205,31 +226,59 @@ func sortPRs(prs []PR, dependents map[int]int) {
 	})
 }
 
-// One returns a pull request with its impact, whatever its base.
-func (t *PRTools) One(ctx context.Context, repo string, number int) (PR, error) {
+// One returns a pull request with its impact, whatever its base, and with
+// diagram its architecture diagram.
+func (t *PRTools) One(ctx context.Context, repo string, number int, diagram bool) (PR, error) {
 	raw, err := t.Source.PR(ctx, repo, number)
 	if err != nil {
 		return PR{}, err
 	}
 	p := toPR(raw, "", t.now())
-	t.attachImpact(ctx, repo, &p)
+	t.attachImpact(ctx, repo, &p, diagram)
 	return p, nil
 }
 
-func (t *PRTools) attachImpact(ctx context.Context, repo string, p *PR) {
+func (t *PRTools) attachImpact(ctx context.Context, repo string, p *PR, diagram bool) {
 	files, err := t.Source.PRFiles(ctx, repo, p.Number)
-	if err == nil {
-		p.Impact, err = t.Impact(ctx, p.Base, p.Head, files)
-	}
 	if err != nil {
 		p.ImpactError = err.Error()
+		if diagram {
+			p.ArchitectureError = err.Error()
+		}
+		return
+	}
+	if p.Impact, err = t.Impact(ctx, p.Base, p.Head, files); err != nil {
+		p.ImpactError = err.Error()
+	}
+	if diagram {
+		p.Architecture, p.ArchitectureError = t.architecture(ctx, p, files)
 	}
 }
 
+// architecture asks the server for the pull request's module diagram. The
+// server draws two synced branches; for a branch nobody has synced, it
+// says how to draw it locally instead.
+func (t *PRTools) architecture(ctx context.Context, p *PR, files []string) (*PRArchitecture, string) {
+	if t.Architecture == nil {
+		return nil, "diagrams are not available"
+	}
+	raw, err := t.Architecture(ctx, p.Base, p.Head, files)
+	if err != nil {
+		return nil, err.Error() + " (the server draws branches that have been synced to it; to draw this one without the server, " +
+			"fetch it and run: codeboard client diagram --base origin/" + p.Base + " --rev origin/" + p.Head + ")"
+	}
+	var a PRArchitecture
+	if err := json.Unmarshal(raw, &a); err != nil || a.Diagram == "" {
+		return nil, "the server returned no diagram"
+	}
+	return &a, ""
+}
+
 // Triage lists the pull requests worth reviewing against base (not stale,
-// not against another base), each with its impact, ranked by status, then
-// by how many declarations depend on the change, then by age.
-func (t *PRTools) Triage(ctx context.Context, repo, base string, limit int) ([]PR, error) {
+// not against another base), each with its impact (and with diagram its
+// architecture diagram), ranked by status, then by how many declarations
+// depend on the change, then by age.
+func (t *PRTools) Triage(ctx context.Context, repo, base string, limit int, diagram bool) ([]PR, error) {
 	prs, _, err := t.List(ctx, repo, base, limit)
 	if err != nil {
 		return nil, err
@@ -241,7 +290,7 @@ func (t *PRTools) Triage(ctx context.Context, repo, base string, limit int) ([]P
 		wg.Go(func() {
 			sem <- struct{}{}
 			defer func() { <-sem }()
-			t.attachImpact(ctx, repo, &prs[i])
+			t.attachImpact(ctx, repo, &prs[i], diagram)
 		})
 	}
 	wg.Wait()

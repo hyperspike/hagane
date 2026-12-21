@@ -573,8 +573,14 @@ type prListIn struct {
 }
 
 type prImpactIn struct {
-	Number int    `json:"number" jsonschema:"pull request number"`
-	Repo   string `json:"github_repo,omitempty" jsonschema:"owner/name on GitHub (default: this checkout's)"`
+	Number  int    `json:"number" jsonschema:"pull request number"`
+	Repo    string `json:"github_repo,omitempty" jsonschema:"owner/name on GitHub (default: this checkout's)"`
+	Diagram bool   `json:"diagram,omitempty" jsonschema:"also draw the change's architecture: modules and dependencies added, removed or changed, and rule violations introduced or fixed, with a Mermaid diagram for a review comment (needs the branch synced)"`
+}
+
+type prTriageIn struct {
+	prListIn
+	Diagram bool `json:"diagram,omitempty" jsonschema:"also draw each pull request's architecture, as pr_impact does (needs its branch synced)"`
 }
 
 // registerPRTools adds the pull request tools, which run gh locally and
@@ -582,10 +588,13 @@ type prImpactIn struct {
 func registerPRTools(local *mcp.Server, remote *remoteSession, o ProxyOptions) {
 	impact := mcp.Tool{Name: "graph_impact", InputSchema: json.RawMessage(
 		`{"type":"object","properties":{"scope":{},"repo":{},"base":{},"head":{},"files":{}}}`)}
-	call := forward(remote, impact, o)
-	t := &PRTools{Source: o.PRs, Impact: func(ctx context.Context, base, head string, files []string) (json.RawMessage, error) {
-		args, _ := json.Marshal(map[string]any{"base": base, "head": head, "files": files})
-		res, err := call(ctx, &mcp.CallToolRequest{Params: &mcp.CallToolParamsRaw{Name: "graph_impact", Arguments: args}})
+	diff := mcp.Tool{Name: "graph_diff", InputSchema: json.RawMessage(
+		`{"type":"object","properties":{"scope":{},"repo":{},"base":{},"head":{},"files":{},"diagram":{}}}`)}
+	handlers := map[string]mcp.ToolHandler{"graph_impact": forward(remote, impact, o), "graph_diff": forward(remote, diff, o)}
+	// relay calls one server tool and returns its text, or its error.
+	relay := func(ctx context.Context, name string, args map[string]any) (json.RawMessage, error) {
+		raw, _ := json.Marshal(args)
+		res, err := handlers[name](ctx, &mcp.CallToolRequest{Params: &mcp.CallToolParamsRaw{Name: name, Arguments: raw}})
 		if err != nil {
 			return nil, err
 		}
@@ -599,7 +608,14 @@ func registerPRTools(local *mcp.Server, remote *remoteSession, o ProxyOptions) {
 			return nil, errors.New(text)
 		}
 		return json.RawMessage(text), nil
-	}}
+	}
+	t := &PRTools{Source: o.PRs,
+		Impact: func(ctx context.Context, base, head string, files []string) (json.RawMessage, error) {
+			return relay(ctx, "graph_impact", map[string]any{"base": base, "head": head, "files": files})
+		},
+		Architecture: func(ctx context.Context, base, head string, files []string) (json.RawMessage, error) {
+			return relay(ctx, "graph_diff", map[string]any{"base": base, "head": head, "files": files, "diagram": "mermaid"})
+		}}
 	ro := &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: ptr(true)}
 	mcp.AddTool(local, &mcp.Tool{Name: "pr_list", Annotations: ro, Description: "List the repository's open pull requests " +
 		"on GitHub against a base branch, worst status first (CI-FAIL, CHANGES-REQ, DRAFT, STALE, PENDING, " +
@@ -613,12 +629,14 @@ func registerPRTools(local *mcp.Server, remote *remoteSession, o ProxyOptions) {
 		})
 	mcp.AddTool(local, &mcp.Tool{Name: "pr_impact", Annotations: ro, Description: "Assess one pull request: its CI and review " +
 		"state, and from the code graph the declarations it changes, what depends on them, the test files to run and the " +
-		"communities it touches (graph_impact with its branch and changed files)."},
+		"communities it touches (graph_impact with its branch and changed files). With diagram, also its architecture: the " +
+		"modules and dependencies it adds, removes or changes and the rule violations it introduces or fixes, with a Mermaid " +
+		"diagram to paste into a review comment (graph_diff with diagram; the branch must be synced)."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in prImpactIn) (*mcp.CallToolResult, any, error) {
 			if in.Number <= 0 {
 				return toolError("invalid_argument", "number is required"), nil, nil
 			}
-			p, err := t.One(ctx, in.Repo, in.Number)
+			p, err := t.One(ctx, in.Repo, in.Number, in.Diagram)
 			if err != nil {
 				return toolError("unavailable", err.Error()), nil, nil
 			}
@@ -626,9 +644,10 @@ func registerPRTools(local *mcp.Server, remote *remoteSession, o ProxyOptions) {
 		})
 	mcp.AddTool(local, &mcp.Tool{Name: "pr_triage", Annotations: ro, Description: "Rank the open pull requests against a " +
 		"base branch for review: stale ones and those against other bases are left out; the rest come in status order, then " +
-		"by how many declarations depend on the change (blast radius), then oldest first, each with its graph impact."},
-		func(ctx context.Context, _ *mcp.CallToolRequest, in prListIn) (*mcp.CallToolResult, any, error) {
-			prs, err := t.Triage(ctx, in.Repo, in.Base, in.Limit)
+		"by how many declarations depend on the change (blast radius), then oldest first, each with its graph impact. With " +
+		"diagram, each also gets its architecture diagram and the rule violations it introduces or fixes, as pr_impact gives."},
+		func(ctx context.Context, _ *mcp.CallToolRequest, in prTriageIn) (*mcp.CallToolResult, any, error) {
+			prs, err := t.Triage(ctx, in.Repo, in.Base, in.Limit, in.Diagram)
 			if err != nil {
 				return toolError("unavailable", err.Error()), nil, nil
 			}

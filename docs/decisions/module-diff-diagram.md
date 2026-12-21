@@ -1,11 +1,12 @@
 # Decision: a diagram of what a change does to the architecture
 
 Status: accepted in part, 2026-12-21. Built: the module diff, its Mermaid
-and SVG drawings, `graph_diff` with `diagram: mermaid|svg` and `codeboard
-client diagram`. Not yet built: a portal view, and `pr_triage` attaching
-the diagram to its comment. Code: `internal/codegraph/modulediff.go`,
+and SVG drawings, `graph_diff` with `diagram: mermaid|svg`, `codeboard
+client diagram`, and `pr_impact` and `pr_triage` with `diagram: true`.
+Not yet built: a portal view, and posting the diagram to a pull request.
+Code: `internal/codegraph/modulediff.go`,
 `internal/codegraph/export/mermaid.go`, `internal/codegraph/export/diffsvg.go`,
-`internal/client/diagram.go`,
+`internal/client/diagram.go`, `internal/client/prs.go`,
 `cmd/codeboard/client_diagram.go`.
 
 Archify's `archify-pr` skill attaches a diagram of a pull request's
@@ -106,6 +107,24 @@ neighbourhood, never a change.
   box and arrow has a `<title>`, so a browser shows the module, its counts
   and the import's file and line on hover.
 
+- **Pull request tools return the diagram; they do not post it.**
+  `pr_impact` and `pr_triage` are read-only. They read GitHub and ask the
+  server, and an earlier draft of this record wrongly said `pr_triage`
+  posts a comment. With `diagram: true`, each pull request gets an
+  `architecture` field. It holds the counts, the rule violations
+  introduced and fixed, and the Mermaid diagram, all from `graph_diff`
+  with `diagram: mermaid` on its base and head branches and its files.
+  The module lists are left out, since the diagram shows them, which
+  keeps a triage of many pull requests small. The option is off by
+  default for the same reason.
+  - **The head branch must be synced.** The server holds graphs only of
+    synced branches. For any other branch, `architecture_error` gives the
+    server's answer and the command that draws the diagram locally,
+    `codeboard client diagram --base origin/BASE --rev origin/HEAD`.
+    `pr_triage` does not extract branches itself: at about 7 s for each
+    pair of trees on this repository, triaging ten pull requests would
+    take over a minute.
+
 ## Measured
 
 `codeboard client diagram` on this repository, from `6dbd454` to
@@ -120,9 +139,14 @@ fixtures those commits added stayed out.
 
 - **Portal.** The diff view would get the diagram, from an API endpoint
   that returns the module diff.
-- **`pr_triage`** would attach the Mermaid diagram to the comment it
-  posts. The SVG is for surfaces that do not render Mermaid: the portal,
-  documents, and CI artefacts. Until then, CI can post `codeboard client diagram` output itself.
+- **Posting to the pull request.** Writing a comment to GitHub would be
+  the client's first write to GitHub. It needs a token that may write,
+  a decision on whether an agent may publish without a person's
+  approval, and a sticky comment it updates rather than adds to. Until
+  then, an agent can post `pr_impact`'s diagram through its own GitHub
+  tools, and CI can post `codeboard client diagram` output itself. The
+  SVG is for surfaces that do not render Mermaid: the portal, documents
+  and CI artefacts.
 
 ## Open questions
 

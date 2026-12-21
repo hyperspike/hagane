@@ -179,8 +179,10 @@ drawings, from `graph_diff` with `diagram: mermaid|svg` and from
 `codeboard client diagram --base REV` without a server. See
 [module diff diagrams](../decisions/module-diff-diagram.md). The SVG is
 laid out in layers by the renderer, not from the stored layout, which
-the proposal below assumed. A portal view and `pr_triage` attaching the
-diagram are not built.
+the proposal below assumed. `pr_impact` and `pr_triage` return a pull
+request's diagram with `diagram: true`. They are read-only: the proposal
+below assumed `pr_triage` posts a comment, and it does not. Posting the
+diagram to GitHub, and a portal view, are not built.
 
 **Archify:** the `archify-pr` skill attaches a diagram of a pull request's
 architectural change to the GitHub PR or GitLab MR.
@@ -193,7 +195,7 @@ neighbourhood. Nothing draws a diff.
 module-level diff: the modules a PR touches, the dependencies it adds or
 removes, and the rules it breaks or fixes, laid out from the stored
 layout so positions are stable between pushes. `pr_triage` can attach it
-when it comments. Because it is drawn from the graph rather than written
+when it comments (it does not comment; see the status above). Because it is drawn from the graph rather than written
 by a model, two runs on the same PR give the same picture, which
 Archify's model-written diagrams cannot.
 
@@ -240,4 +242,5 @@ unresolved calls, so "no callers" comes with a warning attached.
 3. Complexity and hotspots (1).
 4. Findings to todos (3), once rules and findings exist to feed it.
 5. Components and drift (2), as an extension of rules.
-6. PR diff diagrams (5). Mermaid and SVG done; portal and `pr_triage` next.
+6. PR diff diagrams (5). Mermaid, SVG and `pr_impact`/`pr_triage` done;
+   posting to GitHub and the portal next.

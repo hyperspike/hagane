@@ -452,6 +452,54 @@ func TestClientPRImpactThroughProxy(t *testing.T) {
 		im.Mode != "files" || im.Changed != 2 || im.Dependents != 1 || im.Unmatched != 1 {
 		t.Fatalf("pr_impact result: %s", text)
 	}
+
+	// With diagram: the branch is not synced, so the server cannot draw it
+	// and the result says how to draw it locally.
+	type archOut struct {
+		Result struct {
+			PR struct {
+				ArchitectureError string `json:"architecture_error"`
+				Architecture      *struct {
+					Counts struct {
+						Added int `json:"modules_added"`
+					} `json:"counts"`
+					Diagram string `json:"diagram"`
+				} `json:"architecture"`
+			} `json:"pull_request"`
+		} `json:"result"`
+	}
+	arch := func() archOut {
+		t.Helper()
+		res, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: "pr_impact", Arguments: map[string]any{"number": 7, "diagram": true}})
+		if err != nil || res.IsError {
+			t.Fatalf("pr_impact with diagram: %v %v", err, res)
+		}
+		var a archOut
+		if err := json.Unmarshal([]byte(res.Content[0].(*mcp.TextContent).Text), &a); err != nil {
+			t.Fatal(err)
+		}
+		return a
+	}
+	if a := arch(); a.Result.PR.Architecture != nil ||
+		!strings.Contains(a.Result.PR.ArchitectureError, "codeboard client diagram --base origin/master --rev origin/faster-cart") {
+		t.Fatalf("unsynced branch: %+v", a.Result.PR)
+	}
+	// Synced, the branch adds package promo, which imports cart.
+	wt, err := g.repo.Worktree()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := wt.Checkout(&git.CheckoutOptions{Branch: plumbing.NewBranchReferenceName("faster-cart"), Create: true}); err != nil {
+		t.Fatal(err)
+	}
+	g.write("promo/promo.go", "package promo\n\nimport \"example.com/shop/cart\"\n\nfunc Deal() int { return cart.New() }\n")
+	g.commit("promo")
+	mustSync(t, e.syncer(t, g, t.TempDir()), "ingested")
+	a := arch().Result.PR
+	if a.Architecture == nil || a.Architecture.Counts.Added == 0 || !strings.Contains(a.Architecture.Diagram, "flowchart LR") ||
+		!strings.Contains(a.Architecture.Diagram, "promo") {
+		t.Fatalf("synced branch: %+v, error %q", a.Architecture, a.ArchitectureError)
+	}
 	cancel()
 	if err := <-done; err != nil && !errors.Is(err, context.Canceled) {
 		t.Fatalf("proxy: %v", err)

@@ -54,6 +54,11 @@ data lives.
   pull requests and those against another base, attaches each one's
   impact (four at a time), and orders by status, then by dependents
   (blast radius), then oldest first.
+- **Architecture diagrams, on request** (2026-12-21,
+  `module-diff-diagram.md`): with `diagram: true`, `pr_impact` and
+  `pr_triage` add the pull request's module diagram from `graph_diff`,
+  with the rule violations it introduces or fixes. The tools stay
+  read-only and post nothing.
 - **Results are marked untrusted:** titles, branch names and authors come
   from whoever opened the pull request.
 

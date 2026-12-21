@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -118,7 +119,7 @@ func TestPRListAndTriage(t *testing.T) {
 	if !slices.Equal(order, []int{2, 4, 1, 5}) || other != 1 {
 		t.Fatalf("list order %v, other base %d", order, other)
 	}
-	tri, err := tools.Triage(context.Background(), "", "main", 0)
+	tri, err := tools.Triage(context.Background(), "", "main", 0, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -138,11 +139,68 @@ func TestPRListAndTriage(t *testing.T) {
 	tools.Impact = func(context.Context, string, string, []string) (json.RawMessage, error) {
 		return nil, errors.New("no graph")
 	}
-	p, err := tools.One(context.Background(), "", 3)
+	p, err := tools.One(context.Background(), "", 3, false)
 	if err != nil || p.Base != "release" || p.Status != PRReady || p.ImpactError != "no graph" {
 		t.Fatalf("one: %+v, %v", p, err)
 	}
-	if _, err := tools.One(context.Background(), "", 99); err == nil {
+	if _, err := tools.One(context.Background(), "", 99, false); err == nil {
 		t.Fatal("unknown pull request")
+	}
+}
+
+// With diagram, pr_impact and pr_triage add each pull request's module
+// diagram from graph_diff; a branch the server has no graph of gets the
+// command that draws it locally instead.
+func TestPRArchitecture(t *testing.T) {
+	prs := []map[string]any{ghJSON(1, "main", nil), ghJSON(2, "main", nil)}
+	files := map[int][]string{1: {"a.go"}, 2: {"b.go"}}
+	var mu sync.Mutex
+	var asked []string
+	tools := &PRTools{Source: fakeSource{prs, files}, Now: func() time.Time { return prNow },
+		Impact: func(context.Context, string, string, []string) (json.RawMessage, error) {
+			return json.RawMessage(`{"dependents": 1}`), nil
+		},
+		Architecture: func(_ context.Context, base, head string, fs []string) (json.RawMessage, error) {
+			mu.Lock()
+			asked = append(asked, fmt.Sprintf("%s<-%s %v", base, head, fs))
+			mu.Unlock()
+			if head == "b2" {
+				return nil, errors.New("graph not found")
+			}
+			return json.RawMessage(`{"notice": "x", "counts": {"modules_added": 1}, "introduced": [{"rule": "forbid a -> b"}],
+				"fixed": [], "modules": [{"key": "a"}], "format": "mermaid", "diagram": "flowchart LR"}`), nil
+		}}
+	one, err := tools.One(context.Background(), "", 1, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := one.Architecture
+	if a == nil || a.Diagram != "flowchart LR" || !strings.Contains(string(a.Introduced), "forbid a -> b") ||
+		!strings.Contains(string(a.Counts), "modules_added") || one.ArchitectureError != "" {
+		t.Fatalf("architecture %+v, error %q", a, one.ArchitectureError)
+	}
+	if b, _ := json.Marshal(one); strings.Contains(string(b), `"modules"`) {
+		t.Errorf("the module lists should be left to the diagram: %s", b)
+	}
+	tri, err := tools.Triage(context.Background(), "", "main", 0, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range tri {
+		switch p.Number {
+		case 1:
+			if p.Architecture == nil {
+				t.Errorf("#1 has no architecture: %q", p.ArchitectureError)
+			}
+		case 2:
+			if p.Architecture != nil || !strings.Contains(p.ArchitectureError, "codeboard client diagram --base origin/main --rev origin/b2") {
+				t.Errorf("#2: %+v, %q", p.Architecture, p.ArchitectureError)
+			}
+		}
+	}
+	// Without diagram, graph_diff is not called.
+	asked = nil
+	if _, err := tools.Triage(context.Background(), "", "main", 0, false); err != nil || len(asked) != 0 {
+		t.Errorf("asked %v without diagram, %v", asked, err)
 	}
 }
