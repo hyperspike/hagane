@@ -201,11 +201,11 @@ func (q *Queries) InsertApproval(ctx context.Context, arg InsertApprovalParams) 
 
 const insertAudit = `-- name: InsertAudit :exec
 INSERT INTO audit_log (enterprise_id, at, event, operation, actor_id, actor_login, actor_kind, on_behalf_of,
-  on_behalf_login, credential_id, resource, approval_id, approved_by, approved_by_login)
+  on_behalf_login, credential_id, resource, approval_id, approved_by, approved_by_login, source_ip, user_agent, detail)
 VALUES ($1, $2, $3, $4, $5,
   $6, $7, $8, $9,
   $10, $11, $12, $13,
-  $14)
+  $14, $15, $16, coalesce($17::jsonb, '{}'))
 `
 
 type InsertAuditParams struct {
@@ -223,6 +223,9 @@ type InsertAuditParams struct {
 	ApprovalID      *uuid.UUID
 	ApprovedBy      *uuid.UUID
 	ApprovedByLogin string
+	SourceIp        string
+	UserAgent       string
+	Detail          []byte
 }
 
 func (q *Queries) InsertAudit(ctx context.Context, arg InsertAuditParams) error {
@@ -241,6 +244,9 @@ func (q *Queries) InsertAudit(ctx context.Context, arg InsertAuditParams) error 
 		arg.ApprovalID,
 		arg.ApprovedBy,
 		arg.ApprovedByLogin,
+		arg.SourceIp,
+		arg.UserAgent,
+		arg.Detail,
 	)
 	return err
 }

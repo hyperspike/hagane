@@ -1,0 +1,44 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/OwnerParam'
+  - $ref: '../openapi.yaml#/components/parameters/RepoParam'
+  - $ref: '../openapi.yaml#/components/parameters/LoginParam'
+put:
+  operationId: setCollaborator
+  summary: Give someone a role on a repository
+  description: |
+    They must be a member of the repository's org already, directly or
+    through a team (409 otherwise): collaborators don't bypass the org's
+    visibility. Replaces their role on the repository, if they had one. You
+    can give only a role whose permissions you hold.
+  tags: [members]
+  x-permission: repo.collaborators.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: repo.collaborator.set}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/SetCollaborator'}
+  responses:
+    '200':
+      description: The collaborator, as they are now.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/Collaborator'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+delete:
+  operationId: removeCollaborator
+  summary: Take someone's role on a repository away
+  tags: [members]
+  x-permission: repo.collaborators.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: repo.collaborator.removed}
+  responses:
+    '204': {description: 'No role of their own on it, any more or ever.'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

@@ -705,6 +705,51 @@
     }
   },
   {
+    "name": "get_org_member",
+    "title": "Get an org member",
+    "description": "Get an org member.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "login": {
+          "description": "A user or bot login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$",
+          "type": "string"
+        },
+        "org": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "login",
+        "org"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "login": {
+          "in": "path",
+          "name": "login"
+        },
+        "org": {
+          "in": "path",
+          "name": "org"
+        }
+      },
+      "id": "getOrgMember",
+      "method": "GET",
+      "path": "/orgs/{org}/members/{login}"
+    }
+  },
+  {
     "name": "get_properties",
     "title": "Get a repository's custom properties",
     "description": "Get a repository's custom properties.",
@@ -1171,6 +1216,70 @@
     }
   },
   {
+    "name": "list_collaborators",
+    "title": "List a repository's collaborators",
+    "description": "List a repository's collaborators. Everyone with a role on the repository of their own (not through a team or their org role).",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "cursor": {
+          "description": "Opaque cursor from a previous page's `next_cursor`.",
+          "maxLength": 512,
+          "type": "string"
+        },
+        "limit": {
+          "default": 30,
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "cursor": {
+          "in": "query",
+          "name": "cursor"
+        },
+        "limit": {
+          "in": "query",
+          "name": "limit"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "listCollaborators",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/collaborators"
+    }
+  },
+  {
     "name": "list_compare_files",
     "title": "List a comparison's file patches",
     "description": "List a comparison's file patches. A page of patches, for the compare page and a pull request's Files tab:\ngitdb `DiffService.CompareDiff` limited to the page's paths. It takes the\nids compareCommits resolved, not refs, so a page never mixes two heads, and\nis cached for good.",
@@ -1434,6 +1543,60 @@
       "id": "listOrgIdpGroups",
       "method": "GET",
       "path": "/orgs/{org}/idp-groups"
+    }
+  },
+  {
+    "name": "list_org_members",
+    "title": "List an org's members",
+    "description": "List an org's members. Its own members with their org role, and those who are members only through its teams.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "cursor": {
+          "description": "Opaque cursor from a previous page's `next_cursor`.",
+          "maxLength": 512,
+          "type": "string"
+        },
+        "limit": {
+          "default": 30,
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "org": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "org"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "cursor": {
+          "in": "query",
+          "name": "cursor"
+        },
+        "limit": {
+          "in": "query",
+          "name": "limit"
+        },
+        "org": {
+          "in": "path",
+          "name": "org"
+        }
+      },
+      "id": "listOrgMembers",
+      "method": "GET",
+      "path": "/orgs/{org}/members"
     }
   },
   {

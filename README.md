@@ -65,6 +65,11 @@ Not yet: an API to manage IdPs (the CLI only adds them), client secrets in a sec
 
 Setup, per IdP: `hagane scim-token <idp>` prints the base URL (`$HAGANE_BASE_URL/scim/v2`) and the token for the IdP's provisioning settings.
 
+**Members and collaborators.** An org's members (`/api/v1/orgs/{org}/members`) are its own, each with an org role, and those who are members only through its teams (`"direct": false`). Its members see them (`org.members.read`) and its owners manage them (`org.members.write`). Agents may read but not change members:
+- `PUT .../members/{login}` with `{"role": "owner"}` adds a user or bot of the enterprise, or changes their role. The default role is `member`. You can give only a role whose permissions you hold, and that rule is RLS's (`hagane_org_role_grantable`) as well as the handler's. The org always keeps an owner, so demoting or removing the last one is a 409;
+- `DELETE .../members/{login}` takes everything away in one transaction: the membership, their place on the org's teams, and their own roles on its repos. Rejoining restores none of it. Someone on a team linked to an IdP group is a 409, because the IdP must drop them from the group;
+- a collaborator has a role on one repo of their own (`PUT /api/v1/repos/{owner}/{repo}/collaborators/{login}` with `{"role": "write"}`, `repo.collaborators.write`, held by admins). They must be a member of the repo's org first, so an outside contributor is added as a `member` with no teams. The grant counts only while they stay a member (`"active"`). Writers can list collaborators.
+
 **Teams.** A team is in one org (`/api/v1/orgs/{org}/teams`), with members and a role on each of its repos (`PUT .../teams/{team}/repos/{repo}` with `{"role": "write"}`). Its members are members of the org (the built-in `member` role) and hold the team's repo roles. That's in the permission function, so the API, RLS and gitdb all see it at once:
 - members are the enterprise's users and bots, added by login, or the members of an IdP group (`PUT .../teams/{team}/idp-group`, from the groups `GET /api/v1/orgs/{org}/idp-groups` lists). A linked team's members can't be changed by hand. Linking drops its own list, and unlinking leaves it empty;
 - org owners manage teams (`org.teams.write`) and members see them (`org.teams.read`). Agents may read teams but not change them;

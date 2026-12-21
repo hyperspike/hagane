@@ -1,0 +1,64 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/OrgParam'
+  - $ref: '../openapi.yaml#/components/parameters/LoginParam'
+get:
+  operationId: getOrgMember
+  summary: Get an org member
+  tags: [members]
+  x-permission: org.members.read
+  x-surface: both
+  x-agent: allow
+  responses:
+    '200':
+      description: The member.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/OrgMember'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+put:
+  operationId: setOrgMember
+  summary: Add a member to an org, or change their role
+  description: |
+    A user or bot of the org's enterprise. An outside contributor is added
+    with the member role and no teams before being made a collaborator on a
+    repository. You can give only a role whose permissions you hold, and the
+    org always keeps an owner: demoting the last one is 409.
+  tags: [members]
+  x-permission: org.members.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: org.member.set}
+  requestBody:
+    required: false
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/SetOrgMember'}
+  responses:
+    '200':
+      description: The member, as they are now.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/OrgMember'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+delete:
+  operationId: removeOrgMember
+  summary: Remove a member from an org
+  description: |
+    Takes away their org role, their place on the org's teams and their
+    roles on its repositories, at once. 409 when they are on a team that
+    takes its members from an IdP group (remove them from the group), or
+    are the last owner.
+  tags: [members]
+  x-permission: org.members.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: org.member.removed}
+  responses:
+    '204': {description: 'Not a member, any more or ever.'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

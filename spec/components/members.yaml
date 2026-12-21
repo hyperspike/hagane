@@ -1,0 +1,52 @@
+OrgMember:
+  type: object
+  required: [login, kind, display_name, role, direct]
+  properties:
+    login: {type: string}
+    kind: {type: string, enum: [user, bot, agent]}
+    display_name: {type: string}
+    role: {type: string, description: 'The org role: built-in (member, owner) or the enterprise''s own. member for one who is a member only through a team.'}
+    direct:
+      type: boolean
+      description: 'A member of the org itself; false for one who is a member only through its teams, who stops being one on leaving them.'
+OrgMemberPage:
+  type: object
+  required: [items]
+  properties:
+    items: {type: array, items: {$ref: '#/OrgMember'}}
+    next_cursor: {type: string, nullable: true}
+SetOrgMember:
+  type: object
+  properties:
+    role:
+      type: string
+      minLength: 1
+      maxLength: 100
+      default: member
+      description: 'An org role, built-in (member, owner) or the enterprise''s own. You can give only a role whose permissions you hold.'
+Collaborator:
+  type: object
+  required: [login, kind, display_name, role, active]
+  properties:
+    login: {type: string}
+    kind: {type: string, enum: [user, bot, agent]}
+    display_name: {type: string}
+    role: {type: string, description: 'A repo role, built-in (read, write, maintain, admin) or the enterprise''s own.'}
+    active:
+      type: boolean
+      description: 'Whether the role counts: only while the collaborator is a member of the org, directly or through a team.'
+CollaboratorPage:
+  type: object
+  required: [items]
+  properties:
+    items: {type: array, items: {$ref: '#/Collaborator'}}
+    next_cursor: {type: string, nullable: true}
+SetCollaborator:
+  type: object
+  required: [role]
+  properties:
+    role:
+      type: string
+      minLength: 1
+      maxLength: 100
+      description: 'A repo role, built-in (read, write, maintain, admin) or the enterprise''s own. You can give only a role whose permissions you hold.'

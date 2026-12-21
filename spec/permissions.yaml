@@ -41,6 +41,12 @@ permissions:
   repo.transfer:
     resource: repo
     description: Offer the repo to another org, or withdraw the offer.
+  repo.collaborators.read:
+    resource: repo
+    description: See who has a role on the repo of their own.
+  repo.collaborators.write:
+    resource: repo
+    description: Give org members a role on the repo, or take it away (only roles you hold).
   repo.properties.write:
     resource: repo
     description: Set custom properties. A policy change, so admin-only by default.
@@ -50,6 +56,12 @@ permissions:
   org.repos.create:
     resource: org
     description: Create repos in the org.
+  org.members.read:
+    resource: org
+    description: See the org's members and their org roles.
+  org.members.write:
+    resource: org
+    description: Add and remove the org's members and change their org role (only roles you hold).
   org.teams.read:
     resource: org
     description: See the org's teams, their members and their repositories.
@@ -87,13 +99,18 @@ scopes:
     permissions: [repo.metadata.read, repo.contents.read, repo.properties.read, org.repos.list, user.git.token]
   repo:write:
     extends: repo:read
-    permissions: [repo.branches.write, repo.branches.delete, repo.fork]
+    permissions: [repo.branches.write, repo.branches.delete, repo.fork, repo.collaborators.read]
   repo:admin:
     extends: repo:write
     permissions: [repo.settings.write, repo.delete, repo.restore, repo.transfer,
-                  repo.properties.write]
+                  repo.properties.write, repo.collaborators.write]
   org:repos:
     permissions: [org.repos.list, org.repos.create, org.transfers.respond]
+  org:members:read:
+    permissions: [org.members.read]
+  org:members:
+    extends: org:members:read
+    permissions: [org.members.write]
   org:teams:read:
     permissions: [org.teams.read]
   org:teams:
@@ -110,14 +127,14 @@ roles:
       permissions: [repo.metadata.read, repo.contents.read, repo.fork, repo.properties.read]
     write:
       extends: read
-      permissions: [repo.branches.write, repo.branches.delete]
+      permissions: [repo.branches.write, repo.branches.delete, repo.collaborators.read]
     maintain:
       extends: write
       permissions: [repo.settings.write]
     admin:
       extends: maintain
       permissions: [repo.delete, repo.restore, repo.transfer,
-                    repo.properties.write]
+                    repo.properties.write, repo.collaborators.write]
   org:
     # Everyone, signed in or not, holds viewer on every org; what they can
     # see in a listing is still filtered by each repo's visibility.
@@ -126,10 +143,10 @@ roles:
     # A team member is a member of the team's org too.
     member:
       extends: viewer
-      permissions: [org.teams.read]
+      permissions: [org.teams.read, org.members.read]
     owner:
       extends: member
-      permissions: [org.repos.create, org.teams.write, org.transfers.respond]
+      permissions: [org.repos.create, org.teams.write, org.transfers.respond, org.members.write]
   team:
     # A team's maintainers, and the org's owners (org.teams.write) on every
     # team in the org.

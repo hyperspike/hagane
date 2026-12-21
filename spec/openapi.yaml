@@ -40,6 +40,11 @@ tags:
       Teams in an org. A team's members are members of the org, and the
       team's repository roles are theirs. A team linked to an IdP group (SCIM)
       takes its members from the group; its members can't be changed here.
+  - name: members
+    description: |
+      An org's members and their org roles, and a repository's collaborators:
+      people with a role on it of their own. A collaborator's role counts only
+      while they are a member of the repository's org.
   - name: approvals
     description: |
       Human approval of agent operations marked `x-agent: approve`. The agent's
@@ -70,6 +75,10 @@ paths:
     $ref: paths/org-team-repo.yaml
   /orgs/{org}/teams/{team}/idp-group:
     $ref: paths/org-team-idp-group.yaml
+  /orgs/{org}/members:
+    $ref: paths/org-members.yaml
+  /orgs/{org}/members/{login}:
+    $ref: paths/org-member.yaml
   /orgs/{org}/idp-groups:
     $ref: paths/org-idp-groups.yaml
   /orgs/{org}/transfers:
@@ -92,6 +101,10 @@ paths:
     $ref: paths/repo-topics.yaml
   /repos/{owner}/{repo}/properties:
     $ref: paths/repo-properties.yaml
+  /repos/{owner}/{repo}/collaborators:
+    $ref: paths/repo-collaborators.yaml
+  /repos/{owner}/{repo}/collaborators/{login}:
+    $ref: paths/repo-collaborator.yaml
   /repos/{owner}/{repo}/branches:
     $ref: paths/branches.yaml
   /repos/{owner}/{repo}/branches/{branch}:
@@ -144,6 +157,8 @@ components:
             repo:write: Write branches; fork.
             repo:admin: Administer repositories.
             org:repos: List and create org repositories; accept repositories offered to the org.
+            org:members:read: See an org's members.
+            org:members: Manage an org's members and their org roles.
             org:teams:read: See teams, their members and repositories.
             org:teams: Manage teams, their members, repositories and IdP group, as far as the user may.
             user:repos: Create your own repositories.
@@ -413,6 +428,18 @@ components:
       $ref: components/teams.yaml#/IdpGroup
     IdpGroupPage:
       $ref: components/teams.yaml#/IdpGroupPage
+    OrgMember:
+      $ref: components/members.yaml#/OrgMember
+    OrgMemberPage:
+      $ref: components/members.yaml#/OrgMemberPage
+    SetOrgMember:
+      $ref: components/members.yaml#/SetOrgMember
+    Collaborator:
+      $ref: components/members.yaml#/Collaborator
+    CollaboratorPage:
+      $ref: components/members.yaml#/CollaboratorPage
+    SetCollaborator:
+      $ref: components/members.yaml#/SetCollaborator
     Approval:
       $ref: components/approvals.yaml#/Approval
     ApprovalPage:

@@ -65,6 +65,27 @@ func (e BlobViewMode) Valid() bool {
 	}
 }
 
+// Defines values for CollaboratorKind.
+const (
+	CollaboratorKindAgent CollaboratorKind = "agent"
+	CollaboratorKindBot   CollaboratorKind = "bot"
+	CollaboratorKindUser  CollaboratorKind = "user"
+)
+
+// Valid indicates whether the value is a known member of the CollaboratorKind enum.
+func (e CollaboratorKind) Valid() bool {
+	switch e {
+	case CollaboratorKindAgent:
+		return true
+	case CollaboratorKindBot:
+		return true
+	case CollaboratorKindUser:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for CreateGitTokenAccess.
 const (
 	Read  CreateGitTokenAccess = "read"
@@ -173,6 +194,27 @@ func (e FileStatStatus) Valid() bool {
 	case FileStatStatusRenamed:
 		return true
 	case FileStatStatusTypeChanged:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OrgMemberKind.
+const (
+	OrgMemberKindAgent OrgMemberKind = "agent"
+	OrgMemberKindBot   OrgMemberKind = "bot"
+	OrgMemberKindUser  OrgMemberKind = "user"
+)
+
+// Valid indicates whether the value is a known member of the OrgMemberKind enum.
+func (e OrgMemberKind) Valid() bool {
+	switch e {
+	case OrgMemberKindAgent:
+		return true
+	case OrgMemberKindBot:
+		return true
+	case OrgMemberKindUser:
 		return true
 	default:
 		return false
@@ -523,6 +565,27 @@ type BranchPage struct {
 	NextCursor *string  `json:"next_cursor"`
 }
 
+// Collaborator defines model for Collaborator.
+type Collaborator struct {
+	// Active Whether the role counts: only while the collaborator is a member of the org, directly or through a team.
+	Active      bool             `json:"active"`
+	DisplayName string           `json:"display_name"`
+	Kind        CollaboratorKind `json:"kind"`
+	Login       string           `json:"login"`
+
+	// Role A repo role, built-in (read, write, maintain, admin) or the enterprise's own.
+	Role string `json:"role"`
+}
+
+// CollaboratorKind defines model for Collaborator.Kind.
+type CollaboratorKind string
+
+// CollaboratorPage defines model for CollaboratorPage.
+type CollaboratorPage struct {
+	Items      []Collaborator `json:"items"`
+	NextCursor *string        `json:"next_cursor"`
+}
+
 // CommitView A commit and its changes against its first parent, for the commit page.
 type CommitView struct {
 	Commit GitCommit `json:"commit"`
@@ -759,6 +822,27 @@ type MergeStatus struct {
 	Mergeable       bool `json:"mergeable"`
 }
 
+// OrgMember defines model for OrgMember.
+type OrgMember struct {
+	// Direct A member of the org itself; false for one who is a member only through its teams, who stops being one on leaving them.
+	Direct      bool          `json:"direct"`
+	DisplayName string        `json:"display_name"`
+	Kind        OrgMemberKind `json:"kind"`
+	Login       string        `json:"login"`
+
+	// Role The org role: built-in (member, owner) or the enterprise's own. member for one who is a member only through a team.
+	Role string `json:"role"`
+}
+
+// OrgMemberKind defines model for OrgMember.Kind.
+type OrgMemberKind string
+
+// OrgMemberPage defines model for OrgMemberPage.
+type OrgMemberPage struct {
+	Items      []OrgMember `json:"items"`
+	NextCursor *string     `json:"next_cursor"`
+}
+
 // OwnerRef defines model for OwnerRef.
 type OwnerRef struct {
 	Id    openapi_types.UUID `json:"id"`
@@ -846,6 +930,18 @@ type RepositoryObjectFormat string
 type RepositoryPage struct {
 	Items      []Repository `json:"items"`
 	NextCursor *string      `json:"next_cursor"`
+}
+
+// SetCollaborator defines model for SetCollaborator.
+type SetCollaborator struct {
+	// Role A repo role, built-in (read, write, maintain, admin) or the enterprise's own. You can give only a role whose permissions you hold.
+	Role string `json:"role"`
+}
+
+// SetOrgMember defines model for SetOrgMember.
+type SetOrgMember struct {
+	// Role An org role, built-in (member, owner) or the enterprise's own. You can give only a role whose permissions you hold.
+	Role *string `json:"role,omitempty"`
 }
 
 // SetTeamMember defines model for SetTeamMember.
@@ -1146,6 +1242,13 @@ type ListOrgIdpGroupsParams struct {
 	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
+// ListOrgMembersParams defines parameters for ListOrgMembers.
+type ListOrgMembersParams struct {
+	// Cursor Opaque cursor from a previous page's `next_cursor`.
+	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
 // ListOrgRepositoriesParams defines parameters for ListOrgRepositories.
 type ListOrgRepositoriesParams struct {
 	// Cursor Opaque cursor from a previous page's `next_cursor`.
@@ -1259,6 +1362,13 @@ type RenameBranchParams struct {
 	ApprovalId *ApprovalHeaderParam `json:"Approval-Id,omitempty"`
 }
 
+// ListCollaboratorsParams defines parameters for ListCollaborators.
+type ListCollaboratorsParams struct {
+	// Cursor Opaque cursor from a previous page's `next_cursor`.
+	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
 // GetCommitParams defines parameters for GetCommit.
 type GetCommitParams struct {
 	// IfNoneMatch An `ETag` from an earlier read; 304 when it still holds.
@@ -1367,6 +1477,9 @@ type ApproveApprovalJSONRequestBody = ApprovalDecision
 // RejectApprovalJSONRequestBody defines body for RejectApproval for application/json ContentType.
 type RejectApprovalJSONRequestBody = ApprovalDecision
 
+// SetOrgMemberJSONRequestBody defines body for SetOrgMember for application/json ContentType.
+type SetOrgMemberJSONRequestBody = SetOrgMember
+
 // CreateOrgRepositoryJSONRequestBody defines body for CreateOrgRepository for application/json ContentType.
 type CreateOrgRepositoryJSONRequestBody = CreateRepository
 
@@ -1396,6 +1509,9 @@ type CreateBranchJSONRequestBody = CreateBranch
 
 // RenameBranchJSONRequestBody defines body for RenameBranch for application/json ContentType.
 type RenameBranchJSONRequestBody = RenameBranch
+
+// SetCollaboratorJSONRequestBody defines body for SetCollaborator for application/json ContentType.
+type SetCollaboratorJSONRequestBody = SetCollaborator
 
 // CreateForkJSONRequestBody defines body for CreateFork for application/json ContentType.
 type CreateForkJSONRequestBody = CreateFork
@@ -1626,6 +1742,52 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /orgs/{org}/idp-groups (the `ListOrgIdpGroups` operationId).
 	ListOrgIdpGroups(ctx context.Context, org OrgParam, params *ListOrgIdpGroupsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListOrgMembers List an org's members
+	//
+	// Its own members with their org role, and those who are members only through its teams.
+	//
+	// Corresponds with GET /orgs/{org}/members (the `ListOrgMembers` operationId).
+	ListOrgMembers(ctx context.Context, org OrgParam, params *ListOrgMembersParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RemoveOrgMember Remove a member from an org
+	//
+	// Takes away their org role, their place on the org's teams and their
+	// roles on its repositories, at once. 409 when they are on a team that
+	// takes its members from an IdP group (remove them from the group), or
+	// are the last owner.
+	//
+	// Corresponds with DELETE /orgs/{org}/members/{login} (the `RemoveOrgMember` operationId).
+	RemoveOrgMember(ctx context.Context, org OrgParam, login LoginParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetOrgMember Get an org member
+	//
+	// Corresponds with GET /orgs/{org}/members/{login} (the `GetOrgMember` operationId).
+	GetOrgMember(ctx context.Context, org OrgParam, login LoginParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetOrgMemberWithBody Add a member to an org, or change their role
+	//
+	// A user or bot of the org's enterprise. An outside contributor is added
+	// with the member role and no teams before being made a collaborator on a
+	// repository. You can give only a role whose permissions you hold, and the
+	// org always keeps an owner: demoting the last one is 409.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /orgs/{org}/members/{login} (the `SetOrgMember` operationId).
+	SetOrgMemberWithBody(ctx context.Context, org OrgParam, login LoginParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetOrgMember Add a member to an org, or change their role
+	//
+	// A user or bot of the org's enterprise. An outside contributor is added
+	// with the member role and no teams before being made a collaborator on a
+	// repository. You can give only a role whose permissions you hold, and the
+	// org always keeps an owner: demoting the last one is 409.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /orgs/{org}/members/{login} (the `SetOrgMember` operationId).
+	SetOrgMember(ctx context.Context, org OrgParam, login LoginParam, body SetOrgMemberJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListOrgRepositories List an org's repositories visible to the caller
 	//
@@ -1918,6 +2080,42 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /repos/{owner}/{repo}/branches/{branch}/sync (the `SyncForkBranch` operationId).
 	SyncForkBranch(ctx context.Context, owner OwnerParam, repo RepoParam, branch BranchParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListCollaborators List a repository's collaborators
+	//
+	// Everyone with a role on the repository of their own (not through a team or their org role).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/collaborators (the `ListCollaborators` operationId).
+	ListCollaborators(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListCollaboratorsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RemoveCollaborator Take someone's role on a repository away
+	//
+	// Corresponds with DELETE /repos/{owner}/{repo}/collaborators/{login} (the `RemoveCollaborator` operationId).
+	RemoveCollaborator(ctx context.Context, owner OwnerParam, repo RepoParam, login LoginParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetCollaboratorWithBody Give someone a role on a repository
+	//
+	// They must be a member of the repository's org already, directly or
+	// through a team (409 otherwise): collaborators don't bypass the org's
+	// visibility. Replaces their role on the repository, if they had one. You
+	// can give only a role whose permissions you hold.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/collaborators/{login} (the `SetCollaborator` operationId).
+	SetCollaboratorWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, login LoginParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetCollaborator Give someone a role on a repository
+	//
+	// They must be a member of the repository's org already, directly or
+	// through a team (409 otherwise): collaborators don't bypass the org's
+	// visibility. Replaces their role on the repository, if they had one. You
+	// can give only a role whose permissions you hold.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/collaborators/{login} (the `SetCollaborator` operationId).
+	SetCollaborator(ctx context.Context, owner OwnerParam, repo RepoParam, login LoginParam, body SetCollaboratorJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetCommit Get a commit and its changes
 	//
@@ -2218,6 +2416,102 @@ func (c *Client) RejectApproval(ctx context.Context, approvalId ApprovalIDParam,
 // Corresponds with GET /orgs/{org}/idp-groups (the `ListOrgIdpGroups` operationId).
 func (c *Client) ListOrgIdpGroups(ctx context.Context, org OrgParam, params *ListOrgIdpGroupsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewListOrgIdpGroupsRequest(c.Server, org, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListOrgMembers List an org's members
+//
+// Its own members with their org role, and those who are members only through its teams.
+//
+// Corresponds with GET /orgs/{org}/members (the `ListOrgMembers` operationId).
+func (c *Client) ListOrgMembers(ctx context.Context, org OrgParam, params *ListOrgMembersParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListOrgMembersRequest(c.Server, org, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RemoveOrgMember Remove a member from an org
+//
+// Takes away their org role, their place on the org's teams and their
+// roles on its repositories, at once. 409 when they are on a team that
+// takes its members from an IdP group (remove them from the group), or
+// are the last owner.
+//
+// Corresponds with DELETE /orgs/{org}/members/{login} (the `RemoveOrgMember` operationId).
+func (c *Client) RemoveOrgMember(ctx context.Context, org OrgParam, login LoginParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRemoveOrgMemberRequest(c.Server, org, login)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetOrgMember Get an org member
+//
+// Corresponds with GET /orgs/{org}/members/{login} (the `GetOrgMember` operationId).
+func (c *Client) GetOrgMember(ctx context.Context, org OrgParam, login LoginParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetOrgMemberRequest(c.Server, org, login)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetOrgMemberWithBody Add a member to an org, or change their role
+//
+// A user or bot of the org's enterprise. An outside contributor is added
+// with the member role and no teams before being made a collaborator on a
+// repository. You can give only a role whose permissions you hold, and the
+// org always keeps an owner: demoting the last one is 409.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /orgs/{org}/members/{login} (the `SetOrgMember` operationId).
+func (c *Client) SetOrgMemberWithBody(ctx context.Context, org OrgParam, login LoginParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetOrgMemberRequestWithBody(c.Server, org, login, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetOrgMember Add a member to an org, or change their role
+//
+// A user or bot of the org's enterprise. An outside contributor is added
+// with the member role and no teams before being made a collaborator on a
+// repository. You can give only a role whose permissions you hold, and the
+// org always keeps an owner: demoting the last one is 409.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /orgs/{org}/members/{login} (the `SetOrgMember` operationId).
+func (c *Client) SetOrgMember(ctx context.Context, org OrgParam, login LoginParam, body SetOrgMemberJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetOrgMemberRequest(c.Server, org, login, body)
 	if err != nil {
 		return nil, err
 	}
@@ -2920,6 +3214,82 @@ func (c *Client) SyncForkBranch(ctx context.Context, owner OwnerParam, repo Repo
 	return c.Client.Do(req)
 }
 
+// ListCollaborators List a repository's collaborators
+//
+// Everyone with a role on the repository of their own (not through a team or their org role).
+//
+// Corresponds with GET /repos/{owner}/{repo}/collaborators (the `ListCollaborators` operationId).
+func (c *Client) ListCollaborators(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListCollaboratorsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListCollaboratorsRequest(c.Server, owner, repo, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RemoveCollaborator Take someone's role on a repository away
+//
+// Corresponds with DELETE /repos/{owner}/{repo}/collaborators/{login} (the `RemoveCollaborator` operationId).
+func (c *Client) RemoveCollaborator(ctx context.Context, owner OwnerParam, repo RepoParam, login LoginParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRemoveCollaboratorRequest(c.Server, owner, repo, login)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetCollaboratorWithBody Give someone a role on a repository
+//
+// They must be a member of the repository's org already, directly or
+// through a team (409 otherwise): collaborators don't bypass the org's
+// visibility. Replaces their role on the repository, if they had one. You
+// can give only a role whose permissions you hold.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /repos/{owner}/{repo}/collaborators/{login} (the `SetCollaborator` operationId).
+func (c *Client) SetCollaboratorWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, login LoginParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetCollaboratorRequestWithBody(c.Server, owner, repo, login, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetCollaborator Give someone a role on a repository
+//
+// They must be a member of the repository's org already, directly or
+// through a team (409 otherwise): collaborators don't bypass the org's
+// visibility. Replaces their role on the repository, if they had one. You
+// can give only a role whose permissions you hold.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /repos/{owner}/{repo}/collaborators/{login} (the `SetCollaborator` operationId).
+func (c *Client) SetCollaborator(ctx context.Context, owner OwnerParam, repo RepoParam, login LoginParam, body SetCollaboratorJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetCollaboratorRequest(c.Server, owner, repo, login, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // GetCommit Get a commit and its changes
 //
 // The commit page: gitdb `CommitService.GetCommit` and
@@ -3555,6 +3925,215 @@ func NewListOrgIdpGroupsRequest(server string, org OrgParam, params *ListOrgIdpG
 	if err != nil {
 		return nil, err
 	}
+
+	return req, nil
+}
+
+// NewListOrgMembersRequest constructs an http.Request for the ListOrgMembers method
+func NewListOrgMembersRequest(server string, org OrgParam, params *ListOrgMembersParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/members"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewRemoveOrgMemberRequest constructs an http.Request for the RemoveOrgMember method
+func NewRemoveOrgMemberRequest(server string, org OrgParam, login LoginParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "login", login, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/members/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetOrgMemberRequest constructs an http.Request for the GetOrgMember method
+func NewGetOrgMemberRequest(server string, org OrgParam, login LoginParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "login", login, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/members/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewSetOrgMemberRequest calls the generic SetOrgMember builder with application/json body
+func NewSetOrgMemberRequest(server string, org OrgParam, login LoginParam, body SetOrgMemberJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewSetOrgMemberRequestWithBody(server, org, login, "application/json", bodyReader)
+}
+
+// NewSetOrgMemberRequestWithBody constructs an http.Request for the SetOrgMember method, with any body, and a specified content type
+func NewSetOrgMemberRequestWithBody(server string, org OrgParam, login LoginParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "login", login, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/members/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -5411,6 +5990,195 @@ func NewSyncForkBranchRequest(server string, owner OwnerParam, repo RepoParam, b
 	return req, nil
 }
 
+// NewListCollaboratorsRequest constructs an http.Request for the ListCollaborators method
+func NewListCollaboratorsRequest(server string, owner OwnerParam, repo RepoParam, params *ListCollaboratorsParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/collaborators"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewRemoveCollaboratorRequest constructs an http.Request for the RemoveCollaborator method
+func NewRemoveCollaboratorRequest(server string, owner OwnerParam, repo RepoParam, login LoginParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "login", login, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/collaborators/" + pathParam2
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewSetCollaboratorRequest calls the generic SetCollaborator builder with application/json body
+func NewSetCollaboratorRequest(server string, owner OwnerParam, repo RepoParam, login LoginParam, body SetCollaboratorJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewSetCollaboratorRequestWithBody(server, owner, repo, login, "application/json", bodyReader)
+}
+
+// NewSetCollaboratorRequestWithBody constructs an http.Request for the SetCollaborator method, with any body, and a specified content type
+func NewSetCollaboratorRequestWithBody(server string, owner OwnerParam, repo RepoParam, login LoginParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "login", login, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/collaborators/" + pathParam2
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewGetCommitRequest constructs an http.Request for the GetCommit method
 func NewGetCommitRequest(server string, owner OwnerParam, repo RepoParam, sha CommitIDParam, params *GetCommitParams) (*http.Request, error) {
 	var err error
@@ -6713,6 +7481,58 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /orgs/{org}/idp-groups (the `ListOrgIdpGroups` operationId).
 	ListOrgIdpGroupsWithResponse(ctx context.Context, org OrgParam, params *ListOrgIdpGroupsParams, reqEditors ...RequestEditorFn) (*ListOrgIdpGroupsResponse, error)
 
+	// ListOrgMembersWithResponse List an org's members
+	//
+	// Its own members with their org role, and those who are members only through its teams.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /orgs/{org}/members (the `ListOrgMembers` operationId).
+	ListOrgMembersWithResponse(ctx context.Context, org OrgParam, params *ListOrgMembersParams, reqEditors ...RequestEditorFn) (*ListOrgMembersResponse, error)
+
+	// RemoveOrgMemberWithResponse Remove a member from an org
+	//
+	// Takes away their org role, their place on the org's teams and their
+	// roles on its repositories, at once. 409 when they are on a team that
+	// takes its members from an IdP group (remove them from the group), or
+	// are the last owner.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /orgs/{org}/members/{login} (the `RemoveOrgMember` operationId).
+	RemoveOrgMemberWithResponse(ctx context.Context, org OrgParam, login LoginParam, reqEditors ...RequestEditorFn) (*RemoveOrgMemberResponse, error)
+
+	// GetOrgMemberWithResponse Get an org member
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /orgs/{org}/members/{login} (the `GetOrgMember` operationId).
+	GetOrgMemberWithResponse(ctx context.Context, org OrgParam, login LoginParam, reqEditors ...RequestEditorFn) (*GetOrgMemberResponse, error)
+
+	// SetOrgMemberWithBodyWithResponse Add a member to an org, or change their role
+	//
+	// A user or bot of the org's enterprise. An outside contributor is added
+	// with the member role and no teams before being made a collaborator on a
+	// repository. You can give only a role whose permissions you hold, and the
+	// org always keeps an owner: demoting the last one is 409.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /orgs/{org}/members/{login} (the `SetOrgMember` operationId).
+	SetOrgMemberWithBodyWithResponse(ctx context.Context, org OrgParam, login LoginParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetOrgMemberResponse, error)
+
+	// SetOrgMemberWithResponse Add a member to an org, or change their role
+	//
+	// A user or bot of the org's enterprise. An outside contributor is added
+	// with the member role and no teams before being made a collaborator on a
+	// repository. You can give only a role whose permissions you hold, and the
+	// org always keeps an owner: demoting the last one is 409.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /orgs/{org}/members/{login} (the `SetOrgMember` operationId).
+	SetOrgMemberWithResponse(ctx context.Context, org OrgParam, login LoginParam, body SetOrgMemberJSONRequestBody, reqEditors ...RequestEditorFn) (*SetOrgMemberResponse, error)
+
 	// ListOrgRepositoriesWithResponse List an org's repositories visible to the caller
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -7044,6 +7864,46 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /repos/{owner}/{repo}/branches/{branch}/sync (the `SyncForkBranch` operationId).
 	SyncForkBranchWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, branch BranchParam, reqEditors ...RequestEditorFn) (*SyncForkBranchResponse, error)
+
+	// ListCollaboratorsWithResponse List a repository's collaborators
+	//
+	// Everyone with a role on the repository of their own (not through a team or their org role).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/collaborators (the `ListCollaborators` operationId).
+	ListCollaboratorsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListCollaboratorsParams, reqEditors ...RequestEditorFn) (*ListCollaboratorsResponse, error)
+
+	// RemoveCollaboratorWithResponse Take someone's role on a repository away
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /repos/{owner}/{repo}/collaborators/{login} (the `RemoveCollaborator` operationId).
+	RemoveCollaboratorWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, login LoginParam, reqEditors ...RequestEditorFn) (*RemoveCollaboratorResponse, error)
+
+	// SetCollaboratorWithBodyWithResponse Give someone a role on a repository
+	//
+	// They must be a member of the repository's org already, directly or
+	// through a team (409 otherwise): collaborators don't bypass the org's
+	// visibility. Replaces their role on the repository, if they had one. You
+	// can give only a role whose permissions you hold.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/collaborators/{login} (the `SetCollaborator` operationId).
+	SetCollaboratorWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, login LoginParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetCollaboratorResponse, error)
+
+	// SetCollaboratorWithResponse Give someone a role on a repository
+	//
+	// They must be a member of the repository's org already, directly or
+	// through a team (409 otherwise): collaborators don't bypass the org's
+	// visibility. Replaces their role on the repository, if they had one. You
+	// can give only a role whose permissions you hold.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/collaborators/{login} (the `SetCollaborator` operationId).
+	SetCollaboratorWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, login LoginParam, body SetCollaboratorJSONRequestBody, reqEditors ...RequestEditorFn) (*SetCollaboratorResponse, error)
 
 	// GetCommitWithResponse Get a commit and its changes
 	//
@@ -7496,6 +8356,240 @@ func (r ListOrgIdpGroupsResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r ListOrgIdpGroupsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListOrgMembersResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *OrgMemberPage
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListOrgMembersResponse) GetJSON200() *OrgMemberPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListOrgMembersResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListOrgMembersResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListOrgMembersResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListOrgMembersResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListOrgMembersResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListOrgMembersResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type RemoveOrgMemberResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r RemoveOrgMemberResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r RemoveOrgMemberResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r RemoveOrgMemberResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r RemoveOrgMemberResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RemoveOrgMemberResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RemoveOrgMemberResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RemoveOrgMemberResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetOrgMemberResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *OrgMember
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetOrgMemberResponse) GetJSON200() *OrgMember {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetOrgMemberResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetOrgMemberResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetOrgMemberResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetOrgMemberResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetOrgMemberResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetOrgMemberResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type SetOrgMemberResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *OrgMember
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SetOrgMemberResponse) GetJSON200() *OrgMember {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r SetOrgMemberResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r SetOrgMemberResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r SetOrgMemberResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r SetOrgMemberResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r SetOrgMemberResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SetOrgMemberResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SetOrgMemberResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SetOrgMemberResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -9364,6 +10458,178 @@ func (r SyncForkBranchResponse) ContentType() string {
 	return ""
 }
 
+type ListCollaboratorsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *CollaboratorPage
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListCollaboratorsResponse) GetJSON200() *CollaboratorPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListCollaboratorsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListCollaboratorsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListCollaboratorsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListCollaboratorsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListCollaboratorsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListCollaboratorsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type RemoveCollaboratorResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r RemoveCollaboratorResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r RemoveCollaboratorResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r RemoveCollaboratorResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RemoveCollaboratorResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RemoveCollaboratorResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RemoveCollaboratorResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type SetCollaboratorResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Collaborator
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SetCollaboratorResponse) GetJSON200() *Collaborator {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r SetCollaboratorResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r SetCollaboratorResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r SetCollaboratorResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r SetCollaboratorResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r SetCollaboratorResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SetCollaboratorResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SetCollaboratorResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SetCollaboratorResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 // GetCommitResponse200Headers the declared response headers of an HTTP 200 response for GetCommit
 type GetCommitResponse200Headers struct {
 	CacheControl *string
@@ -10596,6 +11862,88 @@ func (c *ClientWithResponses) ListOrgIdpGroupsWithResponse(ctx context.Context, 
 	return ParseListOrgIdpGroupsResponse(rsp)
 }
 
+// ListOrgMembersWithResponse List an org's members
+//
+// Its own members with their org role, and those who are members only through its teams.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /orgs/{org}/members (the `ListOrgMembers` operationId).
+func (c *ClientWithResponses) ListOrgMembersWithResponse(ctx context.Context, org OrgParam, params *ListOrgMembersParams, reqEditors ...RequestEditorFn) (*ListOrgMembersResponse, error) {
+	rsp, err := c.ListOrgMembers(ctx, org, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListOrgMembersResponse(rsp)
+}
+
+// RemoveOrgMemberWithResponse Remove a member from an org
+//
+// Takes away their org role, their place on the org's teams and their
+// roles on its repositories, at once. 409 when they are on a team that
+// takes its members from an IdP group (remove them from the group), or
+// are the last owner.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /orgs/{org}/members/{login} (the `RemoveOrgMember` operationId).
+func (c *ClientWithResponses) RemoveOrgMemberWithResponse(ctx context.Context, org OrgParam, login LoginParam, reqEditors ...RequestEditorFn) (*RemoveOrgMemberResponse, error) {
+	rsp, err := c.RemoveOrgMember(ctx, org, login, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRemoveOrgMemberResponse(rsp)
+}
+
+// GetOrgMemberWithResponse Get an org member
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /orgs/{org}/members/{login} (the `GetOrgMember` operationId).
+func (c *ClientWithResponses) GetOrgMemberWithResponse(ctx context.Context, org OrgParam, login LoginParam, reqEditors ...RequestEditorFn) (*GetOrgMemberResponse, error) {
+	rsp, err := c.GetOrgMember(ctx, org, login, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetOrgMemberResponse(rsp)
+}
+
+// SetOrgMemberWithBodyWithResponse Add a member to an org, or change their role
+//
+// A user or bot of the org's enterprise. An outside contributor is added
+// with the member role and no teams before being made a collaborator on a
+// repository. You can give only a role whose permissions you hold, and the
+// org always keeps an owner: demoting the last one is 409.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /orgs/{org}/members/{login} (the `SetOrgMember` operationId).
+func (c *ClientWithResponses) SetOrgMemberWithBodyWithResponse(ctx context.Context, org OrgParam, login LoginParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetOrgMemberResponse, error) {
+	rsp, err := c.SetOrgMemberWithBody(ctx, org, login, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetOrgMemberResponse(rsp)
+}
+
+// SetOrgMemberWithResponse Add a member to an org, or change their role
+//
+// A user or bot of the org's enterprise. An outside contributor is added
+// with the member role and no teams before being made a collaborator on a
+// repository. You can give only a role whose permissions you hold, and the
+// org always keeps an owner: demoting the last one is 409.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /orgs/{org}/members/{login} (the `SetOrgMember` operationId).
+func (c *ClientWithResponses) SetOrgMemberWithResponse(ctx context.Context, org OrgParam, login LoginParam, body SetOrgMemberJSONRequestBody, reqEditors ...RequestEditorFn) (*SetOrgMemberResponse, error) {
+	rsp, err := c.SetOrgMember(ctx, org, login, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetOrgMemberResponse(rsp)
+}
+
 // ListOrgRepositoriesWithResponse List an org's repositories visible to the caller
 //
 // Returns a wrapper object for the known response body format(s).
@@ -11168,6 +12516,70 @@ func (c *ClientWithResponses) SyncForkBranchWithResponse(ctx context.Context, ow
 	return ParseSyncForkBranchResponse(rsp)
 }
 
+// ListCollaboratorsWithResponse List a repository's collaborators
+//
+// Everyone with a role on the repository of their own (not through a team or their org role).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/collaborators (the `ListCollaborators` operationId).
+func (c *ClientWithResponses) ListCollaboratorsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListCollaboratorsParams, reqEditors ...RequestEditorFn) (*ListCollaboratorsResponse, error) {
+	rsp, err := c.ListCollaborators(ctx, owner, repo, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListCollaboratorsResponse(rsp)
+}
+
+// RemoveCollaboratorWithResponse Take someone's role on a repository away
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /repos/{owner}/{repo}/collaborators/{login} (the `RemoveCollaborator` operationId).
+func (c *ClientWithResponses) RemoveCollaboratorWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, login LoginParam, reqEditors ...RequestEditorFn) (*RemoveCollaboratorResponse, error) {
+	rsp, err := c.RemoveCollaborator(ctx, owner, repo, login, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRemoveCollaboratorResponse(rsp)
+}
+
+// SetCollaboratorWithBodyWithResponse Give someone a role on a repository
+//
+// They must be a member of the repository's org already, directly or
+// through a team (409 otherwise): collaborators don't bypass the org's
+// visibility. Replaces their role on the repository, if they had one. You
+// can give only a role whose permissions you hold.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /repos/{owner}/{repo}/collaborators/{login} (the `SetCollaborator` operationId).
+func (c *ClientWithResponses) SetCollaboratorWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, login LoginParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetCollaboratorResponse, error) {
+	rsp, err := c.SetCollaboratorWithBody(ctx, owner, repo, login, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetCollaboratorResponse(rsp)
+}
+
+// SetCollaboratorWithResponse Give someone a role on a repository
+//
+// They must be a member of the repository's org already, directly or
+// through a team (409 otherwise): collaborators don't bypass the org's
+// visibility. Replaces their role on the repository, if they had one. You
+// can give only a role whose permissions you hold.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /repos/{owner}/{repo}/collaborators/{login} (the `SetCollaborator` operationId).
+func (c *ClientWithResponses) SetCollaboratorWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, login LoginParam, body SetCollaboratorJSONRequestBody, reqEditors ...RequestEditorFn) (*SetCollaboratorResponse, error) {
+	rsp, err := c.SetCollaborator(ctx, owner, repo, login, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetCollaboratorResponse(rsp)
+}
+
 // GetCommitWithResponse Get a commit and its changes
 //
 // The commit page: gitdb `CommitService.GetCommit` and
@@ -11695,6 +13107,183 @@ func ParseListOrgIdpGroupsResponse(rsp *http.Response) (*ListOrgIdpGroupsRespons
 			return nil, err
 		}
 		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListOrgMembersResponse parses an HTTP response from a ListOrgMembersWithResponse call
+func ParseListOrgMembersResponse(rsp *http.Response) (*ListOrgMembersResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListOrgMembersResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest OrgMemberPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRemoveOrgMemberResponse parses an HTTP response from a RemoveOrgMemberWithResponse call
+func ParseRemoveOrgMemberResponse(rsp *http.Response) (*RemoveOrgMemberResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RemoveOrgMemberResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetOrgMemberResponse parses an HTTP response from a GetOrgMemberWithResponse call
+func ParseGetOrgMemberResponse(rsp *http.Response) (*GetOrgMemberResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetOrgMemberResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest OrgMember
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSetOrgMemberResponse parses an HTTP response from a SetOrgMemberWithResponse call
+func ParseSetOrgMemberResponse(rsp *http.Response) (*SetOrgMemberResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SetOrgMemberResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest OrgMember
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest ErrorResponse
@@ -13186,6 +14775,136 @@ func ParseSyncForkBranchResponse(rsp *http.Response) (*SyncForkBranchResponse, e
 			return nil, err
 		}
 		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListCollaboratorsResponse parses an HTTP response from a ListCollaboratorsWithResponse call
+func ParseListCollaboratorsResponse(rsp *http.Response) (*ListCollaboratorsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListCollaboratorsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest CollaboratorPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRemoveCollaboratorResponse parses an HTTP response from a RemoveCollaboratorWithResponse call
+func ParseRemoveCollaboratorResponse(rsp *http.Response) (*RemoveCollaboratorResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RemoveCollaboratorResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSetCollaboratorResponse parses an HTTP response from a SetCollaboratorWithResponse call
+func ParseSetCollaboratorResponse(rsp *http.Response) (*SetCollaboratorResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SetCollaboratorResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Collaborator
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundResponse

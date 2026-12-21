@@ -2,6 +2,8 @@ package server
 
 import (
 	"context"
+	"encoding/json"
+	"net"
 	"net/http"
 	"slices"
 	"strings"
@@ -87,7 +89,10 @@ func credentialFrom(ctx context.Context) *Credential {
 // such as an idempotent replay that must not be audited twice.
 type requestState struct {
 	replayed bool
-	resource string // set by handlers that create the resource
+	resource string         // set by handlers that create the resource
+	detail   map[string]any // what changed, for the audit record
+	// From the request, for the audit record.
+	sourceIP, userAgent string
 }
 
 func stateFrom(ctx context.Context) *requestState {
@@ -190,6 +195,7 @@ func (s *Server) authorize(f StrictHandlerFunc, operationID string) StrictHandle
 type AuditRecord struct {
 	Event, Operation, Actor, ActorKind, OnBehalfOf, Resource string
 	ApprovalID, ApprovedBy                                   string
+	Detail                                                   map[string]any
 }
 
 // record writes an audit record in the request's transaction.
@@ -205,10 +211,29 @@ func (s *Server) record(ctx context.Context, rec AuditRecord, approvedBy string)
 		Resource: rec.Resource, ApprovalID: uuidPtr(rec.ApprovalID),
 		ApprovedBy: uuidPtr(approvedBy), ApprovedByLogin: rec.ApprovedBy,
 	}
+	if st := stateFrom(ctx); st != nil {
+		arg.SourceIp, arg.UserAgent = st.sourceIP, st.userAgent
+	}
+	if len(rec.Detail) > 0 {
+		b, err := json.Marshal(rec.Detail)
+		if err != nil {
+			return err
+		}
+		arg.Detail = b
+	}
 	if cred != nil {
 		arg.CredentialID = uuidPtr(cred.ID)
 	}
 	return q(ctx).InsertAudit(ctx, arg)
+}
+
+// sourceIP is the caller's address. A trusted proxy's forwarded address
+// isn't honoured yet, so behind one this is the proxy's.
+func sourceIP(r *http.Request) string {
+	if host, _, err := net.SplitHostPort(r.RemoteAddr); err == nil {
+		return host
+	}
+	return r.RemoteAddr
 }
 
 func uuidPtr(s string) *uuid.UUID {
@@ -224,7 +249,7 @@ func uuidPtr(s string) *uuid.UUID {
 func (s *Server) audit(f StrictHandlerFunc, operationID string) StrictHandlerFunc {
 	meta := specmeta.ByHandler[operationID]
 	return func(ctx context.Context, w http.ResponseWriter, r *http.Request, req any) (any, error) {
-		st := &requestState{}
+		st := &requestState{sourceIP: sourceIP(r), userAgent: r.UserAgent()}
 		ctx = context.WithValue(ctx, stateKey, st)
 		resp, err := f(ctx, w, r, req)
 		if err != nil || meta.AuditEvent == "" || st.replayed {
@@ -237,6 +262,7 @@ func (s *Server) audit(f StrictHandlerFunc, operationID string) StrictHandlerFun
 		if st.resource != "" {
 			rec.Resource = st.resource
 		}
+		rec.Detail = st.detail
 		var approvedBy string
 		if a, ok := ctx.Value(approvalKey).(*approvalRow); ok {
 			rec.ApprovalID, rec.ApprovedBy, approvedBy = a.ID, a.DecidedBy, a.DecidedByID

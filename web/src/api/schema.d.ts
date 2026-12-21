@@ -229,6 +229,63 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/orgs/{org}/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List an org's members
+         * @description Its own members with their org role, and those who are members only through its teams.
+         */
+        get: operations["listOrgMembers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/members/{login}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+            };
+            cookie?: never;
+        };
+        /** Get an org member */
+        get: operations["getOrgMember"];
+        /**
+         * Add a member to an org, or change their role
+         * @description A user or bot of the org's enterprise. An outside contributor is added
+         *     with the member role and no teams before being made a collaborator on a
+         *     repository. You can give only a role whose permissions you hold, and the
+         *     org always keeps an owner: demoting the last one is 409.
+         */
+        put: operations["setOrgMember"];
+        post?: never;
+        /**
+         * Remove a member from an org
+         * @description Takes away their org role, their place on the org's teams and their
+         *     roles on its repositories, at once. 409 when they are on a team that
+         *     takes its members from an IdP group (remove them from the group), or
+         *     are the last owner.
+         */
+        delete: operations["removeOrgMember"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/orgs/{org}/idp-groups": {
         parameters: {
             query?: never;
@@ -473,6 +530,60 @@ export interface paths {
         put: operations["replaceProperties"];
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/collaborators": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List a repository's collaborators
+         * @description Everyone with a role on the repository of their own (not through a team or their org role).
+         */
+        get: operations["listCollaborators"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/collaborators/{login}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Give someone a role on a repository
+         * @description They must be a member of the repository's org already, directly or
+         *     through a team (409 otherwise): collaborators don't bypass the org's
+         *     visibility. Replaces their role on the repository, if they had one. You
+         *     can give only a role whose permissions you hold.
+         */
+        put: operations["setCollaborator"];
+        post?: never;
+        /** Take someone's role on a repository away */
+        delete: operations["removeCollaborator"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1377,6 +1488,45 @@ export interface components {
             items: components["schemas"]["IdpGroup"][];
             next_cursor?: string | null;
         };
+        OrgMember: {
+            login: string;
+            /** @enum {string} */
+            kind: "user" | "bot" | "agent";
+            display_name: string;
+            /** @description The org role: built-in (member, owner) or the enterprise's own. member for one who is a member only through a team. */
+            role: string;
+            /** @description A member of the org itself; false for one who is a member only through its teams, who stops being one on leaving them. */
+            direct: boolean;
+        };
+        OrgMemberPage: {
+            items: components["schemas"]["OrgMember"][];
+            next_cursor?: string | null;
+        };
+        SetOrgMember: {
+            /**
+             * @description An org role, built-in (member, owner) or the enterprise's own. You can give only a role whose permissions you hold.
+             * @default member
+             */
+            role: string;
+        };
+        Collaborator: {
+            login: string;
+            /** @enum {string} */
+            kind: "user" | "bot" | "agent";
+            display_name: string;
+            /** @description A repo role, built-in (read, write, maintain, admin) or the enterprise's own. */
+            role: string;
+            /** @description Whether the role counts: only while the collaborator is a member of the org, directly or through a team. */
+            active: boolean;
+        };
+        CollaboratorPage: {
+            items: components["schemas"]["Collaborator"][];
+            next_cursor?: string | null;
+        };
+        SetCollaborator: {
+            /** @description A repo role, built-in (read, write, maintain, admin) or the enterprise's own. You can give only a role whose permissions you hold. */
+            role: string;
+        };
         Approval: {
             /** Format: uuid */
             id: string;
@@ -1999,6 +2149,117 @@ export interface operations {
             default: components["responses"]["ErrorResponse"];
         };
     };
+    listOrgMembers: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["CursorParam"];
+                limit?: components["parameters"]["LimitParam"];
+            };
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of members, by login. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgMemberPage"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getOrgMember: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The member. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgMember"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    setOrgMember: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["SetOrgMember"];
+            };
+        };
+        responses: {
+            /** @description The member, as they are now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgMember"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    removeOrgMember: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Not a member, any more or ever. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
     listOrgIdpGroups: {
         parameters: {
             query?: {
@@ -2494,6 +2755,96 @@ export interface operations {
                 };
             };
             400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listCollaborators: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["CursorParam"];
+                limit?: components["parameters"]["LimitParam"];
+            };
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of collaborators, by login. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CollaboratorPage"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    setCollaborator: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetCollaborator"];
+            };
+        };
+        responses: {
+            /** @description The collaborator, as they are now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Collaborator"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    removeCollaborator: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No role of their own on it, any more or ever. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             404: components["responses"]["NotFoundResponse"];
             default: components["responses"]["ErrorResponse"];
         };

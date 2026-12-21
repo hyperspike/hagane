@@ -40,6 +40,11 @@ tags:
       Teams in an org. A team's members are members of the org, and the
       team's repository roles are theirs. A team linked to an IdP group (SCIM)
       takes its members from the group; its members can't be changed here.
+  - name: members
+    description: |
+      An org's members and their org roles, and a repository's collaborators:
+      people with a role on it of their own. A collaborator's role counts only
+      while they are a member of the repository's org.
   - name: approvals
     description: |
       Human approval of agent operations marked `x-agent: approve`. The agent's
@@ -494,6 +499,115 @@ paths:
                 $ref: '#/components/schemas/Team'
         '404':
           $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/members:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+    get:
+      operationId: listOrgMembers
+      summary: List an org's members
+      description: Its own members with their org role, and those who are members only through its teams.
+      tags:
+        - members
+      x-permission: org.members.read
+      x-surface: both
+      x-agent: allow
+      parameters:
+        - $ref: '#/components/parameters/CursorParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: A page of members, by login.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgMemberPage'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/members/{login}:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+      - $ref: '#/components/parameters/LoginParam'
+    get:
+      operationId: getOrgMember
+      summary: Get an org member
+      tags:
+        - members
+      x-permission: org.members.read
+      x-surface: both
+      x-agent: allow
+      responses:
+        '200':
+          description: The member.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgMember'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    put:
+      operationId: setOrgMember
+      summary: Add a member to an org, or change their role
+      description: |
+        A user or bot of the org's enterprise. An outside contributor is added
+        with the member role and no teams before being made a collaborator on a
+        repository. You can give only a role whose permissions you hold, and the
+        org always keeps an owner: demoting the last one is 409.
+      tags:
+        - members
+      x-permission: org.members.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: org.member.set
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetOrgMember'
+      responses:
+        '200':
+          description: The member, as they are now.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgMember'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    delete:
+      operationId: removeOrgMember
+      summary: Remove a member from an org
+      description: |
+        Takes away their org role, their place on the org's teams and their
+        roles on its repositories, at once. 409 when they are on a team that
+        takes its members from an IdP group (remove them from the group), or
+        are the last owner.
+      tags:
+        - members
+      x-permission: org.members.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: org.member.removed
+      responses:
+        '204':
+          description: Not a member, any more or ever.
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
   /orgs/{org}/idp-groups:
@@ -970,6 +1084,91 @@ paths:
                 $ref: '#/components/schemas/Properties'
         '400':
           $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/collaborators:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+    get:
+      operationId: listCollaborators
+      summary: List a repository's collaborators
+      description: Everyone with a role on the repository of their own (not through a team or their org role).
+      tags:
+        - members
+      x-permission: repo.collaborators.read
+      x-surface: both
+      x-agent: allow
+      parameters:
+        - $ref: '#/components/parameters/CursorParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: A page of collaborators, by login.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CollaboratorPage'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/collaborators/{login}:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/LoginParam'
+    put:
+      operationId: setCollaborator
+      summary: Give someone a role on a repository
+      description: |
+        They must be a member of the repository's org already, directly or
+        through a team (409 otherwise): collaborators don't bypass the org's
+        visibility. Replaces their role on the repository, if they had one. You
+        can give only a role whose permissions you hold.
+      tags:
+        - members
+      x-permission: repo.collaborators.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: repo.collaborator.set
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetCollaborator'
+      responses:
+        '200':
+          description: The collaborator, as they are now.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Collaborator'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    delete:
+      operationId: removeCollaborator
+      summary: Take someone's role on a repository away
+      tags:
+        - members
+      x-permission: repo.collaborators.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: repo.collaborator.removed
+      responses:
+        '204':
+          description: No role of their own on it, any more or ever.
         '404':
           $ref: '#/components/responses/NotFoundResponse'
         default:
@@ -1692,6 +1891,8 @@ components:
             repo:write: Write branches; fork.
             repo:admin: Administer repositories.
             org:repos: List and create org repositories; accept repositories offered to the org.
+            org:members:read: See an org's members.
+            org:members: Manage an org's members and their org roles.
             org:teams:read: See teams, their members and repositories.
             org:teams: Manage teams, their members, repositories and IdP group, as far as the user may.
             user:repos: Create your own repositories.
@@ -2968,6 +3169,99 @@ components:
         next_cursor:
           type: string
           nullable: true
+    OrgMember:
+      type: object
+      required:
+        - login
+        - kind
+        - display_name
+        - role
+        - direct
+      properties:
+        login:
+          type: string
+        kind:
+          type: string
+          enum:
+            - user
+            - bot
+            - agent
+        display_name:
+          type: string
+        role:
+          type: string
+          description: 'The org role: built-in (member, owner) or the enterprise''s own. member for one who is a member only through a team.'
+        direct:
+          type: boolean
+          description: A member of the org itself; false for one who is a member only through its teams, who stops being one on leaving them.
+    OrgMemberPage:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/OrgMember'
+        next_cursor:
+          type: string
+          nullable: true
+    SetOrgMember:
+      type: object
+      properties:
+        role:
+          type: string
+          minLength: 1
+          maxLength: 100
+          default: member
+          description: An org role, built-in (member, owner) or the enterprise's own. You can give only a role whose permissions you hold.
+    Collaborator:
+      type: object
+      required:
+        - login
+        - kind
+        - display_name
+        - role
+        - active
+      properties:
+        login:
+          type: string
+        kind:
+          type: string
+          enum:
+            - user
+            - bot
+            - agent
+        display_name:
+          type: string
+        role:
+          type: string
+          description: A repo role, built-in (read, write, maintain, admin) or the enterprise's own.
+        active:
+          type: boolean
+          description: 'Whether the role counts: only while the collaborator is a member of the org, directly or through a team.'
+    CollaboratorPage:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Collaborator'
+        next_cursor:
+          type: string
+          nullable: true
+    SetCollaborator:
+      type: object
+      required:
+        - role
+      properties:
+        role:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: A repo role, built-in (read, write, maintain, admin) or the enterprise's own. You can give only a role whose permissions you hold.
     Approval:
       type: object
       required:
