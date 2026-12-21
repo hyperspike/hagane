@@ -36,7 +36,12 @@
 //	HAGANE_GITDB_FORGE_ID        the forge service account's gitdb principal id
 //	HAGANE_AUTHZ_LISTEN          the AuthzProvider's address: unix:///path, or
 //	                             host:port with HAGANE_AUTHZ_TLS_CERT and _KEY
-//	                             (gitdb refuses plaintext except on a socket)
+//	                             (gitdb refuses plaintext except on a socket);
+//	                             gitdb's policy hook is served there too
+//	HAGANE_GITDB_POLICY_HOOK     "1" once gitdb's policy_hook_addr names that
+//	                             address: rulesets' creation and update rules
+//	                             are then decided by the hook, exactly; unset,
+//	                             either refuses any git write to its refs
 //
 // `serve -fixture` also seeds the development fixture into an empty
 // database (see internal/fixture for its tokens). Its repos exist only in
@@ -273,9 +278,11 @@ func serveAuthz(ctx context.Context, pool *pgxpool.Pool, l string) (func(), erro
 	if err != nil {
 		return nil, err
 	}
-	prov := authz.New(pool, authz.Options{ForgeID: forge})
+	hook := os.Getenv("HAGANE_GITDB_POLICY_HOOK") == "1"
+	prov := authz.New(pool, authz.Options{ForgeID: forge, PolicyHook: hook})
 	gs := grpc.NewServer(opts...)
 	prov.Register(gs)
+	prov.RegisterHook(gs)
 	lctx, cancel := context.WithCancel(ctx)
 	go func() { _ = prov.Listen(lctx) }()
 	go func() {
@@ -283,7 +290,7 @@ func serveAuthz(ctx context.Context, pool *pgxpool.Pool, l string) (func(), erro
 			slog.Error("authz: serve", "err", err)
 		}
 	}()
-	slog.Info("authz provider listening", "addr", l, "forge", forge)
+	slog.Info("authz provider and policy hook listening", "addr", l, "forge", forge, "policy_hook", hook)
 	return func() { cancel(); gs.GracefulStop() }, nil
 }
 

@@ -410,7 +410,7 @@ func (s *Server) CreateBranch(ctx context.Context, req api.CreateBranchRequestOb
 		}
 		commit = b.From
 	}
-	if err := s.checkRules(ctx, r, fullRef(b.Name), rules.Write, "createBranch"); err != nil {
+	if err := s.checkRules(ctx, r, fullRef(b.Name), rules.Create, "createBranch"); err != nil {
 		return nil, err
 	}
 	// Old "" means the branch must not exist: gitdb's CAS refuses otherwise.
@@ -462,7 +462,7 @@ func (s *Server) RestoreBranch(ctx context.Context, req api.RestoreBranchRequest
 	if err != nil {
 		return nil, internalError(err)
 	}
-	if err := s.checkRules(ctx, r, fullRef(req.Branch), rules.Write, "restoreBranch"); err != nil {
+	if err := s.checkRules(ctx, r, fullRef(req.Branch), rules.Create, "restoreBranch"); err != nil {
 		return nil, err
 	}
 	err = s.git.UpdateRefs(ctx, r.key(), RefUpdate{Name: req.Branch, New: t.CommitID})
@@ -495,7 +495,7 @@ func (s *Server) RenameBranch(ctx context.Context, req api.RenameBranchRequestOb
 	if err := s.checkRules(ctx, r, fullRef(req.Branch), rules.Delete, "renameBranch"); err != nil {
 		return nil, err
 	}
-	if err := s.checkRules(ctx, r, fullRef(req.Body.NewName), rules.Write, "renameBranch"); err != nil {
+	if err := s.checkRules(ctx, r, fullRef(req.Body.NewName), rules.Create, "renameBranch"); err != nil {
 		return nil, err
 	}
 	// As the service account: see AsService.

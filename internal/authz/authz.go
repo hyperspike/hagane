@@ -44,6 +44,11 @@ type Options struct {
 	ForgeID int64
 	// TTL is how long gitdb may reuse an answer (default 1m; gitdb caps it).
 	TTL time.Duration
+	// PolicyHook says gitdb runs this provider's policy hook (its
+	// policy_hook_addr names Hagane): Check then leaves creation and update
+	// rules to the hook, which can tell the two apart. Set it only when
+	// that is so, or those rules go unenforced over git.
+	PolicyHook bool
 }
 
 // Provider implements authzv1.AuthzProviderServiceServer.
@@ -114,7 +119,12 @@ func (p *Provider) rules(ctx context.Context, who int64, req *authzv1.CheckReque
 	var op rules.Op
 	switch req.GetOp() {
 	case authzv1.Op_OP_WRITE:
+		// A create or an update: the policy hook, if gitdb runs it, tells
+		// them apart; without it both rules refuse.
 		op = rules.Write
+		if p.opt.PolicyHook {
+			op = rules.Touch
+		}
 	case authzv1.Op_OP_FORCE_PUSH:
 		op = rules.ForcePush
 	case authzv1.Op_OP_DELETE_REF:
@@ -125,7 +135,14 @@ func (p *Provider) rules(ctx context.Context, who int64, req *authzv1.CheckReque
 	if req.GetRef() == "" || who == 0 {
 		return true, "", nil
 	}
-	rows, err := p.q.GitdbRulesets(ctx, db.GitdbRulesetsParams{Principal: who, Repo: req.GetRepositoryId()})
+	return p.decideRules(ctx, who, req.GetRepositoryId(), req.GetRef(), op, row)
+}
+
+// decideRules applies the repo's rulesets to op on ref by gitdb principal
+// who, auditing evaluate-mode hits. It says whether op may go ahead and,
+// if not, why.
+func (p *Provider) decideRules(ctx context.Context, who, repoID int64, ref string, op rules.Op, row db.GitdbCheckRow) (bool, string, error) {
+	rows, err := p.q.GitdbRulesets(ctx, db.GitdbRulesetsParams{Principal: who, Repo: repoID})
 	if err != nil || len(rows) == 0 {
 		return err == nil, "", err
 	}
@@ -138,11 +155,11 @@ func (p *Provider) rules(ctx context.Context, who int64, req *authzv1.CheckReque
 		sets = append(sets, rs)
 	}
 	repo := rules.Repo{Name: rows[0].RepoName, DefaultBranch: row.DefaultBranch}
-	blocking, evaluated := rules.Check(sets, repo, req.GetRef(), op, row.Kind == "agent")
+	blocking, evaluated := rules.Check(sets, repo, ref, op, row.Kind == "agent")
 	for _, h := range evaluated {
 		id, _ := uuid.Parse(h.RulesetID)
-		if err := p.q.AuditRulesetEvaluated(ctx, db.AuditRulesetEvaluatedParams{Principal: who, Repo: req.GetRepositoryId(),
-			RulesetID: id, Op: op.String(), Ref: req.GetRef(), Rule: h.Rule, At: time.Now().UTC()}); err != nil {
+		if err := p.q.AuditRulesetEvaluated(ctx, db.AuditRulesetEvaluatedParams{Principal: who, Repo: repoID,
+			RulesetID: id, Op: op.String(), Ref: ref, Rule: h.Rule, At: time.Now().UTC()}); err != nil {
 			return false, "", err
 		}
 	}

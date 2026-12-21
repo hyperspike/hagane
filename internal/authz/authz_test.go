@@ -85,11 +85,22 @@ type stack struct {
 	ts   *httptest.Server
 }
 
-func newStack(t *testing.T) *stack { t.Helper(); return newStackWith(t, false) }
+func newStack(t *testing.T) *stack { t.Helper(); return newStackOpts(t, stackOptions{}) }
 
 // newStackWith runs gitdb's reconciler too when reconciler is set (it moves
 // accepted transfers).
 func newStackWith(t *testing.T, reconciler bool) *stack {
+	t.Helper()
+	return newStackOpts(t, stackOptions{reconciler: reconciler})
+}
+
+type stackOptions struct {
+	reconciler bool
+	// hook has gitdb run Hagane's policy hook.
+	hook bool
+}
+
+func newStackOpts(t *testing.T, o stackOptions) *stack {
 	t.Helper()
 	ctx := context.Background()
 	// The provider listens first: gitdb's router dials it lazily, and backs
@@ -98,7 +109,7 @@ func newStackWith(t *testing.T, reconciler bool) *stack {
 	if err := fixture.Seed(ctx, d.Super, specmeta.Scopes); err != nil {
 		t.Fatal(err)
 	}
-	prov := authz.New(d.App, authz.Options{TTL: time.Minute})
+	prov := authz.New(d.App, authz.Options{TTL: time.Minute, PolicyHook: o.hook})
 	sock := gitdbtest.SocketPath(t, "authz.sock")
 	lis, err := net.Listen("unix", sock)
 	if err != nil {
@@ -106,12 +117,17 @@ func newStackWith(t *testing.T, reconciler bool) *stack {
 	}
 	gs := grpc.NewServer()
 	prov.Register(gs)
+	prov.RegisterHook(gs)
 	go func() { _ = gs.Serve(lis) }()
 	lctx, stop := context.WithCancel(ctx)
 	go func() { _ = prov.Listen(lctx) }()
 	t.Cleanup(func() { stop(); gs.Stop() })
 
-	g := gitdbtest.Start(t, gitdbtest.Options{PostgresDSN: pgtest.Shared(t).SuperDSN(), AuthzProvider: "unix://" + sock, Reconciler: reconciler})
+	gopt := gitdbtest.Options{PostgresDSN: pgtest.Shared(t).SuperDSN(), AuthzProvider: "unix://" + sock, Reconciler: o.reconciler}
+	if o.hook {
+		gopt.PolicyHook = "unix://" + sock
+	}
+	g := gitdbtest.Start(t, gopt)
 	prov.SetForge(g.ForgeID)
 	g.CreateOrg(t, "acme")
 	git, err := gitdb.New(gitdb.Config{Addr: g.APIAddr, Token: g.ForgeToken, Insecure: true})

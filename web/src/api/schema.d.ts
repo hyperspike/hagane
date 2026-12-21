@@ -2145,12 +2145,15 @@ export interface components {
         };
         RulesetRule: {
             /**
-             * @description update: nobody may create or update a matching ref. deletion: nobody
-             *     may delete one. non_fast_forward: nobody may force-push one. agents:
-             *     agents may not create, update or delete one.
+             * @description creation: nobody may create a matching ref. update: nobody may move
+             *     an existing one. deletion: nobody may delete one. non_fast_forward:
+             *     nobody may force-push one. agents: agents may not create, update or
+             *     delete one. Over git, creation and update are told apart only when
+             *     gitdb runs Hagane's policy hook; without it, either refuses any
+             *     write to a matching ref.
              * @enum {string}
              */
-            type: "update" | "deletion" | "non_fast_forward" | "agents";
+            type: "creation" | "update" | "deletion" | "non_fast_forward" | "agents";
         };
         /** @description Exempt from this ruleset. Agents never are. */
         BypassActor: {

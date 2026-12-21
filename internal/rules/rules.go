@@ -8,8 +8,8 @@
 // The store selects the rulesets that may apply to a repo and works out
 // whether the caller bypasses each (hagane_repo_rulesets); this package
 // matches refs and repo names and decides. Hagane's API asks it before a
-// branch write, and the gitdb AuthzProvider asks it on every ref write
-// gitdb checks, so git pushes and API writes meet the same rules.
+// branch write, and over git the AuthzProvider and policy hook ask it, so
+// git pushes and API writes meet the same rules.
 package rules
 
 import (
@@ -20,23 +20,35 @@ import (
 type Op int
 
 const (
-	// Write creates or updates a ref (gitdb's OP_WRITE, which doesn't
-	// tell the two apart).
-	Write Op = iota
-	// ForcePush updates a ref in a way that doesn't fast-forward.
+	// Create creates a ref.
+	Create Op = iota
+	// Update moves an existing ref (fast-forward or not).
+	Update
+	// ForcePush moves a ref in a way that may not fast-forward: gitdb asks
+	// it for every update, and its refusal refuses only a non-fast-forward.
 	ForcePush
 	// Delete deletes a ref.
 	Delete
+	// Write creates or updates a ref, unknown which: gitdb's OP_WRITE,
+	// without the policy hook to tell. Both creation and update rules
+	// refuse it, so a ruleset fails closed.
+	Write
+	// Touch is a change to a ref decided precisely elsewhere (OP_WRITE
+	// when Hagane's policy hook sees the push): only the agents rule,
+	// which refuses any change, applies.
+	Touch
 )
 
 func (o Op) String() string {
-	return [...]string{"write", "force_push", "delete"}[o]
+	return [...]string{"create", "update", "force_push", "delete", "write", "touch"}[o]
 }
 
 // Rule types.
 const (
-	// Update: nobody may create or update a matching ref.
-	Update = "update"
+	// Creation: nobody may create a matching ref.
+	Creation = "creation"
+	// UpdateRule: nobody may move a matching ref.
+	UpdateRule = "update"
 	// Deletion: nobody may delete a matching ref.
 	Deletion = "deletion"
 	// NonFastForward: nobody may force-push a matching ref.
@@ -46,7 +58,7 @@ const (
 )
 
 // Types are the rule types, for validation.
-var Types = []string{Update, Deletion, NonFastForward, Agents}
+var Types = []string{Creation, UpdateRule, Deletion, NonFastForward, Agents}
 
 // Ruleset is a ruleset as it applies to one caller on one repo.
 type Ruleset struct {
@@ -71,7 +83,8 @@ func (h Hit) Message() string {
 }
 
 var describe = map[string]string{
-	Update:         "the ref can't be created or updated",
+	Creation:       "the ref can't be created",
+	UpdateRule:     "the ref can't be updated",
 	Deletion:       "the ref can't be deleted",
 	NonFastForward: "the ref can't be force-pushed",
 	Agents:         "agents can't change the ref",
@@ -114,8 +127,10 @@ func Check(sets []Ruleset, repo Repo, ref string, op Op, agent bool) (blocking, 
 
 func refuses(rule string, op Op, agent bool) bool {
 	switch rule {
-	case Update:
-		return op == Write || op == ForcePush
+	case Creation:
+		return op == Create || op == Write
+	case UpdateRule:
+		return op == Update || op == Write
 	case Deletion:
 		return op == Delete
 	case NonFastForward:

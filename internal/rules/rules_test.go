@@ -31,7 +31,7 @@ func TestCheck(t *testing.T) {
 		RefInclude: []string{"~DEFAULT_BRANCH", "release/*"}, RepoInclude: []string{"widg*"},
 		Rules: []string{Deletion, NonFastForward}}
 	trial := Ruleset{ID: "2", Name: "trial", Level: "repo", Target: "branch", Enforcement: "evaluate",
-		RefInclude: []string{"~ALL"}, RefExclude: []string{"scratch/**"}, Rules: []string{Update}}
+		RefInclude: []string{"~ALL"}, RefExclude: []string{"scratch/**"}, Rules: []string{UpdateRule}}
 	agents := Ruleset{ID: "3", Name: "agents", Level: "enterprise", Target: "tag", Enforcement: "active",
 		RefInclude: []string{"~ALL"}, RepoInclude: []string{"~ALL"}, Rules: []string{Agents}}
 	sets := []Ruleset{protect, trial, agents}
@@ -41,8 +41,12 @@ func TestCheck(t *testing.T) {
 		t.Fatalf("delete main: %+v %+v", b, e)
 	}
 	b, e = Check(sets, repo, "refs/heads/release/2", ForcePush, false)
-	if len(b) != 1 || b[0].Rule != NonFastForward || len(e) != 1 || e[0].Rule != Update {
+	if len(b) != 1 || b[0].Rule != NonFastForward || len(e) != 0 {
 		t.Fatalf("force release/2: %+v %+v", b, e)
+	}
+	b, e = Check(sets, repo, "refs/heads/release/2", Update, false)
+	if len(b) != 0 || len(e) != 1 || e[0].Rule != UpdateRule {
+		t.Fatalf("update release/2: %+v %+v", b, e)
 	}
 	b, e = Check(sets, repo, "refs/heads/scratch/a/b", Write, false)
 	if len(b) != 0 || len(e) != 0 {
@@ -72,8 +76,23 @@ func TestCheck(t *testing.T) {
 		t.Fatalf("agent bypassing: %+v", b)
 	}
 	if _, e = Check([]Ruleset{{Name: "x", Level: "repo", Target: "branch", Enforcement: "evaluate", Bypassed: true,
-		RefInclude: []string{"~ALL"}, Rules: []string{Update}}}, repo, "refs/heads/x", Write, false); len(e) != 0 {
+		RefInclude: []string{"~ALL"}, Rules: []string{UpdateRule}}}, repo, "refs/heads/x", Write, false); len(e) != 0 {
 		t.Fatalf("evaluate, bypassed: %+v", e)
+	}
+	// Creation and update are told apart, unless gitdb can't tell (Write),
+	// when both refuse; Touch leaves them to the policy hook.
+	locked := Ruleset{Name: "locked", Level: "repo", Target: "branch", Enforcement: "active",
+		RefInclude: []string{"release/*"}, Rules: []string{Creation}}
+	for _, c := range []struct {
+		op   Op
+		want int
+	}{{Create, 1}, {Update, 0}, {Write, 1}, {Touch, 0}, {Delete, 0}} {
+		if b, _ := Check([]Ruleset{locked}, repo, "refs/heads/release/9", c.op, false); len(b) != c.want {
+			t.Errorf("creation rule, %s: %+v", c.op, b)
+		}
+	}
+	if b, _ := Check([]Ruleset{agents}, repo, "refs/tags/v2", Touch, true); len(b) != 1 {
+		t.Errorf("agents rule, touch: %+v", b)
 	}
 	if b, _ := Check(sets, repo, "refs/notes/x", Delete, true); len(b) != 0 {
 		t.Fatalf("other refs: %+v", b)

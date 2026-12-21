@@ -47,11 +47,14 @@ RulesetRule:
   properties:
     type:
       type: string
-      enum: [update, deletion, non_fast_forward, agents]
+      enum: [creation, update, deletion, non_fast_forward, agents]
       description: |
-        update: nobody may create or update a matching ref. deletion: nobody
-        may delete one. non_fast_forward: nobody may force-push one. agents:
-        agents may not create, update or delete one.
+        creation: nobody may create a matching ref. update: nobody may move
+        an existing one. deletion: nobody may delete one. non_fast_forward:
+        nobody may force-push one. agents: agents may not create, update or
+        delete one. Over git, creation and update are told apart only when
+        gitdb runs Hagane's policy hook; without it, either refuses any
+        write to a matching ref.
 BypassActor:
   type: object
   required: [kind, name]

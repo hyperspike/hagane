@@ -404,6 +404,7 @@ func (e RulesetEnforcement) Valid() bool {
 // Defines values for RulesetRuleType.
 const (
 	Agents         RulesetRuleType = "agents"
+	Creation       RulesetRuleType = "creation"
 	Deletion       RulesetRuleType = "deletion"
 	NonFastForward RulesetRuleType = "non_fast_forward"
 	Update         RulesetRuleType = "update"
@@ -413,6 +414,8 @@ const (
 func (e RulesetRuleType) Valid() bool {
 	switch e {
 	case Agents:
+		return true
+	case Creation:
 		return true
 	case Deletion:
 		return true
@@ -1418,15 +1421,21 @@ type RulesetPage struct {
 
 // RulesetRule defines model for RulesetRule.
 type RulesetRule struct {
-	// Type update: nobody may create or update a matching ref. deletion: nobody
-	// may delete one. non_fast_forward: nobody may force-push one. agents:
-	// agents may not create, update or delete one.
+	// Type creation: nobody may create a matching ref. update: nobody may move
+	// an existing one. deletion: nobody may delete one. non_fast_forward:
+	// nobody may force-push one. agents: agents may not create, update or
+	// delete one. Over git, creation and update are told apart only when
+	// gitdb runs Hagane's policy hook; without it, either refuses any
+	// write to a matching ref.
 	Type RulesetRuleType `json:"type"`
 }
 
-// RulesetRuleType update: nobody may create or update a matching ref. deletion: nobody
-// may delete one. non_fast_forward: nobody may force-push one. agents:
-// agents may not create, update or delete one.
+// RulesetRuleType creation: nobody may create a matching ref. update: nobody may move
+// an existing one. deletion: nobody may delete one. non_fast_forward:
+// nobody may force-push one. agents: agents may not create, update or
+// delete one. Over git, creation and update are told apart only when
+// gitdb runs Hagane's policy hook; without it, either refuses any
+// write to a matching ref.
 type RulesetRuleType string
 
 // RulesetTarget defines model for RulesetTarget.

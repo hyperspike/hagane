@@ -69,7 +69,7 @@ func TestRulesetLayers(t *testing.T) {
 
 	// Another layer adds to it: the most restrictive wins.
 	o, err := alice.CreateOrgRulesetWithResponse(ctx, "acme", branchRuleset("widgets-feature", []string{"feature/**"},
-		[]string{"Widg*"}, client.Update))
+		[]string{"Widg*"}, client.Creation))
 	want(t, "an org ruleset", o, err, 201)
 	c, err := bob.CreateBranchWithResponse(ctx, "acme", "widgets", client.CreateBranch{Name: "feature/y", From: "main"})
 	want(t, "bob creates feature/y", c, err, 403)
@@ -122,7 +122,7 @@ func TestRulesetEvaluateAndAgents(t *testing.T) {
 	h := newHarness(t)
 	alice, bob := h.as(fixture.TokenAlice), h.as(fixture.TokenBob)
 
-	ev := branchRuleset("trial", []string{"~ALL"}, nil, client.Update)
+	ev := branchRuleset("trial", []string{"~ALL"}, nil, client.Creation)
 	ev.Enforcement = ptr(client.RulesetEnforcementEvaluate)
 	r, err := alice.CreateRepoRulesetWithResponse(ctx, "acme", "widgets", ev)
 	want(t, "an evaluate-mode ruleset", r, err, 201)
