@@ -17,6 +17,35 @@ import (
 // (from..to, which must have no merge among them). squash and rebase
 // write one parent each. Evaluate-mode rulesets are audited, not enforced.
 func (s *Server) linearCheck(ctx context.Context, r *repoRow, ref, method, from, to, operation string) error {
+	return s.linearCheckIn(ctx, r, r.key(), ref, method, from, to, operation)
+}
+
+// linearPlace applies required_linear_history to pointing ref at to, a
+// commit the repo has (creating, restoring or renaming a branch): what it
+// brings is what the default branch lacks.
+func (s *Server) linearPlace(ctx context.Context, r *repoRow, ref, to, operation string) error {
+	from := ""
+	if fullRef(r.DefaultBranch) != ref {
+		tip, ok, err := s.git.Branch(ctx, r.key(), r.DefaultBranch)
+		if err != nil {
+			return gitError(err)
+		}
+		if ok {
+			from = tip
+		}
+	}
+	if from == "" {
+		from = emptyTree // nothing to measure against: every commit counts
+	}
+	return s.linearCheck(ctx, r, ref, string(api.MergeMethodFastForward), from, to, operation)
+}
+
+// emptyTree stands for "no commit" as a compare's base.
+const emptyTree = ""
+
+// linearCheckIn is linearCheck with from..to read in another repo of the
+// fork network (a fork syncing from its upstream).
+func (s *Server) linearCheckIn(ctx context.Context, r *repoRow, in RepoKey, ref, method, from, to, operation string) error {
 	if method == string(api.MergeMethodSquash) || method == string(api.MergeMethodRebase) {
 		return nil
 	}
@@ -35,7 +64,14 @@ func (s *Server) linearCheck(ctx context.Context, r *repoRow, ref, method, from,
 	case string(api.MergeMethodMerge):
 		why = "a merge commit"
 	case string(api.MergeMethodFastForward):
-		view, _, err := s.git.CompareView(ctx, r.key(), from, to, false, false)
+		if from == to {
+			return nil
+		}
+		if from == emptyTree {
+			why = "a history nothing is measured against"
+			break
+		}
+		view, _, err := s.git.CompareView(ctx, in, from, to, false, false)
 		if err != nil {
 			return gitError(err)
 		}

@@ -491,6 +491,9 @@ func (r *fakeRepo) toAPI(c *fakeCommit, body bool) api.GitCommit {
 	if c.parent != "" {
 		out.ParentIds = []string{c.parent}
 	}
+	if c.parent2 != "" {
+		out.ParentIds = append(out.ParentIds, c.parent2)
+	}
 	if body {
 		out.Body = c.message
 	}

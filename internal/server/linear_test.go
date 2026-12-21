@@ -2,9 +2,12 @@ package server_test
 
 import (
 	"testing"
+	"time"
 
 	"github.com/hyperspike/hagane/client"
+	"github.com/hyperspike/hagane/internal/api"
 	"github.com/hyperspike/hagane/internal/fixture"
+	"github.com/hyperspike/hagane/internal/server"
 )
 
 // TestLinearHistory: under required_linear_history, Hagane makes no merge
@@ -30,6 +33,25 @@ func TestLinearHistory(t *testing.T) {
 	want(t, "auto-merge by merge", en, err, 403)
 	up, err := bob.UpdatePullBranchWithResponse(ctx, "acme", "widgets", 1, client.UpdatePullBranch{})
 	want(t, "update feature/x by merge", up, err, 403)
+
+	// A merge commit made elsewhere can't become a protected branch.
+	W := server.RepoKey{ID: fixture.RepoWidgets}
+	mainTip, _, _ := h.srv.Git.Branch(ctx, W, "main")
+	h.srv.Git.MoveAs(fixture.RepoWidgets, "scratch", mainTip, 42)
+	xTip, _, _ := h.srv.Git.Branch(ctx, W, "feature/x")
+	mc, err := h.srv.Git.Merge(ctx, W, server.Merge{Target: "scratch", ExpectedTarget: mainTip, Source: xTip, Method: "merge",
+		Message: "Merge x\n", Author: api.Signature{Name: "b", Email: "b@x", Date: time.Now()}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cb, err := bob.CreateBranchWithResponse(ctx, "acme", "widgets", client.CreateBranch{Name: "feature/m", From: mc})
+	want(t, "a protected branch at a merge", cb, err, 403)
+	cb, err = bob.CreateBranchWithResponse(ctx, "acme", "widgets", client.CreateBranch{Name: "dev/m", From: mc})
+	want(t, "an unprotected one", cb, err, 201)
+	rn, err := bob.RenameBranchWithResponse(ctx, "acme", "widgets", "dev/m", nil, client.RenameBranch{NewName: "feature/m"})
+	want(t, "renamed into protection", rn, err, 403)
+	cb, err = bob.CreateBranchWithResponse(ctx, "acme", "widgets", client.CreateBranch{Name: "feature/ok", From: "main"})
+	want(t, "a protected branch at main", cb, err, 201)
 
 	m, err = bob.MergePullWithResponse(ctx, "acme", "widgets", 1, nil, client.MergePull{Method: &squash})
 	want(t, "by squash", m, err, 200)

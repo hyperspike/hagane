@@ -228,6 +228,11 @@ func (s *Server) SyncForkBranch(ctx context.Context, req api.SyncForkBranchReque
 	if err := s.checkRules(ctx, r, fullRef(req.Branch), rules.Update, "syncForkBranch"); err != nil {
 		return nil, err
 	}
+	// The fork's tip is in the upstream when this fast-forwards: compare there.
+	if err := s.linearCheckIn(ctx, r, up.key(), fullRef(req.Branch), string(api.MergeMethodFastForward), tip, upTip,
+		"syncForkBranch"); err != nil {
+		return nil, err
+	}
 	sha, err := s.git.Merge(ctx, r.key(), Merge{Target: req.Branch, ExpectedTarget: tip, Source: upTip, Method: "fast_forward",
 		Author: authorOf(principalFrom(ctx), s.now()), SourceRepo: new(up.key())})
 	if _, ok := errors.AsType[*MergeConflict](err); ok {
