@@ -63,7 +63,9 @@ func TestLinearHistory(t *testing.T) {
 	h.srv.Git.MoveAs(fixture.RepoWidgets, "feature/y", *m.JSON200.MergeCommitSha, 42)
 	h.srv.Git.PushAs(fixture.RepoWidgets, "feature/y", "Y", map[string]string{"pkg/w/y.go": "package w\n"}, 42)
 	cr, err = bob.CreatePullWithResponse(ctx, "acme", "widgets", client.CreatePull{Title: "Again", Head: "feature/y", Base: "main"})
-	if cr.StatusCode() != 201 { t.Fatalf("open again: %s", cr.Body) }
+	if cr.StatusCode() != 201 {
+		t.Fatalf("open again: %s", cr.Body)
+	}
 	{
 		m, err = bob.MergePullWithResponse(ctx, "acme", "widgets", cr.JSON201.Number, nil, client.MergePull{Method: &merge})
 		want(t, "by merge, evaluated", m, err, 200)

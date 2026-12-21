@@ -16,8 +16,8 @@ import (
 	"time"
 
 	"github.com/hyperspike/hagane/internal/api"
-	"github.com/hyperspike/hagane/internal/signing"
 	"github.com/hyperspike/hagane/internal/markup"
+	"github.com/hyperspike/hagane/internal/signing"
 )
 
 // Git is what the code pages need from gitdb (spike 3): one method per

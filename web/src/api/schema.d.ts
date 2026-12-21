@@ -2704,6 +2704,144 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/repos/{owner}/{repo}/actions/runners": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        /** List the repo's Actions runners */
+        get: operations["listRepoRunners"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/actions/runners/registration-token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Make a token that registers Actions runners for the repo
+         * @description forgejo-runner and gitea-runner register with it (`register --token`),
+         *     as many as like until it expires. An agent-class runner takes only agent
+         *     runs, and a standard one never does.
+         */
+        post: operations["createRepoRunnerToken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/actions/runners/{runner_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                runner_id: components["parameters"]["RunnerIDParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove an Actions runner
+         * @description Its running tasks are cancelled, and it can't fetch any more.
+         */
+        delete: operations["deleteRepoRunner"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/actions/runners": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        /** List the org (for every repo in it)'s Actions runners */
+        get: operations["listOrgRunners"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/actions/runners/registration-token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Make a token that registers Actions runners for the org (for every repo in it)
+         * @description forgejo-runner and gitea-runner register with it (`register --token`),
+         *     as many as like until it expires. An agent-class runner takes only agent
+         *     runs, and a standard one never does.
+         */
+        post: operations["createOrgRunnerToken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/actions/runners/{runner_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                runner_id: components["parameters"]["RunnerIDParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove an Actions runner
+         * @description Its running tasks are cancelled, and it can't fetch any more.
+         */
+        delete: operations["deleteOrgRunner"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/orgs/{org}/hooks": {
         parameters: {
             query?: never;
@@ -4246,6 +4384,47 @@ export interface components {
             /** @description Slugs of teams of the repo's org. */
             team_reviewers?: string[];
         };
+        Runner: {
+            /** Format: int64 */
+            id: number;
+            name: string;
+            /** @enum {string} */
+            scope: "repo" | "org" | "enterprise";
+            class: components["schemas"]["RunnerClass"];
+            labels: string[];
+            version: string;
+            /** @description It takes one task, then goes. */
+            ephemeral: boolean;
+            /**
+             * @description active while it runs a task, idle when seen in the last minute, else offline.
+             * @enum {string}
+             */
+            status: "active" | "idle" | "offline";
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            last_seen_at?: string;
+        };
+        /**
+         * @description standard runners take people's runs; agent runners take only bots' and agents' (the trusted-workflow policy).
+         * @enum {string}
+         */
+        RunnerClass: "standard" | "agent";
+        RunnerPage: {
+            items: components["schemas"]["Runner"][];
+            next_cursor?: string;
+        };
+        CreateRunnerToken: {
+            class?: components["schemas"]["RunnerClass"];
+            /** @description Seconds it lasts; one hour by default, a week at most. */
+            expires_in?: number;
+        };
+        RunnerToken: {
+            token: string;
+            class: components["schemas"]["RunnerClass"];
+            /** Format: date-time */
+            expires_at: string;
+        };
         Webhook: {
             /** Format: uuid */
             id: string;
@@ -4830,7 +5009,6 @@ export interface components {
             body?: string;
             /** @description Carries a signature. */
             signed?: boolean;
-            /** @description Whether the signature checks out; on single-commit reads, and on commit lists for signed commits. */
             verification?: components["schemas"]["CommitVerification"];
         };
         AuthenticatedUser: {
@@ -4917,6 +5095,7 @@ export interface components {
             /** @description An SSH public key or an armored OpenPGP public key. */
             key: string;
         };
+        /** @description Whether a signed commit's signature checks out; only signed commits carry it. */
         CommitVerification: {
             verified: boolean;
             /**
@@ -6181,6 +6360,7 @@ export interface components {
         PullHeadFilterParam: string;
         /** @description Only drafts (true) or only ready ones (false). */
         PullDraftFilterParam: boolean;
+        RunnerIDParam: number;
         WebhookIDParam: string;
         DeliveryIDParam: string;
     };
@@ -11519,6 +11699,172 @@ export interface operations {
             default: components["responses"]["ErrorResponse"];
         };
     };
+    listRepoRunners: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["CursorParam"];
+                limit?: components["parameters"]["LimitParam"];
+            };
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of runners. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunnerPage"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    createRepoRunnerToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateRunnerToken"];
+            };
+        };
+        responses: {
+            /** @description The token, this once. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunnerToken"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    deleteRepoRunner: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                runner_id: components["parameters"]["RunnerIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listOrgRunners: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["CursorParam"];
+                limit?: components["parameters"]["LimitParam"];
+            };
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of runners. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunnerPage"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    createOrgRunnerToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateRunnerToken"];
+            };
+        };
+        responses: {
+            /** @description The token, this once. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunnerToken"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    deleteOrgRunner: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                runner_id: components["parameters"]["RunnerIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
     listOrgWebhooks: {
         parameters: {
             query?: {
@@ -11780,6 +12126,7 @@ export interface operations {
                     "application/json": components["schemas"]["SigningKeyList"];
                 };
             };
+            401: components["responses"]["UnauthorizedResponse"];
             default: components["responses"]["ErrorResponse"];
         };
     };

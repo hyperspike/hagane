@@ -13,6 +13,10 @@ DEV_PG := hagane-dev-pg
 DEV_PG_PORT ?= 54329
 DEV_OWNER_DSN := postgres://postgres:dev@127.0.0.1:$(DEV_PG_PORT)/hagane?sslmode=disable
 DEV_APP_DSN := postgres://hagane_app:dev@127.0.0.1:$(DEV_PG_PORT)/hagane?sslmode=disable
+# Stock Actions runners, for TestRealRunners only (never shipped; forgejo-runner is GPL).
+RUNNERS := $(CURDIR)/bin/runners
+FORGEJO_RUNNER_VERSION := v13.3.0
+GITEA_RUNNER_VERSION := v1.0.8
 
 .PHONY: all
 all: lint generate test web-check
@@ -42,14 +46,23 @@ generate: bundle ## Generate everything from the bundle, and the sqlc queries.
 	node web/scripts/gen.mjs
 	$(GOTOOL) sqlc generate
 	$(GOTOOL) sqlc vet
+	$(GOTOOL) buf generate
 
 .PHONY: check-generated
 check-generated: generate ## Fail if generated files differ from what is committed (CI).
-	git diff --exit-code -- dist internal/api client internal/specmeta internal/store/db mcp web/src/api web/src/styles/tokens.css web/src/icons.gen.ts
+	git diff --exit-code -- dist internal/api client internal/specmeta internal/store/db mcp web/src/api web/src/styles/tokens.css web/src/icons.gen.ts internal/actions/gen
 
 .PHONY: test
-test: ## Run the tests. PostgreSQL comes from Docker (testcontainers) or HAGANE_TEST_DATABASE_URL.
-	go test ./...
+test: ## Run the tests. PostgreSQL comes from Docker (testcontainers) or HAGANE_TEST_DATABASE_URL; runners from make runners.
+	HAGANE_FORGEJO_RUNNER=$(wildcard $(RUNNERS)/forgejo-runner) HAGANE_GITEA_RUNNER=$(wildcard $(RUNNERS)/gitea-runner) go test ./...
+
+.PHONY: runners
+runners: ## Build forgejo-runner and gitea-runner into bin/runners, for the Actions tests.
+	GOBIN=$(RUNNERS)/forgejo go install code.forgejo.org/forgejo/runner/v13@$(FORGEJO_RUNNER_VERSION)
+	mv $(RUNNERS)/forgejo/runner $(RUNNERS)/forgejo-runner
+	GOBIN=$(RUNNERS)/gitea go install gitea.com/gitea/runner@$(GITEA_RUNNER_VERSION)
+	mv $(RUNNERS)/gitea/runner $(RUNNERS)/gitea-runner
+	rmdir $(RUNNERS)/forgejo $(RUNNERS)/gitea
 
 .PHONY: web-check
 web-check: node_modules ## Type-check the SPA, run its unit tests, and insert HTML only in SafeHtml.vue.
@@ -72,6 +85,10 @@ web-dev: node_modules ## Vite on 127.0.0.1:5173, proxying to `make serve`, as th
 breaking: bundle ## Fail on breaking changes against the bundle on $(BASE_REF) (oasdiff).
 	@git show $(BASE_REF):./$(BUNDLE) > $(TMP)hagane-spec-base.yaml
 	go tool oasdiff breaking $(TMP)hagane-spec-base.yaml $(BUNDLE) --fail-on ERR
+
+.PHONY: proto-breaking
+proto-breaking: ## Fail if the runner protocol changed incompatibly against $(BASE_REF) (buf).
+	@if git cat-file -e $(BASE_REF):buf.yaml 2>/dev/null; then $(GOTOOL) buf breaking --against '.git#ref=$(BASE_REF)'; fi
 
 .PHONY: policy
 policy: bundle ## Fail if x-permission, x-agent, x-audit, a role or a scope got looser than on $(BASE_REF).

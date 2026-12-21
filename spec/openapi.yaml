@@ -100,6 +100,8 @@ tags:
     description: The event outbox
   - name: webhooks
     description: Webhooks, the event outbox's consumer
+  - name: actions
+    description: Actions, the runners that run workflows
   - name: pulls
     description: Pull requests and reviews
 paths:
@@ -309,6 +311,18 @@ paths:
     $ref: paths/repo-hook-deliveries.yaml
   /repos/{owner}/{repo}/hooks/{hook_id}/deliveries/{delivery_id}/redeliver:
     $ref: paths/repo-hook-redeliver.yaml
+  /repos/{owner}/{repo}/actions/runners:
+    $ref: paths/repo-runners.yaml
+  /repos/{owner}/{repo}/actions/runners/registration-token:
+    $ref: paths/repo-runner-token.yaml
+  /repos/{owner}/{repo}/actions/runners/{runner_id}:
+    $ref: paths/repo-runner.yaml
+  /orgs/{org}/actions/runners:
+    $ref: paths/org-runners.yaml
+  /orgs/{org}/actions/runners/registration-token:
+    $ref: paths/org-runner-token.yaml
+  /orgs/{org}/actions/runners/{runner_id}:
+    $ref: paths/org-runner.yaml
   /orgs/{org}/hooks:
     $ref: paths/org-hooks.yaml
   /orgs/{org}/hooks/{hook_id}:
@@ -446,6 +460,8 @@ components:
             pulls:write: Open, review and merge pull requests, as far as your role allows.
             repo:status: Set commit statuses, as CI does, and read the code they are about.
             org:webhooks: See and manage orgs' webhooks.
+            repo:runners: See, register and remove repositories' Actions runners.
+            org:runners: See, register and remove orgs' Actions runners.
     session:
       type: apiKey
       in: cookie
@@ -727,6 +743,11 @@ components:
       in: query
       description: Only drafts (true) or only ready ones (false).
       schema: {type: boolean, x-go-type-skip-optional-pointer: false}
+    RunnerIDParam:
+      name: runner_id
+      in: path
+      required: true
+      schema: {type: integer, format: int64}
     WebhookIDParam:
       name: hook_id
       in: path
@@ -877,6 +898,16 @@ components:
       $ref: components/pulls.yaml#/PullReviewCommentBody
     PullReviewerLogins:
       $ref: components/pulls.yaml#/PullReviewerLogins
+    Runner:
+      $ref: components/actions.yaml#/Runner
+    RunnerClass:
+      $ref: components/actions.yaml#/RunnerClass
+    RunnerPage:
+      $ref: components/actions.yaml#/RunnerPage
+    CreateRunnerToken:
+      $ref: components/actions.yaml#/CreateRunnerToken
+    RunnerToken:
+      $ref: components/actions.yaml#/RunnerToken
     Webhook:
       $ref: components/webhooks.yaml#/Webhook
     WebhookPage:

@@ -11,6 +11,11 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type ActionsVersion struct {
+	EnterpriseID uuid.UUID
+	Version      int64
+}
+
 type Approval struct {
 	ID            uuid.UUID
 	EnterpriseID  uuid.UUID
@@ -304,6 +309,36 @@ type IssueLabel struct {
 type IssueNumber struct {
 	RepoID uuid.UUID
 	Last   int64
+}
+
+type JobLogLine struct {
+	TaskID  int64
+	Idx     int64
+	At      time.Time
+	Content string
+}
+
+type JobStepSummary struct {
+	TaskID  int64
+	Step    int32
+	Content string
+}
+
+type JobTask struct {
+	ID           int64
+	JobID        int64
+	EnterpriseID uuid.UUID
+	RepoID       uuid.UUID
+	Attempt      int32
+	RunnerID     int64
+	Handle       uuid.UUID
+	Status       string
+	Steps        []byte
+	LogLines     int64
+	LogSealed    bool
+	StartedAt    time.Time
+	StoppedAt    *time.Time
+	UpdatedAt    time.Time
 }
 
 type Label struct {
@@ -623,6 +658,37 @@ type Ruleset struct {
 	PropExclude  []byte
 }
 
+type Runner struct {
+	ID           int64
+	Uuid         uuid.UUID
+	EnterpriseID uuid.UUID
+	OrgID        *uuid.UUID
+	RepoID       *uuid.UUID
+	Class        string
+	Name         string
+	Labels       []string
+	Version      string
+	Capabilities []string
+	Ephemeral    bool
+	TokenHash    []byte
+	RegisteredBy *uuid.UUID
+	CreatedAt    time.Time
+	LastSeenAt   *time.Time
+	DeletedAt    *time.Time
+}
+
+type RunnerToken struct {
+	ID           uuid.UUID
+	EnterpriseID uuid.UUID
+	OrgID        *uuid.UUID
+	RepoID       *uuid.UUID
+	Class        string
+	Hash         []byte
+	CreatedBy    *uuid.UUID
+	CreatedAt    time.Time
+	ExpiresAt    time.Time
+}
+
 type ScimToken struct {
 	ID         uuid.UUID
 	ProviderID uuid.UUID
@@ -733,4 +799,41 @@ type WebhookDelivery struct {
 type WebhookFanout struct {
 	EnterpriseID uuid.UUID
 	Seq          int64
+}
+
+type WorkflowJob struct {
+	ID           int64
+	RunID        int64
+	EnterpriseID uuid.UUID
+	RepoID       uuid.UUID
+	JobKey       string
+	Name         string
+	Payload      []byte
+	RunsOn       []string
+	Class        string
+	Needs        []string
+	Status       string
+	Outputs      []byte
+	Attempts     int32
+	CreatedAt    time.Time
+	QueuedAt     *time.Time
+}
+
+type WorkflowRun struct {
+	ID           int64
+	EnterpriseID uuid.UUID
+	RepoID       uuid.UUID
+	Number       int64
+	Workflow     string
+	Name         string
+	Event        string
+	Ref          string
+	Sha          string
+	SourceSha    string
+	ActorID      *uuid.UUID
+	Trust        string
+	Status       string
+	CreatedAt    time.Time
+	StartedAt    *time.Time
+	FinishedAt   *time.Time
 }

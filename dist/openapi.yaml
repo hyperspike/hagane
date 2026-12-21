@@ -100,6 +100,8 @@ tags:
     description: The event outbox
   - name: webhooks
     description: Webhooks, the event outbox's consumer
+  - name: actions
+    description: Actions, the runners that run workflows
   - name: pulls
     description: Pull requests and reviews
 paths:
@@ -5475,6 +5477,175 @@ paths:
           $ref: '#/components/responses/NotFoundResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/actions/runners:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+    get:
+      operationId: listRepoRunners
+      summary: List the repo's Actions runners
+      tags:
+        - actions
+      x-permission: repo.runners.write
+      x-surface: both
+      x-agent: deny
+      parameters:
+        - $ref: '#/components/parameters/CursorParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: A page of runners.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RunnerPage'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/actions/runners/registration-token:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+    post:
+      operationId: createRepoRunnerToken
+      summary: Make a token that registers Actions runners for the repo
+      description: |
+        forgejo-runner and gitea-runner register with it (`register --token`),
+        as many as like until it expires. An agent-class runner takes only agent
+        runs, and a standard one never does.
+      tags:
+        - actions
+      x-permission: repo.runners.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: runner.token.created
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateRunnerToken'
+      responses:
+        '201':
+          description: The token, this once.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RunnerToken'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/actions/runners/{runner_id}:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/RunnerIDParam'
+    delete:
+      operationId: deleteRepoRunner
+      summary: Remove an Actions runner
+      description: Its running tasks are cancelled, and it can't fetch any more.
+      tags:
+        - actions
+      x-permission: repo.runners.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: runner.deleted
+      responses:
+        '204':
+          description: Removed.
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/actions/runners:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+    get:
+      operationId: listOrgRunners
+      summary: List the org (for every repo in it)'s Actions runners
+      tags:
+        - actions
+      x-permission: org.runners.write
+      x-surface: both
+      x-agent: deny
+      parameters:
+        - $ref: '#/components/parameters/CursorParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: A page of runners.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RunnerPage'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/actions/runners/registration-token:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+    post:
+      operationId: createOrgRunnerToken
+      summary: Make a token that registers Actions runners for the org (for every repo in it)
+      description: |
+        forgejo-runner and gitea-runner register with it (`register --token`),
+        as many as like until it expires. An agent-class runner takes only agent
+        runs, and a standard one never does.
+      tags:
+        - actions
+      x-permission: org.runners.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: runner.token.created
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateRunnerToken'
+      responses:
+        '201':
+          description: The token, this once.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RunnerToken'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/actions/runners/{runner_id}:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+      - $ref: '#/components/parameters/RunnerIDParam'
+    delete:
+      operationId: deleteOrgRunner
+      summary: Remove an Actions runner
+      description: Its running tasks are cancelled, and it can't fetch any more.
+      tags:
+        - actions
+      x-permission: org.runners.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: runner.deleted
+      responses:
+        '204':
+          description: Removed.
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /orgs/{org}/hooks:
     parameters:
       - $ref: '#/components/parameters/OrgParam'
@@ -5745,6 +5916,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/SigningKeyList'
+        '401':
+          $ref: '#/components/responses/UnauthorizedResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
     post:
@@ -7425,6 +7598,8 @@ components:
             pulls:write: Open, review and merge pull requests, as far as your role allows.
             repo:status: Set commit statuses, as CI does, and read the code they are about.
             org:webhooks: See and manage orgs' webhooks.
+            repo:runners: See, register and remove repositories' Actions runners.
+            org:runners: See, register and remove orgs' Actions runners.
     session:
       type: apiKey
       in: cookie
@@ -7859,6 +8034,13 @@ components:
       schema:
         type: boolean
         x-go-type-skip-optional-pointer: false
+    RunnerIDParam:
+      name: runner_id
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int64
     WebhookIDParam:
       name: hook_id
       in: path
@@ -8968,6 +9150,106 @@ components:
             type: string
             pattern: ^[a-z0-9][a-z0-9-]{0,62}$
           description: Slugs of teams of the repo's org.
+    Runner:
+      type: object
+      required:
+        - id
+        - name
+        - scope
+        - class
+        - labels
+        - version
+        - ephemeral
+        - status
+        - created_at
+      properties:
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+        scope:
+          type: string
+          enum:
+            - repo
+            - org
+            - enterprise
+          x-enum-varnames:
+            - RunnerScopeRepo
+            - RunnerScopeOrg
+            - RunnerScopeEnterprise
+        class:
+          $ref: '#/components/schemas/RunnerClass'
+        labels:
+          type: array
+          items:
+            type: string
+        version:
+          type: string
+        ephemeral:
+          type: boolean
+          description: It takes one task, then goes.
+        status:
+          type: string
+          description: active while it runs a task, idle when seen in the last minute, else offline.
+          enum:
+            - active
+            - idle
+            - offline
+          x-enum-varnames:
+            - RunnerActive
+            - RunnerIdle
+            - RunnerOffline
+        created_at:
+          type: string
+          format: date-time
+        last_seen_at:
+          type: string
+          format: date-time
+    RunnerClass:
+      type: string
+      description: standard runners take people's runs; agent runners take only bots' and agents' (the trusted-workflow policy).
+      enum:
+        - standard
+        - agent
+      x-enum-varnames:
+        - RunnerStandard
+        - RunnerAgent
+    RunnerPage:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Runner'
+        next_cursor:
+          type: string
+    CreateRunnerToken:
+      type: object
+      properties:
+        class:
+          $ref: '#/components/schemas/RunnerClass'
+        expires_in:
+          type: integer
+          description: Seconds it lasts; one hour by default, a week at most.
+          minimum: 60
+          maximum: 604800
+    RunnerToken:
+      type: object
+      required:
+        - token
+        - class
+        - expires_at
+      properties:
+        token:
+          type: string
+        class:
+          $ref: '#/components/schemas/RunnerClass'
+        expires_at:
+          type: string
+          format: date-time
     Webhook:
       type: object
       required:
@@ -10310,7 +10592,6 @@ components:
           description: Carries a signature.
         verification:
           $ref: '#/components/schemas/CommitVerification'
-          description: Whether the signature checks out; on single-commit reads, and on commit lists for signed commits.
     AuthenticatedUser:
       type: object
       required:
@@ -10505,6 +10786,7 @@ components:
           description: An SSH public key or an armored OpenPGP public key.
     CommitVerification:
       type: object
+      description: Whether a signed commit's signature checks out; only signed commits carry it.
       required:
         - verified
         - reason

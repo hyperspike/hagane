@@ -984,6 +984,66 @@ func (e RulesetTarget) Valid() bool {
 	}
 }
 
+// Defines values for RunnerScope.
+const (
+	RunnerScopeEnterprise RunnerScope = "enterprise"
+	RunnerScopeOrg        RunnerScope = "org"
+	RunnerScopeRepo       RunnerScope = "repo"
+)
+
+// Valid indicates whether the value is a known member of the RunnerScope enum.
+func (e RunnerScope) Valid() bool {
+	switch e {
+	case RunnerScopeEnterprise:
+		return true
+	case RunnerScopeOrg:
+		return true
+	case RunnerScopeRepo:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RunnerStatus.
+const (
+	RunnerActive  RunnerStatus = "active"
+	RunnerIdle    RunnerStatus = "idle"
+	RunnerOffline RunnerStatus = "offline"
+)
+
+// Valid indicates whether the value is a known member of the RunnerStatus enum.
+func (e RunnerStatus) Valid() bool {
+	switch e {
+	case RunnerActive:
+		return true
+	case RunnerIdle:
+		return true
+	case RunnerOffline:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RunnerClass.
+const (
+	RunnerAgent    RunnerClass = "agent"
+	RunnerStandard RunnerClass = "standard"
+)
+
+// Valid indicates whether the value is a known member of the RunnerClass enum.
+func (e RunnerClass) Valid() bool {
+	switch e {
+	case RunnerAgent:
+		return true
+	case RunnerStandard:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for SigningKeyKind.
 const (
 	SigningKeyGPG SigningKeyKind = "gpg"
@@ -2295,7 +2355,7 @@ type CommitStatus struct {
 	TargetUrl   string             `json:"target_url"`
 }
 
-// CommitVerification defines model for CommitVerification.
+// CommitVerification Whether a signed commit's signature checks out; only signed commits carry it.
 type CommitVerification struct {
 	KeyFingerprint *string                 `json:"key_fingerprint,omitempty"`
 	Kind           *CommitVerificationKind `json:"kind,omitempty"`
@@ -2654,6 +2714,15 @@ type CreateRuleset struct {
 	Target       *RulesetTarget      `json:"target,omitempty"`
 }
 
+// CreateRunnerToken defines model for CreateRunnerToken.
+type CreateRunnerToken struct {
+	// Class standard runners take people's runs; agent runners take only bots' and agents' (the trusted-workflow policy).
+	Class *RunnerClass `json:"class,omitempty"`
+
+	// ExpiresIn Seconds it lasts; one hour by default, a week at most.
+	ExpiresIn *int `json:"expires_in,omitempty"`
+}
+
 // CreateTeam defines model for CreateTeam.
 type CreateTeam struct {
 	Description *string `json:"description,omitempty"`
@@ -2920,8 +2989,10 @@ type GitCommit struct {
 	Signed *bool `json:"signed,omitempty"`
 
 	// Subject The first paragraph on one line.
-	Subject      string              `json:"subject"`
-	TreeId       string              `json:"tree_id"`
+	Subject string `json:"subject"`
+	TreeId  string `json:"tree_id"`
+
+	// Verification Whether a signed commit's signature checks out; only signed commits carry it.
 	Verification *CommitVerification `json:"verification,omitempty"`
 }
 
@@ -3959,6 +4030,48 @@ type RulesetRuleType string
 // RulesetTarget defines model for RulesetTarget.
 type RulesetTarget string
 
+// Runner defines model for Runner.
+type Runner struct {
+	// Class standard runners take people's runs; agent runners take only bots' and agents' (the trusted-workflow policy).
+	Class     RunnerClass `json:"class"`
+	CreatedAt time.Time   `json:"created_at"`
+
+	// Ephemeral It takes one task, then goes.
+	Ephemeral  bool        `json:"ephemeral"`
+	Id         int64       `json:"id"`
+	Labels     []string    `json:"labels"`
+	LastSeenAt *time.Time  `json:"last_seen_at,omitempty"`
+	Name       string      `json:"name"`
+	Scope      RunnerScope `json:"scope"`
+
+	// Status active while it runs a task, idle when seen in the last minute, else offline.
+	Status  RunnerStatus `json:"status"`
+	Version string       `json:"version"`
+}
+
+// RunnerScope defines model for Runner.Scope.
+type RunnerScope string
+
+// RunnerStatus active while it runs a task, idle when seen in the last minute, else offline.
+type RunnerStatus string
+
+// RunnerClass standard runners take people's runs; agent runners take only bots' and agents' (the trusted-workflow policy).
+type RunnerClass string
+
+// RunnerPage defines model for RunnerPage.
+type RunnerPage struct {
+	Items      []Runner `json:"items"`
+	NextCursor *string  `json:"next_cursor,omitempty"`
+}
+
+// RunnerToken defines model for RunnerToken.
+type RunnerToken struct {
+	// Class standard runners take people's runs; agent runners take only bots' and agents' (the trusted-workflow policy).
+	Class     RunnerClass `json:"class"`
+	ExpiresAt time.Time   `json:"expires_at"`
+	Token     string      `json:"token"`
+}
+
 // SetAgentRepository defines model for SetAgentRepository.
 type SetAgentRepository struct {
 	Role string `json:"role"`
@@ -4741,6 +4854,9 @@ type RoleNameParam = string
 // RulesetIDParam defines model for RulesetIDParam.
 type RulesetIDParam = openapi_types.UUID
 
+// RunnerIDParam defines model for RunnerIDParam.
+type RunnerIDParam = int64
+
 // StreamIDParam defines model for StreamIDParam.
 type StreamIDParam = openapi_types.UUID
 
@@ -4867,6 +4983,13 @@ type ListRolesParams struct {
 
 // ListEnterpriseRulesetsParams defines parameters for ListEnterpriseRulesets.
 type ListEnterpriseRulesetsParams struct {
+	// Cursor Opaque cursor from a previous page's `next_cursor`.
+	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// ListOrgRunnersParams defines parameters for ListOrgRunners.
+type ListOrgRunnersParams struct {
 	// Cursor Opaque cursor from a previous page's `next_cursor`.
 	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
 	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
@@ -5033,6 +5156,13 @@ type UpdateRepositoryParams struct {
 	// IfMatch The `ETag` from a read. Required on writes that take it: missing gives
 	// 428, and a changed resource gives 412.
 	IfMatch *IfMatchParam `json:"If-Match,omitempty"`
+}
+
+// ListRepoRunnersParams defines parameters for ListRepoRunners.
+type ListRepoRunnersParams struct {
+	// Cursor Opaque cursor from a previous page's `next_cursor`.
+	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
 // GetBlameParams defines parameters for GetBlame.
@@ -5554,6 +5684,9 @@ type UpdateTrustDomainJSONRequestBody = UpdateTrustDomain
 // UpdateOrganizationJSONRequestBody defines body for UpdateOrganization for application/json ContentType.
 type UpdateOrganizationJSONRequestBody = UpdateOrganization
 
+// CreateOrgRunnerTokenJSONRequestBody defines body for CreateOrgRunnerToken for application/json ContentType.
+type CreateOrgRunnerTokenJSONRequestBody = CreateRunnerToken
+
 // CreateAgentJSONRequestBody defines body for CreateAgent for application/json ContentType.
 type CreateAgentJSONRequestBody = CreateAgent
 
@@ -5613,6 +5746,9 @@ type AcceptRepositoryTransferJSONRequestBody = AcceptTransfer
 
 // UpdateRepositoryJSONRequestBody defines body for UpdateRepository for application/json ContentType.
 type UpdateRepositoryJSONRequestBody = UpdateRepository
+
+// CreateRepoRunnerTokenJSONRequestBody defines body for CreateRepoRunnerToken for application/json ContentType.
+type CreateRepoRunnerTokenJSONRequestBody = CreateRunnerToken
 
 // CreateBranchJSONRequestBody defines body for CreateBranch for application/json ContentType.
 type CreateBranchJSONRequestBody = CreateBranch
@@ -6698,6 +6834,40 @@ type ClientInterface interface {
 	// Corresponds with PATCH /orgs/{org} (the `UpdateOrganization` operationId).
 	UpdateOrganization(ctx context.Context, org OrgParam, body UpdateOrganizationJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ListOrgRunners List the org (for every repo in it)'s Actions runners
+	//
+	// Corresponds with GET /orgs/{org}/actions/runners (the `ListOrgRunners` operationId).
+	ListOrgRunners(ctx context.Context, org OrgParam, params *ListOrgRunnersParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateOrgRunnerTokenWithBody Make a token that registers Actions runners for the org (for every repo in it)
+	//
+	// forgejo-runner and gitea-runner register with it (`register --token`),
+	// as many as like until it expires. An agent-class runner takes only agent
+	// runs, and a standard one never does.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /orgs/{org}/actions/runners/registration-token (the `CreateOrgRunnerToken` operationId).
+	CreateOrgRunnerTokenWithBody(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateOrgRunnerToken Make a token that registers Actions runners for the org (for every repo in it)
+	//
+	// forgejo-runner and gitea-runner register with it (`register --token`),
+	// as many as like until it expires. An agent-class runner takes only agent
+	// runs, and a standard one never does.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /orgs/{org}/actions/runners/registration-token (the `CreateOrgRunnerToken` operationId).
+	CreateOrgRunnerToken(ctx context.Context, org OrgParam, body CreateOrgRunnerTokenJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteOrgRunner Remove an Actions runner
+	//
+	// Its running tasks are cancelled, and it can't fetch any more.
+	//
+	// Corresponds with DELETE /orgs/{org}/actions/runners/{runner_id} (the `DeleteOrgRunner` operationId).
+	DeleteOrgRunner(ctx context.Context, org OrgParam, runnerId RunnerIDParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListAgents List the org's agents
 	//
 	// Corresponds with GET /orgs/{org}/agents (the `ListAgents` operationId).
@@ -7331,6 +7501,40 @@ type ClientInterface interface {
 	//
 	// Corresponds with PATCH /repos/{owner}/{repo} (the `UpdateRepository` operationId).
 	UpdateRepository(ctx context.Context, owner OwnerParam, repo RepoParam, params *UpdateRepositoryParams, body UpdateRepositoryJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListRepoRunners List the repo's Actions runners
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/actions/runners (the `ListRepoRunners` operationId).
+	ListRepoRunners(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListRepoRunnersParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateRepoRunnerTokenWithBody Make a token that registers Actions runners for the repo
+	//
+	// forgejo-runner and gitea-runner register with it (`register --token`),
+	// as many as like until it expires. An agent-class runner takes only agent
+	// runs, and a standard one never does.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/actions/runners/registration-token (the `CreateRepoRunnerToken` operationId).
+	CreateRepoRunnerTokenWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateRepoRunnerToken Make a token that registers Actions runners for the repo
+	//
+	// forgejo-runner and gitea-runner register with it (`register --token`),
+	// as many as like until it expires. An agent-class runner takes only agent
+	// runs, and a standard one never does.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/actions/runners/registration-token (the `CreateRepoRunnerToken` operationId).
+	CreateRepoRunnerToken(ctx context.Context, owner OwnerParam, repo RepoParam, body CreateRepoRunnerTokenJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteRepoRunner Remove an Actions runner
+	//
+	// Its running tasks are cancelled, and it can't fetch any more.
+	//
+	// Corresponds with DELETE /repos/{owner}/{repo}/actions/runners/{runner_id} (the `DeleteRepoRunner` operationId).
+	DeleteRepoRunner(ctx context.Context, owner OwnerParam, repo RepoParam, runnerId RunnerIDParam, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetBlame Blame a file
 	//
@@ -10251,6 +10455,80 @@ func (c *Client) UpdateOrganization(ctx context.Context, org OrgParam, body Upda
 	return c.Client.Do(req)
 }
 
+// ListOrgRunners List the org (for every repo in it)'s Actions runners
+//
+// Corresponds with GET /orgs/{org}/actions/runners (the `ListOrgRunners` operationId).
+func (c *Client) ListOrgRunners(ctx context.Context, org OrgParam, params *ListOrgRunnersParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListOrgRunnersRequest(c.Server, org, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateOrgRunnerTokenWithBody Make a token that registers Actions runners for the org (for every repo in it)
+//
+// forgejo-runner and gitea-runner register with it (`register --token`),
+// as many as like until it expires. An agent-class runner takes only agent
+// runs, and a standard one never does.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /orgs/{org}/actions/runners/registration-token (the `CreateOrgRunnerToken` operationId).
+func (c *Client) CreateOrgRunnerTokenWithBody(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateOrgRunnerTokenRequestWithBody(c.Server, org, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateOrgRunnerToken Make a token that registers Actions runners for the org (for every repo in it)
+//
+// forgejo-runner and gitea-runner register with it (`register --token`),
+// as many as like until it expires. An agent-class runner takes only agent
+// runs, and a standard one never does.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /orgs/{org}/actions/runners/registration-token (the `CreateOrgRunnerToken` operationId).
+func (c *Client) CreateOrgRunnerToken(ctx context.Context, org OrgParam, body CreateOrgRunnerTokenJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateOrgRunnerTokenRequest(c.Server, org, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteOrgRunner Remove an Actions runner
+//
+// Its running tasks are cancelled, and it can't fetch any more.
+//
+// Corresponds with DELETE /orgs/{org}/actions/runners/{runner_id} (the `DeleteOrgRunner` operationId).
+func (c *Client) DeleteOrgRunner(ctx context.Context, org OrgParam, runnerId RunnerIDParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteOrgRunnerRequest(c.Server, org, runnerId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // ListAgents List the org's agents
 //
 // Corresponds with GET /orgs/{org}/agents (the `ListAgents` operationId).
@@ -11685,6 +11963,80 @@ func (c *Client) UpdateRepositoryWithBody(ctx context.Context, owner OwnerParam,
 // Corresponds with PATCH /repos/{owner}/{repo} (the `UpdateRepository` operationId).
 func (c *Client) UpdateRepository(ctx context.Context, owner OwnerParam, repo RepoParam, params *UpdateRepositoryParams, body UpdateRepositoryJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewUpdateRepositoryRequest(c.Server, owner, repo, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListRepoRunners List the repo's Actions runners
+//
+// Corresponds with GET /repos/{owner}/{repo}/actions/runners (the `ListRepoRunners` operationId).
+func (c *Client) ListRepoRunners(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListRepoRunnersParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListRepoRunnersRequest(c.Server, owner, repo, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateRepoRunnerTokenWithBody Make a token that registers Actions runners for the repo
+//
+// forgejo-runner and gitea-runner register with it (`register --token`),
+// as many as like until it expires. An agent-class runner takes only agent
+// runs, and a standard one never does.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /repos/{owner}/{repo}/actions/runners/registration-token (the `CreateRepoRunnerToken` operationId).
+func (c *Client) CreateRepoRunnerTokenWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateRepoRunnerTokenRequestWithBody(c.Server, owner, repo, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateRepoRunnerToken Make a token that registers Actions runners for the repo
+//
+// forgejo-runner and gitea-runner register with it (`register --token`),
+// as many as like until it expires. An agent-class runner takes only agent
+// runs, and a standard one never does.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /repos/{owner}/{repo}/actions/runners/registration-token (the `CreateRepoRunnerToken` operationId).
+func (c *Client) CreateRepoRunnerToken(ctx context.Context, owner OwnerParam, repo RepoParam, body CreateRepoRunnerTokenJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateRepoRunnerTokenRequest(c.Server, owner, repo, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteRepoRunner Remove an Actions runner
+//
+// Its running tasks are cancelled, and it can't fetch any more.
+//
+// Corresponds with DELETE /repos/{owner}/{repo}/actions/runners/{runner_id} (the `DeleteRepoRunner` operationId).
+func (c *Client) DeleteRepoRunner(ctx context.Context, owner OwnerParam, repo RepoParam, runnerId RunnerIDParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteRepoRunnerRequest(c.Server, owner, repo, runnerId)
 	if err != nil {
 		return nil, err
 	}
@@ -17712,6 +18064,167 @@ func NewUpdateOrganizationRequestWithBody(server string, org OrgParam, contentTy
 	return req, nil
 }
 
+// NewListOrgRunnersRequest constructs an http.Request for the ListOrgRunners method
+func NewListOrgRunnersRequest(server string, org OrgParam, params *ListOrgRunnersParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/actions/runners"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateOrgRunnerTokenRequest calls the generic CreateOrgRunnerToken builder with application/json body
+func NewCreateOrgRunnerTokenRequest(server string, org OrgParam, body CreateOrgRunnerTokenJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateOrgRunnerTokenRequestWithBody(server, org, "application/json", bodyReader)
+}
+
+// NewCreateOrgRunnerTokenRequestWithBody constructs an http.Request for the CreateOrgRunnerToken method, with any body, and a specified content type
+func NewCreateOrgRunnerTokenRequestWithBody(server string, org OrgParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/actions/runners/registration-token"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewDeleteOrgRunnerRequest constructs an http.Request for the DeleteOrgRunner method
+func NewDeleteOrgRunnerRequest(server string, org OrgParam, runnerId RunnerIDParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "runner_id", runnerId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/actions/runners/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewListAgentsRequest constructs an http.Request for the ListAgents method
 func NewListAgentsRequest(server string, org OrgParam, params *ListAgentsParams) (*http.Request, error) {
 	var err error
@@ -21201,6 +21714,188 @@ func NewUpdateRepositoryRequestWithBody(server string, owner OwnerParam, repo Re
 			req.Header.Set("If-Match", headerParam1)
 		}
 
+	}
+
+	return req, nil
+}
+
+// NewListRepoRunnersRequest constructs an http.Request for the ListRepoRunners method
+func NewListRepoRunnersRequest(server string, owner OwnerParam, repo RepoParam, params *ListRepoRunnersParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/actions/runners"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateRepoRunnerTokenRequest calls the generic CreateRepoRunnerToken builder with application/json body
+func NewCreateRepoRunnerTokenRequest(server string, owner OwnerParam, repo RepoParam, body CreateRepoRunnerTokenJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateRepoRunnerTokenRequestWithBody(server, owner, repo, "application/json", bodyReader)
+}
+
+// NewCreateRepoRunnerTokenRequestWithBody constructs an http.Request for the CreateRepoRunnerToken method, with any body, and a specified content type
+func NewCreateRepoRunnerTokenRequestWithBody(server string, owner OwnerParam, repo RepoParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/actions/runners/registration-token"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewDeleteRepoRunnerRequest constructs an http.Request for the DeleteRepoRunner method
+func NewDeleteRepoRunnerRequest(server string, owner OwnerParam, repo RepoParam, runnerId RunnerIDParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "runner_id", runnerId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/actions/runners/" + pathParam2
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
 	}
 
 	return req, nil
@@ -29527,6 +30222,44 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with PATCH /orgs/{org} (the `UpdateOrganization` operationId).
 	UpdateOrganizationWithResponse(ctx context.Context, org OrgParam, body UpdateOrganizationJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateOrganizationResponse, error)
 
+	// ListOrgRunnersWithResponse List the org (for every repo in it)'s Actions runners
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /orgs/{org}/actions/runners (the `ListOrgRunners` operationId).
+	ListOrgRunnersWithResponse(ctx context.Context, org OrgParam, params *ListOrgRunnersParams, reqEditors ...RequestEditorFn) (*ListOrgRunnersResponse, error)
+
+	// CreateOrgRunnerTokenWithBodyWithResponse Make a token that registers Actions runners for the org (for every repo in it)
+	//
+	// forgejo-runner and gitea-runner register with it (`register --token`),
+	// as many as like until it expires. An agent-class runner takes only agent
+	// runs, and a standard one never does.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /orgs/{org}/actions/runners/registration-token (the `CreateOrgRunnerToken` operationId).
+	CreateOrgRunnerTokenWithBodyWithResponse(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateOrgRunnerTokenResponse, error)
+
+	// CreateOrgRunnerTokenWithResponse Make a token that registers Actions runners for the org (for every repo in it)
+	//
+	// forgejo-runner and gitea-runner register with it (`register --token`),
+	// as many as like until it expires. An agent-class runner takes only agent
+	// runs, and a standard one never does.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /orgs/{org}/actions/runners/registration-token (the `CreateOrgRunnerToken` operationId).
+	CreateOrgRunnerTokenWithResponse(ctx context.Context, org OrgParam, body CreateOrgRunnerTokenJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateOrgRunnerTokenResponse, error)
+
+	// DeleteOrgRunnerWithResponse Remove an Actions runner
+	//
+	// Its running tasks are cancelled, and it can't fetch any more.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /orgs/{org}/actions/runners/{runner_id} (the `DeleteOrgRunner` operationId).
+	DeleteOrgRunnerWithResponse(ctx context.Context, org OrgParam, runnerId RunnerIDParam, reqEditors ...RequestEditorFn) (*DeleteOrgRunnerResponse, error)
+
 	// ListAgentsWithResponse List the org's agents
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -30240,6 +30973,44 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with PATCH /repos/{owner}/{repo} (the `UpdateRepository` operationId).
 	UpdateRepositoryWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *UpdateRepositoryParams, body UpdateRepositoryJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateRepositoryResponse, error)
+
+	// ListRepoRunnersWithResponse List the repo's Actions runners
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/actions/runners (the `ListRepoRunners` operationId).
+	ListRepoRunnersWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListRepoRunnersParams, reqEditors ...RequestEditorFn) (*ListRepoRunnersResponse, error)
+
+	// CreateRepoRunnerTokenWithBodyWithResponse Make a token that registers Actions runners for the repo
+	//
+	// forgejo-runner and gitea-runner register with it (`register --token`),
+	// as many as like until it expires. An agent-class runner takes only agent
+	// runs, and a standard one never does.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/actions/runners/registration-token (the `CreateRepoRunnerToken` operationId).
+	CreateRepoRunnerTokenWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateRepoRunnerTokenResponse, error)
+
+	// CreateRepoRunnerTokenWithResponse Make a token that registers Actions runners for the repo
+	//
+	// forgejo-runner and gitea-runner register with it (`register --token`),
+	// as many as like until it expires. An agent-class runner takes only agent
+	// runs, and a standard one never does.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/actions/runners/registration-token (the `CreateRepoRunnerToken` operationId).
+	CreateRepoRunnerTokenWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, body CreateRepoRunnerTokenJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateRepoRunnerTokenResponse, error)
+
+	// DeleteRepoRunnerWithResponse Remove an Actions runner
+	//
+	// Its running tasks are cancelled, and it can't fetch any more.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /repos/{owner}/{repo}/actions/runners/{runner_id} (the `DeleteRepoRunner` operationId).
+	DeleteRepoRunnerWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, runnerId RunnerIDParam, reqEditors ...RequestEditorFn) (*DeleteRepoRunnerResponse, error)
 
 	// GetBlameWithResponse Blame a file
 	//
@@ -35399,6 +36170,171 @@ func (r UpdateOrganizationResponse) ContentType() string {
 	return ""
 }
 
+type ListOrgRunnersResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *RunnerPage
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListOrgRunnersResponse) GetJSON200() *RunnerPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListOrgRunnersResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListOrgRunnersResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListOrgRunnersResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListOrgRunnersResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListOrgRunnersResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListOrgRunnersResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreateOrgRunnerTokenResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *RunnerToken
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateOrgRunnerTokenResponse) GetJSON201() *RunnerToken {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r CreateOrgRunnerTokenResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r CreateOrgRunnerTokenResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CreateOrgRunnerTokenResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateOrgRunnerTokenResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateOrgRunnerTokenResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateOrgRunnerTokenResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateOrgRunnerTokenResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeleteOrgRunnerResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DeleteOrgRunnerResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DeleteOrgRunnerResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteOrgRunnerResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteOrgRunnerResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteOrgRunnerResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteOrgRunnerResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListAgentsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -38980,6 +39916,171 @@ func (r UpdateRepositoryResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r UpdateRepositoryResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListRepoRunnersResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *RunnerPage
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListRepoRunnersResponse) GetJSON200() *RunnerPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListRepoRunnersResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListRepoRunnersResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListRepoRunnersResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListRepoRunnersResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListRepoRunnersResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListRepoRunnersResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreateRepoRunnerTokenResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *RunnerToken
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateRepoRunnerTokenResponse) GetJSON201() *RunnerToken {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r CreateRepoRunnerTokenResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r CreateRepoRunnerTokenResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CreateRepoRunnerTokenResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateRepoRunnerTokenResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateRepoRunnerTokenResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateRepoRunnerTokenResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateRepoRunnerTokenResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeleteRepoRunnerResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DeleteRepoRunnerResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DeleteRepoRunnerResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteRepoRunnerResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteRepoRunnerResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteRepoRunnerResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteRepoRunnerResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -45848,6 +46949,8 @@ type ListSigningKeysResponse struct {
 	HTTPResponse *http.Response
 	// JSON200 the response for an HTTP 200 `application/json` response
 	JSON200 *SigningKeyList
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *UnauthorizedResponse
 	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
 	ApplicationproblemJSONDefault *ErrorResponse
 }
@@ -45855,6 +46958,11 @@ type ListSigningKeysResponse struct {
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
 func (r ListSigningKeysResponse) GetJSON200() *SigningKeyList {
 	return r.JSON200
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r ListSigningKeysResponse) GetApplicationproblemJSON401() *UnauthorizedResponse {
+	return r.ApplicationproblemJSON401
 }
 
 // GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
@@ -47439,6 +48547,68 @@ func (c *ClientWithResponses) UpdateOrganizationWithResponse(ctx context.Context
 	return ParseUpdateOrganizationResponse(rsp)
 }
 
+// ListOrgRunnersWithResponse List the org (for every repo in it)'s Actions runners
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /orgs/{org}/actions/runners (the `ListOrgRunners` operationId).
+func (c *ClientWithResponses) ListOrgRunnersWithResponse(ctx context.Context, org OrgParam, params *ListOrgRunnersParams, reqEditors ...RequestEditorFn) (*ListOrgRunnersResponse, error) {
+	rsp, err := c.ListOrgRunners(ctx, org, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListOrgRunnersResponse(rsp)
+}
+
+// CreateOrgRunnerTokenWithBodyWithResponse Make a token that registers Actions runners for the org (for every repo in it)
+//
+// forgejo-runner and gitea-runner register with it (`register --token`),
+// as many as like until it expires. An agent-class runner takes only agent
+// runs, and a standard one never does.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /orgs/{org}/actions/runners/registration-token (the `CreateOrgRunnerToken` operationId).
+func (c *ClientWithResponses) CreateOrgRunnerTokenWithBodyWithResponse(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateOrgRunnerTokenResponse, error) {
+	rsp, err := c.CreateOrgRunnerTokenWithBody(ctx, org, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateOrgRunnerTokenResponse(rsp)
+}
+
+// CreateOrgRunnerTokenWithResponse Make a token that registers Actions runners for the org (for every repo in it)
+//
+// forgejo-runner and gitea-runner register with it (`register --token`),
+// as many as like until it expires. An agent-class runner takes only agent
+// runs, and a standard one never does.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /orgs/{org}/actions/runners/registration-token (the `CreateOrgRunnerToken` operationId).
+func (c *ClientWithResponses) CreateOrgRunnerTokenWithResponse(ctx context.Context, org OrgParam, body CreateOrgRunnerTokenJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateOrgRunnerTokenResponse, error) {
+	rsp, err := c.CreateOrgRunnerToken(ctx, org, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateOrgRunnerTokenResponse(rsp)
+}
+
+// DeleteOrgRunnerWithResponse Remove an Actions runner
+//
+// Its running tasks are cancelled, and it can't fetch any more.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /orgs/{org}/actions/runners/{runner_id} (the `DeleteOrgRunner` operationId).
+func (c *ClientWithResponses) DeleteOrgRunnerWithResponse(ctx context.Context, org OrgParam, runnerId RunnerIDParam, reqEditors ...RequestEditorFn) (*DeleteOrgRunnerResponse, error) {
+	rsp, err := c.DeleteOrgRunner(ctx, org, runnerId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteOrgRunnerResponse(rsp)
+}
+
 // ListAgentsWithResponse List the org's agents
 //
 // Returns a wrapper object for the known response body format(s).
@@ -48637,6 +49807,68 @@ func (c *ClientWithResponses) UpdateRepositoryWithResponse(ctx context.Context, 
 		return nil, err
 	}
 	return ParseUpdateRepositoryResponse(rsp)
+}
+
+// ListRepoRunnersWithResponse List the repo's Actions runners
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/actions/runners (the `ListRepoRunners` operationId).
+func (c *ClientWithResponses) ListRepoRunnersWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListRepoRunnersParams, reqEditors ...RequestEditorFn) (*ListRepoRunnersResponse, error) {
+	rsp, err := c.ListRepoRunners(ctx, owner, repo, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListRepoRunnersResponse(rsp)
+}
+
+// CreateRepoRunnerTokenWithBodyWithResponse Make a token that registers Actions runners for the repo
+//
+// forgejo-runner and gitea-runner register with it (`register --token`),
+// as many as like until it expires. An agent-class runner takes only agent
+// runs, and a standard one never does.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/actions/runners/registration-token (the `CreateRepoRunnerToken` operationId).
+func (c *ClientWithResponses) CreateRepoRunnerTokenWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateRepoRunnerTokenResponse, error) {
+	rsp, err := c.CreateRepoRunnerTokenWithBody(ctx, owner, repo, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateRepoRunnerTokenResponse(rsp)
+}
+
+// CreateRepoRunnerTokenWithResponse Make a token that registers Actions runners for the repo
+//
+// forgejo-runner and gitea-runner register with it (`register --token`),
+// as many as like until it expires. An agent-class runner takes only agent
+// runs, and a standard one never does.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/actions/runners/registration-token (the `CreateRepoRunnerToken` operationId).
+func (c *ClientWithResponses) CreateRepoRunnerTokenWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, body CreateRepoRunnerTokenJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateRepoRunnerTokenResponse, error) {
+	rsp, err := c.CreateRepoRunnerToken(ctx, owner, repo, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateRepoRunnerTokenResponse(rsp)
+}
+
+// DeleteRepoRunnerWithResponse Remove an Actions runner
+//
+// Its running tasks are cancelled, and it can't fetch any more.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /repos/{owner}/{repo}/actions/runners/{runner_id} (the `DeleteRepoRunner` operationId).
+func (c *ClientWithResponses) DeleteRepoRunnerWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, runnerId RunnerIDParam, reqEditors ...RequestEditorFn) (*DeleteRepoRunnerResponse, error) {
+	rsp, err := c.DeleteRepoRunner(ctx, owner, repo, runnerId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteRepoRunnerResponse(rsp)
 }
 
 // GetBlameWithResponse Blame a file
@@ -53844,6 +55076,129 @@ func ParseUpdateOrganizationResponse(rsp *http.Response) (*UpdateOrganizationRes
 	return response, nil
 }
 
+// ParseListOrgRunnersResponse parses an HTTP response from a ListOrgRunnersWithResponse call
+func ParseListOrgRunnersResponse(rsp *http.Response) (*ListOrgRunnersResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListOrgRunnersResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest RunnerPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateOrgRunnerTokenResponse parses an HTTP response from a CreateOrgRunnerTokenWithResponse call
+func ParseCreateOrgRunnerTokenResponse(rsp *http.Response) (*CreateOrgRunnerTokenResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateOrgRunnerTokenResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest RunnerToken
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteOrgRunnerResponse parses an HTTP response from a DeleteOrgRunnerWithResponse call
+func ParseDeleteOrgRunnerResponse(rsp *http.Response) (*DeleteOrgRunnerResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteOrgRunnerResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseListAgentsResponse parses an HTTP response from a ListAgentsWithResponse call
 func ParseListAgentsResponse(rsp *http.Response) (*ListAgentsResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -56604,6 +57959,129 @@ func ParseUpdateRepositoryResponse(rsp *http.Response) (*UpdateRepositoryRespons
 			headers.Location = &value
 		}
 		response.Headers202 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseListRepoRunnersResponse parses an HTTP response from a ListRepoRunnersWithResponse call
+func ParseListRepoRunnersResponse(rsp *http.Response) (*ListRepoRunnersResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListRepoRunnersResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest RunnerPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateRepoRunnerTokenResponse parses an HTTP response from a CreateRepoRunnerTokenWithResponse call
+func ParseCreateRepoRunnerTokenResponse(rsp *http.Response) (*CreateRepoRunnerTokenResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateRepoRunnerTokenResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest RunnerToken
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteRepoRunnerResponse parses an HTTP response from a DeleteRepoRunnerWithResponse call
+func ParseDeleteRepoRunnerResponse(rsp *http.Response) (*DeleteRepoRunnerResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteRepoRunnerResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
 	}
 
 	return response, nil
@@ -62073,6 +63551,13 @@ func ParseListSigningKeysResponse(rsp *http.Response) (*ListSigningKeysResponse,
 			return nil, err
 		}
 		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest UnauthorizedResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest ErrorResponse

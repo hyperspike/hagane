@@ -1,6 +1,6 @@
 # S4: Actions
 
-*Design, 2026-12-21. Nothing here is built yet.*
+*Design, 2026-12-21. Built so far: A1 (the runner service).*
 
 S4's exit is **CI, plus the agent sandbox, on Hagane** (architecture §8): stock forgejo-runner and gitea-runner register with Hagane and run GitHub-Actions workflows, and agent work runs under the trusted-workflow policy instead of forge-operator's fork, home repo and main repo layout. The behaviour to match is in the [Actions inventory](../research/inventory/actions.md). This page settles how Hagane does it, and where it deliberately does not copy Forgejo.
 

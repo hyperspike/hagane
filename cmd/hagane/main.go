@@ -81,6 +81,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/hyperspike/hagane/internal/actions"
 	"log/slog"
 	"net"
 	"net/http"
@@ -262,6 +263,8 @@ func serve(ctx context.Context, args []string) error {
 	srv := server.NewServer(&store.Store{Pool: pool}, git, server.Options{Issuer: is, SPIFFE: sv, Secrets: seal})
 	mux := http.NewServeMux()
 	mux.Handle("/api/", server.New(srv))
+	// The Actions runner protocol (S4), for forgejo-runner and gitea-runner.
+	mux.Handle(actions.Prefix+"/", actions.NewService(&store.Store{Pool: pool}, actions.Options{URL: base}).Handler())
 	login.New(pool, login.Options{BaseURL: base, Secrets: seal}).Register(mux)
 	so := scim.Options{BaseURL: base, Issuer: base}
 	if g, ok := git.(*gitdb.Git); ok {

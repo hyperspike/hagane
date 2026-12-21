@@ -1,0 +1,28 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OrgParam'}
+post:
+  operationId: createOrgRunnerToken
+  summary: Make a token that registers Actions runners for the org (for every repo in it)
+  description: |
+    forgejo-runner and gitea-runner register with it (`register --token`),
+    as many as like until it expires. An agent-class runner takes only agent
+    runs, and a standard one never does.
+  tags: [actions]
+  x-permission: org.runners.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: runner.token.created}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/CreateRunnerToken'}
+  responses:
+    '201':
+      description: The token, this once.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/RunnerToken'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

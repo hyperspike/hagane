@@ -1,0 +1,16 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OrgParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RunnerIDParam'}
+delete:
+  operationId: deleteOrgRunner
+  summary: Remove an Actions runner
+  description: Its running tasks are cancelled, and it can't fetch any more.
+  tags: [actions]
+  x-permission: org.runners.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: runner.deleted}
+  responses:
+    '204': {description: Removed.}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

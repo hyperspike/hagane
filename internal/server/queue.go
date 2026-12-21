@@ -33,7 +33,9 @@ func (s *Server) queueRule(ctx context.Context, sc scope, base string) (*rules.Q
 	return rules.Queue(repoRulesets(rows), rules.Repo{Name: sc.repo.Name, DefaultBranch: sc.repo.DefaultBranch}, fullRef(base)), nil
 }
 
-func queueRef(base string, entry uuid.UUID) string { return "refs/merge-queue/" + base + "/" + entry.String() }
+func queueRef(base string, entry uuid.UUID) string {
+	return "refs/merge-queue/" + base + "/" + entry.String()
+}
 
 func (s *Server) EnqueuePull(ctx context.Context, req api.EnqueuePullRequestObject) (api.EnqueuePullResponseObject, error) {
 	sc := s.issueScope(ctx)

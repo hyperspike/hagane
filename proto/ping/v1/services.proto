@@ -1,0 +1,10 @@
+// Copied from Forgejo's actions-proto v0.8.0 (MIT, see ../../LICENSE.actions-proto).
+syntax = "proto3";
+
+package ping.v1;
+
+import "ping/v1/messages.proto";
+
+service PingService {
+  rpc Ping(PingRequest) returns (PingResponse);
+}

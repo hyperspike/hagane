@@ -1,0 +1,423 @@
+package actions
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"connectrpc.com/connect"
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"google.golang.org/protobuf/types/known/structpb"
+
+	pingv1 "github.com/hyperspike/hagane/internal/actions/gen/ping/v1"
+	"github.com/hyperspike/hagane/internal/actions/gen/ping/v1/pingv1connect"
+	runnerv1 "github.com/hyperspike/hagane/internal/actions/gen/runner/v1"
+	"github.com/hyperspike/hagane/internal/actions/gen/runner/v1/runnerv1connect"
+	"github.com/hyperspike/hagane/internal/store"
+	"github.com/hyperspike/hagane/internal/store/db"
+)
+
+// Prefix is where the runner protocol is served: a runner's instance URL
+// is Hagane's, and it calls <url>/api/actions/runner.v1.RunnerService/....
+const Prefix = "/api/actions"
+
+// Limits on what a runner sends.
+const (
+	maxTasksPerFetch = 8
+	maxOutputKey     = 255
+	maxOutputValue   = 1 << 20
+	maxSummary       = 1 << 20
+	maxLogRows       = 5000
+	maxRequest       = 16 << 20
+)
+
+// Service serves the runner protocol.
+type Service struct {
+	store *store.Store
+	// URL is Hagane's public URL, the runners' server_url.
+	url string
+	now func() time.Time
+}
+
+// Options configure a Service.
+type Options struct {
+	// URL is Hagane's public URL.
+	URL string
+	// Now is the clock; time.Now by default.
+	Now func() time.Time
+}
+
+// NewService serves the runner protocol on st (as hagane_app, with no
+// principal: its functions are workers').
+func NewService(st *store.Store, o Options) *Service {
+	if o.Now == nil {
+		o.Now = time.Now
+	}
+	return &Service{store: st, url: strings.TrimSuffix(o.URL, "/"), now: o.Now}
+}
+
+// Handler serves the runner and ping services under Prefix.
+func (s *Service) Handler() http.Handler {
+	mux := http.NewServeMux()
+	limit := connect.WithReadMaxBytes(maxRequest)
+	mux.Handle(runnerv1connect.NewRunnerServiceHandler(s, limit))
+	mux.Handle(pingv1connect.NewPingServiceHandler(ping{}, limit))
+	return http.StripPrefix(Prefix, mux)
+}
+
+type ping struct{}
+
+func (ping) Ping(_ context.Context, req *connect.Request[pingv1.PingRequest]) (*connect.Response[pingv1.PingResponse], error) {
+	return connect.NewResponse(&pingv1.PingResponse{Data: "Hello, " + req.Msg.GetData() + "!"}), nil
+}
+
+var _ runnerv1connect.RunnerServiceHandler = (*Service)(nil)
+
+func (s *Service) q() *db.Queries { return s.store.Queries() }
+
+// labelNames are a runner's labels' names: forgejo-runner sends
+// "ubuntu-latest:docker://node:20", and a job's runs-on names the part
+// before the first colon.
+func labelNames(ls []string) []string {
+	out := make([]string, 0, len(ls))
+	for _, l := range ls {
+		name, _, _ := strings.Cut(l, ":")
+		if name = strings.TrimSpace(name); name != "" && len(name) <= 255 {
+			out = append(out, name)
+		}
+	}
+	return out
+}
+
+func internal(ctx context.Context, what string, err error) error {
+	slog.ErrorContext(ctx, "actions: "+what, "err", err)
+	return connect.NewError(connect.CodeInternal, errors.New("internal error"))
+}
+
+func (s *Service) Register(ctx context.Context, req *connect.Request[runnerv1.RegisterRequest]) (*connect.Response[runnerv1.RegisterResponse], error) {
+	m := req.Msg
+	name := strings.TrimSpace(m.GetName())
+	if name == "" || len(name) > 255 {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("a runner needs a name of up to 255 characters"))
+	}
+	labels := labelNames(append(m.GetLabels(), append(m.GetAgentLabels(), m.GetCustomLabels()...)...))
+	if len(labels) > 64 || len(m.GetCapabilities()) > 64 || len(m.GetVersion()) > 64 {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("too many labels or capabilities"))
+	}
+	tok, hash := newToken("")
+	r, err := s.q().RunnerRegister(ctx, db.RunnerRegisterParams{Reg: Hash(m.GetToken()), Name: name, Labels: labels,
+		Version: m.GetVersion(), Capabilities: orEmpty(m.GetCapabilities()), Ephemeral: m.GetEphemeral(), TokenHash: hash, Now: s.now()})
+	switch {
+	case store.IsCode(err, "P0002"):
+		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("the registration token isn't valid, or has expired"))
+	case err != nil:
+		return nil, internal(ctx, "register", err)
+	}
+	slog.InfoContext(ctx, "actions: runner registered", "runner", r.ID, "name", name)
+	return connect.NewResponse(&runnerv1.RegisterResponse{Runner: &runnerv1.Runner{Id: r.ID, Uuid: r.Uuid.String(), Token: tok,
+		Name: name, Version: m.GetVersion(), Labels: m.GetLabels(), Ephemeral: m.GetEphemeral()}}), nil
+}
+
+func orEmpty(s []string) []string {
+	if s == nil {
+		return []string{}
+	}
+	return s
+}
+
+// runner is an authenticated runner.
+type runner = db.RunnerByUUIDRow
+
+// auth authenticates a runner by its x-runner-uuid and x-runner-token.
+func (s *Service) auth(ctx context.Context, h http.Header) (runner, error) {
+	deny := connect.NewError(connect.CodeUnauthenticated, errors.New("unknown runner"))
+	u, err := uuid.Parse(h.Get("x-runner-uuid"))
+	if err != nil {
+		return runner{}, deny
+	}
+	r, err := s.q().RunnerByUUID(ctx, u)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return runner{}, deny
+	case err != nil:
+		return runner{}, internal(ctx, "authenticating a runner", err)
+	}
+	if !hashEqual(h.Get("x-runner-token"), r.TokenHash) {
+		return runner{}, deny
+	}
+	if err := s.q().RunnerSeen(ctx, db.RunnerSeenParams{Runner: r.ID, Now: s.now()}); err != nil {
+		return runner{}, internal(ctx, "a runner seen", err)
+	}
+	return r, nil
+}
+
+func (s *Service) Declare(ctx context.Context, req *connect.Request[runnerv1.DeclareRequest]) (*connect.Response[runnerv1.DeclareResponse], error) {
+	r, err := s.auth(ctx, req.Header())
+	if err != nil {
+		return nil, err
+	}
+	labels := labelNames(req.Msg.GetLabels())
+	if len(labels) > 64 || len(req.Msg.GetCapabilities()) > 64 || len(req.Msg.GetVersion()) > 64 {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("too many labels or capabilities"))
+	}
+	if err := s.q().RunnerDeclare(ctx, db.RunnerDeclareParams{Runner: r.ID, Version: req.Msg.GetVersion(), Labels: labels,
+		Capabilities: orEmpty(req.Msg.GetCapabilities())}); err != nil {
+		return nil, internal(ctx, "declare", err)
+	}
+	return connect.NewResponse(&runnerv1.DeclareResponse{Runner: &runnerv1.Runner{Id: r.ID, Uuid: req.Header().Get("x-runner-uuid"),
+		Name: r.Name, Version: req.Msg.GetVersion(), Labels: req.Msg.GetLabels(), Ephemeral: r.Ephemeral}}), nil
+}
+
+// fetch gives the runner up to n tasks, when the tasks version moved since
+// the one it last saw. The version is read before taking, so a job queued
+// meanwhile moves it again and the runner asks once more.
+func (s *Service) fetch(ctx context.Context, r runner, seen int64, n int) ([]*runnerv1.Task, int64, error) {
+	v, err := s.q().ActionsVersion(ctx, r.EnterpriseID)
+	if err != nil {
+		return nil, 0, internal(ctx, "tasks version", err)
+	}
+	if seen == v {
+		return nil, v, nil
+	}
+	var tasks []*runnerv1.Task
+	for range n {
+		took, err := s.q().RunnerTake(ctx, db.RunnerTakeParams{Runner: r.ID, Now: s.now()})
+		if err != nil {
+			return nil, 0, internal(ctx, "taking a job", err)
+		}
+		if len(took) == 0 {
+			break
+		}
+		t, err := s.task(ctx, r, took[0].TaskID)
+		if err != nil {
+			return nil, 0, err
+		}
+		tasks = append(tasks, t)
+		if r.Ephemeral {
+			break
+		}
+	}
+	return tasks, v, nil
+}
+
+func (s *Service) FetchTask(ctx context.Context, req *connect.Request[runnerv1.FetchTaskRequest]) (*connect.Response[runnerv1.FetchTaskResponse], error) {
+	r, err := s.auth(ctx, req.Header())
+	if err != nil {
+		return nil, err
+	}
+	n := int(min(max(req.Msg.GetTaskCapacity(), 1), maxTasksPerFetch))
+	tasks, v, err := s.fetch(ctx, r, req.Msg.GetTasksVersion(), n)
+	if err != nil {
+		return nil, err
+	}
+	out := &runnerv1.FetchTaskResponse{TasksVersion: v}
+	if len(tasks) > 0 {
+		out.Task, out.AdditionalTasks = tasks[0], tasks[1:]
+	}
+	return connect.NewResponse(out), nil
+}
+
+// FetchSingleTask gives at most one task. Asking for one attempt by its
+// handle comes with reruns; until then a handle gets nothing.
+func (s *Service) FetchSingleTask(ctx context.Context, req *connect.Request[runnerv1.FetchSingleTaskRequest]) (*connect.Response[runnerv1.FetchSingleTaskResponse], error) {
+	r, err := s.auth(ctx, req.Header())
+	if err != nil {
+		return nil, err
+	}
+	if req.Msg.GetHandle() != "" {
+		v, err := s.q().ActionsVersion(ctx, r.EnterpriseID)
+		if err != nil {
+			return nil, internal(ctx, "tasks version", err)
+		}
+		return connect.NewResponse(&runnerv1.FetchSingleTaskResponse{TasksVersion: v}), nil
+	}
+	tasks, v, err := s.fetch(ctx, r, req.Msg.GetTasksVersion(), 1)
+	if err != nil {
+		return nil, err
+	}
+	out := &runnerv1.FetchSingleTaskResponse{TasksVersion: v}
+	if len(tasks) > 0 {
+		out.Task = tasks[0]
+	}
+	return connect.NewResponse(out), nil
+}
+
+// task is a taken task as the runner is given it.
+func (s *Service) task(ctx context.Context, r runner, id int64) (*runnerv1.Task, error) {
+	t, err := s.q().RunnerTask(ctx, db.RunnerTaskParams{Runner: r.ID, Task: id})
+	if err != nil {
+		return nil, internal(ctx, "reading a task", err)
+	}
+	refName, refType := strings.TrimPrefix(t.Ref, "refs/heads/"), "branch"
+	if strings.HasPrefix(t.Ref, "refs/tags/") {
+		refName, refType = strings.TrimPrefix(t.Ref, "refs/tags/"), "tag"
+	}
+	workflow := t.RunName
+	if workflow == "" {
+		workflow = t.Workflow
+	}
+	gh := map[string]any{
+		"event":                       map[string]any{},
+		"event_name":                  t.Event,
+		"repository":                  t.OrgLogin + "/" + t.RepoName,
+		"repository_owner":            t.OrgLogin,
+		"repositoryUrl":               s.url + "/" + t.OrgLogin + "/" + t.RepoName + ".git",
+		"sha":                         t.Sha,
+		"ref":                         t.Ref,
+		"ref_name":                    refName,
+		"ref_type":                    refType,
+		"head_ref":                    "",
+		"base_ref":                    "",
+		"run_id":                      strconv.FormatInt(t.RunID, 10),
+		"run_number":                  strconv.FormatInt(t.RunNumber, 10),
+		"run_attempt":                 strconv.Itoa(int(t.Attempt)),
+		"job":                         t.JobKey,
+		"workflow":                    workflow,
+		"actor":                       t.ActorLogin,
+		"triggering_actor":            t.ActorLogin,
+		"server_url":                  s.url,
+		"api_url":                     s.url + "/api/v1",
+		"token":                       "",
+		"retention_days":              "90",
+		"gitea_default_actions_url":   "https://github.com",
+		"forgejo_default_actions_url": "https://github.com",
+		"gitea_runtime_token":         "",
+		"forgejo_runtime_token":       "",
+		"secret_source":               "None",
+	}
+	c, err := structpb.NewStruct(gh)
+	if err != nil {
+		return nil, internal(ctx, "a task's context", err)
+	}
+	return &runnerv1.Task{Id: t.TaskID, WorkflowPayload: t.Payload, Context: c, Secrets: map[string]string{},
+		Needs: map[string]*runnerv1.TaskNeed{}, Vars: map[string]string{}}, nil
+}
+
+var results = map[runnerv1.Result]string{
+	runnerv1.Result_RESULT_UNSPECIFIED: "",
+	runnerv1.Result_RESULT_SUCCESS:     "success",
+	runnerv1.Result_RESULT_FAILURE:     "failure",
+	runnerv1.Result_RESULT_CANCELLED:   "cancelled",
+	runnerv1.Result_RESULT_SKIPPED:     "skipped",
+}
+
+func resultOf(status string) runnerv1.Result {
+	for r, s := range results {
+		if s == status {
+			return r
+		}
+	}
+	return runnerv1.Result_RESULT_UNSPECIFIED
+}
+
+type stepJSON struct {
+	ID        int64      `json:"id"`
+	Result    string     `json:"result,omitempty"`
+	StartedAt *time.Time `json:"started_at,omitempty"`
+	StoppedAt *time.Time `json:"stopped_at,omitempty"`
+	LogIndex  int64      `json:"log_index"`
+	LogLength int64      `json:"log_length"`
+}
+
+func (s *Service) UpdateTask(ctx context.Context, req *connect.Request[runnerv1.UpdateTaskRequest]) (*connect.Response[runnerv1.UpdateTaskResponse], error) {
+	r, err := s.auth(ctx, req.Header())
+	if err != nil {
+		return nil, err
+	}
+	st := req.Msg.GetState()
+	if st == nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("state is required"))
+	}
+	result, ok := results[st.GetResult()]
+	if !ok {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("an unknown result"))
+	}
+	steps := make([]stepJSON, 0, len(st.GetSteps()))
+	for _, p := range st.GetSteps() {
+		j := stepJSON{ID: p.GetId(), Result: results[p.GetResult()], LogIndex: p.GetLogIndex(), LogLength: p.GetLogLength()}
+		if p.GetStartedAt() != nil {
+			j.StartedAt = new(p.GetStartedAt().AsTime())
+		}
+		if p.GetStoppedAt() != nil {
+			j.StoppedAt = new(p.GetStoppedAt().AsTime())
+		}
+		steps = append(steps, j)
+	}
+	outputs := map[string]string{}
+	sent := []string{}
+	for k, v := range req.Msg.GetOutputs() {
+		if len(k) <= maxOutputKey && len(v) <= maxOutputValue {
+			outputs[k] = v
+		}
+		sent = append(sent, k) // dropped ones too: sending them again won't help
+	}
+	sj, _ := json.Marshal(steps)
+	oj, _ := json.Marshal(outputs)
+	status, err := s.q().RunnerUpdateTask(ctx, db.RunnerUpdateTaskParams{Runner: r.ID, Task: st.GetId(), Result: result,
+		Steps: sj, Outputs: oj, Now: s.now()})
+	switch {
+	case store.IsCode(err, "P0002"):
+		return nil, connect.NewError(connect.CodeNotFound, errors.New("no such task"))
+	case err != nil:
+		return nil, internal(ctx, "updating a task", err)
+	}
+	return connect.NewResponse(&runnerv1.UpdateTaskResponse{State: &runnerv1.TaskState{Id: st.GetId(), Result: resultOf(status)},
+		SentOutputs: sent}), nil
+}
+
+func (s *Service) UpdateLog(ctx context.Context, req *connect.Request[runnerv1.UpdateLogRequest]) (*connect.Response[runnerv1.UpdateLogResponse], error) {
+	r, err := s.auth(ctx, req.Header())
+	if err != nil {
+		return nil, err
+	}
+	m := req.Msg
+	if m.GetIndex() < 0 || len(m.GetRows()) > maxLogRows {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("a bad log index, or too many rows"))
+	}
+	ats := make([]time.Time, len(m.GetRows()))
+	lines := make([]string, len(m.GetRows()))
+	for i, row := range m.GetRows() {
+		ats[i], lines[i] = s.now(), strings.ToValidUTF8(strings.ReplaceAll(row.GetContent(), "\x00", ""), "\uFFFD")
+		if row.GetTime() != nil {
+			ats[i] = row.GetTime().AsTime()
+		}
+	}
+	ack, err := s.q().RunnerLog(ctx, db.RunnerLogParams{Runner: r.ID, Task: m.GetTaskId(), Idx: m.GetIndex(), Ats: ats, Lines: lines,
+		NoMore: m.GetNoMore()})
+	switch {
+	case store.IsCode(err, "P0002"):
+		return nil, connect.NewError(connect.CodeNotFound, errors.New("no such task"))
+	case err != nil:
+		return nil, internal(ctx, "a task's log", err)
+	case ack < 0:
+		return nil, connect.NewError(connect.CodeAlreadyExists, errors.New("the log is complete"))
+	}
+	return connect.NewResponse(&runnerv1.UpdateLogResponse{AckIndex: ack}), nil
+}
+
+func (s *Service) UpdateStepSummary(ctx context.Context, req *connect.Request[runnerv1.UpdateStepSummaryRequest]) (*connect.Response[runnerv1.UpdateStepSummaryResponse], error) {
+	r, err := s.auth(ctx, req.Header())
+	if err != nil {
+		return nil, err
+	}
+	for _, sm := range req.Msg.GetSummaries() {
+		if len(sm.GetContent()) > maxSummary || sm.GetStepNumber() < 0 || sm.GetStepNumber() > 1<<20 {
+			return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("a step summary is over 1 MiB"))
+		}
+		err := s.q().RunnerSummary(ctx, db.RunnerSummaryParams{Runner: r.ID, Task: req.Msg.GetTaskId(), Step: int32(sm.GetStepNumber()),
+			Content: strings.ToValidUTF8(sm.GetContent(), "\uFFFD")})
+		switch {
+		case store.IsCode(err, "P0002"):
+			return nil, connect.NewError(connect.CodeNotFound, errors.New("no such task"))
+		case err != nil:
+			return nil, internal(ctx, "a step summary", err)
+		}
+	}
+	return connect.NewResponse(&runnerv1.UpdateStepSummaryResponse{}), nil
+}

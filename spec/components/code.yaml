@@ -30,9 +30,9 @@ GitCommit:
     signed: {type: boolean, description: Carries a signature.}
     verification:
       $ref: '#/CommitVerification'
-      description: Whether the signature checks out; on single-commit reads, and on commit lists for signed commits.
 CommitVerification:
   type: object
+  description: Whether a signed commit's signature checks out; only signed commits carry it.
   required: [verified, reason]
   properties:
     verified: {type: boolean}

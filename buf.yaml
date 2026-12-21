@@ -1,0 +1,9 @@
+# The Actions runner protocol (S4). Its messages are Forgejo's and Gitea's,
+# so buf lint is off: the names aren't ours to change. buf breaking guards
+# the field numbers.
+version: v2
+modules:
+  - path: proto
+breaking:
+  use:
+    - FILE

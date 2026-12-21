@@ -1,0 +1,55 @@
+Runner:
+  type: object
+  required: [id, name, scope, class, labels, version, ephemeral, status, created_at]
+  properties:
+    id: {type: integer, format: int64}
+    name: {type: string}
+    scope:
+      type: string
+      enum: [repo, org, enterprise]
+      x-enum-varnames: [RunnerScopeRepo, RunnerScopeOrg, RunnerScopeEnterprise]
+    class:
+      $ref: '#/RunnerClass'
+    labels:
+      type: array
+      items: {type: string}
+    version: {type: string}
+    ephemeral: {type: boolean, description: 'It takes one task, then goes.'}
+    status:
+      type: string
+      description: active while it runs a task, idle when seen in the last minute, else offline.
+      enum: [active, idle, offline]
+      x-enum-varnames: [RunnerActive, RunnerIdle, RunnerOffline]
+    created_at: {type: string, format: date-time}
+    last_seen_at: {type: string, format: date-time}
+RunnerClass:
+  type: string
+  description: standard runners take people's runs; agent runners take only bots' and agents' (the trusted-workflow policy).
+  enum: [standard, agent]
+  x-enum-varnames: [RunnerStandard, RunnerAgent]
+RunnerPage:
+  type: object
+  required: [items]
+  properties:
+    items:
+      type: array
+      items: {$ref: '#/Runner'}
+    next_cursor: {type: string}
+CreateRunnerToken:
+  type: object
+  properties:
+    class:
+      $ref: '#/RunnerClass'
+    expires_in:
+      type: integer
+      description: Seconds it lasts; one hour by default, a week at most.
+      minimum: 60
+      maximum: 604800
+RunnerToken:
+  type: object
+  required: [token, class, expires_at]
+  properties:
+    token: {type: string}
+    class:
+      $ref: '#/RunnerClass'
+    expires_at: {type: string, format: date-time}
