@@ -1,0 +1,21 @@
+AuthenticatedUser:
+  type: object
+  required: [login, display_name, kind, enterprise]
+  properties:
+    login: {type: string}
+    display_name: {type: string, description: Empty when the IdP and SCIM gave none.}
+    kind: {type: string, enum: [user, bot, agent]}
+    enterprise: {type: string, description: The enterprise's slug.}
+    on_behalf_of: {type: string, description: 'For an agent: the login of the human it acts for.'}
+IdentityProvider:
+  type: object
+  required: [slug, name, url]
+  properties:
+    slug: {type: string}
+    name: {type: string, description: What the sign-in button says; the slug when the operator set no name.}
+    url: {type: string, description: 'Where sign-in starts: `/login/{slug}`.'}
+IdentityProviderList:
+  type: object
+  required: [items]
+  properties:
+    items: {type: array, items: {$ref: '#/IdentityProvider'}}

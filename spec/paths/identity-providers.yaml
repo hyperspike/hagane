@@ -1,0 +1,20 @@
+get:
+  operationId: listIdentityProviders
+  summary: List the sign-in providers
+  description: |
+    The identity providers people can sign in with, for the sign-in page,
+    before anyone is signed in. Sign-in itself is not part of this API:
+    it starts at `url` (`/login/{slug}`, with `return_to` a path on this
+    site) and ends with the session cookie.
+  tags: [users]
+  x-permission: auth.providers.list
+  x-surface: both
+  x-agent: allow
+  responses:
+    '200':
+      description: The enabled providers, by name.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/IdentityProviderList'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

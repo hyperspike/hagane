@@ -8,6 +8,8 @@
 #   team: the {org}/{team} path parameters
 #   enterprise: the {enterprise} path parameter (the caller's own)
 #   self: the caller (no resource in the path)
+#   anyone: nothing; anyone may, signed in or not (what a sign-in page
+#     needs). No role or scope grants these: they need none.
 #
 # Roles are data: built-in roles are presets, and custom roles (enterprise,
 # org or repo level) are any subset of the permissions at their level.
@@ -150,6 +152,12 @@ permissions:
   enterprise.rulesets.write:
     resource: enterprise
     description: Create, change and delete the enterprise's rulesets, which apply to every org's repos.
+  user.read:
+    resource: self
+    description: See who you are signed in as.
+  auth.providers.list:
+    resource: anyone
+    description: See the sign-in providers.
   user.repos.create:
     resource: self
     description: Create repos in your own namespace.
@@ -201,6 +209,8 @@ scopes:
     extends: enterprise:read
     permissions: [enterprise.roles.write, enterprise.rulesets.write, enterprise.audit.write, enterprise.spiffe.write,
                   enterprise.retention.write, enterprise.orgs.restore]
+  user:read:
+    permissions: [user.read]
   user:repos:
     permissions: [user.repos.create]
   approvals:

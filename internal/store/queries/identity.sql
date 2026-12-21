@@ -76,3 +76,11 @@ VALUES (sqlc.arg(enterprise_id), sqlc.arg(at), sqlc.arg(event), sqlc.arg(operati
 
 -- name: ListAudit :many
 SELECT * FROM audit_log WHERE id > sqlc.arg(after) ORDER BY id LIMIT sqlc.arg(lim);
+
+-- name: CurrentPrincipal :one
+-- The caller, for getAuthenticatedUser.
+SELECT p.login, p.kind, p.display_name, e.slug AS enterprise, coalesce(h.login, '')::text AS on_behalf_of
+FROM principals p
+JOIN enterprises e ON e.id = p.enterprise_id
+LEFT JOIN principals h ON h.id = p.on_behalf_of
+WHERE p.id = sqlc.arg(id) AND p.deleted_at IS NULL;

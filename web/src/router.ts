@@ -8,6 +8,7 @@ export const router = createRouter({
   history: createWebHistory(),
   routes: [
     { path: "/", name: "home", component: () => import("@/pages/HomePage.vue") },
+    { path: "/login", name: "login", component: () => import("@/pages/LoginPage.vue") },
     { path: "/:owner", name: "owner", component: () => import("@/pages/OwnerPage.vue") },
     {
       path: "/:owner/:repo",

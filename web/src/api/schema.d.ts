@@ -1283,6 +1283,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/user": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the caller
+         * @description Who the credential belongs to: the SPA's signed-in check (401 when no
+         *     one is signed in) and its header.
+         */
+        get: operations["getAuthenticatedUser"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/identity-providers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the sign-in providers
+         * @description The identity providers people can sign in with, for the sign-in page,
+         *     before anyone is signed in. Sign-in itself is not part of this API:
+         *     it starts at `url` (`/login/{slug}`, with `return_to` a path on this
+         *     site) and ends with the session cookie.
+         */
+        get: operations["listIdentityProviders"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/user/repos": {
         parameters: {
             query?: never;
@@ -2192,6 +2236,27 @@ export interface components {
             /** @description Carries a signature. Verification is the forge's (later). */
             signed?: boolean;
         };
+        AuthenticatedUser: {
+            login: string;
+            /** @description Empty when the IdP and SCIM gave none. */
+            display_name: string;
+            /** @enum {string} */
+            kind: "user" | "bot" | "agent";
+            /** @description The enterprise's slug. */
+            enterprise: string;
+            /** @description For an agent: the login of the human it acts for. */
+            on_behalf_of?: string;
+        };
+        IdentityProvider: {
+            slug: string;
+            /** @description What the sign-in button says; the slug when the operator set no name. */
+            name: string;
+            /** @description Where sign-in starts: `/login/{slug}`. */
+            url: string;
+        };
+        IdentityProviderList: {
+            items: components["schemas"]["IdentityProvider"][];
+        };
         CommitPage: {
             items: components["schemas"]["GitCommit"][];
             next_cursor?: string | null;
@@ -3068,6 +3133,15 @@ export interface components {
                 [name: string]: unknown;
             };
             content?: never;
+        };
+        /** @description No one is signed in, or the credential is invalid or expired. */
+        UnauthorizedResponse: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
         };
         /** @description Not found, or not visible to the caller. */
         NotFoundResponse: {
@@ -5756,6 +5830,50 @@ export interface operations {
                 };
             };
             404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getAuthenticatedUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The caller. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthenticatedUser"];
+                };
+            };
+            401: components["responses"]["UnauthorizedResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listIdentityProviders: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The enabled providers, by name. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IdentityProviderList"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
             default: components["responses"]["ErrorResponse"];
         };
     };

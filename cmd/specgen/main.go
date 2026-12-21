@@ -101,7 +101,7 @@ func run() error {
 			}
 		}
 		sort.Strings(ops[i].Scopes)
-		if len(ops[i].Scopes) == 0 {
+		if len(ops[i].Scopes) == 0 && ops[i].Resource != "anyone" {
 			bad("%s: no OAuth scope grants %s", ops[i].ID, ops[i].Permission)
 		}
 	}
@@ -319,6 +319,10 @@ func collect(doc *openapi3.T, cat catalogue, bad func(string, ...any)) []op {
 				if !has("enterprise") {
 					bad("%s: enterprise permission but no {enterprise} in the path", where)
 				}
+			case "anyone":
+				if write {
+					bad("%s: anyone may call it, so it must not write", where)
+				}
 			}
 			if x.Agent == "approve" {
 				hasHeader := slices.ContainsFunc(params, func(p *openapi3.ParameterRef) bool {
@@ -349,7 +353,7 @@ package specmeta
 type Operation struct {
 	ID, Method, Path string
 	Permission       string
-	Resource         string // repo, org, team, enterprise or self
+	Resource         string // repo, org, team, enterprise, self or anyone
 	Surface          string // both, public or ui
 	AuditEvent       string // empty for reads
 	Agent            string // allow, approve or deny

@@ -465,6 +465,28 @@
     }
   },
   {
+    "name": "get_authenticated_user",
+    "title": "Get the caller",
+    "description": "Get the caller. Who the credential belongs to: the SPA's signed-in check (401 when no\none is signed in) and its header.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {},
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {},
+      "id": "getAuthenticatedUser",
+      "method": "GET",
+      "path": "/user"
+    }
+  },
+  {
     "name": "get_blame",
     "title": "Blame a file",
     "description": "Blame a file. The blame page: gitdb `BlameService.Blame`, up to 5000 lines a call.",
@@ -2034,6 +2056,28 @@
       "id": "listForks",
       "method": "GET",
       "path": "/repos/{owner}/{repo}/forks"
+    }
+  },
+  {
+    "name": "list_identity_providers",
+    "title": "List the sign-in providers",
+    "description": "List the sign-in providers. The identity providers people can sign in with, for the sign-in page,\nbefore anyone is signed in. Sign-in itself is not part of this API:\nit starts at `url` (`/login/{slug}`, with `return_to` a path on this\nsite) and ends with the session cookie.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {},
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {},
+      "id": "listIdentityProviders",
+      "method": "GET",
+      "path": "/identity-providers"
     }
   },
   {

@@ -1,6 +1,6 @@
 <script setup lang="ts">
-// The 49px chrome bar. Sign-in state and the user menu wait for GET /user
-// (docs/spikes/ui-look: "Pages and the API").
+// The 49px chrome bar: the brand, and Sign in or the user's menu.
+import UserMenu from "./UserMenu.vue";
 </script>
 
 <template>
@@ -10,6 +10,8 @@
         <img src="/favicon.svg" alt="" width="26" height="26" />
         <span class="name">Hagane</span>
       </RouterLink>
+      <span class="spacer" />
+      <UserMenu />
     </nav>
   </header>
 </template>

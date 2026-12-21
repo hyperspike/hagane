@@ -28,7 +28,8 @@ func idpAdd(ctx context.Context, args []string) error {
 	secretFile := fs.String("client-secret-file", "", "a file holding the client secret (kept out of shell history)")
 	claim := fs.String("subject-claim", "sub", "the ID-token claim that is the person's subject (not with --entra-tenant)")
 	autoProvision := fs.Bool("auto-provision", false, "create a user on an unknown subject's first sign-in")
-	usage := errors.New("usage: hagane idp add <slug> --enterprise <slug> (--entra-tenant <id> | --issuer <url> [--subject-claim <claim>]) --client-id <id> [--client-secret-file <file>] [--auto-provision]")
+	name := fs.String("name", "", `what the sign-in button says, such as "Acme SSO" (default: the slug)`)
+	usage := errors.New("usage: hagane idp add <slug> --enterprise <slug> (--entra-tenant <id> | --issuer <url> [--subject-claim <claim>]) --client-id <id> [--client-secret-file <file>] [--name <name>] [--auto-provision]")
 	if len(args) == 0 || strings.HasPrefix(args[0], "-") {
 		return usage
 	}
@@ -73,10 +74,10 @@ func idpAdd(ctx context.Context, args []string) error {
 	return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 		var id, ent string
 		err := tx.QueryRow(ctx, `INSERT INTO identity_providers (enterprise_id, slug, issuer, client_id, client_secret,
-				auto_provision, subject_claim, kind, tenant_id)
-			SELECT e.id, $2, $3, $4, $5, $6, $7, $8, nullif($9, '') FROM enterprises e WHERE lower(e.slug) = lower($1)
+				auto_provision, subject_claim, kind, tenant_id, display_name)
+			SELECT e.id, $2, $3, $4, $5, $6, $7, $8, nullif($9, ''), $10 FROM enterprises e WHERE lower(e.slug) = lower($1)
 			RETURNING id::text, enterprise_id::text`,
-			*enterprise, slug, *iss, *clientID, secret, *autoProvision, *claim, kind, tenant).Scan(&id, &ent)
+			*enterprise, slug, *iss, *clientID, secret, *autoProvision, *claim, kind, tenant, *name).Scan(&id, &ent)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return fmt.Errorf("no enterprise %q", *enterprise)
 		}
@@ -85,8 +86,8 @@ func idpAdd(ctx context.Context, args []string) error {
 		}
 		if _, err := tx.Exec(ctx, `INSERT INTO audit_log (enterprise_id, event, operation, actor_login, actor_kind, resource, detail)
 			VALUES ($1, 'idp.created', 'idp.created', 'hagane idp add', 'cli', 'idp:' || $2,
-				jsonb_build_object('slug', $3::text, 'kind', $4::text, 'issuer', $5::text, 'subject_claim', $6::text))`,
-			ent, id, slug, kind, *iss, *claim); err != nil {
+				jsonb_build_object('slug', $3::text, 'kind', $4::text, 'issuer', $5::text, 'subject_claim', $6::text, 'name', $7::text))`,
+			ent, id, slug, kind, *iss, *claim, *name); err != nil {
 			return err
 		}
 		fmt.Printf("Added %s (%s, issuer %s, subject %s).\nSign-in: %s/login/%s\nRedirect URI to register at the IdP: %s/login/%s/callback\n",

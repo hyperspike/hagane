@@ -8,7 +8,7 @@ package specmeta
 type Operation struct {
 	ID, Method, Path string
 	Permission       string
-	Resource         string   // repo, org, team, enterprise or self
+	Resource         string   // repo, org, team, enterprise, self or anyone
 	Surface          string   // both, public or ui
 	AuditEvent       string   // empty for reads
 	Agent            string   // allow, approve or deny
@@ -57,6 +57,7 @@ var Operations = map[string]Operation{
 	"getApproval":              {ID: "getApproval", Method: "GET", Path: "/approvals/{approval_id}", Permission: "approvals.read", Resource: "self", Surface: "both", AuditEvent: "", Agent: "allow", Scopes: []string{"approvals"}},
 	"getAuditSettings":         {ID: "getAuditSettings", Method: "GET", Path: "/enterprises/{enterprise}/audit-log/settings", Permission: "enterprise.audit.read", Resource: "enterprise", Surface: "both", AuditEvent: "", Agent: "deny", Scopes: []string{"audit:admin", "audit:read"}},
 	"getAuditStream":           {ID: "getAuditStream", Method: "GET", Path: "/enterprises/{enterprise}/audit-log/streams/{stream_id}", Permission: "enterprise.audit.read", Resource: "enterprise", Surface: "both", AuditEvent: "", Agent: "deny", Scopes: []string{"audit:admin", "audit:read"}},
+	"getAuthenticatedUser":     {ID: "getAuthenticatedUser", Method: "GET", Path: "/user", Permission: "user.read", Resource: "self", Surface: "both", AuditEvent: "", Agent: "allow", Scopes: []string{"user:read"}},
 	"getBlame":                 {ID: "getBlame", Method: "GET", Path: "/repos/{owner}/{repo}/blame", Permission: "repo.contents.read", Resource: "repo", Surface: "both", AuditEvent: "", Agent: "allow", Scopes: []string{"repo:admin", "repo:read", "repo:write"}},
 	"getBlob":                  {ID: "getBlob", Method: "GET", Path: "/repos/{owner}/{repo}/blob", Permission: "repo.contents.read", Resource: "repo", Surface: "both", AuditEvent: "", Agent: "allow", Scopes: []string{"repo:admin", "repo:read", "repo:write"}},
 	"getBot":                   {ID: "getBot", Method: "GET", Path: "/orgs/{org}/bots/{login}", Permission: "org.bots.read", Resource: "org", Surface: "both", AuditEvent: "", Agent: "allow", Scopes: []string{"org:bots"}},
@@ -93,6 +94,7 @@ var Operations = map[string]Operation{
 	"listEnterpriseAuditLog":   {ID: "listEnterpriseAuditLog", Method: "GET", Path: "/enterprises/{enterprise}/audit-log", Permission: "enterprise.audit.read", Resource: "enterprise", Surface: "both", AuditEvent: "", Agent: "deny", Scopes: []string{"audit:admin", "audit:read"}},
 	"listEnterpriseRulesets":   {ID: "listEnterpriseRulesets", Method: "GET", Path: "/enterprises/{enterprise}/rulesets", Permission: "enterprise.rulesets.read", Resource: "enterprise", Surface: "both", AuditEvent: "", Agent: "allow", Scopes: []string{"enterprise:admin", "enterprise:read"}},
 	"listForks":                {ID: "listForks", Method: "GET", Path: "/repos/{owner}/{repo}/forks", Permission: "repo.metadata.read", Resource: "repo", Surface: "both", AuditEvent: "", Agent: "allow", Scopes: []string{"repo:admin", "repo:read", "repo:write"}},
+	"listIdentityProviders":    {ID: "listIdentityProviders", Method: "GET", Path: "/identity-providers", Permission: "auth.providers.list", Resource: "anyone", Surface: "both", AuditEvent: "", Agent: "allow", Scopes: []string(nil)},
 	"listLegalHolds":           {ID: "listLegalHolds", Method: "GET", Path: "/enterprises/{enterprise}/legal-holds", Permission: "enterprise.holds.read", Resource: "enterprise", Surface: "both", AuditEvent: "", Agent: "deny", Scopes: []string{"legal:admin", "legal:read"}},
 	"listMyApprovals":          {ID: "listMyApprovals", Method: "GET", Path: "/user/approvals", Permission: "approvals.read", Resource: "self", Surface: "both", AuditEvent: "", Agent: "allow", Scopes: []string{"approvals"}},
 	"listOrgAuditLog":          {ID: "listOrgAuditLog", Method: "GET", Path: "/orgs/{org}/audit-log", Permission: "org.audit.read", Resource: "org", Surface: "both", AuditEvent: "", Agent: "deny", Scopes: []string{"audit:admin", "audit:read"}},
@@ -189,6 +191,7 @@ var ByHandler = map[string]Operation{
 	"GetApproval":              Operations["getApproval"],
 	"GetAuditSettings":         Operations["getAuditSettings"],
 	"GetAuditStream":           Operations["getAuditStream"],
+	"GetAuthenticatedUser":     Operations["getAuthenticatedUser"],
 	"GetBlame":                 Operations["getBlame"],
 	"GetBlob":                  Operations["getBlob"],
 	"GetBot":                   Operations["getBot"],
@@ -225,6 +228,7 @@ var ByHandler = map[string]Operation{
 	"ListEnterpriseAuditLog":   Operations["listEnterpriseAuditLog"],
 	"ListEnterpriseRulesets":   Operations["listEnterpriseRulesets"],
 	"ListForks":                Operations["listForks"],
+	"ListIdentityProviders":    Operations["listIdentityProviders"],
 	"ListLegalHolds":           Operations["listLegalHolds"],
 	"ListMyApprovals":          Operations["listMyApprovals"],
 	"ListOrgAuditLog":          Operations["listOrgAuditLog"],
@@ -282,6 +286,7 @@ var ByHandler = map[string]Operation{
 var Permissions = map[string]string{
 	"approvals.decide":           "self",
 	"approvals.read":             "self",
+	"auth.providers.list":        "anyone",
 	"enterprise.audit.read":      "enterprise",
 	"enterprise.audit.write":     "enterprise",
 	"enterprise.holds.read":      "enterprise",
@@ -329,6 +334,7 @@ var Permissions = map[string]string{
 	"team.members.write":         "team",
 	"team.settings.write":        "team",
 	"user.git.token":             "self",
+	"user.read":                  "self",
 	"user.repos.create":          "self",
 }
 
@@ -367,5 +373,6 @@ var Scopes = map[string][]string{
 	"repo:admin":       []string{"org.repos.list", "repo.branches.delete", "repo.branches.write", "repo.collaborators.read", "repo.collaborators.write", "repo.contents.read", "repo.delete", "repo.fork", "repo.metadata.read", "repo.properties.read", "repo.properties.write", "repo.restore", "repo.rulesets.read", "repo.rulesets.write", "repo.settings.write", "repo.transfer", "user.git.token"},
 	"repo:read":        []string{"org.repos.list", "repo.contents.read", "repo.metadata.read", "repo.properties.read", "user.git.token"},
 	"repo:write":       []string{"org.repos.list", "repo.branches.delete", "repo.branches.write", "repo.collaborators.read", "repo.contents.read", "repo.fork", "repo.metadata.read", "repo.properties.read", "repo.rulesets.read", "user.git.token"},
+	"user:read":        []string{"user.read"},
 	"user:repos":       []string{"user.repos.create"},
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -192,6 +193,14 @@ func TestOneNamespace(t *testing.T) {
 		fixture.EnterpriseAcme)
 	if !store.IsUniqueViolation(err, "namespaces_pkey") {
 		t.Errorf("an org named like a user: %v", err)
+	}
+	// The site's own paths are nobody's name.
+	for _, n := range []string{"login", "API", "assets"} {
+		_, err = d.Super.Exec(ctx, `INSERT INTO orgs (id, enterprise_id, login, gitdb_org) VALUES (gen_random_uuid(), $1, $2, $3)`,
+			fixture.EnterpriseAcme, n, strings.ToLower(n))
+		if !store.IsUniqueViolation(err, "namespaces_pkey") {
+			t.Errorf("an org named %s: %v", n, err)
+		}
 	}
 	// A rename frees the old name and claims the new one.
 	if _, err := d.Super.Exec(ctx, `UPDATE principals SET login = 'dave2' WHERE login = 'dave'`); err != nil {

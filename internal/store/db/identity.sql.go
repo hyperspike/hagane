@@ -64,6 +64,36 @@ func (q *Queries) Authenticate(ctx context.Context, arg AuthenticateParams) (Aut
 	return i, err
 }
 
+const currentPrincipal = `-- name: CurrentPrincipal :one
+SELECT p.login, p.kind, p.display_name, e.slug AS enterprise, coalesce(h.login, '')::text AS on_behalf_of
+FROM principals p
+JOIN enterprises e ON e.id = p.enterprise_id
+LEFT JOIN principals h ON h.id = p.on_behalf_of
+WHERE p.id = $1 AND p.deleted_at IS NULL
+`
+
+type CurrentPrincipalRow struct {
+	Login       string
+	Kind        string
+	DisplayName string
+	Enterprise  string
+	OnBehalfOf  string
+}
+
+// The caller, for getAuthenticatedUser.
+func (q *Queries) CurrentPrincipal(ctx context.Context, id uuid.UUID) (CurrentPrincipalRow, error) {
+	row := q.db.QueryRow(ctx, currentPrincipal, id)
+	var i CurrentPrincipalRow
+	err := row.Scan(
+		&i.Login,
+		&i.Kind,
+		&i.DisplayName,
+		&i.Enterprise,
+		&i.OnBehalfOf,
+	)
+	return i, err
+}
+
 const decideApproval = `-- name: DecideApproval :one
 UPDATE approvals SET state = $1, decided_by = $2::uuid, decided_at = $3::timestamptz,
   reason = $4, expires_at = $5

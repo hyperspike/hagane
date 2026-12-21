@@ -205,3 +205,32 @@ func (q *Queries) Logout(ctx context.Context, arg LogoutParams) (uuid.UUID, erro
 	err := row.Scan(&credential_id)
 	return credential_id, err
 }
+
+const signInProviders = `-- name: SignInProviders :many
+SELECT slug::text AS slug, display_name::text AS display_name FROM hagane_sign_in_providers()
+`
+
+type SignInProvidersRow struct {
+	Slug        string
+	DisplayName string
+}
+
+func (q *Queries) SignInProviders(ctx context.Context) ([]SignInProvidersRow, error) {
+	rows, err := q.db.Query(ctx, signInProviders)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SignInProvidersRow{}
+	for rows.Next() {
+		var i SignInProvidersRow
+		if err := rows.Scan(&i.Slug, &i.DisplayName); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}

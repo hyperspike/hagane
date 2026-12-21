@@ -158,6 +158,7 @@ type IdentityProvider struct {
 	SubjectClaim  string
 	Kind          string
 	TenantID      *string
+	DisplayName   string
 }
 
 type IdpGroup struct {

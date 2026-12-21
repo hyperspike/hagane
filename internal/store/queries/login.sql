@@ -33,3 +33,6 @@ SELECT coalesce(hagane_logout(sqlc.arg(secret_hash)::bytea, sqlc.arg(at)::timest
 SELECT hagane_audit_auth(sqlc.narg(provider_id)::uuid, sqlc.narg(credential_id)::uuid, sqlc.arg(event)::text,
   sqlc.arg(attempted_login)::text, sqlc.arg(source_ip)::text, sqlc.arg(user_agent)::text,
   sqlc.arg(detail)::jsonb, sqlc.arg(at)::timestamptz);
+
+-- name: SignInProviders :many
+SELECT slug::text AS slug, display_name::text AS display_name FROM hagane_sign_in_providers();

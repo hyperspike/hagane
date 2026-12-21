@@ -102,6 +102,27 @@ func (e AuditStreamKind) Valid() bool {
 	}
 }
 
+// Defines values for AuthenticatedUserKind.
+const (
+	AuthenticatedUserKindAgent AuthenticatedUserKind = "agent"
+	AuthenticatedUserKindBot   AuthenticatedUserKind = "bot"
+	AuthenticatedUserKindUser  AuthenticatedUserKind = "user"
+)
+
+// Valid indicates whether the value is a known member of the AuthenticatedUserKind enum.
+func (e AuthenticatedUserKind) Valid() bool {
+	switch e {
+	case AuthenticatedUserKindAgent:
+		return true
+	case AuthenticatedUserKindBot:
+		return true
+	case AuthenticatedUserKindUser:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for BlobViewMode.
 const (
 	BlobViewModeN100644 BlobViewMode = "100644"
@@ -981,6 +1002,23 @@ type AuditVerification struct {
 	Verified bool `json:"verified"`
 }
 
+// AuthenticatedUser defines model for AuthenticatedUser.
+type AuthenticatedUser struct {
+	// DisplayName Empty when the IdP and SCIM gave none.
+	DisplayName string `json:"display_name"`
+
+	// Enterprise The enterprise's slug.
+	Enterprise string                `json:"enterprise"`
+	Kind       AuthenticatedUserKind `json:"kind"`
+	Login      string                `json:"login"`
+
+	// OnBehalfOf For an agent: the login of the human it acts for.
+	OnBehalfOf *string `json:"on_behalf_of,omitempty"`
+}
+
+// AuthenticatedUserKind defines model for AuthenticatedUser.Kind.
+type AuthenticatedUserKind string
+
 // BlameRange defines model for BlameRange.
 type BlameRange struct {
 	CommitId string `json:"commit_id"`
@@ -1429,6 +1467,21 @@ type GitToken struct {
 
 	// Username Your gitdb login, for credential helpers.
 	Username string `json:"username"`
+}
+
+// IdentityProvider defines model for IdentityProvider.
+type IdentityProvider struct {
+	// Name What the sign-in button says; the slug when the operator set no name.
+	Name string `json:"name"`
+	Slug string `json:"slug"`
+
+	// Url Where sign-in starts: `/login/{slug}`.
+	Url string `json:"url"`
+}
+
+// IdentityProviderList defines model for IdentityProviderList.
+type IdentityProviderList struct {
+	Items []IdentityProvider `json:"items"`
 }
 
 // IdpGroup defines model for IdpGroup.
@@ -2199,6 +2252,9 @@ type NotFoundResponse = Problem
 
 // PreconditionFailedResponse An error, as RFC 9457 problem details.
 type PreconditionFailedResponse = Problem
+
+// UnauthorizedResponse An error, as RFC 9457 problem details.
+type UnauthorizedResponse = Problem
 
 // ListEnterpriseAuditLogParams defines parameters for ListEnterpriseAuditLog.
 type ListEnterpriseAuditLogParams struct {
@@ -3374,6 +3430,16 @@ type ClientInterface interface {
 	// Corresponds with PATCH /enterprises/{enterprise}/trust-domains/{trust_domain} (the `UpdateTrustDomain` operationId).
 	UpdateTrustDomain(ctx context.Context, enterprise EnterpriseParam, trustDomain TrustDomainParam, body UpdateTrustDomainJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ListIdentityProviders List the sign-in providers
+	//
+	// The identity providers people can sign in with, for the sign-in page,
+	// before anyone is signed in. Sign-in itself is not part of this API:
+	// it starts at `url` (`/login/{slug}`, with `return_to` a path on this
+	// site) and ends with the session cookie.
+	//
+	// Corresponds with GET /identity-providers (the `ListIdentityProviders` operationId).
+	ListIdentityProviders(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// DeleteOrganization Delete an org
 	//
 	// Soft-deletes the org with its repos, bots and agents, and revokes the
@@ -4253,6 +4319,14 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /repositories/{repo_id} (the `GetRepositoryById` operationId).
 	GetRepositoryById(ctx context.Context, repoId RepoIDParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetAuthenticatedUser Get the caller
+	//
+	// Who the credential belongs to: the SPA's signed-in check (401 when no
+	// one is signed in) and its header.
+	//
+	// Corresponds with GET /user (the `GetAuthenticatedUser` operationId).
+	GetAuthenticatedUser(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListMyApprovals List approval requests you must decide, or that you (an agent) made
 	//
@@ -5201,6 +5275,26 @@ func (c *Client) UpdateTrustDomainWithBody(ctx context.Context, enterprise Enter
 // Corresponds with PATCH /enterprises/{enterprise}/trust-domains/{trust_domain} (the `UpdateTrustDomain` operationId).
 func (c *Client) UpdateTrustDomain(ctx context.Context, enterprise EnterpriseParam, trustDomain TrustDomainParam, body UpdateTrustDomainJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewUpdateTrustDomainRequest(c.Server, enterprise, trustDomain, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListIdentityProviders List the sign-in providers
+//
+// The identity providers people can sign in with, for the sign-in page,
+// before anyone is signed in. Sign-in itself is not part of this API:
+// it starts at `url` (`/login/{slug}`, with `return_to` a path on this
+// site) and ends with the session cookie.
+//
+// Corresponds with GET /identity-providers (the `ListIdentityProviders` operationId).
+func (c *Client) ListIdentityProviders(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListIdentityProvidersRequest(c.Server)
 	if err != nil {
 		return nil, err
 	}
@@ -7221,6 +7315,24 @@ func (c *Client) GetTree(ctx context.Context, owner OwnerParam, repo RepoParam, 
 // Corresponds with GET /repositories/{repo_id} (the `GetRepositoryById` operationId).
 func (c *Client) GetRepositoryById(ctx context.Context, repoId RepoIDParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetRepositoryByIdRequest(c.Server, repoId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetAuthenticatedUser Get the caller
+//
+// Who the credential belongs to: the SPA's signed-in check (401 when no
+// one is signed in) and its header.
+//
+// Corresponds with GET /user (the `GetAuthenticatedUser` operationId).
+func (c *Client) GetAuthenticatedUser(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetAuthenticatedUserRequest(c.Server)
 	if err != nil {
 		return nil, err
 	}
@@ -9296,6 +9408,33 @@ func NewUpdateTrustDomainRequestWithBody(server string, enterprise EnterprisePar
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewListIdentityProvidersRequest constructs an http.Request for the ListIdentityProviders method
+func NewListIdentityProvidersRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/identity-providers"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
 
 	return req, nil
 }
@@ -14683,6 +14822,33 @@ func NewGetRepositoryByIdRequest(server string, repoId RepoIDParam) (*http.Reque
 	return req, nil
 }
 
+// NewGetAuthenticatedUserRequest constructs an http.Request for the GetAuthenticatedUser method
+func NewGetAuthenticatedUserRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/user"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewListMyApprovalsRequest constructs an http.Request for the ListMyApprovals method
 func NewListMyApprovalsRequest(server string, params *ListMyApprovalsParams) (*http.Request, error) {
 	var err error
@@ -15354,6 +15520,18 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with PATCH /enterprises/{enterprise}/trust-domains/{trust_domain} (the `UpdateTrustDomain` operationId).
 	UpdateTrustDomainWithResponse(ctx context.Context, enterprise EnterpriseParam, trustDomain TrustDomainParam, body UpdateTrustDomainJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateTrustDomainResponse, error)
+
+	// ListIdentityProvidersWithResponse List the sign-in providers
+	//
+	// The identity providers people can sign in with, for the sign-in page,
+	// before anyone is signed in. Sign-in itself is not part of this API:
+	// it starts at `url` (`/login/{slug}`, with `return_to` a path on this
+	// site) and ends with the session cookie.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /identity-providers (the `ListIdentityProviders` operationId).
+	ListIdentityProvidersWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListIdentityProvidersResponse, error)
 
 	// DeleteOrganizationWithResponse Delete an org
 	//
@@ -16354,6 +16532,16 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /repositories/{repo_id} (the `GetRepositoryById` operationId).
 	GetRepositoryByIdWithResponse(ctx context.Context, repoId RepoIDParam, reqEditors ...RequestEditorFn) (*GetRepositoryByIdResponse, error)
+
+	// GetAuthenticatedUserWithResponse Get the caller
+	//
+	// Who the credential belongs to: the SPA's signed-in check (401 when no
+	// one is signed in) and its header.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /user (the `GetAuthenticatedUser` operationId).
+	GetAuthenticatedUserWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetAuthenticatedUserResponse, error)
 
 	// ListMyApprovalsWithResponse List approval requests you must decide, or that you (an agent) made
 	//
@@ -18583,6 +18771,61 @@ func (r UpdateTrustDomainResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r UpdateTrustDomainResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListIdentityProvidersResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *IdentityProviderList
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListIdentityProvidersResponse) GetJSON200() *IdentityProviderList {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ListIdentityProvidersResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListIdentityProvidersResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListIdentityProvidersResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListIdentityProvidersResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListIdentityProvidersResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListIdentityProvidersResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -23844,6 +24087,61 @@ func (r GetRepositoryByIdResponse) ContentType() string {
 	return ""
 }
 
+type GetAuthenticatedUserResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *AuthenticatedUser
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *UnauthorizedResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetAuthenticatedUserResponse) GetJSON200() *AuthenticatedUser {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r GetAuthenticatedUserResponse) GetApplicationproblemJSON401() *UnauthorizedResponse {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetAuthenticatedUserResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetAuthenticatedUserResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetAuthenticatedUserResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetAuthenticatedUserResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetAuthenticatedUserResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListMyApprovalsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -24776,6 +25074,24 @@ func (c *ClientWithResponses) UpdateTrustDomainWithResponse(ctx context.Context,
 		return nil, err
 	}
 	return ParseUpdateTrustDomainResponse(rsp)
+}
+
+// ListIdentityProvidersWithResponse List the sign-in providers
+//
+// The identity providers people can sign in with, for the sign-in page,
+// before anyone is signed in. Sign-in itself is not part of this API:
+// it starts at `url` (`/login/{slug}`, with `return_to` a path on this
+// site) and ends with the session cookie.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /identity-providers (the `ListIdentityProviders` operationId).
+func (c *ClientWithResponses) ListIdentityProvidersWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListIdentityProvidersResponse, error) {
+	rsp, err := c.ListIdentityProviders(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListIdentityProvidersResponse(rsp)
 }
 
 // DeleteOrganizationWithResponse Delete an org
@@ -26460,6 +26776,22 @@ func (c *ClientWithResponses) GetRepositoryByIdWithResponse(ctx context.Context,
 		return nil, err
 	}
 	return ParseGetRepositoryByIdResponse(rsp)
+}
+
+// GetAuthenticatedUserWithResponse Get the caller
+//
+// Who the credential belongs to: the SPA's signed-in check (401 when no
+// one is signed in) and its header.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /user (the `GetAuthenticatedUser` operationId).
+func (c *ClientWithResponses) GetAuthenticatedUserWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetAuthenticatedUserResponse, error) {
+	rsp, err := c.GetAuthenticatedUser(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetAuthenticatedUserResponse(rsp)
 }
 
 // ListMyApprovalsWithResponse List approval requests you must decide, or that you (an agent) made
@@ -28178,6 +28510,46 @@ func ParseUpdateTrustDomainResponse(rsp *http.Response) (*UpdateTrustDomainRespo
 			return nil, err
 		}
 		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListIdentityProvidersResponse parses an HTTP response from a ListIdentityProvidersWithResponse call
+func ParseListIdentityProvidersResponse(rsp *http.Response) (*ListIdentityProvidersResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListIdentityProvidersResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest IdentityProviderList
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest ErrorResponse
@@ -32382,6 +32754,46 @@ func ParseGetRepositoryByIdResponse(rsp *http.Response) (*GetRepositoryByIdRespo
 			headers.ETag = &value
 		}
 		response.Headers200 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseGetAuthenticatedUserResponse parses an HTTP response from a GetAuthenticatedUserWithResponse call
+func ParseGetAuthenticatedUserResponse(rsp *http.Response) (*GetAuthenticatedUserResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetAuthenticatedUserResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AuthenticatedUser
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest UnauthorizedResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
 	}
 
 	return response, nil

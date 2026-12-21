@@ -41,6 +41,7 @@ export default defineConfig({
     host: "127.0.0.1",
     port: 5173,
     strictPort: true,
-    proxy: { "/api/ui": proxy, "/login": proxy, "/logout": proxy },
+    // /login itself is the SPA's sign-in page; /login/{idp} is the server's.
+    proxy: { "/api/ui": proxy, "^/login/": proxy, "/logout": proxy },
   },
 });

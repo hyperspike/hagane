@@ -28,6 +28,10 @@ tags:
     description: Repositories
   - name: branches
     description: Branches
+  - name: users
+    description: |
+      The caller, and what the sign-in page needs before anyone is signed
+      in. Sign-in itself (OIDC, at /login) and SCIM are outside this API.
   - name: code
     description: |
       Code pages: a directory, a file, a commit, a comparison and blame,
@@ -189,6 +193,10 @@ paths:
     $ref: paths/repo-ruleset.yaml
   /repos/{owner}/{repo}/rules:
     $ref: paths/repo-rules.yaml
+  /user:
+    $ref: paths/user.yaml
+  /identity-providers:
+    $ref: paths/identity-providers.yaml
   /user/repos:
     $ref: paths/user-repos.yaml
   /repos/{owner}/{repo}:
@@ -272,6 +280,7 @@ components:
             org:teams: Manage teams, their members, repositories and IdP group, as far as the user may.
             enterprise:read: See the enterprise's roles and rulesets.
             enterprise:admin: Manage the enterprise's custom roles and rulesets.
+            user:read: See who you are signed in as.
             user:repos: Create your own repositories.
             approvals: See and decide agent approval requests.
             audit:read: Read the audit logs you may.
@@ -453,6 +462,11 @@ components:
       description: If-None-Match still holds.
       headers:
         ETag: {$ref: '#/components/headers/ETag'}
+    UnauthorizedResponse:
+      description: No one is signed in, or the credential is invalid or expired.
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
     NotFoundResponse:
       description: Not found, or not visible to the caller.
       content:
@@ -536,6 +550,12 @@ components:
       $ref: components/branches.yaml#/SyncResult
     GitCommit:
       $ref: components/code.yaml#/GitCommit
+    AuthenticatedUser:
+      $ref: components/users.yaml#/AuthenticatedUser
+    IdentityProvider:
+      $ref: components/users.yaml#/IdentityProvider
+    IdentityProviderList:
+      $ref: components/users.yaml#/IdentityProviderList
     CommitPage:
       $ref: components/code.yaml#/CommitPage
     Tag:

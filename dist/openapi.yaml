@@ -28,6 +28,10 @@ tags:
     description: Repositories
   - name: branches
     description: Branches
+  - name: users
+    description: |
+      The caller, and what the sign-in page needs before anyone is signed
+      in. Sign-in itself (OIDC, at /login) and SCIM are outside this API.
   - name: code
     description: |
       Code pages: a directory, a file, a commit, a comparison and blame,
@@ -2727,6 +2731,54 @@ paths:
           $ref: '#/components/responses/NotFoundResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /user:
+    get:
+      operationId: getAuthenticatedUser
+      summary: Get the caller
+      description: |
+        Who the credential belongs to: the SPA's signed-in check (401 when no
+        one is signed in) and its header.
+      tags:
+        - users
+      x-permission: user.read
+      x-surface: both
+      x-agent: allow
+      responses:
+        '200':
+          description: The caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthenticatedUser'
+        '401':
+          $ref: '#/components/responses/UnauthorizedResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /identity-providers:
+    get:
+      operationId: listIdentityProviders
+      summary: List the sign-in providers
+      description: |
+        The identity providers people can sign in with, for the sign-in page,
+        before anyone is signed in. Sign-in itself is not part of this API:
+        it starts at `url` (`/login/{slug}`, with `return_to` a path on this
+        site) and ends with the session cookie.
+      tags:
+        - users
+      x-permission: auth.providers.list
+      x-surface: both
+      x-agent: allow
+      responses:
+        '200':
+          description: The enabled providers, by name.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IdentityProviderList'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /user/repos:
     post:
       operationId: createUserRepository
@@ -3982,6 +4034,7 @@ components:
             org:teams: Manage teams, their members, repositories and IdP group, as far as the user may.
             enterprise:read: See the enterprise's roles and rulesets.
             enterprise:admin: Manage the enterprise's custom roles and rulesets.
+            user:read: See who you are signed in as.
             user:repos: Create your own repositories.
             approvals: See and decide agent approval requests.
             audit:read: Read the audit logs you may.
@@ -4225,6 +4278,12 @@ components:
       headers:
         ETag:
           $ref: '#/components/headers/ETag'
+    UnauthorizedResponse:
+      description: No one is signed in, or the credential is invalid or expired.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
     NotFoundResponse:
       description: Not found, or not visible to the caller.
       content:
@@ -4746,6 +4805,55 @@ components:
         signed:
           type: boolean
           description: Carries a signature. Verification is the forge's (later).
+    AuthenticatedUser:
+      type: object
+      required:
+        - login
+        - display_name
+        - kind
+        - enterprise
+      properties:
+        login:
+          type: string
+        display_name:
+          type: string
+          description: Empty when the IdP and SCIM gave none.
+        kind:
+          type: string
+          enum:
+            - user
+            - bot
+            - agent
+        enterprise:
+          type: string
+          description: The enterprise's slug.
+        on_behalf_of:
+          type: string
+          description: 'For an agent: the login of the human it acts for.'
+    IdentityProvider:
+      type: object
+      required:
+        - slug
+        - name
+        - url
+      properties:
+        slug:
+          type: string
+        name:
+          type: string
+          description: What the sign-in button says; the slug when the operator set no name.
+        url:
+          type: string
+          description: 'Where sign-in starts: `/login/{slug}`.'
+    IdentityProviderList:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/IdentityProvider'
     CommitPage:
       type: object
       required:

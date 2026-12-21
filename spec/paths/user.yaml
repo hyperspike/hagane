@@ -1,0 +1,18 @@
+get:
+  operationId: getAuthenticatedUser
+  summary: Get the caller
+  description: |
+    Who the credential belongs to: the SPA's signed-in check (401 when no
+    one is signed in) and its header.
+  tags: [users]
+  x-permission: user.read
+  x-surface: both
+  x-agent: allow
+  responses:
+    '200':
+      description: The caller.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/AuthenticatedUser'}
+    '401': {$ref: '../openapi.yaml#/components/responses/UnauthorizedResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
