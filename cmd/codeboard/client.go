@@ -23,6 +23,7 @@ const clientUsage = `usage: codeboard client run|shim|sync|watch|mcp|report [fla
        codeboard client agents list|retire|enroll|rotate [flags]
        codeboard client hook|hook-guard|install-hooks|install-instructions
        codeboard client rules check [flags] [DIR]
+       codeboard client diagram --base REV [flags] [DIR]
 
 Runs beside a coding session in the git repository containing DIR (default .).
 
@@ -39,6 +40,9 @@ Runs beside a coding session in the git repository containing DIR (default .).
          the repository's .codeboard/config says "report = on"
   rules  check .codeboard/rules locally (CI, pre-commit); see
          "client rules check -h"
+  diagram
+         draw a change's modules, dependencies and rules as Mermaid, for
+         a pull request comment; see "client diagram -h"
   findings
          upload SARIF findings from CI for the branch; see
          "client findings upload -h"
@@ -132,6 +136,8 @@ func clientCmd(ctx context.Context, args []string) error {
 		return clientReportCmd(ctx, args[1:], os.Stdout, os.Stderr)
 	case "rules":
 		return clientRulesCmd(ctx, args[1:], os.Stdout)
+	case "diagram":
+		return clientDiagramCmd(ctx, args[1:], os.Stdout)
 	case "findings":
 		return clientFindingsCmd(ctx, args[1:], os.Stdout, os.Stderr)
 	case "run", "shim", "sync", "watch", "mcp":

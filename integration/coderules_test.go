@@ -3,6 +3,7 @@ package integration
 import (
 	"context"
 	"errors"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -88,6 +89,68 @@ func TestCodeGraphRules(t *testing.T) {
 
 	outsider := f.member(t, "Billing writer", "acme/platform/billing", memory.RoleWriter, false)
 	if _, err := f.graphs.Rules(ctx, outsider, codegraph.GraphRef{Scope: scope}, nil, 0); !errors.Is(err, memory.ErrNotFound) {
+		t.Fatalf("sibling project: %v", err)
+	}
+}
+
+// TestCodeGraphModuleDiff: graph_diff's module diagram compares two
+// branches' module graphs, marks the modules a change touches (from its
+// declarations, or the paths a pull request names) and the rules it breaks.
+func TestCodeGraphModuleDiff(t *testing.T) {
+	f := newGraphFixture(t)
+	ctx := context.Background()
+	scope := "acme/platform/payments"
+	goPkg := func(pkg, file string, imports ...string) codegraph.File {
+		g := importer(file, "go", false, imports...)
+		g.Nodes = append(g.Nodes, codegraph.Node{Key: pkg, Kind: "package", Name: pkg})
+		g.Edges = append(g.Edges, codegraph.Edge{Src: pkg, Dst: file, Kind: "contains", Provenance: codegraph.ProvenanceExtracted, Confidence: 100})
+		return g
+	}
+	ruleText := "allow db <- svc   # only the service layer opens the database\n"
+	main := []codegraph.File{goPkg("db", "db/db.go"), goPkg("svc", "svc/svc.go", "db"), goPkg("old", "old/old.go", "svc"), rules.File(ruleText)}
+	f.ingest(t, f.writer, codegraph.IngestInput{Commit: c1, Full: true, Files: main})
+	// The feature adds api, which imports db, and drops old.
+	feature := []codegraph.File{goPkg("api", "api/api.go", "db"), goPkg("db", "db/db.go"), goPkg("svc", "svc/svc.go", "db"), rules.File(ruleText)}
+	f.ingest(t, f.writer, codegraph.IngestInput{Repo: "payments-api", Ref: "feature", Extractor: "codeboard/1", Commit: c2, Full: true, Files: feature})
+
+	d, err := f.graphs.ModuleDiff(ctx, f.writer, scope, "", "", "feature", []string{"svc/svc.go"}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.Base.Ref != "main" || d.Head.Ref != "feature" || d.Warning != "" {
+		t.Fatalf("graphs %s vs %s, warning %q", d.Base.Ref, d.Head.Ref, d.Warning)
+	}
+	status := map[string]string{}
+	for _, m := range d.Modules {
+		status[m.Key] = m.Status
+	}
+	want := map[string]string{"api": codegraph.DiffAdded, "old": codegraph.DiffRemoved, "db": codegraph.DiffUnchanged,
+		"svc": codegraph.DiffChanged} // svc only through files
+	if !maps.Equal(status, want) {
+		t.Fatalf("modules %v, want %v", status, want)
+	}
+	if len(d.Introduced) != 1 || d.Introduced[0].From != "api" || d.Introduced[0].Reason != "only the service layer opens the database" {
+		t.Fatalf("introduced %+v", d.Introduced)
+	}
+	var breaks, removed int
+	for _, x := range d.Dependencies {
+		if x.From == "api" && x.To == "db" && x.Status == codegraph.DiffAdded && len(x.Breaks) == 1 && x.File == "api/api.go" {
+			breaks++
+		}
+		if x.From == "old" && x.To == "svc" && x.Status == codegraph.DiffRemoved {
+			removed++
+		}
+	}
+	if breaks != 1 || removed != 1 {
+		t.Fatalf("dependencies %+v", d.Dependencies)
+	}
+
+	var invalid *memory.ValidationError
+	if _, err := f.graphs.ModuleDiff(ctx, f.writer, scope, "", "main", "main", nil, 0); !errors.As(err, &invalid) {
+		t.Errorf("same graph: %v", err)
+	}
+	outsider := f.member(t, "Billing writer", "acme/platform/billing", memory.RoleWriter, false)
+	if _, err := f.graphs.ModuleDiff(ctx, outsider, scope, "", "main", "feature", nil, 0); !errors.Is(err, memory.ErrNotFound) {
 		t.Fatalf("sibling project: %v", err)
 	}
 }

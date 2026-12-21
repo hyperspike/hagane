@@ -3,9 +3,18 @@
 Status: proposal, 2026-12-20. Sections 4 (baselines, with the
 architecture rules they need), 6 (unresolved calls), 1 (complexity and
 hotspots), 2 (components and drift) and 3 (todos that cite problems)
-are built; section 5 is not, and its UI will be Hagane's. Claims about Archify
+are built; section 5 is built in part (2026-12-21: the Mermaid
+diagram, in `graph_diff` and `codeboard client diagram`), and its UI will
+be Hagane's. Claims about Archify
 come from reading its source at `tt-a1i/archify@fdca69d` (v3.4.0,
-Apache-2.0), not from running it.
+Apache-2.0), not from running it. Checked again on 2026-12-21: v3.4.0 is
+still the latest release, and the commits since (to `35b2230`) change its
+website (benchmark pages, a client-side Mermaid editor) and governance,
+not the Skill, its rules or its languages.
+
+Still open across the built sections: unresolved *imports* (section 6
+counts calls only), and baselines for findings and hotspots (section 4
+covers rule violations only).
 
 ## What Archify is, briefly
 
@@ -165,6 +174,13 @@ so it cannot go stale.
 
 ## 5. A diagram of what a pull request changes
 
+**Built in part** 2026-12-21: the module diff and its Mermaid drawing,
+from `graph_diff` with `diagram: mermaid` and from `codeboard client
+diagram --base REV` without a server. See
+[module diff diagrams](../decisions/module-diff-diagram.md). The SVG drawn
+at stored positions, a portal view and `pr_triage` attaching it are not
+built.
+
 **Archify:** the `archify-pr` skill attaches a diagram of a pull request's
 architectural change to the GitHub PR or GitLab MR.
 
@@ -179,6 +195,10 @@ layout so positions are stable between pushes. `pr_triage` can attach it
 when it comments. Because it is drawn from the graph rather than written
 by a model, two runs on the same PR give the same picture, which
 Archify's model-written diagrams cannot.
+
+graphify added a Mermaid call-flow export in v0.9.132
+(`docs/decisions/graphify-parity.md`, gap 4); the same export closes that
+gap too.
 
 ## 6. Say what the graph does not know
 
@@ -219,4 +239,4 @@ unresolved calls, so "no callers" comes with a warning attached.
 3. Complexity and hotspots (1).
 4. Findings to todos (3), once rules and findings exist to feed it.
 5. Components and drift (2), as an extension of rules.
-6. PR diff diagrams (5).
+6. PR diff diagrams (5). Mermaid done; SVG, portal and `pr_triage` next.

@@ -8,6 +8,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"vouchersecurity.com/codeboard/internal/codegraph"
+	"vouchersecurity.com/codeboard/internal/codegraph/export"
 	"vouchersecurity.com/codeboard/internal/findings"
 	"vouchersecurity.com/codeboard/internal/memory"
 )
@@ -221,6 +222,10 @@ type graphDiffIn struct {
 	Base  string `json:"base,omitempty" jsonschema:"the branch to compare against (default main or master)"`
 	Since string `json:"since,omitempty" jsonschema:"instead of base: a commit (SHA or 7+ digit prefix) the head branch was synced at; compares the branch then and now"`
 	Limit int    `json:"limit,omitempty" jsonschema:"maximum node and edge changes listed, each (default 50, max 200)"`
+	// Diagram, Files and Modules ask for the change drawn at module level.
+	Diagram string   `json:"diagram,omitempty" jsonschema:"mermaid: return the change at module level (modules added, removed or changed, dependencies between modules added or removed, rule violations introduced or fixed) with a Mermaid flowchart of it, instead of node and edge lists; needs base, not since"`
+	Files   []string `json:"files,omitempty" jsonschema:"with diagram: the change's paths, e.g. a pull request's, so modules whose edits change no declaration still count as changed"`
+	Modules int      `json:"modules,omitempty" jsonschema:"with diagram: most modules drawn, rule chains and added or removed modules first (default 40, max 150)"`
 }
 
 type graphImpactIn struct {
@@ -363,7 +368,10 @@ func (g *graphTools) register(s *mcp.Server) {
 		"they are the new or dropped dependencies. Use it to review what a branch changes structurally before merging it. "+
 		"With since instead of base, it compares one branch at an earlier synced commit with its head, from the ingest history: "+
 		"what changed structurally since then. For writers of the scope, findings lists CI's lint and security findings introduced "+
-		"and fixed, per tool (tools that uploaded to only one side, or had no upload by the since commit, are not_compared)."), g.diff)
+		"and fixed, per tool (tools that uploaded to only one side, or had no upload by the since commit, are not_compared). "+
+		"With diagram: mermaid, it returns the change at module level instead (Go packages, other languages' files and dependencies, "+
+		"as graph_rules sees them): modules added, removed or changed, dependencies between them added or removed, the head's rule "+
+		"violations it introduces or fixes, and a deterministic Mermaid flowchart of that to paste into a pull request comment."), g.diff)
 	mcp.AddTool(s, add("graph_impact", "Assess a change, such as a pull request: the declarations it changes in the base branch, what depends "+
 		"on them within depth hops (by file), the test files that depend on them (looked for beyond depth), and the communities touched. With head, a synced "+
 		"branch's graph is compared with base so only changed declarations count; with files, every declaration in a changed file "+
@@ -659,6 +667,9 @@ func (g *graphTools) rules(ctx context.Context, req *mcp.CallToolRequest, in gra
 
 func (g *graphTools) diff(ctx context.Context, req *mcp.CallToolRequest, in graphDiffIn) (*mcp.CallToolResult, any, error) {
 	return run(g, req, graphSel{scopeRef: in.scopeRef, Repo: in.Repo}, func(p memory.Principal, ref codegraph.GraphRef) (any, error) {
+		if in.Diagram != "" {
+			return g.diffDiagram(ctx, p, ref, in)
+		}
 		var d codegraph.GraphDiff
 		var err error
 		if in.Since != "" {
@@ -685,6 +696,32 @@ func (g *graphTools) diff(ctx context.Context, req *mcp.CallToolRequest, in grap
 		}
 		return diffWithFindings{GraphDiff: d, Findings: fd, FindingsNote: FindingNotice}, nil
 	})
+}
+
+// diffDiagram is graph_diff with diagram: the module diff and its drawing.
+func (g *graphTools) diffDiagram(ctx context.Context, p memory.Principal, ref codegraph.GraphRef, in graphDiffIn) (any, error) {
+	if !strings.EqualFold(strings.TrimSpace(in.Diagram), "mermaid") {
+		return nil, &memory.ValidationError{Msg: "diagram must be mermaid"}
+	}
+	if in.Since != "" {
+		return nil, &memory.ValidationError{Msg: "diagram compares two branches: give base, not since"}
+	}
+	d, err := g.graph.ModuleDiff(ctx, p, ref.Scope, ref.Repo, in.Base, in.Head, in.Files, in.Modules)
+	if err != nil {
+		return nil, err
+	}
+	var b strings.Builder
+	if err := export.DiffMermaid(&b, d); err != nil {
+		return nil, err
+	}
+	return moduleDiagram{ModuleDiff: d, Format: "mermaid", Diagram: b.String()}, nil
+}
+
+// moduleDiagram is graph_diff's result with diagram.
+type moduleDiagram struct {
+	codegraph.ModuleDiff
+	Format  string `json:"format"`
+	Diagram string `json:"diagram"`
 }
 
 // diffWithFindings is graph_diff's result for a writer of a scope with

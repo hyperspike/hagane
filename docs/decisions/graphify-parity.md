@@ -1,8 +1,11 @@
 # Decision: feature parity with graphify
 
-Status: proposed, 2026-11-26; updated 2026-11-27 (three times) and 2026-11-29. Compared against
+Status: proposed, 2026-11-26; updated 2026-11-27 (three times), 2026-11-29
+and 2026-12-21. Compared against
 graphify's `v8` branch (README, `ARCHITECTURE.md`, `docs/how-it-works.md`
-and `graphify/serve.py`, read 2026-11-26). graphify (`Graphify-Labs/graphify`, Apache-2.0) is the
+and `graphify/serve.py`, read 2026-11-26), then against its README, release
+notes to v0.9.132 (2026-12-20) and `ARCHITECTURE.md` on `main`, read
+2026-12-21 (see "Since the first comparison"). graphify (`Graphify-Labs/graphify`, Apache-2.0) is the
 reference model for the code graph (`codeboard-architecture.md`). This
 records where Codeboard matches it and where it falls short. Which file
 types to extract, and in what order, is `extraction-coverage.md`.
@@ -15,7 +18,10 @@ without one graphify tool. With graphify the agent covers 82.0% of the gold
 key facts. A grep-and-read baseline covers 70.8%. The run uses about 140K
 tokens per query, and the document does not say how tokens were counted
 or how many runs were made. Codeboard has no comparable measurement yet;
-`token-benchmark.md` plans one.
+`token-benchmark.md` plans one. By 2026-12-21 `BENCHMARKS.md` was gone
+(404); the README now carries the ERPNext figures and memory benchmarks
+(LOCOMO recall@10 0.497 and QA 45.3%, LongMemEval-S QA 76%), which
+Codeboard's memory retrieval evaluation does not run.
 
 ## At parity or ahead
 
@@ -52,9 +58,12 @@ Roughly in order of size.
    plans raster images, Perl, PowerShell and PDF, in that order (PDF waits
    on choosing a library). Kotlin is extracted, resolved with Java in
    one pass, with its routes, requests, rpc links and kotest tests, and
-   Gradle builds are read; R and Julia come next (planned 2026-11-29). Unplanned from graphify's list: Ruby, PHP,
-   Elixir, OCaml, Dart, Solidity, COBOL and others. Ruby, PHP and Dart
-   are what RPC linking still lists as blocked.
+   Gradle builds are read; R and Julia come next (planned 2026-11-29).
+   As of 2026-12-21 none of Perl, PowerShell, R or Julia has a grammar
+   built. Unplanned from graphify's list: Ruby, PHP, Objective-C, VB.NET,
+   Apex, Elixir, OCaml, Pascal, Common Lisp, Dart, Solidity, COBOL and
+   others. Ruby, PHP and Dart are what RPC linking still lists as blocked,
+   so they are the most useful to add next.
 2. **Meaning from non-code files.** graphify sends documents, PDFs and
    images to an LLM, and transcribes video and audio locally
    (faster-whisper). Codeboard extracts structure only (headings, links,
@@ -67,7 +76,27 @@ Roughly in order of size.
 3. **Measured savings.** graphify publishes a benchmark; Codeboard has a
    retrieval evaluation for memory (`docs/eval/retrieval-report.md`) but
    nothing that measures what the code graph saves an agent in tokens or
-   gains in answer quality. `token-benchmark.md` plans one.
+   gains in answer quality. `token-benchmark.md` plans one. Of the gaps,
+   this is the one where graphify can make a claim Codeboard cannot answer.
+4. **Diagrams of a change.** graphify exports a Mermaid call flow
+   (`graphify export callflow-html`), and Archify draws pull requests
+   (`docs/roadmap/archify-gaps.md`, section 5). Closed in part on
+   2026-12-21: `graph_diff` with `diagram: mermaid` and `codeboard client
+   diagram` draw a change at module level, with the rules it breaks or
+   fixes (`module-diff-diagram.md`). Still open: an SVG drawing, and a
+   Mermaid call flow of one function, as graphify draws.
+5. **Terse lookups.** graphify's `def`, `callers`, `callees`, `chain`,
+   `importers`, `tests` and `outline` answer with bare `file:line` lines,
+   as a cheaper alternative to its `query`. `graph_find`, `graph_neighbors`,
+   `graph_path` and `graph_node` answer the same questions, but in JSON
+   with every edge's metadata; whether a compact mode is worth having is
+   for the token benchmark to say.
+
+Smaller differences, not planned: direct Neo4j and FalkorDB push (the
+Cypher export loads into either), live PostgreSQL schema introspection
+(Codeboard reads schemas from SQL files and migrations, which is what a
+branch's graph should reflect) and `merge-graphs` (scopes hold many
+repositories on the server).
 
 Closed since the first comparison: outputs (the portal's report, graph
 view with the whole graph at a stored layout, and diff and impact views;
@@ -102,3 +131,24 @@ Languages follow `extraction-coverage.md`. For the other gaps:
 5. ~~Instructions for other assistants, hub scores and hyperedges.~~ Done.
 6. A token and answer-quality benchmark against a grep-and-read baseline
    and graphify (`token-benchmark.md`).
+7. ~~A module-level diff in Mermaid (gap 4).~~ Done; SVG next.
+8. Ruby and PHP, which also unblock RPC linking (gap 1).
+
+## Since the first comparison
+
+graphify released v0.9.123 to v0.9.132 between 2026-11-28 and
+2026-12-20. What they added, and where Codeboard stands:
+
+| graphify | Codeboard |
+| --- | --- |
+| `graphify cycles` and an `import_cycles` MCP tool (v0.9.123) | `graph_cycles`, already built |
+| Java interface dispatch, VB.NET cross-file calls (v0.9.126) | Java dispatch already built; VB.NET not extracted |
+| Terse lookup commands (v0.9.127) | Gap 5 |
+| Mermaid call-flow export, with a size cap (v0.9.132) | Gap 4: a module-level diff in Mermaid, capped, is built; a call flow is not |
+| Secrets redacted from document text before it reaches an LLM backend (v0.9.131) | Codeboard sends document bodies to no model; `graph_source` redacts credentials |
+| Faster cold builds with byte-identical `graph.json` (v0.9.125) | Extraction is deterministic; no comparable measurement |
+
+The rest of those releases fix extractor accuracy. These notes come
+partly from summaries of the README and release pages rather than their
+full text, and graphify's complete language and MCP tool lists were not
+confirmed.

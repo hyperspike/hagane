@@ -275,6 +275,10 @@ type ModuleGraph struct {
 	// others the caller knows of (packages without imports). Sorted.
 	Modules []string
 	Edges   []ModuleEdge
+	// Units maps each file folded into a package to the package's key;
+	// other files are their own modules. Rules do not need it; module
+	// diffs use it to find the modules a change touches.
+	Units map[string]string
 }
 
 // RuleResult is one rule checked against a module graph.
@@ -614,8 +618,8 @@ func ModuleGraphFromFiles(files []File) ModuleGraph {
 	}
 	// Package -> file containment folds files into packages, and makes the
 	// package a module (CodePackageFiles on the server).
-	var g ModuleGraph
 	unit := map[string]string{}
+	g := ModuleGraph{Units: unit}
 	for _, e := range contains {
 		if nodes[e.Src].kind == "package" && nodes[e.Dst].kind == "file" {
 			unit[e.Dst] = e.Src

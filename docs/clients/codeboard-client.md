@@ -116,6 +116,7 @@ reconnect them (`/mcp` in Claude Code) to start a new one.
 | `codeboard client daemon list\|status\|stop` | The watch list; sessions and watchers; drain and exit |
 | `codeboard client sync` | Sync the checked-out commit once and print the outcome |
 | `codeboard client report [-o FILE\|-]` | Write the branch's graph report to `GRAPH_REPORT.md` (see below) |
+| `codeboard client diagram --base REV [--rev REV]` | Draw a change's modules, dependencies and broken or fixed rules as Mermaid (see "Pull requests"); sends nothing |
 | `codeboard client watch` | Commit sync only, in the foreground |
 | `codeboard client mcp` | MCP on stdio only |
 | `codeboard client agents list [--all]` | List your agents and their live sessions |
@@ -360,6 +361,22 @@ MCP server adds three tools; without them they are not offered.
 
 The client calls GitHub itself; the Codeboard server only receives the
 branch names and paths, never the token.
+
+To show a pull request's architectural change in its comment, draw it as
+Mermaid, which GitHub and GitLab render:
+
+```sh
+codeboard client diagram --base origin/main > diagram.mmd
+```
+
+The diagram shows the modules the change adds, removes or changes, the
+dependencies between modules it adds (thick) or removes (dashed), and the
+`.codeboard/rules` violations it introduces or fixes, labelled on their
+import chains. It extracts both trees locally, so CI needs no server, and
+the same change always gives the same text. Wrap it in a ```` ```mermaid ````
+block in the comment. For two branches already synced, `graph_diff` with
+`diagram: mermaid` returns the same diagram from the server
+(`docs/decisions/module-diff-diagram.md`).
 
 ## Graph hints before reads and searches
 

@@ -95,12 +95,12 @@ func storedRules(ctx context.Context, q *db.Queries, g Graph) ([]Rule, error) {
 
 // moduleGraph is ModuleGraphFromFiles over the stored graph.
 func moduleGraph(ctx context.Context, q *db.Queries, g Graph) (ModuleGraph, error) {
-	var mg ModuleGraph
+	unit := map[string]string{}
+	mg := ModuleGraph{Units: unit}
 	pkgFiles, err := q.CodePackageFiles(ctx, g.ID)
 	if err != nil {
 		return mg, err
 	}
-	unit := map[string]string{}
 	for _, r := range pkgFiles {
 		unit[r.FileKey] = r.PackageKey
 		mg.Modules = append(mg.Modules, r.PackageKey)
