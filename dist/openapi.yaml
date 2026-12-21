@@ -7720,7 +7720,9 @@ components:
         merge_commit_sha:
           type: string
         merge_method:
-          $ref: '#/components/schemas/MergeMethod'
+          allOf:
+            - $ref: '#/components/schemas/MergeMethod'
+          description: How Hagane merged it; absent for a pull request whose head reached its base outside Hagane.
         mergeable:
           type: boolean
           description: 'Whether head merges into base without conflicts: only from getPull, while it is open and both branches exist.'

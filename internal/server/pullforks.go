@@ -79,15 +79,19 @@ func (s *Server) headTip(ctx context.Context, sc scope, number int64, p db.Pull)
 
 // mirror points the base's refs/pull/N/head at tip, from the head's repo.
 func (s *Server) mirror(ctx context.Context, sc scope, number int64, h headRepo, tip string) error {
+	return s.mirrorRef(ctx, sc.repo.key(), number, h.key, tip)
+}
+
+func (s *Server) mirrorRef(ctx context.Context, base RepoKey, number int64, head RepoKey, tip string) error {
 	gctx, ref := AsService(ctx), pullRef(number)
-	cur, _, err := s.git.Ref(gctx, sc.repo.key(), ref)
+	cur, _, err := s.git.Ref(gctx, base, ref)
 	if err != nil {
 		return gitError(err)
 	}
 	if cur == tip {
 		return nil
 	}
-	err = s.git.UpdateRefs(gctx, sc.repo.key(), RefUpdate{Name: ref, Old: cur, New: tip, Full: true, Source: &h.key})
+	err = s.git.UpdateRefs(gctx, base, RefUpdate{Name: ref, Old: cur, New: tip, Full: true, Source: &head})
 	if errors.Is(err, ErrRefConflict) {
 		return nil // another request mirrored it meanwhile
 	}

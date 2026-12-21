@@ -206,6 +206,13 @@ Not yet: crypto-shred of a user's audit trail, which a hold will refuse.
 
 **Event outbox** (`listRepoEvents`, 00035). Every issue, comment, label and milestone change writes an event in the same transaction: `issue.opened`, `issue.labeled`, `issue_comment.created` and so on, each carrying the resource after the change and what changed. Each enterprise's events are numbered gapless in commit order, so a consumer resumes with `after=<last seq>` and never skips one. Delivery is at least once, so dedupe on `id`. A reader sees only the events about what they may read: issue events need `repo.issues.read`.
 
+**Push events** (00044, `internal/server/pushes.go`). `hagane serve` consumes gitdb's `StreamRefUpdates`, every committed ref change by git or API, from a cursor it stores. The first run starts from now. Each (repo, generation) is handled once.
+- **The outbox:** each branch or tag change writes `push.created`, `push.updated` or `push.deleted` (readable with `repo.contents.read`): the ref, before and after, `via` git or api, and the pusher. The pusher is the user a service acted for, else whoever pushed. If Hagane doesn't know them, or it's Hagane's own write, the actor is `hagane`, a bot.
+- **Open pull requests:** a push to a head updates `head_sha`, adds a `head_updated` entry, writes `pull.synchronize` and mirrors a fork's head into the base. Hagane's own head writes (updating the branch, applying suggestions) record this in their request, and the stream finds nothing left to do.
+- **Merges outside Hagane:** a push to a base records its new tip. If the head is now in the base, pushed there outside Hagane, the pull request is merged by the pusher, with no `merge_method`, and closed (`pull.merged`, with `outside`). Hagane's own merges are left to their request.
+- **Events are lighter:** `pull.*` events from the stream carry the pull request's number and branches, not the whole pull request.
+- **Running:** the consumer runs as no one, through worker-only functions, and prunes its record of handled transactions after 30 days.
+
 **Webhooks** (00038, `internal/webhook`; `/repos/{owner}/{repo}/hooks`, `/orgs/{org}/hooks`). A repo's admins (`repo.webhooks.*`) or an org's owners (`org.webhooks.*`, every repo's events) create a hook with an HTTPS URL and event patterns: an exact type (`issue.opened`), a prefix (`issue.*`) or `*`.
 - **Who gets what:** delivery starts with the next event, and a hook is delivered only the events its creator may still read. A creator who loses access, or is purged, stops their hooks' deliveries. Events while a hook is inactive are skipped, not queued.
 - **The request:** each delivery is a POST of the event as JSON. It is signed the Standard Webhooks way: `webhook-id` (the event id), `webhook-timestamp`, and `webhook-signature` (`v1,` and the base64 HMAC-SHA256 of `id.timestamp.body`, keyed by the bytes after `whsec_`). It also carries `X-Hub-Signature-256` (`sha256=` and the hex HMAC of the body, keyed by the secret as it is) for GitHub-style receivers, and `X-Hagane-Event` and `X-Hagane-Delivery`.
@@ -235,7 +242,7 @@ Not yet: crypto-shred of a user's audit trail, which a hold will refuse.
 - **Over git:** the branch takes no direct push, so a pull request merges as Hagane's service account, after Hagane has checked the caller and every rule.
 - **CODEOWNERS:** read from the base, at `.hagane/CODEOWNERS`, `.github/CODEOWNERS`, `CODEOWNERS` or `docs/CODEOWNERS`, the first found. Lines are a gitignore-style pattern and owners (`@login`, `@org/team`), and the last matching line wins. A team of the repo's org counts its members. Opening a pull request asks its files' owners, users and teams, for reviews.
 
-Not yet for pull requests: the merge queue (gitdb's `SpeculativeMerge`), auto-merge, and updating pull requests on push (the next piece, from gitdb's `StreamRefUpdates`).
+Not yet for pull requests: the merge queue (gitdb's `SpeculativeMerge`) and auto-merge.
 
 Not yet: cross-references and closing keywords, notifications and mentions, body edit history, issue templates, dependencies, pins, org-wide labels, and search across repos.
 

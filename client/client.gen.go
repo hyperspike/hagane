@@ -3099,9 +3099,7 @@ type Pull struct {
 	MergeBlockers  *[]MergeBlocker `json:"merge_blockers,omitempty"`
 	MergeCommitSha *string         `json:"merge_commit_sha,omitempty"`
 
-	// MergeMethod merge: a merge commit. squash: one commit of the change. rebase: the
-	// pull request's commits replayed onto the base. fast_forward: the base
-	// moves to the head, which must contain it.
+	// MergeMethod How Hagane merged it; absent for a pull request whose head reached its base outside Hagane.
 	MergeMethod *MergeMethod `json:"merge_method,omitempty"`
 
 	// Mergeable Whether head merges into base without conflicts: only from getPull, while it is open and both branches exist.

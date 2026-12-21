@@ -3635,6 +3635,7 @@ export interface components {
             merged_at?: string | null;
             merged_by?: components["schemas"]["PrincipalRef"];
             merge_commit_sha?: string;
+            /** @description How Hagane merged it; absent for a pull request whose head reached its base outside Hagane. */
             merge_method?: components["schemas"]["MergeMethod"];
             /** @description Whether head merges into base without conflicts: only from getPull, while it is open and both branches exist. */
             mergeable?: boolean;

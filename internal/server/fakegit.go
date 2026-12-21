@@ -30,6 +30,10 @@ type FakeGit struct {
 	mu     sync.Mutex
 	repos  map[string]*fakeRepo
 	nextID int64
+	// The ref log StreamRefUpdates serves, and gitdb principal ids by
+	// gitdb user, for the events of writes made for one.
+	log     []RefEvent
+	UserIDs map[string]int64
 	// Renames records RenameRepo calls ("org/from -> org/to"), for tests.
 	Renames []string
 	// Transfers records transfer calls ("offer <id> -> to", "accept <id> ->
@@ -156,10 +160,62 @@ func (r *fakeRepo) commit(ch fakeChange, when time.Time) {
 func (g *FakeGit) Push(repo, branch, message string, set map[string]string) string {
 	g.mu.Lock()
 	defer g.mu.Unlock()
+	return g.push(repo, branch, message, set, 0)
+}
+
+// PushAs is Push by the gitdb principal who.
+func (g *FakeGit) PushAs(repo, branch, message string, set map[string]string, who int64) string {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.push(repo, branch, message, set, who)
+}
+
+func (g *FakeGit) push(repo, branch, message string, set map[string]string, who int64) string {
 	r := g.repos[repo]
+	old := r.branches[branch]
 	r.commit(fakeChange{branch: branch, message: message, set: set}, time.Date(2026, 12, 21, 0, 0, 0, 0, time.UTC))
 	r.gen++
+	g.record(repo, r, "git", who, RefUpdate{Name: "refs/heads/" + branch, Old: old, New: r.branches[branch]})
 	return r.branches[branch]
+}
+
+// MoveAs points a branch at a commit it has, as a push by who would.
+func (g *FakeGit) MoveAs(repo, branch, to string, who int64) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	r := g.repos[repo]
+	old := r.branches[branch]
+	r.branches[branch] = to
+	r.gen++
+	g.record(repo, r, "git", who, RefUpdate{Name: "refs/heads/" + branch, Old: old, New: to})
+}
+
+// record logs a ref transaction.
+func (g *FakeGit) record(id string, r *fakeRepo, via string, who int64, us ...RefUpdate) {
+	g.log = append(g.log, RefEvent{Repo: RepoKey{ID: id}, Generation: r.gen, Updates: us, Principal: who, Via: via, At: time.Now()})
+}
+
+// actor is the gitdb id a write is made for, as gitdb records it.
+func (g *FakeGit) actor(ctx context.Context) int64 { return g.UserIDs[GitdbUser(ctx)] }
+
+func (g *FakeGit) StreamRefUpdates(ctx context.Context, cursor string, fn func([]RefEvent, string) error) error {
+	g.mu.Lock()
+	n := 0
+	if cursor == "" {
+		n = len(g.log) // from now on
+	} else if v, err := strconv.Atoi(cursor); err == nil && v <= len(g.log) {
+		n = v
+	} else {
+		g.mu.Unlock()
+		return ErrCursorLost
+	}
+	evs := slices.Clone(g.log[n:])
+	end := len(g.log)
+	g.mu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return fn(evs, strconv.Itoa(end))
 }
 
 // Tip is a branch's commit, for tests.
@@ -273,7 +329,7 @@ func (g *FakeGit) Ref(_ context.Context, key RepoKey, full string) (string, bool
 	return c, ok, nil
 }
 
-func (g *FakeGit) UpdateRefs(_ context.Context, key RepoKey, updates ...RefUpdate) error {
+func (g *FakeGit) UpdateRefs(ctx context.Context, key RepoKey, updates ...RefUpdate) error {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	r, err := g.open(key.ID)
@@ -307,6 +363,7 @@ func (g *FakeGit) UpdateRefs(_ context.Context, key RepoKey, updates ...RefUpdat
 			return problem(http.StatusConflict, "failed_precondition", "the default branch can't be deleted")
 		}
 	}
+	var logged []RefUpdate
 	for _, u := range updates {
 		m := r.branches
 		if u.Full {
@@ -320,8 +377,14 @@ func (g *FakeGit) UpdateRefs(_ context.Context, key RepoKey, updates ...RefUpdat
 		} else {
 			m[u.Name] = u.New
 		}
+		name := u.Name
+		if !u.Full {
+			name = "refs/heads/" + name
+		}
+		logged = append(logged, RefUpdate{Name: name, Old: u.Old, New: u.New})
 	}
 	r.gen++
+	g.record(key.ID, r, "api", g.actor(ctx), logged...)
 	return nil
 }
 
@@ -801,7 +864,7 @@ func (r *fakeRepo) replay(onto *fakeCommit, cs []*fakeCommit, when time.Time) *f
 	return tip
 }
 
-func (g *FakeGit) Merge(_ context.Context, key RepoKey, m Merge) (string, error) {
+func (g *FakeGit) Merge(ctx context.Context, key RepoKey, m Merge) (string, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	r, err := g.open(key.ID)
@@ -834,6 +897,7 @@ func (g *FakeGit) Merge(_ context.Context, key RepoKey, m Merge) (string, error)
 		}
 		r.branches[m.Target] = src.id
 		r.gen++
+		g.record(key.ID, r, "api", g.actor(ctx), RefUpdate{Name: "refs/heads/" + m.Target, Old: tip, New: src.id})
 		return src.id, nil
 	}
 	files, conflicts := merge3(mb, tgt, src)
@@ -855,10 +919,11 @@ func (g *FakeGit) Merge(_ context.Context, key RepoKey, m Merge) (string, error)
 	}
 	r.branches[m.Target] = out.id
 	r.gen++
+	g.record(key.ID, r, "api", g.actor(ctx), RefUpdate{Name: "refs/heads/" + m.Target, Old: tip, New: out.id})
 	return out.id, nil
 }
 
-func (g *FakeGit) CommitFiles(_ context.Context, key RepoKey, c Commit) (string, error) {
+func (g *FakeGit) CommitFiles(ctx context.Context, key RepoKey, c Commit) (string, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	r, err := g.open(key.ID)
@@ -882,6 +947,7 @@ func (g *FakeGit) CommitFiles(_ context.Context, key RepoKey, c Commit) (string,
 	out := r.add(tip, "", c.Message, files, c.Author.Date)
 	r.branches[c.Branch] = out.id
 	r.gen++
+	g.record(key.ID, r, "api", g.actor(ctx), RefUpdate{Name: "refs/heads/" + c.Branch, Old: tip, New: out.id})
 	return out.id, nil
 }
 

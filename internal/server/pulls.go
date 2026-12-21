@@ -167,7 +167,10 @@ func (s *Server) pullsAPI(ctx context.Context, sc scope, issues []db.Issue, lv m
 			RequestedReviewers: []api.PrincipalRef{}, RequestedTeams: []api.PullTeamRef{}}
 		if p.MergedAt != nil {
 			a.MergedAt, a.MergedBy = *p.MergedAt, refOf(by, p.MergedBy)
-			a.MergeCommitSha, a.MergeMethod = *p.MergeCommitSha, api.MergeMethod(*p.MergeMethod)
+			a.MergeCommitSha = *p.MergeCommitSha
+			if p.MergeMethod != nil { // none: merged outside Hagane
+				a.MergeMethod = api.MergeMethod(*p.MergeMethod)
+			}
 		}
 		var rs []db.PullReview
 		for _, r := range reviews {

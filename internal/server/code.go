@@ -86,6 +86,13 @@ type Git interface {
 	// path must exist. It returns the new tip.
 	CommitFiles(ctx context.Context, repo RepoKey, c Commit) (commit string, err error)
 
+	// StreamRefUpdates sends fn every committed ref transaction after
+	// cursor (none: from now on), in batches with the cursor to resume
+	// after them, as the service account: EventService.StreamRefUpdates.
+	// It returns when ctx ends, fn fails, or the stream does (the fake's
+	// ends once it has caught up). ErrCursorLost: start again from now.
+	StreamRefUpdates(ctx context.Context, cursor string, fn func(events []RefEvent, cursor string) error) error
+
 	// Transfers (AdminService, as the service account): an offer makes the
 	// repo read-only until it is accepted, cancelled or lapses (expires);
 	// once accepted, gitdb moves it to toOrg under its own name.
@@ -152,6 +159,21 @@ type RefUpdate struct {
 	Full           bool
 	Source         *RepoKey
 }
+
+// RefEvent is one committed ref transaction: one generation of a repo
+// (by gitdb id; the fake names Hagane's), its changes by full ref name,
+// and who made them, by gitdb principal id.
+type RefEvent struct {
+	Repo                 RepoKey
+	Generation           int64
+	Updates              []RefUpdate
+	Principal, ActingFor int64
+	Via                  string // git or api
+	At                   time.Time
+}
+
+// ErrCursorLost is a stream cursor gitdb can no longer resume from.
+var ErrCursorLost = errors.New("gitdb: the ref stream's cursor is lost")
 
 // ErrRefConflict is a lost compare-and-set: some branch wasn't at its Old.
 var ErrRefConflict = errors.New("ref conflict")

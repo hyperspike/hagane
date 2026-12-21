@@ -297,6 +297,8 @@ func serve(ctx context.Context, args []string) error {
 		purger = g
 	}
 	go purge.New(pool, purger, nil).Run(ctx, time.Hour)
+	// Push events: gitdb's ref stream into the outbox and open pull requests.
+	go srv.RunPushes(ctx)
 
 	proxies, err := clientip.Parse(os.Getenv("HAGANE_TRUSTED_PROXIES"))
 	if err != nil {

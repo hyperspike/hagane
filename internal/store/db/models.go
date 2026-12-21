@@ -163,6 +163,12 @@ type ExternalIdentity struct {
 	CreatedAt   time.Time
 }
 
+type GitdbCursor struct {
+	Name      string
+	Cursor    string
+	UpdatedAt time.Time
+}
+
 type IdempotencyKey struct {
 	PrincipalID uuid.UUID
 	Key         string
@@ -456,6 +462,12 @@ type Reaction struct {
 	PrincipalID uuid.UUID
 	Content     string
 	CreatedAt   time.Time
+}
+
+type RefEventsSeen struct {
+	RepoID     uuid.UUID
+	Generation int64
+	At         time.Time
 }
 
 type Repo struct {

@@ -674,6 +674,43 @@ func (g *Git) CommitFiles(ctx context.Context, k server.RepoKey, c server.Commit
 	return r.GetCommitId(), nil
 }
 
+// StreamRefUpdates streams every org's branch and tag updates.
+func (g *Git) StreamRefUpdates(ctx context.Context, cursor string, fn func([]server.RefEvent, string) error) error {
+	st, err := g.c.Event.StreamRefUpdates(ctx, &gitv1.StreamRefUpdatesRequest{Cursor: cursor, StartAtNow: cursor == "",
+		RefPrefixes: []string{"refs/heads/", "refs/tags/"}})
+	if err != nil {
+		return streamError(err)
+	}
+	for {
+		r, err := st.Recv()
+		if err != nil {
+			return streamError(err)
+		}
+		evs := make([]server.RefEvent, 0, len(r.GetEvents()))
+		for _, e := range r.GetEvents() {
+			ev := server.RefEvent{Repo: server.RepoKey{GitdbID: e.GetRepositoryId()}, Generation: e.GetGeneration(),
+				Principal: e.GetPrincipalId(), ActingFor: e.GetActingForPrincipalId(), Via: e.GetVia(), At: e.GetCommittedAt().AsTime()}
+			for _, u := range e.GetUpdates() {
+				ev.Updates = append(ev.Updates, server.RefUpdate{Name: u.GetName(), Old: u.GetOldTarget(), New: u.GetNewTarget(), Full: true})
+			}
+			evs = append(evs, ev)
+		}
+		if err := fn(evs, r.GetCursor()); err != nil {
+			return err
+		}
+	}
+}
+
+func streamError(err error) error {
+	switch status.Code(err) {
+	case codes.OutOfRange:
+		return server.ErrCursorLost
+	case codes.Canceled:
+		return context.Canceled
+	}
+	return statusError(err)
+}
+
 func (g *Git) SetHead(ctx context.Context, k server.RepoKey, branch string) error {
 	_, err := g.c.Repository.SetHead(as(ctx), &gitv1.SetHeadRequest{Header: write(k), Branch: heads + branch})
 	if err != nil {

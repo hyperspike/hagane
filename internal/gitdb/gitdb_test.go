@@ -3,6 +3,7 @@ package gitdb_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"slices"
@@ -399,5 +400,53 @@ func TestForkNetwork(t *testing.T) {
 	got, err := a.Merge(ctx, fork, server.Merge{Target: "main", ExpectedTarget: main, Source: merged, Method: "fast_forward", Author: who, SourceRepo: &up})
 	if err != nil || got != merged {
 		t.Fatalf("sync: %s, %v", got, err)
+	}
+}
+
+// TestRefStream: a write comes through StreamRefUpdates, with a cursor
+// that resumes after it.
+func TestRefStream(t *testing.T) {
+	_, a := start(t)
+	k := newRepo(t, a, "stream", true)
+	sctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	got := make(chan server.RefEvent, 16)
+	cursors := make(chan string, 16)
+	ready := make(chan struct{})
+	go func() {
+		_ = a.StreamRefUpdates(sctx, "", func(evs []server.RefEvent, c string) error {
+			select {
+			case <-ready:
+			default:
+				close(ready)
+			}
+			for _, e := range evs {
+				got <- e
+			}
+			cursors <- c
+			return nil
+		})
+	}()
+	main, _, err := a.Branch(ctx, k, "main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The stream starts from now: write until it has seen one.
+	deadline := time.After(20 * time.Second)
+	for n := 0; ; n++ {
+		if err := a.UpdateRefs(ctx, k, server.RefUpdate{Name: fmt.Sprintf("b%d", n), New: main}); err != nil {
+			t.Fatal(err)
+		}
+		select {
+		case e := <-got:
+			if e.Repo.GitdbID != k.GitdbID || len(e.Updates) != 1 || !strings.HasPrefix(e.Updates[0].Name, "refs/heads/b") ||
+				e.Updates[0].New != main || e.Updates[0].Old != "" || e.Generation == 0 {
+				t.Fatalf("event %+v", e)
+			}
+			return
+		case <-time.After(500 * time.Millisecond):
+		case <-deadline:
+			t.Fatal("no event from the stream")
+		}
 	}
 }
