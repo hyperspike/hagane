@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -13,10 +14,13 @@ import (
 	"github.com/hyperspike/hagane/internal/store/db"
 )
 
-// Reviews and line comments (00040). Anyone who may open a pull request
-// may review one and comment on its lines; its author only comments. A
-// review is of the head commit it names (by default the tip): one whose
-// commit the head has moved past is stale, a line comment outdated.
+// Reviews and line comments (00040, 00042). Anyone who may open a pull
+// request may review one and comment on its lines; its author only
+// comments. A review is of the head commit it names (by default the tip):
+// one whose commit the head has moved past is stale, a line comment
+// outdated. A pending review, and its line comments, are its author's alone
+// (row security) until submitted: nothing about them is in the timeline or
+// the outbox before then.
 
 // headNow is the head's tip, or the commit last seen when the branch is gone.
 func (s *Server) headNow(ctx context.Context, sc scope, p db.Pull) (string, error) {
@@ -66,7 +70,17 @@ func (s *Server) commentsOfReview(ctx context.Context, sc scope, i db.Issue, p d
 	for _, c := range cs {
 		a := api.PullReviewComment{Id: c.ID, Author: refOf(by, c.AuthorID), Path: c.Path, Line: int(c.Line),
 			Side: api.PullReviewCommentSide(c.Side), CommitSha: c.CommitSha, Outdated: c.CommitSha != head, Body: c.Body,
-			Resolved: c.ResolvedAt != nil, CreatedAt: c.CreatedAt, UpdatedAt: c.UpdatedAt}
+			Resolved: c.ResolvedAt != nil, Pending: c.Pending, CreatedAt: c.CreatedAt, UpdatedAt: c.UpdatedAt}
+		if c.StartLine != nil {
+			a.StartLine = int(*c.StartLine)
+		}
+		if repl, ok := parseSuggestion(c.Body); ok {
+			a.Suggestion = api.Suggestion{Replacement: repl,
+				Applicable: !c.Pending && c.Side == "right" && c.CommitSha == head && c.AppliedSha == nil && i.State == "open" && p.MergedAt == nil}
+			if c.AppliedSha != nil {
+				a.Suggestion.AppliedCommitSha = *c.AppliedSha
+			}
+		}
 		if c.ReviewID != nil {
 			a.ReviewId = *c.ReviewID
 		}
@@ -83,7 +97,7 @@ func (s *Server) commentsOfReview(ctx context.Context, sc scope, i db.Issue, p d
 		locked := i.LockedAt != nil && !sc.triage()
 		a.ViewerCan.Edit = canWrite && mine && !locked
 		a.ViewerCan.Delete = canWrite && (mine || sc.triage())
-		a.ViewerCan.Resolve = canWrite && c.InReplyTo == nil && (mine || pullMine || sc.triage())
+		a.ViewerCan.Resolve = canWrite && c.InReplyTo == nil && !c.Pending && (mine || pullMine || sc.triage())
 		out = append(out, a)
 	}
 	return out, nil
@@ -121,7 +135,71 @@ func (s *Server) ListPullReviews(ctx context.Context, req api.ListPullReviewsReq
 }
 
 var reviewStates = map[api.CreatePullReviewEvent]string{api.ReviewEventApprove: "approved",
-	api.ReviewEventRequestChanges: "changes_requested", api.ReviewEventComment: "commented"}
+	api.ReviewEventRequestChanges: "changes_requested", api.ReviewEventComment: "commented", api.ReviewEventPending: "pending"}
+
+// reviewable refuses a review state the caller may not submit, or a review
+// without what it needs to say.
+func reviewable(sc scope, i db.Issue, state, body string, comments int) error {
+	if state != "commented" && state != "pending" && sc.mine(i.AuthorID, i.OnBehalfOf) {
+		return problem(http.StatusBadRequest, "own_pull", "You can't approve or request changes on your own pull request; comment instead.")
+	}
+	if strings.TrimSpace(body) == "" && (state == "changes_requested" || (state == "commented" && comments == 0)) {
+		return problem(http.StatusBadRequest, "invalid_request", "Say what: requesting changes, or a review with no line comments, needs a body.")
+	}
+	return nil
+}
+
+// lineRange checks a comment's lines.
+func lineRange(start, line int) (*int32, error) {
+	if start == 0 {
+		return nil, nil
+	}
+	if start > line {
+		return nil, invalid("start_line", "start_line comes at or before line")
+	}
+	v := int32(start)
+	return &v, nil
+}
+
+// submitted is what a review's submission does besides the row: it answers
+// the reviewer's request (and their teams'), records the head it saw, and
+// goes in the timeline and the outbox.
+func (s *Server) submitted(ctx context.Context, sc scope, i db.Issue, p db.Pull, r db.PullReview, head string) (api.PullReview, error) {
+	if actor, _ := sc.actor(); actor != nil {
+		if _, err := q(ctx).RemoveReviewRequest(ctx, db.RemoveReviewRequestParams{IssueID: i.ID, PrincipalID: *actor}); err != nil {
+			return api.PullReview{}, internalError(err)
+		}
+		teams, err := q(ctx).TeamReviewRequests(ctx, []uuid.UUID{i.ID})
+		if err != nil {
+			return api.PullReview{}, internalError(err)
+		}
+		for _, t := range teams {
+			ms, err := q(ctx).RepoTeamMembers(ctx, db.RepoTeamMembersParams{RepoID: sc.rid, TeamID: t.TeamID})
+			if err != nil {
+				return api.PullReview{}, internalError(err)
+			}
+			if slices.Contains(ms, *actor) {
+				if _, err := q(ctx).RemoveTeamReviewRequest(ctx, db.RemoveTeamReviewRequestParams{IssueID: i.ID, TeamID: t.TeamID}); err != nil {
+					return api.PullReview{}, internalError(err)
+				}
+			}
+		}
+	}
+	if head != p.HeadSha {
+		if err := q(ctx).UpdatePull(ctx, db.UpdatePullParams{IssueID: i.ID, HeadSha: &head}); err != nil {
+			return api.PullReview{}, internalError(err)
+		}
+	}
+	if err := s.timeline(ctx, sc, i.ID, "reviewed", map[string]any{"state": r.State, "review_id": r.ID, "commit_sha": head}); err != nil {
+		return api.PullReview{}, internalError(err)
+	}
+	out, err := s.reviewsAPI(ctx, []db.PullReview{r}, head)
+	if err != nil {
+		return api.PullReview{}, err
+	}
+	reviewEvent(ctx, "pull_review.submitted", i.Number, map[string]any{"review": out[0]})
+	return out[0], nil
+}
 
 func (s *Server) CreatePullReview(ctx context.Context, req api.CreatePullReviewRequestObject) (api.CreatePullReviewResponseObject, error) {
 	sc := s.issueScope(ctx)
@@ -140,12 +218,19 @@ func (s *Server) CreatePullReview(ctx context.Context, req api.CreatePullReviewR
 	}
 	b := req.Body
 	state := reviewStates[b.Event]
-	if state != "commented" && sc.mine(i.AuthorID, i.OnBehalfOf) {
-		return nil, problem(http.StatusBadRequest, "own_pull", "You can't approve or request changes on your own pull request; comment instead.")
+	if err := reviewable(sc, i, state, b.Body, len(b.Comments)); err != nil {
+		return nil, err
 	}
-	body := strings.TrimSpace(b.Body)
-	if body == "" && (state == "changes_requested" || (state == "commented" && len(b.Comments) == 0)) {
-		return nil, problem(http.StatusBadRequest, "invalid_request", "Say what: requesting changes, or a review with no line comments, needs a body.")
+	actor, behalf := sc.actor()
+	if state == "pending" {
+		if actor == nil {
+			return nil, problem(http.StatusBadRequest, "invalid_request", "A pending review needs someone signed in.")
+		}
+		if _, err := q(ctx).MyPendingReview(ctx, db.MyPendingReviewParams{IssueID: i.ID, AuthorID: actor}); err == nil {
+			return nil, problem(http.StatusConflict, "pending_review", "You have a pending review on this pull request already; submit or discard it.")
+		} else if !store.NotFound(err) {
+			return nil, internalError(err)
+		}
 	}
 	head, err := s.headNow(ctx, sc, p)
 	if err != nil {
@@ -154,7 +239,6 @@ func (s *Server) CreatePullReview(ctx context.Context, req api.CreatePullReviewR
 	if b.CommitSha != "" && b.CommitSha != head {
 		return nil, headMoved(head)
 	}
-	actor, behalf := sc.actor()
 	r, err := q(ctx).CreatePullReview(ctx, db.CreatePullReviewParams{IssueID: i.ID, RepoID: sc.rid, AuthorID: actor, OnBehalfOf: behalf,
 		State: state, Body: b.Body, CommitSha: head, At: s.now()})
 	if err != nil {
@@ -165,32 +249,114 @@ func (s *Server) CreatePullReview(ctx context.Context, req api.CreatePullReviewR
 		if side == "" {
 			side = "right"
 		}
+		start, err := lineRange(c.StartLine, c.Line)
+		if err != nil {
+			return nil, err
+		}
 		if _, err := q(ctx).CreateReviewComment(ctx, db.CreateReviewCommentParams{IssueID: i.ID, RepoID: sc.rid, ReviewID: &r.ID,
-			AuthorID: actor, OnBehalfOf: behalf, Path: c.Path, Line: int32(c.Line), Side: side, CommitSha: head, Body: c.Body,
-			At: s.now()}); err != nil {
+			AuthorID: actor, OnBehalfOf: behalf, Path: c.Path, Line: int32(c.Line), StartLine: start, Side: side, CommitSha: head,
+			Body: c.Body, At: s.now(), Pending: state == "pending"}); err != nil {
 			return nil, internalError(err)
 		}
 	}
-	if actor != nil {
-		if _, err := q(ctx).RemoveReviewRequest(ctx, db.RemoveReviewRequestParams{IssueID: i.ID, PrincipalID: *actor}); err != nil {
-			return nil, internalError(err)
+	pullAudited(ctx, i, map[string]any{"review": r.ID, "state": state, "commit_sha": head, "comments": len(b.Comments)})
+	if state == "pending" {
+		out, err := s.reviewsAPI(ctx, []db.PullReview{r}, head)
+		if err != nil {
+			return nil, err
 		}
+		return api.CreatePullReview201JSONResponse(out[0]), nil
 	}
-	if head != p.HeadSha {
-		if err := q(ctx).UpdatePull(ctx, db.UpdatePullParams{IssueID: i.ID, HeadSha: &head}); err != nil {
-			return nil, internalError(err)
-		}
-	}
-	if err := s.timeline(ctx, sc, i.ID, "reviewed", map[string]any{"state": state, "review_id": r.ID, "commit_sha": head}); err != nil {
-		return nil, internalError(err)
-	}
-	out, err := s.reviewsAPI(ctx, []db.PullReview{r}, head)
+	out, err := s.submitted(ctx, sc, i, p, r, head)
 	if err != nil {
 		return nil, err
 	}
-	pullAudited(ctx, i, map[string]any{"review": r.ID, "state": state, "commit_sha": head, "comments": len(b.Comments)})
-	reviewEvent(ctx, "pull_review.submitted", i.Number, map[string]any{"review": out[0]})
-	return api.CreatePullReview201JSONResponse(out[0]), nil
+	return api.CreatePullReview201JSONResponse(out), nil
+}
+
+// pendingReview is the caller's pending review id on i.
+func (s *Server) pendingReview(ctx context.Context, sc scope, i db.Issue, id uuid.UUID) (db.PullReview, error) {
+	r, err := q(ctx).GetPullReview(ctx, db.GetPullReviewParams{ID: id, IssueID: i.ID})
+	if store.NotFound(err) {
+		return r, notFound()
+	}
+	if err != nil {
+		return r, internalError(err)
+	}
+	if actor, _ := sc.actor(); r.State != "pending" || actor == nil || r.AuthorID == nil || *r.AuthorID != *actor {
+		return r, problem(http.StatusConflict, "not_pending", "That isn't your pending review.")
+	}
+	return r, nil
+}
+
+func (s *Server) SubmitPullReview(ctx context.Context, req api.SubmitPullReviewRequestObject) (api.SubmitPullReviewResponseObject, error) {
+	sc := s.issueScope(ctx)
+	if err := sc.writable(); err != nil {
+		return nil, err
+	}
+	i, p, err := s.getPull(ctx, sc, req.Number)
+	if err != nil {
+		return nil, err
+	}
+	if err := pullOpen(i, p); err != nil {
+		return nil, err
+	}
+	if i.LockedAt != nil && !sc.triage() {
+		return nil, issueLocked()
+	}
+	r, err := s.pendingReview(ctx, sc, i, req.ReviewId)
+	if err != nil {
+		return nil, err
+	}
+	b := req.Body
+	state := reviewStates[api.CreatePullReviewEvent(b.Event)]
+	body := r.Body
+	if b.Body != "" {
+		body = b.Body
+	}
+	cs, err := q(ctx).PublishReviewComments(ctx, db.PublishReviewCommentsParams{ReviewID: &r.ID, At: s.now()})
+	if err != nil {
+		return nil, internalError(err)
+	}
+	if err := reviewable(sc, i, state, body, int(cs)); err != nil {
+		return nil, err
+	}
+	head, err := s.headNow(ctx, sc, p)
+	if err != nil {
+		return nil, err
+	}
+	if b.CommitSha != "" && b.CommitSha != head {
+		return nil, headMoved(head)
+	}
+	if r, err = q(ctx).SubmitPullReview(ctx, db.SubmitPullReviewParams{ID: r.ID, State: state, Body: body, CommitSha: head, At: s.now()}); err != nil {
+		return nil, internalError(err)
+	}
+	out, err := s.submitted(ctx, sc, i, p, r, head)
+	if err != nil {
+		return nil, err
+	}
+	pullAudited(ctx, i, map[string]any{"review": r.ID, "state": state, "commit_sha": head, "comments": cs})
+	return api.SubmitPullReview200JSONResponse(out), nil
+}
+
+func (s *Server) DeletePullReview(ctx context.Context, req api.DeletePullReviewRequestObject) (api.DeletePullReviewResponseObject, error) {
+	sc := s.issueScope(ctx)
+	if err := sc.writable(); err != nil {
+		return nil, err
+	}
+	i, _, err := s.getPull(ctx, sc, req.Number)
+	if err != nil {
+		return nil, err
+	}
+	r, err := s.pendingReview(ctx, sc, i, req.ReviewId)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := q(ctx).DeletePendingReview(ctx, r.ID); err != nil {
+		return nil, internalError(err)
+	}
+	pullAudited(ctx, i, map[string]any{"review": r.ID})
+	return api.DeletePullReview204Response{}, nil
 }
 
 func (s *Server) DismissPullReview(ctx context.Context, req api.DismissPullReviewRequestObject) (api.DismissPullReviewResponseObject, error) {
@@ -212,7 +378,7 @@ func (s *Server) DismissPullReview(ctx context.Context, req api.DismissPullRevie
 	switch {
 	case r.DismissedAt != nil:
 		return nil, problem(http.StatusConflict, "dismissed", "The review is dismissed already.")
-	case r.State == "commented":
+	case r.State == "commented" || r.State == "pending":
 		return nil, problem(http.StatusConflict, "not_dismissable", "Only an approval or a request for changes can be dismissed.")
 	}
 	actor, _ := sc.actor()
@@ -306,6 +472,13 @@ func (s *Server) CreatePullReviewComment(ctx context.Context, req api.CreatePull
 	arg := db.CreateReviewCommentParams{IssueID: i.ID, RepoID: sc.rid, Body: b.Body, At: s.now()}
 	arg.AuthorID, arg.OnBehalfOf = sc.actor()
 	var zero uuid.UUID
+	if b.ReviewId != zero {
+		r, err := s.pendingReview(ctx, sc, i, b.ReviewId)
+		if err != nil {
+			return nil, err
+		}
+		arg.ReviewID, arg.Pending = &r.ID, true
+	}
 	if b.InReplyTo != zero {
 		root, err := s.reviewComment(ctx, sc, i, b.InReplyTo)
 		if err != nil {
@@ -316,7 +489,10 @@ func (s *Server) CreatePullReviewComment(ctx context.Context, req api.CreatePull
 				return nil, err
 			}
 		}
-		arg.InReplyTo, arg.Path, arg.Line, arg.Side, arg.CommitSha = &root.ID, root.Path, root.Line, root.Side, root.CommitSha
+		if root.Pending && !arg.Pending {
+			return nil, problem(http.StatusConflict, "pending", "That thread is in your pending review; reply in it, or submit it first.")
+		}
+		arg.InReplyTo, arg.Path, arg.Line, arg.StartLine, arg.Side, arg.CommitSha = &root.ID, root.Path, root.Line, root.StartLine, root.Side, root.CommitSha
 	} else {
 		if b.Path == "" || b.Line == 0 {
 			return nil, problem(http.StatusBadRequest, "invalid_request", "A new thread needs path and line.")
@@ -333,7 +509,11 @@ func (s *Server) CreatePullReviewComment(ctx context.Context, req api.CreatePull
 		if side == "" {
 			side = "right"
 		}
-		arg.Path, arg.Line, arg.Side, arg.CommitSha = b.Path, int32(b.Line), side, sha
+		start, err := lineRange(b.StartLine, b.Line)
+		if err != nil {
+			return nil, err
+		}
+		arg.Path, arg.Line, arg.StartLine, arg.Side, arg.CommitSha = b.Path, int32(b.Line), start, side, sha
 	}
 	c, err := q(ctx).CreateReviewComment(ctx, arg)
 	if err != nil {
@@ -343,8 +523,10 @@ func (s *Server) CreatePullReviewComment(ctx context.Context, req api.CreatePull
 	if err != nil {
 		return nil, err
 	}
-	pullAudited(ctx, i, map[string]any{"comment": c.ID, "path": c.Path, "line": c.Line})
-	reviewEvent(ctx, "pull_review_comment.created", i.Number, map[string]any{"comment": out})
+	pullAudited(ctx, i, map[string]any{"comment": c.ID, "path": c.Path, "line": c.Line, "pending": c.Pending})
+	if !c.Pending {
+		reviewEvent(ctx, "pull_review_comment.created", i.Number, map[string]any{"comment": out})
+	}
 	return api.CreatePullReviewComment201JSONResponse(out), nil
 }
 
@@ -376,7 +558,9 @@ func (s *Server) UpdatePullReviewComment(ctx context.Context, req api.UpdatePull
 		return nil, err
 	}
 	pullAudited(ctx, i, map[string]any{"comment": c.ID})
-	reviewEvent(ctx, "pull_review_comment.edited", i.Number, map[string]any{"comment": out, "changes": map[string]any{"body": map[string]any{"from": from}}})
+	if !c.Pending {
+		reviewEvent(ctx, "pull_review_comment.edited", i.Number, map[string]any{"comment": out, "changes": map[string]any{"body": map[string]any{"from": from}}})
+	}
 	return api.UpdatePullReviewComment200JSONResponse(out), nil
 }
 
@@ -400,7 +584,9 @@ func (s *Server) DeletePullReviewComment(ctx context.Context, req api.DeletePull
 		return nil, internalError(err)
 	}
 	pullAudited(ctx, i, map[string]any{"comment": c.ID})
-	reviewEvent(ctx, "pull_review_comment.deleted", i.Number, map[string]any{"comment": map[string]any{"id": c.ID}})
+	if !c.Pending {
+		reviewEvent(ctx, "pull_review_comment.deleted", i.Number, map[string]any{"comment": map[string]any{"id": c.ID}})
+	}
 	return api.DeletePullReviewComment204Response{}, nil
 }
 
@@ -420,6 +606,8 @@ func (s *Server) resolve(ctx context.Context, number int64, id uuid.UUID, resolv
 	switch {
 	case c.InReplyTo != nil:
 		return api.PullReviewComment{}, problem(http.StatusConflict, "not_thread", "Resolve a thread at its first comment.")
+	case c.Pending:
+		return api.PullReviewComment{}, problem(http.StatusConflict, "pending", "The thread is in a pending review.")
 	case !sc.mine(c.AuthorID, c.OnBehalfOf) && !sc.mine(i.AuthorID, i.OnBehalfOf) && !sc.triage():
 		return api.PullReviewComment{}, needTriage("Resolving someone else's thread on someone else's pull request")
 	case (c.ResolvedAt != nil) == resolve:

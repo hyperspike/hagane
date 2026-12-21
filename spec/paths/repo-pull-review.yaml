@@ -1,0 +1,20 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/IssueNumberParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/ReviewIDParam'}
+delete:
+  operationId: deletePullReview
+  summary: Discard your pending review
+  description: |
+    It goes with its line comments. Only a pending review can be discarded.
+  tags: [pulls]
+  x-permission: repo.pulls.create
+  x-surface: both
+  x-agent: allow
+  x-audit: {event: pull.review.deleted}
+  responses:
+    '204': {description: Discarded.}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

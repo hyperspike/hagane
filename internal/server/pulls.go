@@ -130,6 +130,24 @@ func (s *Server) pullsAPI(ctx context.Context, sc scope, issues []db.Issue, lv m
 	for _, r := range reqs {
 		who.add(&r.PrincipalID)
 	}
+	treqs, err := q(ctx).TeamReviewRequests(ctx, ids)
+	if err != nil {
+		return nil, internalError(err)
+	}
+	teams := map[uuid.UUID]api.PullTeamRef{}
+	if len(treqs) > 0 {
+		tids := make([]uuid.UUID, len(treqs))
+		for n, t := range treqs {
+			tids[n] = t.TeamID
+		}
+		trs, err := q(ctx).TeamRefs(ctx, db.TeamRefsParams{RepoID: sc.rid, Ids: tids})
+		if err != nil {
+			return nil, internalError(err)
+		}
+		for _, t := range trs {
+			teams[t.ID] = api.PullTeamRef{Slug: t.Slug, Name: t.Name}
+		}
+	}
 	by, err := refs(ctx, who.list())
 	if err != nil {
 		return nil, internalError(err)
@@ -139,7 +157,7 @@ func (s *Server) pullsAPI(ctx context.Context, sc scope, issues []db.Issue, lv m
 		p := pulls[i.ID]
 		a := api.Pull{Number: i.Number, Issue: is[n], Head: api.PullBranch{Ref: p.HeadRef, Sha: p.HeadSha},
 			Base: api.PullBranch{Ref: p.BaseRef, Sha: p.BaseSha}, Draft: p.Draft, Merged: p.MergedAt != nil,
-			RequestedReviewers: []api.PrincipalRef{}}
+			RequestedReviewers: []api.PrincipalRef{}, RequestedTeams: []api.PullTeamRef{}}
 		if p.MergedAt != nil {
 			a.MergedAt, a.MergedBy = *p.MergedAt, refOf(by, p.MergedBy)
 			a.MergeCommitSha, a.MergeMethod = *p.MergeCommitSha, api.MergeMethod(*p.MergeMethod)
@@ -154,6 +172,13 @@ func (s *Server) pullsAPI(ctx context.Context, sc scope, issues []db.Issue, lv m
 		for _, r := range reqs {
 			if r.IssueID == i.ID {
 				a.RequestedReviewers = append(a.RequestedReviewers, refOf(by, &r.PrincipalID))
+			}
+		}
+		for _, t := range treqs {
+			if t.IssueID == i.ID {
+				if ref, ok := teams[t.TeamID]; ok {
+					a.RequestedTeams = append(a.RequestedTeams, ref)
+				}
 			}
 		}
 		open := i.State == "open" && p.MergedAt == nil
@@ -708,7 +733,19 @@ func (s *Server) RequestPullReviewers(ctx context.Context, req api.RequestPullRe
 	if err := pullOpen(i, p); err != nil {
 		return nil, err
 	}
-	var added []string
+	if len(req.Body.Reviewers) == 0 && len(req.Body.TeamReviewers) == 0 {
+		return nil, invalid("reviewers", "name a reviewer or a team")
+	}
+	var added, addedTeams []string
+	for _, slug := range req.Body.TeamReviewers {
+		n, err := s.requestTeam(ctx, sc, i, slug, nil)
+		if err != nil {
+			return nil, err
+		}
+		if n {
+			addedTeams = append(addedTeams, slug)
+		}
+	}
 	for _, l := range req.Body.Reviewers {
 		id, err := q(ctx).PullReviewer(ctx, db.PullReviewerParams{RepoID: sc.rid, Login: l})
 		if err != nil {
@@ -738,11 +775,78 @@ func (s *Server) RequestPullReviewers(ctx context.Context, req api.RequestPullRe
 	if err != nil {
 		return nil, err
 	}
-	pullAudited(ctx, i, map[string]any{"reviewers": added})
+	pullAudited(ctx, i, map[string]any{"reviewers": added, "teams": addedTeams})
 	for _, l := range added {
 		pullEvent(ctx, "pull.review_requested", out, map[string]any{"reviewer": l})
 	}
+	for _, t := range addedTeams {
+		pullEvent(ctx, "pull.review_requested", out, map[string]any{"team": t})
+	}
 	return api.RequestPullReviewers200JSONResponse(out), nil
+}
+
+// requestTeam asks a team of the repo's org for a review, and says whether
+// it wasn't asked already. extra goes in the timeline entry.
+func (s *Server) requestTeam(ctx context.Context, sc scope, i db.Issue, slug string, extra map[string]any) (bool, error) {
+	id, err := q(ctx).RepoTeam(ctx, db.RepoTeamParams{RepoID: sc.rid, Slug: slug})
+	if err != nil {
+		return false, internalError(err)
+	}
+	if id == "" {
+		return false, &Problem{Status: http.StatusBadRequest, Code: "unreviewable", Title: "Bad Request",
+			Detail: slug + " isn't a team of the repo's org.", Errors: []FieldError{{Field: "team_reviewers", Message: slug}}}
+	}
+	actor, _ := sc.actor()
+	n, err := q(ctx).RequestTeamReview(ctx, db.RequestTeamReviewParams{IssueID: i.ID, TeamID: uuid.MustParse(id), RequestedBy: actor, At: s.now()})
+	if err != nil {
+		return false, internalError(err)
+	}
+	if n == 0 {
+		return false, nil
+	}
+	tl := map[string]any{"team": slug}
+	for k, v := range extra {
+		tl[k] = v
+	}
+	if err := s.timeline(ctx, sc, i.ID, "review_requested", tl); err != nil {
+		return false, internalError(err)
+	}
+	return true, nil
+}
+
+func (s *Server) RemovePullTeamReviewRequest(ctx context.Context, req api.RemovePullTeamReviewRequestRequestObject) (api.RemovePullTeamReviewRequestResponseObject, error) {
+	sc := s.issueScope(ctx)
+	if err := sc.writable(); err != nil {
+		return nil, err
+	}
+	i, _, err := s.getPull(ctx, sc, req.Number)
+	if err != nil {
+		return nil, err
+	}
+	id, err := q(ctx).RepoTeam(ctx, db.RepoTeamParams{RepoID: sc.rid, Slug: req.Team})
+	if err != nil {
+		return nil, internalError(err)
+	}
+	if id == "" {
+		return nil, notFound()
+	}
+	n, err := q(ctx).RemoveTeamReviewRequest(ctx, db.RemoveTeamReviewRequestParams{IssueID: i.ID, TeamID: uuid.MustParse(id)})
+	if err != nil {
+		return nil, internalError(err)
+	}
+	if n == 0 {
+		return nil, problem(http.StatusNotFound, "not_found", req.Team+"'s review isn't requested.")
+	}
+	if err := s.timeline(ctx, sc, i.ID, "review_request_removed", map[string]any{"team": req.Team}); err != nil {
+		return nil, internalError(err)
+	}
+	out, err := s.reread(ctx, sc, req.Number)
+	if err != nil {
+		return nil, err
+	}
+	pullAudited(ctx, i, map[string]any{"team": req.Team})
+	pullEvent(ctx, "pull.review_request_removed", out, map[string]any{"team": req.Team})
+	return api.RemovePullTeamReviewRequest200JSONResponse(out), nil
 }
 
 func (s *Server) RemovePullReviewRequest(ctx context.Context, req api.RemovePullReviewRequestRequestObject) (api.RemovePullReviewRequestResponseObject, error) {

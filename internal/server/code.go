@@ -75,6 +75,12 @@ type Git interface {
 	// when the target isn't in the source).
 	Merge(ctx context.Context, repo RepoKey, m Merge) (commit string, err error)
 
+	// CommitFiles commits c.Files (path to new content) on the branch
+	// c.Branch, which must be at c.ExpectedTarget (ErrRefConflict when it
+	// isn't), as the request's user: OperationService.CommitFiles. Each
+	// path must exist. It returns the new tip.
+	CommitFiles(ctx context.Context, repo RepoKey, c Commit) (commit string, err error)
+
 	// Transfers (AdminService, as the service account): an offer makes the
 	// repo read-only until it is accepted, cancelled or lapses (expires);
 	// once accepted, gitdb moves it to toOrg under its own name.
@@ -109,6 +115,13 @@ type Ref struct{ Name, Commit string }
 type Merge struct {
 	Target, ExpectedTarget, Source, Method, Message string
 	Author                                          api.Signature
+}
+
+// Commit is a commit of whole files to a branch.
+type Commit struct {
+	Branch, ExpectedTarget, Message string
+	Author                          api.Signature
+	Files                           map[string]string
 }
 
 // MergeConflict is a merge that doesn't apply: the paths that conflict,

@@ -426,11 +426,22 @@ type PullReviewComment struct {
 	ResolvedAt *time.Time
 	ResolvedBy *uuid.UUID
 	Pos        int64
+	Pending    bool
+	StartLine  *int32
+	AppliedSha *string
+	AppliedBy  *uuid.UUID
 }
 
 type PullReviewRequest struct {
 	IssueID     uuid.UUID
 	PrincipalID uuid.UUID
+	RequestedBy *uuid.UUID
+	At          time.Time
+}
+
+type PullReviewTeamRequest struct {
+	IssueID     uuid.UUID
+	TeamID      uuid.UUID
 	RequestedBy *uuid.UUID
 	At          time.Time
 }

@@ -1,0 +1,31 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/IssueNumberParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/ReviewIDParam'}
+post:
+  operationId: submitPullReview
+  summary: Submit your pending review
+  description: |
+    It and its line comments become visible, as a review submitted now
+    would. Authors can only comment on their own.
+  tags: [pulls]
+  x-permission: repo.pulls.create
+  x-surface: both
+  x-agent: allow
+  x-audit: {event: pull.review.submitted}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/SubmitPullReview'}
+  responses:
+    '200':
+      description: Submitted.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/PullReview'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

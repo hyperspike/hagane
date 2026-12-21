@@ -770,6 +770,33 @@ func (g *FakeGit) Merge(_ context.Context, key RepoKey, m Merge) (string, error)
 	return out.id, nil
 }
 
+func (g *FakeGit) CommitFiles(_ context.Context, key RepoKey, c Commit) (string, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	r, err := g.open(key.ID)
+	if err != nil {
+		return "", err
+	}
+	tip, ok := r.branches[c.Branch]
+	if !ok {
+		return "", notFound()
+	}
+	if tip != c.ExpectedTarget {
+		return "", ErrRefConflict
+	}
+	files := maps.Clone(r.commits[tip].files)
+	for p, v := range c.Files {
+		if _, ok := files[p]; !ok {
+			return "", notFound()
+		}
+		files[p] = v
+	}
+	out := r.add(tip, "", c.Message, files, c.Author.Date)
+	r.branches[c.Branch] = out.id
+	r.gen++
+	return out.id, nil
+}
+
 func toStats(fs []api.FileDiff) ([]api.FileStat, int64, int64) {
 	out := make([]api.FileStat, len(fs))
 	var add, del int64

@@ -309,6 +309,84 @@
     }
   },
   {
+    "name": "apply_pull_suggestions",
+    "title": "Apply suggested changes",
+    "description": "Apply suggested changes. Commits the comments' suggestions to the head branch as you, in one\ncommit, and resolves their threads. Each must be applicable, and no two\nmay overlap. You need to be able to push the head\n(repo.branches.write); its rulesets apply.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "properties": {
+            "comment_ids": {
+              "items": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "maxItems": 50,
+              "type": "array"
+            },
+            "message": {
+              "description": "The commit message; by default \"Apply suggestions from code review\".",
+              "maxLength": 4096,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [
+            "comment_ids"
+          ],
+          "type": "object"
+        },
+        "number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "body",
+        "number",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "number": {
+          "in": "path",
+          "name": "number"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "applyPullSuggestions",
+      "method": "POST",
+      "path": "/repos/{owner}/{repo}/pulls/{number}/suggestions"
+    }
+  },
+  {
     "name": "compare_commits",
     "title": "Compare two revisions",
     "description": "Compare two revisions. The compare page, and a pull request's header and file tree: gitdb\n`ViewService.GetCompareView`. Patches are paged with listCompareFiles,\nusing `diff_base_id` and `head_id`.",
@@ -1041,6 +1119,11 @@
                       "right"
                     ],
                     "type": "string"
+                  },
+                  "start_line": {
+                    "description": "The first line of a range ending at line; a suggestion replaces the whole range.",
+                    "minimum": 1,
+                    "type": "integer"
                   }
                 },
                 "required": [
@@ -1059,10 +1142,12 @@
               "type": "string"
             },
             "event": {
+              "description": "pending starts a review only you see, to add line comments to (createPullReviewComment with review_id) and submit later; one at a time.",
               "enum": [
                 "approve",
                 "request_changes",
-                "comment"
+                "comment",
+                "pending"
               ],
               "type": "string"
             }
@@ -1154,6 +1239,11 @@
               "minLength": 1,
               "type": "string"
             },
+            "review_id": {
+              "description": "Your pending review, to add the comment to: nobody else sees it until you submit.",
+              "format": "uuid",
+              "type": "string"
+            },
             "side": {
               "default": "right",
               "enum": [
@@ -1161,6 +1251,11 @@
                 "right"
               ],
               "type": "string"
+            },
+            "start_line": {
+              "description": "The first line of a range ending at line.",
+              "minimum": 1,
+              "type": "integer"
             }
           },
           "required": [
@@ -1452,6 +1547,70 @@
       "id": "deleteMilestone",
       "method": "DELETE",
       "path": "/repos/{owner}/{repo}/milestones/{milestone_id}"
+    }
+  },
+  {
+    "name": "delete_pull_review",
+    "title": "Discard your pending review",
+    "description": "Discard your pending review. It goes with its line comments. Only a pending review can be discarded.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        },
+        "review_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "number",
+        "owner",
+        "repo",
+        "review_id"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "number": {
+          "in": "path",
+          "name": "number"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        },
+        "review_id": {
+          "in": "path",
+          "name": "review_id"
+        }
+      },
+      "id": "deletePullReview",
+      "method": "DELETE",
+      "path": "/repos/{owner}/{repo}/pulls/{number}/reviews/{review_id}"
     }
   },
   {
@@ -6294,6 +6453,71 @@
     }
   },
   {
+    "name": "remove_pull_team_review_request",
+    "title": "Withdraw a team's review request",
+    "description": "Withdraw a team's review request.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        },
+        "team": {
+          "description": "The team's slug.",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,62}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "number",
+        "owner",
+        "repo",
+        "team"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "number": {
+          "in": "path",
+          "name": "number"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        },
+        "team": {
+          "in": "path",
+          "name": "team"
+        }
+      },
+      "id": "removePullTeamReviewRequest",
+      "method": "DELETE",
+      "path": "/repos/{owner}/{repo}/pulls/{number}/requested-teams/{team}"
+    }
+  },
+  {
     "name": "rename_branch",
     "title": "Rename a branch",
     "description": "Rename a branch. Updates open pull request bases and rulesets that name the branch. Needs a human's approval before it runs.",
@@ -6437,11 +6661,12 @@
   {
     "name": "request_pull_reviewers",
     "title": "Ask for reviews",
-    "description": "Ask for reviews. Each must be a user who can read the pull request, not its author. At most 15 at a time.",
+    "description": "Ask for reviews. Each reviewer must be a user who can read the pull request, not its\nauthor; each team one of the repo's org. At most 15 of each at a time.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
         "body": {
+          "description": "At least one reviewer or team.",
           "properties": {
             "reviewers": {
               "items": {
@@ -6451,11 +6676,17 @@
               },
               "maxItems": 15,
               "type": "array"
+            },
+            "team_reviewers": {
+              "description": "Slugs of teams of the repo's org.",
+              "items": {
+                "pattern": "^[a-z0-9][a-z0-9-]{0,62}$",
+                "type": "string"
+              },
+              "maxItems": 15,
+              "type": "array"
             }
           },
-          "required": [
-            "reviewers"
-          ],
           "type": "object"
         },
         "number": {
@@ -6698,6 +6929,97 @@
       "id": "setIssueLabels",
       "method": "PUT",
       "path": "/repos/{owner}/{repo}/issues/{number}/labels"
+    }
+  },
+  {
+    "name": "submit_pull_review",
+    "title": "Submit your pending review",
+    "description": "Submit your pending review. It and its line comments become visible, as a review submitted now\nwould. Authors can only comment on their own.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "properties": {
+            "body": {
+              "description": "Replaces the pending review's body if given; required to request changes or comment without line comments.",
+              "maxLength": 65536,
+              "type": "string"
+            },
+            "commit_sha": {
+              "description": "The head commit reviewed; by default the tip. 409 head_moved if it isn't.",
+              "pattern": "^[0-9a-f]{40}$",
+              "type": "string"
+            },
+            "event": {
+              "enum": [
+                "approve",
+                "request_changes",
+                "comment"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "event"
+          ],
+          "type": "object"
+        },
+        "number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        },
+        "review_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "body",
+        "number",
+        "owner",
+        "repo",
+        "review_id"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "number": {
+          "in": "path",
+          "name": "number"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        },
+        "review_id": {
+          "in": "path",
+          "name": "review_id"
+        }
+      },
+      "id": "submitPullReview",
+      "method": "POST",
+      "path": "/repos/{owner}/{repo}/pulls/{number}/reviews/{review_id}/submission"
     }
   },
   {

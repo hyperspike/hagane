@@ -65,10 +65,11 @@ WHERE id = sqlc.arg(id) AND issue_id = sqlc.arg(issue_id) AND dismissed_at IS NU
 RETURNING *;
 
 -- name: CreateReviewComment :one
-INSERT INTO pull_review_comments (issue_id, repo_id, review_id, in_reply_to, author_id, on_behalf_of, path, line, side,
-  commit_sha, body, created_at, updated_at)
+INSERT INTO pull_review_comments (issue_id, repo_id, review_id, in_reply_to, author_id, on_behalf_of, path, line, start_line, side,
+  commit_sha, body, created_at, updated_at, pending)
 VALUES (sqlc.arg(issue_id), sqlc.arg(repo_id), sqlc.narg(review_id), sqlc.narg(in_reply_to), sqlc.narg(author_id),
-  sqlc.narg(on_behalf_of), sqlc.arg(path), sqlc.arg(line), sqlc.arg(side), sqlc.arg(commit_sha), sqlc.arg(body), sqlc.arg(at), sqlc.arg(at))
+  sqlc.narg(on_behalf_of), sqlc.arg(path), sqlc.arg(line), sqlc.narg(start_line), sqlc.arg(side), sqlc.arg(commit_sha), sqlc.arg(body),
+  sqlc.arg(at), sqlc.arg(at), sqlc.arg(pending))
 RETURNING *;
 
 -- name: GetReviewComment :one
@@ -112,4 +113,45 @@ SELECT id::uuid AS id FROM hagane_principals_with_repo_perm(sqlc.arg(repo_id)::u
 
 -- name: UnresolvedThreads :one
 SELECT count(*)::int FROM pull_review_comments
-WHERE issue_id = sqlc.arg(issue_id) AND in_reply_to IS NULL AND resolved_at IS NULL AND deleted_at IS NULL;
+WHERE issue_id = sqlc.arg(issue_id) AND in_reply_to IS NULL AND resolved_at IS NULL AND deleted_at IS NULL AND NOT pending;
+
+-- name: MyPendingReview :one
+SELECT * FROM pull_reviews WHERE issue_id = sqlc.arg(issue_id) AND author_id = sqlc.arg(author_id) AND state = 'pending';
+
+-- name: SubmitPullReview :one
+UPDATE pull_reviews SET state = sqlc.arg(state), body = sqlc.arg(body), commit_sha = sqlc.arg(commit_sha),
+  submitted_at = sqlc.arg(at), pos = nextval('issue_timeline_pos')
+WHERE id = sqlc.arg(id) AND state = 'pending'
+RETURNING *;
+
+-- name: PublishReviewComments :execrows
+UPDATE pull_review_comments SET pending = false, created_at = sqlc.arg(at), updated_at = sqlc.arg(at)
+WHERE review_id = sqlc.arg(review_id) AND pending;
+
+-- name: DeletePendingReview :execrows
+DELETE FROM pull_reviews WHERE id = sqlc.arg(id) AND state = 'pending';
+
+-- name: ApplySuggestion :exec
+UPDATE pull_review_comments SET applied_sha = sqlc.arg(sha), applied_by = sqlc.narg(by), updated_at = sqlc.arg(at)
+WHERE id = sqlc.arg(id);
+
+-- name: RepoTeam :one
+-- '' when there is none.
+SELECT coalesce(hagane_repo_team(sqlc.arg(repo_id)::uuid, sqlc.arg(slug)::text)::text, '')::text AS id;
+
+-- name: RepoTeamMembers :many
+SELECT id::uuid AS id FROM hagane_repo_team_members(sqlc.arg(repo_id)::uuid, sqlc.arg(team_id)::uuid) AS id;
+
+-- name: TeamRefs :many
+SELECT t.id::uuid AS id, t.slug::text AS slug, t.name::text AS name FROM hagane_team_refs(sqlc.arg(repo_id)::uuid, sqlc.arg(ids)::uuid[]) AS t;
+
+-- name: RequestTeamReview :execrows
+INSERT INTO pull_review_team_requests (issue_id, team_id, requested_by, at)
+VALUES (sqlc.arg(issue_id), sqlc.arg(team_id), sqlc.narg(requested_by), sqlc.arg(at))
+ON CONFLICT DO NOTHING;
+
+-- name: RemoveTeamReviewRequest :execrows
+DELETE FROM pull_review_team_requests WHERE issue_id = sqlc.arg(issue_id) AND team_id = sqlc.arg(team_id);
+
+-- name: TeamReviewRequests :many
+SELECT * FROM pull_review_team_requests WHERE issue_id = ANY(sqlc.arg(ids)::uuid[]) ORDER BY at, team_id;

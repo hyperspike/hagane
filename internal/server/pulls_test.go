@@ -4,8 +4,11 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/google/uuid"
+
 	"github.com/hyperspike/hagane/client"
 	"github.com/hyperspike/hagane/internal/fixture"
+	"github.com/hyperspike/hagane/internal/server"
 )
 
 // TestPulls: pull requests on widgets (bob writes, alice owns, dave can't
@@ -79,13 +82,13 @@ func TestPulls(t *testing.T) {
 	want(t, "reopen it as a pull request", up, err, 200)
 
 	// Review requests.
-	rr, err := bob.RequestPullReviewersWithResponse(ctx, "acme", "widgets", 1, client.PullReviewerLogins{Reviewers: []string{"alice"}})
+	rr, err := bob.RequestPullReviewersWithResponse(ctx, "acme", "widgets", 1, client.PullReviewerLogins{Reviewers: &[]string{"alice"}})
 	want(t, "ask alice", rr, err, 200)
 	if len(rr.JSON200.RequestedReviewers) != 1 || rr.JSON200.RequestedReviewers[0].Login != "alice" {
 		t.Fatalf("requested %+v", rr.JSON200.RequestedReviewers)
 	}
 	for who, wantCode := range map[string]string{"bob": "own_pull", "dave": "unreviewable", "agentbob": "unreviewable"} {
-		r, err := bob.RequestPullReviewersWithResponse(ctx, "acme", "widgets", 1, client.PullReviewerLogins{Reviewers: []string{who}})
+		r, err := bob.RequestPullReviewersWithResponse(ctx, "acme", "widgets", 1, client.PullReviewerLogins{Reviewers: &[]string{who}})
 		want(t, "ask "+who, r, err, 400)
 		if got := code(t, r.Body); got != wantCode {
 			t.Fatalf("ask %s: %s", who, got)
@@ -410,4 +413,113 @@ func TestRequiredReviews(t *testing.T) {
 	if !evaluated {
 		t.Fatal("no ruleset.evaluated for the merge")
 	}
+}
+
+// TestReviewWorkflow: team review requests, pending reviews, suggestions.
+func TestReviewWorkflow(t *testing.T) {
+	h := newHarness(t)
+	alice, bob, dave := h.as(fixture.TokenAlice), h.as(fixture.TokenBob), h.as(fixture.TokenDave)
+	git := h.srv.Git
+	W := fixture.RepoWidgets
+	tm, err := alice.CreateTeamWithResponse(ctx, "acme", client.CreateTeam{Name: "core"})
+	want(t, "team", tm, err, 201)
+	am, err := alice.AddTeamMemberWithResponse(ctx, "acme", "core", "alice", client.SetTeamMember{})
+	want(t, "alice joins core", am, err, 204)
+	git.Push(W, "feature/x", "Lines", map[string]string{"pkg/w/w.go": "package w\n\nfunc A() {}\nfunc B() {}\n"})
+	cr, err := bob.CreatePullWithResponse(ctx, "acme", "widgets", client.CreatePull{Title: "Add w", Head: "feature/x", Base: "main"})
+	want(t, "open", cr, err, 201)
+
+	// Teams.
+	rq, err := alice.RequestPullReviewersWithResponse(ctx, "acme", "widgets", 1, client.PullReviewerLogins{TeamReviewers: &[]string{"core"}})
+	want(t, "ask core", rq, err, 200)
+	if rt := rq.JSON200.RequestedTeams; len(rt) != 1 || rt[0].Slug != "core" {
+		t.Fatalf("teams %+v", rt)
+	}
+	rq, err = alice.RequestPullReviewersWithResponse(ctx, "acme", "widgets", 1, client.PullReviewerLogins{TeamReviewers: &[]string{"nope"}})
+	want(t, "no such team", rq, err, 400)
+	rq, err = alice.RequestPullReviewersWithResponse(ctx, "acme", "widgets", 1, client.PullReviewerLogins{})
+	want(t, "nobody", rq, err, 400)
+
+	// A pending review: alice's alone until she submits it.
+	pr, err := alice.CreatePullReviewWithResponse(ctx, "acme", "widgets", 1, client.CreatePullReview{Event: client.ReviewEventPending,
+		Comments: &[]client.ReviewCommentDraft{{Path: "pkg/w/w.go", Line: 4, StartLine: ptr(3),
+			Body: "Shorter:\n```suggestion\nfunc AB() {}\n```"}}})
+	want(t, "pending", pr, err, 201)
+	if pr.JSON201.State != client.ReviewPending {
+		t.Fatalf("state %s", pr.JSON201.State)
+	}
+	again, err := alice.CreatePullReviewWithResponse(ctx, "acme", "widgets", 1, client.CreatePullReview{Event: client.ReviewEventPending})
+	want(t, "a second pending", again, err, 409)
+	lc, err := alice.CreatePullReviewCommentWithResponse(ctx, "acme", "widgets", 1, client.CreatePullReviewComment{Body: "And this.",
+		Path: ptr("pkg/w/w.go"), Line: ptr(1), ReviewId: &pr.JSON201.Id})
+	want(t, "add to pending", lc, err, 201)
+	if !lc.JSON201.Pending {
+		t.Fatal("not pending")
+	}
+	count := func(c *client.ClientWithResponses) (reviews, comments int) {
+		t.Helper()
+		r, err := c.ListPullReviewsWithResponse(ctx, "acme", "widgets", 1)
+		want(t, "reviews", r, err, 200)
+		l, err := c.ListPullReviewCommentsWithResponse(ctx, "acme", "widgets", 1, nil)
+		want(t, "comments", l, err, 200)
+		return len(r.JSON200.Items), len(l.JSON200.Items)
+	}
+	if r, c := count(bob); r != 0 || c != 0 {
+		t.Fatalf("bob sees %d reviews, %d comments of alice's pending one", r, c)
+	}
+	if r, c := count(alice); r != 1 || c != 2 {
+		t.Fatalf("alice sees %d, %d", r, c)
+	}
+	sb, err := bob.SubmitPullReviewWithResponse(ctx, "acme", "widgets", 1, pr.JSON201.Id, client.SubmitPullReview{Event: client.SubmitComment})
+	want(t, "bob submits alice's", sb, err, 404)
+	sb, err = alice.SubmitPullReviewWithResponse(ctx, "acme", "widgets", 1, pr.JSON201.Id, client.SubmitPullReview{Event: client.SubmitApprove})
+	want(t, "submit", sb, err, 200)
+	if sb.JSON200.State != client.ReviewApproved {
+		t.Fatalf("state %s", sb.JSON200.State)
+	}
+	if r, c := count(bob); r != 1 || c != 2 {
+		t.Fatalf("after submitting bob sees %d, %d", r, c)
+	}
+	g, err := bob.GetPullWithResponse(ctx, "acme", "widgets", 1)
+	want(t, "get", g, err, 200)
+	if len(g.JSON200.RequestedTeams) != 0 || g.JSON200.ReviewDecision != client.DecisionApproved {
+		t.Fatalf("a member's review answers the team: %+v, %s", g.JSON200.RequestedTeams, g.JSON200.ReviewDecision)
+	}
+	// Discarding: only a pending one.
+	p2, err := bob.CreatePullReviewWithResponse(ctx, "acme", "widgets", 1, client.CreatePullReview{Event: client.ReviewEventPending})
+	want(t, "bob's pending", p2, err, 201)
+	del, err := bob.DeletePullReviewWithResponse(ctx, "acme", "widgets", 1, p2.JSON201.Id)
+	want(t, "discard", del, err, 204)
+	del, err = alice.DeletePullReviewWithResponse(ctx, "acme", "widgets", 1, sb.JSON200.Id)
+	want(t, "discard a submitted one", del, err, 409)
+
+	// Suggestions.
+	l, err := bob.ListPullReviewCommentsWithResponse(ctx, "acme", "widgets", 1, nil)
+	want(t, "comments", l, err, 200)
+	var sug client.PullReviewComment
+	for _, c := range l.JSON200.Items {
+		if c.Suggestion != nil {
+			sug = c
+		}
+	}
+	if sug.Suggestion == nil || !sug.Suggestion.Applicable || sug.Suggestion.Replacement != "func AB() {}\n" || *sug.StartLine != 3 {
+		t.Fatalf("suggestion %+v", sug)
+	}
+	ap, err := dave.ApplyPullSuggestionsWithResponse(ctx, "acme", "widgets", 1, client.ApplySuggestions{CommentIds: []uuid.UUID{sug.Id}})
+	if err != nil || ap.StatusCode() == 201 {
+		t.Fatalf("dave can't push widgets: %v %d", err, ap.StatusCode())
+	}
+	ap, err = bob.ApplyPullSuggestionsWithResponse(ctx, "acme", "widgets", 1, client.ApplySuggestions{CommentIds: []uuid.UUID{lc.JSON201.Id}})
+	want(t, "no suggestion", ap, err, 400)
+	ap, err = bob.ApplyPullSuggestionsWithResponse(ctx, "acme", "widgets", 1, client.ApplySuggestions{CommentIds: []uuid.UUID{sug.Id}})
+	want(t, "apply", ap, err, 201)
+	b, _, err := git.BlobView(ctx, server.RepoKey{ID: W}, "feature/x", "pkg/w/w.go")
+	if err != nil || b.File.Content != "package w\n\nfunc AB() {}\n" {
+		t.Fatalf("file %q, %v", b.File.Content, err)
+	}
+	if c := ap.JSON201.Comments[0]; !c.Resolved || c.Suggestion.AppliedCommitSha == nil || *c.Suggestion.AppliedCommitSha != ap.JSON201.CommitSha || c.Suggestion.Applicable {
+		t.Fatalf("applied comment %+v", c)
+	}
+	ap, err = bob.ApplyPullSuggestionsWithResponse(ctx, "acme", "widgets", 1, client.ApplySuggestions{CommentIds: []uuid.UUID{sug.Id}})
+	want(t, "apply again", ap, err, 409)
 }

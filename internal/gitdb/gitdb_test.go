@@ -326,3 +326,30 @@ func TestMerge(t *testing.T) {
 		t.Fatalf("conflict: %v", err)
 	}
 }
+
+func TestCommitFiles(t *testing.T) {
+	_, a := start(t)
+	k := newRepo(t, a, "commits", true)
+	main, _, err := a.Branch(ctx, k, "main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	who := api.Signature{Name: "bob", Email: "bob@acme.test", Date: time.Now()}
+	if _, err := a.CommitFiles(ctx, k, server.Commit{Branch: "main", ExpectedTarget: "0000000000000000000000000000000000000000",
+		Message: "x\n", Author: who, Files: map[string]string{"README.md": "x\n"}}); !errors.Is(err, server.ErrRefConflict) {
+		t.Fatalf("a moved branch: %v", err)
+	}
+	c, err := a.CommitFiles(ctx, k, server.Commit{Branch: "main", ExpectedTarget: main, Message: "Apply suggestions\n", Author: who,
+		Files: map[string]string{"README.md": "# commits, edited\n"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _, err := a.BlobView(ctx, k, c, "README.md")
+	if err != nil || b.File.Content != "# commits, edited\n" {
+		t.Fatalf("README %q: %v", b.File.Content, err)
+	}
+	cv, _, err := a.CommitView(ctx, k, c)
+	if err != nil || len(cv.Commit.ParentIds) != 1 || cv.Commit.ParentIds[0] != main || cv.Commit.Author.Name != "bob" {
+		t.Fatalf("commit %+v: %v", cv.Commit, err)
+	}
+}

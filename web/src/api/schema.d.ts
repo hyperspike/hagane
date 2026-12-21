@@ -2215,6 +2215,87 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/repos/{owner}/{repo}/pulls/{number}/reviews/{review_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+                review_id: components["parameters"]["ReviewIDParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Discard your pending review
+         * @description It goes with its line comments. Only a pending review can be discarded.
+         */
+        delete: operations["deletePullReview"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/pulls/{number}/reviews/{review_id}/submission": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+                review_id: components["parameters"]["ReviewIDParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Submit your pending review
+         * @description It and its line comments become visible, as a review submitted now
+         *     would. Authors can only comment on their own.
+         */
+        post: operations["submitPullReview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/pulls/{number}/suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Apply suggested changes
+         * @description Commits the comments' suggestions to the head branch as you, in one
+         *     commit, and resolves their threads. Each must be applicable, and no two
+         *     may overlap. You need to be able to push the head
+         *     (repo.branches.write); its rulesets apply.
+         */
+        post: operations["applyPullSuggestions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/repos/{owner}/{repo}/pulls/{number}/comments": {
         parameters: {
             query?: never;
@@ -2317,7 +2398,8 @@ export interface paths {
         put?: never;
         /**
          * Ask for reviews
-         * @description Each must be a user who can read the pull request, not its author. At most 15 at a time.
+         * @description Each reviewer must be a user who can read the pull request, not its
+         *     author; each team one of the repo's org. At most 15 of each at a time.
          */
         post: operations["requestPullReviewers"];
         delete?: never;
@@ -2345,6 +2427,30 @@ export interface paths {
         post?: never;
         /** Withdraw a review request */
         delete: operations["removePullReviewRequest"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/pulls/{number}/requested-teams/{team}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+                /** @description The team's slug. */
+                team: components["parameters"]["TeamParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Withdraw a team's review request */
+        delete: operations["removePullTeamReviewRequest"];
         options?: never;
         head?: never;
         patch?: never;
@@ -3460,6 +3566,37 @@ export interface components {
             /** @description You are one of its bypass actors; this doesn't block you. */
             bypassed: boolean;
         };
+        PullTeamRef: {
+            slug: string;
+            name: string;
+        };
+        SubmitPullReview: {
+            /** @enum {string} */
+            event: "approve" | "request_changes" | "comment";
+            /** @description Replaces the pending review's body if given; required to request changes or comment without line comments. */
+            body?: string;
+            /** @description The head commit reviewed; by default the tip. 409 head_moved if it isn't. */
+            commit_sha?: string;
+        };
+        ApplySuggestions: {
+            comment_ids: string[];
+            /** @description The commit message; by default "Apply suggestions from code review". */
+            message?: string;
+        };
+        AppliedSuggestions: {
+            /** @description The head's new tip. */
+            commit_sha: string;
+            comments: components["schemas"]["PullReviewComment"][];
+        };
+        /** @description A comment's suggested change: a ```suggestion block in its body, replacing the commented line or range. */
+        Suggestion: {
+            /** @description The lines to put in place of the range; empty deletes it. */
+            replacement: string;
+            /** @description It can be applied: on the head as it is, the right side, not pending, not applied. */
+            applicable: boolean;
+            /** @description The commit that applied it. */
+            applied_commit_sha?: string;
+        };
         /**
          * @description merge: a merge commit. squash: one commit of the change. rebase: the
          *     pull request's commits replayed onto the base. fast_forward: the base
@@ -3502,6 +3639,8 @@ export interface components {
             /** Format: int64 */
             deletions: number;
             requested_reviewers: components["schemas"]["PrincipalRef"][];
+            /** @description Teams asked for a review; any member's review answers. */
+            requested_teams: components["schemas"]["PullTeamRef"][];
             review_decision: components["schemas"]["ReviewDecision"];
             /** @description What the base's pull_request rules still need, from getPull (empty from listPulls); viewer_can.merge is false while any applies to you. */
             merge_blockers?: components["schemas"]["MergeBlocker"][];
@@ -3553,8 +3692,11 @@ export interface components {
             /** @description The head commit you expect. */
             sha?: string;
         };
-        /** @enum {string} */
-        PullReviewState: "commented" | "approved" | "changes_requested" | "dismissed";
+        /**
+         * @description pending: not yet submitted, and seen only by its author.
+         * @enum {string}
+         */
+        PullReviewState: "pending" | "commented" | "approved" | "changes_requested" | "dismissed";
         PullReview: {
             /** Format: uuid */
             id: string;
@@ -3578,6 +3720,8 @@ export interface components {
         ReviewCommentDraft: {
             path: string;
             line: number;
+            /** @description The first line of a range ending at line; a suggestion replaces the whole range. */
+            start_line?: number;
             /**
              * @description right: the line in the head; left: in the base (a removed line).
              * @default right
@@ -3587,8 +3731,11 @@ export interface components {
             body: string;
         };
         CreatePullReview: {
-            /** @enum {string} */
-            event: "approve" | "request_changes" | "comment";
+            /**
+             * @description pending starts a review only you see, to add line comments to (createPullReviewComment with review_id) and submit later; one at a time.
+             * @enum {string}
+             */
+            event: "approve" | "request_changes" | "comment" | "pending";
             /** @description Required to request changes or comment without line comments. */
             body?: string;
             /** @description The head commit reviewed; by default the tip. 409 head_moved if it isn't. */
@@ -3611,8 +3758,13 @@ export interface components {
             author: components["schemas"]["PrincipalRef"];
             path: string;
             line: number;
+            /** @description The first line of a range ending at line, if it is one. */
+            start_line?: number;
             /** @enum {string} */
             side: "left" | "right";
+            /** @description In your pending review; nobody else sees it yet. */
+            pending: boolean;
+            suggestion?: components["schemas"]["Suggestion"];
             commit_sha: string;
             /** @description The head has moved since it was written. */
             outdated: boolean;
@@ -3643,8 +3795,15 @@ export interface components {
              * @description A thread's first comment: the reply takes its place, so path, line and side aren't given.
              */
             in_reply_to?: string;
+            /**
+             * Format: uuid
+             * @description Your pending review, to add the comment to: nobody else sees it until you submit.
+             */
+            review_id?: string;
             path?: string;
             line?: number;
+            /** @description The first line of a range ending at line. */
+            start_line?: number;
             /**
              * @default right
              * @enum {string}
@@ -3656,8 +3815,11 @@ export interface components {
         PullReviewCommentBody: {
             body: string;
         };
+        /** @description At least one reviewer or team. */
         PullReviewerLogins: {
-            reviewers: string[];
+            reviewers?: string[];
+            /** @description Slugs of teams of the repo's org. */
+            team_reviewers?: string[];
         };
         Webhook: {
             /** Format: uuid */
@@ -10030,6 +10192,100 @@ export interface operations {
             default: components["responses"]["ErrorResponse"];
         };
     };
+    deletePullReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+                review_id: components["parameters"]["ReviewIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Discarded. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    submitPullReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+                review_id: components["parameters"]["ReviewIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubmitPullReview"];
+            };
+        };
+        responses: {
+            /** @description Submitted. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PullReview"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    applyPullSuggestions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApplySuggestions"];
+            };
+        };
+        responses: {
+            /** @description Committed. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppliedSuggestions"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
     listPullReviewComments: {
         parameters: {
             query?: {
@@ -10273,6 +10529,35 @@ export interface operations {
             };
             404: components["responses"]["NotFoundResponse"];
             409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    removePullTeamReviewRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+                /** @description The team's slug. */
+                team: components["parameters"]["TeamParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The pull request as changed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Pull"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
             default: components["responses"]["ErrorResponse"];
         };
     };

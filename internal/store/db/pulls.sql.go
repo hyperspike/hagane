@@ -12,6 +12,28 @@ import (
 	"github.com/google/uuid"
 )
 
+const applySuggestion = `-- name: ApplySuggestion :exec
+UPDATE pull_review_comments SET applied_sha = $1, applied_by = $2, updated_at = $3
+WHERE id = $4
+`
+
+type ApplySuggestionParams struct {
+	Sha *string
+	By  *uuid.UUID
+	At  time.Time
+	ID  uuid.UUID
+}
+
+func (q *Queries) ApplySuggestion(ctx context.Context, arg ApplySuggestionParams) error {
+	_, err := q.db.Exec(ctx, applySuggestion,
+		arg.Sha,
+		arg.By,
+		arg.At,
+		arg.ID,
+	)
+	return err
+}
+
 const createPull = `-- name: CreatePull :exec
 INSERT INTO pulls (issue_id, repo_id, head_ref, base_ref, head_sha, base_sha, draft)
 VALUES ($1, $2, $3, $4, $5, $6, $7)
@@ -89,11 +111,12 @@ func (q *Queries) CreatePullReview(ctx context.Context, arg CreatePullReviewPara
 }
 
 const createReviewComment = `-- name: CreateReviewComment :one
-INSERT INTO pull_review_comments (issue_id, repo_id, review_id, in_reply_to, author_id, on_behalf_of, path, line, side,
-  commit_sha, body, created_at, updated_at)
+INSERT INTO pull_review_comments (issue_id, repo_id, review_id, in_reply_to, author_id, on_behalf_of, path, line, start_line, side,
+  commit_sha, body, created_at, updated_at, pending)
 VALUES ($1, $2, $3, $4, $5,
-  $6, $7, $8, $9, $10, $11, $12, $12)
-RETURNING id, issue_id, repo_id, review_id, in_reply_to, author_id, on_behalf_of, path, line, side, commit_sha, body, created_at, updated_at, edited_at, deleted_at, resolved_at, resolved_by, pos
+  $6, $7, $8, $9, $10, $11, $12,
+  $13, $13, $14)
+RETURNING id, issue_id, repo_id, review_id, in_reply_to, author_id, on_behalf_of, path, line, side, commit_sha, body, created_at, updated_at, edited_at, deleted_at, resolved_at, resolved_by, pos, pending, start_line, applied_sha, applied_by
 `
 
 type CreateReviewCommentParams struct {
@@ -105,10 +128,12 @@ type CreateReviewCommentParams struct {
 	OnBehalfOf *uuid.UUID
 	Path       string
 	Line       int32
+	StartLine  *int32
 	Side       string
 	CommitSha  string
 	Body       string
 	At         time.Time
+	Pending    bool
 }
 
 func (q *Queries) CreateReviewComment(ctx context.Context, arg CreateReviewCommentParams) (PullReviewComment, error) {
@@ -121,10 +146,12 @@ func (q *Queries) CreateReviewComment(ctx context.Context, arg CreateReviewComme
 		arg.OnBehalfOf,
 		arg.Path,
 		arg.Line,
+		arg.StartLine,
 		arg.Side,
 		arg.CommitSha,
 		arg.Body,
 		arg.At,
+		arg.Pending,
 	)
 	var i PullReviewComment
 	err := row.Scan(
@@ -147,8 +174,24 @@ func (q *Queries) CreateReviewComment(ctx context.Context, arg CreateReviewComme
 		&i.ResolvedAt,
 		&i.ResolvedBy,
 		&i.Pos,
+		&i.Pending,
+		&i.StartLine,
+		&i.AppliedSha,
+		&i.AppliedBy,
 	)
 	return i, err
+}
+
+const deletePendingReview = `-- name: DeletePendingReview :execrows
+DELETE FROM pull_reviews WHERE id = $1 AND state = 'pending'
+`
+
+func (q *Queries) DeletePendingReview(ctx context.Context, id uuid.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, deletePendingReview, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const deleteReviewComment = `-- name: DeleteReviewComment :exec
@@ -261,7 +304,7 @@ func (q *Queries) GetPullReview(ctx context.Context, arg GetPullReviewParams) (P
 }
 
 const getReviewComment = `-- name: GetReviewComment :one
-SELECT id, issue_id, repo_id, review_id, in_reply_to, author_id, on_behalf_of, path, line, side, commit_sha, body, created_at, updated_at, edited_at, deleted_at, resolved_at, resolved_by, pos FROM pull_review_comments WHERE id = $1 AND issue_id = $2 AND deleted_at IS NULL
+SELECT id, issue_id, repo_id, review_id, in_reply_to, author_id, on_behalf_of, path, line, side, commit_sha, body, created_at, updated_at, edited_at, deleted_at, resolved_at, resolved_by, pos, pending, start_line, applied_sha, applied_by FROM pull_review_comments WHERE id = $1 AND issue_id = $2 AND deleted_at IS NULL
 `
 
 type GetReviewCommentParams struct {
@@ -292,6 +335,10 @@ func (q *Queries) GetReviewComment(ctx context.Context, arg GetReviewCommentPara
 		&i.ResolvedAt,
 		&i.ResolvedBy,
 		&i.Pos,
+		&i.Pending,
+		&i.StartLine,
+		&i.AppliedSha,
+		&i.AppliedBy,
 	)
 	return i, err
 }
@@ -413,7 +460,7 @@ func (q *Queries) ListPulls(ctx context.Context, arg ListPullsParams) ([]Issue, 
 }
 
 const listReviewComments = `-- name: ListReviewComments :many
-SELECT id, issue_id, repo_id, review_id, in_reply_to, author_id, on_behalf_of, path, line, side, commit_sha, body, created_at, updated_at, edited_at, deleted_at, resolved_at, resolved_by, pos FROM pull_review_comments WHERE issue_id = $1 AND deleted_at IS NULL
+SELECT id, issue_id, repo_id, review_id, in_reply_to, author_id, on_behalf_of, path, line, side, commit_sha, body, created_at, updated_at, edited_at, deleted_at, resolved_at, resolved_by, pos, pending, start_line, applied_sha, applied_by FROM pull_review_comments WHERE issue_id = $1 AND deleted_at IS NULL
 ORDER BY pos LIMIT $3 OFFSET $2
 `
 
@@ -452,6 +499,10 @@ func (q *Queries) ListReviewComments(ctx context.Context, arg ListReviewComments
 			&i.ResolvedAt,
 			&i.ResolvedBy,
 			&i.Pos,
+			&i.Pending,
+			&i.StartLine,
+			&i.AppliedSha,
+			&i.AppliedBy,
 		); err != nil {
 			return nil, err
 		}
@@ -490,6 +541,36 @@ func (q *Queries) MarkPullMerged(ctx context.Context, arg MarkPullMergedParams) 
 		arg.IssueID,
 	)
 	return err
+}
+
+const myPendingReview = `-- name: MyPendingReview :one
+SELECT id, issue_id, repo_id, author_id, on_behalf_of, state, body, commit_sha, submitted_at, dismissed_at, dismissed_by, dismiss_message, pos FROM pull_reviews WHERE issue_id = $1 AND author_id = $2 AND state = 'pending'
+`
+
+type MyPendingReviewParams struct {
+	IssueID  uuid.UUID
+	AuthorID *uuid.UUID
+}
+
+func (q *Queries) MyPendingReview(ctx context.Context, arg MyPendingReviewParams) (PullReview, error) {
+	row := q.db.QueryRow(ctx, myPendingReview, arg.IssueID, arg.AuthorID)
+	var i PullReview
+	err := row.Scan(
+		&i.ID,
+		&i.IssueID,
+		&i.RepoID,
+		&i.AuthorID,
+		&i.OnBehalfOf,
+		&i.State,
+		&i.Body,
+		&i.CommitSha,
+		&i.SubmittedAt,
+		&i.DismissedAt,
+		&i.DismissedBy,
+		&i.DismissMessage,
+		&i.Pos,
+	)
+	return i, err
 }
 
 const openPullFor = `-- name: OpenPullFor :one
@@ -541,6 +622,24 @@ func (q *Queries) PrincipalsWithRepoPerm(ctx context.Context, arg PrincipalsWith
 		return nil, err
 	}
 	return items, nil
+}
+
+const publishReviewComments = `-- name: PublishReviewComments :execrows
+UPDATE pull_review_comments SET pending = false, created_at = $1, updated_at = $1
+WHERE review_id = $2 AND pending
+`
+
+type PublishReviewCommentsParams struct {
+	At       time.Time
+	ReviewID *uuid.UUID
+}
+
+func (q *Queries) PublishReviewComments(ctx context.Context, arg PublishReviewCommentsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, publishReviewComments, arg.At, arg.ReviewID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const pullReviewer = `-- name: PullReviewer :one
@@ -613,6 +712,23 @@ func (q *Queries) RemoveReviewRequest(ctx context.Context, arg RemoveReviewReque
 	return result.RowsAffected(), nil
 }
 
+const removeTeamReviewRequest = `-- name: RemoveTeamReviewRequest :execrows
+DELETE FROM pull_review_team_requests WHERE issue_id = $1 AND team_id = $2
+`
+
+type RemoveTeamReviewRequestParams struct {
+	IssueID uuid.UUID
+	TeamID  uuid.UUID
+}
+
+func (q *Queries) RemoveTeamReviewRequest(ctx context.Context, arg RemoveTeamReviewRequestParams) (int64, error) {
+	result, err := q.db.Exec(ctx, removeTeamReviewRequest, arg.IssueID, arg.TeamID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const renamePullRefs = `-- name: RenamePullRefs :exec
 SELECT hagane_rename_pull_refs($1::uuid, $2::text, $3::text)
 `
@@ -626,6 +742,52 @@ type RenamePullRefsParams struct {
 func (q *Queries) RenamePullRefs(ctx context.Context, arg RenamePullRefsParams) error {
 	_, err := q.db.Exec(ctx, renamePullRefs, arg.RepoID, arg.OldName, arg.NewName)
 	return err
+}
+
+const repoTeam = `-- name: RepoTeam :one
+SELECT coalesce(hagane_repo_team($1::uuid, $2::text)::text, '')::text AS id
+`
+
+type RepoTeamParams struct {
+	RepoID uuid.UUID
+	Slug   string
+}
+
+// ” when there is none.
+func (q *Queries) RepoTeam(ctx context.Context, arg RepoTeamParams) (string, error) {
+	row := q.db.QueryRow(ctx, repoTeam, arg.RepoID, arg.Slug)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
+const repoTeamMembers = `-- name: RepoTeamMembers :many
+SELECT id::uuid AS id FROM hagane_repo_team_members($1::uuid, $2::uuid) AS id
+`
+
+type RepoTeamMembersParams struct {
+	RepoID uuid.UUID
+	TeamID uuid.UUID
+}
+
+func (q *Queries) RepoTeamMembers(ctx context.Context, arg RepoTeamMembersParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, repoTeamMembers, arg.RepoID, arg.TeamID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const requestReview = `-- name: RequestReview :execrows
@@ -654,10 +816,36 @@ func (q *Queries) RequestReview(ctx context.Context, arg RequestReviewParams) (i
 	return result.RowsAffected(), nil
 }
 
+const requestTeamReview = `-- name: RequestTeamReview :execrows
+INSERT INTO pull_review_team_requests (issue_id, team_id, requested_by, at)
+VALUES ($1, $2, $3, $4)
+ON CONFLICT DO NOTHING
+`
+
+type RequestTeamReviewParams struct {
+	IssueID     uuid.UUID
+	TeamID      uuid.UUID
+	RequestedBy *uuid.UUID
+	At          time.Time
+}
+
+func (q *Queries) RequestTeamReview(ctx context.Context, arg RequestTeamReviewParams) (int64, error) {
+	result, err := q.db.Exec(ctx, requestTeamReview,
+		arg.IssueID,
+		arg.TeamID,
+		arg.RequestedBy,
+		arg.At,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const resolveReviewThread = `-- name: ResolveReviewThread :one
 UPDATE pull_review_comments SET resolved_at = $1::timestamptz, resolved_by = $2::uuid
 WHERE id = $3 AND in_reply_to IS NULL AND deleted_at IS NULL
-RETURNING id, issue_id, repo_id, review_id, in_reply_to, author_id, on_behalf_of, path, line, side, commit_sha, body, created_at, updated_at, edited_at, deleted_at, resolved_at, resolved_by, pos
+RETURNING id, issue_id, repo_id, review_id, in_reply_to, author_id, on_behalf_of, path, line, side, commit_sha, body, created_at, updated_at, edited_at, deleted_at, resolved_at, resolved_by, pos, pending, start_line, applied_sha, applied_by
 `
 
 type ResolveReviewThreadParams struct {
@@ -689,6 +877,10 @@ func (q *Queries) ResolveReviewThread(ctx context.Context, arg ResolveReviewThre
 		&i.ResolvedAt,
 		&i.ResolvedBy,
 		&i.Pos,
+		&i.Pending,
+		&i.StartLine,
+		&i.AppliedSha,
+		&i.AppliedBy,
 	)
 	return i, err
 }
@@ -760,9 +952,115 @@ func (q *Queries) ReviewsByPull(ctx context.Context, ids []uuid.UUID) ([]PullRev
 	return items, nil
 }
 
+const submitPullReview = `-- name: SubmitPullReview :one
+UPDATE pull_reviews SET state = $1, body = $2, commit_sha = $3,
+  submitted_at = $4, pos = nextval('issue_timeline_pos')
+WHERE id = $5 AND state = 'pending'
+RETURNING id, issue_id, repo_id, author_id, on_behalf_of, state, body, commit_sha, submitted_at, dismissed_at, dismissed_by, dismiss_message, pos
+`
+
+type SubmitPullReviewParams struct {
+	State     string
+	Body      string
+	CommitSha string
+	At        time.Time
+	ID        uuid.UUID
+}
+
+func (q *Queries) SubmitPullReview(ctx context.Context, arg SubmitPullReviewParams) (PullReview, error) {
+	row := q.db.QueryRow(ctx, submitPullReview,
+		arg.State,
+		arg.Body,
+		arg.CommitSha,
+		arg.At,
+		arg.ID,
+	)
+	var i PullReview
+	err := row.Scan(
+		&i.ID,
+		&i.IssueID,
+		&i.RepoID,
+		&i.AuthorID,
+		&i.OnBehalfOf,
+		&i.State,
+		&i.Body,
+		&i.CommitSha,
+		&i.SubmittedAt,
+		&i.DismissedAt,
+		&i.DismissedBy,
+		&i.DismissMessage,
+		&i.Pos,
+	)
+	return i, err
+}
+
+const teamRefs = `-- name: TeamRefs :many
+SELECT t.id::uuid AS id, t.slug::text AS slug, t.name::text AS name FROM hagane_team_refs($1::uuid, $2::uuid[]) AS t
+`
+
+type TeamRefsParams struct {
+	RepoID uuid.UUID
+	Ids    []uuid.UUID
+}
+
+type TeamRefsRow struct {
+	ID   uuid.UUID
+	Slug string
+	Name string
+}
+
+func (q *Queries) TeamRefs(ctx context.Context, arg TeamRefsParams) ([]TeamRefsRow, error) {
+	rows, err := q.db.Query(ctx, teamRefs, arg.RepoID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []TeamRefsRow{}
+	for rows.Next() {
+		var i TeamRefsRow
+		if err := rows.Scan(&i.ID, &i.Slug, &i.Name); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const teamReviewRequests = `-- name: TeamReviewRequests :many
+SELECT issue_id, team_id, requested_by, at FROM pull_review_team_requests WHERE issue_id = ANY($1::uuid[]) ORDER BY at, team_id
+`
+
+func (q *Queries) TeamReviewRequests(ctx context.Context, ids []uuid.UUID) ([]PullReviewTeamRequest, error) {
+	rows, err := q.db.Query(ctx, teamReviewRequests, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PullReviewTeamRequest{}
+	for rows.Next() {
+		var i PullReviewTeamRequest
+		if err := rows.Scan(
+			&i.IssueID,
+			&i.TeamID,
+			&i.RequestedBy,
+			&i.At,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const unresolvedThreads = `-- name: UnresolvedThreads :one
 SELECT count(*)::int FROM pull_review_comments
-WHERE issue_id = $1 AND in_reply_to IS NULL AND resolved_at IS NULL AND deleted_at IS NULL
+WHERE issue_id = $1 AND in_reply_to IS NULL AND resolved_at IS NULL AND deleted_at IS NULL AND NOT pending
 `
 
 func (q *Queries) UnresolvedThreads(ctx context.Context, issueID uuid.UUID) (int32, error) {
@@ -800,7 +1098,7 @@ func (q *Queries) UpdatePull(ctx context.Context, arg UpdatePullParams) error {
 const updateReviewComment = `-- name: UpdateReviewComment :one
 UPDATE pull_review_comments SET body = $1, edited_at = $2::timestamptz, updated_at = $2::timestamptz
 WHERE id = $3 AND deleted_at IS NULL
-RETURNING id, issue_id, repo_id, review_id, in_reply_to, author_id, on_behalf_of, path, line, side, commit_sha, body, created_at, updated_at, edited_at, deleted_at, resolved_at, resolved_by, pos
+RETURNING id, issue_id, repo_id, review_id, in_reply_to, author_id, on_behalf_of, path, line, side, commit_sha, body, created_at, updated_at, edited_at, deleted_at, resolved_at, resolved_by, pos, pending, start_line, applied_sha, applied_by
 `
 
 type UpdateReviewCommentParams struct {
@@ -832,6 +1130,10 @@ func (q *Queries) UpdateReviewComment(ctx context.Context, arg UpdateReviewComme
 		&i.ResolvedAt,
 		&i.ResolvedBy,
 		&i.Pos,
+		&i.Pending,
+		&i.StartLine,
+		&i.AppliedSha,
+		&i.AppliedBy,
 	)
 	return i, err
 }

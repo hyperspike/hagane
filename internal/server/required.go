@@ -57,16 +57,19 @@ func (s *Server) ownerSet(ctx context.Context, sc scope, owners []string, logins
 		if !strings.EqualFold(org, sc.repo.Owner) {
 			continue
 		}
-		t, err := team(ctx, sc.repo.Owner, slug)
+		tid, err := q(ctx).RepoTeam(ctx, db.RepoTeamParams{RepoID: sc.rid, Slug: slug})
 		if err != nil {
+			return nil, internalError(err)
+		}
+		if tid == "" {
 			continue // no such team: it owns nothing
 		}
-		ms, err := q(ctx).ListTeamMembers(ctx, db.ListTeamMembersParams{TeamID: t.ID, After: "", Lim: 1000})
+		ms, err := q(ctx).RepoTeamMembers(ctx, db.RepoTeamMembersParams{RepoID: sc.rid, TeamID: uuid.MustParse(tid)})
 		if err != nil {
 			return nil, internalError(err)
 		}
 		for _, m := range ms {
-			out[m.ID] = true
+			out[m] = true
 		}
 	}
 	return out, nil
@@ -205,8 +208,8 @@ func blocking(bs []api.MergeBlocker) []api.MergeBlocker {
 }
 
 // requestOwners asks the code owners of a new pull request's files for
-// their reviews: those users (and team members come with team reviewers)
-// who can read it and didn't write it.
+// their reviews: users who can read it and didn't write it, and teams of
+// the repo's org.
 func (s *Server) requestOwners(ctx context.Context, sc scope, i db.Issue, base string, files []string) error {
 	f, ok, err := s.codeOwnersAt(ctx, sc, base)
 	if err != nil || !ok {
@@ -215,10 +218,24 @@ func (s *Server) requestOwners(ctx context.Context, sc scope, i db.Issue, base s
 	seen := map[string]bool{}
 	for _, path := range files {
 		for _, o := range f.Owners(path) {
-			if strings.Contains(o, "/") || seen[o] {
+			if seen[o] {
 				continue
 			}
 			seen[o] = true
+			if org, slug, isTeam := strings.Cut(o, "/"); isTeam {
+				if !strings.EqualFold(org, sc.repo.Owner) {
+					continue
+				}
+				if tid, err := q(ctx).RepoTeam(ctx, db.RepoTeamParams{RepoID: sc.rid, Slug: slug}); err != nil {
+					return internalError(err)
+				} else if tid == "" {
+					continue
+				}
+				if _, err := s.requestTeam(ctx, sc, i, slug, map[string]any{"code_owner": true}); err != nil {
+					return err
+				}
+				continue
+			}
 			id, err := q(ctx).PullReviewer(ctx, db.PullReviewerParams{RepoID: sc.rid, Login: o})
 			if err != nil {
 				return internalError(err)

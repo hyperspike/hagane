@@ -275,6 +275,12 @@ paths:
     $ref: paths/repo-pull-reviews.yaml
   /repos/{owner}/{repo}/pulls/{number}/reviews/{review_id}/dismissal:
     $ref: paths/repo-pull-review-dismissal.yaml
+  /repos/{owner}/{repo}/pulls/{number}/reviews/{review_id}:
+    $ref: paths/repo-pull-review.yaml
+  /repos/{owner}/{repo}/pulls/{number}/reviews/{review_id}/submission:
+    $ref: paths/repo-pull-review-submission.yaml
+  /repos/{owner}/{repo}/pulls/{number}/suggestions:
+    $ref: paths/repo-pull-suggestions.yaml
   /repos/{owner}/{repo}/pulls/{number}/comments:
     $ref: paths/repo-pull-comments.yaml
   /repos/{owner}/{repo}/pulls/{number}/comments/{comment_id}:
@@ -285,6 +291,8 @@ paths:
     $ref: paths/repo-pull-reviewers.yaml
   /repos/{owner}/{repo}/pulls/{number}/requested-reviewers/{login}:
     $ref: paths/repo-pull-reviewer.yaml
+  /repos/{owner}/{repo}/pulls/{number}/requested-teams/{team}:
+    $ref: paths/repo-pull-team-reviewer.yaml
   /repos/{owner}/{repo}/hooks:
     $ref: paths/repo-hooks.yaml
   /repos/{owner}/{repo}/hooks/{hook_id}:
@@ -775,6 +783,16 @@ components:
       $ref: components/rulesets.yaml#/PullRequestRuleParameters
     MergeBlocker:
       $ref: components/pulls.yaml#/MergeBlocker
+    PullTeamRef:
+      $ref: components/pulls.yaml#/PullTeamRef
+    SubmitPullReview:
+      $ref: components/pulls.yaml#/SubmitPullReview
+    ApplySuggestions:
+      $ref: components/pulls.yaml#/ApplySuggestions
+    AppliedSuggestions:
+      $ref: components/pulls.yaml#/AppliedSuggestions
+    Suggestion:
+      $ref: components/pulls.yaml#/Suggestion
     MergeMethod:
       $ref: components/pulls.yaml#/MergeMethod
     ReviewDecision:

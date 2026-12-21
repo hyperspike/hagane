@@ -24,6 +24,7 @@ import (
 	"log/slog"
 	"net/http"
 	"path"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -607,6 +608,41 @@ func (g *Git) Merge(ctx context.Context, k server.RepoKey, m server.Merge) (stri
 		}
 		return "", c
 	}
+	if err != nil {
+		return "", statusError(err)
+	}
+	return r.GetCommitId(), nil
+}
+
+// CommitFiles writes c's files, in path order, as one commit.
+func (g *Git) CommitFiles(ctx context.Context, k server.RepoKey, c server.Commit) (string, error) {
+	stream, err := g.c.Operation.CommitFiles(as(ctx))
+	if err != nil {
+		return "", statusError(err)
+	}
+	paths := make([]string, 0, len(c.Files))
+	for p := range c.Files {
+		paths = append(paths, p)
+	}
+	sort.Strings(paths)
+	acts := make([]*gitv1.FileAction, len(paths))
+	for i, p := range paths {
+		acts[i] = &gitv1.FileAction{Kind: gitv1.FileAction_KIND_UPDATE, Path: []byte(p)}
+	}
+	who := &gitv1.Signature{Name: []byte(c.Author.Name), Email: []byte(c.Author.Email),
+		When: timestamppb.New(c.Author.Date), Timezone: "+0000"}
+	if err := stream.Send(&gitv1.CommitFilesRequest{Msg: &gitv1.CommitFilesRequest_Header{Header: &gitv1.CommitFilesHeader{
+		Header: write(k), Branch: heads + c.Branch, ExpectedTarget: c.ExpectedTarget, Author: who, Committer: who,
+		Message: []byte(c.Message), Actions: acts}}}); err != nil {
+		return "", statusError(err)
+	}
+	for _, p := range paths {
+		if err := stream.Send(&gitv1.CommitFilesRequest{Msg: &gitv1.CommitFilesRequest_Content{Content: &gitv1.FileContent{
+			Data: []byte(c.Files[p]), Last: true}}}); err != nil {
+			return "", statusError(err)
+		}
+	}
+	r, err := stream.CloseAndRecv()
 	if err != nil {
 		return "", statusError(err)
 	}
