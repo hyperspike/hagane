@@ -1,0 +1,464 @@
+syntax = "proto3";
+
+package codeboard.v1;
+
+import "google/protobuf/struct.proto";
+
+option go_package = "github.com/hyperspike/hagane/internal/codeboard/rpc/gen/codeboard/v1;codeboardv1";
+
+// GraphService receives code graph extractions from Codeboard clients. See
+// docs/code-graph-api.md.
+service GraphService {
+  // Ingest applies one commit's extraction to a branch graph. The caller
+  // needs writer on the scope. A stale base_commit, or an incremental ingest
+  // onto a graph built by another extractor, fails with ABORTED and an
+  // IngestConflict detail. Ingests are rate-limited per principal; a refusal
+  // is RESOURCE_EXHAUSTED with a google.rpc.RetryInfo detail.
+  rpc Ingest(IngestRequest) returns (IngestResponse);
+  // StageIngest stores one part of an ingest too large for one request.
+  // The first part (no upload_id) starts an upload; later parts repeat its
+  // scope, repo, ref, commit, base_commit, full and extractor exactly and
+  // add files (and removed paths). An Ingest naming the upload_id applies
+  // every staged part plus its own files in one transaction, with the same
+  // conflict rules, and removes the upload; so does any refusal. Uploads
+  // belong to their caller and expire after an hour. Limits apply to the
+  // whole upload: the per-ingest node, edge and file limits, 1 GiB and
+  // 1000 parts.
+  rpc StageIngest(StageIngestRequest) returns (StageIngestResponse);
+  // SourcePolicy reports whether a scope stores its repositories' source
+  // files (docs/decisions/source-on-server.md): off, index or full. Clients
+  // upload files only in full. Any reader may ask.
+  rpc SourcePolicy(SourcePolicyRequest) returns (SourcePolicyResponse);
+  // MissingBlobs returns which of the given SHA-256 hashes the scope does
+  // not store, so a sync uploads only those. Needs writer on the scope and
+  // a source mode of full (FAILED_PRECONDITION otherwise); at most 10,000
+  // hashes.
+  rpc MissingBlobs(MissingBlobsRequest) returns (MissingBlobsResponse);
+  // PutBlobs stores redacted source files, each UTF-8 text of at most
+  // 1 MiB, at most 16 MiB per request, and returns their SHA-256 hashes in
+  // order. A file in which the server's secret scan still finds a
+  // credential is refused (INVALID_ARGUMENT). Same access as MissingBlobs.
+  rpc PutBlobs(PutBlobsRequest) returns (PutBlobsResponse);
+  // Report renders a branch graph's report as Markdown, the text of
+  // GRAPH_REPORT.md (docs/decisions/code-graph-report.md), with the commit
+  // it describes. While analytics_pending, hubs and communities may be
+  // missing or stale; ask again once the graph worker has run. Needs
+  // reader on the scope; NOT_FOUND when the graph does not exist.
+  rpc Report(ReportRequest) returns (ReportResponse);
+  // DocumentLinks reports whether the scope imports its repositories'
+  // decision records as memories (docs/decisions/decision-record-memories.md)
+  // and, when it does, which documents of repo it has imported, at which
+  // blob. Needs writer on the scope.
+  rpc DocumentLinks(DocumentLinksRequest) returns (DocumentLinksResponse);
+  // ImportDocuments creates or updates the memory imported from each
+  // document, as the caller, and moves or drops the links of renamed and
+  // removed documents. Imports start cited, like any memory with a source;
+  // nothing here approves. Each document is its own transaction, and one
+  // that fails (a secret, an invalid field, an edit conflict) is reported
+  // and the rest continue. Needs writer on the scope, imports enabled and a
+  // source mode of full (FAILED_PRECONDITION otherwise); at most 200
+  // documents.
+  rpc ImportDocuments(ImportDocumentsRequest) returns (ImportDocumentsResponse);
+  // NodeStats returns the fields of a branch graph's nodes that only the
+  // server computes (degree, hub score, community), for every node, in key
+  // byte order, with the graph's version: what the client daemon adds to
+  // its own extraction to answer lookups locally as the server would
+  // (docs/decisions/client-graph-index.md). Needs reader on the scope;
+  // NOT_FOUND when the graph does not exist.
+  rpc NodeStats(NodeStatsRequest) returns (NodeStatsResponse);
+  // UploadFindings stores lint and SAST findings for a branch at a commit
+  // (docs/decisions/code-graph-findings.md): the runs of a SARIF log the
+  // client read, with paths relative to the repository. Per tool, they
+  // replace the branch's earlier findings. The branch's graph must exist
+  // (NOT_FOUND otherwise). The server caps and redacts messages, drops
+  // invalid results and maps each finding to a declaration. Needs writer
+  // on the scope; at most 50 runs and 50,000 findings.
+  rpc UploadFindings(UploadFindingsRequest) returns (UploadFindingsResponse);
+  // Check compares a branch (head) with the branch it merges into (base,
+  // default main or master) and lists the problems the head adds: rule
+  // violations, findings at or above min_level in the given categories
+  // (for the tools that uploaded to both; writers only), and hotspots it
+  // makes or makes more complex. passed is false when a blocking problem
+  // exists: new violations and findings always block, hotspots only with
+  // hotspots_block. Existing problems never block: a ratchet for CI
+  // (docs/roadmap/archify-gaps.md, section 4). Needs reader on the scope;
+  // NOT_FOUND when a graph does not exist.
+  rpc Check(CheckRequest) returns (CheckResponse);
+}
+
+message CheckRequest {
+  // Scope that owns the repository (path or id).
+  string scope = 1;
+  string repo = 2;
+  // The branch the change merges into; "" for main or master.
+  string base = 3;
+  // The change's branch, synced to the server.
+  string head = 4;
+  // Lowest finding level that blocks: error, warning (default) or note.
+  string min_level = 5;
+  // Finding categories that block; default security and correctness.
+  repeated string categories = 6;
+  // New and worse hotspots block too.
+  bool hotspots_block = 7;
+}
+
+message CheckProblem {
+  // rule, finding or hotspot.
+  string kind = 1;
+  // Stable identity: the violation key, finding key or node key.
+  string key = 2;
+  // One line naming the problem.
+  string title = 3;
+  string path = 4;
+  int32 line = 5;
+  // More: the import chain, the finding's message, the complexity change.
+  string detail = 6;
+  bool blocking = 7;
+}
+
+message CheckResponse {
+  bool passed = 1;
+  // The problems, blocking first, at most 200; problems_total counts all.
+  repeated CheckProblem problems = 2;
+  int32 problems_total = 3;
+  // What was not compared and why (a tool without a base upload, findings
+  // for a reader, truncated lists).
+  repeated string notes = 4;
+  string base_ref = 5;
+  string base_commit = 6;
+  string head_ref = 7;
+  string head_commit = 8;
+}
+
+message UploadFindingsRequest {
+  string scope = 1;
+  string repo = 2;
+  string ref = 3;
+  string commit = 4;
+  repeated FindingRun runs = 5;
+}
+
+message FindingRun {
+  string tool = 1;
+  string tool_version = 2;
+  repeated Finding findings = 3;
+  // Results the client left out (style, outside the repository).
+  int32 skipped = 4;
+}
+
+message Finding {
+  string rule_id = 1;
+  // error, warning or note.
+  string level = 2;
+  // security or correctness.
+  string category = 3;
+  string path = 4;
+  int32 start_line = 5;
+  int32 end_line = 6;
+  string message = 7;
+  // The tool's own fingerprint, when it gives one.
+  string fingerprint = 8;
+  bool suppressed = 9;
+}
+
+message UploadFindingsResponse {
+  repeated FindingToolResult tools = 1;
+  // The graph's head commit, which mapped findings to declarations.
+  string graph_commit = 2;
+}
+
+message FindingToolResult {
+  string tool = 1;
+  int64 stored = 2;
+  int32 suppressed = 3;
+  int64 replaced = 4;
+  int32 skipped = 5;
+  // Compared with the tool's previous upload on the branch: findings
+  // introduced and fixed. A first upload is the baseline, and introduces
+  // nothing.
+  int32 introduced = 6;
+  int32 fixed = 7;
+  bool baseline = 8;
+  // Style findings left out: the scope does not store them.
+  int32 style_skipped = 9;
+}
+
+message NodeStatsRequest {
+  // Scope that owns the repository (path or id).
+  string scope = 1;
+  string repo = 2;
+  // Branch.
+  string ref = 3;
+}
+
+message NodeStatsResponse {
+  string graph_id = 1;
+  string repo = 2;
+  string ref = 3;
+  string head_commit = 4;
+  string extractor = 5;
+  int64 state_version = 6;
+  // The graph worker has not processed the latest ingest yet: degrees,
+  // hub scores and communities may lag.
+  bool analytics_pending = 7;
+  // RFC 3339, as graph tools report it.
+  string updated_at = 8;
+  // Parallel arrays, one entry per node, in key byte order.
+  repeated string keys = 9;
+  repeated int32 degrees = 10;
+  // NaN where the worker has not scored the node.
+  repeated float hub_scores = 11;
+  // -1 where the node has no community.
+  repeated int32 communities = 12;
+}
+
+message DocumentLinksRequest {
+  string scope = 1;
+  string repo = 2;
+}
+
+message DocumentLinksResponse {
+  // Imports are on for the scope, and its source mode is full.
+  bool enabled = 1;
+  // Why not, when they are off.
+  string reason = 2;
+  repeated DocumentLink links = 3;
+  // Where the portal is mounted on this server ("/portal"), for the
+  // source_uri of each import: the portal's page for the file's graph
+  // node. Empty when the server has no portal.
+  string portal_path = 4;
+  // The portal serves the server's root.
+  bool portal_at_root = 5;
+}
+
+message DocumentLink {
+  string path = 1;
+  string memory_id = 2;
+  // Git blob and commit last imported.
+  string blob = 3;
+  string commit = 4;
+}
+
+message ImportDocumentsRequest {
+  string scope = 1;
+  string repo = 2;
+  // Branch and commit the documents were read from.
+  string ref = 3;
+  string commit = 4;
+  repeated ImportDocument documents = 5;
+  // Paths whose documents are gone: their links are dropped, and their
+  // memories left alone.
+  repeated string removed = 6;
+}
+
+message ImportDocument {
+  string path = 1;
+  // Git blob of the file at commit.
+  string blob = 2;
+  // The path the document was renamed from since it was last imported.
+  string renamed_from = 3;
+  string title = 4;
+  string content = 5;
+  string rationale = 6;
+  string source_uri = 7;
+  string change_note = 8;
+  // The document's status says it is superseded by the document at this
+  // path.
+  string superseded_by = 9;
+}
+
+message ImportDocumentsResponse {
+  repeated ImportDocumentResult results = 1;
+}
+
+message ImportDocumentResult {
+  string path = 1;
+  // created, updated, renamed, unchanged, removed, failed, superseded or
+  // supersede_pending (the caller is not a maintainer; the review queue
+  // offers it to one).
+  string action = 2;
+  string memory_id = 3;
+  // Why, when failed.
+  string message = 4;
+}
+
+message ReportRequest {
+  // Scope that owns the repository (path or id).
+  string scope = 1;
+  string repo = 2;
+  // Branch.
+  string ref = 3;
+}
+
+message ReportResponse {
+  string markdown = 1;
+  // The commit the graph, and so the report, is at.
+  string head_commit = 2;
+  string extractor = 3;
+  // The graph worker has not processed the latest ingest yet.
+  bool analytics_pending = 4;
+}
+
+message SourcePolicyRequest {
+  string scope = 1;
+}
+
+message SourcePolicyResponse {
+  // off, index or full.
+  string mode = 1;
+  // Why, e.g. "full from the setting on acme/platform".
+  string reason = 2;
+}
+
+message MissingBlobsRequest {
+  string scope = 1;
+  repeated bytes sha256 = 2;
+}
+
+message MissingBlobsResponse {
+  repeated bytes sha256 = 1;
+}
+
+message PutBlobsRequest {
+  string scope = 1;
+  repeated bytes files = 2;
+}
+
+message PutBlobsResponse {
+  // SHA-256 of each file, in request order.
+  repeated bytes sha256 = 1;
+  // How many were new to the scope.
+  int32 stored = 2;
+}
+
+message StageIngestRequest {
+  // Empty for the first part.
+  string upload_id = 1;
+  IngestRequest part = 2;
+}
+
+message StageIngestResponse {
+  string upload_id = 1;
+  int32 parts = 2;
+}
+
+message IngestRequest {
+  // Scope that owns the repository (path or id).
+  string scope = 1;
+  // Repository name within the scope; created on first use.
+  string repo = 2;
+  // Branch, without refs/heads/, or "HEAD" when detached.
+  string ref = 3;
+  // Commit the extraction reflects.
+  string commit = 4;
+  // Graph head the changes were computed against: the graph's current head,
+  // or empty for a new graph.
+  string base_commit = 5;
+  // Replace the whole graph with files. A graph's first ingest must be full,
+  // and a full ingest has no removed paths.
+  bool full = 6;
+  // Extractor name and version, for example "codeboard/1".
+  string extractor = 7;
+  // Changed files (all files when full), each with its complete nodes and
+  // outgoing edges.
+  repeated File files = 8;
+  // Paths deleted since base_commit.
+  repeated string removed = 9;
+  // Apply this upload's staged parts together with files and removed (the
+  // last part). See StageIngest.
+  string upload_id = 10;
+}
+
+// File is everything the extractor produced for one file.
+message File {
+  // Repository-relative, slash-separated and clean.
+  string path = 1;
+  string language = 2;
+  // Nodes defined in this file, normally including the file node itself.
+  repeated Node nodes = 3;
+  // Edges whose source is one of this file's nodes. The target may be in any
+  // file of the graph.
+  repeated Edge edges = 4;
+  // Uses, by this file's nodes, of symbols in dependencies outside the
+  // corpus.
+  repeated ExternalRef external_refs = 5;
+}
+
+// Node is a file, symbol, rationale comment or document reference.
+message Node {
+  // Extractor's stable identity, unique within the graph.
+  string key = 1;
+  string kind = 2;
+  string name = 3;
+  string qualified_name = 4;
+  int32 start_line = 5;
+  int32 end_line = 6;
+  string signature = 7;
+  string summary = 8;
+  google.protobuf.Struct attrs = 9;
+}
+
+// Edge is a directed relation between two nodes, by key.
+message Edge {
+  string src = 1;
+  string dst = 2;
+  string kind = 3;
+  // EXTRACTED, INFERRED or AMBIGUOUS.
+  string provenance = 4;
+  // 0-100.
+  int32 confidence = 5;
+  int32 line = 6;
+}
+
+// ExternalRef is a use of a symbol in a dependency outside the corpus, named
+// by its key in the dependency version's own graph.
+message ExternalRef {
+  // Using node, one of the file's.
+  string src = 1;
+  // "calls" or "references".
+  string kind = 2;
+  // Ecosystem and package as the dependency node names them: "go" and the
+  // module path, "cargo" and the crate.
+  string ecosystem = 3;
+  string package = 4;
+  // Version the using file's manifest requires; empty when unknown.
+  string version = 5;
+  // Symbol's key in the dependency version's graph, e.g.
+  // "pkg/builder::Builder.Complete".
+  string target = 6;
+  int32 line = 7;
+  // With kind "binds": the key of this graph's function handed to the
+  // dependency at target, a callback field or argument ("F#i").
+  string bound = 8;
+}
+
+message IngestResponse {
+  string graph_id = 1;
+  string repo = 2;
+  string ref = 3;
+  string commit = 4;
+  int64 state_version = 5;
+  int64 files_changed = 6;
+  int64 files_removed = 7;
+  int64 nodes_written = 8;
+  int64 nodes_deleted = 9;
+  int64 edges_written = 10;
+  // Edges whose target key is neither in this ingest nor already in the
+  // graph. They are dropped.
+  int64 edges_unresolved = 11;
+  // Node signatures, summaries and attributes dropped because they looked
+  // like they contained a credential.
+  int64 fields_redacted = 12;
+  // External references stored.
+  int64 external_refs_written = 13;
+}
+
+// IngestConflict is the detail of an ABORTED Ingest.
+message IngestConflict {
+  // The graph's current head; empty when the graph has no commits. The
+  // client re-extracts against it.
+  string head_commit = 1;
+  // Set when the head matched but the graph was built by a different
+  // extractor; the client then sends a full ingest.
+  string extractor = 2;
+}

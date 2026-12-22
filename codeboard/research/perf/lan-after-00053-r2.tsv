@@ -1,6 +1,0 @@
-# graph bd25e520-5b09-4a73-8151-946103cd856e at b2b0ac734f53b0fcee1c2a62d945a47b351b90cc, timeout 60000 ms, settings default, pgGraph 1.2.1
-case	mode	cold_ms	warm_ms	rows	error
-fn_traverse_small	app	5709	20	5	
-fn_traverse_hub	app	6248	40	101	
-fn_path_pos	app	6623	14	3	
-fn_path_neg	app	5323	11	0	

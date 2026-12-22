@@ -4,10 +4,14 @@ managed:
   override:
     - file_option: go_package_prefix
       value: github.com/hyperspike/hagane/internal/actions/gen
+inputs:
+  - directory: proto
+    exclude_paths:
+      - proto/codeboard
 plugins:
-  - local: ["go", "tool", "-modfile=tools/go.mod", "protoc-gen-go"]
+  - local: ["go", "tool", "-modfile=tools/go.mod", "google.golang.org/protobuf/cmd/protoc-gen-go"]
     out: internal/actions/gen
     opt: paths=source_relative
-  - local: ["go", "tool", "-modfile=tools/go.mod", "protoc-gen-connect-go"]
+  - local: ["go", "tool", "-modfile=tools/go.mod", "connectrpc.com/connect/cmd/protoc-gen-connect-go"]
     out: internal/actions/gen
     opt: paths=source_relative

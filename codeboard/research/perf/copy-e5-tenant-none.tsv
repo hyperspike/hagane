@@ -1,6 +1,0 @@
-# graph bd25e520-5b09-4a73-8151-946103cd856e at 1b7e694e4cbe38101a5e729d80ae60b1f1718623, timeout 60000 ms, settings default, pgGraph 1.2.1
-case	mode	cold_ms	warm_ms	rows	error
-traverse_small	owner	901	859		Invalid filter condition: tenant scope is required for registered tables with tenant_column; pass tenant or configure graph.tenant_setting
-traverse_small	app	764	826		Invalid filter condition: tenant scope is required for registered tables with tenant_column; pass tenant or configure graph.tenant_setting
-traverse_hub	owner	878	865		Invalid filter condition: tenant scope is required for registered tables with tenant_column; pass tenant or configure graph.tenant_setting
-traverse_hub	app	809	860		Invalid filter condition: tenant scope is required for registered tables with tenant_column; pass tenant or configure graph.tenant_setting

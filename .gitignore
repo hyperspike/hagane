@@ -3,3 +3,6 @@
 /hagane
 node_modules/
 .env
+
+# Written by codeboard client report
+/GRAPH_REPORT.md

@@ -1,6 +1,0 @@
-publicURL: https://memory.example.com
-database:
-  existingSecret: codeboard-db
-networkPolicy:
-  database:
-    to: [{ipBlock: {cidr: 10.0.0.5/32}}]

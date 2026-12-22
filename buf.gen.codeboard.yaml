@@ -1,0 +1,16 @@
+# The code graph's ingest, signal and agent services (from Codeboard). Its
+# go_package options are its own and it links connect v2, so it has its own
+# template: buf generate --template buf.gen.codeboard.yaml.
+version: v2
+clean: true
+inputs:
+  - directory: proto
+    paths:
+      - proto/codeboard
+plugins:
+  - local: ["go", "tool", "-modfile=tools/go.mod", "google.golang.org/protobuf/cmd/protoc-gen-go"]
+    out: internal/codeboard/rpc/gen
+    opt: paths=source_relative
+  - local: ["go", "tool", "-modfile=tools/go.mod", "connectrpc.com/connect/v2/cmd/protoc-gen-connect-go"]
+    out: internal/codeboard/rpc/gen
+    opt: paths=source_relative

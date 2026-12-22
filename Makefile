@@ -13,6 +13,13 @@ DEV_PG := hagane-dev-pg
 DEV_PG_PORT ?= 54329
 DEV_OWNER_DSN := postgres://postgres:dev@127.0.0.1:$(DEV_PG_PORT)/hagane?sslmode=disable
 DEV_APP_DSN := postgres://hagane_app:dev@127.0.0.1:$(DEV_PG_PORT)/hagane?sslmode=disable
+# The code graph's database (from Codeboard): PostgreSQL 18 with pgvector and
+# pgGraph, built from deploy/graph-postgres. Its integration tests read
+# TEST_DATABASE_URL and skip without it.
+GRAPH_PG := hagane-graph-pg
+GRAPH_PG_IMAGE := hagane-graph-postgres:18
+GRAPH_PG_PORT ?= 55432
+GRAPH_TEST_DSN := postgres://codeboard:codeboard-dev@127.0.0.1:$(GRAPH_PG_PORT)/postgres?sslmode=disable
 # Stock Actions runners, for TestRealRunners only (never shipped; forgejo-runner is GPL).
 RUNNERS := $(CURDIR)/bin/runners
 FORGEJO_RUNNER_VERSION := v13.3.0
@@ -47,10 +54,11 @@ generate: bundle ## Generate everything from the bundle, and the sqlc queries.
 	$(GOTOOL) sqlc generate
 	$(GOTOOL) sqlc vet
 	$(GOTOOL) buf generate
+	$(GOTOOL) buf generate --template buf.gen.codeboard.yaml
 
 .PHONY: check-generated
 check-generated: generate ## Fail if generated files differ from what is committed (CI).
-	git diff --exit-code -- dist internal/api client internal/specmeta internal/store/db mcp web/src/api web/src/styles/tokens.css web/src/icons.gen.ts internal/actions/gen
+	git diff --exit-code -- dist internal/api client internal/specmeta internal/store/db mcp web/src/api web/src/styles/tokens.css web/src/icons.gen.ts internal/actions/gen internal/codeboard/postgres/db internal/codeboard/rpc/gen
 
 .PHONY: test
 test: ## Run the tests. PostgreSQL comes from Docker (testcontainers) or HAGANE_TEST_DATABASE_URL; runners from make runners.
@@ -63,6 +71,29 @@ PG_VERSIONS := 17 18
 test-pg: ## Run the tests on each supported PostgreSQL ($(PG_VERSIONS)).
 	@for v in $(PG_VERSIONS); do echo "== PostgreSQL $$v"; \
 		HAGANE_TEST_PG_IMAGE=postgres:$$v-alpine go test ./... || exit 1; done
+
+.PHONY: graph-db
+graph-db: ## Start the code graph's PostgreSQL (pgvector, pgGraph) in Docker on $(GRAPH_PG_PORT), building its image on first use.
+	@docker image inspect $(GRAPH_PG_IMAGE) >/dev/null 2>&1 || docker build -t $(GRAPH_PG_IMAGE) deploy/graph-postgres
+	@docker inspect $(GRAPH_PG) >/dev/null 2>&1 || docker run -d --name $(GRAPH_PG) -p 127.0.0.1:$(GRAPH_PG_PORT):5432 \
+		-e POSTGRES_USER=codeboard -e POSTGRES_PASSWORD=codeboard-dev -e POSTGRES_DB=codeboard $(GRAPH_PG_IMAGE)
+	@until docker exec $(GRAPH_PG) pg_isready -U codeboard -d codeboard >/dev/null 2>&1; do sleep 0.5; done
+
+.PHONY: graph-db-reset
+graph-db-reset: ## Remove the code graph's PostgreSQL.
+	-docker rm -f $(GRAPH_PG)
+
+.PHONY: test-graph
+test-graph: graph-db ## Run the code graph's tests, integration included, against make graph-db.
+	TEST_DATABASE_URL='$(GRAPH_TEST_DSN)' go test -race -count=1 ./internal/codeboard/... ./cmd/codeboard/... ./cmd/codeboard-shim/...
+
+.PHONY: grammars
+grammars: ## Rebuild the code graph's tree-sitter grammar modules (needs clang with wasm32, the tree-sitter CLI and node).
+	internal/codeboard/extract/treesitter/csrc/build.sh
+
+.PHONY: stdlib
+stdlib: ## Rewrite the Go extractor's standard library types from the installed Go toolchain (after a Go upgrade).
+	go run ./internal/codeboard/extract/golang/stdlibgen -o internal/codeboard/extract/golang/stdlib.bin.gz
 
 .PHONY: runners
 runners: ## Build forgejo-runner and gitea-runner into bin/runners, for the Actions tests.
@@ -134,8 +165,10 @@ serve: dev-db ## Run hagane on :8080 against the dev database, seeding the fixtu
 		HAGANE_MIGRATE_DATABASE_URL='$(DEV_OWNER_DSN)' HAGANE_DATABASE_URL='$(DEV_APP_DSN)' go run ./cmd/hagane serve -fixture; fi
 
 .PHONY: build
-build: web ## Build bin/hagane, with the SPA.
+build: web ## Build bin/hagane, with the SPA, and the code graph's bin/codeboard and bin/codeboard-shim.
 	go build -o bin/hagane ./cmd/hagane
+	go build -o bin/codeboard ./cmd/codeboard
+	go build -o bin/codeboard-shim ./cmd/codeboard-shim
 
 .PHONY: docs
 docs: ## Build the docs site (needs mdbook).
