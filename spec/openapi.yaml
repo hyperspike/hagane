@@ -908,6 +908,8 @@ components:
       $ref: components/rulesets.yaml#/PullRequestRuleParameters
     RequiredStatusCheck:
       $ref: components/rulesets.yaml#/RequiredStatusCheck
+    RequiredWorkflow:
+      $ref: components/rulesets.yaml#/RequiredWorkflow
     StatusState:
       $ref: components/statuses.yaml#/StatusState
     CreateCommitStatus:

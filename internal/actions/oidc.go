@@ -121,6 +121,9 @@ func oidcClaims(c db.ActionsOIDCRow) map[string]any {
 		wfRef = "refs/heads/" + c.DefaultBranch
 	}
 	jwr := c.Repository + "/" + c.WorkflowPath + "@" + wfRef
+	if !strings.HasPrefix(c.WorkflowPath, ".") {
+		jwr = c.WorkflowPath // a required workflow's key: OWNER/REPO/PATH@REF, its own repo's
+	}
 	out := map[string]any{
 		"repository": c.Repository, "repository_owner": c.RepositoryOwner,
 		"repository_id": c.RepositoryID.String(), "repository_owner_id": c.RepositoryOwnerID.String(),

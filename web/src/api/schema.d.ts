@@ -4643,6 +4643,8 @@ export interface components {
             max_entries_to_build?: number;
             /** @description merge_queue's: how long a batch's required checks have to report, after which a pending one fails; default 60. */
             check_response_timeout_minutes?: number;
+            /** @description required_workflows' workflows. */
+            workflows?: components["schemas"]["RequiredWorkflow"][];
             /**
              * @description workflow_policy's: which agent runs wait for approval (repo.actions.approve), like an untrusted fork's. never (the default); paths, those whose push or pull request changes a path matching agent_approval_paths (or whose change isn't known, such as a new branch's first push); always. An agent run is approved once; a rerun of one that wasn't waits again.
              * @enum {string}
@@ -4665,6 +4667,15 @@ export interface components {
         RequiredStatusCheck: {
             /** @description A commit status's context. */
             context: string;
+        };
+        /** @description A workflow file of a repository in the same enterprise, at a pinned ref. Who sets the rule must be able to read it; its contents are then run in every repo the rule applies to. */
+        RequiredWorkflow: {
+            /** @description OWNER/REPO. */
+            repository: string;
+            /** @description Such as .github/workflows/scan.yml. */
+            path: string;
+            /** @description A commit's full sha, or a tag as refs/tags/NAME; never a branch, so what runs can't change without the rule changing (a tag can be moved, by whoever may write the source repo's tags). */
+            ref: string;
         };
         /** @enum {string} */
         StatusState: "pending" | "success" | "failure" | "error";
@@ -6473,13 +6484,17 @@ export interface components {
              *     be signed by gitdb, so its signing must be on. workflow_policy:
              *     what Actions runs on a matching ref may do (the agent_* and
              *     fork_approval fields); it refuses no write, and the rulesets that
-             *     apply combine most restrictively. Over git, creation and update are told apart
+             *     apply combine most restrictively. required_workflows: the
+             *     workflows its parameters name run, from their own repositories at
+             *     their pinned refs, on every push to a matching branch and every pull
+             *     request into one, whatever the repo's files say; a pull request
+             *     merges only once each has succeeded on its head. Over git, creation and update are told apart
              *     only when gitdb runs Hagane's policy hook; without it, either
              *     refuses any write to a matching ref.
              * @enum {string}
              */
-            type: "creation" | "update" | "deletion" | "non_fast_forward" | "agents" | "pull_request" | "required_status_checks" | "merge_queue" | "required_linear_history" | "required_signatures" | "workflow_policy";
-            /** @description The pull_request rule's (the review fields), the required_status_checks rule's (the check fields), the merge_queue rule's (the queue fields) or the workflow_policy rule's (the agent_* and fork_approval fields); no other rule has any. */
+            type: "creation" | "update" | "deletion" | "non_fast_forward" | "agents" | "pull_request" | "required_status_checks" | "merge_queue" | "required_linear_history" | "required_signatures" | "workflow_policy" | "required_workflows";
+            /** @description The pull_request rule's (the review fields), the required_status_checks rule's (the check fields), the merge_queue rule's (the queue fields), the workflow_policy rule's (the agent_* and fork_approval fields) or the required_workflows rule's (workflows); no other rule has any. */
             parameters?: components["schemas"]["PullRequestRuleParameters"];
         };
         /** @description Exempt from this ruleset. Agents never are. */

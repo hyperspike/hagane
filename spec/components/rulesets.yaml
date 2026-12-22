@@ -51,9 +51,9 @@ RulesetRule:
     type:
       type: string
       enum: [creation, update, deletion, non_fast_forward, agents, pull_request, required_status_checks, merge_queue,
-             required_linear_history, required_signatures, workflow_policy]
+             required_linear_history, required_signatures, workflow_policy, required_workflows]
       x-enum-varnames: [Creation, Update, Deletion, NonFastForward, Agents, PullRequest, RequiredStatusChecks, RuleMergeQueue,
-                        RequiredLinearHistory, RequiredSignatures, RuleWorkflowPolicy]
+                        RequiredLinearHistory, RequiredSignatures, RuleWorkflowPolicy, RuleRequiredWorkflows]
       description: |
         creation: nobody may create a matching ref. update: nobody may move
         an existing one (merging included). deletion: nobody may delete one.
@@ -72,12 +72,16 @@ RulesetRule:
         be signed by gitdb, so its signing must be on. workflow_policy:
         what Actions runs on a matching ref may do (the agent_* and
         fork_approval fields); it refuses no write, and the rulesets that
-        apply combine most restrictively. Over git, creation and update are told apart
+        apply combine most restrictively. required_workflows: the
+        workflows its parameters name run, from their own repositories at
+        their pinned refs, on every push to a matching branch and every pull
+        request into one, whatever the repo's files say; a pull request
+        merges only once each has succeeded on its head. Over git, creation and update are told apart
         only when gitdb runs Hagane's policy hook; without it, either
         refuses any write to a matching ref.
     parameters:
       allOf: [{$ref: '#/PullRequestRuleParameters'}]
-      description: 'The pull_request rule''s (the review fields), the required_status_checks rule''s (the check fields), the merge_queue rule''s (the queue fields) or the workflow_policy rule''s (the agent_* and fork_approval fields); no other rule has any.'
+      description: 'The pull_request rule''s (the review fields), the required_status_checks rule''s (the check fields), the merge_queue rule''s (the queue fields), the workflow_policy rule''s (the agent_* and fork_approval fields) or the required_workflows rule''s (workflows); no other rule has any.'
       x-go-type-skip-optional-pointer: false
 PullRequestRuleParameters:
   type: object
@@ -98,6 +102,11 @@ PullRequestRuleParameters:
       description: 'merge_queue''s: how entries merge (merge, squash or rebase); default merge.'
     max_entries_to_build: {type: integer, minimum: 1, maximum: 100, description: 'merge_queue''s: how many entries a batch builds and tests at once; default 5.'}
     check_response_timeout_minutes: {type: integer, minimum: 1, maximum: 360, description: 'merge_queue''s: how long a batch''s required checks have to report, after which a pending one fails; default 60.'}
+    workflows:
+      type: array
+      maxItems: 10
+      items: {$ref: '#/RequiredWorkflow'}
+      description: required_workflows' workflows.
     agent_approval:
       type: string
       enum: [never, paths, always]
@@ -142,6 +151,26 @@ PullRequestRuleParameters:
         all_untrusted (the default): from anyone without write on the repo
         or a trust grant. first_time: also not from those who have had a
         pull request merged here.
+RequiredWorkflow:
+  type: object
+  required: [repository, path, ref]
+  description: >-
+    A workflow file of a repository in the same enterprise, at a pinned
+    ref. Who sets the rule must be able to read it; its contents are then
+    run in every repo the rule applies to.
+  properties:
+    repository: {type: string, pattern: '^[A-Za-z0-9._-]{1,100}/[A-Za-z0-9._-]{1,100}$', description: 'OWNER/REPO.'}
+    path:
+      type: string
+      pattern: '^\.(github|gitea|forgejo)/workflows/[A-Za-z0-9._-]{1,250}\.ya?ml$'
+      description: 'Such as .github/workflows/scan.yml.'
+    ref:
+      type: string
+      pattern: '^([0-9a-f]{40}([0-9a-f]{24})?|refs/tags/[A-Za-z0-9._/-]{1,240})$'
+      description: >-
+        A commit's full sha, or a tag as refs/tags/NAME; never a branch, so
+        what runs can't change without the rule changing (a tag can be
+        moved, by whoever may write the source repo's tags).
 RequiredStatusCheck:
   type: object
   required: [context]

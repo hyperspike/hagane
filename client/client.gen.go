@@ -992,6 +992,7 @@ const (
 	RequiredSignatures    RulesetRuleType = "required_signatures"
 	RequiredStatusChecks  RulesetRuleType = "required_status_checks"
 	RuleMergeQueue        RulesetRuleType = "merge_queue"
+	RuleRequiredWorkflows RulesetRuleType = "required_workflows"
 	RuleWorkflowPolicy    RulesetRuleType = "workflow_policy"
 	Update                RulesetRuleType = "update"
 )
@@ -1016,6 +1017,8 @@ func (e RulesetRuleType) Valid() bool {
 	case RequiredStatusChecks:
 		return true
 	case RuleMergeQueue:
+		return true
+	case RuleRequiredWorkflows:
 		return true
 	case RuleWorkflowPolicy:
 		return true
@@ -3987,6 +3990,9 @@ type PullRequestRuleParameters struct {
 
 	// StrictRequiredStatusChecksPolicy required_status_checks': the head must also have every commit of the base, so the checks ran on what will merge.
 	StrictRequiredStatusChecksPolicy *bool `json:"strict_required_status_checks_policy,omitempty"`
+
+	// Workflows required_workflows' workflows.
+	Workflows *[]RequiredWorkflow `json:"workflows,omitempty"`
 }
 
 // PullRequestRuleParametersAgentApproval workflow_policy's: which agent runs wait for approval (repo.actions.approve), like an untrusted fork's. never (the default); paths, those whose push or pull request changes a path matching agent_approval_paths (or whose change isn't known, such as a new branch's first push); always. An agent run is approved once; a rerun of one that wasn't waits again.
@@ -4205,6 +4211,18 @@ type RequiredStatusCheck struct {
 	Context string `json:"context"`
 }
 
+// RequiredWorkflow A workflow file of a repository in the same enterprise, at a pinned ref. Who sets the rule must be able to read it; its contents are then run in every repo the rule applies to.
+type RequiredWorkflow struct {
+	// Path Such as .github/workflows/scan.yml.
+	Path string `json:"path"`
+
+	// Ref A commit's full sha, or a tag as refs/tags/NAME; never a branch, so what runs can't change without the rule changing (a tag can be moved, by whoever may write the source repo's tags).
+	Ref string `json:"ref"`
+
+	// Repository OWNER/REPO.
+	Repository string `json:"repository"`
+}
+
 // ResolvePullConflicts defines model for ResolvePullConflicts.
 type ResolvePullConflicts struct {
 	CommitMessage *string              `json:"commit_message,omitempty"`
@@ -4317,7 +4335,7 @@ type RulesetPage struct {
 
 // RulesetRule defines model for RulesetRule.
 type RulesetRule struct {
-	// Parameters The pull_request rule's (the review fields), the required_status_checks rule's (the check fields), the merge_queue rule's (the queue fields) or the workflow_policy rule's (the agent_* and fork_approval fields); no other rule has any.
+	// Parameters The pull_request rule's (the review fields), the required_status_checks rule's (the check fields), the merge_queue rule's (the queue fields), the workflow_policy rule's (the agent_* and fork_approval fields) or the required_workflows rule's (workflows); no other rule has any.
 	Parameters *PullRequestRuleParameters `json:"parameters,omitempty"`
 
 	// Type creation: nobody may create a matching ref. update: nobody may move
@@ -4337,7 +4355,11 @@ type RulesetRule struct {
 	// be signed by gitdb, so its signing must be on. workflow_policy:
 	// what Actions runs on a matching ref may do (the agent_* and
 	// fork_approval fields); it refuses no write, and the rulesets that
-	// apply combine most restrictively. Over git, creation and update are told apart
+	// apply combine most restrictively. required_workflows: the
+	// workflows its parameters name run, from their own repositories at
+	// their pinned refs, on every push to a matching branch and every pull
+	// request into one, whatever the repo's files say; a pull request
+	// merges only once each has succeeded on its head. Over git, creation and update are told apart
 	// only when gitdb runs Hagane's policy hook; without it, either
 	// refuses any write to a matching ref.
 	Type RulesetRuleType `json:"type"`
@@ -4360,7 +4382,11 @@ type RulesetRule struct {
 // be signed by gitdb, so its signing must be on. workflow_policy:
 // what Actions runs on a matching ref may do (the agent_* and
 // fork_approval fields); it refuses no write, and the rulesets that
-// apply combine most restrictively. Over git, creation and update are told apart
+// apply combine most restrictively. required_workflows: the
+// workflows its parameters name run, from their own repositories at
+// their pinned refs, on every push to a matching branch and every pull
+// request into one, whatever the repo's files say; a pull request
+// merges only once each has succeeded on its head. Over git, creation and update are told apart
 // only when gitdb runs Hagane's policy hook; without it, either
 // refuses any write to a matching ref.
 type RulesetRuleType string

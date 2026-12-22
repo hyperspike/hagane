@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"github.com/hyperspike/hagane/internal/actions"
+	"io"
 	"net/http"
 	"slices"
 	"strings"
@@ -94,11 +95,12 @@ func onlyParams(p api.PullRequestRuleParameters, rule string) error {
 		rules.MergeQueue:           p.MergeMethod != nil || p.MaxEntriesToBuild != 0 || p.CheckResponseTimeoutMinutes != 0,
 		rules.WorkflowPolicy: p.AgentApproval != nil || len(p.AgentApprovalPaths) > 0 || p.AgentOidc != nil ||
 			len(p.AgentTokenPermissions) > 0 || p.ForkApproval != nil,
+		rules.RequiredWorkflows: len(p.Workflows) > 0,
 	}
 	for r, on := range set {
 		if on && r != rule {
 			return invalid("rules", "a pull_request rule takes the review parameters, required_status_checks the check ones, "+
-				"merge_queue the queue ones and workflow_policy the agent_* and fork_approval ones")
+				"merge_queue the queue ones, workflow_policy the agent_* and fork_approval ones and required_workflows workflows")
 		}
 	}
 	return nil
@@ -204,6 +206,12 @@ func rulesetAPI(l layer, r db.Ruleset) api.Ruleset {
 			rule.Parameters = queueParamsAPI(*ps.MergeQueue)
 		case t == rules.WorkflowPolicy && ps.Policy != nil:
 			rule.Parameters = policyParamsAPI(*ps.Policy)
+		case t == rules.RequiredWorkflows && ps.Workflows != nil:
+			out := &api.PullRequestRuleParameters{Workflows: []api.RequiredWorkflow{}}
+			for _, w := range ps.Workflows.Workflows {
+				out.Workflows = append(out.Workflows, api.RequiredWorkflow{Repository: w.Repository, Path: w.Path, Ref: w.Ref})
+			}
+			rule.Parameters = out
 		}
 		out.Rules = append(out.Rules, rule)
 	}
@@ -358,6 +366,21 @@ func (f *rulesetFields) set(ctx context.Context, l layer, cond *api.RulesetCondi
 				if ps.MergeQueue == nil { // the first one's settings
 					ps.MergeQueue = &p
 				}
+			case rules.RequiredWorkflows:
+				if r.Parameters == nil || len(r.Parameters.Workflows) == 0 {
+					return invalid("rules", "required_workflows names its workflows: parameters.workflows")
+				}
+				if err := onlyParams(*r.Parameters, rules.RequiredWorkflows); err != nil {
+					return err
+				}
+				p := rules.WorkflowParams{}
+				for _, w := range r.Parameters.Workflows {
+					p.Workflows = append(p.Workflows, rules.RequiredWorkflow{Repository: w.Repository, Path: w.Path, Ref: w.Ref})
+				}
+				if ps.Workflows != nil {
+					p = ps.Workflows.Merge(p)
+				}
+				ps.Workflows = &p
 			case rules.WorkflowPolicy:
 				p := rules.PolicyParams{}
 				if r.Parameters != nil {
@@ -375,7 +398,7 @@ func (f *rulesetFields) set(ctx context.Context, l layer, cond *api.RulesetCondi
 				ps.Policy = &p
 			default:
 				if r.Parameters != nil {
-					return invalid("rules", "only pull_request, required_status_checks, merge_queue and workflow_policy rules have parameters")
+					return invalid("rules", "only pull_request, required_status_checks, merge_queue, workflow_policy and required_workflows rules have parameters")
 				}
 			}
 			if !slices.Contains(types, string(r.Type)) {
@@ -487,6 +510,9 @@ func (s *Server) createRuleset(ctx context.Context, l layer, b *api.CreateRulese
 	if err := f.set(ctx, l, &b.Conditions, &b.Rules, &actors); err != nil {
 		return api.Ruleset{}, err
 	}
+	if err := s.checkRequired(ctx, l, f.rules); err != nil {
+		return api.Ruleset{}, err
+	}
 	id, err := q(ctx).CreateRuleset(ctx, db.CreateRulesetParams{EnterpriseID: l.eid, OrgID: l.oid, RepoID: l.rid,
 		Name: f.name, Target: f.target, Enforcement: f.enforcement, RefInclude: f.refInclude, RefExclude: f.refExclude,
 		RepoInclude: f.repoInclude, RepoExclude: f.repoExclude, PropInclude: f.propInclude, PropExclude: f.propExclude,
@@ -524,6 +550,11 @@ func (s *Server) updateRuleset(ctx context.Context, l layer, id uuid.UUID, b *ap
 	}
 	if err := f.set(ctx, l, b.Conditions, b.Rules, b.BypassActors); err != nil {
 		return api.Ruleset{}, err
+	}
+	if b.Rules != nil {
+		if err := s.checkRequired(ctx, l, f.rules); err != nil {
+			return api.Ruleset{}, err
+		}
 	}
 	if err := q(ctx).UpdateRuleset(ctx, db.UpdateRulesetParams{ID: id, Name: f.name, Target: f.target, Enforcement: f.enforcement,
 		RefInclude: f.refInclude, RefExclude: f.refExclude, RepoInclude: f.repoInclude, RepoExclude: f.repoExclude,
@@ -784,4 +815,47 @@ func (s *Server) GetRulesForRef(ctx context.Context, req api.GetRulesForRefReque
 		}
 	}
 	return api.GetRulesForRef200JSONResponse(out), nil
+}
+
+// checkRequired checks a ruleset's required workflows: each in a repo of
+// the ruleset's enterprise that the caller can read, at a ref that has
+// it. The rule runs it in every repo it applies to, so whoever sets it
+// must be able to see it.
+func (s *Server) checkRequired(ctx context.Context, l layer, raw []byte) error {
+	_, ps := rules.ParseRules(raw)
+	if ps.Workflows == nil {
+		return nil
+	}
+	for _, w := range ps.Workflows.Workflows {
+		owner, name, _ := strings.Cut(w.Repository, "/")
+		bad := func(why string) error {
+			return invalid("rules", "required workflow "+w.Key()+": "+why)
+		}
+		a, err := q(ctx).AuthorizeRepo(ctx, db.AuthorizeRepoParams{Owner: owner, Name: name})
+		if store.NotFound(err) || err == nil && (a.Deleted || !slices.Contains(a.Effective, "repo.contents.read")) {
+			return bad("no repository you can read")
+		}
+		if err != nil {
+			return internalError(err)
+		}
+		row, err := q(ctx).GetRepo(ctx, a.RepoID)
+		if err != nil {
+			return internalError(err)
+		}
+		src := fromGetRepo(row)
+		if src.Enterprise != l.eid.String() {
+			return bad("the repository is in another enterprise")
+		}
+		body, _, _, err := s.git.RawBlob(ctx, src.key(), w.Ref, w.Path)
+		if isNotFound(err) {
+			return bad("no such file at that ref")
+		}
+		if err != nil {
+			return gitError(err)
+		}
+		if _, err := io.Copy(io.Discard, io.LimitReader(body, actions.MaxWorkflowSize+1)); err != nil {
+			return gitError(err)
+		}
+	}
+	return nil
 }

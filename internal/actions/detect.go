@@ -31,6 +31,10 @@ func IsWorkflowFile(name string) bool {
 type Workflow struct {
 	Path    string
 	Content []byte
+	// Required is a ruleset's required workflow (Path is its key): it
+	// runs for every push and pull request it's required for, whatever its
+	// on: says.
+	Required bool
 }
 
 // Event is what happened, for matching workflows' on: against.
@@ -82,8 +86,11 @@ func PlanGranted(wfs []Workflow, ev Event, class, trust string, g Grants) ([]Pla
 			out = append(out, Planned{Workflow: wf.Path, Name: workflowName(w.Name, wf.Path), Err: err})
 			continue
 		}
-		matched := false
+		matched := wf.Required
 		for _, e := range events {
+			if matched {
+				break
+			}
 			ok, err := matches(e, ev)
 			if err != nil {
 				return nil, err

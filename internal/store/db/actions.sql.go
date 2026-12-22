@@ -613,6 +613,76 @@ func (q *Queries) ActionsRepoName(ctx context.Context, repo uuid.UUID) (string, 
 	return column_1, err
 }
 
+const actionsRequiredSource = `-- name: ActionsRequiredSource :many
+SELECT id::uuid AS id, gitdb_id::bigint AS gitdb_id FROM hagane_actions_required_source($1::uuid, $2::text, $3::text)
+`
+
+type ActionsRequiredSourceParams struct {
+	Repo  uuid.UUID
+	Owner string
+	Name  string
+}
+
+type ActionsRequiredSourceRow struct {
+	ID      uuid.UUID
+	GitdbID int64
+}
+
+func (q *Queries) ActionsRequiredSource(ctx context.Context, arg ActionsRequiredSourceParams) ([]ActionsRequiredSourceRow, error) {
+	rows, err := q.db.Query(ctx, actionsRequiredSource, arg.Repo, arg.Owner, arg.Name)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ActionsRequiredSourceRow{}
+	for rows.Next() {
+		var i ActionsRequiredSourceRow
+		if err := rows.Scan(&i.ID, &i.GitdbID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const actionsRequiredState = `-- name: ActionsRequiredState :many
+SELECT workflow::text AS workflow, status::text AS status FROM hagane_actions_required_state($1::uuid, $2::text, $3::text[])
+`
+
+type ActionsRequiredStateParams struct {
+	Repo      uuid.UUID
+	Sha       string
+	Workflows []string
+}
+
+type ActionsRequiredStateRow struct {
+	Workflow string
+	Status   string
+}
+
+func (q *Queries) ActionsRequiredState(ctx context.Context, arg ActionsRequiredStateParams) ([]ActionsRequiredStateRow, error) {
+	rows, err := q.db.Query(ctx, actionsRequiredState, arg.Repo, arg.Sha, arg.Workflows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ActionsRequiredStateRow{}
+	for rows.Next() {
+		var i ActionsRequiredStateRow
+		if err := rows.Scan(&i.Workflow, &i.Status); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const actionsRerun = `-- name: ActionsRerun :one
 SELECT coalesce(hagane_actions_rerun($1::uuid, $2::bigint, $3::boolean,
   $4::timestamptz), '')::text AS result

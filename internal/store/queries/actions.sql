@@ -313,3 +313,9 @@ SELECT hagane_actions_contributed(sqlc.arg(repo)::uuid, sqlc.arg(actor)::uuid)::
 
 -- name: ActionsRepoName :one
 SELECT coalesce(hagane_actions_repo_name(sqlc.arg(repo)::uuid), '')::text;
+
+-- name: ActionsRequiredSource :many
+SELECT id::uuid AS id, gitdb_id::bigint AS gitdb_id FROM hagane_actions_required_source(sqlc.arg(repo)::uuid, sqlc.arg(owner)::text, sqlc.arg(name)::text);
+
+-- name: ActionsRequiredState :many
+SELECT workflow::text AS workflow, status::text AS status FROM hagane_actions_required_state(sqlc.arg(repo)::uuid, sqlc.arg(sha)::text, sqlc.arg(workflows)::text[]);

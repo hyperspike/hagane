@@ -173,6 +173,7 @@ Two new rule types join the rulesets, next to required_status_checks and the com
   - Its jobs' statuses are required, as if listed in required_status_checks.
   - The repo can't edit it, and can't skip it with skip-CI.
   - Evaluate mode runs it without blocking.
+  - *As built (A8, 00067):* the ref is a full sha or `refs/tags/NAME`, and the rule's author must be able to read the file there (checked on create and update), in a repo of the ruleset's enterprise. The run's workflow is the key `OWNER/REPO/PATH@REF`, which no file of the target can be, and its `source_sha` is the required repo's commit. Merging checks the required run at the head (success or skipped), not a status, since the target's own workflow could post the same context; it reports as a `status_checks` blocker. A run's `on:` is ignored for the workflow it requires. Not yet: batches in a merge queue don't run required workflows (they gate entry instead), and nothing stops the target's workflow from being named the same in the UI.
 - **`workflow_policy`** sets the trusted-workflow knobs per org or repo:
   - the agent approval threshold (a review tier);
   - whether OIDC is granted to agent runs;

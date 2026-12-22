@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"github.com/hyperspike/hagane/internal/rules"
 	"io"
 	"log/slog"
@@ -225,15 +226,31 @@ func (s *Server) triggerRuns(ctx context.Context, svc *actions.Service, ev db.Ac
 		ref, sha = "refs/heads/"+ev.DefaultBranch, source
 	}
 	wfs, err := s.readWorkflows(ctx, key, source)
-	if err != nil || len(wfs) == 0 {
+	if err != nil {
 		return err
 	}
-	if wfs, err = s.enabledWorkflows(ctx, ev.RepoID, wfs, t.workflow); err != nil || len(wfs) == 0 {
+	if wfs, err = s.enabledWorkflows(ctx, ev.RepoID, wfs, t.workflow); err != nil {
 		return err
 	}
 	matchRef := t.ref
 	if t.number != 0 {
 		matchRef = "refs/heads/" + t.baseRef
+	}
+	// The rulesets' required workflows, read from their own repos, on
+	// every push and pull request: the repo's files don't decide them.
+	var required []requiredWorkflow
+	if t.event == "push" || t.event == "pull_request" {
+		if required, err = s.requiredWorkflows(ctx, ev, matchRef); err != nil {
+			return err
+		}
+		for _, rw := range required {
+			if rw.err == nil {
+				wfs = append(wfs, actions.Workflow{Path: rw.key, Content: rw.content, Required: true})
+			}
+		}
+	}
+	if len(wfs) == 0 && len(required) == 0 {
+		return nil
 	}
 	gh := &model.GithubContext{Event: map[string]any{}, EventName: t.event, Ref: ref, Sha: sha, HeadRef: t.headRef, BaseRef: t.baseRef}
 	switch {
@@ -284,9 +301,21 @@ func (s *Server) triggerRuns(ctx context.Context, svc *actions.Service, ev db.Ac
 	if err != nil {
 		return err
 	}
+	sources := map[string]string{}
+	for _, rw := range required {
+		if rw.err != nil {
+			// Its run fails, so the merge it gates stays blocked, and why shows.
+			planned = append(planned, actions.Planned{Workflow: rw.key, Name: rw.key, Err: rw.err})
+		}
+		sources[rw.key] = rw.sha
+	}
 	for _, p := range planned {
+		src := source
+		if s, ok := sources[p.Workflow]; ok && s != "" {
+			src = s // the required workflow's own commit
+		}
 		run := actions.Run{Repo: ev.RepoID, Workflow: p.Workflow, Name: p.Name, Event: t.event, Ref: ref, Sha: sha,
-			Source: source, Actor: &ev.ActorID, Trust: d.Trust, Jobs: p.Jobs, Concurrency: p.Concurrency, Payload: gh.Event,
+			Source: src, Actor: &ev.ActorID, Trust: d.Trust, Jobs: p.Jobs, Concurrency: p.Concurrency, Payload: gh.Event,
 			Approval: approval, Grants: grants.Perms(), OIDC: grants.OIDC,
 			TriggerKey: strings.Join([]string{t.event, t.action, strconv.FormatInt(t.number, 10), t.ref, t.sha, p.Workflow, t.nonce}, ":")}
 		if ev.ActorID == uuid.Nil {
@@ -471,4 +500,85 @@ func (s *Server) runPolicy(ctx context.Context, repo uuid.UUID, defaultBranch, r
 	}
 	pol, _ := rules.Policy(repoRulesets(rows), rules.Repo{Name: name, DefaultBranch: defaultBranch}, ref)
 	return pol, nil
+}
+
+// requiredWorkflow is a required workflow as read for a run: its content
+// at its pinned ref, and that ref's commit; or why it couldn't be read.
+type requiredWorkflow struct {
+	key, sha string
+	content  []byte
+	err      error
+}
+
+// requiredWorkflows are the required workflows of ev's repo's rulesets for
+// runs on ref, each read from its own repo.
+func (s *Server) requiredWorkflows(ctx context.Context, ev db.ActionsEventsRow, ref string) ([]requiredWorkflow, error) {
+	qs := s.store.Queries()
+	name, err := qs.ActionsRepoName(ctx, ev.RepoID)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := qs.RepoRulesets(ctx, ev.RepoID)
+	if err != nil {
+		return nil, err
+	}
+	var out []requiredWorkflow
+	seen := map[string]bool{}
+	for _, r := range rules.RequiredFor(repoRulesets(rows), rules.Repo{Name: name, DefaultBranch: ev.DefaultBranch}, ref) {
+		k := r.Key()
+		if seen[k] {
+			continue
+		}
+		seen[k] = true
+		rw := requiredWorkflow{key: k}
+		rw.content, rw.sha, rw.err = s.readRequired(ctx, ev.RepoID, r.RequiredWorkflow)
+		if rw.err != nil && !errors.Is(rw.err, errRequired) {
+			return nil, rw.err
+		}
+		out = append(out, rw)
+	}
+	return out, nil
+}
+
+var errRequired = errors.New("required workflow")
+
+// readRequired reads w from its repo, which must be in repo's enterprise:
+// its content and its ref's commit. A missing repo, ref or file is an
+// errRequired, which fails the run.
+func (s *Server) readRequired(ctx context.Context, repo uuid.UUID, w rules.RequiredWorkflow) ([]byte, string, error) {
+	owner, name, _ := strings.Cut(w.Repository, "/")
+	src, err := s.store.Queries().ActionsRequiredSource(ctx, db.ActionsRequiredSourceParams{Repo: repo, Owner: owner, Name: name})
+	if err != nil {
+		return nil, "", err
+	}
+	if len(src) == 0 {
+		return nil, "", fmt.Errorf("%w %s: no repository %s here", errRequired, w.Key(), w.Repository)
+	}
+	key := RepoKey{ID: src[0].ID.String(), GitdbID: src[0].GitdbID}
+	sha := w.Ref
+	if tag, ok := strings.CutPrefix(w.Ref, "refs/tags/"); ok {
+		c, found, err := s.git.Ref(ctx, key, "refs/tags/"+tag)
+		if err != nil {
+			return nil, "", err
+		}
+		if !found {
+			return nil, "", fmt.Errorf("%w %s: no tag %s", errRequired, w.Key(), tag)
+		}
+		sha = c
+	}
+	body, _, _, err := s.git.RawBlob(ctx, key, sha, w.Path)
+	if isNotFound(err) {
+		return nil, "", fmt.Errorf("%w %s: no %s at %s", errRequired, w.Key(), w.Path, w.Ref)
+	}
+	if err != nil {
+		return nil, "", err
+	}
+	b, err := io.ReadAll(io.LimitReader(body, actions.MaxWorkflowSize+1))
+	if err != nil {
+		return nil, "", err
+	}
+	if len(b) > actions.MaxWorkflowSize {
+		return nil, "", fmt.Errorf("%w %s: over 256 KiB", errRequired, w.Key())
+	}
+	return b, sha, nil
 }

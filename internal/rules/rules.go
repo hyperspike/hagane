@@ -83,11 +83,15 @@ const (
 	// token and OIDC may do, and which fork pull requests need approval.
 	// It refuses no write.
 	WorkflowPolicy = "workflow_policy"
+	// RequiredWorkflows runs workflows from other repositories, pinned, on
+	// every push to a matching branch and every pull request into one; a
+	// pull request merges only once they've succeeded on its head.
+	RequiredWorkflows = "required_workflows"
 )
 
 // Types are the rule types, for validation.
 var Types = []string{Creation, UpdateRule, Deletion, NonFastForward, Agents, PullRequest, RequiredStatusChecks, MergeQueue,
-	RequiredLinearHistory, RequiredSignatures, WorkflowPolicy}
+	RequiredLinearHistory, RequiredSignatures, WorkflowPolicy, RequiredWorkflows}
 
 // Ruleset is a ruleset as it applies to one caller on one repo.
 type Ruleset struct {
@@ -101,12 +105,65 @@ type Ruleset struct {
 	StatusChecks             *StatusCheckParams
 	MergeQueue               *QueueParams
 	Policy                   *PolicyParams
+	Workflows                *WorkflowParams
 	Bypassed                 bool // the caller is one of its bypass actors
 }
 
 // SetParams sets the parameters of its rules that have them.
 func (rs *Ruleset) SetParams(ps Params) {
 	rs.PullRequest, rs.StatusChecks, rs.MergeQueue, rs.Policy = ps.PullRequest, ps.StatusChecks, ps.MergeQueue, ps.Policy
+	rs.Workflows = ps.Workflows
+}
+
+// WorkflowParams are the required_workflows rule's.
+type WorkflowParams struct {
+	Workflows []RequiredWorkflow `json:"workflows"`
+}
+
+// RequiredWorkflow is a workflow file of another repository at a pinned
+// ref: a commit's full sha, or a tag (refs/tags/NAME).
+type RequiredWorkflow struct {
+	Repository string `json:"repository"` // OWNER/REPO
+	Path       string `json:"path"`
+	Ref        string `json:"ref"`
+}
+
+// Key is its runs' workflow: OWNER/REPO/PATH@REF, which no file of the
+// target repo can be.
+func (w RequiredWorkflow) Key() string { return w.Repository + "/" + w.Path + "@" + w.Ref }
+
+// Merge combines params: every workflow.
+func (p WorkflowParams) Merge(o WorkflowParams) WorkflowParams {
+	for _, w := range o.Workflows {
+		if !slices.Contains(p.Workflows, w) {
+			p.Workflows = append(p.Workflows, w)
+		}
+	}
+	return p
+}
+
+// Required is a required workflow for a ref, and the rule that requires
+// it.
+type Required struct {
+	Hit
+	RequiredWorkflow
+	Bypassed bool
+}
+
+// RequiredFor are the required workflows for runs on, and merges into,
+// ref: evaluate-mode ones too (they run, and only report).
+func RequiredFor(sets []Ruleset, repo Repo, ref string) []Required {
+	var out []Required
+	for _, rs := range sets {
+		if rs.Workflows == nil || !Applies(rs, repo, ref) {
+			continue
+		}
+		for _, w := range rs.Workflows.Workflows {
+			out = append(out, Required{Hit: Hit{RulesetID: rs.ID, Ruleset: rs.Name, Level: rs.Level, Rule: RequiredWorkflows,
+				Evaluate: rs.Enforcement == "evaluate"}, RequiredWorkflow: w, Bypassed: rs.Bypassed})
+		}
+	}
+	return out
 }
 
 // PolicyParams are the workflow_policy rule's.
@@ -297,6 +354,7 @@ type Params struct {
 	StatusChecks *StatusCheckParams
 	MergeQueue   *QueueParams
 	Policy       *PolicyParams
+	Workflows    *WorkflowParams
 }
 
 // ParseRules reads a ruleset's stored rules: their types, and the
@@ -332,6 +390,10 @@ func ParseRules(raw []byte) (types []string, ps Params) {
 			p := PolicyParams{}
 			_ = json.Unmarshal(r.Parameters, &p)
 			ps.Policy = &p
+		case RequiredWorkflows:
+			p := WorkflowParams{}
+			_ = json.Unmarshal(r.Parameters, &p)
+			ps.Workflows = &p
 		}
 	}
 	return types, ps
@@ -365,6 +427,12 @@ func EncodeRules(types []string, ps Params) []byte {
 			p := PolicyParams{}
 			if ps.Policy != nil {
 				p = *ps.Policy
+			}
+			params = p
+		case RequiredWorkflows:
+			p := WorkflowParams{Workflows: []RequiredWorkflow{}}
+			if ps.Workflows != nil {
+				p = *ps.Workflows
 			}
 			params = p
 		default:

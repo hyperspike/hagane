@@ -81,9 +81,15 @@ func (s *Server) mergeBlockers(ctx context.Context, sc scope, i db.Issue, p db.P
 	if err != nil {
 		return nil, internalError(err)
 	}
-	prs := rules.PullRequests(repoRulesets(rows), rules.Repo{Name: sc.repo.Name, DefaultBranch: sc.repo.DefaultBranch}, fullRef(p.BaseRef))
-	if len(prs) == 0 {
+	sets, rrepo := repoRulesets(rows), rules.Repo{Name: sc.repo.Name, DefaultBranch: sc.repo.DefaultBranch}
+	prs := rules.PullRequests(sets, rrepo, fullRef(p.BaseRef))
+	required := rules.RequiredFor(sets, rrepo, fullRef(p.BaseRef))
+	if len(prs) == 0 && len(required) == 0 {
 		return []api.MergeBlocker{}, nil
+	}
+	wbs, err := requiredBlockers(ctx, sc, head, required)
+	if err != nil {
+		return nil, err
 	}
 	reviews, err := q(ctx).ListPullReviews(ctx, i.ID)
 	if err != nil {
@@ -212,6 +218,48 @@ func (s *Server) mergeBlockers(ctx context.Context, sc scope, i db.Issue, p db.P
 				add(api.BlockerThreads, fmt.Sprintf("%d unresolved conversation(s).", n))
 			}
 		}
+	}
+	return append(out, wbs...), nil
+}
+
+// requiredBlockers are the required workflows whose runs at head haven't
+// succeeded. Their runs, not statuses, decide: a workflow of the repo's
+// own could post the same status context.
+func requiredBlockers(ctx context.Context, sc scope, head string, required []rules.Required) ([]api.MergeBlocker, error) {
+	if len(required) == 0 {
+		return nil, nil
+	}
+	var keys []string
+	for _, r := range required {
+		keys = append(keys, r.Key())
+	}
+	rows, err := q(ctx).ActionsRequiredState(ctx, db.ActionsRequiredStateParams{Repo: sc.rid, Sha: head, Workflows: keys})
+	if err != nil {
+		return nil, internalError(err)
+	}
+	state := map[string]string{}
+	for _, r := range rows {
+		state[r.Workflow] = r.Status
+	}
+	var out []api.MergeBlocker
+	for _, r := range required {
+		st, ok := state[r.Key()]
+		if st == "success" || st == "skipped" {
+			continue
+		}
+		msg := "Required workflow " + r.Key() + ": "
+		switch {
+		case !ok:
+			msg += "hasn't run on the head."
+		case st == "waiting":
+			msg += "waiting for approval."
+		case st == "queued" || st == "running":
+			msg += st + "."
+		default:
+			msg += "it ended " + st + "."
+		}
+		out = append(out, api.MergeBlocker{Kind: api.BlockerStatusChecks, Message: msg, Ruleset: r.Ruleset,
+			RulesetId: uuid.MustParse(r.RulesetID), Evaluate: r.Evaluate, Bypassed: r.Bypassed})
 	}
 	return out, nil
 }
