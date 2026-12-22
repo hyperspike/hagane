@@ -26,9 +26,10 @@ const sections = computed(() =>
     { key: "bots", label: "Bots", icon: "hubot", show: can("org.bots.read") },
     { key: "agents", label: "Agents", icon: "cpu", show: can("org.agents.read") },
     { key: "rules", label: "Rulesets", icon: "shield-lock", show: can("org.rulesets.read") },
+    { key: "runners", label: "Runners", icon: "cpu", show: can("org.runners.write") },
     { key: "hooks", label: "Webhooks", icon: "webhook", show: can("org.webhooks.read") },
   ].filter((s) => s.show) as {
-    key: "" | "members" | "teams" | "bots" | "agents" | "rules" | "hooks";
+    key: "" | "members" | "teams" | "bots" | "agents" | "rules" | "runners" | "hooks";
     label: string;
     icon: "gear" | "person" | "people" | "hubot" | "cpu" | "shield-lock" | "webhook";
   }[],

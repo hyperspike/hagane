@@ -192,7 +192,7 @@ const remove = () =>
             <Avatar :name="m.login" :size="24" />
             <p class="grow">
               <RouterLink :to="ownerLink(m.login)" class="strong">{{ m.login }}</RouterLink>
-              <span v-if="m.display_name" class="secondary"> {{ m.display_name }}</span>
+              {{ " " }}<span v-if="m.display_name" class="secondary">{{ m.display_name }}</span>
             </p>
             <template v-if="canManage && !fromIdp">
               <label :for="`tm-r-${m.login}`" class="sr-only">Team role of {{ m.login }}</label>

@@ -91,7 +91,7 @@ async function make() {
           <div class="main">
             <p>
               <RouterLink :to="orgTeamLink(org, x.team.slug)" class="strong">{{ x.team.name }}</RouterLink>
-              <span class="muted mono small"> @{{ org }}/{{ x.team.slug }}</span>
+              {{ " " }}<span class="muted mono small">@{{ org }}/{{ x.team.slug }}</span>
               <span v-if="x.team.idp_group" class="tag tag-outline" :title="`Members come from ${x.team.idp_group.display_name}`">IdP group</span>
             </p>
             <p v-if="x.team.description" class="small secondary ellipsis">{{ x.team.description }}</p>

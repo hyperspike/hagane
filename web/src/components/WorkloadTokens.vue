@@ -148,7 +148,7 @@ const narrowed = (t: WorkloadToken) =>
         <div class="grow">
           <p>
             <strong>{{ t.name || "Token" }}</strong>
-            <span v-if="t.run" class="mono small secondary"> {{ t.run }}</span>
+            {{ " " }}<span v-if="t.run" class="mono small secondary">{{ t.run }}</span>
           </p>
           <p class="small secondary">
             {{ narrowed(t) }} · expires <RelTime :at="t.expires_at" /> ·
@@ -168,7 +168,7 @@ const narrowed = (t: WorkloadToken) =>
       <summary class="small secondary">{{ past.length }} revoked or expired</summary>
       <ul class="list">
         <li v-for="t in past" :key="t.id" class="box-row row small secondary">
-          <span class="grow">{{ t.name || "Token" }}<span v-if="t.run" class="mono"> {{ t.run }}</span></span>
+          <span class="grow">{{ t.name || "Token" }}{{ " " }}<span v-if="t.run" class="mono">{{ t.run }}</span></span>
           <span>{{ t.revoked ? "Revoked" : "Expired" }}</span>
         </li>
       </ul>

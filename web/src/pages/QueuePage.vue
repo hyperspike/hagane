@@ -48,7 +48,7 @@ function pick(e: Event) {
           <div class="main">
             <p>
               <RouterLink :to="pullLink(repoRef, e.number)" class="strong">{{ e.title }}</RouterLink>
-              <span class="muted"> #{{ e.number }}</span>
+              {{ " " }}<span class="muted">#{{ e.number }}</span>
               <span v-if="e.state === 'batched'" class="tag tag-outline">Being tested</span>
             </p>
             <p class="small muted">

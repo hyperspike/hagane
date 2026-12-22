@@ -96,7 +96,7 @@ async function make() {
         <div class="grow">
           <p>
             <RouterLink :to="orgAgentLink(org, a.login)" class="strong">{{ a.login }}</RouterLink>
-            <span v-if="a.display_name" class="secondary"> {{ a.display_name }}</span>
+            {{ " " }}<span v-if="a.display_name" class="secondary">{{ a.display_name }}</span>
             <span v-if="a.on_behalf_of === session.user?.login" class="tag tag-outline">Yours</span>
           </p>
           <p class="small secondary">

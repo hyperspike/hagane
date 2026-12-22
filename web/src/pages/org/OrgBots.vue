@@ -92,7 +92,7 @@ async function make() {
         <div class="grow">
           <p>
             <RouterLink :to="orgBotLink(org, b.login)" class="strong">{{ b.login }}</RouterLink>
-            <span v-if="b.display_name" class="secondary"> {{ b.display_name }}</span>
+            {{ " " }}<span v-if="b.display_name" class="secondary">{{ b.display_name }}</span>
             <span v-if="b.spiffe_id" class="tag tag-outline" :title="b.spiffe_id">SPIFFE</span>
           </p>
           <p v-if="b.description" class="small secondary ellipsis">{{ b.description }}</p>

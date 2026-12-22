@@ -58,3 +58,6 @@ export type Ruleset = S["Ruleset"];
 export type CreateRuleset = S["CreateRuleset"];
 export type RulesetRule = S["RulesetRule"];
 export type BypassActor = S["BypassActor"];
+export type Runner = S["Runner"];
+export type RunnerToken = S["RunnerToken"];
+export type CreateRunnerToken = S["CreateRunnerToken"];
