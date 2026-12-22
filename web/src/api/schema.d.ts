@@ -2998,6 +2998,84 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/repos/{owner}/{repo}/actions/runs/{run_number}/artifacts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                /** @description The run's number in the repo. */
+                run_number: components["parameters"]["RunNumberParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List a workflow run's artifacts
+         * @description Every attempt's that hasn't expired, oldest first.
+         */
+        get: operations["listRunArtifacts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/actions/artifacts/{artifact_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                artifact_id: components["parameters"]["ArtifactIDParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete an artifact
+         * @description Before it expires. Jobs of its run still running no longer see it.
+         */
+        delete: operations["deleteArtifact"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/actions/artifacts/{artifact_id}/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                artifact_id: components["parameters"]["ArtifactIDParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Download an artifact
+         * @description Streams its bytes from the blob store, with `Content-Disposition:
+         *     attachment` and a sandboxing CSP, as getRawBlob is served: an artifact
+         *     is what a job made, so it's untrusted content.
+         */
+        get: operations["downloadArtifact"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/repos/{owner}/{repo}/actions/trusted": {
         parameters: {
             query?: never;
@@ -4973,6 +5051,37 @@ export interface components {
         };
         WorkflowJobPage: {
             items: components["schemas"]["WorkflowJob"][];
+        };
+        /** @description A file a job uploaded with actions/upload-artifact@v4: a zip unless the job uploaded one file unarchived (content_type then says what it is). The run's jobs see the latest attempt's of each name. */
+        WorkflowArtifact: {
+            /** Format: int64 */
+            id: number;
+            name: string;
+            /**
+             * Format: int64
+             * @description Its bytes.
+             */
+            size: number;
+            content_type: string;
+            /** @description The run attempt that uploaded it. */
+            attempt: number;
+            /**
+             * Format: int64
+             * @description The job that uploaded it.
+             */
+            job_id: number;
+            /** @description What the uploader said its hash was (sha256:…); unchecked. */
+            digest?: string;
+            /** Format: date-time */
+            created_at: string;
+            /**
+             * Format: date-time
+             * @description When it's deleted.
+             */
+            expires_at: string;
+        };
+        WorkflowArtifactPage: {
+            items: components["schemas"]["WorkflowArtifact"][];
         };
         JobLog: {
             lines: components["schemas"]["JobLogLine"][];
@@ -6987,6 +7096,7 @@ export interface components {
         RunnerIDParam: number;
         /** @description The run's number in the repo. */
         RunNumberParam: number;
+        ArtifactIDParam: number;
         JobIDParam: number;
         /** @description A secret's or variable's name; matched without regard to case, kept uppercase. */
         ActionsNameParam: string;
@@ -12677,6 +12787,86 @@ export interface operations {
             };
             404: components["responses"]["NotFoundResponse"];
             409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listRunArtifacts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                /** @description The run's number in the repo. */
+                run_number: components["parameters"]["RunNumberParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The run's artifacts. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowArtifactPage"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    deleteArtifact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                artifact_id: components["parameters"]["ArtifactIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    downloadArtifact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                artifact_id: components["parameters"]["ArtifactIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The artifact's bytes. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
             default: components["responses"]["ErrorResponse"];
         };
     };

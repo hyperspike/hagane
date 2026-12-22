@@ -195,3 +195,58 @@ SELECT sub::text AS sub, repository::text AS repository, repository_owner::text 
   ref::text AS ref, sha::text AS sha, source_sha::text AS source_sha, actor::text AS actor, coalesce(actor_id, '00000000-0000-0000-0000-000000000000')::uuid AS actor_id, job::text AS job,
   trust::text AS trust, default_branch::text AS default_branch
 FROM hagane_actions_oidc(sqlc.arg(secret)::bytea, sqlc.arg(run)::bigint, sqlc.arg(audience)::text, sqlc.arg(now)::timestamptz);
+
+-- name: RunnerTaskJob :one
+SELECT coalesce(hagane_runner_task_job(sqlc.arg(runner)::bigint, sqlc.arg(task)::bigint), 0)::bigint AS job_id;
+
+-- name: ActionsRuntimeSet :exec
+SELECT hagane_actions_runtime_set(sqlc.arg(runner)::bigint, sqlc.arg(task)::bigint, sqlc.arg(hash)::bytea);
+
+-- name: ActionsRuntime :many
+SELECT task_id::bigint AS task_id, run_id::bigint AS run_id, job_id::bigint AS job_id, attempt::int AS attempt,
+  repo_id::uuid AS repo_id, org_id::uuid AS org_id, key::bytea AS key
+FROM hagane_actions_runtime(sqlc.narg(hash)::bytea, sqlc.arg(task)::bigint);
+
+-- name: ArtifactCreate :one
+SELECT id::bigint AS id, problem::text AS problem, stale::text[] AS stale
+FROM hagane_artifact_create(sqlc.arg(task)::bigint, sqlc.arg(name)::text, sqlc.arg(content_type)::text,
+  sqlc.arg(expires)::timestamptz, sqlc.arg(now)::timestamptz);
+
+-- name: ArtifactBlock :one
+SELECT problem::text AS problem, stale::text AS stale
+FROM hagane_artifact_block(sqlc.arg(task)::bigint, sqlc.arg(artifact)::bigint, sqlc.arg(block_id)::text,
+  sqlc.arg(size)::bigint, sqlc.arg(blob_key)::text, sqlc.arg(quota)::bigint);
+
+-- name: ArtifactBlocklist :one
+SELECT hagane_artifact_blocklist(sqlc.arg(task)::bigint, sqlc.arg(artifact)::bigint, sqlc.arg(ids)::text[])::boolean AS ok;
+
+-- name: ArtifactPending :one
+SELECT coalesce(hagane_artifact_pending(sqlc.arg(task)::bigint, sqlc.arg(name)::text), 0)::bigint AS id;
+
+-- name: ArtifactFinalize :one
+SELECT problem::text AS problem, stale::text[] AS stale
+FROM hagane_artifact_finalize(sqlc.arg(task)::bigint, sqlc.arg(artifact)::bigint, sqlc.arg(size)::bigint,
+  sqlc.arg(hash)::text, sqlc.arg(now)::timestamptz);
+
+-- name: ArtifactList :many
+SELECT id::bigint AS id, run_id::bigint AS run_id, job_id::bigint AS job_id, name::text AS name, size::bigint AS size,
+  content_type::text AS content_type, created_at::timestamptz AS created_at, keys::text[] AS keys, sizes::bigint[] AS sizes
+FROM hagane_artifact_list(sqlc.arg(task)::bigint, sqlc.arg(name)::text, sqlc.arg(id)::bigint, sqlc.arg(now)::timestamptz);
+
+-- name: ArtifactDelete :many
+SELECT id::bigint AS id, keys::text[] AS keys FROM hagane_artifact_delete(sqlc.arg(task)::bigint, sqlc.arg(name)::text);
+
+-- name: RunArtifacts :many
+SELECT id, name, size, content_type, attempt, job_id, hash, created_at, expires_at FROM workflow_artifacts
+WHERE run_id = sqlc.arg(run) AND status = 'uploaded' AND expires_at > sqlc.arg(now)
+ORDER BY id;
+
+-- name: RepoArtifact :one
+SELECT a.id, a.name, a.size, a.content_type,
+  coalesce((SELECT array_agg(b.blob_key ORDER BY o.n) FROM unnest(a.blocks) WITH ORDINALITY o(bid, n)
+            JOIN artifact_blocks b ON b.artifact_id = a.id AND b.block_id = o.bid), '{}')::text[] AS keys
+FROM workflow_artifacts a
+WHERE a.id = sqlc.arg(id) AND a.repo_id = sqlc.arg(repo) AND a.status = 'uploaded' AND a.expires_at > sqlc.arg(now);
+
+-- name: ArtifactRemove :one
+SELECT hagane_artifact_remove(sqlc.arg(repo)::uuid, sqlc.arg(id)::bigint)::text[] AS keys;

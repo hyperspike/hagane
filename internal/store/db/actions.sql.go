@@ -517,6 +517,70 @@ func (q *Queries) ActionsRerun(ctx context.Context, arg ActionsRerunParams) (str
 	return result, err
 }
 
+const actionsRuntime = `-- name: ActionsRuntime :many
+SELECT task_id::bigint AS task_id, run_id::bigint AS run_id, job_id::bigint AS job_id, attempt::int AS attempt,
+  repo_id::uuid AS repo_id, org_id::uuid AS org_id, key::bytea AS key
+FROM hagane_actions_runtime($1::bytea, $2::bigint)
+`
+
+type ActionsRuntimeParams struct {
+	Hash []byte
+	Task int64
+}
+
+type ActionsRuntimeRow struct {
+	TaskID  int64
+	RunID   int64
+	JobID   int64
+	Attempt int32
+	RepoID  uuid.UUID
+	OrgID   uuid.UUID
+	Key     []byte
+}
+
+func (q *Queries) ActionsRuntime(ctx context.Context, arg ActionsRuntimeParams) ([]ActionsRuntimeRow, error) {
+	rows, err := q.db.Query(ctx, actionsRuntime, arg.Hash, arg.Task)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ActionsRuntimeRow{}
+	for rows.Next() {
+		var i ActionsRuntimeRow
+		if err := rows.Scan(
+			&i.TaskID,
+			&i.RunID,
+			&i.JobID,
+			&i.Attempt,
+			&i.RepoID,
+			&i.OrgID,
+			&i.Key,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const actionsRuntimeSet = `-- name: ActionsRuntimeSet :exec
+SELECT hagane_actions_runtime_set($1::bigint, $2::bigint, $3::bytea)
+`
+
+type ActionsRuntimeSetParams struct {
+	Runner int64
+	Task   int64
+	Hash   []byte
+}
+
+func (q *Queries) ActionsRuntimeSet(ctx context.Context, arg ActionsRuntimeSetParams) error {
+	_, err := q.db.Exec(ctx, actionsRuntimeSet, arg.Runner, arg.Task, arg.Hash)
+	return err
+}
+
 const actionsUntrust = `-- name: ActionsUntrust :one
 SELECT coalesce(hagane_actions_untrust($1::uuid, $2::text)::text, '')::text AS result
 `
@@ -542,6 +606,248 @@ func (q *Queries) ActionsVersion(ctx context.Context, enterprise uuid.UUID) (int
 	var version int64
 	err := row.Scan(&version)
 	return version, err
+}
+
+const artifactBlock = `-- name: ArtifactBlock :one
+SELECT problem::text AS problem, stale::text AS stale
+FROM hagane_artifact_block($1::bigint, $2::bigint, $3::text,
+  $4::bigint, $5::text, $6::bigint)
+`
+
+type ArtifactBlockParams struct {
+	Task     int64
+	Artifact int64
+	BlockID  string
+	Size     int64
+	BlobKey  string
+	Quota    int64
+}
+
+type ArtifactBlockRow struct {
+	Problem string
+	Stale   string
+}
+
+func (q *Queries) ArtifactBlock(ctx context.Context, arg ArtifactBlockParams) (ArtifactBlockRow, error) {
+	row := q.db.QueryRow(ctx, artifactBlock,
+		arg.Task,
+		arg.Artifact,
+		arg.BlockID,
+		arg.Size,
+		arg.BlobKey,
+		arg.Quota,
+	)
+	var i ArtifactBlockRow
+	err := row.Scan(&i.Problem, &i.Stale)
+	return i, err
+}
+
+const artifactBlocklist = `-- name: ArtifactBlocklist :one
+SELECT hagane_artifact_blocklist($1::bigint, $2::bigint, $3::text[])::boolean AS ok
+`
+
+type ArtifactBlocklistParams struct {
+	Task     int64
+	Artifact int64
+	Ids      []string
+}
+
+func (q *Queries) ArtifactBlocklist(ctx context.Context, arg ArtifactBlocklistParams) (bool, error) {
+	row := q.db.QueryRow(ctx, artifactBlocklist, arg.Task, arg.Artifact, arg.Ids)
+	var ok bool
+	err := row.Scan(&ok)
+	return ok, err
+}
+
+const artifactCreate = `-- name: ArtifactCreate :one
+SELECT id::bigint AS id, problem::text AS problem, stale::text[] AS stale
+FROM hagane_artifact_create($1::bigint, $2::text, $3::text,
+  $4::timestamptz, $5::timestamptz)
+`
+
+type ArtifactCreateParams struct {
+	Task        int64
+	Name        string
+	ContentType string
+	Expires     time.Time
+	Now         time.Time
+}
+
+type ArtifactCreateRow struct {
+	ID      int64
+	Problem string
+	Stale   []string
+}
+
+func (q *Queries) ArtifactCreate(ctx context.Context, arg ArtifactCreateParams) (ArtifactCreateRow, error) {
+	row := q.db.QueryRow(ctx, artifactCreate,
+		arg.Task,
+		arg.Name,
+		arg.ContentType,
+		arg.Expires,
+		arg.Now,
+	)
+	var i ArtifactCreateRow
+	err := row.Scan(&i.ID, &i.Problem, &i.Stale)
+	return i, err
+}
+
+const artifactDelete = `-- name: ArtifactDelete :many
+SELECT id::bigint AS id, keys::text[] AS keys FROM hagane_artifact_delete($1::bigint, $2::text)
+`
+
+type ArtifactDeleteParams struct {
+	Task int64
+	Name string
+}
+
+type ArtifactDeleteRow struct {
+	ID   int64
+	Keys []string
+}
+
+func (q *Queries) ArtifactDelete(ctx context.Context, arg ArtifactDeleteParams) ([]ArtifactDeleteRow, error) {
+	rows, err := q.db.Query(ctx, artifactDelete, arg.Task, arg.Name)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ArtifactDeleteRow{}
+	for rows.Next() {
+		var i ArtifactDeleteRow
+		if err := rows.Scan(&i.ID, &i.Keys); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const artifactFinalize = `-- name: ArtifactFinalize :one
+SELECT problem::text AS problem, stale::text[] AS stale
+FROM hagane_artifact_finalize($1::bigint, $2::bigint, $3::bigint,
+  $4::text, $5::timestamptz)
+`
+
+type ArtifactFinalizeParams struct {
+	Task     int64
+	Artifact int64
+	Size     int64
+	Hash     string
+	Now      time.Time
+}
+
+type ArtifactFinalizeRow struct {
+	Problem string
+	Stale   []string
+}
+
+func (q *Queries) ArtifactFinalize(ctx context.Context, arg ArtifactFinalizeParams) (ArtifactFinalizeRow, error) {
+	row := q.db.QueryRow(ctx, artifactFinalize,
+		arg.Task,
+		arg.Artifact,
+		arg.Size,
+		arg.Hash,
+		arg.Now,
+	)
+	var i ArtifactFinalizeRow
+	err := row.Scan(&i.Problem, &i.Stale)
+	return i, err
+}
+
+const artifactList = `-- name: ArtifactList :many
+SELECT id::bigint AS id, run_id::bigint AS run_id, job_id::bigint AS job_id, name::text AS name, size::bigint AS size,
+  content_type::text AS content_type, created_at::timestamptz AS created_at, keys::text[] AS keys, sizes::bigint[] AS sizes
+FROM hagane_artifact_list($1::bigint, $2::text, $3::bigint, $4::timestamptz)
+`
+
+type ArtifactListParams struct {
+	Task int64
+	Name string
+	ID   int64
+	Now  time.Time
+}
+
+type ArtifactListRow struct {
+	ID          int64
+	RunID       int64
+	JobID       int64
+	Name        string
+	Size        int64
+	ContentType string
+	CreatedAt   time.Time
+	Keys        []string
+	Sizes       []int64
+}
+
+func (q *Queries) ArtifactList(ctx context.Context, arg ArtifactListParams) ([]ArtifactListRow, error) {
+	rows, err := q.db.Query(ctx, artifactList,
+		arg.Task,
+		arg.Name,
+		arg.ID,
+		arg.Now,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ArtifactListRow{}
+	for rows.Next() {
+		var i ArtifactListRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.RunID,
+			&i.JobID,
+			&i.Name,
+			&i.Size,
+			&i.ContentType,
+			&i.CreatedAt,
+			&i.Keys,
+			&i.Sizes,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const artifactPending = `-- name: ArtifactPending :one
+SELECT coalesce(hagane_artifact_pending($1::bigint, $2::text), 0)::bigint AS id
+`
+
+type ArtifactPendingParams struct {
+	Task int64
+	Name string
+}
+
+func (q *Queries) ArtifactPending(ctx context.Context, arg ArtifactPendingParams) (int64, error) {
+	row := q.db.QueryRow(ctx, artifactPending, arg.Task, arg.Name)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
+}
+
+const artifactRemove = `-- name: ArtifactRemove :one
+SELECT hagane_artifact_remove($1::uuid, $2::bigint)::text[] AS keys
+`
+
+type ArtifactRemoveParams struct {
+	Repo uuid.UUID
+	ID   int64
+}
+
+func (q *Queries) ArtifactRemove(ctx context.Context, arg ArtifactRemoveParams) ([]string, error) {
+	row := q.db.QueryRow(ctx, artifactRemove, arg.Repo, arg.ID)
+	var keys []string
+	err := row.Scan(&keys)
+	return keys, err
 }
 
 const createRunnerToken = `-- name: CreateRunnerToken :one
@@ -1105,6 +1411,94 @@ func (q *Queries) ListWorkflowRuns(ctx context.Context, arg ListWorkflowRunsPara
 	return items, nil
 }
 
+const repoArtifact = `-- name: RepoArtifact :one
+SELECT a.id, a.name, a.size, a.content_type,
+  coalesce((SELECT array_agg(b.blob_key ORDER BY o.n) FROM unnest(a.blocks) WITH ORDINALITY o(bid, n)
+            JOIN artifact_blocks b ON b.artifact_id = a.id AND b.block_id = o.bid), '{}')::text[] AS keys
+FROM workflow_artifacts a
+WHERE a.id = $1 AND a.repo_id = $2 AND a.status = 'uploaded' AND a.expires_at > $3
+`
+
+type RepoArtifactParams struct {
+	ID   int64
+	Repo uuid.UUID
+	Now  time.Time
+}
+
+type RepoArtifactRow struct {
+	ID          int64
+	Name        string
+	Size        int64
+	ContentType string
+	Keys        []string
+}
+
+func (q *Queries) RepoArtifact(ctx context.Context, arg RepoArtifactParams) (RepoArtifactRow, error) {
+	row := q.db.QueryRow(ctx, repoArtifact, arg.ID, arg.Repo, arg.Now)
+	var i RepoArtifactRow
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Size,
+		&i.ContentType,
+		&i.Keys,
+	)
+	return i, err
+}
+
+const runArtifacts = `-- name: RunArtifacts :many
+SELECT id, name, size, content_type, attempt, job_id, hash, created_at, expires_at FROM workflow_artifacts
+WHERE run_id = $1 AND status = 'uploaded' AND expires_at > $2
+ORDER BY id
+`
+
+type RunArtifactsParams struct {
+	Run int64
+	Now time.Time
+}
+
+type RunArtifactsRow struct {
+	ID          int64
+	Name        string
+	Size        int64
+	ContentType string
+	Attempt     int32
+	JobID       int64
+	Hash        string
+	CreatedAt   time.Time
+	ExpiresAt   time.Time
+}
+
+func (q *Queries) RunArtifacts(ctx context.Context, arg RunArtifactsParams) ([]RunArtifactsRow, error) {
+	rows, err := q.db.Query(ctx, runArtifacts, arg.Run, arg.Now)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []RunArtifactsRow{}
+	for rows.Next() {
+		var i RunArtifactsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Size,
+			&i.ContentType,
+			&i.Attempt,
+			&i.JobID,
+			&i.Hash,
+			&i.CreatedAt,
+			&i.ExpiresAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const runnerByUUID = `-- name: RunnerByUUID :one
 SELECT id::bigint AS id, enterprise_id::uuid AS enterprise_id, org_id::uuid AS org_id, repo_id::uuid AS repo_id,
   class::text AS class, name::text AS name, labels::text[] AS labels, version::text AS version, ephemeral::boolean AS ephemeral,
@@ -1364,6 +1758,22 @@ func (q *Queries) RunnerTask(ctx context.Context, arg RunnerTaskParams) (RunnerT
 		&i.ActorLogin,
 	)
 	return i, err
+}
+
+const runnerTaskJob = `-- name: RunnerTaskJob :one
+SELECT coalesce(hagane_runner_task_job($1::bigint, $2::bigint), 0)::bigint AS job_id
+`
+
+type RunnerTaskJobParams struct {
+	Runner int64
+	Task   int64
+}
+
+func (q *Queries) RunnerTaskJob(ctx context.Context, arg RunnerTaskJobParams) (int64, error) {
+	row := q.db.QueryRow(ctx, runnerTaskJob, arg.Runner, arg.Task)
+	var job_id int64
+	err := row.Scan(&job_id)
+	return job_id, err
 }
 
 const runnerUpdateTask = `-- name: RunnerUpdateTask :one

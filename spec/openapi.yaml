@@ -335,6 +335,12 @@ paths:
     $ref: paths/repo-run-approve.yaml
   /repos/{owner}/{repo}/actions/runs/{run_number}/deny:
     $ref: paths/repo-run-deny.yaml
+  /repos/{owner}/{repo}/actions/runs/{run_number}/artifacts:
+    $ref: paths/repo-run-artifacts.yaml
+  /repos/{owner}/{repo}/actions/artifacts/{artifact_id}:
+    $ref: paths/repo-artifact.yaml
+  /repos/{owner}/{repo}/actions/artifacts/{artifact_id}/download:
+    $ref: paths/repo-artifact-download.yaml
   /repos/{owner}/{repo}/actions/trusted:
     $ref: paths/repo-actions-trusted.yaml
   /repos/{owner}/{repo}/actions/trusted/{login}:
@@ -796,6 +802,11 @@ components:
       required: true
       description: The run's number in the repo.
       schema: {type: integer, format: int64, minimum: 1}
+    ArtifactIDParam:
+      name: artifact_id
+      in: path
+      required: true
+      schema: {type: integer, format: int64, minimum: 1}
     JobIDParam:
       name: job_id
       in: path
@@ -977,6 +988,10 @@ components:
       $ref: components/actions.yaml#/WorkflowJob
     WorkflowJobPage:
       $ref: components/actions.yaml#/WorkflowJobPage
+    WorkflowArtifact:
+      $ref: components/actions.yaml#/WorkflowArtifact
+    WorkflowArtifactPage:
+      $ref: components/actions.yaml#/WorkflowArtifactPage
     JobLog:
       $ref: components/actions.yaml#/JobLog
     JobLogLine:

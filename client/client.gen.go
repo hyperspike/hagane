@@ -4877,6 +4877,33 @@ type WebhookPage struct {
 	NextCursor *string   `json:"next_cursor"`
 }
 
+// WorkflowArtifact A file a job uploaded with actions/upload-artifact@v4: a zip unless the job uploaded one file unarchived (content_type then says what it is). The run's jobs see the latest attempt's of each name.
+type WorkflowArtifact struct {
+	// Attempt The run attempt that uploaded it.
+	Attempt     int       `json:"attempt"`
+	ContentType string    `json:"content_type"`
+	CreatedAt   time.Time `json:"created_at"`
+
+	// Digest What the uploader said its hash was (sha256:…); unchecked.
+	Digest *string `json:"digest,omitempty"`
+
+	// ExpiresAt When it's deleted.
+	ExpiresAt time.Time `json:"expires_at"`
+	Id        int64     `json:"id"`
+
+	// JobId The job that uploaded it.
+	JobId int64  `json:"job_id"`
+	Name  string `json:"name"`
+
+	// Size Its bytes.
+	Size int64 `json:"size"`
+}
+
+// WorkflowArtifactPage defines model for WorkflowArtifactPage.
+type WorkflowArtifactPage struct {
+	Items []WorkflowArtifact `json:"items"`
+}
+
 // WorkflowJob defines model for WorkflowJob.
 type WorkflowJob struct {
 	// Attempt Its latest task's; 0 before it first ran.
@@ -5007,6 +5034,9 @@ type ApprovalHeaderParam = openapi_types.UUID
 
 // ApprovalIDParam defines model for ApprovalIDParam.
 type ApprovalIDParam = openapi_types.UUID
+
+// ArtifactIDParam defines model for ArtifactIDParam.
+type ArtifactIDParam = int64
 
 // BranchParam defines model for BranchParam.
 type BranchParam = string
@@ -7898,6 +7928,22 @@ type ClientInterface interface {
 	// Corresponds with PATCH /repos/{owner}/{repo} (the `UpdateRepository` operationId).
 	UpdateRepository(ctx context.Context, owner OwnerParam, repo RepoParam, params *UpdateRepositoryParams, body UpdateRepositoryJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// DeleteArtifact Delete an artifact
+	//
+	// Before it expires. Jobs of its run still running no longer see it.
+	//
+	// Corresponds with DELETE /repos/{owner}/{repo}/actions/artifacts/{artifact_id} (the `DeleteArtifact` operationId).
+	DeleteArtifact(ctx context.Context, owner OwnerParam, repo RepoParam, artifactId ArtifactIDParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DownloadArtifact Download an artifact
+	//
+	// Streams its bytes from the blob store, with `Content-Disposition:
+	// attachment` and a sandboxing CSP, as getRawBlob is served: an artifact
+	// is what a job made, so it's untrusted content.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/actions/artifacts/{artifact_id}/download (the `DownloadArtifact` operationId).
+	DownloadArtifact(ctx context.Context, owner OwnerParam, repo RepoParam, artifactId ArtifactIDParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// GetJobLogs Get a job's log
 	//
 	// The log of its latest attempt (or attempt), from the cursor, as its runner sends it. Poll with next_cursor until complete.
@@ -7968,6 +8014,13 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /repos/{owner}/{repo}/actions/runs/{run_number}/approve (the `ApproveWorkflowRun` operationId).
 	ApproveWorkflowRun(ctx context.Context, owner OwnerParam, repo RepoParam, runNumber RunNumberParam, body ApproveWorkflowRunJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListRunArtifacts List a workflow run's artifacts
+	//
+	// Every attempt's that hasn't expired, oldest first.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/actions/runs/{run_number}/artifacts (the `ListRunArtifacts` operationId).
+	ListRunArtifacts(ctx context.Context, owner OwnerParam, repo RepoParam, runNumber RunNumberParam, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CancelWorkflowRun Cancel a workflow run
 	//
@@ -12655,6 +12708,42 @@ func (c *Client) UpdateRepository(ctx context.Context, owner OwnerParam, repo Re
 	return c.Client.Do(req)
 }
 
+// DeleteArtifact Delete an artifact
+//
+// Before it expires. Jobs of its run still running no longer see it.
+//
+// Corresponds with DELETE /repos/{owner}/{repo}/actions/artifacts/{artifact_id} (the `DeleteArtifact` operationId).
+func (c *Client) DeleteArtifact(ctx context.Context, owner OwnerParam, repo RepoParam, artifactId ArtifactIDParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteArtifactRequest(c.Server, owner, repo, artifactId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DownloadArtifact Download an artifact
+//
+// Streams its bytes from the blob store, with `Content-Disposition:
+// attachment` and a sandboxing CSP, as getRawBlob is served: an artifact
+// is what a job made, so it's untrusted content.
+//
+// Corresponds with GET /repos/{owner}/{repo}/actions/artifacts/{artifact_id}/download (the `DownloadArtifact` operationId).
+func (c *Client) DownloadArtifact(ctx context.Context, owner OwnerParam, repo RepoParam, artifactId ArtifactIDParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDownloadArtifactRequest(c.Server, owner, repo, artifactId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // GetJobLogs Get a job's log
 //
 // The log of its latest attempt (or attempt), from the cursor, as its runner sends it. Poll with next_cursor until complete.
@@ -12806,6 +12895,23 @@ func (c *Client) ApproveWorkflowRunWithBody(ctx context.Context, owner OwnerPara
 // Corresponds with POST /repos/{owner}/{repo}/actions/runs/{run_number}/approve (the `ApproveWorkflowRun` operationId).
 func (c *Client) ApproveWorkflowRun(ctx context.Context, owner OwnerParam, repo RepoParam, runNumber RunNumberParam, body ApproveWorkflowRunJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewApproveWorkflowRunRequest(c.Server, owner, repo, runNumber, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListRunArtifacts List a workflow run's artifacts
+//
+// Every attempt's that hasn't expired, oldest first.
+//
+// Corresponds with GET /repos/{owner}/{repo}/actions/runs/{run_number}/artifacts (the `ListRunArtifacts` operationId).
+func (c *Client) ListRunArtifacts(ctx context.Context, owner OwnerParam, repo RepoParam, runNumber RunNumberParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListRunArtifactsRequest(c.Server, owner, repo, runNumber)
 	if err != nil {
 		return nil, err
 	}
@@ -23005,6 +23111,102 @@ func NewUpdateRepositoryRequestWithBody(server string, owner OwnerParam, repo Re
 	return req, nil
 }
 
+// NewDeleteArtifactRequest constructs an http.Request for the DeleteArtifact method
+func NewDeleteArtifactRequest(server string, owner OwnerParam, repo RepoParam, artifactId ArtifactIDParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "artifact_id", artifactId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/actions/artifacts/" + pathParam2
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewDownloadArtifactRequest constructs an http.Request for the DownloadArtifact method
+func NewDownloadArtifactRequest(server string, owner OwnerParam, repo RepoParam, artifactId ArtifactIDParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "artifact_id", artifactId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/actions/artifacts/" + pathParam2 + "/download"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewGetJobLogsRequest constructs an http.Request for the GetJobLogs method
 func NewGetJobLogsRequest(server string, owner OwnerParam, repo RepoParam, jobId JobIDParam, params *GetJobLogsParams) (*http.Request, error) {
 	var err error
@@ -23507,6 +23709,54 @@ func NewApproveWorkflowRunRequestWithBody(server string, owner OwnerParam, repo 
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewListRunArtifactsRequest constructs an http.Request for the ListRunArtifacts method
+func NewListRunArtifactsRequest(server string, owner OwnerParam, repo RepoParam, runNumber RunNumberParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "run_number", runNumber, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/actions/runs/" + pathParam2 + "/artifacts"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
 
 	return req, nil
 }
@@ -33281,6 +33531,26 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with PATCH /repos/{owner}/{repo} (the `UpdateRepository` operationId).
 	UpdateRepositoryWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *UpdateRepositoryParams, body UpdateRepositoryJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateRepositoryResponse, error)
 
+	// DeleteArtifactWithResponse Delete an artifact
+	//
+	// Before it expires. Jobs of its run still running no longer see it.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /repos/{owner}/{repo}/actions/artifacts/{artifact_id} (the `DeleteArtifact` operationId).
+	DeleteArtifactWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, artifactId ArtifactIDParam, reqEditors ...RequestEditorFn) (*DeleteArtifactResponse, error)
+
+	// DownloadArtifactWithResponse Download an artifact
+	//
+	// Streams its bytes from the blob store, with `Content-Disposition:
+	// attachment` and a sandboxing CSP, as getRawBlob is served: an artifact
+	// is what a job made, so it's untrusted content.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/actions/artifacts/{artifact_id}/download (the `DownloadArtifact` operationId).
+	DownloadArtifactWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, artifactId ArtifactIDParam, reqEditors ...RequestEditorFn) (*DownloadArtifactResponse, error)
+
 	// GetJobLogsWithResponse Get a job's log
 	//
 	// The log of its latest attempt (or attempt), from the cursor, as its runner sends it. Poll with next_cursor until complete.
@@ -33361,6 +33631,15 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /repos/{owner}/{repo}/actions/runs/{run_number}/approve (the `ApproveWorkflowRun` operationId).
 	ApproveWorkflowRunWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, runNumber RunNumberParam, body ApproveWorkflowRunJSONRequestBody, reqEditors ...RequestEditorFn) (*ApproveWorkflowRunResponse, error)
+
+	// ListRunArtifactsWithResponse List a workflow run's artifacts
+	//
+	// Every attempt's that hasn't expired, oldest first.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/actions/runs/{run_number}/artifacts (the `ListRunArtifacts` operationId).
+	ListRunArtifactsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, runNumber RunNumberParam, reqEditors ...RequestEditorFn) (*ListRunArtifactsResponse, error)
 
 	// CancelWorkflowRunWithResponse Cancel a workflow run
 	//
@@ -42719,6 +42998,102 @@ func (r UpdateRepositoryResponse) ContentType() string {
 	return ""
 }
 
+type DeleteArtifactResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DeleteArtifactResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DeleteArtifactResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteArtifactResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteArtifactResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteArtifactResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteArtifactResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DownloadArtifactResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DownloadArtifactResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DownloadArtifactResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DownloadArtifactResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DownloadArtifactResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DownloadArtifactResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DownloadArtifactResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type GetJobLogsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -43105,6 +43480,61 @@ func (r ApproveWorkflowRunResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r ApproveWorkflowRunResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListRunArtifactsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *WorkflowArtifactPage
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListRunArtifactsResponse) GetJSON200() *WorkflowArtifactPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListRunArtifactsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListRunArtifactsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListRunArtifactsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListRunArtifactsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListRunArtifactsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListRunArtifactsResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -53671,6 +54101,38 @@ func (c *ClientWithResponses) UpdateRepositoryWithResponse(ctx context.Context, 
 	return ParseUpdateRepositoryResponse(rsp)
 }
 
+// DeleteArtifactWithResponse Delete an artifact
+//
+// Before it expires. Jobs of its run still running no longer see it.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /repos/{owner}/{repo}/actions/artifacts/{artifact_id} (the `DeleteArtifact` operationId).
+func (c *ClientWithResponses) DeleteArtifactWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, artifactId ArtifactIDParam, reqEditors ...RequestEditorFn) (*DeleteArtifactResponse, error) {
+	rsp, err := c.DeleteArtifact(ctx, owner, repo, artifactId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteArtifactResponse(rsp)
+}
+
+// DownloadArtifactWithResponse Download an artifact
+//
+// Streams its bytes from the blob store, with `Content-Disposition:
+// attachment` and a sandboxing CSP, as getRawBlob is served: an artifact
+// is what a job made, so it's untrusted content.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/actions/artifacts/{artifact_id}/download (the `DownloadArtifact` operationId).
+func (c *ClientWithResponses) DownloadArtifactWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, artifactId ArtifactIDParam, reqEditors ...RequestEditorFn) (*DownloadArtifactResponse, error) {
+	rsp, err := c.DownloadArtifact(ctx, owner, repo, artifactId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDownloadArtifactResponse(rsp)
+}
+
 // GetJobLogsWithResponse Get a job's log
 //
 // The log of its latest attempt (or attempt), from the cursor, as its runner sends it. Poll with next_cursor until complete.
@@ -53804,6 +54266,21 @@ func (c *ClientWithResponses) ApproveWorkflowRunWithResponse(ctx context.Context
 		return nil, err
 	}
 	return ParseApproveWorkflowRunResponse(rsp)
+}
+
+// ListRunArtifactsWithResponse List a workflow run's artifacts
+//
+// Every attempt's that hasn't expired, oldest first.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/actions/runs/{run_number}/artifacts (the `ListRunArtifacts` operationId).
+func (c *ClientWithResponses) ListRunArtifactsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, runNumber RunNumberParam, reqEditors ...RequestEditorFn) (*ListRunArtifactsResponse, error) {
+	rsp, err := c.ListRunArtifacts(ctx, owner, repo, runNumber, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListRunArtifactsResponse(rsp)
 }
 
 // CancelWorkflowRunWithResponse Cancel a workflow run
@@ -62364,6 +62841,75 @@ func ParseUpdateRepositoryResponse(rsp *http.Response) (*UpdateRepositoryRespons
 	return response, nil
 }
 
+// ParseDeleteArtifactResponse parses an HTTP response from a DeleteArtifactWithResponse call
+func ParseDeleteArtifactResponse(rsp *http.Response) (*DeleteArtifactResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteArtifactResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDownloadArtifactResponse parses an HTTP response from a DownloadArtifactWithResponse call
+func ParseDownloadArtifactResponse(rsp *http.Response) (*DownloadArtifactResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DownloadArtifactResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseGetJobLogsResponse parses an HTTP response from a GetJobLogsWithResponse call
 func ParseGetJobLogsResponse(rsp *http.Response) (*GetJobLogsResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -62641,6 +63187,46 @@ func ParseApproveWorkflowRunResponse(rsp *http.Response) (*ApproveWorkflowRunRes
 			return nil, err
 		}
 		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListRunArtifactsResponse parses an HTTP response from a ListRunArtifactsWithResponse call
+func ParseListRunArtifactsResponse(rsp *http.Response) (*ListRunArtifactsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListRunArtifactsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest WorkflowArtifactPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest ErrorResponse

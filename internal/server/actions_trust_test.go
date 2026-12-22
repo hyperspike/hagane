@@ -22,6 +22,9 @@ import (
 	"github.com/hyperspike/hagane/internal/store"
 )
 
+// rigQuota is the rig's orgs' artifact bytes.
+const rigQuota = 1 << 20
+
 // actionsRig is a harness with the runner service, for the trust tests.
 type actionsRig struct {
 	h   *harness
@@ -43,9 +46,10 @@ func newActionsRig(t *testing.T) *actionsRig {
 		t.Fatal(err)
 	}
 	svc := actions.NewService(&store.Store{Pool: h.srv.DB.App}, actions.Options{URL: srv.URL, Now: func() time.Time { return fixture.Now },
-		Secrets: h.srv.Secrets, OIDC: oidc})
+		Secrets: h.srv.Secrets, OIDC: oidc, Blobs: h.srv.Blobs, ArtifactQuota: rigQuota})
 	mux := http.NewServeMux()
 	mux.Handle(actions.Prefix+"/", svc.Handler())
+	mux.Handle(actions.ArtifactPath, svc.ArtifactHandler())
 	handler = mux
 	return &actionsRig{h: h, svc: svc, rc: runnerv1connect.NewRunnerServiceClient(srv.Client(), srv.URL+actions.Prefix), url: srv.URL}
 }

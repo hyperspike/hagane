@@ -5,6 +5,7 @@
 # Guides
 
 - [Actions: OIDC federation](guides/actions-oidc.md)
+- [Actions: artifacts](guides/actions-artifacts.md)
 
 # Design
 

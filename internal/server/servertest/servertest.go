@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/hyperspike/hagane/internal/blobstore"
 	"github.com/hyperspike/hagane/internal/fixture"
 	"github.com/hyperspike/hagane/internal/secrets"
 	"github.com/hyperspike/hagane/internal/server"
@@ -33,6 +34,8 @@ type Fixture struct {
 	SPIFFE *spiffe.Verifier
 	// Secrets is the server's secret store: a key of the test's own.
 	Secrets *secrets.KeyFile
+	// Blobs keeps artifacts: a directory of the test's own.
+	Blobs *blobstore.Dir
 }
 
 // New seeds a fresh database and returns a server on it and the fake
@@ -56,8 +59,12 @@ func NewWith(t testing.TB, git server.Git, now func() time.Time) *Fixture {
 	hc := &http.Client{Timeout: 10 * time.Second}
 	v := spiffe.New(d.App, spiffe.Options{Audience: SPIFFEAudience, HTTP: hc, Now: now})
 	sk := secrets.RandomKey()
-	s := server.NewServer(&store.Store{Pool: d.App}, git, server.Options{Now: now, SPIFFE: v, Secrets: sk})
-	return &Fixture{Server: s, DB: d, SPIFFEClient: hc, SPIFFE: v, Secrets: sk}
+	bs, err := blobstore.NewDir(t.TempDir())
+	if err != nil {
+		t.Fatalf("servertest: blobs: %v", err)
+	}
+	s := server.NewServer(&store.Store{Pool: d.App}, git, server.Options{Now: now, SPIFFE: v, Secrets: sk, Blobs: bs})
+	return &Fixture{Server: s, DB: d, SPIFFEClient: hc, SPIFFE: v, Secrets: sk, Blobs: bs}
 }
 
 // Audit is the whole audit log, oldest first, read past RLS.

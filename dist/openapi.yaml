@@ -5828,6 +5828,83 @@ paths:
           $ref: '#/components/responses/ConflictResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/actions/runs/{run_number}/artifacts:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/RunNumberParam'
+    get:
+      operationId: listRunArtifacts
+      summary: List a workflow run's artifacts
+      description: Every attempt's that hasn't expired, oldest first.
+      tags:
+        - actions
+      x-permission: repo.actions.read
+      x-surface: both
+      x-agent: allow
+      responses:
+        '200':
+          description: The run's artifacts.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkflowArtifactPage'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/actions/artifacts/{artifact_id}:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/ArtifactIDParam'
+    delete:
+      operationId: deleteArtifact
+      summary: Delete an artifact
+      description: Before it expires. Jobs of its run still running no longer see it.
+      tags:
+        - actions
+      x-permission: repo.actions.write
+      x-surface: both
+      x-agent: allow
+      x-audit:
+        event: workflow.artifact.deleted
+      responses:
+        '204':
+          description: Deleted.
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/actions/artifacts/{artifact_id}/download:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/ArtifactIDParam'
+    get:
+      operationId: downloadArtifact
+      summary: Download an artifact
+      description: |
+        Streams its bytes from the blob store, with `Content-Disposition:
+        attachment` and a sandboxing CSP, as getRawBlob is served: an artifact
+        is what a job made, so it's untrusted content.
+      tags:
+        - actions
+      x-permission: repo.actions.read
+      x-surface: both
+      x-agent: allow
+      responses:
+        '200':
+          description: The artifact's bytes.
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /repos/{owner}/{repo}/actions/trusted:
     parameters:
       - $ref: '#/components/parameters/OwnerParam'
@@ -8672,6 +8749,14 @@ components:
         type: integer
         format: int64
         minimum: 1
+    ArtifactIDParam:
+      name: artifact_id
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int64
+        minimum: 1
     JobIDParam:
       name: job_id
       in: path
@@ -10082,6 +10167,56 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/WorkflowJob'
+    WorkflowArtifact:
+      type: object
+      description: 'A file a job uploaded with actions/upload-artifact@v4: a zip unless the job uploaded one file unarchived (content_type then says what it is). The run''s jobs see the latest attempt''s of each name.'
+      required:
+        - id
+        - name
+        - size
+        - content_type
+        - attempt
+        - job_id
+        - created_at
+        - expires_at
+      properties:
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+        size:
+          type: integer
+          format: int64
+          description: Its bytes.
+        content_type:
+          type: string
+        attempt:
+          type: integer
+          description: The run attempt that uploaded it.
+        job_id:
+          type: integer
+          format: int64
+          description: The job that uploaded it.
+        digest:
+          type: string
+          description: What the uploader said its hash was (sha256:…); unchecked.
+        created_at:
+          type: string
+          format: date-time
+        expires_at:
+          type: string
+          format: date-time
+          description: When it's deleted.
+    WorkflowArtifactPage:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/WorkflowArtifact'
     JobLog:
       type: object
       required:

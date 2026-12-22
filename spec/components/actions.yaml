@@ -216,3 +216,27 @@ ActionsTrustPage:
     items:
       type: array
       items: {$ref: '#/ActionsTrust'}
+WorkflowArtifact:
+  type: object
+  description: >-
+    A file a job uploaded with actions/upload-artifact@v4: a zip unless the
+    job uploaded one file unarchived (content_type then says what it is).
+    The run's jobs see the latest attempt's of each name.
+  required: [id, name, size, content_type, attempt, job_id, created_at, expires_at]
+  properties:
+    id: {type: integer, format: int64}
+    name: {type: string}
+    size: {type: integer, format: int64, description: Its bytes.}
+    content_type: {type: string}
+    attempt: {type: integer, description: The run attempt that uploaded it.}
+    job_id: {type: integer, format: int64, description: The job that uploaded it.}
+    digest: {type: string, description: 'What the uploader said its hash was (sha256:…); unchecked.'}
+    created_at: {type: string, format: date-time}
+    expires_at: {type: string, format: date-time, description: When it's deleted.}
+WorkflowArtifactPage:
+  type: object
+  required: [items]
+  properties:
+    items:
+      type: array
+      items: {$ref: '#/WorkflowArtifact'}

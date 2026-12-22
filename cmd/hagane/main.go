@@ -66,6 +66,14 @@
 //	                             HAGANE_BASE_URL)
 //	HAGANE_SPIFFE_ALLOW_PRIVATE  "1" lets SPIFFE bundle endpoints be private or
 //	                             loopback addresses (otherwise refused)
+//	HAGANE_BLOB_URL              where Actions artifacts are kept: s3://bucket/
+//	                             prefix (AWS_* configure the client), or
+//	                             file:///an/absolute/directory; unset keeps none,
+//	                             so jobs can't upload any. With S3:
+//	HAGANE_BLOB_S3_ENDPOINT      an S3-compatible endpoint, such as MinIO's
+//	HAGANE_BLOB_S3_PATH_STYLE    "1" addresses the bucket in the path
+//	HAGANE_ACTIONS_ARTIFACT_QUOTA
+//	                             an org's artifact bytes (default 10 GiB)
 //	HAGANE_GITDB_POLICY_HOOK     "1" once gitdb's policy_hook_addr names that
 //	                             address: rulesets' creation and update rules
 //	                             are then decided by the hook, exactly; unset,
@@ -86,6 +94,7 @@ import (
 	"flag"
 	"fmt"
 	"github.com/hyperspike/hagane/internal/actions"
+	"github.com/hyperspike/hagane/internal/blobstore"
 	"log/slog"
 	"net"
 	"net/http"
@@ -270,7 +279,23 @@ func serve(ctx context.Context, args []string) error {
 	if os.Getenv("HAGANE_GITDB_GIT_URL") != "" {
 		gitURL = base
 	}
-	srv := server.NewServer(&store.Store{Pool: pool}, git, server.Options{Issuer: is, SPIFFE: sv, Secrets: seal, GitURL: gitURL})
+	blobs, err := blobstore.FromEnv(ctx)
+	if err != nil {
+		return err
+	}
+	if blobs != nil {
+		slog.Info("actions artifacts", "store", blobs.Name())
+	} else {
+		slog.Warn("actions artifacts: HAGANE_BLOB_URL is unset, so jobs can't upload any")
+	}
+	var quota int64
+	if v := os.Getenv("HAGANE_ACTIONS_ARTIFACT_QUOTA"); v != "" {
+		if quota, err = strconv.ParseInt(v, 10, 64); err != nil || quota <= 0 {
+			return fmt.Errorf("HAGANE_ACTIONS_ARTIFACT_QUOTA %q isn't a number of bytes", v)
+		}
+	}
+	srv := server.NewServer(&store.Store{Pool: pool}, git, server.Options{Issuer: is, SPIFFE: sv, Secrets: seal, GitURL: gitURL,
+		Blobs: blobs})
 	mux := http.NewServeMux()
 	mux.Handle("/api/", server.New(srv))
 	// The Actions runner protocol (S4), for forgejo-runner and gitea-runner.
@@ -279,8 +304,10 @@ func serve(ctx context.Context, args []string) error {
 		return err
 	}
 	slog.Info("actions issuer", "url", oidc.URL(), "keys", oidc.Backend())
-	runs := actions.NewService(&store.Store{Pool: pool}, actions.Options{URL: base, Secrets: seal, OIDC: oidc})
+	runs := actions.NewService(&store.Store{Pool: pool}, actions.Options{URL: base, Secrets: seal, OIDC: oidc, Blobs: blobs,
+		ArtifactQuota: quota})
 	mux.Handle(actions.Prefix+"/", runs.Handler())
+	mux.Handle(actions.ArtifactPath, runs.ArtifactHandler()) // ACTIONS_RESULTS_URL is Hagane's URL
 	login.New(pool, login.Options{BaseURL: base, Secrets: seal}).Register(mux)
 	so := scim.Options{BaseURL: base, Issuer: base}
 	if g, ok := git.(*gitdb.Git); ok {

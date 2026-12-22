@@ -1,0 +1,17 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/ArtifactIDParam'}
+delete:
+  operationId: deleteArtifact
+  summary: Delete an artifact
+  description: Before it expires. Jobs of its run still running no longer see it.
+  tags: [actions]
+  x-permission: repo.actions.write
+  x-surface: both
+  x-agent: allow
+  x-audit: {event: workflow.artifact.deleted}
+  responses:
+    '204': {description: Deleted.}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

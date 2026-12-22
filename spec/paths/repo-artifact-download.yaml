@@ -1,0 +1,23 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/ArtifactIDParam'}
+get:
+  operationId: downloadArtifact
+  summary: Download an artifact
+  description: |
+    Streams its bytes from the blob store, with `Content-Disposition:
+    attachment` and a sandboxing CSP, as getRawBlob is served: an artifact
+    is what a job made, so it's untrusted content.
+  tags: [actions]
+  x-permission: repo.actions.read
+  x-surface: both
+  x-agent: allow
+  responses:
+    '200':
+      description: The artifact's bytes.
+      content:
+        application/octet-stream:
+          schema: {type: string, format: binary}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

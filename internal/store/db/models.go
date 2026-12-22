@@ -68,6 +68,13 @@ type Approval struct {
 	DecidedAt     *time.Time
 }
 
+type ArtifactBlock struct {
+	ArtifactID int64
+	BlockID    string
+	Size       int64
+	BlobKey    string
+}
+
 type AuditAnchor struct {
 	EnterpriseID uuid.UUID
 	Seq          int64
@@ -375,6 +382,7 @@ type JobTask struct {
 	StartedAt    time.Time
 	StoppedAt    *time.Time
 	UpdatedAt    time.Time
+	RuntimeHash  []byte
 }
 
 type Label struct {
@@ -836,6 +844,26 @@ type WebhookDelivery struct {
 type WebhookFanout struct {
 	EnterpriseID uuid.UUID
 	Seq          int64
+}
+
+type WorkflowArtifact struct {
+	ID           int64
+	EnterpriseID uuid.UUID
+	OrgID        uuid.UUID
+	RepoID       uuid.UUID
+	RunID        int64
+	JobID        int64
+	Attempt      int32
+	TaskID       *int64
+	Name         string
+	Status       string
+	ContentType  string
+	Size         int64
+	Blocks       []string
+	Hash         string
+	CreatedAt    time.Time
+	FinalizedAt  *time.Time
+	ExpiresAt    time.Time
 }
 
 type WorkflowJob struct {

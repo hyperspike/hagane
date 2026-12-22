@@ -1463,6 +1463,61 @@
     }
   },
   {
+    "name": "delete_artifact",
+    "title": "Delete an artifact",
+    "description": "Delete an artifact. Before it expires. Jobs of its run still running no longer see it.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "artifact_id": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "artifact_id",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "artifact_id": {
+          "in": "path",
+          "name": "artifact_id"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "deleteArtifact",
+      "method": "DELETE",
+      "path": "/repos/{owner}/{repo}/actions/artifacts/{artifact_id}"
+    }
+  },
+  {
     "name": "delete_branch",
     "title": "Delete a branch",
     "description": "Delete a branch. Restorable from gitdb's ref_log until the retention policy expires it. Needs a human's approval before it runs.",
@@ -2013,6 +2068,61 @@
       "id": "dismissPullReview",
       "method": "PUT",
       "path": "/repos/{owner}/{repo}/pulls/{number}/reviews/{review_id}/dismissal"
+    }
+  },
+  {
+    "name": "download_artifact",
+    "title": "Download an artifact",
+    "description": "Download an artifact. Streams its bytes from the blob store, with `Content-Disposition:\nattachment` and a sandboxing CSP, as getRawBlob is served: an artifact\nis what a job made, so it's untrusted content.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "artifact_id": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "artifact_id",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "artifact_id": {
+          "in": "path",
+          "name": "artifact_id"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "downloadArtifact",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/actions/artifacts/{artifact_id}/download"
     }
   },
   {
@@ -6376,6 +6486,62 @@
       "id": "listRoles",
       "method": "GET",
       "path": "/enterprises/{enterprise}/roles"
+    }
+  },
+  {
+    "name": "list_run_artifacts",
+    "title": "List a workflow run's artifacts",
+    "description": "List a workflow run's artifacts. Every attempt's that hasn't expired, oldest first.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        },
+        "run_number": {
+          "description": "The run's number in the repo.",
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "owner",
+        "repo",
+        "run_number"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        },
+        "run_number": {
+          "in": "path",
+          "name": "run_number"
+        }
+      },
+      "id": "listRunArtifacts",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/actions/runs/{run_number}/artifacts"
     }
   },
   {

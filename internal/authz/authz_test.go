@@ -21,6 +21,7 @@ import (
 
 	"github.com/hyperspike/hagane/client"
 	"github.com/hyperspike/hagane/internal/actions"
+	"github.com/hyperspike/hagane/internal/blobstore"
 	"github.com/hyperspike/hagane/internal/authz"
 	"github.com/hyperspike/hagane/internal/fixture"
 	"github.com/hyperspike/hagane/internal/gitdb"
@@ -162,8 +163,13 @@ func newStackOpts(t *testing.T, o stackOptions) *stack {
 	if err := oidc.Init(ctx); err != nil {
 		t.Fatal(err)
 	}
-	runs := actions.NewService(&store.Store{Pool: d.App}, actions.Options{URL: ts.URL, OIDC: oidc})
+	blobs, err := blobstore.NewDir(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	runs := actions.NewService(&store.Store{Pool: d.App}, actions.Options{URL: ts.URL, OIDC: oidc, Blobs: blobs})
 	mux.Handle(actions.Prefix+"/", runs.Handler())
+	mux.Handle(actions.ArtifactPath, runs.ArtifactHandler())
 	gitURL, err := url.Parse(strings.TrimSuffix(g.RemoteURL("x", ""), "/x.git"))
 	if err != nil {
 		t.Fatal(err)

@@ -255,7 +255,14 @@ func realCheckout(t *testing.T, bin string) {
 		"      - run: |\n" +
 		"          test -n \"$ACTIONS_ID_TOKEN_REQUEST_URL\"\n" +
 		"          curl -sf -H \"Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN\" \"$ACTIONS_ID_TOKEN_REQUEST_URL&audience=hagane-test\" | grep -q '\"value\"'\n" +
-		"          echo got an OIDC token\n"
+		"          echo got an OIDC token\n" +
+		// An artifact, up and back down (A6).
+		"      - run: mkdir -p out && echo artifact-body > out/a.txt\n" +
+		"      - uses: https://code.forgejo.org/forgejo/upload-artifact@v4\n" +
+		"        with: {name: out, path: out}\n" +
+		"      - uses: https://code.forgejo.org/forgejo/download-artifact@v4\n" +
+		"        with: {name: out, path: back}\n" +
+		"      - run: grep -q artifact-body back/a.txt && echo got the artifact back\n"
 	run, _, err := st.runs.Enqueue(ctx, actions.Run{Repo: c.JSON201.Id, Workflow: ".github/workflows/checkout.yml", Name: "checkout",
 		Event: "push", Ref: "refs/heads/main", Sha: tip, Source: tip, Actor: &actor, Trust: "trusted",
 		Jobs: []actions.Job{{Key: "checkout", Name: "checkout", Class: "standard", RunsOn: []string{"hagane-test"}, Payload: []byte(payload),
@@ -299,7 +306,8 @@ func realCheckout(t *testing.T, bin string) {
 		}
 		time.Sleep(300 * time.Millisecond)
 	}
-	if s := status(); s != "success" || !strings.Contains(text, "checked out "+tip) || !strings.Contains(text, "got an OIDC token") {
+	if s := status(); s != "success" || !strings.Contains(text, "checked out "+tip) || !strings.Contains(text, "got an OIDC token") ||
+		!strings.Contains(text, "got the artifact back") {
 		t.Fatalf("the run is %s; log:\n%s\n--- runner:\n%s", s, text, out.String())
 	}
 }

@@ -20,6 +20,7 @@ import (
 	"github.com/hyperspike/hagane/internal/actions/gen/ping/v1/pingv1connect"
 	runnerv1 "github.com/hyperspike/hagane/internal/actions/gen/runner/v1"
 	"github.com/hyperspike/hagane/internal/actions/gen/runner/v1/runnerv1connect"
+	"github.com/hyperspike/hagane/internal/blobstore"
 	"github.com/hyperspike/hagane/internal/issuer"
 	"github.com/hyperspike/hagane/internal/secrets"
 	"github.com/hyperspike/hagane/internal/store"
@@ -48,6 +49,10 @@ type Service struct {
 	now  func() time.Time
 	seal secrets.Sealer
 	oidc *issuer.Issuer
+	// blobs keeps artifacts; without it there are none. quota is an
+	// org's artifact bytes.
+	blobs blobstore.Store
+	quota int64
 	// masks are each running task's secret values, which its log lines
 	// are masked of before they're stored (the runner masks them first).
 	mu    sync.Mutex
@@ -65,6 +70,12 @@ type Options struct {
 	// OIDC is the Actions issuer (NewOIDCIssuer); without one, no job
 	// gets OIDC tokens.
 	OIDC *issuer.Issuer
+	// Blobs keeps artifacts (ArtifactHandler); without one, jobs can't
+	// upload any.
+	Blobs blobstore.Store
+	// ArtifactQuota is an org's artifact bytes; DefaultArtifactQuota by
+	// default.
+	ArtifactQuota int64
 }
 
 // NewService serves the runner protocol on st (as hagane_app, with no
@@ -76,8 +87,11 @@ func NewService(st *store.Store, o Options) *Service {
 	if o.Secrets == nil {
 		o.Secrets = secrets.None{}
 	}
+	if o.ArtifactQuota <= 0 {
+		o.ArtifactQuota = DefaultArtifactQuota
+	}
 	return &Service{store: st, url: strings.TrimSuffix(o.URL, "/"), now: o.Now, seal: o.Secrets, oidc: o.OIDC,
-		masks: map[int64][]string{}}
+		blobs: o.Blobs, quota: o.ArtifactQuota, masks: map[int64][]string{}}
 }
 
 // Handler serves the runner and ping services under Prefix.
@@ -281,6 +295,15 @@ func (s *Service) task(ctx context.Context, r runner, id int64) (*runnerv1.Task,
 	if _, err := s.q().ActionsJobToken(ctx, db.ActionsJobTokenParams{Runner: r.ID, Task: id, Secret: hash, Now: s.now()}); err != nil {
 		return nil, internal(ctx, "a job token", err)
 	}
+	// The runtime token, for artifacts and the runners' caches.
+	job, err := s.q().RunnerTaskJob(ctx, db.RunnerTaskJobParams{Runner: r.ID, Task: id})
+	if err != nil {
+		return nil, internal(ctx, "a task's job", err)
+	}
+	runtime, rhash := runtimeToken(id, t.RunID, job, t.OrgLogin+"/"+t.RepoName, s.now())
+	if err := s.q().ActionsRuntimeSet(ctx, db.ActionsRuntimeSetParams{Runner: r.ID, Task: id, Hash: rhash}); err != nil {
+		return nil, internal(ctx, "a runtime token", err)
+	}
 	refName, refType := strings.TrimPrefix(t.Ref, "refs/heads/"), "branch"
 	if strings.HasPrefix(t.Ref, "refs/tags/") {
 		refName, refType = strings.TrimPrefix(t.Ref, "refs/tags/"), "tag"
@@ -314,8 +337,8 @@ func (s *Service) task(ctx context.Context, r runner, id int64) (*runnerv1.Task,
 		"retention_days":              "90",
 		"gitea_default_actions_url":   "https://github.com",
 		"forgejo_default_actions_url": "https://github.com",
-		"gitea_runtime_token":         "",
-		"forgejo_runtime_token":       "",
+		"gitea_runtime_token":         runtime,
+		"forgejo_runtime_token":       runtime,
 		"secret_source":               "None",
 	}
 	if err := s.taskIDToken(ctx, r, id, t.RunID, token, gh); err != nil {
