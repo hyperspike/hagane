@@ -1,47 +1,46 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
-	"log/slog"
 	"os"
 	"strings"
 	"time"
 
+	hagane "github.com/hyperspike/hagane/client"
 	"github.com/hyperspike/hagane/internal/codeboard/client"
 	"github.com/hyperspike/hagane/internal/codeboard/findings"
-	"github.com/hyperspike/hagane/internal/codeboard/version"
 )
 
 const clientFindingsUsage = `usage: codeboard client findings upload --sarif FILE [--sarif FILE...] [--ref BRANCH] [--commit SHA]
-       [--server URL] [--scope PATH] [--repo NAME] [DIR]
+       [--url URL] [--repo OWNER/REPO] [DIR]
 
 Upload lint and security findings from SARIF files (gosec, semgrep, CodeQL,
-checkov, ...) for the branch of the repository containing DIR (default .),
-so graph_findings lists them and todos can cite them
-(docs/decisions/code-graph-findings.md). For each tool, the upload
-replaces the branch's earlier findings. Paths are made relative to the
-repository, and results outside it left out. Style findings (notes that
-are not security findings) are stored only where the scope opts in. The
-branch must have been synced.
+checkov, ...) to Hagane for the branch of the repository containing DIR
+(default .), so listGraphFindings (list_graph_findings) lists them, each in
+its declaration. For each tool, the upload replaces the branch's earlier
+findings. Results outside the repository are left out. Hagane must have
+built the branch's graph. The token needs repo.findings.write: a writer's,
+or an Actions job's with permissions: {security-events: write}. Agents
+can't upload.
 
   --sarif FILE   a SARIF 2.1.0 log; repeat for several
   --ref BRANCH   the branch (default: the checked-out one; needed on a
                  detached HEAD, as in most CI checkouts)
   --commit SHA   the commit analysed (default: HEAD)
 
-usage: codeboard client findings analyze [--upload] [--json] [--server URL] [--scope PATH] [--repo NAME] [DIR]
+usage: codeboard client findings analyze [--upload] [--json] [--url URL] [--repo OWNER/REPO] [DIR]
 
 Analyse the Go code of the checked-out commit with the client's own
 analysers (go vet's that need no outside types, and Codeboard's security
 rules: TLS verification off, SQL and shell scripts built from
-non-constant values) and print the findings. With --upload, send them as
-the codeboard-go tool, as syncs do in repositories whose .codeboard/config
-has "analyze = on".
+non-constant values) and print the findings. With --upload, send them to
+Hagane as the codeboard-go tool.
 
   --upload       upload the findings for the checked-out branch
   --json         print the findings as JSON`
@@ -50,7 +49,7 @@ has "analyze = on".
 func clientFindingsAnalyze(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	fs := flag.NewFlagSet("client findings analyze", flag.ExitOnError)
 	fs.Usage = func() { fmt.Fprintln(fs.Output(), clientFindingsUsage) }
-	server, scope, repoName := sessionFlags(fs)
+	hf := addHaganeFlags(fs)
 	upload := fs.Bool("upload", false, "upload the findings")
 	asJSON := fs.Bool("json", false, "print JSON")
 	_ = fs.Parse(args)
@@ -58,7 +57,6 @@ func clientFindingsAnalyze(ctx context.Context, args []string, stdout, stderr io
 	if fs.NArg() > 0 {
 		dir = fs.Arg(0)
 	}
-	logger := slog.New(slog.NewTextHandler(stderr, nil))
 	repo, err := client.OpenRepo(dir)
 	if err != nil {
 		return err
@@ -100,36 +98,46 @@ func clientFindingsAnalyze(ctx context.Context, args []string, stdout, stderr io
 	if head.Ref == "HEAD" {
 		return errors.New("detached HEAD; check out the branch to upload")
 	}
-	cfg := client.SessionConfig{Dir: dir, Server: *server, Scope: *scope, Repo: *repoName, Getenv: os.Getenv,
-		Mode: client.ModeWatch, Logger: logger, UserAgent: userAgent(), Version: version.Version}
-	st, repo, err := client.ResolveSettings(cfg)
+	return uploadFindings(ctx, hf, dir, head.Ref, head.Commit, "", findings.EncodeSARIF(res.Runs), stdout, stderr)
+}
+
+// uploadFindings sends one SARIF log for ref at commit (uploadGraphFindings),
+// and says what Hagane did with each tool's findings.
+func uploadFindings(ctx context.Context, hf haganeFlags, dir, ref, commit, root string, sarif map[string]any, stdout, stderr io.Writer) error {
+	st, _, rest, err := hf.rest(dir)
 	if err != nil {
 		return err
 	}
-	syncer, err := client.NewSyncer(repo, st, os.Getenv, cfg.UserAgent, logger)
+	body := hagane.GraphFindingsUpload{Ref: ref, CommitId: commit, Sarif: sarif}
+	if root != "" {
+		body.Root = &root
+	}
+	res, err := rest.UploadGraphFindingsWithResponse(ctx, st.Owner, st.Repo, body)
 	if err != nil {
 		return err
 	}
-	up, err := syncer.UploadFindings(ctx, head.Ref, head.Commit, res.Runs)
-	if err != nil {
-		return err
+	if res.JSON200 == nil {
+		return fmt.Errorf("upload to %s: %d %s", st.FullName(), res.StatusCode(), strings.TrimSpace(string(res.Body)))
 	}
-	printUpload(stdout, up)
+	printUpload(stdout, *res.JSON200)
+	if res.JSON200.CommitId != commit {
+		fmt.Fprintf(stderr, "note: Hagane's %s graph is at %.12s, not %.12s; findings were placed in its declarations\n",
+			ref, res.JSON200.CommitId, commit)
+	}
 	return nil
 }
 
-// printUpload says what the server did with each tool's findings.
-func printUpload(stdout io.Writer, res client.FindingsUpload) {
+// printUpload says what Hagane did with each tool's findings.
+func printUpload(stdout io.Writer, res hagane.GraphFindingsUploadResult) {
 	for _, t := range res.Tools {
-		fmt.Fprintf(stdout, "%s: %d stored (%d suppressed), %d replaced, %d skipped", t.GetTool(), t.GetStored(),
-			t.GetSuppressed(), t.GetReplaced(), t.GetSkipped())
-		if n := t.GetStyleSkipped(); n > 0 {
-			fmt.Fprintf(stdout, ", %d style left out (the scope does not store style)", n)
+		fmt.Fprintf(stdout, "%s: %d stored (%d suppressed), %d replaced, %d skipped", t.Tool, t.Stored, t.Suppressed, t.Replaced, t.Skipped)
+		if t.StyleSkipped > 0 {
+			fmt.Fprintf(stdout, ", %d style left out", t.StyleSkipped)
 		}
-		if t.GetBaseline() {
+		if t.Baseline {
 			fmt.Fprintln(stdout, "; the first upload, the baseline")
 		} else {
-			fmt.Fprintf(stdout, "; %d introduced, %d fixed\n", t.GetIntroduced(), t.GetFixed())
+			fmt.Fprintf(stdout, "; %d introduced, %d fixed\n", t.Introduced, t.Fixed)
 		}
 	}
 }
@@ -143,7 +151,7 @@ func clientFindingsCmd(ctx context.Context, args []string, stdout, stderr io.Wri
 	}
 	fs := flag.NewFlagSet("client findings upload", flag.ExitOnError)
 	fs.Usage = func() { fmt.Fprintln(fs.Output(), clientFindingsUsage) }
-	server, scope, repoName := sessionFlags(fs)
+	hf := addHaganeFlags(fs)
 	var files multiFlag
 	fs.Var(&files, "sarif", "SARIF file (repeatable)")
 	ref := fs.String("ref", "", "branch")
@@ -156,10 +164,7 @@ func clientFindingsCmd(ctx context.Context, args []string, stdout, stderr io.Wri
 	if fs.NArg() > 0 {
 		dir = fs.Arg(0)
 	}
-	logger := slog.New(slog.NewTextHandler(stderr, nil))
-	cfg := client.SessionConfig{Dir: dir, Server: *server, Scope: *scope, Repo: *repoName, Getenv: os.Getenv,
-		Mode: client.ModeWatch, Logger: logger, UserAgent: userAgent(), Version: version.Version}
-	st, repo, err := client.ResolveSettings(cfg)
+	repo, err := client.OpenRepo(dir)
 	if err != nil {
 		return err
 	}
@@ -176,33 +181,27 @@ func clientFindingsCmd(ctx context.Context, args []string, stdout, stderr io.Wri
 	if *commit == "" {
 		*commit = head.Commit
 	}
-	var runs []findings.Run
+	// One log of every file's runs, so a tool split across files is one
+	// upload, not one replacing the other. Each file is checked here first.
+	var runs []any
 	for _, name := range files {
-		f, err := os.Open(name) //nolint:gosec // G304: the SARIF files the user named
+		b, err := os.ReadFile(name) //nolint:gosec // G304: the SARIF files the user named
 		if err != nil {
 			return err
 		}
-		rs, err := findings.ParseSARIF(f, repo.Root)
-		_ = f.Close()
-		if err != nil {
+		if _, err := findings.ParseSARIF(bytes.NewReader(b), repo.Root); err != nil {
 			return fmt.Errorf("%s: %w", name, err)
 		}
-		runs = append(runs, rs...)
+		var log struct {
+			Runs []any `json:"runs"`
+		}
+		if err := json.Unmarshal(b, &log); err != nil {
+			return fmt.Errorf("%s: %w", name, err)
+		}
+		runs = append(runs, log.Runs...)
 	}
-	syncer, err := client.NewSyncer(repo, st, os.Getenv, cfg.UserAgent, logger)
-	if err != nil {
-		return err
-	}
-	res, err := syncer.UploadFindings(ctx, *ref, *commit, runs)
-	if err != nil {
-		return err
-	}
-	printUpload(stdout, res)
-	if res.GraphCommit != *commit {
-		fmt.Fprintf(stderr, "note: the server's %s graph is at %.12s, not %.12s; findings were mapped to its declarations\n",
-			*ref, res.GraphCommit, *commit)
-	}
-	return nil
+	sarif := map[string]any{"version": "2.1.0", "runs": runs}
+	return uploadFindings(ctx, hf, dir, *ref, *commit, repo.Root, sarif, stdout, stderr)
 }
 
 // multiFlag collects a repeated flag.

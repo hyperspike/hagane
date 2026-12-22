@@ -26,7 +26,7 @@ func TestGoModCache(t *testing.T) {
 		"go env file":   {map[string]string{"GOENV": envFile}, dir},
 		"missing":       {map[string]string{"GOMODCACHE": filepath.Join(dir, "nope"), "GOENV": "off"}, ""},
 		"relative":      {map[string]string{"GOMODCACHE": "rel", "GOENV": "off"}, ""},
-		"vetoed":        {map[string]string{"GOMODCACHE": mod, "GOENV": "off", "CODEBOARD_CLIENT_ANALYZE_DEPS": "off"}, ""},
+		"vetoed":        {map[string]string{"GOMODCACHE": mod, "GOENV": "off", "HAGANE_CLIENT_ANALYZE_DEPS": "off"}, ""},
 		"env overrides": {map[string]string{"GOMODCACHE": mod, "GOENV": envFile}, mod},
 	} {
 		if got := GoModCache(env(tc.env)); got != tc.want {

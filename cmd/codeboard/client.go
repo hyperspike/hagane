@@ -18,74 +18,68 @@ import (
 	"github.com/hyperspike/hagane/internal/codeboard/version"
 )
 
-const clientUsage = `usage: codeboard client run|shim|sync|watch|mcp|report [flags] [DIR]
+const clientUsage = `usage: codeboard client run|shim|mcp|report [flags] [DIR]
        codeboard client daemon [add|remove|list|status|stop] [flags]
-       codeboard client agents list|retire|enroll|rotate [flags]
-       codeboard client hook|hook-guard|install-hooks|install-instructions
+       codeboard client hook-guard|install-hooks|install-instructions
        codeboard client rules check [flags] [DIR]
        codeboard client diagram --base REV [flags] [DIR]
        codeboard client check [--base BRANCH] [--head BRANCH] [flags] [DIR]
+       codeboard client findings upload|analyze [flags] [DIR]
 
-Runs beside a coding session in the git repository containing DIR (default .).
+Runs beside a coding session in the git repository containing DIR (default .),
+against Hagane: its MCP tools, and the code graph Hagane builds from what is
+pushed (docs/design/s5-graph.md).
 
-  run    serve a local MCP server on stdio that forwards to the Codeboard
-         server, and keep the repository's code graph in sync with each
-         commit (what a session's .mcp.json launches)
+  run    serve a local MCP server on stdio that forwards to Hagane's, and
+         keep a local index of the checked-out commit, which answers
+         find_graph_nodes and get_graph_source while Hagane's graph of the
+         branch is at another commit (what a session's .mcp.json launches)
   shim   what run does, served by this user's client daemon, which it
-         starts if needed: one watcher per worktree and shared connections
+         starts if needed: one index per worktree and shared connections
          for every session. Falls back to run in process when the daemon
          cannot be used, or with CODEBOARD_CLIENT_DAEMON=off
-  sync   extract the checked-out commit and send it once, then exit
-  report write the branch's graph report to GRAPH_REPORT.md (or -o FILE,
-         - for stdout); see "client report -h". Syncs write it too when
-         the repository's .codeboard/config says "report = on"
+  mcp    serve the MCP server only, forwarding every call
+  report write the branch's graph report from Hagane to GRAPH_REPORT.md
+         (or -o FILE, - for stdout); see "client report -h"
   rules  check .codeboard/rules locally (CI, pre-commit); see
          "client rules check -h"
   diagram
          draw a change's modules, dependencies and rules as Mermaid, for
          a pull request comment; see "client diagram -h"
   check  fail CI only on problems a branch adds against its base: new
-         rule violations, findings and (optionally) hotspots, from the
-         server; see "client check -h"
+         rule violations and findings, from Hagane; see "client check -h"
   findings
-         upload SARIF findings from CI for the branch; see
-         "client findings upload -h"
-  watch  keep the code graph in sync, without the MCP server
-  mcp    serve the MCP server only
+         upload SARIF findings from CI to Hagane, or run the client's own
+         analysers; see "client findings -h"
   daemon run or manage the per-user client daemon; see "client daemon -h"
-  hook   add pending signals to the agent's context (for a Claude Code
-         UserPromptSubmit or PostToolUse hook; reads the hook JSON on stdin)
   hook-guard
          suggest the code graph before the agent reads or searches files
          (a Claude Code PreToolUse hook; --strict denies the first such
          read once per session)
   install-hooks
-         add hook-guard (and with --signals, hook) to .claude/settings
+         add hook-guard to .claude/settings
   install-instructions
          add a section on the code graph tools to AGENTS.md, for agents
          other than Claude Code (Codex, Cursor, Gemini CLI, OpenCode, ...)
 
 flags:
-  --server URL   Codeboard server (CODEBOARD_SERVER)
-  --scope PATH   scope that owns this repository's graph (CODEBOARD_SCOPE)
-  --repo NAME    repository name on the server (CODEBOARD_REPO; default:
-                 the repository directory's name)
+  --url URL          Hagane (HAGANE_URL)
+  --repo OWNER/REPO  the repository on Hagane (HAGANE_REPO; default: the git
+                     remote on HAGANE_URL's host)
 
-run, shim, watch and mcp act as this worktree's agent (@person/agent-serial).
-The agent's credential is kept in a 0600 file in the user's cache directory; a
-refused one is replaced by a new agent. Environment:
-  CODEBOARD_AGENT_NAME       name for a new agent (default: the repository)
-  CODEBOARD_AGENT_TOKEN      an enrolled agent's credential (CI); never stored
-  CODEBOARD_AGENT_EPHEMERAL  1 to register a one-off agent, retired at exit
-  CODEBOARD_CA_FILE          PEM file of a private CA to trust for the server,
-                             on top of the system roots (deploy/lan's
-                             codeboard-ca.crt)
+Environment:
+  HAGANE_TOKEN               a personal access token, or an agent's
+                             credential; read from the environment only,
+                             never from a flag
+  HAGANE_CA_FILE             PEM file of a private CA to trust for Hagane,
+                             on top of the system roots
+  HAGANE_CLIENT_LOCAL_GRAPH  off: no local index; every call is forwarded
 
-The credential is read from CODEBOARD_TOKEN only, never from a flag. Logs go
-to stderr (a shim's session logs to the daemon's log); stdout carries MCP.`
+Logs go to stderr (a shim's session logs to the daemon's log); stdout
+carries MCP.`
 
 const clientDaemonUsage = `usage: codeboard client daemon [--linger 30m] [--config FILE] [--log FILE|-] [--supervised]
-       codeboard client daemon add|remove [--server URL] [--scope PATH] [--repo NAME] [DIR]
+       codeboard client daemon add|remove [--url URL] [--repo OWNER/REPO] [DIR]
        codeboard client daemon list|status|stop
 
 With no command, runs this user's client daemon, which serves every
@@ -102,18 +96,17 @@ user unit or launchd agent can run it instead (docs/client-daemon.md).
   --supervised  a service manager restarts the daemon: after an upgrade
                 drain, exit instead of starting the new binary
 
-  add DIR       keep DIR's graph in sync with no session open, with the
-                current CODEBOARD_* settings (over the daemon's defaults);
+  add DIR       keep DIR's local index current with no session open, with
+                the current HAGANE_* settings (over the daemon's defaults);
                 starts the daemon if none is running
   remove DIR    take DIR off the watch list
-  list          the watch list and each entry's last sync
+  list          the watch list and each entry's last index
   status        sessions, watchers and the watch list
   stop          drain and exit (sessions end; their shims exit)
 
-The daemon reads CODEBOARD_SERVER, CODEBOARD_SCOPE, CODEBOARD_TOKEN,
-CODEBOARD_CA_FILE, CODEBOARD_CLIENT_SOURCE, CODEBOARD_CLIENT_REPORT, CODEBOARD_CLIENT_DECISIONS,
-GH_TOKEN, GITHUB_TOKEN and GITHUB_API_URL from its environment, then from the config file's "env", as
-defaults for shims and watch entries that leave them out.`
+The daemon reads HAGANE_URL, HAGANE_TOKEN, HAGANE_CA_FILE, HAGANE_CLIENT_REPORT
+and HAGANE_CLIENT_LOCAL_GRAPH from its environment, then from the config
+file's "env", as defaults for shims and watch entries that leave them out.`
 
 func clientCmd(ctx context.Context, args []string) error {
 	if len(args) == 0 {
@@ -123,9 +116,6 @@ func clientCmd(ctx context.Context, args []string) error {
 	switch mode {
 	case "daemon":
 		return clientDaemonCmd(ctx, args[1:])
-	case "hook":
-		clientHookCmd(os.Stdin, os.Stdout)
-		return nil
 	case "hook-guard":
 		clientHookGuardCmd(args[1:], os.Stdin, os.Stdout)
 		return nil
@@ -143,67 +133,39 @@ func clientCmd(ctx context.Context, args []string) error {
 		return clientFindingsCmd(ctx, args[1:], os.Stdout, os.Stderr)
 	case "check":
 		return clientCheckCmd(ctx, args[1:], os.Stdout, os.Stderr)
-	case "run", "shim", "sync", "watch", "mcp":
+	case "run", "shim", "mcp":
 	default:
 		return fmt.Errorf("unknown client command %q\n%s", mode, clientUsage)
 	}
 	fs := flag.NewFlagSet("client "+mode, flag.ExitOnError)
-	server, scope, repoName := sessionFlags(fs)
+	url, repoName := sessionFlags(fs)
 	_ = fs.Parse(args[1:])
 	dir := "."
 	if fs.NArg() > 0 {
 		dir = fs.Arg(0)
 	}
 	logger := slog.New(slog.NewTextHandler(os.Stderr, nil))
-	cfg := client.SessionConfig{Dir: dir, Server: *server, Scope: *scope, Repo: *repoName, Getenv: os.Getenv,
+	cfg := client.SessionConfig{Dir: dir, URL: *url, Repo: *repoName, Getenv: os.Getenv,
 		Mode: mode, Logger: logger, UserAgent: userAgent(), Version: version.Version}
-
-	switch mode {
-	case "sync":
-		cfg.Mode = client.ModeWatch // needs a scope, like watch
-		st, repo, err := client.ResolveSettings(cfg)
-		if err != nil {
-			return err
-		}
-		syncer, err := client.NewSyncer(repo, st, os.Getenv, cfg.UserAgent, logger)
-		if err != nil {
-			return err
-		}
-		out, err := syncer.Sync(ctx)
-		if err != nil {
-			return err
-		}
-		enc := json.NewEncoder(os.Stdout)
-		enc.SetIndent("", "  ")
-		if err := enc.Encode(out); err != nil {
-			return err
-		}
-		// A report the repository asked for (.codeboard/config) is being
-		// written; give the server's analytics a little time to finish.
-		wctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-		defer cancel()
-		syncer.WaitReport(wctx)
-		return nil
-	case "shim":
+	if mode == "shim" {
 		cfg.Mode = client.ModeRun
 		return clientShim(ctx, cfg, logger)
 	}
 	return client.RunSession(ctx, cfg)
 }
 
-func sessionFlags(fs *flag.FlagSet) (server, scope, repo *string) {
-	server = fs.String("server", os.Getenv("CODEBOARD_SERVER"), "Codeboard server URL")
-	scope = fs.String("scope", os.Getenv("CODEBOARD_SCOPE"), "scope that owns the repository's graph")
-	repo = fs.String("repo", os.Getenv("CODEBOARD_REPO"), "repository name on the server")
-	return server, scope, repo
+func sessionFlags(fs *flag.FlagSet) (url, repo *string) {
+	url = fs.String("url", os.Getenv("HAGANE_URL"), "Hagane's URL")
+	repo = fs.String("repo", os.Getenv("HAGANE_REPO"), "the repository on Hagane, as owner/repo")
+	return url, repo
 }
 
 func userAgent() string { return "codeboard-client/" + version.Version }
 
 // shimEnv is this process's session settings with the flags applied.
-func shimEnv(server, scope, repo string) map[string]string {
+func shimEnv(url, repo string) map[string]string {
 	env := client.CaptureEnv()
-	for k, v := range map[string]string{"CODEBOARD_SERVER": server, "CODEBOARD_SCOPE": scope, "CODEBOARD_REPO": repo} {
+	for k, v := range map[string]string{"HAGANE_URL": url, "HAGANE_REPO": repo} {
 		if v != "" {
 			env[k] = v
 		}
@@ -230,7 +192,7 @@ func clientShim(ctx context.Context, cfg client.SessionConfig, logger *slog.Logg
 	if os.Getenv("CODEBOARD_CLIENT_DAEMON") == "off" {
 		return client.RunSession(ctx, cfg)
 	}
-	sc, err := shimConfig(cfg.Dir, shimEnv(cfg.Server, cfg.Scope, cfg.Repo))
+	sc, err := shimConfig(cfg.Dir, shimEnv(cfg.URL, cfg.Repo))
 	if err != nil {
 		logger.Warn("client daemon unavailable; running in process", "err", err)
 		return client.RunSession(ctx, cfg)
@@ -291,7 +253,7 @@ func clientDaemonCmd(ctx context.Context, args []string) error {
 
 func clientDaemonControl(op string, args []string, stdout io.Writer) error {
 	fs := flag.NewFlagSet("client daemon "+op, flag.ExitOnError)
-	server, scope, repo := sessionFlags(fs)
+	url, repo := sessionFlags(fs)
 	_ = fs.Parse(args)
 	dir := "."
 	if fs.NArg() > 0 {
@@ -299,7 +261,7 @@ func clientDaemonControl(op string, args []string, stdout io.Writer) error {
 	}
 	var env map[string]string
 	if op == "add" {
-		env = shimEnv(*server, *scope, *repo)
+		env = shimEnv(*url, *repo)
 	}
 	sc, err := shimConfig(dir, env)
 	if err != nil {

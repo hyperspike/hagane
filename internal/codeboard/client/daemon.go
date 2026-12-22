@@ -67,7 +67,6 @@ type SessionStatus struct {
 	HostSession string    `json:"host_session,omitempty"`
 	Worktree    string    `json:"worktree,omitempty"`
 	Mode        string    `json:"mode"`
-	Agent       string    `json:"agent,omitempty"`
 	Since       time.Time `json:"since"`
 }
 
@@ -87,12 +86,11 @@ type DaemonStatus struct {
 
 // WatchStatus is one watch list entry, without its credentials.
 type WatchStatus struct {
-	Dir      string   `json:"dir"`
-	Server   string   `json:"server,omitempty"`
-	Scope    string   `json:"scope,omitempty"`
-	Repo     string   `json:"repo,omitempty"`
-	Running  bool     `json:"running"`
-	LastSync *Outcome `json:"last_sync,omitempty"`
+	Dir       string   `json:"dir"`
+	URL       string   `json:"url,omitempty"`
+	Repo      string   `json:"repo,omitempty"`
+	Running   bool     `json:"running"`
+	LastIndex *Outcome `json:"last_index,omitempty"`
 }
 
 // ErrDaemonRunning means another daemon holds this user's run lock.
@@ -354,11 +352,6 @@ func (d *Daemon) session(ctx context.Context, c *net.UnixConn, br *bufio.Reader,
 	}
 	cfg.Logger = slogger
 	cfg.Transport = &mcp.IOTransport{Reader: connReader{br, c}, Writer: connWriter{c}}
-	cfg.Started = func(id *Identity) {
-		d.mu.Lock()
-		info.Agent = id.Handle()
-		d.mu.Unlock()
-	}
 	slogger.Info("session started", "mode", p.Mode)
 	if err := RunSession(ctx, cfg); err != nil && ctx.Err() == nil {
 		slogger.Error("session ended", "err", err)
@@ -458,10 +451,10 @@ func (d *Daemon) status() DaemonStatus {
 	st.Watch = []WatchStatus{}
 	for _, e := range d.config.Watch {
 		env := LayerEnv(e.Env, d.defaults())
-		ws := WatchStatus{Dir: e.Dir, Server: env("CODEBOARD_SERVER"), Scope: env("CODEBOARD_SCOPE"), Repo: e.Env["CODEBOARD_REPO"]}
+		ws := WatchStatus{Dir: e.Dir, URL: env("HAGANE_URL"), Repo: e.Env["HAGANE_REPO"]}
 		if w, ok := running[e.Dir]; ok {
-			last := w.LastSync
-			ws.Running, ws.LastSync, ws.Repo = true, &last, w.Repo
+			last := w.LastIndex
+			ws.Running, ws.LastIndex, ws.Repo = true, &last, w.Repo
 		}
 		st.Watch = append(st.Watch, ws)
 	}
@@ -473,7 +466,7 @@ func (d *Daemon) add(p shim.Preamble) (any, string, error) {
 		return nil, shim.ReplyInvalid, errors.New("add needs an absolute directory")
 	}
 	env := watchVars(FilterEnv(p.Env))
-	_, repo, err := ResolveSettings(SessionConfig{Dir: p.Dir, Getenv: LayerEnv(env, d.defaults()), Mode: ModeWatch})
+	_, repo, err := ResolveSettings(SessionConfig{Dir: p.Dir, Getenv: LayerEnv(env, d.defaults())})
 	if err != nil {
 		return nil, shim.ReplySettings, err
 	}
@@ -525,12 +518,12 @@ func (d *Daemon) remove(p shim.Preamble) (any, string, error) {
 func (d *Daemon) pinLocked(w WatchEntry) {
 	logger := d.logger().With("worktree", w.Dir, "watch", true)
 	getenv := LayerEnv(w.Env, d.defaults())
-	st, repo, err := ResolveSettings(SessionConfig{Dir: w.Dir, Getenv: getenv, Mode: ModeWatch})
+	st, repo, err := ResolveSettings(SessionConfig{Dir: w.Dir, Getenv: getenv})
 	if err != nil {
 		logger.Error("cannot watch", "err", err)
 		return
 	}
-	_, release, err := d.shared.Watch(repo, st, getenv, nil, d.UserAgent, logger)
+	_, release, err := d.shared.Watch(repo, st, getenv, true, logger)
 	if err != nil {
 		logger.Error("cannot watch", "err", err)
 		return

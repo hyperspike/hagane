@@ -11,49 +11,10 @@ import (
 	"github.com/hyperspike/hagane/internal/codeboard/client"
 )
 
-// clientHookCmd adds the session's pending signals to the agent's context.
-// It runs before every prompt (and optionally after every tool call), so it
-// is quick, reads only local files, and never fails the agent host: any
-// problem is reported on stderr and the hook adds nothing.
-func clientHookCmd(stdin io.Reader, stdout io.Writer) {
-	in := client.ReadHookInput(stdin)
-	dir := in.Cwd
-	if dir == "" {
-		dir = "."
-	}
-	repo, err := client.OpenRepo(dir)
-	if err != nil {
-		return // not a repository: nothing of ours runs here
-	}
-	inbox, err := client.DefaultInbox(repo.GitDir)
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "codeboard hook:", err)
-		return
-	}
-	host := in.SessionID
-	if host == "" {
-		host = os.Getenv("CLAUDE_CODE_SESSION_ID")
-	}
-	session, agentOnly, ok := inbox.Resolve(host)
-	if !ok {
-		return
-	}
-	sigs, err := inbox.Take(session, agentOnly)
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "codeboard hook:", err)
-		return
-	}
-	out, err := client.HookOutput(in.HookEventName, sigs)
-	if err != nil || out == "" {
-		return
-	}
-	_, _ = fmt.Fprintln(stdout, out)
-}
-
 // clientHookGuardCmd nudges the agent toward the code graph before it
 // reads or searches files (a Claude Code PreToolUse hook, and SessionStart
-// after compaction). Like clientHookCmd it reads only local files and never
-// fails the agent host.
+// after compaction). It reads only local files and never fails the agent
+// host.
 func clientHookGuardCmd(args []string, stdin io.Reader, stdout io.Writer) {
 	fs := flag.NewFlagSet("client hook-guard", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
@@ -82,7 +43,7 @@ func clientHookGuardCmd(args []string, stdin io.Reader, stdout io.Writer) {
 	}
 }
 
-const installHooksUsage = `usage: codeboard client install-hooks [--shared | --user] [--strict] [--signals] [--command CMD] [--dry-run] [DIR]
+const installHooksUsage = `usage: codeboard client install-hooks [--shared | --user] [--strict] [--command CMD] [--dry-run] [DIR]
 
 Adds Codeboard's Claude Code hooks to the repository containing DIR:
   PreToolUse (Read, Glob, Grep, Bash) and SessionStart (after compaction):
@@ -101,7 +62,6 @@ flags:
              graph, once, while the graph is current, and every shell read
              (cat, sed -n, head, tail, wc, awk) of a file in the graph whose
              working copy is unchanged from HEAD
-  --signals  also add the UserPromptSubmit hook that shows pending signals
   --command  how hooks run codeboard (default: this binary's absolute path;
              use "codeboard" in shared settings if it is on everyone's PATH).
              Without it, when codeboard-shim is next to this binary, the
@@ -119,7 +79,6 @@ func clientInstallHooksCmd(args []string, stdout io.Writer) error {
 	shared := fs.Bool("shared", false, "write .claude/settings.json")
 	user := fs.Bool("user", false, "write Claude Code's user settings, for every repository")
 	strict := fs.Bool("strict", false, "deny the first read of a file in the graph, and shell reads of committed files")
-	signals := fs.Bool("signals", false, "also add the signals hook")
 	command := fs.String("command", "", "how hooks run codeboard")
 	dry := fs.Bool("dry-run", false, "print instead of writing")
 	if err := fs.Parse(args); err != nil {
@@ -167,7 +126,7 @@ func clientInstallHooksCmd(args []string, stdout io.Writer) error {
 		}
 		path = filepath.Join(repo.Root, ".claude", name)
 	}
-	h := client.HookSettings{Command: *command, Shim: shimCmd, Strict: *strict, Signals: *signals}
+	h := client.HookSettings{Command: *command, Shim: shimCmd, Strict: *strict}
 	if *dry {
 		old, err := client.ReadSettings(path)
 		if err != nil {

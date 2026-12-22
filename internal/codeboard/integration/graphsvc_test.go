@@ -33,7 +33,7 @@ func TestGraphService(t *testing.T) {
 			OrgID: testdb.OrgID(path).String(), Caller: uuid.NewString(), CallerKind: "user"}
 	}
 
-	rep, err := svc.Report(ctx, repo(payments), "main")
+	rep, err := svc.Report(ctx, repo(payments), "main", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,7 +69,7 @@ func TestGraphService(t *testing.T) {
 			t.Errorf("%s: %v, want %v", name, err, c.want)
 		}
 	}
-	if _, err := svc.Report(ctx, repo(payments), "dev"); !errors.Is(err, server.ErrNoGraph) {
+	if _, err := svc.Report(ctx, repo(payments), "dev", false); !errors.Is(err, server.ErrNoGraph) {
 		t.Errorf("report of a branch with no graph: %v", err)
 	}
 

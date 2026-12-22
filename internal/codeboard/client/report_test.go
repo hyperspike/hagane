@@ -142,7 +142,7 @@ func TestReportFileForIsOptIn(t *testing.T) {
 	}
 	env := func(v string) Getenv {
 		return func(k string) string {
-			if k == "CODEBOARD_CLIENT_REPORT" {
+			if k == "HAGANE_CLIENT_REPORT" {
 				return v
 			}
 			return ""

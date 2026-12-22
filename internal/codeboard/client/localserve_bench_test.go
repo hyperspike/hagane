@@ -8,7 +8,7 @@ import (
 	"github.com/hyperspike/hagane/internal/codeboard/client/graphindex"
 )
 
-// BenchmarkLocalFind: graph_find over a snapshot the size of this
+// BenchmarkLocalFind: find_graph_nodes over a snapshot the size of this
 // repository's graph (about 23,000 nodes), by the scan of lowercased names
 // localserve.go does in place of a name index.
 func BenchmarkLocalFind(b *testing.B) {
@@ -31,13 +31,12 @@ func BenchmarkLocalFind(b *testing.B) {
 		b.Fatal(err)
 	}
 	defer func() { _ = ix.Close() }()
-	v := &localView{ix: ix, stats: localStats{Degrees: make([]int32, ix.Len()), HubScores: make([]float32, ix.Len()),
-		Communities: make([]int32, ix.Len())}}
+	v := &localView{ix: ix, degrees: make([]int32, ix.Len())}
 	l := &LocalGraph{}
 	for _, q := range []string{"func17name3", "name1", "pkg7"} {
 		b.Run(q, func(b *testing.B) {
 			for b.Loop() {
-				if _, err := l.find(v, map[string]any{"query": q}); err != nil {
+				if _, err := l.find(v, map[string]any{"q": q}); err != nil {
 					b.Fatal(err)
 				}
 			}

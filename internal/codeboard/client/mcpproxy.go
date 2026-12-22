@@ -17,31 +17,23 @@ import (
 
 // ProxyOptions configures the local MCP server.
 type ProxyOptions struct {
-	// Server is the Codeboard server's base URL; Token the user's bearer
-	// credential.
+	// Server is Hagane's base URL; Token the caller's bearer credential.
 	Server, Token string
 	UserAgent     string
 	Version       string
-	// Identity, when set, adds the agent headers to forwarded calls.
-	Identity *Identity
-	// Defaults supplies arguments the agent left out, by name ("scope",
+	// Defaults supplies arguments the agent left out, by name ("owner",
 	// "repo", "ref"), for tools whose input schema declares them. It is
 	// called per tool call, so "ref" follows branch switches.
 	Defaults func() map[string]string
-	// Syncer, when set, backs the codeboard_sync_status tool, and
-	// codeboard_sync for this worktree.
-	Syncer *Syncer
-	// OpenSyncer, when set, adds codeboard_sync, which syncs this or
-	// another local repository on demand, codeboard_import_decisions,
-	// which imports its decision records now, and codeboard_report, which
-	// writes its GRAPH_REPORT.md (synctool.go).
-	OpenSyncer OpenSyncerFunc
+	// Local, when set, answers find_graph_nodes and get_graph_source for
+	// the checked-out commit while Built says Hagane hasn't built it, and
+	// backs codeboard_index_status.
+	Local *LocalGraph
+	Built *Built
 	// Guard, when set, records each graph tool call for SessionID, which
 	// pauses the agent hooks' nudges (guard.go).
 	Guard     *Guard
 	SessionID string
-	// PRs, when set, adds pr_list, pr_impact and pr_triage (prs.go).
-	PRs PRSource
 	// RepoRoot, when set, adds doc_section, which reads Markdown sections
 	// from this working tree (section.go).
 	RepoRoot string
@@ -56,26 +48,23 @@ type ProxyOptions struct {
 	HTTPTransport http.RoundTripper
 }
 
-const clientInstructions = "This Codeboard server runs locally beside your session and forwards to the team's Codeboard server. " +
-	"Graph and memory tools default to this repository's scope, repository and current branch when you omit them. " +
-	"codeboard_sync_status reports whether the code graph has caught up with the latest commit; " +
-	"codeboard_sync syncs it now, or another local repository, and force re-sends a commit the server already has; " +
-	"codeboard_import_decisions imports the repository's decision records as memory proposals now; " +
-	"codeboard_report writes the graph report to GRAPH_REPORT.md in the working tree. " +
-	"To read committed code, call graph_find with include_source or graph_source rather than shell commands " +
-	"(cat, sed -n, head, tail, wc), and graph_node for a file's declarations, line ranges and callers; " +
+const clientInstructions = "This MCP server runs locally beside your session and forwards to Hagane. " +
+	"Tools that take owner, repo and ref default to this checkout's repository and current branch when you omit them. " +
+	"Hagane builds a branch's code graph from what is pushed; until it has built the commit checked out here, " +
+	"find_graph_nodes and get_graph_source answer from a local index of that commit (without hub scores or communities), " +
+	"and other graph tools describe the last pushed commit. codeboard_index_status says which. " +
+	"To read committed code, call find_graph_nodes and get_graph_source rather than shell commands " +
+	"(cat, sed -n, head, tail, wc), and get_graph_node for a declaration's callers and callees; " +
 	"the graph holds committed source only, so read files you have changed with your file-reading tool."
 
 type bearerTransport struct {
 	token, userAgent string
-	identity         *Identity
 	base             http.RoundTripper
 }
 
 func (b bearerTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 	r = r.Clone(r.Context())
 	r.Header.Set("Authorization", "Bearer "+b.token)
-	setAgentHeaders(r.Header, b.identity)
 	if b.userAgent != "" {
 		r.Header.Set("User-Agent", b.userAgent)
 	}
@@ -124,27 +113,19 @@ func ServeMCP(ctx context.Context, o ProxyOptions) error {
 	if lists.Instructions != "" {
 		instructions = lists.Instructions + "\n\n" + clientInstructions
 	}
-	local := mcp.NewServer(&mcp.Implementation{Name: "codeboard", Title: "Codeboard", Version: o.Version},
+	local := mcp.NewServer(&mcp.Implementation{Name: "hagane", Title: "Hagane", Version: o.Version},
 		&mcp.ServerOptions{Instructions: instructions, Logger: logger})
 	p.mu.Lock()
 	p.local = local
 	p.mu.Unlock()
 	n, nres := p.reconcile(lists)
-	if o.PRs != nil {
-		registerPRTools(local, rs, o)
-	}
 	if o.RepoRoot != "" {
 		registerSectionTool(local, o)
 	}
-	if o.Syncer != nil {
-		local.AddTool(&mcp.Tool{Name: "codeboard_sync_status", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: ptr(false)},
-			Description: "Report which commit of this repository the shared code graph reflects, and the last sync outcome.",
-			InputSchema: json.RawMessage(`{"type":"object"}`)}, syncStatus(o))
-	}
-	if o.OpenSyncer != nil {
-		registerSyncTool(local, o)
-		registerImportDecisionsTool(local, o)
-		registerReportTool(local, o)
+	if o.Local != nil {
+		local.AddTool(&mcp.Tool{Name: "codeboard_index_status", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: ptr(false)},
+			Description: "Report the checked-out commit, the commit Hagane's graph of this branch reflects, and whether the local index answers for it.",
+			InputSchema: json.RawMessage(`{"type":"object"}`)}, indexStatus(o))
 	}
 	if cached {
 		go func() {
@@ -153,7 +134,7 @@ func ServeMCP(ctx context.Context, o ProxyOptions) error {
 			if err == nil {
 				p.refresh(ctx)
 			} else if ctx.Err() == nil {
-				logger.Error("connect to the Codeboard server", "err", err)
+				logger.Error("connect to Hagane", "err", err)
 			}
 		}()
 	}
@@ -437,13 +418,13 @@ func connectRemote(ctx context.Context, o ProxyOptions, opts *mcp.ClientOptions,
 	for attempt, wait := 0, time.Second; attempt < 4; attempt, wait = attempt+1, wait*2 {
 		s, err := c.Connect(ctx, &mcp.StreamableClientTransport{
 			Endpoint:   endpoint,
-			HTTPClient: &http.Client{Transport: bearerTransport{token: o.Token, userAgent: o.UserAgent, identity: o.Identity, base: base}},
+			HTTPClient: &http.Client{Transport: bearerTransport{token: o.Token, userAgent: o.UserAgent, base: base}},
 		}, nil)
 		if err == nil {
 			return s, nil
 		}
 		lastErr = err
-		logger.Warn("connect to the Codeboard server", "endpoint", endpoint, "attempt", attempt+1, "err", err)
+		logger.Warn("connect to Hagane", "endpoint", endpoint, "attempt", attempt+1, "err", err)
 		select {
 		case <-ctx.Done():
 			return nil, ctx.Err()
@@ -457,7 +438,7 @@ func forwardResource(remote *remoteSession) mcp.ResourceHandler {
 	return func(ctx context.Context, req *mcp.ReadResourceRequest) (*mcp.ReadResourceResult, error) {
 		s, err := remote.get(ctx)
 		if err != nil {
-			return nil, fmt.Errorf("the Codeboard server could not be reached: %w", err)
+			return nil, fmt.Errorf("Hagane could not be reached: %w", err)
 		}
 		return s.ReadResource(ctx, &mcp.ReadResourceParams{URI: req.Params.URI})
 	}
@@ -467,7 +448,7 @@ func forwardPrompt(remote *remoteSession) mcp.PromptHandler {
 	return func(ctx context.Context, req *mcp.GetPromptRequest) (*mcp.GetPromptResult, error) {
 		s, err := remote.get(ctx)
 		if err != nil {
-			return nil, fmt.Errorf("the Codeboard server could not be reached: %w", err)
+			return nil, fmt.Errorf("Hagane could not be reached: %w", err)
 		}
 		return s.GetPrompt(ctx, &mcp.GetPromptParams{Name: req.Params.Name, Arguments: req.Params.Arguments})
 	}
@@ -477,7 +458,7 @@ func forwardPrompt(remote *remoteSession) mcp.PromptHandler {
 func forward(remote *remoteSession, tool mcp.Tool, o ProxyOptions) mcp.ToolHandler {
 	props := schemaProperties(tool.InputSchema)
 	defaults := o.Defaults
-	graphTool := strings.HasPrefix(tool.Name, "graph_")
+	graphTool := strings.Contains(tool.Name, "graph")
 	return func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		args := map[string]any{}
 		if raw := req.Params.Arguments; len(raw) > 0 && string(raw) != "null" {
@@ -488,10 +469,9 @@ func forward(remote *remoteSession, tool mcp.Tool, o ProxyOptions) mcp.ToolHandl
 		if defaults != nil {
 			fillDefaults(args, defaults(), props)
 		}
-		// The local graph index answers what it can exactly as the server
-		// would, before (and without) a connection.
-		if local := o.localGraph(); local != nil {
-			if res, ok := local.Serve(ctx, tool.Name, args); ok {
+		// The local index answers for a commit Hagane hasn't built.
+		if o.Local != nil && unbuilt(ctx, o) {
+			if res, ok := o.Local.Serve(ctx, tool.Name, args); ok {
 				if o.Guard != nil {
 					_ = o.Guard.MarkQueried(o.SessionID)
 				}
@@ -500,11 +480,11 @@ func forward(remote *remoteSession, tool mcp.Tool, o ProxyOptions) mcp.ToolHandl
 		}
 		s, err := remote.get(ctx)
 		if err != nil {
-			return toolError("unavailable", "the Codeboard server could not be reached: "+err.Error()), nil
+			return toolError("unavailable", "Hagane could not be reached: "+err.Error()), nil
 		}
 		res, err := s.CallTool(ctx, &mcp.CallToolParams{Name: tool.Name, Arguments: args})
 		if err != nil {
-			return toolError("unavailable", "the Codeboard server could not be reached: "+err.Error()), nil
+			return toolError("unavailable", "Hagane could not be reached: "+err.Error()), nil
 		}
 		if graphTool && o.Guard != nil && !res.IsError {
 			_ = o.Guard.MarkQueried(o.SessionID) // only pauses hints
@@ -513,28 +493,26 @@ func forward(remote *remoteSession, tool mcp.Tool, o ProxyOptions) mcp.ToolHandl
 	}
 }
 
-// localGraph is the session's local graph index, if any: its own
-// worktree's Syncer's.
-func (o ProxyOptions) localGraph() *LocalGraph {
-	if o.Syncer == nil {
-		return nil
+// unbuilt says Hagane's graph of the checked-out branch isn't at the
+// checked-out commit, which the local index then answers for.
+func unbuilt(ctx context.Context, o ProxyOptions) bool {
+	st, ok := o.Local.Status()
+	if !ok {
+		return false
 	}
-	return o.Syncer.Local
+	return o.Built == nil || o.Built.Commit(ctx, st.Ref) != st.Commit
 }
 
 // fillDefaults sets the defaulted arguments args leaves out and the tool
-// declares. The defaults nest: scope, then repo, then ref. A repo is filled
-// only within the default scope and a ref only for the default repo, so a
+// declares. The defaults nest: owner, then repo, then ref. A repo is filled
+// only for the default owner and a ref only for the default repo, so a
 // call naming another repository reaches that repository's own graph
 // instead of one at this worktree's branch.
 func fillDefaults(args map[string]any, d map[string]string, props map[string]bool) {
-	same := true // args still address the default scope, repo, ...
-	for _, k := range []string{"scope", "repo", "ref"} {
+	same := true // args still address the default owner, repo, ...
+	for _, k := range []string{"owner", "repo", "ref"} {
 		v := d[k]
 		given, set := args[k]
-		if k == "scope" && !set {
-			given, set = args["project"] // the scope's alias
-		}
 		switch {
 		case set:
 			if g, _ := given.(string); g != v {
@@ -545,7 +523,7 @@ func fillDefaults(args map[string]any, d map[string]string, props map[string]boo
 		}
 	}
 	for k, v := range d {
-		if k == "scope" || k == "repo" || k == "ref" {
+		if k == "owner" || k == "repo" || k == "ref" {
 			continue
 		}
 		if _, set := args[k]; !set && v != "" && props[k] {
@@ -571,19 +549,21 @@ func schemaProperties(schema any) map[string]bool {
 	return out
 }
 
-func syncStatus(o ProxyOptions) mcp.ToolHandler {
+func indexStatus(o ProxyOptions) mcp.ToolHandler {
 	return func(ctx context.Context, _ *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-		s := o.Syncer
-		status := map[string]any{"server": o.Server, "scope": s.Scope, "repo": s.RepoName, "last_sync": s.Last()}
-		if st, ok := s.Local.Status(); ok {
-			status["local_graph"] = st
-		}
-		if head, err := s.Repo.Head(); err == nil {
+		l := o.Local
+		status := map[string]any{"hagane": o.Server, "repo": l.Owner + "/" + l.Name}
+		if head, err := l.Repo.Head(); err == nil {
 			status["branch"], status["head"] = head.Ref, head.Commit
-			if st, err := s.Store.Load(s.API.Base, s.Scope, s.RepoName, head.Ref); err == nil {
-				status["graph_commit"] = st.Head
-				status["up_to_date"] = st.Head == head.Commit
+			if o.Built != nil {
+				built := o.Built.Commit(ctx, head.Ref)
+				status["hagane_graph_commit"] = built
+				status["hagane_up_to_date"] = built == head.Commit
 			}
+		}
+		if st, ok := l.Status(); ok {
+			status["local_index"] = st
+			status["answers_locally"] = unbuilt(ctx, o)
 		}
 		b, _ := json.MarshalIndent(status, "", "  ")
 		return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: string(b)}}, StructuredContent: json.RawMessage(b)}, nil
@@ -596,102 +576,6 @@ func toolError(code, msg string) *mcp.CallToolResult {
 }
 
 func ptr[T any](v T) *T { return &v }
-
-type prListIn struct {
-	Base  string `json:"base,omitempty" jsonschema:"base branch (default: the repository's default branch)"`
-	Repo  string `json:"github_repo,omitempty" jsonschema:"owner/name on GitHub (default: this checkout's)"`
-	Limit int    `json:"limit,omitempty" jsonschema:"most pull requests (default 50, max 200)"`
-}
-
-type prImpactIn struct {
-	Number  int    `json:"number" jsonschema:"pull request number"`
-	Repo    string `json:"github_repo,omitempty" jsonschema:"owner/name on GitHub (default: this checkout's)"`
-	Diagram bool   `json:"diagram,omitempty" jsonschema:"also draw the change's architecture: modules and dependencies added, removed or changed, and rule violations introduced or fixed, with a Mermaid diagram for a review comment (needs the branch synced)"`
-}
-
-type prTriageIn struct {
-	prListIn
-	Diagram bool `json:"diagram,omitempty" jsonschema:"also draw each pull request's architecture, as pr_impact does (needs its branch synced)"`
-}
-
-// registerPRTools adds the pull request tools, which run gh locally and
-// ask the server's graph_impact what each change touches.
-func registerPRTools(local *mcp.Server, remote *remoteSession, o ProxyOptions) {
-	impact := mcp.Tool{Name: "graph_impact", InputSchema: json.RawMessage(
-		`{"type":"object","properties":{"scope":{},"repo":{},"base":{},"head":{},"files":{}}}`)}
-	diff := mcp.Tool{Name: "graph_diff", InputSchema: json.RawMessage(
-		`{"type":"object","properties":{"scope":{},"repo":{},"base":{},"head":{},"files":{},"diagram":{}}}`)}
-	handlers := map[string]mcp.ToolHandler{"graph_impact": forward(remote, impact, o), "graph_diff": forward(remote, diff, o)}
-	// relay calls one server tool and returns its text, or its error.
-	relay := func(ctx context.Context, name string, args map[string]any) (json.RawMessage, error) {
-		raw, _ := json.Marshal(args)
-		res, err := handlers[name](ctx, &mcp.CallToolRequest{Params: &mcp.CallToolParamsRaw{Name: name, Arguments: raw}})
-		if err != nil {
-			return nil, err
-		}
-		text := ""
-		if len(res.Content) > 0 {
-			if tc, ok := res.Content[0].(*mcp.TextContent); ok {
-				text = tc.Text
-			}
-		}
-		if res.IsError {
-			return nil, errors.New(text)
-		}
-		return json.RawMessage(text), nil
-	}
-	t := &PRTools{Source: o.PRs,
-		Impact: func(ctx context.Context, base, head string, files []string) (json.RawMessage, error) {
-			return relay(ctx, "graph_impact", map[string]any{"base": base, "head": head, "files": files})
-		},
-		Architecture: func(ctx context.Context, base, head string, files []string) (json.RawMessage, error) {
-			return relay(ctx, "graph_diff", map[string]any{"base": base, "head": head, "files": files, "diagram": "mermaid"})
-		}}
-	ro := &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: ptr(true)}
-	mcp.AddTool(local, &mcp.Tool{Name: "pr_list", Annotations: ro, Description: "List the repository's open pull requests " +
-		"on GitHub against a base branch, worst status first (CI-FAIL, CHANGES-REQ, DRAFT, STALE, PENDING, " +
-		"APPROVED, READY), with CI and review state and age."},
-		func(ctx context.Context, _ *mcp.CallToolRequest, in prListIn) (*mcp.CallToolResult, any, error) {
-			prs, other, err := t.List(ctx, in.Repo, in.Base, in.Limit)
-			if err != nil {
-				return toolError("unavailable", err.Error()), nil, nil
-			}
-			return noticeResult(PRNotice, map[string]any{"pull_requests": nonNilPRs(prs), "other_base": other}), nil, nil
-		})
-	mcp.AddTool(local, &mcp.Tool{Name: "pr_impact", Annotations: ro, Description: "Assess one pull request: its CI and review " +
-		"state, and from the code graph the declarations it changes, what depends on them, the test files to run and the " +
-		"communities it touches (graph_impact with its branch and changed files). With diagram, also its architecture: the " +
-		"modules and dependencies it adds, removes or changes and the rule violations it introduces or fixes, with a Mermaid " +
-		"diagram to paste into a review comment (graph_diff with diagram; the branch must be synced)."},
-		func(ctx context.Context, _ *mcp.CallToolRequest, in prImpactIn) (*mcp.CallToolResult, any, error) {
-			if in.Number <= 0 {
-				return toolError("invalid_argument", "number is required"), nil, nil
-			}
-			p, err := t.One(ctx, in.Repo, in.Number, in.Diagram)
-			if err != nil {
-				return toolError("unavailable", err.Error()), nil, nil
-			}
-			return noticeResult(PRNotice, map[string]any{"pull_request": p}), nil, nil
-		})
-	mcp.AddTool(local, &mcp.Tool{Name: "pr_triage", Annotations: ro, Description: "Rank the open pull requests against a " +
-		"base branch for review: stale ones and those against other bases are left out; the rest come in status order, then " +
-		"by how many declarations depend on the change (blast radius), then oldest first, each with its graph impact. With " +
-		"diagram, each also gets its architecture diagram and the rule violations it introduces or fixes, as pr_impact gives."},
-		func(ctx context.Context, _ *mcp.CallToolRequest, in prTriageIn) (*mcp.CallToolResult, any, error) {
-			prs, err := t.Triage(ctx, in.Repo, in.Base, in.Limit, in.Diagram)
-			if err != nil {
-				return toolError("unavailable", err.Error()), nil, nil
-			}
-			return noticeResult(PRNotice, map[string]any{"pull_requests": nonNilPRs(prs)}), nil, nil
-		})
-}
-
-func nonNilPRs(p []PR) []PR {
-	if p == nil {
-		return []PR{}
-	}
-	return p
-}
 
 // noticeResult marks a result as untrusted data with notice first.
 func noticeResult(notice string, v any) *mcp.CallToolResult {
@@ -713,7 +597,7 @@ type docSectionIn struct {
 func registerSectionTool(local *mcp.Server, o ProxyOptions) {
 	mcp.AddTool(local, &mcp.Tool{Name: "doc_section", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: ptr(false)},
 		Description: "Return the text of one Markdown section, subsections included, from this checkout: by its graph key " +
-			"(docs/guide.md::setup, as graph_find and graph_node list them), by heading title, or a whole document. " +
+			"(docs/guide.md::setup, as find_graph_nodes and get_graph_node list them), by heading title, or a whole document. " +
 			"Use it instead of reading a long document to find one section."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in docSectionIn) (*mcp.CallToolResult, any, error) {
 			s, err := ReadSection(ctx, o.RepoRoot, in.Section, in.MaxChars)

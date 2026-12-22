@@ -109,6 +109,9 @@ type sarifRule struct {
 type sarifProps struct {
 	Tags             []string `json:"tags"`
 	SecuritySeverity any      `json:"security-severity"`
+	// Category is EncodeSARIF's: the category the client's own analysers
+	// gave the finding, which the tags and level can't always say.
+	Category string `json:"codeboard-category"`
 }
 
 func (p sarifProps) security() bool {
@@ -181,7 +184,9 @@ func ParseSARIF(r io.Reader, root string) ([]Run, error) {
 				f.Message = rule.ShortDescription.Text
 			}
 			f.Level = level(cmp.Or(res.Level, rule.DefaultConfiguration.Level))
-			switch {
+			switch c := res.Properties.Category; {
+			case c == Security || c == Correctness || c == Style:
+				f.Category = c
 			case rule.Properties.security() || res.Properties.security():
 				f.Category = Security
 			case f.Level == LevelNote:

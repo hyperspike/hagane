@@ -44,10 +44,10 @@ type historyCacheFile struct {
 	Entries map[string][]change `json:"e"`
 }
 
-// historyCache opens the cache for one synced ref; a missing, corrupt or
-// older file starts empty.
-func (s StateStore) historyCache(server, scope, repo, ref string) *HistoryCache {
-	c := &HistoryCache{file: s.path(server, scope, repo, ref) + ".history.json", entries: map[string][]change{}, keep: map[string]bool{}}
+// OpenHistoryCache opens the cache in file; a missing, corrupt or older
+// file starts empty.
+func OpenHistoryCache(file string) *HistoryCache {
+	c := &HistoryCache{file: file, entries: map[string][]change{}, keep: map[string]bool{}}
 	if b, err := os.ReadFile(c.file); err == nil {
 		var f historyCacheFile
 		if json.Unmarshal(b, &f) == nil && f.Version == historyCacheVersion && f.Entries != nil {

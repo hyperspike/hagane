@@ -18,7 +18,7 @@ func TransportWithCA(caFile string) (http.RoundTripper, error) {
 	if caFile == "" {
 		return http.DefaultTransport, nil
 	}
-	// The path is the user's own setting (CODEBOARD_CA_FILE).
+	// The path is the user's own setting (HAGANE_CA_FILE).
 	pem, err := os.ReadFile(filepath.Clean(caFile))
 	if err != nil {
 		return nil, fmt.Errorf("CA file: %w", err)

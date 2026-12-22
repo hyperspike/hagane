@@ -284,3 +284,16 @@ func TestGraphSearch(t *testing.T) {
 		t.Fatalf("semantic: %v %d %s", err, s.StatusCode(), s.Body)
 	}
 }
+
+// TestGraphReportMarkdown: the report as GRAPH_REPORT.md has it, on asking.
+func TestGraphReportMarkdown(t *testing.T) {
+	h := newGraphHarness(t)
+	bob := h.as(fixture.TokenBob)
+	r, err := bob.GetGraphReportWithResponse(ctx, "acme", "widgets", &client.GetGraphReportParams{Markdown: ptr(true)})
+	if err != nil || r.StatusCode() != 200 || !strings.HasPrefix(val(r.JSON200.Markdown), "# Graph report: widgets@main") {
+		t.Fatalf("markdown: %v %s", err, r.Body)
+	}
+	if r, _ = bob.GetGraphReportWithResponse(ctx, "acme", "widgets", nil); r.JSON200 == nil || r.JSON200.Markdown != nil {
+		t.Fatalf("no markdown unasked: %s", r.Body)
+	}
+}

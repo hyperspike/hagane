@@ -21,7 +21,8 @@ import (
 // development server.
 type Graph interface {
 	// Report is the branch's graph report (codegraph.Service.GraphReport).
-	Report(ctx context.Context, repo GraphRepo, branch string) (api.GraphReport, error)
+	// Report is the branch's report, with its Markdown when markdown.
+	Report(ctx context.Context, repo GraphRepo, branch string, markdown bool) (api.GraphReport, error)
 	// Node is one node by key and up to limit edges each way
 	// (codegraph.Service.Node), or ErrNoNode.
 	Node(ctx context.Context, repo GraphRepo, branch, key string, limit int) (api.GraphNodeDetail, error)
@@ -159,7 +160,7 @@ func (s *Server) GetGraphReport(ctx context.Context, req api.GetGraphReportReque
 	if s.graph == nil {
 		return nil, noGraph(branch)
 	}
-	rep, err := s.graph.Report(ctx, graphRepo(ctx, r), branch)
+	rep, err := s.graph.Report(ctx, graphRepo(ctx, r), branch, p.Markdown)
 	if err != nil {
 		return nil, graphError(err, branch)
 	}

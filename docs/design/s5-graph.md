@@ -101,7 +101,11 @@ type Grants struct {
 - **Code search** (`searchGraphCode`, `searchGraphSemantic`) is behind its own `GraphSearch` interface, so forge-wide search can put it behind a shared one later.
   - Grep is gitdb's `TreeService.Grep` at the graph's commit: POSIX extended expressions, not Codeboard's RE2. Each line is placed in its declaration.
   - Semantic search embeds queries with `HAGANE_OLLAMA_URL` (503 `semantic_unavailable` without it). It finds nothing until something writes symbol embeddings server-side, which is the builder's job (G5).
-- **The client (G4c) answers locally for unpushed work.** When the worktree's commit isn't the one Hagane's graph reflects, it answers `find_graph_nodes` and `get_graph_source` from its index, with degree but no hub score or community, and forwards everything else. Owner and repo come from the git remote whose host is `HAGANE_URL`'s, and `HAGANE_REPO=owner/repo` overrides that.
+- **G4c, the client: done.**
+  - **Transport:** `codeboard client run` and the shim forward to Hagane's `/mcp` as `HAGANE_TOKEN`, filling in owner, repo and ref. Owner and repo come from the git remote on `HAGANE_URL`'s host, and `HAGANE_REPO=owner/repo` overrides that.
+  - **Local answers:** while Hagane's graph of the branch is at another commit, `find_graph_nodes` and `get_graph_source` answer from a local index of the checked-out commit, in the API's shapes. They carry degree but no hub score or community. Everything else is forwarded.
+  - **Gone:** uploads (graphs, source, decisions, analysis), agent identity, signals and the inbox, and the GitHub PR tools.
+  - **Moved to the REST API:** `report` reads `getGraphReport` with `markdown`, `check` composes the branch comparison with findings against a baseline (no hotspot check), and `findings upload` uses `uploadGraphFindings`.
 - **Not ported yet:**
   - `graph_upgrade_impact` and `graph_advisories`, which need the reference tier.
   - The dependency graphs' `dependency` parameter.

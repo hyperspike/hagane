@@ -6,24 +6,22 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"log/slog"
-	"os"
 	"path/filepath"
 	"time"
 
 	"github.com/hyperspike/hagane/internal/codeboard/client"
-	"github.com/hyperspike/hagane/internal/codeboard/version"
 )
 
-const clientReportUsage = `usage: codeboard client report [-o FILE|-] [--wait D] [--force] [--server URL] [--scope PATH] [--repo NAME] [DIR]
+const clientReportUsage = `usage: codeboard client report [-o FILE|-] [--wait D] [--force] [--url URL] [--repo OWNER/REPO] [DIR]
 
-Fetch the code graph report of the checked-out branch of the repository
-containing DIR (default .) and write it as Markdown: by default to the
+Fetch Hagane's code graph report of the checked-out branch of the
+repository containing DIR (default .), as Hagane built it from the last
+push, and write it as Markdown: by default to the
 repository's report path (.codeboard/config "report = PATH"), else
 GRAPH_REPORT.md at the repository root.
 
   -o, --output FILE  write FILE instead; - for stdout
-  --wait D           while the server is still computing hubs and
+  --wait D           while Hagane is still computing hubs and
                      communities, ask again for up to D (default 1m; 0
                      takes the report as it is, with a note saying so)
   --force            overwrite FILE even when it is not a graph report
@@ -34,7 +32,7 @@ written through a symlink.`
 func clientReportCmd(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	fs := flag.NewFlagSet("client report", flag.ExitOnError)
 	fs.Usage = func() { fmt.Fprintln(fs.Output(), clientReportUsage) }
-	server, scope, repoName := sessionFlags(fs)
+	hf := addHaganeFlags(fs)
 	var output string
 	fs.StringVar(&output, "output", "", "file to write; - for stdout")
 	fs.StringVar(&output, "o", "", "shorthand for --output")
@@ -45,10 +43,7 @@ func clientReportCmd(ctx context.Context, args []string, stdout, stderr io.Write
 	if fs.NArg() > 0 {
 		dir = fs.Arg(0)
 	}
-	logger := slog.New(slog.NewTextHandler(stderr, nil))
-	cfg := client.SessionConfig{Dir: dir, Server: *server, Scope: *scope, Repo: *repoName, Getenv: os.Getenv,
-		Mode: client.ModeWatch, Logger: logger, UserAgent: userAgent(), Version: version.Version}
-	st, repo, err := client.ResolveSettings(cfg)
+	st, repo, rest, err := hf.rest(dir)
 	if err != nil {
 		return err
 	}
@@ -59,36 +54,32 @@ func clientReportCmd(ctx context.Context, args []string, stdout, stderr io.Write
 	if head.Ref == "HEAD" {
 		return errors.New("detached HEAD; check out a branch to fetch its report")
 	}
-	syncer, err := client.NewSyncer(repo, st, os.Getenv, cfg.UserAgent, logger)
+	md, commit, pending, err := client.FetchReport(ctx, rest, st, head.Ref, *wait)
 	if err != nil {
 		return err
 	}
-	rep, err := syncer.FetchReport(ctx, head.Ref, *wait)
-	if err != nil {
-		return err
+	if commit != head.Commit {
+		fmt.Fprintf(stderr, "note: Hagane's %s graph is at %.12s, not the checked-out %.12s; push it and wait for the build\n",
+			head.Ref, commit, head.Commit)
 	}
-	if rep.HeadCommit != head.Commit {
-		fmt.Fprintf(stderr, "note: the server's %s graph is at %.12s, not the checked-out %.12s; `codeboard client sync` sends it\n",
-			head.Ref, rep.HeadCommit, head.Commit)
-	}
-	if rep.AnalyticsPending {
-		fmt.Fprintln(stderr, "note: the server is still computing hubs and communities; the report says so")
+	if pending {
+		fmt.Fprintln(stderr, "note: Hagane is still computing hubs and communities; the report says so")
 	}
 	if output == "-" {
-		_, err := io.WriteString(stdout, rep.Markdown)
+		_, err := io.WriteString(stdout, md)
 		return err
 	}
 	root, name, err := reportTarget(repo.Root, output)
 	if err != nil {
 		return err
 	}
-	changed, err := client.WriteReportFile(root, name, []byte(rep.Markdown), *force)
+	changed, err := client.WriteReportFile(root, name, []byte(md), *force)
 	if err != nil {
 		return err
 	}
 	path := filepath.Join(root, name)
 	if changed {
-		fmt.Fprintf(stderr, "wrote %s (commit %.12s)\n", path, rep.HeadCommit)
+		fmt.Fprintf(stderr, "wrote %s (commit %.12s)\n", path, commit)
 	} else {
 		fmt.Fprintf(stderr, "%s is up to date\n", path)
 	}

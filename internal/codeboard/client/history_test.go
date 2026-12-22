@@ -75,8 +75,8 @@ func TestHistory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	store := StateStore{Dir: t.TempDir()}
-	cache := store.historyCache("s", "scope", "repo", "main")
+	cacheDir := t.TempDir()
+	cache := OpenHistoryCache(filepath.Join(cacheDir, "main.history.json"))
 	got, err := repo.History(context.Background(), c4, 10, cache)
 	if err != nil {
 		t.Fatal(err)
@@ -113,7 +113,7 @@ func TestHistory(t *testing.T) {
 
 	// A reopened cache answers without diffing: it holds every commit,
 	// and a commit it holds is not diffed again.
-	again := store.historyCache("s", "scope", "repo", "main")
+	again := OpenHistoryCache(filepath.Join(cacheDir, "main.history.json"))
 	if len(again.entries) != 4 {
 		t.Fatalf("cache holds %d commits, want 4", len(again.entries))
 	}
@@ -128,7 +128,7 @@ func TestHistory(t *testing.T) {
 	if err := os.WriteFile(again.file, []byte(`{"`+c4+`":[{"p":"old.txt"}]}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	old := store.historyCache("s", "scope", "repo", "main")
+	old := OpenHistoryCache(filepath.Join(cacheDir, "main.history.json"))
 	if len(old.entries) != 0 || !old.dirty {
 		t.Fatalf("old cache read: %v", old.entries)
 	}
@@ -165,7 +165,7 @@ func TestHistory(t *testing.T) {
 
 	// Units follow the first parent: the merge is one unit with what it
 	// brought in, the branch's own commit is not one.
-	mcache := store.historyCache("s", "scope", "repo", "merged")
+	mcache := OpenHistoryCache(filepath.Join(cacheDir, "merged.history.json"))
 	units, err := repo.Units(context.Background(), merge.String(), 10, mcache)
 	if err != nil {
 		t.Fatal(err)
@@ -181,7 +181,7 @@ func TestHistory(t *testing.T) {
 	if err := mcache.Save(); err != nil {
 		t.Fatal(err)
 	}
-	if reopened := store.historyCache("s", "scope", "repo", "merged"); len(reopened.entries) != 6 {
+	if reopened := OpenHistoryCache(filepath.Join(cacheDir, "merged.history.json")); len(reopened.entries) != 6 {
 		t.Fatalf("units cache holds %d commits, want 6", len(reopened.entries))
 	}
 	if two, err := repo.Units(context.Background(), merge.String(), 2, nil); err != nil || len(two) != 2 {

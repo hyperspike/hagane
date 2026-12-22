@@ -15,6 +15,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	hagane "github.com/hyperspike/hagane/client"
 )
 
 // Writing the graph report into the repository
@@ -131,7 +133,7 @@ func readRegular(r *os.Root, name string, want fs.FileInfo) ([]byte, error) {
 // "" (the default) for nowhere. It is opted into per repository with
 // "report = on" (DefaultReportFile) or "report = PATH" in .codeboard/config,
 // PATH being a relative, slash-separated path to a .md file inside the
-// repository and outside .git. CODEBOARD_CLIENT_REPORT=off turns it off
+// repository and outside .git. HAGANE_CLIENT_REPORT=off turns it off
 // whatever the repository says. An unusable setting is an error, and no
 // report is written.
 func ReportFileFor(root string, getenv Getenv) (string, error) {
@@ -155,9 +157,9 @@ func ReportFileFor(root string, getenv Getenv) (string, error) {
 	return name, nil
 }
 
-// reportOff is the developer's veto: CODEBOARD_CLIENT_REPORT=off.
+// reportOff is the developer's veto: HAGANE_CLIENT_REPORT=off.
 func reportOff(getenv Getenv) bool {
-	return getenv != nil && strings.EqualFold(strings.TrimSpace(getenv("CODEBOARD_CLIENT_REPORT")), "off")
+	return getenv != nil && strings.EqualFold(strings.TrimSpace(getenv("HAGANE_CLIENT_REPORT")), "off")
 }
 
 // ValidReportPath checks a report path given relative to the repository
@@ -209,184 +211,44 @@ func repoConfigValue(root, key string) (string, bool) {
 	return val, found
 }
 
-// Report timing after a sync: the graph worker usually processes an ingest
-// within seconds, so the report is fetched at once, written, and fetched
-// again while the server says its analytics are pending.
+// Report timing: Hagane's graph worker usually finishes a build's
+// analytics within seconds; the report is fetched again while it says
+// they are pending.
 const (
 	defaultReportPoll = 2 * time.Second
-	defaultReportWait = 2 * time.Minute
 	maxReportPoll     = 15 * time.Second
 )
 
-// scheduleReport writes the report of commit on ref in the background,
-// when the repository opted in. A newer sync cancels an older one's
-// report.
-func (s *Syncer) scheduleReport(ctx context.Context, ref, commit string) {
-	if s.NoReport {
-		return
-	}
-	name, err := ReportFileFor(s.Repo.Root, nil)
-	if err != nil {
-		s.logger().Warn("graph report not written", "err", err)
-		return
-	}
-	if name == "" {
-		return
-	}
-	wait := s.ReportWait
-	if wait <= 0 {
-		wait = defaultReportWait
-	}
-	rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), wait)
-	done := make(chan struct{})
-	s.reportMu.Lock()
-	if s.reportCancel != nil {
-		s.reportCancel()
-	}
-	prev := s.reportDone
-	s.reportCancel, s.reportDone = cancel, done
-	s.reportMu.Unlock()
-	go func() {
-		defer close(done)
-		defer cancel()
-		// One writer at a time: the cancelled one finishes first.
-		if prev != nil {
-			<-prev
-		}
-		s.writeReport(rctx, name, ref, commit)
-	}()
-}
-
-// WaitReport waits until the report the latest sync started has been
-// written for good (analytics included, or given up on), or ctx ends.
-func (s *Syncer) WaitReport(ctx context.Context) {
-	s.reportMu.Lock()
-	done := s.reportDone
-	s.reportMu.Unlock()
-	if done == nil {
-		return
-	}
-	select {
-	case <-done:
-	case <-ctx.Done():
-	}
-}
-
-// FetchReport asks for ref's report, and again while its analytics are
-// pending, for up to wait (0: once).
-func (s *Syncer) FetchReport(ctx context.Context, ref string, wait time.Duration) (GraphReport, error) {
+// FetchReport asks Hagane for ref's report as Markdown, and again while
+// its analytics are pending, for up to wait (0: once). It returns the
+// Markdown, the commit the graph reflects, and whether analytics were
+// still pending.
+func FetchReport(ctx context.Context, rest *hagane.ClientWithResponses, st Settings, ref string, wait time.Duration) (md, commit string, pending bool, err error) {
 	deadline := time.Now().Add(wait)
-	poll := s.ReportPoll
-	if poll <= 0 {
-		poll = defaultReportPoll
+	poll := defaultReportPoll
+	params := &hagane.GetGraphReportParams{Markdown: ptr(true)}
+	if ref != "" {
+		params.Ref = &ref
 	}
 	for {
-		rep, err := s.API.Report(ctx, s.Scope, s.RepoName, ref)
-		if err != nil || !rep.AnalyticsPending || time.Now().Add(poll).After(deadline) {
-			return rep, err
+		res, err := rest.GetGraphReportWithResponse(ctx, st.Owner, st.Repo, params)
+		if err != nil {
+			return "", "", false, err
+		}
+		if res.JSON200 == nil {
+			return "", "", false, apiErr(res.StatusCode(), res.Body, 200)
+		}
+		r := res.JSON200
+		md := ""
+		if r.Markdown != nil {
+			md = *r.Markdown
+		}
+		if !r.AnalyticsPending || time.Now().Add(poll).After(deadline) {
+			return md, r.CommitId, r.AnalyticsPending, nil
 		}
 		select {
 		case <-ctx.Done():
-			return rep, nil
-		case <-time.After(poll):
-		}
-		poll = min(2*poll, maxReportPoll)
-	}
-}
-
-// ReportNow is what WriteReportNow did.
-type ReportNow struct {
-	Ref    string `json:"ref,omitempty"`
-	Commit string `json:"commit,omitempty"`
-	// File is the report's path relative to the repository root.
-	File string `json:"file"`
-	// Written is false when the file already held this report, or when
-	// Skipped says why nothing was written.
-	Written          bool   `json:"written"`
-	AnalyticsPending bool   `json:"analytics_pending,omitempty"`
-	Skipped          string `json:"skipped,omitempty"`
-}
-
-// WriteReportNow syncs the checked-out commit, then writes its graph
-// report into the repository (the codeboard_report tool): to file, a path
-// relative to the root as ValidReportPath allows, or else to the
-// repository's report path (.codeboard/config) or DefaultReportFile. It
-// waits up to wait for pending analytics. Unlike a sync's report it needs
-// no opt-in, since someone asked for it, but it keeps WriteReportFile's
-// rules and never overwrites a file that is not a graph report.
-func (s *Syncer) WriteReportNow(ctx context.Context, file string, wait time.Duration) (ReportNow, error) {
-	var name string
-	var err error
-	if file != "" {
-		name, err = ValidReportPath(file)
-	} else if name, err = ReportFileFor(s.Repo.Root, nil); err == nil && name == "" {
-		name = DefaultReportFile
-	}
-	if err != nil {
-		return ReportNow{}, err
-	}
-	res := ReportNow{File: filepath.ToSlash(name)}
-	out, err := s.Sync(ctx)
-	if err != nil {
-		return res, err
-	}
-	res.Ref, res.Commit = out.Ref, out.Commit
-	switch out.Action {
-	case "ingested", "up_to_date":
-	default:
-		res.Skipped = "the sync did not reach the server: " + out.Reason
-		return res, nil
-	}
-	rep, err := s.FetchReport(ctx, out.Ref, wait)
-	if err != nil {
-		return res, err
-	}
-	res.AnalyticsPending = rep.AnalyticsPending
-	if rep.HeadCommit != out.Commit {
-		res.Skipped = fmt.Sprintf("the server's %s graph is at %.12s, not the synced %.12s", out.Ref, rep.HeadCommit, out.Commit)
-		return res, nil
-	}
-	if res.Written, err = WriteReportFile(s.Repo.Root, name, []byte(rep.Markdown), false); err != nil {
-		return res, err
-	}
-	return res, nil
-}
-
-// writeReport fetches and writes the report until it no longer says
-// analytics are pending, or ctx ends. It writes only a report of commit:
-// once the server's graph has moved on, a later sync writes its own.
-func (s *Syncer) writeReport(ctx context.Context, name, ref, commit string) {
-	poll := s.ReportPoll
-	if poll <= 0 {
-		poll = defaultReportPoll
-	}
-	for {
-		rep, err := s.API.Report(ctx, s.Scope, s.RepoName, ref)
-		if err != nil {
-			if ctx.Err() == nil {
-				s.logger().Warn("graph report unavailable", "err", err)
-			}
-			return
-		}
-		if rep.HeadCommit != commit {
-			s.logger().Info("graph report not written: the graph moved on", "commit", short(commit), "graph", short(rep.HeadCommit))
-			return
-		}
-		changed, err := WriteReportFile(s.Repo.Root, name, []byte(rep.Markdown), false)
-		if err != nil {
-			s.logger().Warn("graph report not written", "path", name, "err", err)
-			return
-		}
-		if changed {
-			s.logger().Info("graph report written", "path", name, "commit", short(commit), "analytics_pending", rep.AnalyticsPending)
-		}
-		if !rep.AnalyticsPending {
-			return
-		}
-		select {
-		case <-ctx.Done():
-			s.logger().Info("graph report left with analytics pending", "path", name, "commit", short(commit))
-			return
+			return md, r.CommitId, r.AnalyticsPending, nil
 		case <-time.After(poll):
 		}
 		poll = min(2*poll, maxReportPoll)

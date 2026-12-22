@@ -28,15 +28,15 @@ type WatchEntry struct {
 }
 
 // secretVars are the settings that are credentials.
-var secretVars = []string{"CODEBOARD_TOKEN", "CODEBOARD_AGENT_TOKEN", "GH_TOKEN", "GITHUB_TOKEN"}
+var secretVars = []string{"HAGANE_TOKEN"}
 
 // watchVars are what a watch entry keeps of the environment it was added
-// from: the defaultable settings and the repository name. Agent and host
-// session settings belong to sessions, not to a watch.
+// from: the defaultable settings and the repository. Host session
+// settings belong to sessions, not to a watch.
 func watchVars(env map[string]string) map[string]string {
 	out := map[string]string{}
 	for k, v := range env {
-		if slices.Contains(defaultable, k) || k == "CODEBOARD_REPO" {
+		if slices.Contains(defaultable, k) || k == "HAGANE_REPO" {
 			out[k] = v
 		}
 	}

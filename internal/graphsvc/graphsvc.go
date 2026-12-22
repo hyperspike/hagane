@@ -88,7 +88,7 @@ func mapErr(err error) error {
 }
 
 // Report is the branch's graph report.
-func (s *Service) Report(ctx context.Context, r server.GraphRepo, branch string) (api.GraphReport, error) {
+func (s *Service) Report(ctx context.Context, r server.GraphRepo, branch string, markdown bool) (api.GraphReport, error) {
 	c, repo, err := caller(r)
 	if err != nil {
 		return api.GraphReport{}, err
@@ -97,7 +97,11 @@ func (s *Service) Report(ctx context.Context, r server.GraphRepo, branch string)
 	if err != nil {
 		return api.GraphReport{}, mapErr(err)
 	}
-	return report(g, rep), nil
+	out := report(g, rep)
+	if markdown {
+		out.Markdown = rep.Markdown(g)
+	}
+	return out, nil
 }
 
 // Node is one node of the branch's graph with up to limit edges each way.

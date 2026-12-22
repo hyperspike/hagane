@@ -71,8 +71,8 @@ func TestEnsurePrivateDir(t *testing.T) {
 }
 
 func TestDaemonEnvDropsSessionSettings(t *testing.T) {
-	t.Setenv("CODEBOARD_TOKEN", "cb_secret")
-	t.Setenv("CODEBOARD_SCOPE", "acme/one")
+	t.Setenv("HAGANE_TOKEN", "hg_secret")
+	t.Setenv("HAGANE_REPO", "acme/one")
 	t.Setenv("CLAUDE_CODE_SESSION_ID", "s1")
 	t.Setenv("SOMETHING_ELSE", "kept")
 	env := daemonEnv()
@@ -85,7 +85,7 @@ func TestDaemonEnvDropsSessionSettings(t *testing.T) {
 	if !slices.Contains(env, "SOMETHING_ELSE=kept") {
 		t.Error("the rest of the environment was dropped")
 	}
-	if c := CaptureEnv(); c["CODEBOARD_TOKEN"] != "cb_secret" || c["SOMETHING_ELSE"] != "" {
+	if c := CaptureEnv(); c["HAGANE_TOKEN"] != "hg_secret" || c["SOMETHING_ELSE"] != "" {
 		t.Errorf("CaptureEnv = %v", c)
 	}
 }

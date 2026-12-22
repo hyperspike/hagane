@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"net/http"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 )
@@ -50,28 +51,23 @@ func (p *TransportPool) Get(server, caFile, token string) (http.RoundTripper, er
 	return rt, nil
 }
 
-// WatchKey identifies one worktree's watcher: the same worktree synced to
-// another server, scope, repository name or as another user is another
-// watcher (the sync state lock still serializes them).
+// WatchKey identifies one worktree's watcher: the same worktree indexed
+// for another Hagane or repository is another watcher.
 type WatchKey struct {
-	GitDir, Server, CAFile, Scope, Repo string
-	// TokenFP is the user token's fingerprint, never the token.
-	TokenFP string
+	GitDir, URL, Owner, Repo string
 }
 
 type watcher struct {
-	key       WatchKey
-	syncer    *Syncer
-	identity  *Identity
-	refs      int
-	pinned    bool
-	followers []*Identity
-	stop      chan struct{}
-	done      chan struct{}
-	since     time.Time
+	key      WatchKey
+	indexer  *Indexer
+	sessions int
+	pinned   bool
+	stop     chan struct{}
+	done     chan struct{}
+	since    time.Time
 }
 
-// WatcherPool runs one Syncer.Watch per WatchKey while anyone holds it:
+// WatcherPool runs one Indexer.Watch per WatchKey while anyone holds it:
 // sessions in the worktree, or a pin from the daemon's watch list.
 type WatcherPool struct {
 	ctx    context.Context
@@ -90,19 +86,16 @@ func NewWatcherPool(ctx context.Context, logger *slog.Logger) *WatcherPool {
 	return &WatcherPool{ctx: ctx, logger: logger, m: map[WatchKey]*watcher{}}
 }
 
-// Acquire holds key's watcher, starting it with newSyncer when none runs.
-// newSyncer's Identity argument is the watcher's own, which follows the
-// most recent session attached (follower), so syncs are attributed to a
-// live agent while there is one. A nil follower holds the watcher without
-// an agent (the watch list). release drops the hold; the last release
-// stops the watcher once any sync in flight finishes.
-func (p *WatcherPool) Acquire(key WatchKey, follower *Identity, newSyncer func(*Identity) *Syncer) (s *Syncer, release func()) {
+// Acquire holds key's watcher, starting it with newIndexer when none
+// runs: for a session, or pinned (the watch list). release drops the
+// hold; the last release stops the watcher.
+func (p *WatcherPool) Acquire(key WatchKey, pin bool, newIndexer func() *Indexer) (x *Indexer, release func()) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	w, ok := p.m[key]
 	if !ok {
-		w = &watcher{key: key, identity: &Identity{}, stop: make(chan struct{}), done: make(chan struct{}), since: time.Now()}
-		w.syncer = newSyncer(w.identity)
+		w = &watcher{key: key, stop: make(chan struct{}), done: make(chan struct{}), since: time.Now()}
+		w.indexer = newIndexer()
 		p.m[key] = w
 		if p.draining {
 			close(w.done) // never started: the pool is shutting down
@@ -110,53 +103,43 @@ func (p *WatcherPool) Acquire(key WatchKey, follower *Identity, newSyncer func(*
 			go p.run(w)
 		}
 	}
-	w.refs++
-	if follower != nil {
-		w.followers = append(w.followers, follower)
-		w.identity.Follow(follower)
-	} else {
+	if pin {
 		w.pinned = true
+	} else {
+		w.sessions++
 	}
 	var once sync.Once
-	return w.syncer, func() { once.Do(func() { p.release(w, follower) }) }
+	return w.indexer, func() { once.Do(func() { p.release(w, pin) }) }
 }
 
 func (p *WatcherPool) run(w *watcher) {
 	defer close(w.done)
 	ctx, cancel := context.WithCancel(p.ctx)
 	defer cancel()
-	if err := w.syncer.Watch(ctx, WatchOptions{Stop: w.stop}); err != nil {
-		p.logger.Error("watch stopped", "worktree", w.syncer.Repo.Root, "err", err)
+	if err := w.indexer.Watch(ctx, WatchOptions{Stop: w.stop}); err != nil {
+		p.logger.Error("watch stopped", "worktree", w.indexer.Repo.Root, "err", err)
 	}
 }
 
-func (p *WatcherPool) release(w *watcher, follower *Identity) {
+func (p *WatcherPool) release(w *watcher, pin bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	w.refs--
-	if follower != nil {
-		if i := slices.Index(w.followers, follower); i >= 0 {
-			w.followers = slices.Delete(w.followers, i, i+1)
-		}
-		var next *Identity
-		if n := len(w.followers); n > 0 {
-			next = w.followers[n-1]
-		}
-		w.identity.Follow(next)
-	} else {
+	if pin {
 		w.pinned = false
+	} else {
+		w.sessions--
 	}
 	// Drain may have stopped it already, and a newer watcher may hold its
 	// key.
-	if w.refs > 0 || p.m[w.key] != w {
+	if w.sessions > 0 || w.pinned || p.m[w.key] != w {
 		return
 	}
 	delete(p.m, w.key)
 	close(w.stop)
 }
 
-// Drain stops every watcher, letting syncs in flight finish for up to
-// timeout, and refuses new ones.
+// Drain stops every watcher, waiting for up to timeout, and refuses new
+// ones.
 func (p *WatcherPool) Drain(timeout time.Duration) {
 	p.mu.Lock()
 	p.draining = true
@@ -172,7 +155,7 @@ func (p *WatcherPool) Drain(timeout time.Duration) {
 		select {
 		case <-w.done:
 		case <-deadline:
-			p.logger.Warn("drain: a sync is still running; abandoning it", "worktree", w.syncer.Repo.Root)
+			p.logger.Warn("drain: a watcher is still running; abandoning it", "worktree", w.indexer.Repo.Root)
 			return
 		}
 	}
@@ -180,14 +163,13 @@ func (p *WatcherPool) Drain(timeout time.Duration) {
 
 // WatcherStatus describes one running watcher.
 type WatcherStatus struct {
-	Worktree string    `json:"worktree"`
-	Scope    string    `json:"scope"`
-	Repo     string    `json:"repo"`
-	Server   string    `json:"server"`
-	Sessions int       `json:"sessions"`
-	Pinned   bool      `json:"pinned"`
-	Since    time.Time `json:"since"`
-	LastSync Outcome   `json:"last_sync"`
+	Worktree  string    `json:"worktree"`
+	Repo      string    `json:"repo"` // owner/repo
+	URL       string    `json:"url"`
+	Sessions  int       `json:"sessions"`
+	Pinned    bool      `json:"pinned"`
+	Since     time.Time `json:"since"`
+	LastIndex Outcome   `json:"last_index"`
 }
 
 // Status lists the running watchers.
@@ -196,18 +178,10 @@ func (p *WatcherPool) Status() []WatcherStatus {
 	defer p.mu.Unlock()
 	out := make([]WatcherStatus, 0, len(p.m))
 	for _, w := range p.m {
-		out = append(out, WatcherStatus{Worktree: w.syncer.Repo.Root, Scope: w.key.Scope, Repo: w.key.Repo,
-			Server: w.key.Server, Sessions: len(w.followers), Pinned: w.pinned, Since: w.since, LastSync: w.syncer.Last()})
+		out = append(out, WatcherStatus{Worktree: w.indexer.Repo.Root, Repo: w.key.Owner + "/" + w.key.Repo, URL: w.key.URL,
+			Sessions: w.sessions, Pinned: w.pinned, Since: w.since, LastIndex: w.indexer.Last()})
 	}
-	slices.SortFunc(out, func(a, b WatcherStatus) int {
-		if a.Worktree < b.Worktree {
-			return -1
-		}
-		if a.Worktree > b.Worktree {
-			return 1
-		}
-		return 0
-	})
+	slices.SortFunc(out, func(a, b WatcherStatus) int { return strings.Compare(a.Worktree, b.Worktree) })
 	return out
 }
 

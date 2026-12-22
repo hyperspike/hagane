@@ -3780,6 +3780,11 @@
           "description": "An `ETag` from an earlier read; 304 when it still holds.",
           "type": "string"
         },
+        "markdown": {
+          "default": false,
+          "description": "Also render the report as Markdown, with the architecture rules' summary: what `codeboard client report` writes to GRAPH_REPORT.md.",
+          "type": "boolean"
+        },
         "owner": {
           "description": "User or org login.",
           "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
@@ -3812,6 +3817,10 @@
         "if_none_match": {
           "in": "header",
           "name": "If-None-Match"
+        },
+        "markdown": {
+          "in": "query",
+          "name": "markdown"
         },
         "owner": {
           "in": "path",

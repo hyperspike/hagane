@@ -24,10 +24,10 @@ import (
 	"github.com/hyperspike/hagane/internal/codeboard/shim"
 )
 
-const usage = `usage: codeboard-shim [--server URL] [--scope PATH] [--repo NAME] [--codeboard PATH] [DIR]
+const usage = `usage: codeboard-shim [--url URL] [--repo OWNER/REPO] [--codeboard PATH] [DIR]
        codeboard-shim hook-guard [--strict] [--codeboard PATH]
 
-Serves the Codeboard tools for the git repository containing DIR (default .)
+Serves Hagane's tools for the git repository containing DIR (default .)
 through this user's client daemon: 'codeboard client run', shared by every
 session. The daemon is the codeboard binary next to this one, or on PATH
 (--codeboard or CODEBOARD_BIN to choose another). CODEBOARD_CLIENT_DAEMON=off
@@ -45,9 +45,8 @@ func run(args []string) int {
 	}
 	fs := flag.NewFlagSet("codeboard-shim", flag.ContinueOnError)
 	fs.Usage = func() { fmt.Fprintln(fs.Output(), usage) }
-	server := fs.String("server", os.Getenv("CODEBOARD_SERVER"), "Codeboard server URL")
-	scope := fs.String("scope", os.Getenv("CODEBOARD_SCOPE"), "scope that owns the repository's graph")
-	repo := fs.String("repo", os.Getenv("CODEBOARD_REPO"), "repository name on the server")
+	url := fs.String("url", os.Getenv("HAGANE_URL"), "Hagane's URL")
+	repo := fs.String("repo", os.Getenv("HAGANE_REPO"), "the repository on Hagane, as owner/repo")
 	bin := fs.String("codeboard", os.Getenv("CODEBOARD_BIN"), "the codeboard binary")
 	if err := fs.Parse(args); err != nil {
 		return 2
@@ -90,7 +89,7 @@ func run(args []string) int {
 		return inProcess(err.Error())
 	}
 	env := shim.CaptureEnv()
-	for k, v := range map[string]string{"CODEBOARD_SERVER": *server, "CODEBOARD_SCOPE": *scope, "CODEBOARD_REPO": *repo} {
+	for k, v := range map[string]string{"HAGANE_URL": *url, "HAGANE_REPO": *repo} {
 		if v != "" {
 			env[k] = v
 		}

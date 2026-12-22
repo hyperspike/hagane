@@ -18,6 +18,10 @@ get:
       in: query
       description: A branch name; empty is the default branch. Graphs are kept for branch heads only.
       schema: {type: string, maxLength: 255}
+    - name: markdown
+      in: query
+      description: 'Also render the report as Markdown, with the architecture rules'' summary: what `codeboard client report` writes to GRAPH_REPORT.md.'
+      schema: {type: boolean, default: false}
     - $ref: '../openapi.yaml#/components/parameters/IfNoneMatchParam'
   responses:
     '200':

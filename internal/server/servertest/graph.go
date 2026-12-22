@@ -26,11 +26,18 @@ func GraphDB(t testing.TB) (*codegraph.Service, *findings.Service) {
 // with a write grant on that repo alone.
 func IngestGraph(t testing.TB, g *codegraph.Service, repo, org, name, branch, commit string, files []codegraph.File) {
 	t.Helper()
+	AdvanceGraph(t, g, repo, org, name, branch, "", commit, files)
+}
+
+// AdvanceGraph is IngestGraph for a branch whose graph is at base: it
+// replaces that graph with files at commit.
+func AdvanceGraph(t testing.TB, g *codegraph.Service, repo, org, name, branch, base, commit string, files []codegraph.File) {
+	t.Helper()
 	id, oid := uuid.MustParse(repo), uuid.MustParse(org)
 	builder := access.Caller{ID: uuid.New(), Kind: "service", DisplayName: "graph builder",
 		Grants: access.Grants{WriteRepos: []uuid.UUID{id}, ReadOrgs: []uuid.UUID{oid}}}
 	if _, err := g.Ingest(context.Background(), builder, codegraph.IngestInput{RepoID: id, OrgID: oid, Repo: name, Ref: branch,
-		Commit: commit, Full: true, Extractor: "hagane-test/1", Files: files}); err != nil {
+		Commit: commit, BaseCommit: base, Full: true, Extractor: "hagane-test/1", Files: files}); err != nil {
 		t.Fatalf("servertest: ingest %s@%s: %v", name, branch, err)
 	}
 }

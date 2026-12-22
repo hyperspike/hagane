@@ -54,7 +54,7 @@ func (e *AmbiguousSectionError) Error() string {
 }
 
 // ErrSectionNotFound means no section matched.
-var ErrSectionNotFound = errors.New("no such section; graph_find with kinds [\"section\"] lists sections by title")
+var ErrSectionNotFound = errors.New("no such section; find_graph_nodes with kind [\"section\"] lists sections by title")
 
 func isMarkdownPath(p string) bool {
 	ext := strings.ToLower(path.Ext(p))

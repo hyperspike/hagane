@@ -21,19 +21,18 @@ type HookSettings struct {
 	Shim string
 	// Strict adds --strict to hook-guard.
 	Strict bool
-	// Signals also adds the UserPromptSubmit hook that shows pending
-	// signals (`codeboard client hook`).
-	Signals bool
 }
 
-// ours reports whether a hook command is one InstallHooks manages.
-func ours(command string, signals bool) bool {
+// ours reports whether a hook command is one InstallHooks manages,
+// including the signals hook (`codeboard client hook`) earlier clients
+// installed, which is removed: Hagane has no signals.
+func ours(command string) bool {
 	if !strings.Contains(command, "codeboard") {
 		return false
 	}
 	return strings.Contains(command, "client hook-guard") ||
 		(strings.Contains(command, "codeboard-shim") && strings.Contains(command, " hook-guard")) ||
-		(signals && strings.HasSuffix(strings.TrimSpace(command), "client hook"))
+		strings.HasSuffix(strings.TrimSpace(command), "client hook")
 }
 
 // MergeHooks returns settings (a Claude Code settings.json, possibly
@@ -71,7 +70,7 @@ func MergeHooks(settings []byte, h HookSettings) ([]byte, error) {
 			var rest []any
 			for _, hk := range list {
 				if m, ok := hk.(map[string]any); ok {
-					if c, _ := m["command"].(string); ours(c, true) {
+					if c, _ := m["command"].(string); ours(c) {
 						continue
 					}
 				}
@@ -105,9 +104,6 @@ func MergeHooks(settings []byte, h HookSettings) ([]byte, error) {
 	}
 	add("PreToolUse", map[string]any{"matcher": "Read|Glob|Grep|Bash", "hooks": cmd(guard)})
 	add("SessionStart", map[string]any{"matcher": "compact", "hooks": cmd(guard)})
-	if h.Signals {
-		add("UserPromptSubmit", map[string]any{"hooks": cmd(h.Command + " client hook")})
-	}
 	doc["hooks"] = hooks
 	out, err := json.MarshalIndent(doc, "", "  ")
 	if err != nil {

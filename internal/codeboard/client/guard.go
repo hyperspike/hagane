@@ -39,15 +39,26 @@ type Guard struct{ Dir string }
 // DefaultGuard is the guard state for the worktree whose git directory is
 // gitDir.
 func DefaultGuard(gitDir string) (Guard, error) {
-	inbox, err := DefaultInbox(gitDir)
+	dir, err := worktreeDir(gitDir)
 	if err != nil {
 		return Guard{}, err
 	}
-	return Guard{Dir: filepath.Join(inbox.Dir, "guard")}, nil
+	return Guard{Dir: filepath.Join(dir, "guard")}, nil
 }
 
-// GraphStatus is what the client last synced for this worktree: written by
-// the syncer, read by the guard.
+// worktreeDir is the private cache directory for the worktree whose git
+// directory is gitDir.
+func worktreeDir(gitDir string) (string, error) {
+	dir, err := os.UserCacheDir()
+	if err != nil {
+		return "", err
+	}
+	sum := sha256.Sum256([]byte(filepath.Clean(gitDir)))
+	return filepath.Join(dir, "codeboard", "sessions", hex.EncodeToString(sum[:12])), nil
+}
+
+// GraphStatus is what the client last indexed for this worktree: written
+// by the indexer, read by the guard.
 type GraphStatus struct {
 	Ref      string    `json:"ref"`
 	Commit   string    `json:"commit"`
@@ -56,7 +67,7 @@ type GraphStatus struct {
 	Files []string `json:"files"`
 }
 
-// SaveStatus records a sync.
+// SaveStatus records an index.
 func (g Guard) SaveStatus(st GraphStatus) error {
 	if err := os.MkdirAll(g.Dir, 0o700); err != nil {
 		return err
@@ -146,7 +157,7 @@ type GuardOptions struct {
 	// Strict denies the session's first Read or Grep of a file in the graph
 	// while the graph matches HEAD, instead of only nudging, and every shell
 	// read (cat, sed -n, wc, ...) of such a file whose working copy is
-	// unchanged from HEAD: graph_source serves exactly that text.
+	// unchanged from HEAD: get_graph_source serves exactly that text.
 	Strict bool
 	// Unchanged reports whether a repository file's working copy matches
 	// HEAD (Repo.Unchanged). Nil means no file does.
@@ -189,7 +200,7 @@ func (g Guard) Decide(in GuardInput, o GuardOptions) string {
 		// nudge, so start the budget again and remind it once.
 		_ = os.Remove(g.marker(in, ".nudges"))
 		_ = os.Remove(g.marker(in, ".denied"))
-		return hookContext("SessionStart", graphIntro(st, o.Head)+" Prefer graph_query, graph_find and graph_node "+
+		return hookContext("SessionStart", graphIntro(st, o.Head)+" Prefer query_graph, find_graph_nodes and get_graph_node "+
 			"over reading or searching files one by one.")
 	}
 	inGraph := o.InGraph
@@ -204,7 +215,7 @@ func (g Guard) Decide(in GuardInput, o GuardOptions) string {
 		return "" // not in the graph: the graph cannot help with it
 	}
 	fresh := st.Ref == o.Head.Ref && st.Commit == o.Head.Commit
-	// A shell read of a committed file asks for text graph_source holds
+	// A shell read of a committed file asks for text get_graph_source holds
 	// verbatim, so strict mode refuses it every time, recent graph use or
 	// not. The Read tool stays open for whatever the graph cannot serve.
 	if o.Strict && fresh && act.read && in.ToolName == "Bash" && o.Unchanged != nil && o.Unchanged(act.target) {
@@ -215,7 +226,7 @@ func (g Guard) Decide(in GuardInput, o GuardOptions) string {
 	}
 	msg := nudge(act, st, o.Head)
 	if o.Strict && fresh && (in.ToolName == "Read" || in.ToolName == "Grep") && g.claimDeny(in) {
-		return hookDeny(msg + " (Codeboard asks once per session; the same call will go through next time.)")
+		return hookDeny(msg + " (This is asked once per session; the same call will go through next time.)")
 	}
 	if !g.takeNudge(in) {
 		return ""
@@ -236,11 +247,11 @@ func hookDeny(reason string) string {
 
 // shellReadRefusal says what replaces a shell read of a committed file.
 func shellReadRefusal(target string) string {
-	node, _ := json.Marshal(map[string]string{"node": target})
-	return fmt.Sprintf("Codeboard's graph holds %s exactly as committed, so shell reads of it (cat, sed -n, head, tail, wc, awk) "+
-		"are refused. graph_source %s returns its text, or one declaration's when node names a function or type; "+
-		"graph_find {\"query\": \"<name>\", \"include_source\": true} finds and returns a declaration in one call; "+
-		"graph_node %s lists its declarations with line ranges, and what uses it. "+
+	node, _ := json.Marshal(map[string]string{"key": target})
+	return fmt.Sprintf("The code graph holds %s exactly as committed, so shell reads of it (cat, sed -n, head, tail, wc, awk) "+
+		"are refused. get_graph_source %s returns its text, or one declaration's when key names a function or type; "+
+		"find_graph_nodes {\"q\": \"<name>\"} finds a declaration's key by name; "+
+		"get_graph_node %s lists its declarations with line ranges, and what uses it. "+
 		"Load them with ToolSearch if they are not yet available. To read the working copy itself, use the Read tool.",
 		target, node, node)
 }
@@ -540,7 +551,7 @@ func insideRepo(root, dir string) bool {
 }
 
 func graphIntro(st GraphStatus, head Head) string {
-	s := fmt.Sprintf("Codeboard has a code graph of this repository (%s at %s).", st.Ref, short(st.Commit))
+	s := fmt.Sprintf("Hagane's MCP tools have a code graph of this repository (%s at %s).", st.Ref, short(st.Commit))
 	switch {
 	case head.Ref != "" && head.Ref != st.Ref:
 		s += fmt.Sprintf(" You are on %s, so it may lag this branch.", head.Ref)
@@ -557,15 +568,15 @@ func nudge(a action, st GraphStatus, head Head) string {
 	b.WriteString(graphIntro(st, head))
 	if a.read && isMarkdownPath(a.target) {
 		sec, _ := json.Marshal(map[string]string{"section": a.target + "::<heading-anchor>"})
-		node, _ := json.Marshal(map[string]string{"node": a.target})
-		fmt.Fprintf(&b, " Before reading all of %s, graph_node %s lists its sections, and doc_section %s returns just the one "+
-			"you need; graph_query {\"query\": \"<your question>\"} finds the documents and code that answer a question.", a.target, node, sec)
+		node, _ := json.Marshal(map[string]string{"key": a.target})
+		fmt.Fprintf(&b, " Before reading all of %s, get_graph_node %s lists its sections, and doc_section %s returns just the one "+
+			"you need; query_graph {\"q\": \"<your question>\"} finds the documents and code that answer a question.", a.target, node, sec)
 		return b.String()
 	}
 	if a.read {
-		node, _ := json.Marshal(map[string]string{"node": a.target})
-		fmt.Fprintf(&b, " Before reading %s, graph_node %s lists what it declares, with line ranges, and what uses it; "+
-			"graph_query {\"query\": \"<your question>\"} returns the part of the graph that answers a question within a token budget. "+
+		node, _ := json.Marshal(map[string]string{"key": a.target})
+		fmt.Fprintf(&b, " Before reading %s, get_graph_node %s lists what it declares, with line ranges, and what uses it; "+
+			"query_graph {\"q\": \"<your question>\"} returns the part of the graph that answers a question within a token budget. "+
 			"Read the file once the graph has pointed you at the lines you need.", a.target, node)
 		return b.String()
 	}
@@ -573,12 +584,12 @@ func nudge(a action, st GraphStatus, head Head) string {
 	if r := []rune(p); len(r) > maxGuardPattern {
 		p = string(r[:maxGuardPattern])
 	}
-	find, _ := json.Marshal(map[string]string{"query": p})
+	find, _ := json.Marshal(map[string]string{"q": p})
 	if p == "" {
-		find = []byte(`{"query": "<name>"}`)
+		find = []byte(`{"q": "<name>"}`)
 	}
-	fmt.Fprintf(&b, " Instead of searching files, graph_find %s finds declarations by name, graph_search finds them by what "+
-		"they do, and graph_query {\"query\": \"<your question>\"} returns the relevant code and how it connects, within a "+
-		"token budget. Text searches still suit strings, comments and files the graph does not cover.", find)
+	fmt.Fprintf(&b, " Instead of searching files, find_graph_nodes %s finds declarations by name, search_graph_code finds "+
+		"lines of text, each in its declaration, and query_graph {\"q\": \"<your question>\"} returns the relevant code and "+
+		"how it connects, within a token budget. Text searches still suit uncommitted changes and files the graph does not cover.", find)
 	return b.String()
 }

@@ -11,21 +11,21 @@ import (
 )
 
 func TestLayerEnvDefaultsOnlyConnectionSettings(t *testing.T) {
-	get := LayerEnv(map[string]string{"CODEBOARD_SCOPE": "acme/mine", "CODEBOARD_TOKEN": ""},
-		map[string]string{"CODEBOARD_SERVER": "https://cb", "CODEBOARD_SCOPE": "acme/default", "CODEBOARD_TOKEN": "cb_default",
-			"CODEBOARD_REPO": "other", "CLAUDE_CODE_SESSION_ID": "theirs", "CODEBOARD_AGENT_TOKEN": "theirs"})
+	get := LayerEnv(map[string]string{"HAGANE_CA_FILE": "/mine.pem", "HAGANE_TOKEN": ""},
+		map[string]string{"HAGANE_URL": "https://hagane", "HAGANE_CA_FILE": "/default.pem", "HAGANE_TOKEN": "hg_default",
+			"HAGANE_REPO": "acme/other", "CLAUDE_CODE_SESSION_ID": "theirs"})
 	for k, want := range map[string]string{
-		"CODEBOARD_SERVER": "https://cb", // defaulted
-		"CODEBOARD_SCOPE":  "acme/mine",  // the shim's own wins
-		"CODEBOARD_TOKEN":  "",           // set, even empty, is the shim's
-		// Never another session's identity.
-		"CODEBOARD_REPO": "", "CLAUDE_CODE_SESSION_ID": "", "CODEBOARD_AGENT_TOKEN": "",
+		"HAGANE_URL":     "https://hagane", // defaulted
+		"HAGANE_CA_FILE": "/mine.pem",      // the shim's own wins
+		"HAGANE_TOKEN":   "",               // set, even empty, is the shim's
+		// Never another session's repository or host session.
+		"HAGANE_REPO": "", "CLAUDE_CODE_SESSION_ID": "",
 	} {
 		if got := get(k); got != want {
 			t.Errorf("%s = %q, want %q", k, got, want)
 		}
 	}
-	if f := FilterEnv(map[string]string{"CODEBOARD_TOKEN": "x", "LD_PRELOAD": "/evil.so", "PATH": "/tmp"}); len(f) != 1 {
+	if f := FilterEnv(map[string]string{"HAGANE_TOKEN": "x", "LD_PRELOAD": "/evil.so", "PATH": "/tmp"}); len(f) != 1 {
 		t.Errorf("FilterEnv kept %v", f)
 	}
 }
@@ -35,15 +35,15 @@ func TestDaemonConfigRefusesReadableTokens(t *testing.T) {
 	if c, err := LoadDaemonConfig(path); err != nil || len(c.Watch) != 0 {
 		t.Fatalf("missing file: %+v %v", c, err)
 	}
-	cfg := DaemonConfig{Env: map[string]string{"CODEBOARD_SERVER": "https://cb"},
-		Watch: []WatchEntry{{Dir: "/src/a", Env: map[string]string{"CODEBOARD_TOKEN": "cb_secret"}}}}
+	cfg := DaemonConfig{Env: map[string]string{"HAGANE_URL": "https://hagane"},
+		Watch: []WatchEntry{{Dir: "/src/a", Env: map[string]string{"HAGANE_TOKEN": "hg_secret"}}}}
 	if err := SaveDaemonConfig(path, cfg); err != nil {
 		t.Fatal(err)
 	}
 	if fi, _ := os.Stat(path); fi.Mode().Perm() != 0o600 {
 		t.Fatalf("saved with mode %v", fi.Mode().Perm())
 	}
-	if got, err := LoadDaemonConfig(path); err != nil || got.Watch[0].Env["CODEBOARD_TOKEN"] != "cb_secret" {
+	if got, err := LoadDaemonConfig(path); err != nil || got.Watch[0].Env["HAGANE_TOKEN"] != "hg_secret" {
 		t.Fatalf("round trip: %+v %v", got, err)
 	}
 	if err := os.Chmod(path, 0o644); err != nil {
@@ -53,7 +53,7 @@ func TestDaemonConfigRefusesReadableTokens(t *testing.T) {
 		t.Fatalf("a world-readable token was accepted: %v", err)
 	}
 	// Without a token, a readable file is fine.
-	if err := os.WriteFile(path, []byte(`{"env":{"CODEBOARD_SERVER":"https://cb"}}`), 0o644); err != nil {
+	if err := os.WriteFile(path, []byte(`{"env":{"HAGANE_URL":"https://hagane"}}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := LoadDaemonConfig(path); err != nil {
@@ -62,65 +62,56 @@ func TestDaemonConfigRefusesReadableTokens(t *testing.T) {
 }
 
 func TestWatchVarsKeepNoSessionIdentity(t *testing.T) {
-	got := watchVars(map[string]string{"CODEBOARD_SERVER": "s", "CODEBOARD_REPO": "r", "CODEBOARD_TOKEN": "t",
-		"CLAUDE_CODE_SESSION_ID": "x", "CODEBOARD_AGENT_TOKEN": "y", "CODEBOARD_AGENT_NAME": "z"})
+	got := watchVars(map[string]string{"HAGANE_URL": "s", "HAGANE_REPO": "acme/r", "HAGANE_TOKEN": "t",
+		"CLAUDE_CODE_SESSION_ID": "x"})
 	keys := make([]string, 0, len(got))
 	for k := range got {
 		keys = append(keys, k)
 	}
 	slices.Sort(keys)
-	if want := []string{"CODEBOARD_REPO", "CODEBOARD_SERVER", "CODEBOARD_TOKEN"}; !slices.Equal(keys, want) {
+	if want := []string{"HAGANE_REPO", "HAGANE_TOKEN", "HAGANE_URL"}; !slices.Equal(keys, want) {
 		t.Errorf("watch entry keeps %v, want %v", keys, want)
 	}
 }
 
-// One watcher per key however many sessions hold it; it follows the
-// latest live session's identity, and stops with the last release.
-func TestWatcherPoolSharesAndFollows(t *testing.T) {
+// One watcher per key however many sessions hold it, and a pin; it stops
+// with the last release.
+func TestWatcherPoolShares(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	repo := emptyRepo(t)
 	pool := NewWatcherPool(ctx, nil)
-	key := WatchKey{GitDir: repo.GitDir, Server: "s", Scope: "acme/x", Repo: "x"}
+	key := WatchKey{GitDir: repo.GitDir, URL: "https://hagane", Owner: "acme", Repo: "x"}
 	started := 0
-	var own *Identity
-	newSyncer := func(id *Identity) *Syncer {
+	newIndexer := func() *Indexer {
 		started++
-		own = id
-		return &Syncer{Repo: repo}
+		return &Indexer{Repo: repo}
 	}
-	a, b := &Identity{}, &Identity{}
-	a.set("tok-a", "sess-a", "@me/a")
-	b.set("tok-b", "sess-b", "@me/b")
-	s1, release1 := pool.Acquire(key, a, newSyncer)
-	s2, release2 := pool.Acquire(key, b, newSyncer)
-	if s1 != s2 || started != 1 || pool.Len() != 1 {
-		t.Fatalf("two sessions started %d watchers", started)
-	}
-	if tok, sess := own.headers(); tok != "tok-b" || sess != "sess-b" {
-		t.Fatalf("watcher acts as %s/%s, want the latest session", tok, sess)
+	x1, release1 := pool.Acquire(key, false, newIndexer)
+	x2, release2 := pool.Acquire(key, false, newIndexer)
+	_, unpin := pool.Acquire(key, true, newIndexer)
+	if x1 != x2 || started != 1 || pool.Len() != 1 {
+		t.Fatalf("two sessions and a pin started %d watchers", started)
 	}
 	release2()
 	release2() // idempotent
-	if tok, _ := own.headers(); tok != "tok-a" {
-		t.Fatalf("after b left the watcher acts as %q", tok)
-	}
-	if st := pool.Status(); len(st) != 1 || st[0].Sessions != 1 {
+	if st := pool.Status(); len(st) != 1 || st[0].Sessions != 1 || !st[0].Pinned || st[0].Repo != "acme/x" {
 		t.Fatalf("status %+v", st)
 	}
 	release1()
-	if tok, _ := own.headers(); tok != "" {
-		t.Fatalf("with no session the watcher still acts as %q", tok)
+	if pool.Len() != 1 {
+		t.Fatal("the pin no longer holds the watcher")
 	}
+	unpin()
 	if pool.Len() != 0 {
 		t.Fatal("the last release left the watcher running")
 	}
 	// Draining stops watchers still held; their holders' releases after it
 	// are harmless, and new watchers do not start.
-	_, held := pool.Acquire(key, a, newSyncer)
+	_, held := pool.Acquire(key, false, newIndexer)
 	pool.Drain(time.Second)
 	held()
-	_, release := pool.Acquire(key, nil, newSyncer)
+	_, release := pool.Acquire(key, true, newIndexer)
 	release()
 }
 

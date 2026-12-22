@@ -108,7 +108,7 @@ func TestGuardNudgesWithinBudget(t *testing.T) {
 	g, o := newTestGuard(t)
 	read := toolCall("Read", map[string]any{"file_path": "/repo/a/b.go"})
 	ctx, _ := hookOut(t, g.Decide(read, o))
-	if !strings.Contains(ctx, `graph_node {"node":"a/b.go"}`) || strings.Contains(ctx, "moved") {
+	if !strings.Contains(ctx, `get_graph_node {"key":"a/b.go"}`) || strings.Contains(ctx, "moved") {
 		t.Fatalf("read nudge: %q", ctx)
 	}
 	// Markdown reads point at doc_section.
@@ -123,7 +123,7 @@ func TestGuardNudgesWithinBudget(t *testing.T) {
 		t.Errorf("file outside the graph: %s", out)
 	}
 	grep := toolCall("Grep", map[string]any{"pattern": "Ingest"})
-	if ctx, _ := hookOut(t, g.Decide(grep, o)); !strings.Contains(ctx, `graph_find {"query":"Ingest"}`) {
+	if ctx, _ := hookOut(t, g.Decide(grep, o)); !strings.Contains(ctx, `find_graph_nodes {"q":"Ingest"}`) {
 		t.Fatalf("search nudge: %q", ctx)
 	}
 	n := 3
@@ -157,7 +157,7 @@ func TestGuardStrictDeniesOnce(t *testing.T) {
 	g, o := newTestGuard(t)
 	o.Strict = true
 	read := toolCall("Read", map[string]any{"file_path": "/repo/a/b.go"})
-	if _, deny := hookOut(t, g.Decide(read, o)); !strings.Contains(deny, "graph_node") {
+	if _, deny := hookOut(t, g.Decide(read, o)); !strings.Contains(deny, "get_graph_node") {
 		t.Fatalf("first read not denied")
 	}
 	if ctx, deny := hookOut(t, g.Decide(read, o)); deny != "" || ctx == "" {
@@ -189,7 +189,7 @@ func TestGuardStrictRefusesShellReads(t *testing.T) {
 		t.Fatal(err)
 	}
 	for i := range 3 {
-		if _, deny := hookOut(t, g.Decide(sed, o)); !strings.Contains(deny, `graph_source {"node":"a/b.go"}`) ||
+		if _, deny := hookOut(t, g.Decide(sed, o)); !strings.Contains(deny, `get_graph_source {"key":"a/b.go"}`) ||
 			!strings.Contains(deny, "Read tool") {
 			t.Fatalf("shell read %d not refused: %q", i, deny)
 		}
@@ -320,7 +320,7 @@ func TestGuardCompactResetsBudget(t *testing.T) {
 		t.Fatal("budget not spent")
 	}
 	start := GuardInput{SessionID: "s1", HookEventName: "SessionStart", Source: "compact", Cwd: "/repo"}
-	if ctx, _ := hookOut(t, g.Decide(start, o)); !strings.Contains(ctx, "graph_query") {
+	if ctx, _ := hookOut(t, g.Decide(start, o)); !strings.Contains(ctx, "query_graph") {
 		t.Fatalf("compact reminder: %q", ctx)
 	}
 	if g.Decide(grep, o) == "" {
@@ -361,16 +361,21 @@ func TestMergeHooks(t *testing.T) {
 	if strings.Contains(s, "/old/codeboard") || strings.Contains(s, "UserPromptSubmit") {
 		t.Errorf("old Codeboard hooks kept:\n%s", s)
 	}
-	withSignals, _ := MergeHooks(once, HookSettings{Command: "codeboard", Strict: true, Signals: true})
-	if s := string(withSignals); !strings.Contains(s, "codeboard client hook-guard --strict") || !strings.Contains(s, `"codeboard client hook"`) {
-		t.Errorf("strict and signals:\n%s", s)
+	// An earlier client's signals hook goes: Hagane has no signals.
+	old := []byte(`{"hooks":{"UserPromptSubmit":[{"hooks":[{"type":"command","command":"codeboard client hook"}]}]}}`)
+	if s, _ := MergeHooks(old, h); strings.Contains(string(s), "UserPromptSubmit") {
+		t.Errorf("the signals hook was kept:\n%s", s)
+	}
+	strict, _ := MergeHooks(once, HookSettings{Command: "codeboard", Strict: true})
+	if s := string(strict); !strings.Contains(s, "codeboard client hook-guard --strict") {
+		t.Errorf("strict:\n%s", s)
 	}
 	if _, err := MergeHooks([]byte(`[1]`), h); err == nil {
 		t.Error("accepted a non-object settings file")
 	}
 	// The shim form replaces the binary form and is itself replaced, either
 	// way round, so each tool call runs one guard.
-	viaShim, _ := MergeHooks(withSignals, HookSettings{Command: "/usr/bin/codeboard", Shim: "'/opt/my tools/codeboard-shim'", Strict: true})
+	viaShim, _ := MergeHooks(strict, HookSettings{Command: "/usr/bin/codeboard", Shim: "'/opt/my tools/codeboard-shim'", Strict: true})
 	if s := string(viaShim); !strings.Contains(s, `"'/opt/my tools/codeboard-shim' hook-guard --strict"`) ||
 		strings.Contains(s, "client hook-guard") || strings.Count(s, "hook-guard") != 2 {
 		t.Errorf("shim hooks:\n%s", s)

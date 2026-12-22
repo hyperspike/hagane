@@ -5,7 +5,6 @@ import (
 	"container/list"
 	"context"
 	"encoding/json"
-	"fmt"
 	"math"
 	"slices"
 	"strings"
@@ -13,25 +12,22 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/hyperspike/hagane/internal/api"
 	"github.com/hyperspike/hagane/internal/codeboard/client/graphindex"
 	"github.com/hyperspike/hagane/internal/codeboard/codegraph"
 	"github.com/hyperspike/hagane/internal/codeboard/codegraph/lookup"
 )
 
-// Answering graph tools from the local index (localgraph.go). Each answer
-// is the server's for the same graph: the same nodes in the same order,
-// the same fields and the same source text, as golden tests check
-// (integration/localgraph_test.go). Whatever the index cannot answer
-// exactly (fuzzy matches, ambiguous names, files it has no text for,
-// arguments it does not know) is forwarded instead.
+// Answering graph tools from the local index (localgraph.go), with the
+// API's own schemas, so a local answer reads like Hagane's. Whatever the
+// index cannot answer exactly (fuzzy matches, ambiguous names, files it
+// has no text for, arguments it does not know) is forwarded instead.
 
 // localTools are the tools the index may answer, with the arguments each
 // accepts; a call with any other argument is forwarded.
 var localTools = map[string]map[string]bool{
-	"graph_find": {"scope": true, "project": true, "repo": true, "ref": true, "query": true, "kinds": true,
-		"path_prefix": true, "limit": true, "include_source": true, "source_chars": true},
-	"graph_source": {"scope": true, "project": true, "repo": true, "ref": true, "node": true, "context": true,
-		"max_chars": true},
+	"find_graph_nodes": {"owner": true, "repo": true, "ref": true, "q": true, "kind": true, "path_prefix": true, "limit": true},
+	"get_graph_source": {"owner": true, "repo": true, "ref": true, "key": true, "context": true, "max_chars": true},
 }
 
 // Serve answers tool with args from the index, or reports false when the
@@ -51,12 +47,12 @@ func (l *LocalGraph) Serve(_ context.Context, tool string, args map[string]any) 
 		return nil, false
 	}
 	defer release()
-	var out map[string]any
+	var out any
 	var err error
 	switch tool {
-	case "graph_find":
+	case "find_graph_nodes":
 		out, err = l.find(v, args)
-	case "graph_source":
+	case "get_graph_source":
 		out, err = l.source(v, args)
 	}
 	if err != nil {
@@ -69,19 +65,23 @@ func (l *LocalGraph) Serve(_ context.Context, tool string, args map[string]any) 
 	return res, true
 }
 
-// graphResult is internal/mcp's noticeResult for a graph tool: the JSON
-// object indented by two spaces, with the notice spliced in first.
-func graphResult(v map[string]any) (*mcp.CallToolResult, error) {
-	b, err := json.MarshalIndent(v, "", "  ")
+// graphResult is the gateway's result for v, the notice first.
+func graphResult(v any) (*mcp.CallToolResult, error) {
+	b, err := json.Marshal(v)
 	if err != nil {
 		return nil, err
 	}
+	var m map[string]any
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
 	n, _ := json.Marshal(localGraphNotice)
-	b = append(append([]byte("{\n  \"notice\": "), n...), append([]byte(","), b[1:]...)...)
+	b = append(append([]byte(`{"notice":`), n...), append([]byte(","), b[1:]...)...)
+	m["notice"] = localGraphNotice
 	return &mcp.CallToolResult{
 		Meta:              mcp.Meta{untrustedMeta: true, servedByMeta: "client"},
 		Content:           []mcp.Content{&mcp.TextContent{Text: string(b)}},
-		StructuredContent: json.RawMessage(b),
+		StructuredContent: m,
 	}, nil
 }
 
@@ -146,16 +146,14 @@ func clampInt(v, def, hi int) int {
 
 // find is codegraph.Service.FindNodes without its fuzzy fallback: a query
 // nothing matches is forwarded, so the server's trigram tier answers it.
-func (l *LocalGraph) find(v *localView, args map[string]any) (map[string]any, error) {
-	query, ok1 := strArg(args, "query")
-	kinds, ok2 := strsArg(args, "kinds")
+func (l *LocalGraph) find(v *localView, args map[string]any) (api.GraphNodeList, error) {
+	query, ok1 := strArg(args, "q")
+	kinds, ok2 := strsArg(args, "kind")
 	prefix, ok3 := strArg(args, "path_prefix")
 	limit, ok4 := intArg(args, "limit")
-	withSource, ok5 := boolArg(args, "include_source")
-	sourceChars, ok6 := intArg(args, "source_chars")
 	query = strings.ToLower(strings.TrimSpace(query))
-	if !ok1 || !ok2 || !ok3 || !ok4 || !ok5 || !ok6 || query == "" {
-		return nil, errNotLocal
+	if !ok1 || !ok2 || !ok3 || !ok4 || query == "" {
+		return api.GraphNodeList{}, errNotLocal
 	}
 	limit = clampInt(limit, codegraph.DefaultLimit, codegraph.MaxLimit)
 	prefix = lookup.CleanPathPrefix(prefix)
@@ -184,9 +182,9 @@ func (l *LocalGraph) find(v *localView, args map[string]any) (map[string]any, er
 		}
 	}
 	if len(ms) == 0 {
-		return nil, errNotLocal
+		return api.GraphNodeList{}, errNotLocal
 	}
-	deg := v.stats.Degrees
+	deg := v.degrees
 	// Nodes are stored in key byte order, so their positions break ties as
 	// the keys would.
 	slices.SortFunc(ms, func(a, b match) int {
@@ -196,123 +194,68 @@ func (l *LocalGraph) find(v *localView, args map[string]any) (map[string]any, er
 		return a.i - b.i
 	})
 	ms = ms[:min(len(ms), limit)]
-	nodes := make([]codegraph.NodeView, len(ms))
-	idx := make([]int, len(ms))
+	out := api.GraphNodeList{Ref: v.ref, CommitId: ix.Commit(), Nodes: make([]api.GraphNode, len(ms))}
 	for j, m := range ms {
-		nodes[j], idx[j] = nodeViewAt(v, m.i, true), m.i
-	}
-	out := map[string]any{"graph": v.stats.Graph, "nodes": nodes}
-	if withSource {
-		if err := l.attachSource(v, nodes, idx, sourceChars, out); err != nil {
-			return nil, err
-		}
+		out.Nodes[j] = nodeAt(v, m.i, true)
 	}
 	return out, nil
 }
 
-// nodeViewAt is node i as the server's nodeView reports it.
-func nodeViewAt(v *localView, i int, short bool) codegraph.NodeView {
+// nodeAt is node i as the API reports it, without the analytics only the
+// whole graph has.
+func nodeAt(v *localView, i int, short bool) api.GraphNode {
 	ix := v.ix
 	n := ix.Node(i)
-	nv := codegraph.NodeView{Key: n.Key, Kind: n.Kind, Name: n.Name, QualifiedName: n.QualifiedName,
+	out := api.GraphNode{Key: n.Key, Kind: n.Kind, Name: n.Name, QualifiedName: n.QualifiedName,
 		File: string(ix.FilePath(n.File)), Language: ix.File(n.File).Language, StartLine: n.Start, EndLine: n.End,
-		Signature: n.Signature, Summary: n.Summary, Degree: int(v.stats.Degrees[i])}
-	if h := v.stats.HubScores[i]; h >= 0 {
-		nv.HubScore = &h
-	}
-	if c := v.stats.Communities[i]; c >= 0 {
-		ci := int(c)
-		nv.Community = &ci
-	}
+		Signature: n.Signature, Summary: n.Summary, Degree: int(v.degrees[i])}
 	if n.Test != "" {
 		parts := strings.SplitN(n.Test, "\x00", 3)
-		for len(parts) < 3 {
+		for len(parts) < 2 {
 			parts = append(parts, "")
 		}
-		nv.Test = &codegraph.TestInfo{Kind: parts[0], Framework: parts[1], ID: parts[2]}
+		out.Test = api.GraphTestInfo{Kind: parts[0], Framework: parts[1]}
 	}
-	nv.Complexity, nv.Nesting, nv.UnresolvedImports = ix.Measures(i)
-	if c := ix.Calls(i); c > 0 {
-		if n.Kind == "file" && n.Key == nv.File {
-			nv.UnresolvedCalls = c
-		} else {
-			nv.UnlinkedCalls = c
-		}
+	out.Complexity, _, _ = ix.Measures(i)
+	if c := ix.Calls(i); c > 0 && (n.Kind != "file" || n.Key != out.File) {
+		out.UnlinkedCalls = c
 	}
 	if short {
-		nv.Summary = codegraph.ListSummary(nv.Summary)
+		out.Summary = codegraph.ListSummary(out.Summary)
 	}
-	return nv
-}
-
-// attachSource is internal/mcp's attachSource with
-// codegraph.Service.NodeSources: declarations (not files) share one budget
-// spent in order. A node whose file the index has no text for sends the
-// whole call to the server, which says why.
-func (l *LocalGraph) attachSource(v *localView, nodes []codegraph.NodeView, idx []int, maxChars int, out map[string]any) error {
-	budget := clampInt(maxChars, codegraph.DefaultSourceChars, codegraph.MaxSourceChars)
-	var keys []int // positions in nodes
-	for j, n := range nodes {
-		if n.Kind != "file" {
-			keys = append(keys, j)
-		}
-	}
-	for c, j := range keys {
-		n := nodes[j]
-		if n.Kind == "package" {
-			continue
-		}
-		if budget < codegraph.MinInlineSourceChars {
-			out["source_note"] = fmt.Sprintf("the source budget ran out after %d of %d nodes; raise source_chars or use graph_source", c, len(keys))
-			break
-		}
-		file, _, _ := v.ix.Lines(idx[j])
-		content, err := l.content(v.ix, file)
-		if err != nil {
-			return err
-		}
-		st := cutNode(content, n, false, 0, budget)
-		budget -= len(st.Text)
-		nodes[j].Source = &st
-	}
-	return nil
-}
-
-func cutNode(content string, n codegraph.NodeView, whole bool, ctx, maxChars int) codegraph.SourceText {
-	c := lookup.Cut(content, lookup.Lines{File: n.Kind == "file", Start: n.StartLine, End: n.EndLine}, whole, ctx, maxChars)
-	return codegraph.SourceText{Key: n.Key, Kind: n.Kind, Title: n.QualifiedName, File: n.File, Start: c.Start, End: c.End,
-		Text: c.Text, Truncated: c.Truncated, Note: c.Note}
+	return out
 }
 
 // source is codegraph.Service.Source for a node: a key, or a name only one
 // node has. Ambiguous and unknown names are forwarded, for the server's
 // candidates and errors.
-func (l *LocalGraph) source(v *localView, args map[string]any) (map[string]any, error) {
-	sel, ok1 := strArg(args, "node")
+func (l *LocalGraph) source(v *localView, args map[string]any) (api.GraphSource, error) {
+	sel, ok1 := strArg(args, "key")
 	ctxLines, ok2 := intArg(args, "context")
 	maxChars, ok3 := intArg(args, "max_chars")
 	sel = strings.TrimSpace(sel)
 	if !ok1 || !ok2 || !ok3 || sel == "" {
-		return nil, errNotLocal
+		return api.GraphSource{}, errNotLocal
 	}
 	i, ok := v.ix.Find(sel)
 	if !ok {
 		if i, ok = uniqueName(v.ix, strings.ToLower(sel)); !ok {
-			return nil, errNotLocal
+			return api.GraphSource{}, errNotLocal
 		}
 	}
-	n := nodeViewAt(v, i, false)
+	n := nodeAt(v, i, false)
 	if n.Kind == "package" {
-		return nil, errNotLocal
+		return api.GraphSource{}, errNotLocal
 	}
 	file, _, _ := v.ix.Lines(i)
 	content, err := l.content(v.ix, file)
 	if err != nil {
-		return nil, err
+		return api.GraphSource{}, err
 	}
-	st := cutNode(content, n, false, min(max(ctxLines, 0), codegraph.MaxSourceContext),
-		clampInt(maxChars, codegraph.DefaultSourceChars, codegraph.MaxSourceChars))
-	return map[string]any{"graph": v.stats.Graph, "source": st}, nil
+	c := lookup.Cut(content, lookup.Lines{File: n.Kind == "file", Start: n.StartLine, End: n.EndLine}, false,
+		min(max(ctxLines, 0), codegraph.MaxSourceContext), clampInt(maxChars, codegraph.DefaultSourceChars, codegraph.MaxSourceChars))
+	return api.GraphSource{Ref: v.ref, CommitId: v.ix.Commit(), Key: n.Key, Kind: n.Kind, Title: n.QualifiedName, File: n.File,
+		StartLine: max(c.Start, 1), EndLine: max(c.End, 1), Text: c.Text, Truncated: c.Truncated, Note: c.Note}, nil
 }
 
 // uniqueName is the one node whose lowercased name is name.
@@ -329,7 +272,7 @@ func uniqueName(ix *graphindex.Index, name string) (int, bool) {
 	return found, found >= 0
 }
 
-// blobCache keeps redacted file text by git blob id, least recently used
+// blobCache keeps file text by git blob id, least recently used
 // first out, within a byte budget.
 type blobCache struct {
 	mu     sync.Mutex

@@ -244,10 +244,9 @@ func Control(c Config, op string, start bool) (json.RawMessage, error) {
 // shim passes to the daemon in its preamble. Anything else in the shim's
 // environment stays in the shim.
 var SessionEnv = []string{
-	"CODEBOARD_SERVER", "CODEBOARD_SCOPE", "CODEBOARD_REPO", "CODEBOARD_TOKEN", "CODEBOARD_CA_FILE",
-	"CODEBOARD_AGENT_NAME", "CODEBOARD_AGENT_TOKEN", "CODEBOARD_AGENT_EPHEMERAL",
-	"CODEBOARD_CLIENT_SOURCE", "CODEBOARD_CLIENT_REPORT", "CODEBOARD_CLIENT_DECISIONS", "CODEBOARD_CLIENT_LOCAL_GRAPH",
-	"CLAUDE_CODE_SESSION_ID", "GH_TOKEN", "GITHUB_TOKEN", "GITHUB_API_URL",
+	"HAGANE_URL", "HAGANE_REPO", "HAGANE_TOKEN", "HAGANE_CA_FILE",
+	"HAGANE_CLIENT_REPORT", "HAGANE_CLIENT_LOCAL_GRAPH",
+	"CLAUDE_CODE_SESSION_ID",
 }
 
 // CaptureEnv is the SessionEnv variables set in this process's environment.

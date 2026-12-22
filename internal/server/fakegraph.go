@@ -64,7 +64,7 @@ func (g *FakeGraph) get(repo GraphRepo, branch string) (FakeGraphData, error) {
 }
 
 // Report is the report Put for the branch.
-func (g *FakeGraph) Report(_ context.Context, repo GraphRepo, branch string) (api.GraphReport, error) {
+func (g *FakeGraph) Report(_ context.Context, repo GraphRepo, branch string, _ bool) (api.GraphReport, error) {
 	d, err := g.get(repo, branch)
 	return d.Report, err
 }
