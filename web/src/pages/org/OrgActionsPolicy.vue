@@ -50,11 +50,12 @@ async function save(name: string) {
           <div v-else class="box flash stack-xs" role="status">
             <p><strong>Nothing loosens.</strong> Actions keeps its defaults in every repository.</p>
             <p v-if="policy.data.problem" class="small">{{ policy.data.problem }}</p>
+            <p v-if="policy.data.problem?.includes(`isn't guarded`)" class="small">Ask an enterprise admin to set up that ruleset: the org's own rulesets don't count.</p>
           </div>
           <p class="small secondary">
-            The file counts only while the policy repo's default branch has an active pull request rule needing an approval and a code owner's review, and
-            CODEOWNERS names an owner of the file. A mistake anywhere in it voids all of it. To keep an org owner from changing it alone, protect the repo with
-            an enterprise ruleset.
+            The file counts only while an active enterprise ruleset guards the policy repo's default branch, with no bypass actors and a pull request rule needing
+            an approval and a code owner's review, and CODEOWNERS names an owner of the file. Only an enterprise admin can set up that ruleset; the repo's and the
+            org's own rulesets don't count. A mistake anywhere in the file voids all of it.
           </p>
         </div>
       </section>
