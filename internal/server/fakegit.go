@@ -38,6 +38,9 @@ type FakeGit struct {
 	// gitdb user, for the events of writes made for one.
 	log     []RefEvent
 	UserIDs map[string]int64
+	// Clock stamps the ref log's events; time.Now when nil. A test on the
+	// server's clock (Advance) sets it so pushes sort among its writes.
+	Clock func() time.Time
 	// epoch tags the cursors this FakeGit gives, so that one a database
 	// kept from another process's is lost, not resumed in a different
 	// log. seeded is where an empty cursor starts: the log's end, except
@@ -122,6 +125,13 @@ func NewFakeGit(now time.Time, branches map[string][]string, repos ...string) *F
 		}
 	}
 	return g
+}
+
+func (g *FakeGit) clock() time.Time {
+	if g.Clock != nil {
+		return g.Clock()
+	}
+	return time.Now()
 }
 
 func newFakeGit(now time.Time, repos ...string) *FakeGit {
@@ -220,7 +230,7 @@ func (g *FakeGit) MoveAs(repo, branch, to string, who int64) {
 
 // record logs a ref transaction.
 func (g *FakeGit) record(id string, r *fakeRepo, via string, who int64, us ...RefUpdate) {
-	g.log = append(g.log, RefEvent{Repo: RepoKey{ID: id}, Generation: r.gen, Updates: us, Principal: who, Via: via, At: time.Now()})
+	g.log = append(g.log, RefEvent{Repo: RepoKey{ID: id}, Generation: r.gen, Updates: us, Principal: who, Via: via, At: g.clock()})
 }
 
 // actor is the gitdb id a write is made for, as gitdb records it.

@@ -103,3 +103,6 @@ export type GraphFinding = S["GraphFinding"];
 export type GraphFindingList = S["GraphFindingList"];
 export type GraphFindingCount = S["GraphFindingCount"];
 export type ActionsCache = components["schemas"]["ActionsCache"];
+export type ActivityItem = S["ActivityItem"];
+export type ActivityPage = S["ActivityPage"];
+export type ActivitySubject = S["ActivitySubject"];

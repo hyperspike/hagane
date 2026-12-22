@@ -1,0 +1,28 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/OwnerParam'
+  - $ref: '../openapi.yaml#/components/parameters/RepoParam'
+get:
+  operationId: listRepoActivity
+  summary: Read a repo's activity
+  description: |
+    What happened in the repo, newest first, for people: listOrgActivity's
+    items, for one repo. listRepoEvents is the outbox itself, oldest first,
+    for consumers. Filter by category (`types`). Pages can be short (see
+    ActivityPage); go on while `next_before` is set.
+  tags: [events]
+  x-permission: repo.metadata.read
+  x-surface: both
+  x-agent: allow
+  parameters:
+    - $ref: '../openapi.yaml#/components/parameters/ActivityBeforeParam'
+    - $ref: '../openapi.yaml#/components/parameters/LimitParam'
+    - $ref: '../openapi.yaml#/components/parameters/ActivityTypesParam'
+  responses:
+    '200':
+      description: A page of activity.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/ActivityPage'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

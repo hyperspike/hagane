@@ -7484,6 +7484,88 @@
     }
   },
   {
+    "name": "list_org_activity",
+    "title": "Read an org's activity",
+    "description": "Read an org's activity. What happened in the org's repos, newest first: issues and pull\nrequests opened, closed and merged, comments, reviews and pushes. You\nsee an item only if you may read what it is about, so the feed is\nyours. Filter by category (`types`), repo and actor. Pages can be short\n(see ActivityPage); go on while `next_before` is set.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "actor": {
+          "description": "Only what this login did, or an agent did for them.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$",
+          "type": "string"
+        },
+        "before": {
+          "description": "The cursor from the last page's `next_before`; none for the newest.",
+          "maxLength": 200,
+          "type": "string"
+        },
+        "limit": {
+          "default": 30,
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "org": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "description": "Only this repo's, by name.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$",
+          "type": "string"
+        },
+        "types": {
+          "description": "Categories, comma-separated: push, issues, pulls, reviews, comments, repos, members, releases. All when absent.",
+          "maxLength": 200,
+          "pattern": "^[a-z]+(,[a-z]+)*$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "org"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "actor": {
+          "in": "query",
+          "name": "actor"
+        },
+        "before": {
+          "in": "query",
+          "name": "before"
+        },
+        "limit": {
+          "in": "query",
+          "name": "limit"
+        },
+        "org": {
+          "in": "path",
+          "name": "org"
+        },
+        "repo": {
+          "in": "query",
+          "name": "repo"
+        },
+        "types": {
+          "in": "query",
+          "name": "types"
+        }
+      },
+      "id": "listOrgActivity",
+      "method": "GET",
+      "path": "/orgs/{org}/activity"
+    }
+  },
+  {
     "name": "list_org_idp_groups",
     "title": "List the IdP groups a team in the org can link to",
     "description": "List the IdP groups a team in the org can link to. The org's enterprise's groups, as its identity providers' SCIM keeps them.",
@@ -8239,6 +8321,80 @@
     }
   },
   {
+    "name": "list_repo_activity",
+    "title": "Read a repo's activity",
+    "description": "Read a repo's activity. What happened in the repo, newest first, for people: listOrgActivity's\nitems, for one repo. listRepoEvents is the outbox itself, oldest first,\nfor consumers. Filter by category (`types`). Pages can be short (see\nActivityPage); go on while `next_before` is set.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "before": {
+          "description": "The cursor from the last page's `next_before`; none for the newest.",
+          "maxLength": 200,
+          "type": "string"
+        },
+        "limit": {
+          "default": 30,
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        },
+        "types": {
+          "description": "Categories, comma-separated: push, issues, pulls, reviews, comments, repos, members, releases. All when absent.",
+          "maxLength": 200,
+          "pattern": "^[a-z]+(,[a-z]+)*$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "before": {
+          "in": "query",
+          "name": "before"
+        },
+        "limit": {
+          "in": "query",
+          "name": "limit"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        },
+        "types": {
+          "in": "query",
+          "name": "types"
+        }
+      },
+      "id": "listRepoActivity",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/activity"
+    }
+  },
+  {
     "name": "list_repo_events",
     "title": "Read the repo's events",
     "description": "Read the repo's events. From the event outbox, oldest first, after the seq you pass. You see an event only if you may read what it is about (an issue's need repo.issues.read).",
@@ -8943,6 +9099,80 @@
       "id": "listTeams",
       "method": "GET",
       "path": "/orgs/{org}/teams"
+    }
+  },
+  {
+    "name": "list_user_activity",
+    "title": "Read what a user did",
+    "description": "Read what a user did. A user's activity, newest first, in every repo you can read: what\nthey did, and what their agents did for them. A profile's feed, so\neach viewer sees only what they may read. Filter by category\n(`types`) and org. Pages can be short (see ActivityPage); go on while\n`next_before` is set. A login no one in your enterprise has is 404,\nas for getUser.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "before": {
+          "description": "The cursor from the last page's `next_before`; none for the newest.",
+          "maxLength": 200,
+          "type": "string"
+        },
+        "limit": {
+          "default": 30,
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "login": {
+          "description": "A user or bot login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$",
+          "type": "string"
+        },
+        "org": {
+          "description": "Only in this org's repos.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "types": {
+          "description": "Categories, comma-separated: push, issues, pulls, reviews, comments, repos, members, releases. All when absent.",
+          "maxLength": 200,
+          "pattern": "^[a-z]+(,[a-z]+)*$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "login"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "before": {
+          "in": "query",
+          "name": "before"
+        },
+        "limit": {
+          "in": "query",
+          "name": "limit"
+        },
+        "login": {
+          "in": "path",
+          "name": "login"
+        },
+        "org": {
+          "in": "query",
+          "name": "org"
+        },
+        "types": {
+          "in": "query",
+          "name": "types"
+        }
+      },
+      "id": "listUserActivity",
+      "method": "GET",
+      "path": "/users/{login}/activity"
     }
   },
   {

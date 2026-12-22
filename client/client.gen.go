@@ -36,6 +36,81 @@ func (e ActionsCacheTier) Valid() bool {
 	}
 }
 
+// Defines values for ActivityReviewState.
+const (
+	ActivityReviewStateApproved         ActivityReviewState = "approved"
+	ActivityReviewStateChangesRequested ActivityReviewState = "changes_requested"
+	ActivityReviewStateCommented        ActivityReviewState = "commented"
+)
+
+// Valid indicates whether the value is a known member of the ActivityReviewState enum.
+func (e ActivityReviewState) Valid() bool {
+	switch e {
+	case ActivityReviewStateApproved:
+		return true
+	case ActivityReviewStateChangesRequested:
+		return true
+	case ActivityReviewStateCommented:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ActivitySubjectKind.
+const (
+	ActivityKindComment ActivitySubjectKind = "comment"
+	ActivityKindIssue   ActivitySubjectKind = "issue"
+	ActivityKindMember  ActivitySubjectKind = "member"
+	ActivityKindPull    ActivitySubjectKind = "pull"
+	ActivityKindPush    ActivitySubjectKind = "push"
+	ActivityKindRelease ActivitySubjectKind = "release"
+	ActivityKindRepo    ActivitySubjectKind = "repo"
+	ActivityKindReview  ActivitySubjectKind = "review"
+)
+
+// Valid indicates whether the value is a known member of the ActivitySubjectKind enum.
+func (e ActivitySubjectKind) Valid() bool {
+	switch e {
+	case ActivityKindComment:
+		return true
+	case ActivityKindIssue:
+		return true
+	case ActivityKindMember:
+		return true
+	case ActivityKindPull:
+		return true
+	case ActivityKindPush:
+		return true
+	case ActivityKindRelease:
+		return true
+	case ActivityKindRepo:
+		return true
+	case ActivityKindReview:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ActivitySubjectRefKind.
+const (
+	ActivitySubjectRefKindBranch ActivitySubjectRefKind = "branch"
+	ActivitySubjectRefKindTag    ActivitySubjectRefKind = "tag"
+)
+
+// Valid indicates whether the value is a known member of the ActivitySubjectRefKind enum.
+func (e ActivitySubjectRefKind) Valid() bool {
+	switch e {
+	case ActivitySubjectRefKindBranch:
+		return true
+	case ActivitySubjectRefKindTag:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AppliedRuleEnforcement.
 const (
 	AppliedRuleEnforcementActive   AppliedRuleEnforcement = "active"
@@ -2679,6 +2754,149 @@ type ActionsVariable struct {
 type ActionsVariablePage struct {
 	Items []ActionsVariable `json:"items"`
 }
+
+// ActivityComment defines model for ActivityComment.
+type ActivityComment struct {
+	// Excerpt The first 280 characters of the comment, as plain text.
+	Excerpt string             `json:"excerpt"`
+	Id      openapi_types.UUID `json:"id"`
+}
+
+// ActivityCommit defines model for ActivityCommit.
+type ActivityCommit struct {
+	// Message The first line.
+	Message string `json:"message"`
+	Sha     string `json:"sha"`
+}
+
+// ActivityItem Something that happened, for a feed: an event from the outbox
+// (listRepoEvents), with its subject as it is now. What an item is about
+// is read when the feed is, so its title is the current one, and an item
+// whose issue, pull request or comment was deleted isn't listed.
+type ActivityItem struct {
+	// Actor Who did something. Absent fields are empty, as for a principal that was purged (login "ghost").
+	Actor PrincipalRef `json:"actor"`
+	At    time.Time    `json:"at"`
+
+	// Id The event's id.
+	Id openapi_types.UUID `json:"id"`
+
+	// Org The repo's org; absent for a user's own repos.
+	Org        *ActivityOrg       `json:"org,omitempty"`
+	Repository ActivityRepository `json:"repository"`
+
+	// Subject What the item is about. kind says which fields are set:
+	// - issue (issue.opened, .closed, .reopened): number, title, state, state_reason.
+	// - pull (pull.opened, .closed, .reopened, .merged, .ready_for_review): number, title, state, draft, merged, base_ref, head_ref.
+	// - comment (issue_comment.created): issue, comment.
+	// - review (pull_review.submitted): pull, review.
+	// - push (push.created, .updated, .deleted): ref, ref_kind, before, after, and,
+	//   once the push consumer records them, forced, total_commits and commits.
+	Subject ActivitySubject `json:"subject"`
+
+	// Type The event type; docs/design/activity.md §3 lists those a feed shows.
+	//
+	// Example: pull.merged
+	Type string `json:"type"`
+}
+
+// ActivityOrg The repo's org; absent for a user's own repos.
+type ActivityOrg struct {
+	Id    openapi_types.UUID `json:"id"`
+	Login string             `json:"login"`
+}
+
+// ActivityPage defines model for ActivityPage.
+type ActivityPage struct {
+	Items []ActivityItem `json:"items"`
+
+	// NextBefore The next page's before. A page can hold fewer than limit items, even
+	// none, when much of what's older can't be read by you: keep going
+	// until next_before is null.
+	NextBefore *string `json:"next_before"`
+}
+
+// ActivityParent The issue or pull request a comment or review is on.
+type ActivityParent struct {
+	IsPull bool   `json:"is_pull"`
+	Number int64  `json:"number"`
+	Title  string `json:"title"`
+}
+
+// ActivityRepository defines model for ActivityRepository.
+type ActivityRepository struct {
+	// FullName Example: acme/widgets
+	FullName string             `json:"full_name"`
+	Id       openapi_types.UUID `json:"id"`
+
+	// Visibility public: anyone. limited: any signed-in user in the cell. internal: any
+	// member of the enterprise. private: org members with a role on the repo.
+	Visibility Visibility `json:"visibility"`
+}
+
+// ActivityReview defines model for ActivityReview.
+type ActivityReview struct {
+	// Excerpt The first 280 characters of the review's body, as plain text; empty when it has none.
+	Excerpt string              `json:"excerpt"`
+	Id      openapi_types.UUID  `json:"id"`
+	State   ActivityReviewState `json:"state"`
+}
+
+// ActivityReviewState defines model for ActivityReview.State.
+type ActivityReviewState string
+
+// ActivitySubject What the item is about. kind says which fields are set:
+//   - issue (issue.opened, .closed, .reopened): number, title, state, state_reason.
+//   - pull (pull.opened, .closed, .reopened, .merged, .ready_for_review): number, title, state, draft, merged, base_ref, head_ref.
+//   - comment (issue_comment.created): issue, comment.
+//   - review (pull_review.submitted): pull, review.
+//   - push (push.created, .updated, .deleted): ref, ref_kind, before, after, and,
+//     once the push consumer records them, forced, total_commits and commits.
+type ActivitySubject struct {
+	// After The ref's commit after the push; empty when it was deleted.
+	After   *string `json:"after,omitempty"`
+	BaseRef *string `json:"base_ref,omitempty"`
+
+	// Before The ref's commit before the push; empty when it was created.
+	Before  *string          `json:"before,omitempty"`
+	Comment *ActivityComment `json:"comment,omitempty"`
+
+	// Commits Up to 3 of the push's commits, newest first.
+	Commits *[]ActivityCommit `json:"commits,omitempty"`
+	Draft   *bool             `json:"draft,omitempty"`
+	Forced  *bool             `json:"forced,omitempty"`
+	HeadRef *string           `json:"head_ref,omitempty"`
+
+	// Issue The issue or pull request a comment or review is on.
+	Issue  *ActivityParent     `json:"issue,omitempty"`
+	Kind   ActivitySubjectKind `json:"kind"`
+	Merged *bool               `json:"merged,omitempty"`
+	Number *int64              `json:"number,omitempty"`
+
+	// Pull The issue or pull request a comment or review is on.
+	Pull *ActivityParent `json:"pull,omitempty"`
+
+	// Ref The full ref.
+	//
+	// Example: refs/heads/main
+	Ref     *string                 `json:"ref,omitempty"`
+	RefKind *ActivitySubjectRefKind `json:"ref_kind,omitempty"`
+	Review  *ActivityReview         `json:"review,omitempty"`
+	State   *IssueState             `json:"state,omitempty"`
+
+	// StateReason completed, not_planned, duplicate or reopened; empty when none.
+	StateReason *string `json:"state_reason,omitempty"`
+	Title       *string `json:"title,omitempty"`
+
+	// TotalCommits How many commits the push added; absent until the push consumer records it.
+	TotalCommits *int `json:"total_commits,omitempty"`
+}
+
+// ActivitySubjectKind defines model for ActivitySubject.Kind.
+type ActivitySubjectKind string
+
+// ActivitySubjectRefKind defines model for ActivitySubject.RefKind.
+type ActivitySubjectRefKind string
 
 // AddSigningKey defines model for AddSigningKey.
 type AddSigningKey struct {
@@ -7028,6 +7246,12 @@ type WorkloadTokenPage struct {
 // ActionsNameParam defines model for ActionsNameParam.
 type ActionsNameParam = string
 
+// ActivityBeforeParam defines model for ActivityBeforeParam.
+type ActivityBeforeParam = string
+
+// ActivityTypesParam defines model for ActivityTypesParam.
+type ActivityTypesParam = string
+
 // ApprovalHeaderParam defines model for ApprovalHeaderParam.
 type ApprovalHeaderParam = openapi_types.UUID
 
@@ -7337,6 +7561,22 @@ type ListOrgRunnersParams struct {
 	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
+// ListOrgActivityParams defines parameters for ListOrgActivity.
+type ListOrgActivityParams struct {
+	// Before The cursor from the last page's `next_before`; none for the newest.
+	Before *ActivityBeforeParam `form:"before,omitempty" json:"before,omitempty"`
+	Limit  *LimitParam          `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Types Categories, comma-separated: push, issues, pulls, reviews, comments, repos, members, releases. All when absent.
+	Types *ActivityTypesParam `form:"types,omitempty" json:"types,omitempty"`
+
+	// Repo Only this repo's, by name.
+	Repo *string `form:"repo,omitempty" json:"repo,omitempty"`
+
+	// Actor Only what this login did, or an agent did for them.
+	Actor *string `form:"actor,omitempty" json:"actor,omitempty"`
+}
+
 // ListAgentsParams defines parameters for ListAgents.
 type ListAgentsParams struct {
 	// Cursor Opaque cursor from a previous page's `next_cursor`.
@@ -7559,6 +7799,16 @@ type DisableWorkflowParams struct {
 type EnableWorkflowParams struct {
 	// ApprovalId For agents, the approved Approval that unlocks this call.
 	ApprovalId *ApprovalHeaderParam `json:"Approval-Id,omitempty"`
+}
+
+// ListRepoActivityParams defines parameters for ListRepoActivity.
+type ListRepoActivityParams struct {
+	// Before The cursor from the last page's `next_before`; none for the newest.
+	Before *ActivityBeforeParam `form:"before,omitempty" json:"before,omitempty"`
+	Limit  *LimitParam          `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Types Categories, comma-separated: push, issues, pulls, reviews, comments, repos, members, releases. All when absent.
+	Types *ActivityTypesParam `form:"types,omitempty" json:"types,omitempty"`
 }
 
 // GetBlameParams defines parameters for GetBlame.
@@ -8454,6 +8704,19 @@ type ListAuthenticatedUserOrgsParams struct {
 type CreateUserRepositoryParams struct {
 	// IdempotencyKey Retrying with the same key returns the first result.
 	IdempotencyKey *IdempotencyKeyParam `json:"Idempotency-Key,omitempty"`
+}
+
+// ListUserActivityParams defines parameters for ListUserActivity.
+type ListUserActivityParams struct {
+	// Before The cursor from the last page's `next_before`; none for the newest.
+	Before *ActivityBeforeParam `form:"before,omitempty" json:"before,omitempty"`
+	Limit  *LimitParam          `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Types Categories, comma-separated: push, issues, pulls, reviews, comments, repos, members, releases. All when absent.
+	Types *ActivityTypesParam `form:"types,omitempty" json:"types,omitempty"`
+
+	// Org Only in this org's repos.
+	Org *string `form:"org,omitempty" json:"org,omitempty"`
 }
 
 // GetUserAvatarParams defines parameters for GetUserAvatar.
@@ -9846,6 +10109,17 @@ type ClientInterface interface {
 	// Corresponds with PUT /orgs/{org}/actions/variables/{name} (the `PutOrgVariable` operationId).
 	PutOrgVariable(ctx context.Context, org OrgParam, name ActionsNameParam, body PutOrgVariableJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ListOrgActivity Read an org's activity
+	//
+	// What happened in the org's repos, newest first: issues and pull
+	// requests opened, closed and merged, comments, reviews and pushes. You
+	// see an item only if you may read what it is about, so the feed is
+	// yours. Filter by category (`types`), repo and actor. Pages can be short
+	// (see ActivityPage); go on while `next_before` is set.
+	//
+	// Corresponds with GET /orgs/{org}/activity (the `ListOrgActivity` operationId).
+	ListOrgActivity(ctx context.Context, org OrgParam, params *ListOrgActivityParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListAgents List the org's agents
 	//
 	// Corresponds with GET /orgs/{org}/agents (the `ListAgents` operationId).
@@ -10752,6 +11026,16 @@ type ClientInterface interface {
 	//
 	// Corresponds with PUT /repos/{owner}/{repo}/actions/workflows/{workflow}/enable (the `EnableWorkflow` operationId).
 	EnableWorkflow(ctx context.Context, owner OwnerParam, repo RepoParam, workflow WorkflowParam, params *EnableWorkflowParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListRepoActivity Read a repo's activity
+	//
+	// What happened in the repo, newest first, for people: listOrgActivity's
+	// items, for one repo. listRepoEvents is the outbox itself, oldest first,
+	// for consumers. Filter by category (`types`). Pages can be short (see
+	// ActivityPage); go on while `next_before` is set.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/activity (the `ListRepoActivity` operationId).
+	ListRepoActivity(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListRepoActivityParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetBlame Blame a file
 	//
@@ -12541,6 +12825,18 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /users/{login} (the `GetUser` operationId).
 	GetUser(ctx context.Context, login LoginParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListUserActivity Read what a user did
+	//
+	// A user's activity, newest first, in every repo you can read: what
+	// they did, and what their agents did for them. A profile's feed, so
+	// each viewer sees only what they may read. Filter by category
+	// (`types`) and org. Pages can be short (see ActivityPage); go on while
+	// `next_before` is set. A login no one in your enterprise has is 404,
+	// as for getUser.
+	//
+	// Corresponds with GET /users/{login}/activity (the `ListUserActivity` operationId).
+	ListUserActivity(ctx context.Context, login LoginParam, params *ListUserActivityParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetUserAvatar Get a user's avatar
 	//
@@ -14408,6 +14704,27 @@ func (c *Client) PutOrgVariableWithBody(ctx context.Context, org OrgParam, name 
 // Corresponds with PUT /orgs/{org}/actions/variables/{name} (the `PutOrgVariable` operationId).
 func (c *Client) PutOrgVariable(ctx context.Context, org OrgParam, name ActionsNameParam, body PutOrgVariableJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewPutOrgVariableRequest(c.Server, org, name, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListOrgActivity Read an org's activity
+//
+// What happened in the org's repos, newest first: issues and pull
+// requests opened, closed and merged, comments, reviews and pushes. You
+// see an item only if you may read what it is about, so the feed is
+// yours. Filter by category (`types`), repo and actor. Pages can be short
+// (see ActivityPage); go on while `next_before` is set.
+//
+// Corresponds with GET /orgs/{org}/activity (the `ListOrgActivity` operationId).
+func (c *Client) ListOrgActivity(ctx context.Context, org OrgParam, params *ListOrgActivityParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListOrgActivityRequest(c.Server, org, params)
 	if err != nil {
 		return nil, err
 	}
@@ -16475,6 +16792,26 @@ func (c *Client) DispatchWorkflow(ctx context.Context, owner OwnerParam, repo Re
 // Corresponds with PUT /repos/{owner}/{repo}/actions/workflows/{workflow}/enable (the `EnableWorkflow` operationId).
 func (c *Client) EnableWorkflow(ctx context.Context, owner OwnerParam, repo RepoParam, workflow WorkflowParam, params *EnableWorkflowParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewEnableWorkflowRequest(c.Server, owner, repo, workflow, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListRepoActivity Read a repo's activity
+//
+// What happened in the repo, newest first, for people: listOrgActivity's
+// items, for one repo. listRepoEvents is the outbox itself, oldest first,
+// for consumers. Filter by category (`types`). Pages can be short (see
+// ActivityPage); go on while `next_before` is set.
+//
+// Corresponds with GET /repos/{owner}/{repo}/activity (the `ListRepoActivity` operationId).
+func (c *Client) ListRepoActivity(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListRepoActivityParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListRepoActivityRequest(c.Server, owner, repo, params)
 	if err != nil {
 		return nil, err
 	}
@@ -20174,6 +20511,28 @@ func (c *Client) GetUser(ctx context.Context, login LoginParam, reqEditors ...Re
 	return c.Client.Do(req)
 }
 
+// ListUserActivity Read what a user did
+//
+// A user's activity, newest first, in every repo you can read: what
+// they did, and what their agents did for them. A profile's feed, so
+// each viewer sees only what they may read. Filter by category
+// (`types`) and org. Pages can be short (see ActivityPage); go on while
+// `next_before` is set. A login no one in your enterprise has is 404,
+// as for getUser.
+//
+// Corresponds with GET /users/{login}/activity (the `ListUserActivity` operationId).
+func (c *Client) ListUserActivity(ctx context.Context, login LoginParam, params *ListUserActivityParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListUserActivityRequest(c.Server, login, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // GetUserAvatar Get a user's avatar
 //
 // As getUser, only for someone signed in to the same enterprise; 404 also when none is set.
@@ -23825,6 +24184,115 @@ func NewPutOrgVariableRequestWithBody(server string, org OrgParam, name ActionsN
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewListOrgActivityRequest constructs an http.Request for the ListOrgActivity method
+func NewListOrgActivityRequest(server string, org OrgParam, params *ListOrgActivityParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/activity"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Before != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "before", *params.Before, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Types != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "types", *params.Types, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Repo != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "repo", *params.Repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Actor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "actor", *params.Actor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
 
 	return req, nil
 }
@@ -29065,6 +29533,98 @@ func NewEnableWorkflowRequest(server string, owner OwnerParam, repo RepoParam, w
 			req.Header.Set("Approval-Id", headerParam0)
 		}
 
+	}
+
+	return req, nil
+}
+
+// NewListRepoActivityRequest constructs an http.Request for the ListRepoActivity method
+func NewListRepoActivityRequest(server string, owner OwnerParam, repo RepoParam, params *ListRepoActivityParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/activity"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Before != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "before", *params.Before, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Types != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "types", *params.Types, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
 	}
 
 	return req, nil
@@ -39688,6 +40248,103 @@ func NewGetUserRequest(server string, login LoginParam) (*http.Request, error) {
 	return req, nil
 }
 
+// NewListUserActivityRequest constructs an http.Request for the ListUserActivity method
+func NewListUserActivityRequest(server string, login LoginParam, params *ListUserActivityParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "login", login, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/users/" + pathParam0 + "/activity"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Before != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "before", *params.Before, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Types != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "types", *params.Types, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Org != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "org", *params.Org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewGetUserAvatarRequest constructs an http.Request for the GetUserAvatar method
 func NewGetUserAvatarRequest(server string, login LoginParam, params *GetUserAvatarParams) (*http.Request, error) {
 	var err error
@@ -40830,6 +41487,19 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with PUT /orgs/{org}/actions/variables/{name} (the `PutOrgVariable` operationId).
 	PutOrgVariableWithResponse(ctx context.Context, org OrgParam, name ActionsNameParam, body PutOrgVariableJSONRequestBody, reqEditors ...RequestEditorFn) (*PutOrgVariableResponse, error)
 
+	// ListOrgActivityWithResponse Read an org's activity
+	//
+	// What happened in the org's repos, newest first: issues and pull
+	// requests opened, closed and merged, comments, reviews and pushes. You
+	// see an item only if you may read what it is about, so the feed is
+	// yours. Filter by category (`types`), repo and actor. Pages can be short
+	// (see ActivityPage); go on while `next_before` is set.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /orgs/{org}/activity (the `ListOrgActivity` operationId).
+	ListOrgActivityWithResponse(ctx context.Context, org OrgParam, params *ListOrgActivityParams, reqEditors ...RequestEditorFn) (*ListOrgActivityResponse, error)
+
 	// ListAgentsWithResponse List the org's agents
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -41866,6 +42536,18 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with PUT /repos/{owner}/{repo}/actions/workflows/{workflow}/enable (the `EnableWorkflow` operationId).
 	EnableWorkflowWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, workflow WorkflowParam, params *EnableWorkflowParams, reqEditors ...RequestEditorFn) (*EnableWorkflowResponse, error)
+
+	// ListRepoActivityWithResponse Read a repo's activity
+	//
+	// What happened in the repo, newest first, for people: listOrgActivity's
+	// items, for one repo. listRepoEvents is the outbox itself, oldest first,
+	// for consumers. Filter by category (`types`). Pages can be short (see
+	// ActivityPage); go on while `next_before` is set.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/activity (the `ListRepoActivity` operationId).
+	ListRepoActivityWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListRepoActivityParams, reqEditors ...RequestEditorFn) (*ListRepoActivityResponse, error)
 
 	// GetBlameWithResponse Blame a file
 	//
@@ -43857,6 +44539,20 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /users/{login} (the `GetUser` operationId).
 	GetUserWithResponse(ctx context.Context, login LoginParam, reqEditors ...RequestEditorFn) (*GetUserResponse, error)
+
+	// ListUserActivityWithResponse Read what a user did
+	//
+	// A user's activity, newest first, in every repo you can read: what
+	// they did, and what their agents did for them. A profile's feed, so
+	// each viewer sees only what they may read. Filter by category
+	// (`types`) and org. Pages can be short (see ActivityPage); go on while
+	// `next_before` is set. A login no one in your enterprise has is 404,
+	// as for getUser.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /users/{login}/activity (the `ListUserActivity` operationId).
+	ListUserActivityWithResponse(ctx context.Context, login LoginParam, params *ListUserActivityParams, reqEditors ...RequestEditorFn) (*ListUserActivityResponse, error)
 
 	// GetUserAvatarWithResponse Get a user's avatar
 	//
@@ -48156,6 +48852,68 @@ func (r PutOrgVariableResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r PutOrgVariableResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListOrgActivityResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ActivityPage
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListOrgActivityResponse) GetJSON200() *ActivityPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ListOrgActivityResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListOrgActivityResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListOrgActivityResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListOrgActivityResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListOrgActivityResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListOrgActivityResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListOrgActivityResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -53407,6 +54165,68 @@ func (r EnableWorkflowResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r EnableWorkflowResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListRepoActivityResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ActivityPage
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListRepoActivityResponse) GetJSON200() *ActivityPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ListRepoActivityResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListRepoActivityResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListRepoActivityResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListRepoActivityResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListRepoActivityResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListRepoActivityResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListRepoActivityResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -62783,6 +63603,68 @@ func (r GetUserResponse) ContentType() string {
 	return ""
 }
 
+type ListUserActivityResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ActivityPage
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListUserActivityResponse) GetJSON200() *ActivityPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ListUserActivityResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListUserActivityResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListUserActivityResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListUserActivityResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListUserActivityResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListUserActivityResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListUserActivityResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 // GetUserAvatarResponse200Headers the declared response headers of an HTTP 200 response for GetUserAvatar
 type GetUserAvatarResponse200Headers struct {
 	CacheControl *string
@@ -64449,6 +65331,25 @@ func (c *ClientWithResponses) PutOrgVariableWithResponse(ctx context.Context, or
 		return nil, err
 	}
 	return ParsePutOrgVariableResponse(rsp)
+}
+
+// ListOrgActivityWithResponse Read an org's activity
+//
+// What happened in the org's repos, newest first: issues and pull
+// requests opened, closed and merged, comments, reviews and pushes. You
+// see an item only if you may read what it is about, so the feed is
+// yours. Filter by category (`types`), repo and actor. Pages can be short
+// (see ActivityPage); go on while `next_before` is set.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /orgs/{org}/activity (the `ListOrgActivity` operationId).
+func (c *ClientWithResponses) ListOrgActivityWithResponse(ctx context.Context, org OrgParam, params *ListOrgActivityParams, reqEditors ...RequestEditorFn) (*ListOrgActivityResponse, error) {
+	rsp, err := c.ListOrgActivity(ctx, org, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListOrgActivityResponse(rsp)
 }
 
 // ListAgentsWithResponse List the org's agents
@@ -66182,6 +67083,24 @@ func (c *ClientWithResponses) EnableWorkflowWithResponse(ctx context.Context, ow
 		return nil, err
 	}
 	return ParseEnableWorkflowResponse(rsp)
+}
+
+// ListRepoActivityWithResponse Read a repo's activity
+//
+// What happened in the repo, newest first, for people: listOrgActivity's
+// items, for one repo. listRepoEvents is the outbox itself, oldest first,
+// for consumers. Filter by category (`types`). Pages can be short (see
+// ActivityPage); go on while `next_before` is set.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/activity (the `ListRepoActivity` operationId).
+func (c *ClientWithResponses) ListRepoActivityWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListRepoActivityParams, reqEditors ...RequestEditorFn) (*ListRepoActivityResponse, error) {
+	rsp, err := c.ListRepoActivity(ctx, owner, repo, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListRepoActivityResponse(rsp)
 }
 
 // GetBlameWithResponse Blame a file
@@ -69313,6 +70232,26 @@ func (c *ClientWithResponses) GetUserWithResponse(ctx context.Context, login Log
 		return nil, err
 	}
 	return ParseGetUserResponse(rsp)
+}
+
+// ListUserActivityWithResponse Read what a user did
+//
+// A user's activity, newest first, in every repo you can read: what
+// they did, and what their agents did for them. A profile's feed, so
+// each viewer sees only what they may read. Filter by category
+// (`types`) and org. Pages can be short (see ActivityPage); go on while
+// `next_before` is set. A login no one in your enterprise has is 404,
+// as for getUser.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /users/{login}/activity (the `ListUserActivity` operationId).
+func (c *ClientWithResponses) ListUserActivityWithResponse(ctx context.Context, login LoginParam, params *ListUserActivityParams, reqEditors ...RequestEditorFn) (*ListUserActivityResponse, error) {
+	rsp, err := c.ListUserActivity(ctx, login, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListUserActivityResponse(rsp)
 }
 
 // GetUserAvatarWithResponse Get a user's avatar
@@ -72565,6 +73504,53 @@ func ParsePutOrgVariableResponse(rsp *http.Response) (*PutOrgVariableResponse, e
 
 	case rsp.StatusCode == 204:
 		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListOrgActivityResponse parses an HTTP response from a ListOrgActivityWithResponse call
+func ParseListOrgActivityResponse(rsp *http.Response) (*ListOrgActivityResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListOrgActivityResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ActivityPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
 		var dest BadRequestResponse
@@ -76617,6 +77603,53 @@ func ParseEnableWorkflowResponse(rsp *http.Response) (*EnableWorkflowResponse, e
 			headers.Location = &value
 		}
 		response.Headers202 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseListRepoActivityResponse parses an HTTP response from a ListRepoActivityWithResponse call
+func ParseListRepoActivityResponse(rsp *http.Response) (*ListRepoActivityResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListRepoActivityResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ActivityPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
 	}
 
 	return response, nil
@@ -84424,6 +85457,53 @@ func ParseGetUserResponse(rsp *http.Response) (*GetUserResponse, error) {
 			return nil, err
 		}
 		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListUserActivityResponse parses an HTTP response from a ListUserActivityWithResponse call
+func ParseListUserActivityResponse(rsp *http.Response) (*ListUserActivityResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListUserActivityResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ActivityPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundResponse

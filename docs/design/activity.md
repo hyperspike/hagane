@@ -1,6 +1,6 @@
 # Activity feed
 
-*Design, 2026-12-22, agreed with the UI session the same day (§5 records its answers). Nothing is built yet.*
+*Design, 2026-12-22, agreed with the UI session the same day (§5 records its answers). Built: F1 (migration 00082, `internal/server/activity.go`, the SPA's `ActivityFeed`).*
 
 An activity feed shows what happened across many repos, newest first: in an org, by a user, and in one repo. It is read from the event outbox (00035). It is not a copy of the outbox, and its items have a shape of their own.
 
@@ -29,7 +29,7 @@ Every operation takes these parameters:
 - `limit`: 30 by default, at most 100.
 - `types`: categories, comma-separated: `push`, `issues`, `pulls`, `reviews`, `comments`, `repos`, `members`, `releases`.
 
-The org feed also takes `repo` (a name) and `actor` (a login). The user feed also takes `org`. Agents are allowed, and every operation is an MCP tool.
+The org feed also takes `repo` (a name) and `actor` (a login), alone or together. The user feed also takes `org`. With an actor, a feed walks the actor's index and keeps the org's or repo's rows (`in_org`, `in_repo`). Agents are allowed, and every operation is an MCP tool.
 
 The response is `{items: [ActivityItem], next_before: string|null}`. An `ActivityItem` is:
 
@@ -75,7 +75,9 @@ Indexes (all `WHERE type IN (…feed types…)`):
 - `events (actor_id, at DESC, enterprise_id, seq DESC)`;
 - `events (repo_id, at DESC, enterprise_id, seq DESC)`.
 
-The org feed scans its index and drops rows the viewer can't read. That is cheap unless the viewer can read few of a large org's repos. If that becomes a problem, the fix is to scan per readable repo and merge.
+`hagane_activity` (00082) reads a page. It walks one index in order from the cursor, up to 500 candidates. It works out once what the request may do on their repos (`hagane_request_repos_perms`, as search does), and keeps those it may read. A user's feed walks two indexes, the actor's and `on_behalf_of`'s, so their agents' items are theirs too. Fewer than `limit` readable items among 500 candidates make a short page, which still carries `next_before`, so a page is never slow because the viewer can read little of what's there. If short pages become common, the fix is to walk per readable repo and merge.
+
+A push with no actor is Hagane's own write: a merge from the API or the merge queue. Its `pull.merged` already tells of it, so the feed leaves it out.
 
 ## 4. Gaps: changes that emit no event yet
 
@@ -112,7 +114,7 @@ Also asked for, and in §2: `actor` is the usual `PrincipalRef` with `avatar_url
 
 ## 6. Build order
 
-- **F1:** the three read operations over the types emitted today: issues, pulls, reviews, comments and pushes. This includes the indexes, the live join and the item shape.
+- **F1 (built):** the three read operations over the types emitted today: issues, pulls, reviews, comments and pushes. This includes the indexes, the live join and the item shape. In the SPA: an Activity tab on the org page and the repo, and a section on the profile.
 - **F2:** `GET /user/activity`, the home dashboard.
 - **F3:** push commits in the push consumer. Until F3, push items carry `before` and `after`, with no commits.
 - **F4:** the repo and member events (§4), with the org read policy and webhook fan-out.

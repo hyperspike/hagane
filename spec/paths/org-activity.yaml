@@ -1,0 +1,36 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/OrgParam'
+get:
+  operationId: listOrgActivity
+  summary: Read an org's activity
+  description: |
+    What happened in the org's repos, newest first: issues and pull
+    requests opened, closed and merged, comments, reviews and pushes. You
+    see an item only if you may read what it is about, so the feed is
+    yours. Filter by category (`types`), repo and actor. Pages can be short
+    (see ActivityPage); go on while `next_before` is set.
+  tags: [events]
+  x-permission: org.read
+  x-surface: both
+  x-agent: allow
+  parameters:
+    - $ref: '../openapi.yaml#/components/parameters/ActivityBeforeParam'
+    - $ref: '../openapi.yaml#/components/parameters/LimitParam'
+    - $ref: '../openapi.yaml#/components/parameters/ActivityTypesParam'
+    - name: repo
+      in: query
+      description: Only this repo's, by name.
+      schema: {type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$'}
+    - name: actor
+      in: query
+      description: Only what this login did, or an agent did for them.
+      schema: {type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$'}
+  responses:
+    '200':
+      description: A page of activity.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/ActivityPage'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

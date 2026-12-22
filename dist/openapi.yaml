@@ -4448,6 +4448,40 @@ paths:
           $ref: '#/components/responses/NotFoundResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/activity:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+    get:
+      operationId: listRepoActivity
+      summary: Read a repo's activity
+      description: |
+        What happened in the repo, newest first, for people: listOrgActivity's
+        items, for one repo. listRepoEvents is the outbox itself, oldest first,
+        for consumers. Filter by category (`types`). Pages can be short (see
+        ActivityPage); go on while `next_before` is set.
+      tags:
+        - events
+      x-permission: repo.metadata.read
+      x-surface: both
+      x-agent: allow
+      parameters:
+        - $ref: '#/components/parameters/ActivityBeforeParam'
+        - $ref: '#/components/parameters/LimitParam'
+        - $ref: '#/components/parameters/ActivityTypesParam'
+      responses:
+        '200':
+          description: A page of activity.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActivityPage'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /repos/{owner}/{repo}/pulls:
     parameters:
       - $ref: '#/components/parameters/OwnerParam'
@@ -7389,6 +7423,93 @@ paths:
                 $ref: '#/components/schemas/OrganizationSearchPage'
         '400':
           $ref: '#/components/responses/BadRequestResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/activity:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+    get:
+      operationId: listOrgActivity
+      summary: Read an org's activity
+      description: |
+        What happened in the org's repos, newest first: issues and pull
+        requests opened, closed and merged, comments, reviews and pushes. You
+        see an item only if you may read what it is about, so the feed is
+        yours. Filter by category (`types`), repo and actor. Pages can be short
+        (see ActivityPage); go on while `next_before` is set.
+      tags:
+        - events
+      x-permission: org.read
+      x-surface: both
+      x-agent: allow
+      parameters:
+        - $ref: '#/components/parameters/ActivityBeforeParam'
+        - $ref: '#/components/parameters/LimitParam'
+        - $ref: '#/components/parameters/ActivityTypesParam'
+        - name: repo
+          in: query
+          description: Only this repo's, by name.
+          schema:
+            type: string
+            pattern: ^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$
+        - name: actor
+          in: query
+          description: Only what this login did, or an agent did for them.
+          schema:
+            type: string
+            pattern: ^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$
+      responses:
+        '200':
+          description: A page of activity.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActivityPage'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /users/{login}/activity:
+    parameters:
+      - $ref: '#/components/parameters/LoginParam'
+    get:
+      operationId: listUserActivity
+      summary: Read what a user did
+      description: |
+        A user's activity, newest first, in every repo you can read: what
+        they did, and what their agents did for them. A profile's feed, so
+        each viewer sees only what they may read. Filter by category
+        (`types`) and org. Pages can be short (see ActivityPage); go on while
+        `next_before` is set. A login no one in your enterprise has is 404,
+        as for getUser.
+      tags:
+        - events
+      x-permission: users.read
+      x-surface: both
+      x-agent: allow
+      parameters:
+        - $ref: '#/components/parameters/ActivityBeforeParam'
+        - $ref: '#/components/parameters/LimitParam'
+        - $ref: '#/components/parameters/ActivityTypesParam'
+        - name: org
+          in: query
+          description: Only in this org's repos.
+          schema:
+            type: string
+            pattern: ^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$
+      responses:
+        '200':
+          description: A page of activity.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActivityPage'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
   /search/code:
@@ -10910,6 +11031,21 @@ components:
         format: int64
         minimum: 0
         default: 0
+    ActivityBeforeParam:
+      name: before
+      in: query
+      description: The cursor from the last page's `next_before`; none for the newest.
+      schema:
+        type: string
+        maxLength: 200
+    ActivityTypesParam:
+      name: types
+      in: query
+      description: 'Categories, comma-separated: push, issues, pulls, reviews, comments, repos, members, releases. All when absent.'
+      schema:
+        type: string
+        maxLength: 200
+        pattern: ^[a-z]+(,[a-z]+)*$
     ReviewIDParam:
       name: review_id
       in: path
@@ -13420,6 +13556,224 @@ components:
         on_behalf_of:
           type: string
           description: 'An agent''s: the login of the user it acts for.'
+    ActivityItem:
+      type: object
+      description: |
+        Something that happened, for a feed: an event from the outbox
+        (listRepoEvents), with its subject as it is now. What an item is about
+        is read when the feed is, so its title is the current one, and an item
+        whose issue, pull request or comment was deleted isn't listed.
+      required:
+        - id
+        - at
+        - type
+        - actor
+        - repository
+        - subject
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: The event's id.
+        at:
+          type: string
+          format: date-time
+        type:
+          type: string
+          example: pull.merged
+          description: The event type; docs/design/activity.md §3 lists those a feed shows.
+        actor:
+          $ref: '#/components/schemas/PrincipalRef'
+        repository:
+          $ref: '#/components/schemas/ActivityRepository'
+        org:
+          $ref: '#/components/schemas/ActivityOrg'
+        subject:
+          $ref: '#/components/schemas/ActivitySubject'
+    ActivityRepository:
+      type: object
+      required:
+        - id
+        - full_name
+        - visibility
+      properties:
+        id:
+          type: string
+          format: uuid
+        full_name:
+          type: string
+          example: acme/widgets
+        visibility:
+          $ref: '#/components/schemas/Visibility'
+    ActivitySubject:
+      type: object
+      description: |
+        What the item is about. kind says which fields are set:
+        - issue (issue.opened, .closed, .reopened): number, title, state, state_reason.
+        - pull (pull.opened, .closed, .reopened, .merged, .ready_for_review): number, title, state, draft, merged, base_ref, head_ref.
+        - comment (issue_comment.created): issue, comment.
+        - review (pull_review.submitted): pull, review.
+        - push (push.created, .updated, .deleted): ref, ref_kind, before, after, and,
+          once the push consumer records them, forced, total_commits and commits.
+      required:
+        - kind
+      properties:
+        kind:
+          type: string
+          enum:
+            - issue
+            - pull
+            - comment
+            - review
+            - push
+            - repo
+            - member
+            - release
+          x-enum-varnames:
+            - ActivityKindIssue
+            - ActivityKindPull
+            - ActivityKindComment
+            - ActivityKindReview
+            - ActivityKindPush
+            - ActivityKindRepo
+            - ActivityKindMember
+            - ActivityKindRelease
+        number:
+          type: integer
+          format: int64
+        title:
+          type: string
+        state:
+          $ref: '#/components/schemas/IssueState'
+        state_reason:
+          type: string
+          description: completed, not_planned, duplicate or reopened; empty when none.
+        draft:
+          type: boolean
+        merged:
+          type: boolean
+        base_ref:
+          type: string
+        head_ref:
+          type: string
+        issue:
+          $ref: '#/components/schemas/ActivityParent'
+        pull:
+          $ref: '#/components/schemas/ActivityParent'
+        comment:
+          $ref: '#/components/schemas/ActivityComment'
+        review:
+          $ref: '#/components/schemas/ActivityReview'
+        ref:
+          type: string
+          example: refs/heads/main
+          description: The full ref.
+        ref_kind:
+          type: string
+          enum:
+            - branch
+            - tag
+        before:
+          type: string
+          description: The ref's commit before the push; empty when it was created.
+        after:
+          type: string
+          description: The ref's commit after the push; empty when it was deleted.
+        forced:
+          type: boolean
+        total_commits:
+          type: integer
+          description: How many commits the push added; absent until the push consumer records it.
+        commits:
+          type: array
+          description: Up to 3 of the push's commits, newest first.
+          items:
+            $ref: '#/components/schemas/ActivityCommit'
+    ActivityParent:
+      type: object
+      description: The issue or pull request a comment or review is on.
+      required:
+        - number
+        - title
+        - is_pull
+      properties:
+        number:
+          type: integer
+          format: int64
+        title:
+          type: string
+        is_pull:
+          type: boolean
+    ActivityPage:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ActivityItem'
+        next_before:
+          type: string
+          nullable: true
+          description: |
+            The next page's before. A page can hold fewer than limit items, even
+            none, when much of what's older can't be read by you: keep going
+            until next_before is null.
+    ActivityOrg:
+      type: object
+      description: The repo's org; absent for a user's own repos.
+      required:
+        - id
+        - login
+      properties:
+        id:
+          type: string
+          format: uuid
+        login:
+          type: string
+    ActivityComment:
+      type: object
+      required:
+        - id
+        - excerpt
+      properties:
+        id:
+          type: string
+          format: uuid
+        excerpt:
+          type: string
+          description: The first 280 characters of the comment, as plain text.
+    ActivityReview:
+      type: object
+      required:
+        - id
+        - state
+        - excerpt
+      properties:
+        id:
+          type: string
+          format: uuid
+        state:
+          type: string
+          enum:
+            - approved
+            - changes_requested
+            - commented
+        excerpt:
+          type: string
+          description: The first 280 characters of the review's body, as plain text; empty when it has none.
+    ActivityCommit:
+      type: object
+      required:
+        - sha
+        - message
+      properties:
+        sha:
+          type: string
+        message:
+          type: string
+          description: The first line.
     IssueSearchHit:
       type: object
       description: An issue or pull request that matched. getIssue (or getPull) at the same number has the rest.

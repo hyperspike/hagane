@@ -2102,6 +2102,33 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/repos/{owner}/{repo}/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Read a repo's activity
+         * @description What happened in the repo, newest first, for people: listOrgActivity's
+         *     items, for one repo. listRepoEvents is the outbox itself, oldest first,
+         *     for consumers. Filter by category (`types`). Pages can be short (see
+         *     ActivityPage); go on while `next_before` is set.
+         */
+        get: operations["listRepoActivity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/repos/{owner}/{repo}/pulls": {
         parameters: {
             query?: never;
@@ -4087,6 +4114,60 @@ export interface paths {
          *     Only the first 1000 matches can be paged to.
          */
         get: operations["searchOrgs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Read an org's activity
+         * @description What happened in the org's repos, newest first: issues and pull
+         *     requests opened, closed and merged, comments, reviews and pushes. You
+         *     see an item only if you may read what it is about, so the feed is
+         *     yours. Filter by category (`types`), repo and actor. Pages can be short
+         *     (see ActivityPage); go on while `next_before` is set.
+         */
+        get: operations["listOrgActivity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/users/{login}/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Read what a user did
+         * @description A user's activity, newest first, in every repo you can read: what
+         *     they did, and what their agents did for them. A profile's feed, so
+         *     each viewer sees only what they may read. Filter by category
+         *     (`types`) and org. Pages can be short (see ActivityPage); go on while
+         *     `next_before` is set. A login no one in your enterprise has is 404,
+         *     as for getUser.
+         */
+        get: operations["listUserActivity"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6677,6 +6758,121 @@ export interface components {
             avatar_url?: string;
             /** @description An agent's: the login of the user it acts for. */
             on_behalf_of?: string;
+        };
+        /**
+         * @description Something that happened, for a feed: an event from the outbox
+         *     (listRepoEvents), with its subject as it is now. What an item is about
+         *     is read when the feed is, so its title is the current one, and an item
+         *     whose issue, pull request or comment was deleted isn't listed.
+         */
+        ActivityItem: {
+            /**
+             * Format: uuid
+             * @description The event's id.
+             */
+            id: string;
+            /** Format: date-time */
+            at: string;
+            /**
+             * @description The event type; docs/design/activity.md §3 lists those a feed shows.
+             * @example pull.merged
+             */
+            type: string;
+            actor: components["schemas"]["PrincipalRef"];
+            repository: components["schemas"]["ActivityRepository"];
+            org?: components["schemas"]["ActivityOrg"];
+            subject: components["schemas"]["ActivitySubject"];
+        };
+        ActivityRepository: {
+            /** Format: uuid */
+            id: string;
+            /** @example acme/widgets */
+            full_name: string;
+            visibility: components["schemas"]["Visibility"];
+        };
+        /**
+         * @description What the item is about. kind says which fields are set:
+         *     - issue (issue.opened, .closed, .reopened): number, title, state, state_reason.
+         *     - pull (pull.opened, .closed, .reopened, .merged, .ready_for_review): number, title, state, draft, merged, base_ref, head_ref.
+         *     - comment (issue_comment.created): issue, comment.
+         *     - review (pull_review.submitted): pull, review.
+         *     - push (push.created, .updated, .deleted): ref, ref_kind, before, after, and,
+         *       once the push consumer records them, forced, total_commits and commits.
+         */
+        ActivitySubject: {
+            /** @enum {string} */
+            kind: "issue" | "pull" | "comment" | "review" | "push" | "repo" | "member" | "release";
+            /** Format: int64 */
+            number?: number;
+            title?: string;
+            state?: components["schemas"]["IssueState"];
+            /** @description completed, not_planned, duplicate or reopened; empty when none. */
+            state_reason?: string;
+            draft?: boolean;
+            merged?: boolean;
+            base_ref?: string;
+            head_ref?: string;
+            issue?: components["schemas"]["ActivityParent"];
+            pull?: components["schemas"]["ActivityParent"];
+            comment?: components["schemas"]["ActivityComment"];
+            review?: components["schemas"]["ActivityReview"];
+            /**
+             * @description The full ref.
+             * @example refs/heads/main
+             */
+            ref?: string;
+            /** @enum {string} */
+            ref_kind?: "branch" | "tag";
+            /** @description The ref's commit before the push; empty when it was created. */
+            before?: string;
+            /** @description The ref's commit after the push; empty when it was deleted. */
+            after?: string;
+            forced?: boolean;
+            /** @description How many commits the push added; absent until the push consumer records it. */
+            total_commits?: number;
+            /** @description Up to 3 of the push's commits, newest first. */
+            commits?: components["schemas"]["ActivityCommit"][];
+        };
+        /** @description The issue or pull request a comment or review is on. */
+        ActivityParent: {
+            /** Format: int64 */
+            number: number;
+            title: string;
+            is_pull: boolean;
+        };
+        ActivityPage: {
+            items: components["schemas"]["ActivityItem"][];
+            /**
+             * @description The next page's before. A page can hold fewer than limit items, even
+             *     none, when much of what's older can't be read by you: keep going
+             *     until next_before is null.
+             */
+            next_before?: string | null;
+        };
+        /** @description The repo's org; absent for a user's own repos. */
+        ActivityOrg: {
+            /** Format: uuid */
+            id: string;
+            login: string;
+        };
+        ActivityComment: {
+            /** Format: uuid */
+            id: string;
+            /** @description The first 280 characters of the comment, as plain text. */
+            excerpt: string;
+        };
+        ActivityReview: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            state: "approved" | "changes_requested" | "commented";
+            /** @description The first 280 characters of the review's body, as plain text; empty when it has none. */
+            excerpt: string;
+        };
+        ActivityCommit: {
+            sha: string;
+            /** @description The first line. */
+            message: string;
         };
         /** @description An issue or pull request that matched. getIssue (or getPull) at the same number has the rest. */
         IssueSearchHit: {
@@ -9398,6 +9594,10 @@ export interface components {
         MilestoneStateFilterParam: "open" | "closed" | "all";
         /** @description The seq of the last event you handled; 0 from the start. */
         EventAfterParam: number;
+        /** @description The cursor from the last page's `next_before`; none for the newest. */
+        ActivityBeforeParam: string;
+        /** @description Categories, comma-separated: push, issues, pulls, reviews, comments, repos, members, releases. All when absent. */
+        ActivityTypesParam: string;
         ReviewIDParam: string;
         ReviewCommentIDParam: string;
         PullStateFilterParam: "open" | "closed" | "merged" | "all";
@@ -13743,6 +13943,39 @@ export interface operations {
             default: components["responses"]["ErrorResponse"];
         };
     };
+    listRepoActivity: {
+        parameters: {
+            query?: {
+                /** @description The cursor from the last page's `next_before`; none for the newest. */
+                before?: components["parameters"]["ActivityBeforeParam"];
+                limit?: components["parameters"]["LimitParam"];
+                /** @description Categories, comma-separated: push, issues, pulls, reviews, comments, repos, members, releases. All when absent. */
+                types?: components["parameters"]["ActivityTypesParam"];
+            };
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of activity. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActivityPage"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
     listPulls: {
         parameters: {
             query?: {
@@ -16606,6 +16839,75 @@ export interface operations {
                 };
             };
             400: components["responses"]["BadRequestResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listOrgActivity: {
+        parameters: {
+            query?: {
+                /** @description The cursor from the last page's `next_before`; none for the newest. */
+                before?: components["parameters"]["ActivityBeforeParam"];
+                limit?: components["parameters"]["LimitParam"];
+                /** @description Categories, comma-separated: push, issues, pulls, reviews, comments, repos, members, releases. All when absent. */
+                types?: components["parameters"]["ActivityTypesParam"];
+                /** @description Only this repo's, by name. */
+                repo?: string;
+                /** @description Only what this login did, or an agent did for them. */
+                actor?: string;
+            };
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of activity. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActivityPage"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listUserActivity: {
+        parameters: {
+            query?: {
+                /** @description The cursor from the last page's `next_before`; none for the newest. */
+                before?: components["parameters"]["ActivityBeforeParam"];
+                limit?: components["parameters"]["LimitParam"];
+                /** @description Categories, comma-separated: push, issues, pulls, reviews, comments, repos, members, releases. All when absent. */
+                types?: components["parameters"]["ActivityTypesParam"];
+                /** @description Only in this org's repos. */
+                org?: string;
+            };
+            header?: never;
+            path: {
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of activity. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActivityPage"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
             default: components["responses"]["ErrorResponse"];
         };
     };

@@ -1,0 +1,33 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/LoginParam'
+get:
+  operationId: listUserActivity
+  summary: Read what a user did
+  description: |
+    A user's activity, newest first, in every repo you can read: what
+    they did, and what their agents did for them. A profile's feed, so
+    each viewer sees only what they may read. Filter by category
+    (`types`) and org. Pages can be short (see ActivityPage); go on while
+    `next_before` is set. A login no one in your enterprise has is 404,
+    as for getUser.
+  tags: [events]
+  x-permission: users.read
+  x-surface: both
+  x-agent: allow
+  parameters:
+    - $ref: '../openapi.yaml#/components/parameters/ActivityBeforeParam'
+    - $ref: '../openapi.yaml#/components/parameters/LimitParam'
+    - $ref: '../openapi.yaml#/components/parameters/ActivityTypesParam'
+    - name: org
+      in: query
+      description: Only in this org's repos.
+      schema: {type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$'}
+  responses:
+    '200':
+      description: A page of activity.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/ActivityPage'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

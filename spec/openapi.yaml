@@ -276,6 +276,8 @@ paths:
     $ref: paths/repo-milestone.yaml
   /repos/{owner}/{repo}/events:
     $ref: paths/repo-events.yaml
+  /repos/{owner}/{repo}/activity:
+    $ref: paths/repo-activity.yaml
   /repos/{owner}/{repo}/pulls:
     $ref: paths/repo-pulls.yaml
   /repos/{owner}/{repo}/pulls/{number}:
@@ -428,6 +430,10 @@ paths:
     $ref: paths/search-repos.yaml
   /search/orgs:
     $ref: paths/search-orgs.yaml
+  /orgs/{org}/activity:
+    $ref: paths/org-activity.yaml
+  /users/{login}/activity:
+    $ref: paths/users-login-activity.yaml
   /search/code:
     $ref: paths/search-code.yaml
   /search/code/semantic:
@@ -865,6 +871,16 @@ components:
       in: query
       description: The seq of the last event you handled; 0 from the start.
       schema: {type: integer, format: int64, minimum: 0, default: 0}
+    ActivityBeforeParam:
+      name: before
+      in: query
+      description: The cursor from the last page's `next_before`; none for the newest.
+      schema: {type: string, maxLength: 200}
+    ActivityTypesParam:
+      name: types
+      in: query
+      description: 'Categories, comma-separated: push, issues, pulls, reviews, comments, repos, members, releases. All when absent.'
+      schema: {type: string, maxLength: 200, pattern: '^[a-z]+(,[a-z]+)*$'}
     ReviewIDParam:
       name: review_id
       in: path
@@ -1187,6 +1203,24 @@ components:
       $ref: components/webhooks.yaml#/WebhookDeliveryPage
     PrincipalRef:
       $ref: components/issues.yaml#/PrincipalRef
+    ActivityItem:
+      $ref: components/activity.yaml#/ActivityItem
+    ActivityRepository:
+      $ref: components/activity.yaml#/ActivityRepository
+    ActivitySubject:
+      $ref: components/activity.yaml#/ActivitySubject
+    ActivityParent:
+      $ref: components/activity.yaml#/ActivityParent
+    ActivityPage:
+      $ref: components/activity.yaml#/ActivityPage
+    ActivityOrg:
+      $ref: components/activity.yaml#/ActivityOrg
+    ActivityComment:
+      $ref: components/activity.yaml#/ActivityComment
+    ActivityReview:
+      $ref: components/activity.yaml#/ActivityReview
+    ActivityCommit:
+      $ref: components/activity.yaml#/ActivityCommit
     IssueSearchHit:
       $ref: components/search.yaml#/IssueSearchHit
     RepositoryName:

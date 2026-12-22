@@ -1,0 +1,108 @@
+ActivityItem:
+  type: object
+  description: |
+    Something that happened, for a feed: an event from the outbox
+    (listRepoEvents), with its subject as it is now. What an item is about
+    is read when the feed is, so its title is the current one, and an item
+    whose issue, pull request or comment was deleted isn't listed.
+  required: [id, at, type, actor, repository, subject]
+  properties:
+    id: {type: string, format: uuid, description: The event's id.}
+    at: {type: string, format: date-time}
+    type: {type: string, example: pull.merged, description: 'The event type; docs/design/activity.md §3 lists those a feed shows.'}
+    actor: {$ref: '../openapi.yaml#/components/schemas/PrincipalRef'}
+    repository: {$ref: '#/ActivityRepository'}
+    org: {$ref: '#/ActivityOrg'}
+    subject: {$ref: '#/ActivitySubject'}
+ActivityRepository:
+  type: object
+  required: [id, full_name, visibility]
+  properties:
+    id: {type: string, format: uuid}
+    full_name: {type: string, example: acme/widgets}
+    visibility: {$ref: '../openapi.yaml#/components/schemas/Visibility'}
+ActivitySubject:
+  type: object
+  description: |
+    What the item is about. kind says which fields are set:
+    - issue (issue.opened, .closed, .reopened): number, title, state, state_reason.
+    - pull (pull.opened, .closed, .reopened, .merged, .ready_for_review): number, title, state, draft, merged, base_ref, head_ref.
+    - comment (issue_comment.created): issue, comment.
+    - review (pull_review.submitted): pull, review.
+    - push (push.created, .updated, .deleted): ref, ref_kind, before, after, and,
+      once the push consumer records them, forced, total_commits and commits.
+  required: [kind]
+  properties:
+    kind:
+      type: string
+      enum: [issue, pull, comment, review, push, repo, member, release]
+      x-enum-varnames: [ActivityKindIssue, ActivityKindPull, ActivityKindComment, ActivityKindReview, ActivityKindPush,
+        ActivityKindRepo, ActivityKindMember, ActivityKindRelease]
+    number: {type: integer, format: int64}
+    title: {type: string}
+    state: {$ref: '../openapi.yaml#/components/schemas/IssueState'}
+    state_reason: {type: string, description: 'completed, not_planned, duplicate or reopened; empty when none.'}
+    draft: {type: boolean}
+    merged: {type: boolean}
+    base_ref: {type: string}
+    head_ref: {type: string}
+    issue: {$ref: '#/ActivityParent'}
+    pull: {$ref: '#/ActivityParent'}
+    comment: {$ref: '#/ActivityComment'}
+    review: {$ref: '#/ActivityReview'}
+    ref: {type: string, example: refs/heads/main, description: The full ref.}
+    ref_kind: {type: string, enum: [branch, tag]}
+    before: {type: string, description: The ref's commit before the push; empty when it was created.}
+    after: {type: string, description: The ref's commit after the push; empty when it was deleted.}
+    forced: {type: boolean}
+    total_commits: {type: integer, description: How many commits the push added; absent until the push consumer records it.}
+    commits:
+      type: array
+      description: Up to 3 of the push's commits, newest first.
+      items: {$ref: '#/ActivityCommit'}
+ActivityParent:
+  type: object
+  description: The issue or pull request a comment or review is on.
+  required: [number, title, is_pull]
+  properties:
+    number: {type: integer, format: int64}
+    title: {type: string}
+    is_pull: {type: boolean}
+ActivityPage:
+  type: object
+  required: [items]
+  properties:
+    items: {type: array, items: {$ref: '#/ActivityItem'}}
+    next_before:
+      type: string
+      nullable: true
+      description: |
+        The next page's before. A page can hold fewer than limit items, even
+        none, when much of what's older can't be read by you: keep going
+        until next_before is null.
+ActivityOrg:
+  type: object
+  description: The repo's org; absent for a user's own repos.
+  required: [id, login]
+  properties:
+    id: {type: string, format: uuid}
+    login: {type: string}
+ActivityComment:
+  type: object
+  required: [id, excerpt]
+  properties:
+    id: {type: string, format: uuid}
+    excerpt: {type: string, description: 'The first 280 characters of the comment, as plain text.'}
+ActivityReview:
+  type: object
+  required: [id, state, excerpt]
+  properties:
+    id: {type: string, format: uuid}
+    state: {type: string, enum: [approved, changes_requested, commented]}
+    excerpt: {type: string, description: 'The first 280 characters of the review''s body, as plain text; empty when it has none.'}
+ActivityCommit:
+  type: object
+  required: [sha, message]
+  properties:
+    sha: {type: string}
+    message: {type: string, description: The first line.}
