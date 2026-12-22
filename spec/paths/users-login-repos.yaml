@@ -7,7 +7,8 @@ get:
     The repositories a user owns (made with createUserRepository), by name,
     that the caller can see. A user with none, or a bot or agent, lists
     none; a login no one in the caller's enterprise has is 404, as for
-    getUser.
+    getUser. `state=deleted` lists those soft-deleted and still
+    restorable (restoreRepository), each needing repo.restore.
   tags: [repos]
   x-permission: users.read
   x-surface: both
@@ -15,6 +16,10 @@ get:
   parameters:
     - $ref: '../openapi.yaml#/components/parameters/CursorParam'
     - $ref: '../openapi.yaml#/components/parameters/LimitParam'
+    - name: state
+      in: query
+      description: '`deleted` lists soft-deleted repos (needs repo.restore on each).'
+      schema: {type: string, enum: [active, deleted], default: active}
   responses:
     '200':
       description: A page of repositories.

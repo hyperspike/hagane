@@ -3859,7 +3859,8 @@ export interface paths {
          * @description The repositories a user owns (made with createUserRepository), by name,
          *     that the caller can see. A user with none, or a bot or agent, lists
          *     none; a login no one in the caller's enterprise has is 404, as for
-         *     getUser.
+         *     getUser. `state=deleted` lists those soft-deleted and still
+         *     restorable (restoreRepository), each needing repo.restore.
          */
         get: operations["listUserRepositories"];
         put?: never;
@@ -15934,6 +15935,8 @@ export interface operations {
                 /** @description Opaque cursor from a previous page's `next_cursor`. */
                 cursor?: components["parameters"]["CursorParam"];
                 limit?: components["parameters"]["LimitParam"];
+                /** @description `deleted` lists soft-deleted repos (needs repo.restore on each). */
+                state?: "active" | "deleted";
             };
             header?: never;
             path: {

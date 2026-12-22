@@ -8,7 +8,7 @@ import ErrorState from "@/components/ErrorState.vue";
 import Icon from "@/components/Icon.vue";
 import ForkButton from "@/components/ForkButton.vue";
 import Loading from "@/components/Loading.vue";
-import { actionsLink, branchesLink, graphLink, issuesLink, ownerLink, param, pullsLink, repoLink, settingsLink } from "@/lib/links";
+import { actionsLink, branchesLink, forksLink, graphLink, issuesLink, ownerLink, param, pullsLink, repoLink, settingsLink } from "@/lib/links";
 import { call, useLoad } from "@/lib/load";
 import { provideRepo } from "@/lib/repo";
 import { SETTINGS_PERMS } from "@/lib/settings";
@@ -66,6 +66,9 @@ const branchesActive = computed(() => ["branches", "compare"].includes(String(ro
             </RouterLink>
             <span v-else-if="repo.data.fork_of" class="tag tag-outline"><Icon name="repo-forked" :size="12" />Fork</span>
             <span class="spacer" />
+            <RouterLink :to="forksLink(ref)" class="btn btn-small" :aria-current="route.name === 'forks' ? 'page' : undefined" title="Forks of this repository">
+              <Icon name="repo-forked" />Forks
+            </RouterLink>
             <ForkButton v-if="canFork" :repo="repo.data" />
           </template>
         </div>

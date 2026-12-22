@@ -11,6 +11,7 @@ export interface RepoRef {
 const segs = (path: string) => (path ? path.split("/") : []);
 
 export const repoLink = (r: RepoRef): RouteLocationRaw => ({ name: "repo", params: { owner: r.owner, repo: r.repo } });
+export const forksLink = (r: RepoRef): RouteLocationRaw => ({ name: "forks", params: { owner: r.owner, repo: r.repo } });
 
 export const treeLink = (r: RepoRef, ref: string, path = ""): RouteLocationRaw => ({
   name: "tree",
@@ -87,7 +88,7 @@ export const graphCommunityLink = (r: RepoRef, id: number, ref = ""): RouteLocat
 export const settingsLink = (r: RepoRef): RouteLocationRaw => ({ name: "settings", params: { owner: r.owner, repo: r.repo } });
 export const queueLink = (r: RepoRef, branch: string): RouteLocationRaw => ({ name: "merge-queue", params: { owner: r.owner, repo: r.repo }, query: { branch } });
 export const newOrgLink: RouteLocationRaw = { name: "new-org" };
-export const orgSettingsLink = (org: string, section: "" | "members" | "transfers" | "teams" | "bots" | "agents" | "rules" | "actions-policy" | "runners" | "secrets" | "hooks" | "audit" = ""): RouteLocationRaw => ({
+export const orgSettingsLink = (org: string, section: "" | "members" | "transfers" | "deleted" | "teams" | "bots" | "agents" | "rules" | "actions-policy" | "runners" | "secrets" | "hooks" | "audit" = ""): RouteLocationRaw => ({
   name: section ? `org-${section}` : "org-settings",
   params: { org },
 });

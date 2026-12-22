@@ -9,7 +9,8 @@ import RelTime from "@/components/RelTime.vue";
 import { repoLink } from "@/lib/links";
 import type { Paged } from "@/lib/paged";
 
-defineProps<{ repos: Paged<Repository>; empty: string; waiting?: boolean }>();
+// full: by owner/name, for repositories of many owners, such as forks.
+defineProps<{ repos: Paged<Repository>; empty: string; waiting?: boolean; full?: boolean }>();
 const label = { private: "Private", internal: "Internal", limited: "Limited", public: "" } as const;
 </script>
 
@@ -21,10 +22,10 @@ const label = { private: "Private", internal: "Internal", limited: "Limited", pu
     <li v-for="r in repos.items" :key="r.id" class="item">
       <div class="row">
         <Icon :name="r.visibility === 'private' ? 'lock' : 'repo'" class="secondary" />
-        <RouterLink :to="repoLink({ owner: r.owner.login, repo: r.name })" class="repo-name">{{ r.name }}</RouterLink>
+        <RouterLink :to="repoLink({ owner: r.owner.login, repo: r.name })" class="repo-name">{{ full ? `${r.owner.login}/${r.name}` : r.name }}</RouterLink>
         <span v-if="label[r.visibility]" class="tag tag-outline">{{ label[r.visibility] }}</span>
         <span v-if="r.archived" class="tag tag-outline">Archived</span>
-        <span v-if="r.fork_of" class="tag tag-outline"><Icon name="repo-forked" :size="12" />Fork</span>
+        <span v-if="r.fork_of && !full" class="tag tag-outline"><Icon name="repo-forked" :size="12" />Fork</span>
       </div>
       <p v-if="r.description" class="secondary">{{ r.description }}</p>
       <div v-if="r.topics?.length" class="row">

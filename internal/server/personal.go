@@ -62,8 +62,12 @@ func (s *Server) ListUserRepositories(ctx context.Context, req api.ListUserRepos
 	if err != nil {
 		return nil, internalError(err)
 	}
+	need, deleted := "repo.metadata.read", req.Params.State == api.ListUserRepositoriesParamsStateDeleted
+	if deleted {
+		need = "repo.restore"
+	}
 	limit := limitOr(req.Params.Limit)
-	rows, err := q(ctx).ListOrgRepos(ctx, db.ListOrgReposParams{OrgID: org, After: after, Need: "repo.metadata.read", Lim: int32(limit + 1)})
+	rows, err := q(ctx).ListOrgRepos(ctx, db.ListOrgReposParams{OrgID: org, Deleted: deleted, After: after, Need: need, Lim: int32(limit + 1)})
 	if err != nil {
 		return nil, internalError(err)
 	}

@@ -60,9 +60,10 @@ const kind = computed(() => ({ user: "", bot: "Bot", agent: "Agent" })[user.data
     <section v-if="isUser" class="stack" aria-labelledby="pr-repos">
       <div class="repos-head">
         <h2 id="pr-repos" class="h">Repositories</h2>
-        <RouterLink v-if="mine" :to="{ name: 'new-repo', query: { org: user.data!.login } }" class="btn btn-primary btn-small">
-          <Icon name="plus" />New repository
-        </RouterLink>
+        <span v-if="mine" class="repos-actions">
+          <RouterLink :to="{ name: 'user-deleted' }" class="small">Deleted repositories</RouterLink>
+          <RouterLink :to="{ name: 'new-repo', query: { org: user.data!.login } }" class="btn btn-primary btn-small"> <Icon name="plus" />New repository </RouterLink>
+        </span>
       </div>
       <RepoList :repos="repos" :empty="mine ? 'You have no repositories of your own yet.' : `${user.data!.login} has no repositories of their own you can see.`" />
     </section>
@@ -98,6 +99,12 @@ const kind = computed(() => ({ user: "", bot: "Bot", agent: "Agent" })[user.data
 .h {
   margin: 0;
   font-size: var(--font-size-base);
+}
+
+.repos-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
 }
 
 .repos-head {

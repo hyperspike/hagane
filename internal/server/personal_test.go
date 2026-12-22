@@ -98,6 +98,33 @@ func TestPersonalRepositories(t *testing.T) {
 	want(t, "an agent", ag, err, 403)
 	co, err := h.as(fixture.TokenAlice).CreateOrganizationWithResponse(ctx, "acme", client.CreateOrganization{Login: "Dave"})
 	want(t, "an org with a user's login", co, err, 409)
+
+	// Deleted, it's listed as deleted to its owner alone, and restorable.
+	deleted := &client.ListUserRepositoriesParams{State: ptr(client.ListUserRepositoriesParamsStateDeleted)}
+	d, err := bob.DeleteRepositoryWithResponse(ctx, "bob", "dotfiles")
+	want(t, "bob deletes dotfiles", d, err, 204)
+	l, err = bob.ListUserRepositoriesWithResponse(ctx, "bob", deleted)
+	want(t, "bob's deleted", l, err, 200)
+	if names(l.JSON200.Items) != "dotfiles" || l.JSON200.Items[0].DeletedAt == nil {
+		t.Fatalf("bob's deleted %+v", l.JSON200.Items)
+	}
+	l, err = dave.ListUserRepositoriesWithResponse(ctx, "bob", deleted)
+	want(t, "dave lists bob's deleted", l, err, 200)
+	if len(l.JSON200.Items) != 0 {
+		t.Fatalf("dave sees bob's deleted %+v", l.JSON200.Items)
+	}
+	l, err = bob.ListUserRepositoriesWithResponse(ctx, "bob", nil)
+	want(t, "bob's after the delete", l, err, 200)
+	if names(l.JSON200.Items) != "Notes" {
+		t.Fatalf("bob's after the delete %s", names(l.JSON200.Items))
+	}
+	rs, err := bob.RestoreRepositoryWithResponse(ctx, "bob", "dotfiles")
+	want(t, "bob restores dotfiles", rs, err, 200)
+	l, err = bob.ListUserRepositoriesWithResponse(ctx, "bob", nil)
+	want(t, "bob's after the restore", l, err, 200)
+	if names(l.JSON200.Items) != "Notes,dotfiles" {
+		t.Fatalf("bob's after the restore %s", names(l.JSON200.Items))
+	}
 }
 
 func TestPersonalForksAndTransfers(t *testing.T) {

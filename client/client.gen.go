@@ -2541,6 +2541,24 @@ func (e ListMyApprovalsParamsState) Valid() bool {
 	}
 }
 
+// Defines values for ListUserRepositoriesParamsState.
+const (
+	ListUserRepositoriesParamsStateActive  ListUserRepositoriesParamsState = "active"
+	ListUserRepositoriesParamsStateDeleted ListUserRepositoriesParamsState = "deleted"
+)
+
+// Valid indicates whether the value is a known member of the ListUserRepositoriesParamsState enum.
+func (e ListUserRepositoriesParamsState) Valid() bool {
+	switch e {
+	case ListUserRepositoriesParamsStateActive:
+		return true
+	case ListUserRepositoriesParamsStateDeleted:
+		return true
+	default:
+		return false
+	}
+}
+
 // AcceptTransfer defines model for AcceptTransfer.
 type AcceptTransfer struct {
 	// Teams The org's teams to give a role on the repository.
@@ -8171,7 +8189,13 @@ type ListUserRepositoriesParams struct {
 	// Cursor Opaque cursor from a previous page's `next_cursor`.
 	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
 	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// State `deleted` lists soft-deleted repos (needs repo.restore on each).
+	State *ListUserRepositoriesParamsState `form:"state,omitempty" json:"state,omitempty"`
 }
+
+// ListUserRepositoriesParamsState defines parameters for ListUserRepositories.
+type ListUserRepositoriesParamsState string
 
 // ApproveApprovalJSONRequestBody defines body for ApproveApproval for application/json ContentType.
 type ApproveApprovalJSONRequestBody = ApprovalDecision
@@ -12111,7 +12135,8 @@ type ClientInterface interface {
 	// The repositories a user owns (made with createUserRepository), by name,
 	// that the caller can see. A user with none, or a bot or agent, lists
 	// none; a login no one in the caller's enterprise has is 404, as for
-	// getUser.
+	// getUser. `state=deleted` lists those soft-deleted and still
+	// restorable (restoreRepository), each needing repo.restore.
 	//
 	// Corresponds with GET /users/{login}/repos (the `ListUserRepositories` operationId).
 	ListUserRepositories(ctx context.Context, login LoginParam, params *ListUserRepositoriesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -19527,7 +19552,8 @@ func (c *Client) GetUserAvatar(ctx context.Context, login LoginParam, params *Ge
 // The repositories a user owns (made with createUserRepository), by name,
 // that the caller can see. A user with none, or a bot or agent, lists
 // none; a login no one in the caller's enterprise has is 404, as for
-// getUser.
+// getUser. `state=deleted` lists those soft-deleted and still
+// restorable (restoreRepository), each needing repo.restore.
 //
 // Corresponds with GET /users/{login}/repos (the `ListUserRepositories` operationId).
 func (c *Client) ListUserRepositories(ctx context.Context, login LoginParam, params *ListUserRepositoriesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -38635,6 +38661,18 @@ func NewListUserRepositoriesRequest(server string, login LoginParam, params *Lis
 
 		}
 
+		if params.State != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "state", *params.State, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
 		if encoded := queryValues.Encode(); encoded != "" {
 			rawQueryFragments = append(rawQueryFragments, encoded)
 		}
@@ -42523,7 +42561,8 @@ type ClientWithResponsesInterface interface {
 	// The repositories a user owns (made with createUserRepository), by name,
 	// that the caller can see. A user with none, or a bot or agent, lists
 	// none; a login no one in the caller's enterprise has is 404, as for
-	// getUser.
+	// getUser. `state=deleted` lists those soft-deleted and still
+	// restorable (restoreRepository), each needing repo.restore.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -67300,7 +67339,8 @@ func (c *ClientWithResponses) GetUserAvatarWithResponse(ctx context.Context, log
 // The repositories a user owns (made with createUserRepository), by name,
 // that the caller can see. A user with none, or a bot or agent, lists
 // none; a login no one in the caller's enterprise has is 404, as for
-// getUser.
+// getUser. `state=deleted` lists those soft-deleted and still
+// restorable (restoreRepository), each needing repo.restore.
 //
 // Returns a wrapper object for the known response body format(s).
 //

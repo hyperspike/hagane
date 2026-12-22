@@ -8893,7 +8893,7 @@
   {
     "name": "list_user_repositories",
     "title": "List a user's repositories visible to the caller",
-    "description": "List a user's repositories visible to the caller. The repositories a user owns (made with createUserRepository), by name,\nthat the caller can see. A user with none, or a bot or agent, lists\nnone; a login no one in the caller's enterprise has is 404, as for\ngetUser.",
+    "description": "List a user's repositories visible to the caller. The repositories a user owns (made with createUserRepository), by name,\nthat the caller can see. A user with none, or a bot or agent, lists\nnone; a login no one in the caller's enterprise has is 404, as for\ngetUser. `state=deleted` lists those soft-deleted and still\nrestorable (restoreRepository), each needing repo.restore.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -8911,6 +8911,15 @@
         "login": {
           "description": "A user or bot login.",
           "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$",
+          "type": "string"
+        },
+        "state": {
+          "default": "active",
+          "description": "`deleted` lists soft-deleted repos (needs repo.restore on each).",
+          "enum": [
+            "active",
+            "deleted"
+          ],
           "type": "string"
         }
       },
@@ -8938,6 +8947,10 @@
         "login": {
           "in": "path",
           "name": "login"
+        },
+        "state": {
+          "in": "query",
+          "name": "state"
         }
       },
       "id": "listUserRepositories",
