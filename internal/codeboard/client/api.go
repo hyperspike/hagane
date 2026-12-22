@@ -15,7 +15,6 @@ import (
 	"google.golang.org/genproto/googleapis/rpc/errdetails"
 	"google.golang.org/protobuf/proto"
 
-	"github.com/hyperspike/hagane/internal/codeboard/agents"
 	"github.com/hyperspike/hagane/internal/codeboard/codegraph"
 	"github.com/hyperspike/hagane/internal/codeboard/rpc"
 	codeboardv1 "github.com/hyperspike/hagane/internal/codeboard/rpc/gen/codeboard/v1"
@@ -352,7 +351,7 @@ func (c *credentialed) Do(req *http.Request) (*http.Response, error) {
 	req.Header.Set("Authorization", "Bearer "+c.token)
 	if t, ok := req.Context().Value(registerKey{}).(string); ok {
 		if t != "" {
-			req.Header.Set(agents.HeaderAgentToken, t)
+			req.Header.Set(headerAgentToken, t)
 		}
 	} else {
 		setAgentHeaders(req.Header, c.identity)

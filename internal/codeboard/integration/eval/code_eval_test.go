@@ -14,6 +14,8 @@ package eval
 import (
 	"context"
 	"encoding/json"
+	"math"
+	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
@@ -392,3 +394,28 @@ func searchKeys(t *testing.T, graphs *codegraph.Service, owner memory.Principal,
 	}
 	return ks
 }
+
+// newProvider runs models with built-in ONNX settings in-process and every
+// other model through Ollama.
+func newProvider(t *testing.T, url string, model embeddings.Model) embeddings.EmbeddingProvider {
+	t.Helper()
+	if cfg, ok := embeddings.KnownLocal(model.Name); ok {
+		cfg.ModelDir, cfg.LibraryPath = os.Getenv("CODEBOARD_ONNX_MODEL_DIR"), os.Getenv("CODEBOARD_ONNXRUNTIME_LIB")
+		p, err := embeddings.NewLocal(model, cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = p.Close() })
+		return p
+	}
+	if url == "" {
+		t.Fatalf("model %s needs CODEBOARD_OLLAMA_URL", model.Name)
+	}
+	p, err := embeddings.NewOllama(url, model, &http.Client{Timeout: 5 * time.Minute})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+func round(f float64) float64 { return math.Round(f*1000) / 1000 }

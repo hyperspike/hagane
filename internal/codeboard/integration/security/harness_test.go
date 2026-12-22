@@ -7,22 +7,15 @@ package security
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
-	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/hyperspike/hagane/internal/codeboard/auth"
 	"github.com/hyperspike/hagane/internal/codeboard/memory"
 	"github.com/hyperspike/hagane/internal/codeboard/postgres/db"
-	"github.com/hyperspike/hagane/internal/codeboard/search"
-	"github.com/hyperspike/hagane/internal/codeboard/server"
 	"github.com/hyperspike/hagane/internal/codeboard/testdb"
 )
 
@@ -42,7 +35,6 @@ type world struct {
 	db    *testdb.DB
 	svc   *memory.Service // app role
 	admin *memory.Service // operator
-	srch  *search.Service
 
 	owner          memory.Principal // maintainer, cascading on acme (from init)
 	orgOnly        memory.Principal // reader on acme, not cascading
@@ -65,7 +57,7 @@ func newWorld(t *testing.T) *world {
 	ctx := context.Background()
 	d := testdb.NewDB(t)
 	w := &world{t: t, db: d, svc: memory.NewService(d.App), admin: memory.NewService(d.Admin),
-		srch: search.New(d.App, search.Config{}), mem: map[string]memory.Memory{}, scopes: map[string]memory.Scope{}}
+		mem: map[string]memory.Memory{}, scopes: map[string]memory.Scope{}}
 	w.owner = w.principal("Owner", "human")
 	w.globexOwner = w.principal("Globex owner", "human")
 	for _, org := range []struct {
@@ -168,81 +160,6 @@ func (w *world) member(name, scope string, role memory.Role, cascade bool) memor
 func portal(p memory.Principal) memory.Principal {
 	p.AuthMethod = memory.AuthPortal
 	return p
-}
-
-// token issues a personal access token in p's organization. A principal
-// in no organization cannot hold one (migration 00049), so one with no
-// organization (w.nobody, a fresh principal) is first made a member of
-// acme without grants: the nearest real attacker, a colleague with no
-// access to the target.
-func (w *world) token(p memory.Principal) string {
-	w.t.Helper()
-	if p.OrgID == uuid.Nil {
-		w.join("acme", p)
-		p = w.in("acme", p)
-	}
-	org := ""
-	if p.OrgID != uuid.Nil {
-		org = p.OrgID.String()
-	}
-	tok, err := auth.NewPATs(w.db.Admin).IssueFor(context.Background(), p.ID, org, "test", 0)
-	if err != nil {
-		w.t.Fatal(err)
-	}
-	return tok.Secret
-}
-
-// serve runs the full HTTP server (as serve assembles it) on the app pool.
-func (w *world) serve() string {
-	w.t.Helper()
-	srv := httptest.NewServer(server.New(server.Options{Pool: w.db.App, Search: w.srch, RatePerSecond: -1}))
-	w.t.Cleanup(srv.Close)
-	return srv.URL
-}
-
-type bearer struct {
-	token string
-	base  http.RoundTripper
-}
-
-func (b bearer) RoundTrip(r *http.Request) (*http.Response, error) {
-	r = r.Clone(r.Context())
-	r.Header.Set("Authorization", "Bearer "+b.token)
-	return b.base.RoundTrip(r)
-}
-
-func connect(t *testing.T, url, token string) *mcp.ClientSession {
-	t.Helper()
-	client := mcp.NewClient(&mcp.Implementation{Name: "security-test", Version: "0"}, nil)
-	cs, err := client.Connect(context.Background(), &mcp.StreamableClientTransport{
-		Endpoint:   url + "/mcp",
-		HTTPClient: &http.Client{Transport: bearer{token: token, base: http.DefaultTransport}},
-		MaxRetries: -1,
-	}, nil)
-	if err != nil {
-		t.Fatalf("connect: %v", err)
-	}
-	t.Cleanup(func() { _ = cs.Close() })
-	return cs
-}
-
-func call(t *testing.T, cs *mcp.ClientSession, name string, args map[string]any) (map[string]any, bool) {
-	t.Helper()
-	res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: name, Arguments: args})
-	if err != nil {
-		t.Fatalf("%s: %v", name, err)
-	}
-	var out map[string]any
-	if err := json.Unmarshal([]byte(res.Content[0].(*mcp.TextContent).Text), &out); err != nil {
-		t.Fatalf("%s: non-JSON result", name)
-	}
-	return out, res.IsError
-}
-
-func errCode(out map[string]any) string {
-	e, _ := out["error"].(map[string]any)
-	s, _ := e["code"].(string)
-	return s
 }
 
 func is(err, target error) bool { return errors.Is(err, target) }

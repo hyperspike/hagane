@@ -1,3 +1,7 @@
+// Package rpc converts between the code graph's Go types and the protobuf
+// messages Codeboard's client speaks (proto/codeboard). Codeboard's server
+// side of the protocol is gone; Hagane serves the graph from G4
+// (docs/design/s5-graph.md).
 package rpc
 
 import (
@@ -140,3 +144,9 @@ func attrsStruct(attrs map[string]any) (*structpb.Struct, error) {
 	}
 	return structpb.NewStruct(plain)
 }
+
+// Prefix is where Codeboard's server mounted the RPC handlers; a client's
+// base URL is the server URL followed by Prefix without its trailing
+// slash. The client keeps speaking this protocol until G4
+// (docs/design/s5-graph.md).
+const Prefix = "/rpc/"

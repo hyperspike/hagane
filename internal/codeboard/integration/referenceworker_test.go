@@ -2,7 +2,6 @@ package integration
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -12,9 +11,7 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/hyperspike/hagane/internal/codeboard/auth"
 	"github.com/hyperspike/hagane/internal/codeboard/codegraph"
 	"github.com/hyperspike/hagane/internal/codeboard/memory"
 	"github.com/hyperspike/hagane/internal/codeboard/postgres"
@@ -240,147 +237,6 @@ func TestReferenceSumDBState(t *testing.T) {
 	if v, _ := st.Read("sum.golang.org/latest"); string(v) != "tree 2" {
 		t.Errorf("read %q", v)
 	}
-}
-
-// TestDependencyGraphTools: after the reference worker resolves a tenant's
-// uses, graph_node lists them with the dependency's nodes, graph_node and
-// graph_source open the dependency's graph by name for anyone, used_by
-// shows only the caller's own code, and results carry the third-party
-// notice.
-func TestDependencyGraphTools(t *testing.T) {
-	ctx := context.Background()
-	e := newGraphEnv(t, 0)
-	if _, _, err := reference.InitTier(ctx, e.db.Operator, "public-deps", "Public dependencies"); err != nil {
-		t.Fatal(err)
-	}
-	cobra := writeModule(t, map[string]string{
-		"go.mod":     "module github.com/spf13/cobra\n\ngo 1.21\n",
-		"command.go": "package cobra\n\n// Command is a command.\ntype Command struct {\n\tRunE func() error\n}\n\n// Execute runs it.\nfunc (c *Command) Execute() error { return c.RunE() }\n",
-	})
-	writer := e.member(t, "Dep writer", "acme/platform/payments", memory.RoleWriter, false)
-	main := goFile("main.go", []string{"main"}, nil)
-	main.ExternalRefs = []codegraph.ExternalRef{{Src: "main.go::main", Kind: "calls", Ecosystem: "go", Package: "github.com/spf13/cobra",
-		Version: "v1.8.1", Target: ".::Command.Execute", Line: 3}}
-	if _, err := codegraph.NewService(e.pool, e.svc).Ingest(ctx, writer, codegraph.IngestInput{Scope: "acme/platform/payments",
-		Repo: "app", Ref: "main", Commit: c1, Full: true, Extractor: "codeboard/1", Files: []codegraph.File{main}}); err != nil {
-		t.Fatal(err)
-	}
-	w := &reference.Worker{Pool: e.db.Reference, Fetcher: &fakeModules{t: t, dirs: map[string]string{"github.com/spf13/cobra@v1.8.1": cobra}}}
-	fetchDependencies(t, e.db)
-	if pass, err := w.RunOnce(ctx); err != nil || pass.Resolved != 1 {
-		t.Fatalf("worker: %+v %v", pass, err)
-	}
-
-	connect := func(p memory.Principal) *mcpSession {
-		tok, err := auth.NewPATs(e.db.Admin).Issue(ctx, p.ID, "test", 0)
-		if err != nil {
-			t.Fatal(err)
-		}
-		cs, err := (&mcpEnv{url: e.url + "/mcp", tr: e.tree}).connect(t, tok.Secret, "")
-		if err != nil {
-			t.Fatal(err)
-		}
-		return &mcpSession{t: t, cs: cs}
-	}
-	mine := connect(writer)
-	globexOwner := newPrincipal(t, e.db.Admin, "Globex owner")
-	if _, err := e.admin.CreateOrganization(ctx, globexOwner.ID, "globex", "Globex"); err != nil {
-		t.Fatal(err)
-	}
-	theirs := connect(e.member(t, "Globex reader", "globex", memory.RoleReader, false))
-	const dep = "go:github.com/spf13/cobra@v1.8.1"
-
-	// The tenant's node lists its use, resolved, and the notice says the
-	// resolved text is third-party.
-	out := mine.ok("graph_node", map[string]any{"scope": "acme/platform/payments", "repo": "app", "node": "main.go::main"})
-	uses := decode[[]codegraph.ExternalUse](t, out["external_uses"])
-	if len(uses) != 1 || uses[0].Dependency != dep || uses[0].Resolved == nil || uses[0].Resolved.Key != ".::Command.Execute" ||
-		uses[0].Provenance != "extracted" {
-		t.Fatalf("external_uses: %+v", uses)
-	}
-	if n, _ := out["notice"].(string); !strings.Contains(n, "THIRD-PARTY") {
-		t.Errorf("notice without the third-party warning: %q", n)
-	}
-
-	// The dependency's graph opens by name, for another organization too.
-	for name, s := range map[string]*mcpSession{"owner": mine, "other organization": theirs} {
-		out := s.ok("graph_node", map[string]any{"dependency": dep, "node": ".::Command.Execute", "include_source": true})
-		gr := decode[codegraph.Graph](t, out["graph"])
-		node := decode[codegraph.NodeView](t, out["node"])
-		if !gr.ThirdParty || gr.Dependency != "go:github.com/spf13/cobra@v1.8.1" || node.Source == nil ||
-			!strings.Contains(node.Source.Text, "func (c *Command) Execute()") {
-			t.Errorf("%s: graph_node on the dependency: %+v %+v", name, gr, node)
-		}
-		users := decode[[]codegraph.ExternalUser](t, out["used_by"])
-		switch {
-		case name == "owner" && (len(users) != 1 || users[0].Node.Key != "main.go::main" || users[0].Repo != "app"):
-			t.Errorf("owner's used_by: %+v", users)
-		case name != "owner" && len(users) != 0:
-			t.Errorf("another organization sees who uses the dependency: %+v", users)
-		}
-		src := s.ok("graph_source", map[string]any{"dependency": dep, "node": ".::Command"})
-		st := decode[codegraph.SourceText](t, src["source"])
-		if !strings.Contains(st.Text, "type Command struct") {
-			t.Errorf("%s: graph_source on the dependency: %+v", name, st)
-		}
-		if n, _ := src["notice"].(string); !strings.Contains(n, "THIRD-PARTY") {
-			t.Errorf("%s: graph_source notice: %q", name, n)
-		}
-	}
-
-	// The other graph tools take dependency too.
-	found := decode[[]codegraph.NodeView](t, theirs.ok("graph_find", map[string]any{"dependency": dep, "query": "Execute"})["nodes"])
-	if len(found) == 0 || found[0].Key != ".::Command.Execute" {
-		t.Errorf("graph_find in the dependency: %+v", found)
-	}
-	nb := theirs.ok("graph_neighbors", map[string]any{"dependency": dep, "node": ".::Command", "direction": "out"})
-	if n, _ := nb["notice"].(string); !strings.Contains(n, "THIRD-PARTY") || nb["neighbors"] == nil && nb["outgoing"] == nil {
-		t.Errorf("graph_neighbors in the dependency: %v", nb)
-	}
-	q := theirs.ok("graph_query", map[string]any{"dependency": dep, "query": "how does a command execute", "snippets": true})
-	if r, _ := json.Marshal(q["result"]); !strings.Contains(string(r), "Command.Execute") {
-		t.Errorf("graph_query in the dependency: %s", r)
-	}
-	st := decode[codegraph.Stats](t, theirs.ok("graph_stats", map[string]any{"dependency": dep})["stats"])
-	if len(st.Nodes) == 0 {
-		t.Errorf("graph_stats in the dependency: %+v", st)
-	}
-	if bad, isErr := call(t, theirs.cs, "graph_grep", map[string]any{"dependency": dep, "pattern": "Execute"}); !isErr || errCode(bad) != "invalid_argument" {
-		t.Errorf("graph_grep in a dependency: %v", bad)
-	}
-
-	// A version not fetched says what is there.
-	bad, isErr := call(t, mine.cs, "graph_node", map[string]any{"dependency": "go:github.com/spf13/cobra@v9.9.9", "node": ".::Command"})
-	if msg, _ := bad["error"].(map[string]any)["message"].(string); !isErr || errCode(bad) != "not_found" || !strings.Contains(msg, "v1.8.1") {
-		t.Errorf("unfetched version: %v", bad)
-	}
-	if bad, isErr := call(t, mine.cs, "graph_source", map[string]any{"dependency": "cobra", "node": "x"}); !isErr || errCode(bad) != "invalid_argument" {
-		t.Errorf("malformed dependency: %v", bad)
-	}
-}
-
-type mcpSession struct {
-	t  *testing.T
-	cs *mcp.ClientSession
-}
-
-func (s *mcpSession) ok(name string, args map[string]any) map[string]any {
-	s.t.Helper()
-	out, isErr := call(s.t, s.cs, name, args)
-	if isErr {
-		s.t.Fatalf("%s %v: %v", name, args, out)
-	}
-	return out
-}
-
-func decode[T any](t *testing.T, v any) T {
-	t.Helper()
-	var out T
-	b, _ := json.Marshal(v)
-	if err := json.Unmarshal(b, &out); err != nil {
-		t.Fatalf("decode %T: %v", out, err)
-	}
-	return out
 }
 
 // fetchDependencies turns fetching dependencies on for every repository

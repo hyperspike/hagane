@@ -4,16 +4,7 @@ import (
 	"log/slog"
 	"strings"
 	"testing"
-
-	cbmcp "github.com/hyperspike/hagane/internal/codeboard/mcp"
 )
-
-// Local answers must carry the server's notice word for word.
-func TestLocalGraphNoticeIsTheServers(t *testing.T) {
-	if localGraphNotice != cbmcp.GraphNotice {
-		t.Fatal("localGraphNotice differs from internal/mcp.GraphNotice")
-	}
-}
 
 func TestLocalGraphOn(t *testing.T) {
 	env := func(v string) Getenv { return func(string) string { return v } }

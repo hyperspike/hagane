@@ -9,16 +9,12 @@ import (
 	"testing"
 	"time"
 
-	"net/http/httptest"
-
 	"github.com/google/uuid"
 
-	"github.com/hyperspike/hagane/internal/codeboard/auth"
 	"github.com/hyperspike/hagane/internal/codeboard/codegraph"
 	"github.com/hyperspike/hagane/internal/codeboard/embeddings"
 	"github.com/hyperspike/hagane/internal/codeboard/jobs"
 	"github.com/hyperspike/hagane/internal/codeboard/memory"
-	"github.com/hyperspike/hagane/internal/codeboard/server"
 )
 
 // countingProvider records how many texts were embedded.
@@ -278,49 +274,6 @@ func TestSemanticSearchUnavailable(t *testing.T) {
 	}
 	if strings.Contains(err.Error(), "ollama.internal") {
 		t.Errorf("error leaks the provider detail: %v", err)
-	}
-}
-
-// TestGraphSearchMCPTool drives graph_search through /mcp after the worker
-// has embedded an ingest.
-func TestGraphSearchMCPTool(t *testing.T) {
-	ctx := context.Background()
-	tr := newTree(t)
-	h := server.New(server.Options{Pool: tr.pool, Search: tr.search, DisablePortal: true, RatePerSecond: -1,
-		DefaultScope: "acme/platform/payments",
-		CodeSearch:   codegraph.Semantic{Provider: tr.embedder, MinSimilarity: fakeMinSimilarity}})
-	srv := httptest.NewServer(h)
-	t.Cleanup(srv.Close)
-	writer := tr.member(t, "Payments writer", "acme/platform/payments", memory.RoleWriter, false)
-	f := &graphFixture{tree: tr, graphs: codegraph.NewService(tr.pool, tr.svc), writer: writer}
-	f.ingest(t, writer, codegraph.IngestInput{Commit: c1, Full: true, Files: semanticRepo()})
-	f.drainCode(t, f.codeIndexer(t, tr.embedder))
-
-	tok, err := auth.NewPATs(tr.db.Admin).Issue(ctx, writer.ID, "test", 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	cs, err := (&mcpEnv{url: srv.URL + "/mcp", tr: tr}).connect(t, tok.Secret, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	out, isErr := call(t, cs, "graph_search", map[string]any{"query": "token bucket rate limit", "limit": 2})
-	if isErr {
-		t.Fatalf("graph_search: %v", out)
-	}
-	nodes, _ := out["nodes"].([]any)
-	if len(nodes) == 0 || nodes[0].(map[string]any)["key"] != "ratelimit.go::Allow" {
-		t.Fatalf("graph_search nodes = %v", out["nodes"])
-	}
-	if sim, _ := nodes[0].(map[string]any)["similarity"].(float64); sim <= 0 || sim > 1 {
-		t.Errorf("similarity %v outside (0, 1]", sim)
-	}
-	meta, _ := out["meta"].(map[string]any)
-	if meta["model"] != "nomic-embed-text" || meta["pending_embeddings"] != float64(0) {
-		t.Errorf("meta = %v", meta)
-	}
-	if n, _ := out["notice"].(string); !strings.HasPrefix(n, "UNTRUSTED DATA") {
-		t.Errorf("result lacks the untrusted-data notice: %v", out["notice"])
 	}
 }
 

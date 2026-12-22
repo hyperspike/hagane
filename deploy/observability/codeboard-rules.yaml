@@ -13,51 +13,7 @@ groups:
         labels: {severity: critical}
         annotations:
           summary: "Codeboard {{ $labels.pod }} reports not ready"
-          description: "Readiness has failed for 2 minutes (database unreachable, or SSO configured but unusable). See docs/operations/incident.md."
-      - alert: CodeboardAPIAbsent
-        expr: absent(codeboard_build_info{component="serve"})
-        for: 10m
-        labels: {severity: critical}
-        annotations:
-          summary: "No Codeboard API instance is being scraped"
-          description: "No serve process has exported metrics for 10 minutes."
-      - alert: CodeboardHighErrorRate
-        expr: |
-          sum(rate(codeboard_http_requests_total{code="5xx"}[5m]))
-            / clamp_min(sum(rate(codeboard_http_requests_total[5m])), 1e-9) > 0.05
-        for: 10m
-        labels: {severity: warning}
-        annotations:
-          summary: "More than 5% of Codeboard requests fail with 5xx"
-          description: "5xx ratio {{ $value | humanizePercentage }} over 10 minutes."
-
-  - name: codeboard.latency
-    rules:
-      - alert: CodeboardSearchSlow
-        # Includes query embedding; the 500 ms target excludes it, so this
-        # fires only when the whole call is clearly beyond target.
-        expr: |
-          histogram_quantile(0.95, sum by (le) (rate(codeboard_mcp_tool_duration_seconds_bucket{tool="memory_search"}[10m]))) > 0.75
-        for: 15m
-        labels: {severity: warning}
-        annotations:
-          summary: "memory_search p95 above 750 ms"
-          description: "p95 {{ $value | humanizeDuration }} over 15 minutes (target: 500 ms excluding query embedding)."
-      - alert: CodeboardWriteSlow
-        expr: |
-          histogram_quantile(0.95, sum by (le) (rate(codeboard_mcp_tool_duration_seconds_bucket{tool=~"memory_create|memory_update"}[10m]))) > 0.3
-        for: 15m
-        labels: {severity: warning}
-        annotations:
-          summary: "Write p95 above 300 ms"
-          description: "memory_create/memory_update p95 {{ $value | humanizeDuration }} over 15 minutes."
-      - alert: CodeboardDBPoolSaturated
-        expr: codeboard_db_pool_acquired_connections / codeboard_db_pool_max_connections > 0.9
-        for: 10m
-        labels: {severity: warning}
-        annotations:
-          summary: "Database pool {{ $labels.pool }} on {{ $labels.pod }} is over 90% in use"
-          description: "Raise pool_max_conns (and PostgreSQL max_connections) or add replicas."
+          description: "Readiness has failed for 2 minutes (database unreachable). See docs/operations/incident.md."
 
   - name: codeboard.jobs
     rules:
@@ -114,31 +70,6 @@ groups:
           summary: "A code graph has waited {{ $value | humanizeDuration }} for analytics"
           description: "{{ $labels.pod }} is running but not keeping up, or a pass keeps failing on one graph. Check the graph worker's logs and resources."
 
-  - name: codeboard.mirror
-    rules:
-      - alert: CodeboardMirrorSecretDetected
-        expr: increase(codeboard_mirror_secret_detected_total[1h]) > 0
-        labels: {severity: critical}
-        annotations:
-          summary: "A memory event was not exported because it contains a credential"
-          description: "Repository {{ $labels.repository }}. Rotate the credential and follow docs/operations/secret-purge.md."
-      - alert: CodeboardMirrorBehind
-        expr: codeboard_mirror_undelivered{state=~"pending|committed"} > 0 and on (pod) (codeboard_jobs_oldest_pending_age_seconds{kind="git_mirror"} > 1800)
-        for: 10m
-        labels: {severity: warning}
-        annotations:
-          summary: "The git mirror is more than 30 minutes behind"
-          description: "{{ $value }} events {{ $labels.state }}. Check the git remote and the mirror worker log."
-      - alert: CodeboardMirrorHeld
-        expr: codeboard_mirror_undelivered{state=~"failed|held"} > 0
-        for: 30m
-        labels: {severity: warning}
-        annotations:
-          summary: "{{ $value }} mirror events are {{ $labels.state }}"
-          description: "Events are held behind a blocked event. See docs/operations/mirror.md."
-
-  # These need exporters next to PostgreSQL (postgres_exporter, node_exporter
-  # or kubelet volume stats); adjust the selectors to your setup.
   - name: codeboard.postgres
     rules:
       - alert: CodeboardDatabaseDiskFilling

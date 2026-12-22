@@ -16,12 +16,10 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/hyperspike/hagane/internal/codeboard/codegraph"
 	"github.com/hyperspike/hagane/internal/codeboard/embeddings"
 	"github.com/hyperspike/hagane/internal/codeboard/jobs"
 	"github.com/hyperspike/hagane/internal/codeboard/postgres"
 	"github.com/hyperspike/hagane/internal/codeboard/postgres/db"
-	"github.com/hyperspike/hagane/internal/codeboard/search"
 	"github.com/hyperspike/hagane/internal/codeboard/telemetry"
 )
 
@@ -219,46 +217,6 @@ func envInt(key string, def int) (int, error) {
 		return 0, fmt.Errorf("%s: %w", key, err)
 	}
 	return n, nil
-}
-
-// newSearch builds the search service for serve. Embeddings are optional:
-// without a provider every search is full-text only. A configured model must
-// be registered with matching dimensions, or serve refuses to start. Ollama
-// itself may be down; searches then fall back per request.
-//
-//	CODEBOARD_QUERY_EMBED_TIMEOUT   query embedding timeout (default 2s)
-//	CODEBOARD_HNSW_ITERATIVE_SCAN   off | relaxed_order | strict_order (default relaxed_order)
-//	CODEBOARD_HNSW_EF_SEARCH        hnsw.ef_search (default 100)
-func newSearch(ctx context.Context, pool *pgxpool.Pool, logger *slog.Logger, m *telemetry.Metrics) (*search.Service, codegraph.Semantic, error) {
-	s, err := loadEmbeddingSettings()
-	if err != nil {
-		return nil, codegraph.Semantic{}, err
-	}
-	p, err := s.provider(m, "query")
-	if err != nil {
-		return nil, codegraph.Semantic{}, err
-	}
-	timeout, err := envDuration("CODEBOARD_QUERY_EMBED_TIMEOUT", 2*time.Second)
-	if err != nil {
-		return nil, codegraph.Semantic{}, err
-	}
-	ef, err := envInt("CODEBOARD_HNSW_EF_SEARCH", 100)
-	if err != nil {
-		return nil, codegraph.Semantic{}, err
-	}
-	cfg := search.Config{Provider: p, QueryTimeout: timeout, EFSearch: ef,
-		IterativeScan: os.Getenv("CODEBOARD_HNSW_ITERATIVE_SCAN"), MinVectorSimilarity: s.minSimilarity, Logger: logger}
-	if p == nil {
-		logger.Warn(noProvider + "; search is full-text only and graph_search is unavailable")
-		return search.New(pool, cfg), codegraph.Semantic{}, nil
-	}
-	if err := embeddings.CheckRegistered(ctx, pool, s.model); err != nil {
-		return nil, codegraph.Semantic{}, err
-	}
-	logger.Info("hybrid search enabled", "provider", s.kind, "model", s.model.Name, "dimensions", s.model.Dimensions)
-	code := codegraph.Semantic{Provider: p, QueryTimeout: timeout, MinSimilarity: s.codeMinSimilarity,
-		IterativeScan: cfg.IterativeScan, EFSearch: ef, Logger: logger}
-	return search.New(pool, cfg), code, nil
 }
 
 // worker runs embedding jobs for the configured model: memory revisions

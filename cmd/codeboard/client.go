@@ -53,7 +53,6 @@ Runs beside a coding session in the git repository containing DIR (default .).
   watch  keep the code graph in sync, without the MCP server
   mcp    serve the MCP server only
   daemon run or manage the per-user client daemon; see "client daemon -h"
-  agents list, retire, enrol (CI) or rotate agents; see "client agents"
   hook   add pending signals to the agent's context (for a Claude Code
          UserPromptSubmit or PostToolUse hook; reads the hook JSON on stdin)
   hook-guard
@@ -122,8 +121,6 @@ func clientCmd(ctx context.Context, args []string) error {
 	}
 	mode := args[0]
 	switch mode {
-	case "agents":
-		return clientAgentsCmd(ctx, args[1:])
 	case "daemon":
 		return clientDaemonCmd(ctx, args[1:])
 	case "hook":

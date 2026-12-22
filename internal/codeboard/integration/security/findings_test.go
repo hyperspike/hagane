@@ -3,7 +3,6 @@ package security
 import (
 	"context"
 	"errors"
-	"slices"
 	"strings"
 	"testing"
 
@@ -12,27 +11,17 @@ import (
 	"github.com/hyperspike/hagane/internal/codeboard/codegraph"
 	"github.com/hyperspike/hagane/internal/codeboard/findings"
 	"github.com/hyperspike/hagane/internal/codeboard/memory"
-	"github.com/hyperspike/hagane/internal/codeboard/signals"
-	"github.com/hyperspike/hagane/internal/codeboard/todos"
 )
 
-// todoWorld is the services as the server wires them: a sync, or a
-// findings upload, re-checks the claimed todos citing the branch and
-// signals their claimants.
-type todoWorld struct {
+// findingsWorld is the graph and findings services on the app role.
+type findingsWorld struct {
 	graphs   *codegraph.Service
-	signals  *signals.Service
-	todos    *todos.Service
 	findings *findings.Service
 }
 
-func newTodoWorld(w *world) todoWorld {
-	tw := todoWorld{graphs: codegraph.NewService(w.db.App, w.svc), signals: signals.New(w.db.App)}
-	tw.todos = todos.New(w.db.App, tw.graphs)
-	tw.todos.Signals = tw.signals
-	tw.graphs.AfterIngest = tw.todos.AfterIngest
+func newFindingsWorld(w *world) findingsWorld {
+	tw := findingsWorld{graphs: codegraph.NewService(w.db.App, w.svc)}
 	tw.findings = findings.New(w.db.App, tw.graphs)
-	tw.findings.AfterUpload = tw.todos.Recheck
 	return tw
 }
 
@@ -41,9 +30,9 @@ const (
 	fc2 = "2222222222222222222222222222222222222222"
 )
 
-// todoGraph is a payments graph: a.go has a::F (lines 10-30), and hot.go
+// findingsGraph is a payments graph: a.go has a::F (lines 10-30), and hot.go
 // a hotspot hot::P whose file changed in 16 commits.
-func todoGraph(complexity int) []codegraph.File {
+func findingsGraph(complexity int) []codegraph.File {
 	return []codegraph.File{
 		{Path: "a.go", Language: "go", Nodes: []codegraph.Node{{Key: "a.go", Kind: "file", Name: "a.go"},
 			{Key: "a::F", Kind: "function", Name: "F", StartLine: 10, EndLine: 30}}},
@@ -64,21 +53,15 @@ func g104(line int, level string) findings.Finding {
 		Message: "Errors unhandled"}
 }
 
-// TestFindingsAndTodoSignals: findings uploaded for a branch replace that
-// tool's earlier ones, map to declarations and are listed only to writers;
-// a todo can cite one; while it is claimed, an upload or sync that changes
-// its check signals the claimant once per change; a maintainer acting on
-// the claim tells the claimant too.
-func TestFindingsAndTodoSignals(t *testing.T) {
+// TestFindings: findings uploaded for a branch replace that tool's earlier
+// ones, map to declarations and are listed only to writers.
+func TestFindings(t *testing.T) {
 	w := newWorld(t)
 	ctx := context.Background()
-	tw := newTodoWorld(w)
+	tw := newFindingsWorld(w)
 	const scope = "acme/platform/payments"
-	laptop := w.register(w.paymentsWriter, "laptop", scope)
-	maint := w.register(w.paymentsMaint, "maint", scope)
-	writer := w.as(w.paymentsWriter, laptop)
 	if _, err := tw.graphs.Ingest(ctx, w.paymentsWriter, codegraph.IngestInput{Scope: scope, Repo: "api", Ref: "main",
-		Extractor: "codeboard/1", Commit: fc1, Full: true, Files: todoGraph(20)}); err != nil {
+		Extractor: "codeboard/1", Commit: fc1, Full: true, Files: findingsGraph(20)}); err != nil {
 		t.Fatal(err)
 	}
 	upload := func(p memory.Principal, runs []findings.Run) (findings.UploadResult, error) {
@@ -94,10 +77,8 @@ func TestFindingsAndTodoSignals(t *testing.T) {
 	if err != nil || len(list.Findings) != 2 || len(list.Counts) != 2 {
 		t.Fatalf("list: %+v, %v", list, err)
 	}
-	var gosecKey string
 	for _, f := range list.Findings {
 		if f.Tool == "gosec" {
-			gosecKey = f.Key
 			if f.Node != "a::F" || f.FoundCommit != fc1 {
 				t.Errorf("gosec finding %+v", f)
 			}
@@ -133,104 +114,30 @@ func TestFindingsAndTodoSignals(t *testing.T) {
 		t.Errorf("a reader uploads: %v", err)
 	}
 
-	// A todo citing the gosec finding, claimed by the laptop agent.
-	td, _, err := tw.todos.Create(ctx, writer, todos.CreateInput{Scope: scope,
-		Source: &todos.SourceInput{Kind: codegraph.ProblemFinding, Key: gosecKey}})
-	if err != nil || !slices.Contains(td.Source.Evidence, "in a::F") {
-		t.Fatalf("todo: %+v, %v", td, err)
-	}
-	if _, err := tw.todos.Claim(ctx, writer, td.ID, 1); err != nil {
-		t.Fatal(err)
-	}
-	if got, err := tw.todos.Get(ctx, w.paymentsReader, td.ID); err != nil || got.Check.Status != todos.CheckUnavailable {
-		t.Errorf("a reader's check of a finding todo: %+v, %v", got.Check, err)
-	}
-	inbox := func() []string {
-		t.Helper()
-		return inboxSubjects(t, tw.signals, writer)
-	}
-
-	// The finding moved within a::F: the same finding, nothing to say.
-	if _, err := upload(w.paymentsWriter, gosec(g104(20, findings.LevelWarn))); err != nil {
-		t.Fatal(err)
-	}
-	if got := inbox(); len(got) != 0 {
-		t.Fatalf("a moved finding signalled: %v", got)
-	}
-	// Its severity changed: stale, said once.
-	for range 2 {
-		if _, err := upload(w.paymentsWriter, gosec(g104(20, findings.LevelError))); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if got := inbox(); len(got) != 1 || !strings.HasPrefix(got[0], "Todo evidence changed") {
-		t.Fatalf("after a changed severity: %v", got)
-	}
-	// Gone from the next upload: no longer detected. The semgrep findings
-	// stay, since only gosec's are replaced.
+	// Gone from the next upload: the semgrep findings stay, since only
+	// gosec's are replaced.
 	if _, err := upload(w.paymentsWriter, gosec()); err != nil {
 		t.Fatal(err)
-	}
-	if got := inbox(); len(got) != 2 || !strings.HasPrefix(got[1], "Todo problem no longer detected") {
-		t.Fatalf("after the finding went: %v", got)
 	}
 	if list, _ := tw.findings.List(ctx, w.paymentsWriter, findings.ListInput{Scope: scope}); len(list.Findings) != 1 ||
 		list.Findings[0].Tool != "semgrep" {
 		t.Fatalf("semgrep's findings were replaced too: %+v", list.Findings)
 	}
-
-	// A sync: the hotspot a claimed todo cites grew.
-	hot, _, err := tw.todos.Create(ctx, writer, todos.CreateInput{Scope: scope,
-		Source: &todos.SourceInput{Kind: codegraph.ProblemHotspot, Key: "hot::P"}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := tw.todos.Claim(ctx, writer, hot.ID, 1); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := tw.graphs.Ingest(ctx, w.paymentsWriter, codegraph.IngestInput{Scope: scope, Repo: "api", Ref: "main",
-		Extractor: "codeboard/1", Commit: fc2, BaseCommit: fc1, Full: true, Files: todoGraph(25)}); err != nil {
-		t.Fatal(err)
-	}
-	if got := inbox(); len(got) != 3 || !strings.Contains(got[2], "hotspot hot::P") {
-		t.Fatalf("after the sync: %v", got)
-	}
-
-	// A maintainer takes the claim over: the former claimant is told.
-	cur, err := tw.todos.Get(ctx, writer, hot.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := tw.todos.Claim(ctx, w.as(w.paymentsMaint, maint), hot.ID, cur.Revision); err != nil {
-		t.Fatal(err)
-	}
-	if got := inbox(); len(got) != 4 || got[3] != "Your todo claim was taken over" {
-		t.Fatalf("after the takeover: %v", got)
-	}
-	// The maintainer's own change of their claim tells no one else.
-	if got := inboxSubjects(t, tw.signals, w.as(w.paymentsMaint, maint)); len(got) != 0 {
-		t.Errorf("the maintainer was signalled: %v", got)
-	}
 }
 
 // TestFindingForgeryUnderRawSQL: findings are written only as the caller,
-// by writers, never changed in place, and read by no one else; todo
-// checks are written only by writers, for todos of their own scope.
+// by writers, never changed in place, and read by no one else.
 func TestFindingForgeryUnderRawSQL(t *testing.T) {
 	w := newWorld(t)
 	ctx := context.Background()
-	tw := newTodoWorld(w)
+	tw := newFindingsWorld(w)
 	const scope = "acme/platform/payments"
 	if _, err := tw.graphs.Ingest(ctx, w.paymentsWriter, codegraph.IngestInput{Scope: scope, Repo: "api", Ref: "main",
-		Extractor: "codeboard/1", Commit: fc1, Full: true, Files: todoGraph(20)}); err != nil {
+		Extractor: "codeboard/1", Commit: fc1, Full: true, Files: findingsGraph(20)}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := tw.findings.Upload(ctx, w.paymentsWriter, findings.UploadInput{Scope: scope, Ref: "main", Commit: fc1,
 		Runs: gosec(g104(12, findings.LevelWarn))}); err != nil {
-		t.Fatal(err)
-	}
-	td, _, err := tw.todos.Create(ctx, w.paymentsWriter, todos.CreateInput{Scope: scope, Title: "x"})
-	if err != nil {
 		t.Fatal(err)
 	}
 	sc := w.scopes[scope]
@@ -252,14 +159,11 @@ func TestFindingForgeryUnderRawSQL(t *testing.T) {
 		"fingerprint, uploaded_by) VALUES ($1, $2, 'api', 'main', 'abcdef0', 't', 'r', 'error', 'security', 'a.go', $3, $4)"
 	fp := strings.Repeat("0", 32)
 	for name, err := range map[string]error{
-		"a reader inserting":            exec(w.paymentsReader, insert, sc.OrgID, sc.ID, fp, w.paymentsReader.ID),
-		"inserting as someone else":     exec(w.paymentsWriter, insert, sc.OrgID, sc.ID, fp, w.paymentsMaint.ID),
-		"inserting in another scope":    exec(w.billingWriter, insert, sc.OrgID, sc.ID, fp, w.billingWriter.ID),
-		"changing a finding":            exec(w.paymentsWriter, "UPDATE code_findings SET message = 'x'"),
-		"a reader deleting":             exec(w.paymentsReader, "DELETE FROM code_findings"),
-		"a reader writing a todo check": exec(w.paymentsReader, "INSERT INTO todo_checks (todo_id, org_id, scope_id, checked_commit, status, digest) VALUES ($1, $2, $3, 'a', 'stale', 'd')", td.ID, sc.OrgID, sc.ID),
-		"a check for another scope's todo": exec(w.billingWriter, "INSERT INTO todo_checks (todo_id, org_id, scope_id, checked_commit, status, digest) VALUES ($1, $2, $3, 'a', 'stale', 'd')",
-			td.ID, w.scopes["acme/platform/billing"].OrgID, w.scopes["acme/platform/billing"].ID),
+		"a reader inserting":         exec(w.paymentsReader, insert, sc.OrgID, sc.ID, fp, w.paymentsReader.ID),
+		"inserting as someone else":  exec(w.paymentsWriter, insert, sc.OrgID, sc.ID, fp, w.paymentsMaint.ID),
+		"inserting in another scope": exec(w.billingWriter, insert, sc.OrgID, sc.ID, fp, w.billingWriter.ID),
+		"changing a finding":         exec(w.paymentsWriter, "UPDATE code_findings SET message = 'x'"),
+		"a reader deleting":          exec(w.paymentsReader, "DELETE FROM code_findings"),
 	} {
 		if err == nil {
 			t.Errorf("%s: succeeded", name)
@@ -293,10 +197,10 @@ func TestFindingForgeryUnderRawSQL(t *testing.T) {
 func TestFindingHistoryForgeryUnderRawSQL(t *testing.T) {
 	w := newWorld(t)
 	ctx := context.Background()
-	tw := newTodoWorld(w)
+	tw := newFindingsWorld(w)
 	const scope = "acme/platform/payments"
 	if _, err := tw.graphs.Ingest(ctx, w.paymentsWriter, codegraph.IngestInput{Scope: scope, Repo: "api", Ref: "main",
-		Extractor: "codeboard/1", Commit: fc1, Full: true, Files: todoGraph(20)}); err != nil {
+		Extractor: "codeboard/1", Commit: fc1, Full: true, Files: findingsGraph(20)}); err != nil {
 		t.Fatal(err)
 	}
 	for _, line := range []int{12, 40} { // the second upload fixes one, introduces another

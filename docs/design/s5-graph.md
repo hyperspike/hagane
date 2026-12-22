@@ -56,7 +56,7 @@ As decided in §8: the graph keeps its own database, because pgGraph is an untru
 
 ## 2. The seam
 
-Codeboard's graph code took a `memory.Principal` and resolved a scope path. It now takes an `access.Caller`, which until G2 is Codeboard's principal under a new name. After G2 it is:
+Codeboard's graph code took a `memory.Principal` and resolved a scope path. It now takes an `access.Caller`, which until G3 is Codeboard's principal under a new name. After G3 it is:
 
 ```go
 type Caller struct {
@@ -67,7 +67,7 @@ type Caller struct {
 ```
 
 - A graph is named by repo id and ref, not by scope path and repo name. Hagane resolves `owner/repo` itself.
-- The domain errors (`ErrNotFound`, `ErrForbidden`, validation) and the client attribution move from `memory` to `access`. The scope calls that remain (`ResolveScopeTx`, `RequireRoleTx`, `AuditTx`) go in G2, after which `codegraph`, `findings` and `reference` no longer import `memory`.
+- The domain errors (`ErrNotFound`, `ErrForbidden`, validation) and the client attribution move from `memory` to `access`. The scope calls that remain (`ResolveScopeTx`, `RequireRoleTx`, `AuditTx`) go in G3, after which `codegraph`, `findings` and `reference` no longer import `memory`.
 - A repo the caller can't read is `ErrNotFound`, never `ErrForbidden`, as in Hagane's API (404, not 403).
 
 ## 3. API and MCP
@@ -80,15 +80,15 @@ type Caller struct {
 
 | # | What | Done when |
 |---|---|---|
-| G1 | **The seam.** `access.Caller`, its attribution and the domain errors move out of `memory`; the graph packages use them. Behaviour unchanged. | Only the scope calls G2 replaces tie the graph to `memory`; every test passes as before. |
-| G2 | **The schema.** Forward migrations: repo-keyed tables, `cb_can_read`/`cb_can_write`, the reader functions re-created, the builder's role. The test harness grants repos instead of scopes. | The graph security suite passes against repo grants, including reads across repos refused. |
-| G3 | **The drops.** Memories, search, document imports, agents, signals, todos, the portal, the OAuth server, source uploads, the client's uploads and inbox, and their tables. | `go list` shows none of them; the daemon's tests pass without them. |
-| G4 | **Hagane serves the graph.** The graph database pool in `hagane serve`, the spec operations, generated MCP tools, the client on Hagane tokens. | An agent asks Hagane's MCP for a repo's dependents with its own token, and is refused another org's repo. |
+| G1 | **The seam.** `access.Caller`, its attribution and the domain errors move out of `memory`; the graph packages use them. Behaviour unchanged. | Only the scope calls G3 replaces tie the graph to `memory`; every test passes as before. |
+| G2 | **Codeboard's server goes.** Its HTTP server, the portal, the OAuth server and personal access tokens, the MCP server, the server side of the Connect protocol, search, agents, signals, todos and the source store, with their tests and commands. The graph's tests that call the graph service directly stay. | `go list` shows none of them; the graph suite passes. |
+| G3 | **The schema.** Forward migrations: repo-keyed tables, `cb_can_read`/`cb_can_write`, the reader functions re-created; memories, scopes, principals and the dropped features' tables go, and `memory` with them. The test harness grants repos instead of scopes. | The graph security suite passes against repo grants, including reads across repos refused. |
+| G4 | **Hagane serves the graph.** The graph database pool in `hagane serve`, the spec operations and generated MCP tools (porting the wording and formatting of Codeboard's graph tools, in its history). **The client is redone on Hagane:** Hagane tokens, no uploads, no agent identity or signal inbox, and its local index for unpushed work. Until then the client's server features have no server. | An agent asks Hagane's MCP for a repo's dependents with its own token, and is refused another org's repo. |
 | G5 | **The builder.** On push events from the outbox: read the tree from gitdb, extract, write the graph. | A push to Hagane shows up in the graph within a minute, with no client. |
 | G6 | **Review tiers and the UI.** The classifier on `graph_impact`; the graph pages in the SPA. | Architecture §5, row 11. |
 
 ## 5. Open questions
 
 1. **Findings (SARIF).** Uploaded by CI today through the client. With the client no longer uploading, Actions could upload them through the API (write on the repo). Decide in G4.
-2. **The enterprise's private modules.** `org_private_modules` decides which dependency paths are fetched as private. It becomes an enterprise or org setting in Hagane; which one is decided in G2.
+2. **The enterprise's private modules.** `org_private_modules` decides which dependency paths are fetched as private. It becomes an enterprise or org setting in Hagane; which one is decided in G3.
 3. **Graph history.** One graph per branch head, as in Codeboard, or per commit for review tiers on old pull requests. Decide in G5.

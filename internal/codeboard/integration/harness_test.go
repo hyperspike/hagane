@@ -14,7 +14,6 @@ import (
 	"github.com/hyperspike/hagane/internal/codeboard/jobs"
 	"github.com/hyperspike/hagane/internal/codeboard/memory"
 	"github.com/hyperspike/hagane/internal/codeboard/postgres/db"
-	"github.com/hyperspike/hagane/internal/codeboard/search"
 	"github.com/hyperspike/hagane/internal/codeboard/testdb"
 )
 
@@ -31,7 +30,6 @@ type tree struct {
 	pool     *pgxpool.Pool // app role
 	svc      *memory.Service
 	admin    *memory.Service
-	search   *search.Service
 	embedder *embeddings.Fake
 	owner    memory.Principal
 	org      memory.Scope
@@ -70,8 +68,7 @@ func newTree(t *testing.T) *tree {
 	// The fake embedder stands in for the default model so the migration's
 	// registry row and HNSW index are exercised as in production.
 	fake := embeddings.NewFake("nomic-embed-text", 768)
-	srch := search.New(d.App, search.Config{Provider: fake, MinVectorSimilarity: fakeMinSimilarity})
-	return &tree{db: d, pool: d.App, svc: memory.NewService(d.App), admin: admin, search: srch, embedder: fake, owner: owner,
+	return &tree{db: d, pool: d.App, svc: memory.NewService(d.App), admin: admin, embedder: fake, owner: owner,
 		org: org, team: team, payments: payments, billing: billing}
 }
 
@@ -108,16 +105,6 @@ func (tr *tree) drain(t *testing.T) {
 			return
 		}
 	}
-}
-
-// find runs a hybrid search and fails the test on error.
-func (tr *tree) find(t *testing.T, p memory.Principal, in search.Input) []search.Result {
-	t.Helper()
-	res, err := tr.search.Search(context.Background(), p, in)
-	if err != nil {
-		t.Fatalf("search %q in %s: %v", in.Query, in.Scope, err)
-	}
-	return res.Results
 }
 
 func newPrincipal(t *testing.T, pool *pgxpool.Pool, name string) memory.Principal {

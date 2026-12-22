@@ -21,7 +21,6 @@ import (
 	"connectrpc.com/connect/v2/connectproto"
 	"google.golang.org/genproto/googleapis/rpc/errdetails"
 
-	"github.com/hyperspike/hagane/internal/codeboard/agents"
 	codeboardv1 "github.com/hyperspike/hagane/internal/codeboard/rpc/gen/codeboard/v1"
 )
 
@@ -350,7 +349,7 @@ func (a *Agent) logger() *slog.Logger {
 }
 
 // AgentRefused is a refused agent credential or session; Reason is one of
-// the agents.Reason* values.
+// the reason* values.
 type AgentRefused struct{ Reason string }
 
 func (e *AgentRefused) Error() string { return "agent credential or session refused: " + e.Reason }
@@ -365,7 +364,7 @@ func agentRefusal(err error) *AgentRefused {
 		if m, derr := connectproto.UnmarshalErrorDetail(d); derr == nil {
 			if info, ok := m.(*errdetails.ErrorInfo); ok && info.GetReason() != "" {
 				switch info.GetReason() {
-				case agents.ReasonUnknown, agents.ReasonRetired, agents.ReasonSessionEnded, agents.ReasonSessionOther:
+				case reasonUnknown, reasonRetired, reasonSessionEnded, reasonSessionOther:
 					return &AgentRefused{Reason: info.GetReason()}
 				}
 			}
@@ -378,10 +377,10 @@ func agentRefusal(err error) *AgentRefused {
 func setAgentHeaders(h http.Header, id *Identity) {
 	token, session := id.headers()
 	if token != "" {
-		h.Set(agents.HeaderAgentToken, token)
+		h.Set(headerAgentToken, token)
 	}
 	if session != "" {
-		h.Set(agents.HeaderSession, session)
+		h.Set(headerSession, session)
 	}
 }
 
@@ -393,3 +392,15 @@ func firstNonEmpty(ss ...string) string {
 	}
 	return ""
 }
+
+// The agent headers and refusal reasons Codeboard's server used. The
+// client is redone on Hagane's credentials in G4 (docs/design/s5-graph.md).
+const (
+	headerAgentToken = "Codeboard-Agent-Token"
+	headerSession    = "Codeboard-Session"
+
+	reasonUnknown      = "agent_unknown"
+	reasonRetired      = "agent_retired"
+	reasonSessionEnded = "session_ended"
+	reasonSessionOther = "session_unknown"
+)

@@ -90,9 +90,9 @@ func TestExtractAndIngestThisRepository(t *testing.T) {
 	if !slices.Contains(callers, "internal/codeboard/codegraph::Service.Ingest") {
 		t.Fatalf("callers of validate: %v", callers)
 	}
-	_, path, err := f.graphs.ShortestPath(context.Background(), f.writer, ref, "internal/codeboard/rpc::graphService.Ingest", "internal/codeboard/codegraph::validate", 0, []string{"calls"}, true)
+	_, path, err := f.graphs.ShortestPath(context.Background(), f.writer, ref, "internal/codeboard/codegraph::Service.IngestUpload", "internal/codeboard/codegraph::validate", 0, []string{"calls"}, true)
 	if err != nil || !path.Found || path.Direction != "forward" {
-		t.Fatalf("the Ingest RPC should reach validate through calls: %+v %v", path, err)
+		t.Fatalf("an upload should reach validate through calls: %+v %v", path, err)
 	}
 
 	// The worker scored every node; the top hub is well above average.
@@ -111,33 +111,31 @@ func TestExtractAndIngestThisRepository(t *testing.T) {
 		t.Logf("by degree %s degree %d", h.Key, h.Degree)
 	}
 
-	// A portal route and the alert on request errors are joined only at the
-	// metric: the route reaches it through its middleware, and the alert
-	// references it. Along code edges, that is: through containment and
-	// methods there is a directed 12-hop path by way of the decision record
-	// that names the alert (code-graph-monitors.md), which pgGraph finds
-	// once nothing cuts the search short (migration 00051).
-	const route, alert = "internal/codeboard/portal::route:GET /login", "deploy/observability/codeboard-rules.yaml::alert:CodeboardHighErrorRate"
+	// The graph worker's collector and the alert on a stalled worker are
+	// joined only at the metric: the collector reaches it through the
+	// descriptor it sends, and the alert references it.
+	const collect, alert = "internal/codeboard/telemetry::graphCollector.Collect", "deploy/observability/codeboard-rules.yaml::alert:CodeboardGraphWorkerStalled"
+	const metric = "metric:codeboard_graph_last_pass_timestamp_seconds"
 	codeKinds := []string{"calls", "invokes", "indirect_call", "middleware", "defines", "references"}
-	if _, path, err = f.graphs.ShortestPath(context.Background(), f.writer, ref, route, alert, 0, codeKinds, true); err != nil || path.Found {
-		t.Fatalf("a directed path from the route to the alert: %+v %v", path, err)
+	if _, path, err = f.graphs.ShortestPath(context.Background(), f.writer, ref, collect, alert, 0, codeKinds, true); err != nil || path.Found {
+		t.Fatalf("a directed path from the collector to the alert: %+v %v", path, err)
 	}
-	_, path, err = f.graphs.ShortestPath(context.Background(), f.writer, ref, route, alert, 0, codeKinds, false)
-	if err != nil || !path.Found || path.Direction != "converging" || path.Meet != "metric:codeboard_http_requests_total" {
-		t.Fatalf("route to alert: %+v %v", path, err)
+	_, path, err = f.graphs.ShortestPath(context.Background(), f.writer, ref, collect, alert, 0, codeKinds, false)
+	if err != nil || !path.Found || path.Direction != "converging" || path.Meet != metric {
+		t.Fatalf("collector to alert: %+v %v", path, err)
 	}
 	var keys []string
 	for _, st := range path.Steps {
 		keys = append(keys, st.Node.Key)
 	}
 	last := path.Steps[len(path.Steps)-1]
-	if !slices.Contains(keys, "internal/codeboard/telemetry::Metrics.HTTPMiddleware") || !last.Reverse || last.Via != "references" || path.Steps[1].Reverse {
-		t.Fatalf("route to alert steps: %+v", path.Steps)
+	if !slices.Contains(keys, "internal/codeboard/telemetry::graphLastPass") || !last.Reverse || last.Via != "references" || path.Steps[1].Reverse {
+		t.Fatalf("collector to alert steps: %+v", path.Steps)
 	}
 
 	// The alert's tests are those of the code defining its metric, and the
 	// test asserting on the metric's name comes first.
-	const sampleTest = "internal/codeboard/integration/security::TestTelemetrySampleWorkload"
+	const sampleTest = "internal/codeboard/telemetry::TestGraphCollector"
 	_, onAlert, err := f.graphs.Affected(context.Background(), f.writer, ref, alert, 3, 100)
 	if err != nil {
 		t.Fatal(err)
@@ -146,30 +144,30 @@ func TestExtractAndIngestThisRepository(t *testing.T) {
 	for _, v := range onAlert.MetricSources {
 		sources = append(sources, v.Key)
 	}
-	if !slices.Contains(sources, "internal/codeboard/telemetry::Metrics.httpRequests") {
+	if !slices.Contains(sources, "internal/codeboard/telemetry::graphLastPass") {
 		t.Fatalf("alert metric sources: %v", sources)
 	}
 	if len(onAlert.Tests) == 0 || onAlert.Tests[0].Key != sampleTest {
 		t.Fatalf("alert tests, nearest first: %+v", onAlert.Tests[:min(len(onAlert.Tests), 3)])
 	}
-	_, onMetric, err := f.graphs.Affected(context.Background(), f.writer, ref, "metric:codeboard_http_requests_total", 3, 100)
+	_, onMetric, err := f.graphs.Affected(context.Background(), f.writer, ref, metric, 3, 100)
 	if err != nil || len(onMetric.Tests) == 0 || onMetric.Tests[0].Key != sampleTest {
 		t.Fatalf("metric tests: %+v %v", onMetric.Tests[:min(len(onMetric.Tests), 3)], err)
 	}
 
-	// The route records the metric through its middleware, so the alert
-	// watches it; so does a change to the file defining the metrics.
+	// The collector exports the metric, so the alert watches it; so does a
+	// change to the file defining the metrics.
 	hasAlert := func(ms []codegraph.Monitor) bool {
 		for _, m := range ms {
-			if m.Key == alert && slices.Contains(m.Metrics, "metric:codeboard_http_requests_total") {
+			if m.Key == alert && slices.Contains(m.Metrics, metric) {
 				return true
 			}
 		}
 		return false
 	}
-	_, onRoute, err := f.graphs.Affected(context.Background(), f.writer, ref, route, 3, 100)
-	if err != nil || !hasAlert(onRoute.Monitors) {
-		t.Fatalf("route monitors: %+v %v", onRoute.Monitors, err)
+	_, onCollect, err := f.graphs.Affected(context.Background(), f.writer, ref, collect, 3, 100)
+	if err != nil || !hasAlert(onCollect.Monitors) {
+		t.Fatalf("collector monitors: %+v %v", onCollect.Monitors, err)
 	}
 	change, err := f.graphs.Impact(context.Background(), f.writer, codegraph.ImpactInput{Scope: ref.Scope, Repo: ref.Repo,
 		Files: []string{"internal/codeboard/telemetry/metrics.go"}})
@@ -184,10 +182,9 @@ func TestExtractAndIngestThisRepository(t *testing.T) {
 	// The test reaches the alert, along code edges, only by turning at the
 	// metric. (Before migration 00051 the forward search ran into pgGraph's
 	// per-query memory limit under RLS; through the reader functions it
-	// completes, and with containment it finds a directed path by way of
-	// a document, as from the route above.)
+	// completes.)
 	_, path, err = f.graphs.ShortestPath(context.Background(), f.writer, ref, sampleTest, alert, 0, codeKinds, false)
-	if err != nil || !path.Found || path.Meet != "metric:codeboard_http_requests_total" {
+	if err != nil || !path.Found || path.Meet != metric {
 		t.Fatalf("test to alert: %+v %v", path, err)
 	}
 	t.Logf("test to alert: %d steps, limited %v", len(path.Steps), path.Limited)

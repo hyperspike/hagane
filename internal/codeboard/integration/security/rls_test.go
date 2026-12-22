@@ -14,7 +14,6 @@ import (
 	"github.com/hyperspike/hagane/internal/codeboard/jobs"
 	"github.com/hyperspike/hagane/internal/codeboard/memory"
 	"github.com/hyperspike/hagane/internal/codeboard/postgres"
-	"github.com/hyperspike/hagane/internal/codeboard/search"
 )
 
 // nonTenantTables are global identity and infrastructure tables. Every
@@ -283,24 +282,6 @@ func TestWorkerRoleIsNarrow(t *testing.T) {
 	defer func() { _ = tx.Rollback(ctx) }()
 	if _, err := tx.Exec(ctx, "UPDATE memories SET updated_at = now()"); err == nil {
 		t.Error("worker updated memories")
-	}
-}
-
-// TestSearchUnderRLSUsesPolicyAndScopeFilter: the app's own search agrees
-// with the database's view, so neither layer is the only filter.
-func TestSearchUnderRLSUsesPolicyAndScopeFilter(t *testing.T) {
-	w := newWorld(t)
-	res, err := w.srch.Search(context.Background(), w.billingWriter, search.Input{Scope: "acme/platform/billing", Query: "zebracorn", Limit: 50})
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, r := range res.Results {
-		if !slices.Contains([]string{"acme", "acme/platform", "acme/platform/billing"}, r.OriginScope) {
-			t.Fatalf("search returned %s", r.OriginScope)
-		}
-	}
-	if _, err := w.srch.Search(context.Background(), w.billingWriter, search.Input{Scope: "acme/platform/payments", Query: "zebracorn"}); !is(err, memory.ErrNotFound) {
-		t.Fatalf("search in an unreadable scope: %v", err)
 	}
 }
 

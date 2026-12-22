@@ -2,10 +2,10 @@
 // tell a caller what it may not do (docs/design/s5-graph.md, §2).
 //
 // It came out of Codeboard's memory package, whose Principal it is, so the
-// graph no longer depends on memories. Until G2 a Caller still carries
+// graph no longer depends on memories. Until G3 a Caller still carries
 // Codeboard's identity (principal, authentication method, agent,
 // organization), which the graph database's row-level security reads;
-// G2 replaces that with the Hagane repos the caller may read and write.
+// G3 replaces that with the Hagane repos the caller may read and write.
 package access
 
 import (
