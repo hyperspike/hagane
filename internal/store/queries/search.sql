@@ -9,65 +9,29 @@
 -- name: SearchIssues :many
 -- A page of the issues and pull requests that match: their text (title
 -- and body) or a comment's, and every filter given. total is how many
--- match in all.
-WITH q AS (SELECT websearch_to_tsquery('simple', sqlc.arg(text)::text) AS tsq),
-matched AS (
-  SELECT i.id FROM issues i, q
-  WHERE i.deleted_at IS NULL AND hagane_issue_search(i.title, i.body) @@ q.tsq
-  UNION
-  SELECT c.issue_id FROM issue_comments c, q
-  WHERE c.deleted_at IS NULL AND hagane_comment_search(c.body) @@ q.tsq
-)
-SELECT i.id, ts_rank(hagane_issue_search(i.title, i.body), (SELECT tsq FROM q))::float8 AS score,
-       count(*) OVER ()::integer AS total
-FROM issues i
-JOIN repos r ON r.id = i.repo_id AND r.deleted_at IS NULL
-JOIN orgs o ON o.id = r.org_id AND o.deleted_at IS NULL
-LEFT JOIN pulls p ON p.issue_id = i.id
-WHERE i.deleted_at IS NULL
-  AND (sqlc.arg(text)::text = '' OR i.id IN (SELECT id FROM matched))
-  AND (i.kind = 'issue' OR p.issue_id IS NOT NULL)
-  AND (sqlc.arg(kind)::text = '' OR i.kind = sqlc.arg(kind)::text)
-  AND (sqlc.arg(state)::text = '' OR i.state = sqlc.arg(state)::text)
-  AND (sqlc.narg(merged)::boolean IS NULL OR (p.merged_at IS NOT NULL) = sqlc.narg(merged)::boolean)
-  AND (sqlc.narg(draft)::boolean IS NULL OR p.draft = sqlc.narg(draft)::boolean)
-  AND (cardinality(sqlc.arg(repos)::text[]) = 0 OR lower(o.login) || '/' || lower(r.name) = ANY(sqlc.arg(repos)::text[]))
-  AND (cardinality(sqlc.arg(orgs)::text[]) = 0 OR lower(o.login) = ANY(sqlc.arg(orgs)::text[]))
-  AND (sqlc.narg(author_id)::uuid IS NULL OR i.author_id = sqlc.narg(author_id)::uuid)
-  AND (sqlc.narg(assignee_id)::uuid IS NULL
-    OR EXISTS (SELECT 1 FROM issue_assignees a WHERE a.issue_id = i.id AND a.principal_id = sqlc.narg(assignee_id)::uuid))
-  AND (cardinality(sqlc.arg(labels)::text[]) = 0 OR (
-    SELECT count(DISTINCT lower(l.name)) FROM issue_labels il JOIN labels l ON l.id = il.label_id
-    WHERE il.issue_id = i.id AND lower(l.name) = ANY(sqlc.arg(labels)::text[])) = cardinality(sqlc.arg(labels)::text[]))
-ORDER BY
-  CASE WHEN sqlc.arg(sort)::text = 'best-match' THEN ts_rank(hagane_issue_search(i.title, i.body), (SELECT tsq FROM q)) END DESC,
-  CASE WHEN sqlc.arg(sort)::text = 'created' AND sqlc.arg(descending)::boolean THEN i.created_at END DESC,
-  CASE WHEN sqlc.arg(sort)::text = 'created' AND NOT sqlc.arg(descending)::boolean THEN i.created_at END ASC,
-  CASE WHEN sqlc.arg(sort)::text = 'updated' AND sqlc.arg(descending)::boolean THEN i.updated_at END DESC,
-  CASE WHEN sqlc.arg(sort)::text = 'updated' AND NOT sqlc.arg(descending)::boolean THEN i.updated_at END ASC,
-  CASE WHEN sqlc.arg(sort)::text = 'comments' AND sqlc.arg(descending)::boolean THEN i.comments END DESC,
-  CASE WHEN sqlc.arg(sort)::text = 'comments' AND NOT sqlc.arg(descending)::boolean THEN i.comments END ASC,
-  i.created_at DESC, i.number DESC, lower(o.login), lower(r.name)
-LIMIT sqlc.arg(lim) OFFSET sqlc.arg(off);
+-- match in all. See hagane_search_issues for why it isn't a query here.
+SELECT s.id::uuid AS id, s.score::float8 AS score, s.total::integer AS total FROM hagane_search_issues(sqlc.arg(text)::text, sqlc.arg(kind)::text, sqlc.arg(state)::text,
+  sqlc.narg(merged)::boolean, sqlc.narg(draft)::boolean, sqlc.arg(repos)::text[], sqlc.arg(orgs)::text[],
+  sqlc.narg(author_id)::uuid, sqlc.narg(assignee_id)::uuid, sqlc.arg(labels)::text[], sqlc.arg(sort)::text,
+  sqlc.arg(descending)::boolean, sqlc.arg(off)::integer, sqlc.arg(lim)::integer) s;
 
 -- name: SearchRepos :many
 -- A page of the repos that match: words in the name, topics or
 -- description, or a fragment of the name. An exact name ranks first, then
 -- a name the text starts.
-WITH q AS (SELECT websearch_to_tsquery('simple', sqlc.arg(text)::text) AS tsq)
 SELECT r.id,
        (CASE WHEN sqlc.arg(text)::text = '' THEN 0
              ELSE CASE WHEN lower(r.name) = lower(sqlc.arg(text)::text) THEN 3
                        WHEN lower(r.name) LIKE sqlc.arg(fragment)::text || '%' THEN 2
                        WHEN lower(r.name) LIKE '%' || sqlc.arg(fragment)::text || '%' THEN 1
                        ELSE 0 END
-                  + ts_rank(hagane_repo_search(r.name, r.topics, r.description), (SELECT tsq FROM q)) END)::float8 AS score,
+                  + ts_rank(hagane_repo_search(r.name, r.topics, r.description), websearch_to_tsquery('simple', sqlc.arg(text)::text)) END)::float8 AS score,
        count(*) OVER ()::integer AS total
 FROM repos r JOIN orgs o ON o.id = r.org_id AND o.deleted_at IS NULL
 WHERE r.deleted_at IS NULL
   AND 'repo.metadata.read' = ANY(hagane_request_repo_perms(r.id))
   AND (sqlc.arg(text)::text = ''
-    OR hagane_repo_search(r.name, r.topics, r.description) @@ (SELECT tsq FROM q)
+    OR hagane_repo_search(r.name, r.topics, r.description) @@ websearch_to_tsquery('simple', sqlc.arg(text)::text)
     OR lower(r.name) LIKE '%' || sqlc.arg(fragment)::text || '%')
   AND (cardinality(sqlc.arg(orgs)::text[]) = 0 OR lower(o.login) = ANY(sqlc.arg(orgs)::text[]))
   AND r.topics @> sqlc.arg(topics)::text[]
@@ -79,7 +43,7 @@ ORDER BY
          WHEN lower(r.name) LIKE sqlc.arg(fragment)::text || '%' THEN 2
          WHEN lower(r.name) LIKE '%' || sqlc.arg(fragment)::text || '%' THEN 1
          ELSE 0 END
-    + ts_rank(hagane_repo_search(r.name, r.topics, r.description), (SELECT tsq FROM q)) END DESC,
+    + ts_rank(hagane_repo_search(r.name, r.topics, r.description), websearch_to_tsquery('simple', sqlc.arg(text)::text)) END DESC,
   CASE WHEN sqlc.arg(sort)::text = 'updated' AND sqlc.arg(descending)::boolean THEN r.updated_at END DESC,
   CASE WHEN sqlc.arg(sort)::text = 'updated' AND NOT sqlc.arg(descending)::boolean THEN r.updated_at END ASC,
   CASE WHEN sqlc.arg(sort)::text = 'name' AND sqlc.arg(descending)::boolean THEN lower(o.login) || '/' || lower(r.name) END DESC,

@@ -201,45 +201,10 @@ func (q *Queries) ReposByID(ctx context.Context, ids []uuid.UUID) ([]ReposByIDRo
 
 const searchIssues = `-- name: SearchIssues :many
 
-WITH q AS (SELECT websearch_to_tsquery('simple', $1::text) AS tsq),
-matched AS (
-  SELECT i.id FROM issues i, q
-  WHERE i.deleted_at IS NULL AND hagane_issue_search(i.title, i.body) @@ q.tsq
-  UNION
-  SELECT c.issue_id FROM issue_comments c, q
-  WHERE c.deleted_at IS NULL AND hagane_comment_search(c.body) @@ q.tsq
-)
-SELECT i.id, ts_rank(hagane_issue_search(i.title, i.body), (SELECT tsq FROM q))::float8 AS score,
-       count(*) OVER ()::integer AS total
-FROM issues i
-JOIN repos r ON r.id = i.repo_id AND r.deleted_at IS NULL
-JOIN orgs o ON o.id = r.org_id AND o.deleted_at IS NULL
-LEFT JOIN pulls p ON p.issue_id = i.id
-WHERE i.deleted_at IS NULL
-  AND ($1::text = '' OR i.id IN (SELECT id FROM matched))
-  AND (i.kind = 'issue' OR p.issue_id IS NOT NULL)
-  AND ($2::text = '' OR i.kind = $2::text)
-  AND ($3::text = '' OR i.state = $3::text)
-  AND ($4::boolean IS NULL OR (p.merged_at IS NOT NULL) = $4::boolean)
-  AND ($5::boolean IS NULL OR p.draft = $5::boolean)
-  AND (cardinality($6::text[]) = 0 OR lower(o.login) || '/' || lower(r.name) = ANY($6::text[]))
-  AND (cardinality($7::text[]) = 0 OR lower(o.login) = ANY($7::text[]))
-  AND ($8::uuid IS NULL OR i.author_id = $8::uuid)
-  AND ($9::uuid IS NULL
-    OR EXISTS (SELECT 1 FROM issue_assignees a WHERE a.issue_id = i.id AND a.principal_id = $9::uuid))
-  AND (cardinality($10::text[]) = 0 OR (
-    SELECT count(DISTINCT lower(l.name)) FROM issue_labels il JOIN labels l ON l.id = il.label_id
-    WHERE il.issue_id = i.id AND lower(l.name) = ANY($10::text[])) = cardinality($10::text[]))
-ORDER BY
-  CASE WHEN $11::text = 'best-match' THEN ts_rank(hagane_issue_search(i.title, i.body), (SELECT tsq FROM q)) END DESC,
-  CASE WHEN $11::text = 'created' AND $12::boolean THEN i.created_at END DESC,
-  CASE WHEN $11::text = 'created' AND NOT $12::boolean THEN i.created_at END ASC,
-  CASE WHEN $11::text = 'updated' AND $12::boolean THEN i.updated_at END DESC,
-  CASE WHEN $11::text = 'updated' AND NOT $12::boolean THEN i.updated_at END ASC,
-  CASE WHEN $11::text = 'comments' AND $12::boolean THEN i.comments END DESC,
-  CASE WHEN $11::text = 'comments' AND NOT $12::boolean THEN i.comments END ASC,
-  i.created_at DESC, i.number DESC, lower(o.login), lower(r.name)
-LIMIT $14 OFFSET $13
+SELECT s.id::uuid AS id, s.score::float8 AS score, s.total::integer AS total FROM hagane_search_issues($1::text, $2::text, $3::text,
+  $4::boolean, $5::boolean, $6::text[], $7::text[],
+  $8::uuid, $9::uuid, $10::text[], $11::text,
+  $12::boolean, $13::integer, $14::integer) s
 `
 
 type SearchIssuesParams struct {
@@ -274,7 +239,7 @@ type SearchIssuesRow struct {
 // read what a page shows, under RLS again.
 // A page of the issues and pull requests that match: their text (title
 // and body) or a comment's, and every filter given. total is how many
-// match in all.
+// match in all. See hagane_search_issues for why it isn't a query here.
 func (q *Queries) SearchIssues(ctx context.Context, arg SearchIssuesParams) ([]SearchIssuesRow, error) {
 	rows, err := q.db.Query(ctx, searchIssues,
 		arg.Text,
@@ -379,20 +344,19 @@ func (q *Queries) SearchOrgs(ctx context.Context, arg SearchOrgsParams) ([]Searc
 }
 
 const searchRepos = `-- name: SearchRepos :many
-WITH q AS (SELECT websearch_to_tsquery('simple', $1::text) AS tsq)
 SELECT r.id,
        (CASE WHEN $1::text = '' THEN 0
              ELSE CASE WHEN lower(r.name) = lower($1::text) THEN 3
                        WHEN lower(r.name) LIKE $2::text || '%' THEN 2
                        WHEN lower(r.name) LIKE '%' || $2::text || '%' THEN 1
                        ELSE 0 END
-                  + ts_rank(hagane_repo_search(r.name, r.topics, r.description), (SELECT tsq FROM q)) END)::float8 AS score,
+                  + ts_rank(hagane_repo_search(r.name, r.topics, r.description), websearch_to_tsquery('simple', $1::text)) END)::float8 AS score,
        count(*) OVER ()::integer AS total
 FROM repos r JOIN orgs o ON o.id = r.org_id AND o.deleted_at IS NULL
 WHERE r.deleted_at IS NULL
   AND 'repo.metadata.read' = ANY(hagane_request_repo_perms(r.id))
   AND ($1::text = ''
-    OR hagane_repo_search(r.name, r.topics, r.description) @@ (SELECT tsq FROM q)
+    OR hagane_repo_search(r.name, r.topics, r.description) @@ websearch_to_tsquery('simple', $1::text)
     OR lower(r.name) LIKE '%' || $2::text || '%')
   AND (cardinality($3::text[]) = 0 OR lower(o.login) = ANY($3::text[]))
   AND r.topics @> $4::text[]
@@ -404,7 +368,7 @@ ORDER BY
          WHEN lower(r.name) LIKE $2::text || '%' THEN 2
          WHEN lower(r.name) LIKE '%' || $2::text || '%' THEN 1
          ELSE 0 END
-    + ts_rank(hagane_repo_search(r.name, r.topics, r.description), (SELECT tsq FROM q)) END DESC,
+    + ts_rank(hagane_repo_search(r.name, r.topics, r.description), websearch_to_tsquery('simple', $1::text)) END DESC,
   CASE WHEN $7::text = 'updated' AND $8::boolean THEN r.updated_at END DESC,
   CASE WHEN $7::text = 'updated' AND NOT $8::boolean THEN r.updated_at END ASC,
   CASE WHEN $7::text = 'name' AND $8::boolean THEN lower(o.login) || '/' || lower(r.name) END DESC,

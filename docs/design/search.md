@@ -23,7 +23,7 @@ type Backend interface {
 }
 ```
 
-A backend returns only ids, scores and the total. The server then reads each page's rows from Postgres under RLS (`IssueHitsByID`, `ReposByID`, `OrgsByID`) and drops any it can't read. So whatever backend answers, a result shows nothing the caller couldn't read with getIssue or getRepository. A distributed backend must still restrict its search to what the caller may read (Postgres says which repos and orgs). Otherwise pages come back short and totals count what can't be seen.
+A backend returns only ids, scores and the total. The Postgres backend's issue search is one function, `hagane_search_issues` (§5, question 1, says why). The server then reads each page's rows from Postgres under RLS (`IssueHitsByID`, `ReposByID`, `OrgsByID`) and drops any it can't read. So whatever backend answers, a result shows nothing the caller couldn't read with getIssue or getRepository. A distributed backend must still restrict its search to what the caller may read (Postgres says which repos and orgs). Otherwise pages come back short and totals count what can't be seen.
 
 The Postgres backend (`pgSearch`, internal/server/search.go) runs in the request's transaction:
 
@@ -51,6 +51,13 @@ The text configuration is `simple`: no stemming and no stop words, because issue
 
 ## 5. Open questions
 
-1. **Cost at scale.** RLS evaluates `hagane_request_repo_perms` for each matching row, and `total_count` counts every match. Both grow with the number of matches across the forge. Measure on a large fixture before P5 decides when Postgres stops being enough.
+1. **Cost at scale.** `TestSearchScale` (run with `HAGANE_SEARCH_SCALE=1`; `HAGANE_SEARCH_REPOS` sets the size) measured this on 2026-12-22. Row-level security can't serve text search. `@@` isn't `LEAKPROOF`, so under RLS no text index is used, and the permission function (about 150µs) runs on every row. That took 10 s for 20,000 issues. `hagane_search_issues` therefore works out the readable repos once, then searches only those, by the indexes:
+
+   | Forge | Issue search | Repo search |
+   |---|---|---|
+   | 200 repos, 20k issues, 40k comments | 30–95 ms | 25–70 ms |
+   | 2,000 repos, 200k issues, 400k comments | 265–665 ms | 225–605 ms |
+
+   The floor is now `hagane_request_repo_perms`, once per repo: about 300 ms at 2,000 repos, even for a search with 61 matches. Next, a set-based form of the permission function: the readable repos for a request in one query, over grants, teams and org roles, instead of one call per repo. That's a change to the permission model's core, so it needs its own review. Repo search still runs the permission function per row under RLS; it would use the same set. Past that, `total_count` counts every match, and it's the next cost (`is:open` matches 96k).
 2. **Users.** GitHub also searches users. Hagane's principals are scoped to an enterprise. Decide whether `searchUsers` belongs with these operations.
 3. **`in:` and negated qualifiers** (`in:title`, `-label:bug`). Both are refused for now. Add them when someone asks.
