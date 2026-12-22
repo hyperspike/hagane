@@ -413,7 +413,7 @@ How the forge-operator designs change with Hagane, a forge we write:
 | **S2** | Hagane skeleton: the spec toolchain (bundle, lint, oasdiff, oapi-codegen, openapi-typescript), Postgres with sqlc, **Enterprise > org > repo tenancy with RLS**, OIDC login and **SCIM provisioning**, the **permission catalogue and custom roles**, the **rules engine** skeleton, soft delete and legal hold, users, orgs, teams and permissions with `x-permission` (plus RLS), the **audit log** with `x-audit`, bots and agents as principal kinds, repos on gitdb, the code browser, and the AuthzProvider. SPA shell with the Forgejo theme. | The API-first workflow end to end. Hagane renders a repo from gitdb. |
 | **S3** | Issues, PRs and reviews. gitdb `OperationService` and `ConflictService`. Webhooks and the event outbox. | A usable forge for code review. |
 | **S4** | Actions: the runner protocol (forgejo-runner and gitea-runner), workflow engine with trusted-workflow policy, artifacts, cache and OIDC tokens. forge-operator gets a driver for Hagane. | CI, plus the agent sandbox, on Hagane. |
-| **S5** | Codeboard headless: reads from gitdb, scopes from Hagane, multi-org, graph UI, portal retired. Native factory features: merge queue, graph-based review tiers, agent tasks, generated MCP, audit. Migration import from Forgejo, Gitea and GitHub. | The full SDLC loop, and a way for users to move to it. |
+| **S5** | Codeboard's graph engine in Hagane (§8): ingest from gitdb, Hagane's authz, a graph database beside Hagane's, graph UI. Native factory features: merge queue, graph-based review tiers, agent tasks, generated MCP, audit. Migration import from Forgejo, Gitea and GitHub. | The full SDLC loop, and a way for users to move to it. |
 
 S0 and S1 run in parallel. gitdb's hardware validation must finish before S2 is used by anyone else.
 
@@ -436,6 +436,7 @@ gitdb and Codeboard (Apache-2.0) are separate programs either way.
 - **Hagane is new code, with Forgejo v17/v19 as the reference.** It is not a fork (§4.2).
 - **Hagane is API-first from an OpenAPI spec**, which generates the controllers, clients, SPA types and MCP tools (§4.3).
 - Codeboard is free to refactor; it goes headless and its UI moves into Hagane.
+- **Codeboard's graph engine moves into Hagane** (2026-12-22), with its history. It supersedes "Codeboard headless" (§4.6) and the scope sync (§4.4). Codeboard is not developed outside Hagane. Its tenancy, OAuth server, portal and client are dropped, and Hagane's authz decides graph access. The graph keeps its own database because pgGraph is an untrusted extension; a small deployment puts both databases on one Postgres cluster.
 - The UI is a Vue 3 + Vite SPA (§4.7).
 - **Keep Forgejo's look for now, as a rewrite.** New components and CSS recreate the design; no Forgejo CSS, templates or locale files are copied (§4.7).
 - **The v1 scope cuts are confirmed as deferrals.** Every cut feature is wanted later (§4.2, §4.8).

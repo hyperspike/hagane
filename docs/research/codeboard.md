@@ -1,6 +1,6 @@
 # Codeboard: research notes (2026-12-20)
 
-Source: `/Users/dan/code/voucher/codeboard`. Go module `vouchersecurity.com/codeboard`. Apache-2.0. Copyright Voucher Security; it is a fork of Team Memory. Dan wholly owns Voucher Security, so ownership is not a constraint.
+Source: `/Users/dan/code/hyperspike/codeboard` (moved from `voucher/codeboard`). Its graph engine is moving into Hagane (README §8, 2026-12-22). Go module `vouchersecurity.com/codeboard`. Apache-2.0. Copyright Voucher Security; it is a fork of Team Memory. Dan wholly owns Voucher Security, so ownership is not a constraint.
 
 ## Components
 It is one binary with these roles:
