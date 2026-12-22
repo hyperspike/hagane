@@ -3246,7 +3246,7 @@ paths:
     put:
       operationId: setOrgActionsPolicy
       summary: Set the org's Actions policy repo
-      description: One of the org's repos, or none. Its policy file then decides what loosens Actions' defaults for every repo of the org, so protect the repo with an enterprise ruleset, out of the org owners' reach, to keep an owner from changing it alone.
+      description: One of the org's repos, or none. Its policy file then decides what loosens Actions' defaults for every repo of the org, but only while an enterprise ruleset with no bypass actors guards the repo (see ActionsPolicy), so naming an unguarded repo loosens nothing.
       tags:
         - actions
       x-permission: org.rulesets.write
@@ -10521,9 +10521,12 @@ components:
         agent OIDC, first_time fork approval) is set only in
         .hagane/actions-policy.yml on the policy repo's default branch, so it
         changes only through a reviewed pull request. It counts while that
-        branch is protected: an active ruleset's pull_request rule with at
-        least one approval and code owner review, and CODEOWNERS naming owners
-        of the file. workflow_policy rulesets only tighten what it grants.
+        branch is guarded out of the org's reach: an active enterprise ruleset
+        with no bypass actors, whose pull_request rule needs at least one
+        approval and code owner review, and CODEOWNERS naming owners of the
+        file. A repo's or org's ruleset doesn't count, so no org owner changes
+        the file alone, nor gains by naming another repo. workflow_policy
+        rulesets only tighten what it grants.
 
         The file:
 

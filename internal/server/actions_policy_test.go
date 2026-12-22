@@ -23,17 +23,28 @@ jobs:
     steps: [{run: echo}]
 `
 
-// policyRepo makes acme/handbook acme's Actions policy repo, protected (a
-// pull_request rule with an approval and code owner review; CODEOWNERS
-// owning the policy file), with policy as its policy file.
+// guard is a ruleset guarding handbook's default branch: a pull_request
+// rule with an approval and, if owners, code owner review.
+func guard(name string, owners bool, bypass ...client.BypassActor) client.CreateRuleset {
+	var by *[]client.BypassActor
+	if len(bypass) > 0 {
+		by = &bypass
+	}
+	return client.CreateRuleset{Name: name, BypassActors: by,
+		Conditions: client.RulesetConditions{RefName: client.PatternCondition{Include: []string{"~DEFAULT_BRANCH"}},
+			RepositoryName: &client.PatternCondition{Include: []string{"handbook"}}},
+		Rules: []client.RulesetRule{{Type: client.PullRequest, Parameters: &client.PullRequestRuleParameters{
+			RequiredApprovingReviewCount: ptr(1), RequireCodeOwnerReview: ptr(owners)}}}}
+}
+
+// policyRepo makes acme/handbook acme's Actions policy repo, guarded (an
+// enterprise ruleset with no bypass actors; CODEOWNERS owning the policy
+// file), with policy as its policy file.
 func policyRepo(t *testing.T, r *actionsRig, policy string) {
 	t.Helper()
 	alice := r.h.as(fixture.TokenAlice)
-	rs, err := alice.CreateRepoRulesetWithResponse(ctx, "acme", "handbook", client.CreateRuleset{Name: "reviewed",
-		Conditions: client.RulesetConditions{RefName: client.PatternCondition{Include: []string{"~DEFAULT_BRANCH"}}},
-		Rules: []client.RulesetRule{{Type: client.PullRequest, Parameters: &client.PullRequestRuleParameters{
-			RequiredApprovingReviewCount: ptr(1), RequireCodeOwnerReview: ptr(true)}}}})
-	want(t, "protect the policy repo", rs, err, 201)
+	rs, err := alice.CreateEnterpriseRulesetWithResponse(ctx, "acme", guard("reviewed", true))
+	want(t, "guard the policy repo", rs, err, 201)
 	r.h.srv.Git.Push(fixture.RepoHandbook, "main", "policy", map[string]string{
 		".github/CODEOWNERS": "/.hagane/ @alice\n", ".hagane/actions-policy.yml": policy})
 	r.drain(t)
@@ -233,7 +244,8 @@ func TestActionsForkFirstTime(t *testing.T) {
 }
 
 // TestActionsPolicyRepo (S4 A8): the org's policy file loosens only while
-// its repo is protected, and only an org's ruleset writers name the repo.
+// an enterprise ruleset no one bypasses guards its repo, and only an org's
+// ruleset writers name the repo.
 func TestActionsPolicyRepo(t *testing.T) {
 	r := newActionsRig(t)
 	h, git := r.h, r.h.srv.Git
@@ -259,19 +271,27 @@ func TestActionsPolicyRepo(t *testing.T) {
 	r.drain(t)
 	sp, err = alice.SetOrgActionsPolicyWithResponse(ctx, "acme", client.SetActionsPolicy{Repository: "handbook"})
 	want(t, "an unprotected policy repo", sp, err, 200)
-	state("unprotected", "no active pull_request rule")
-	// Approvals without code owners aren't enough.
-	rs, err := alice.CreateRepoRulesetWithResponse(ctx, "acme", "handbook", client.CreateRuleset{Name: "one approval",
-		Conditions: client.RulesetConditions{RefName: client.PatternCondition{Include: []string{"~DEFAULT_BRANCH"}}},
-		Rules: []client.RulesetRule{{Type: client.PullRequest, Parameters: &client.PullRequestRuleParameters{
-			RequiredApprovingReviewCount: ptr(1)}}}})
-	want(t, "approvals", rs, err, 201)
-	state("no code owner review", "no active pull_request rule")
-	rs, err = alice.CreateRepoRulesetWithResponse(ctx, "acme", "handbook", client.CreateRuleset{Name: "owners",
-		Conditions: client.RulesetConditions{RefName: client.PatternCondition{Include: []string{"~DEFAULT_BRANCH"}}},
-		Rules: []client.RulesetRule{{Type: client.PullRequest, Parameters: &client.PullRequestRuleParameters{
-			RequiredApprovingReviewCount: ptr(1), RequireCodeOwnerReview: ptr(true)}}}})
-	want(t, "code owners", rs, err, 201)
+	state("unguarded", "isn't guarded")
+	// What an org owner can set up isn't a guard: a repo's ruleset or an
+	// org's. Nor is an enterprise ruleset someone bypasses, or one without
+	// code owner review.
+	repoGuard := guard("repo's", true)
+	repoGuard.Conditions.RepositoryName = nil
+	rs, err := alice.CreateRepoRulesetWithResponse(ctx, "acme", "handbook", repoGuard)
+	want(t, "a repo's guard", rs, err, 201)
+	state("a repo's ruleset", "isn't guarded")
+	og, err := alice.CreateOrgRulesetWithResponse(ctx, "acme", guard("org's", true))
+	want(t, "an org's guard", og, err, 201)
+	state("an org's ruleset", "isn't guarded")
+	eg, err := alice.CreateEnterpriseRulesetWithResponse(ctx, "acme", guard("bypassed", true,
+		client.BypassActor{Kind: "role", Name: "admin"}))
+	want(t, "a bypassed guard", eg, err, 201)
+	state("bypass actors", "isn't guarded")
+	eg, err = alice.CreateEnterpriseRulesetWithResponse(ctx, "acme", guard("approvals", false))
+	want(t, "approvals only", eg, err, 201)
+	state("no code owner review", "isn't guarded")
+	eg, err = alice.CreateEnterpriseRulesetWithResponse(ctx, "acme", guard("owners", true))
+	want(t, "the guard", eg, err, 201)
 	state("no CODEOWNERS", "CODEOWNERS names no owner")
 	git.Push(fixture.RepoHandbook, "main", "owners", map[string]string{".github/CODEOWNERS": "*.md @alice\n"})
 	r.drain(t)

@@ -573,6 +573,17 @@ func (q *Queries) ActionsOIDC(ctx context.Context, arg ActionsOIDCParams) ([]Act
 	return items, nil
 }
 
+const actionsPolicyGuards = `-- name: ActionsPolicyGuards :one
+SELECT hagane_actions_policy_guards($1::uuid)::uuid[] AS guards
+`
+
+func (q *Queries) ActionsPolicyGuards(ctx context.Context, repo uuid.UUID) ([]uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, actionsPolicyGuards, repo)
+	var guards []uuid.UUID
+	err := row.Scan(&guards)
+	return guards, err
+}
+
 const actionsPolicyRepo = `-- name: ActionsPolicyRepo :many
 SELECT id::uuid AS id, gitdb_id::bigint AS gitdb_id, name::text AS name, default_branch::text AS default_branch
 FROM hagane_actions_policy_repo($1::uuid)

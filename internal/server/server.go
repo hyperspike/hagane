@@ -46,6 +46,8 @@ type Server struct {
 	blobs  blobstore.Store
 	spiffe *spiffe.Verifier
 	seal   secrets.Sealer
+	// policies caches policy files read, by policy repo and commit.
+	policies policyCache
 }
 
 // Options configure a Server.

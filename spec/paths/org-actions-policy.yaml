@@ -21,9 +21,9 @@ put:
   summary: Set the org's Actions policy repo
   description: >-
     One of the org's repos, or none. Its policy file then decides what
-    loosens Actions' defaults for every repo of the org, so protect the
-    repo with an enterprise ruleset, out of the org owners' reach, to keep
-    an owner from changing it alone.
+    loosens Actions' defaults for every repo of the org, but only while an
+    enterprise ruleset with no bypass actors guards the repo (see
+    ActionsPolicy), so naming an unguarded repo loosens nothing.
   tags: [actions]
   x-permission: org.rulesets.write
   x-surface: both

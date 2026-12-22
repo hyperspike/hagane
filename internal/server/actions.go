@@ -5,13 +5,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/hyperspike/hagane/internal/rules"
 	"io"
 	"log/slog"
 	"maps"
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"gitea.com/gitea/runner/act/model"
@@ -19,6 +19,7 @@ import (
 
 	"github.com/hyperspike/hagane/internal/actions"
 	"github.com/hyperspike/hagane/internal/api"
+	"github.com/hyperspike/hagane/internal/rules"
 	"github.com/hyperspike/hagane/internal/store/db"
 )
 
@@ -541,23 +542,32 @@ type policyState struct {
 }
 
 // policyStatus reads the policy repo's policy file at its default branch's
-// tip. It counts only while that branch is protected: an active ruleset's
-// pull_request rule with an approval and code owner review, and CODEOWNERS
-// naming owners for the file. So no one changes it alone.
+// tip. It counts only while that branch is guarded out of the org's reach:
+// an active enterprise ruleset with no bypass actors (00070), whose
+// pull_request rule needs an approval and code owner review, and CODEOWNERS
+// naming owners for the file. So no one, org owners included, changes it
+// alone: what an org owner can change (the repo's rulesets, CODEOWNERS
+// without a review, which repo is named) gains nothing.
 func (s *Server) policyStatus(ctx context.Context, id uuid.UUID, key RepoKey, name, defaultBranch string) (policyState, error) {
 	qs := s.store.Queries()
 	rows, err := qs.RepoRulesets(ctx, id)
 	if err != nil {
 		return policyState{}, err
 	}
-	protected := false
+	guards, err := qs.ActionsPolicyGuards(ctx, id)
+	if err != nil {
+		return policyState{}, err
+	}
+	guarded := false
 	for _, r := range rules.PullRequests(repoRulesets(rows), rules.Repo{Name: name, DefaultBranch: defaultBranch}, "refs/heads/"+defaultBranch) {
-		if r.Checks == nil && !r.Evaluate && r.Params.RequiredApprovals >= 1 && r.Params.CodeOwners {
-			protected = true
+		if r.Checks == nil && !r.Evaluate && r.Level == "enterprise" && r.Params.RequiredApprovals >= 1 && r.Params.CodeOwners &&
+			slices.Contains(guards, uuid.MustParse(r.RulesetID)) {
+			guarded = true
 		}
 	}
-	if !protected {
-		return policyState{problem: "the policy repo's default branch has no active pull_request rule with an approval and code owner review"}, nil
+	if !guarded {
+		return policyState{problem: "the policy repo's default branch isn't guarded by an active enterprise ruleset, with no bypass actors, " +
+			"whose pull_request rule needs an approval and code owner review"}, nil
 	}
 	tip, ok, err := s.git.Branch(ctx, key, defaultBranch)
 	if err != nil {
@@ -566,6 +576,20 @@ func (s *Server) policyStatus(ctx context.Context, id uuid.UUID, key RepoKey, na
 	if !ok {
 		return policyState{problem: "the policy repo has no default branch"}, nil
 	}
+	if st, ok := s.policies.get(id, tip); ok {
+		return st, nil
+	}
+	st, err := s.readPolicy(ctx, key, tip)
+	if err != nil {
+		return policyState{}, err
+	}
+	s.policies.put(id, tip, st)
+	return st, nil
+}
+
+// readPolicy is the policy file at commit tip, as it stands there (so
+// cacheable by commit).
+func (s *Server) readPolicy(ctx context.Context, key RepoKey, tip string) (policyState, error) {
 	owners, _, err := s.codeOwnersIn(ctx, key, tip)
 	if err != nil {
 		return policyState{}, err
@@ -592,6 +616,29 @@ func (s *Server) policyStatus(ctx context.Context, id uuid.UUID, key RepoKey, na
 		return policyState{problem: err.Error()}, nil
 	}
 	return policyState{sets: sets}, nil
+}
+
+// policyCache holds policy files read, by policy repo and commit: a
+// commit's file never changes, so entries never go stale, only unused.
+type policyCache struct {
+	mu sync.Mutex
+	m  map[string]policyState
+}
+
+func (c *policyCache) get(repo uuid.UUID, commit string) (policyState, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	st, ok := c.m[repo.String()+"@"+commit]
+	return st, ok
+}
+
+func (c *policyCache) put(repo uuid.UUID, commit string, st policyState) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.m == nil || len(c.m) >= 256 {
+		c.m = map[string]policyState{}
+	}
+	c.m[repo.String()+"@"+commit] = st
 }
 
 // requiredWorkflow is a required workflow as read for a run: its content

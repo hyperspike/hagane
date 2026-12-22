@@ -329,3 +329,6 @@ SELECT coalesce(o.actions_policy_repo, '00000000-0000-0000-0000-000000000000')::
 -- name: ActionsPolicyRepo :many
 SELECT id::uuid AS id, gitdb_id::bigint AS gitdb_id, name::text AS name, default_branch::text AS default_branch
 FROM hagane_actions_policy_repo(sqlc.arg(repo)::uuid);
+
+-- name: ActionsPolicyGuards :one
+SELECT hagane_actions_policy_guards(sqlc.arg(repo)::uuid)::uuid[] AS guards;

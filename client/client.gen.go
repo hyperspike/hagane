@@ -2090,9 +2090,12 @@ type AcceptTransfer struct {
 // agent OIDC, first_time fork approval) is set only in
 // .hagane/actions-policy.yml on the policy repo's default branch, so it
 // changes only through a reviewed pull request. It counts while that
-// branch is protected: an active ruleset's pull_request rule with at
-// least one approval and code owner review, and CODEOWNERS naming owners
-// of the file. workflow_policy rulesets only tighten what it grants.
+// branch is guarded out of the org's reach: an active enterprise ruleset
+// with no bypass actors, whose pull_request rule needs at least one
+// approval and code owner review, and CODEOWNERS naming owners of the
+// file. A repo's or org's ruleset doesn't count, so no org owner changes
+// the file alone, nor gains by naming another repo. workflow_policy
+// rulesets only tighten what it grants.
 //
 // The file:
 //
@@ -7456,7 +7459,7 @@ type ClientInterface interface {
 
 	// SetOrgActionsPolicyWithBody Set the org's Actions policy repo
 	//
-	// One of the org's repos, or none. Its policy file then decides what loosens Actions' defaults for every repo of the org, so protect the repo with an enterprise ruleset, out of the org owners' reach, to keep an owner from changing it alone.
+	// One of the org's repos, or none. Its policy file then decides what loosens Actions' defaults for every repo of the org, but only while an enterprise ruleset with no bypass actors guards the repo (see ActionsPolicy), so naming an unguarded repo loosens nothing.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -7465,7 +7468,7 @@ type ClientInterface interface {
 
 	// SetOrgActionsPolicy Set the org's Actions policy repo
 	//
-	// One of the org's repos, or none. Its policy file then decides what loosens Actions' defaults for every repo of the org, so protect the repo with an enterprise ruleset, out of the org owners' reach, to keep an owner from changing it alone.
+	// One of the org's repos, or none. Its policy file then decides what loosens Actions' defaults for every repo of the org, but only while an enterprise ruleset with no bypass actors guards the repo (see ActionsPolicy), so naming an unguarded repo loosens nothing.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -11390,7 +11393,7 @@ func (c *Client) GetOrgActionsPolicy(ctx context.Context, org OrgParam, reqEdito
 
 // SetOrgActionsPolicyWithBody Set the org's Actions policy repo
 //
-// One of the org's repos, or none. Its policy file then decides what loosens Actions' defaults for every repo of the org, so protect the repo with an enterprise ruleset, out of the org owners' reach, to keep an owner from changing it alone.
+// One of the org's repos, or none. Its policy file then decides what loosens Actions' defaults for every repo of the org, but only while an enterprise ruleset with no bypass actors guards the repo (see ActionsPolicy), so naming an unguarded repo loosens nothing.
 //
 // Takes any type of body and a specified content type.
 //
@@ -11409,7 +11412,7 @@ func (c *Client) SetOrgActionsPolicyWithBody(ctx context.Context, org OrgParam, 
 
 // SetOrgActionsPolicy Set the org's Actions policy repo
 //
-// One of the org's repos, or none. Its policy file then decides what loosens Actions' defaults for every repo of the org, so protect the repo with an enterprise ruleset, out of the org owners' reach, to keep an owner from changing it alone.
+// One of the org's repos, or none. Its policy file then decides what loosens Actions' defaults for every repo of the org, but only while an enterprise ruleset with no bypass actors guards the repo (see ActionsPolicy), so naming an unguarded repo loosens nothing.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -33518,7 +33521,7 @@ type ClientWithResponsesInterface interface {
 
 	// SetOrgActionsPolicyWithBodyWithResponse Set the org's Actions policy repo
 	//
-	// One of the org's repos, or none. Its policy file then decides what loosens Actions' defaults for every repo of the org, so protect the repo with an enterprise ruleset, out of the org owners' reach, to keep an owner from changing it alone.
+	// One of the org's repos, or none. Its policy file then decides what loosens Actions' defaults for every repo of the org, but only while an enterprise ruleset with no bypass actors guards the repo (see ActionsPolicy), so naming an unguarded repo loosens nothing.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -33527,7 +33530,7 @@ type ClientWithResponsesInterface interface {
 
 	// SetOrgActionsPolicyWithResponse Set the org's Actions policy repo
 	//
-	// One of the org's repos, or none. Its policy file then decides what loosens Actions' defaults for every repo of the org, so protect the repo with an enterprise ruleset, out of the org owners' reach, to keep an owner from changing it alone.
+	// One of the org's repos, or none. Its policy file then decides what loosens Actions' defaults for every repo of the org, but only while an enterprise ruleset with no bypass actors guards the repo (see ActionsPolicy), so naming an unguarded repo loosens nothing.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -53976,7 +53979,7 @@ func (c *ClientWithResponses) GetOrgActionsPolicyWithResponse(ctx context.Contex
 
 // SetOrgActionsPolicyWithBodyWithResponse Set the org's Actions policy repo
 //
-// One of the org's repos, or none. Its policy file then decides what loosens Actions' defaults for every repo of the org, so protect the repo with an enterprise ruleset, out of the org owners' reach, to keep an owner from changing it alone.
+// One of the org's repos, or none. Its policy file then decides what loosens Actions' defaults for every repo of the org, but only while an enterprise ruleset with no bypass actors guards the repo (see ActionsPolicy), so naming an unguarded repo loosens nothing.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -53991,7 +53994,7 @@ func (c *ClientWithResponses) SetOrgActionsPolicyWithBodyWithResponse(ctx contex
 
 // SetOrgActionsPolicyWithResponse Set the org's Actions policy repo
 //
-// One of the org's repos, or none. Its policy file then decides what loosens Actions' defaults for every repo of the org, so protect the repo with an enterprise ruleset, out of the org owners' reach, to keep an owner from changing it alone.
+// One of the org's repos, or none. Its policy file then decides what loosens Actions' defaults for every repo of the org, but only while an enterprise ruleset with no bypass actors guards the repo (see ActionsPolicy), so naming an unguarded repo loosens nothing.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
