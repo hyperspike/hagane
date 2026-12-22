@@ -20,6 +20,7 @@ import (
 	"github.com/hyperspike/hagane/internal/actions/gen/ping/v1/pingv1connect"
 	runnerv1 "github.com/hyperspike/hagane/internal/actions/gen/runner/v1"
 	"github.com/hyperspike/hagane/internal/actions/gen/runner/v1/runnerv1connect"
+	"github.com/hyperspike/hagane/internal/issuer"
 	"github.com/hyperspike/hagane/internal/secrets"
 	"github.com/hyperspike/hagane/internal/store"
 	"github.com/hyperspike/hagane/internal/store/db"
@@ -46,6 +47,7 @@ type Service struct {
 	url  string
 	now  func() time.Time
 	seal secrets.Sealer
+	oidc *issuer.Issuer
 	// masks are each running task's secret values, which its log lines
 	// are masked of before they're stored (the runner masks them first).
 	mu    sync.Mutex
@@ -60,6 +62,9 @@ type Options struct {
 	Now func() time.Time
 	// Secrets opens Actions secrets; without one, tasks get none.
 	Secrets secrets.Sealer
+	// OIDC is the Actions issuer (NewOIDCIssuer); without one, no job
+	// gets OIDC tokens.
+	OIDC *issuer.Issuer
 }
 
 // NewService serves the runner protocol on st (as hagane_app, with no
@@ -71,7 +76,8 @@ func NewService(st *store.Store, o Options) *Service {
 	if o.Secrets == nil {
 		o.Secrets = secrets.None{}
 	}
-	return &Service{store: st, url: strings.TrimSuffix(o.URL, "/"), now: o.Now, seal: o.Secrets, masks: map[int64][]string{}}
+	return &Service{store: st, url: strings.TrimSuffix(o.URL, "/"), now: o.Now, seal: o.Secrets, oidc: o.OIDC,
+		masks: map[int64][]string{}}
 }
 
 // Handler serves the runner and ping services under Prefix.
@@ -80,6 +86,10 @@ func (s *Service) Handler() http.Handler {
 	limit := connect.WithReadMaxBytes(maxRequest)
 	mux.Handle(runnerv1connect.NewRunnerServiceHandler(s, limit))
 	mux.Handle(pingv1connect.NewPingServiceHandler(ping{}, limit))
+	mux.HandleFunc("GET /_apis/pipelines/workflows/{run}/idtoken", s.idToken)
+	if s.oidc != nil {
+		s.oidc.Register(mux) // its discovery and JWKS, under Prefix
+	}
 	return http.StripPrefix(Prefix, mux)
 }
 
@@ -307,6 +317,9 @@ func (s *Service) task(ctx context.Context, r runner, id int64) (*runnerv1.Task,
 		"gitea_runtime_token":         "",
 		"forgejo_runtime_token":       "",
 		"secret_source":               "None",
+	}
+	if err := s.taskIDToken(ctx, r, id, t.RunID, token, gh); err != nil {
+		return nil, internal(ctx, "a task's OIDC", err)
 	}
 	c, err := structpb.NewStruct(gh)
 	if err != nil {

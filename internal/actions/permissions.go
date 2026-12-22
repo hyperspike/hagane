@@ -25,6 +25,7 @@ var scopes = map[string][2][]string{
 	"actions":       {{"repo.actions.read"}, {"repo.actions.read", "repo.actions.write"}},
 }
 
+// id-token is JobIDToken's.
 var grantsNothing = map[string]bool{
 	"attestations": true, "deployments": true, "discussions": true, "id-token": true, "models": true,
 	"packages": true, "pages": true, "repository-projects": true, "security-events": true,
@@ -90,6 +91,30 @@ func JobPermissions(workflow, job *yaml.Node, trust string) ([]string, error) {
 	}
 	sort.Strings(perms)
 	return slices.Compact(perms), nil
+}
+
+// JobIDToken says a job may ask for OIDC tokens (§5.3): its permissions:
+// (else its workflow's) grant id-token: write, or are write-all, and its
+// run may hold writes (Writes). GitHub's default grants none.
+func JobIDToken(workflow, job *yaml.Node, trust string) bool {
+	n := job
+	if n == nil || n.Kind == 0 {
+		n = workflow
+	}
+	if !Writes(trust) || n == nil {
+		return false
+	}
+	switch n.Kind {
+	case yaml.ScalarNode:
+		return n.Value == "write-all"
+	case yaml.MappingNode:
+		for i := 0; i+1 < len(n.Content); i += 2 {
+			if n.Content[i].Value == "id-token" {
+				return n.Content[i+1].Value == "write"
+			}
+		}
+	}
+	return false
 }
 
 func all(level int) []string {

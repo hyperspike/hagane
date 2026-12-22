@@ -1,6 +1,7 @@
 package server_test
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -9,6 +10,8 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	"github.com/coreos/go-oidc/v3/oidc"
+	"github.com/google/uuid"
 
 	"github.com/hyperspike/hagane/client"
 	"github.com/hyperspike/hagane/internal/actions"
@@ -24,17 +27,27 @@ type actionsRig struct {
 	h   *harness
 	svc *actions.Service
 	rc  runnerv1connect.RunnerServiceClient
+	url string // the runner service's, and the Actions issuer's base
 }
 
 func newActionsRig(t *testing.T) *actionsRig {
 	h := newHarness(t)
-	svc := actions.NewService(&store.Store{Pool: h.srv.DB.App}, actions.Options{URL: h.ts.URL, Now: func() time.Time { return fixture.Now },
-		Secrets: h.srv.Secrets})
+	// The runner service is served at its own URL, which is the Actions
+	// issuer's too, so it's made once that URL is known.
+	var handler http.Handler
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { handler.ServeHTTP(w, r) }))
+	t.Cleanup(srv.Close)
+	// The OIDC issuer's clock is the real one: a verifier checks expiry.
+	oidc := actions.NewOIDCIssuer(h.srv.DB.App, srv.URL, nil, nil)
+	if err := oidc.Init(ctx); err != nil {
+		t.Fatal(err)
+	}
+	svc := actions.NewService(&store.Store{Pool: h.srv.DB.App}, actions.Options{URL: srv.URL, Now: func() time.Time { return fixture.Now },
+		Secrets: h.srv.Secrets, OIDC: oidc})
 	mux := http.NewServeMux()
 	mux.Handle(actions.Prefix+"/", svc.Handler())
-	srv := httptest.NewServer(mux)
-	t.Cleanup(srv.Close)
-	return &actionsRig{h: h, svc: svc, rc: runnerv1connect.NewRunnerServiceClient(srv.Client(), srv.URL+actions.Prefix)}
+	handler = mux
+	return &actionsRig{h: h, svc: svc, rc: runnerv1connect.NewRunnerServiceClient(srv.Client(), srv.URL+actions.Prefix), url: srv.URL}
 }
 
 func (r *actionsRig) drain(t *testing.T) {
@@ -432,5 +445,173 @@ func TestEscapeSpike(t *testing.T) {
 	if err := h.srv.DB.Super.QueryRow(ctx, `SELECT count(*) FROM audit_log WHERE event = 'actions.secrets.delivered'`).Scan(&delivered); err != nil ||
 		delivered != 0 {
 		t.Fatalf("deliveries %d %v", delivered, err)
+	}
+}
+
+const oidcCI = `name: Deploy
+on: push
+jobs:
+  deploy:
+    runs-on: linux
+    permissions: {id-token: write, contents: read}
+    steps: [{run: echo}]
+  plain:
+    runs-on: linux
+    steps: [{run: echo}]
+`
+
+// TestActionsOIDC (S4 A6): a trusted job with id-token: write gets a
+// token a cloud's trust policy accepts, verified as a cloud does, through
+// the Actions issuer's discovery and JWKS; no other job does.
+func TestActionsOIDC(t *testing.T) {
+	r := newActionsRig(t)
+	h, git := r.h, r.h.srv.Git
+	if _, err := h.srv.DB.Super.Exec(ctx, `UPDATE principals SET gitdb_id = 42 WHERE id = $1`, fixture.Bob); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.srv.DB.Super.Exec(ctx, `UPDATE principals SET gitdb_id = 43 WHERE id = $1`, fixture.AgentBob); err != nil {
+		t.Fatal(err)
+	}
+	git.UserIDs = map[string]int64{"bob": 42, "agent-bob": 43}
+	r.drain(t)
+	head := git.PushAs(fixture.RepoWidgets, "main", "Deploy", map[string]string{".github/workflows/deploy.yml": oidcCI}, 42)
+	r.drain(t)
+
+	run := r.runner(t, "widgets", client.RunnerStandard)
+	tasks := map[string]*runnerv1.Task{}
+	for range 2 {
+		task := run.fetch(t)
+		if task == nil {
+			t.Fatal("too few tasks")
+		}
+		tasks[jobOf(task)] = task
+	}
+	deploy, plain := tasks["deploy"], tasks["plain"]
+	ctxOf := func(task *runnerv1.Task, k string) string { return task.Context.Fields[k].GetStringValue() }
+	u := ctxOf(deploy, "actions_id_token_request_url")
+	if u == "" || ctxOf(deploy, "forgejo_actions_id_token_request_url") != u ||
+		ctxOf(deploy, "actions_id_token_request_token") != deploy.Secrets["GITHUB_TOKEN"] ||
+		ctxOf(deploy, "forgejo_actions_id_token_request_token") != deploy.Secrets["GITHUB_TOKEN"] {
+		t.Fatalf("deploy's context: %v", deploy.Context.Fields)
+	}
+	if ctxOf(plain, "actions_id_token_request_url") != "" || ctxOf(plain, "forgejo_actions_id_token_request_url") != "" {
+		t.Fatal("a job without id-token: write may ask for a token")
+	}
+
+	// What core.getIDToken does.
+	ask := func(url, token string) (int, string) {
+		t.Helper()
+		req, _ := http.NewRequest("GET", url, nil)
+		if token != "" {
+			req.Header.Set("Authorization", "Bearer "+token)
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		var out struct {
+			Value string `json:"value"`
+		}
+		_ = json.NewDecoder(resp.Body).Decode(&out)
+		return resp.StatusCode, out.Value
+	}
+	code, tok := ask(u+"&audience=sts.amazonaws.com", deploy.Secrets["GITHUB_TOKEN"])
+	if code != 200 || tok == "" {
+		t.Fatalf("the token: %d", code)
+	}
+	// As a cloud verifies it: discovery at the issuer, its JWKS, RS256.
+	p, err := oidc.NewProvider(ctx, r.url+actions.OIDCPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	idt, err := p.VerifierContext(ctx, &oidc.Config{ClientID: "sts.amazonaws.com", SupportedSigningAlgs: []string{"RS256"}}).Verify(ctx, tok)
+	if err != nil {
+		t.Fatalf("verify: %v", err)
+	}
+	var cl map[string]any
+	if err := idt.Claims(&cl); err != nil {
+		t.Fatal(err)
+	}
+	for k, v := range map[string]string{"sub": "repo:acme/widgets:ref:refs/heads/main", "repository": "acme/widgets",
+		"repository_owner": "acme", "repository_id": fixture.RepoWidgets, "repository_visibility": "private", "ref": "refs/heads/main",
+		"ref_type": "branch", "sha": head, "event_name": "push", "actor": "bob", "actor_id": fixture.Bob, "workflow": "Deploy",
+		"workflow_ref": "acme/widgets/.github/workflows/deploy.yml@refs/heads/main", "workflow_sha": head,
+		"job_workflow_ref": "acme/widgets/.github/workflows/deploy.yml@refs/heads/main", "run_attempt": "1",
+		"runner_environment": "self-hosted"} {
+		if cl[k] != v {
+			t.Errorf("claim %s: %v, want %s", k, cl[k], v)
+		}
+	}
+	if idt.Expiry.Sub(idt.IssuedAt) != actions.OIDCTTL {
+		t.Errorf("lifetime %s", idt.Expiry.Sub(idt.IssuedAt))
+	}
+	// The audience defaults to the server.
+	if code, tok := ask(u, deploy.Secrets["GITHUB_TOKEN"]); code != 200 {
+		t.Fatalf("no audience: %d", code)
+	} else if _, err := p.VerifierContext(ctx, &oidc.Config{ClientID: r.url}).Verify(ctx, tok); err != nil {
+		t.Fatalf("the default audience: %v", err)
+	}
+
+	// Refused: no token, plain's token, another run, a bad audience.
+	for what, c := range map[string]struct {
+		url, token string
+		want       int
+	}{
+		"no token":           {u, "", 401},
+		"plain's token":      {u, plain.Secrets["GITHUB_TOKEN"], 403},
+		"a user's token":     {u, fixture.TokenBob, 401},
+		"another run":        {strings.Replace(u, "/workflows/", "/workflows/9", 1), deploy.Secrets["GITHUB_TOKEN"], 403},
+		"a spaced audience":  {u + "&audience=a%20b", deploy.Secrets["GITHUB_TOKEN"], 400},
+		"a forged job token": {u, actions.JobTokenPrefix + strings.Repeat("0", 64), 403},
+	} {
+		if code, _ := ask(c.url, c.token); code != c.want {
+			t.Errorf("%s: %d, want %d", what, code, c.want)
+		}
+	}
+	var issued int
+	if err := h.srv.DB.Super.QueryRow(ctx, `SELECT count(*) FROM audit_log WHERE event = 'actions.oidc.issued'
+		AND detail->>'sub' = 'repo:acme/widgets:ref:refs/heads/main' AND detail->>'job' = 'deploy'`).Scan(&issued); err != nil || issued != 2 {
+		t.Fatalf("audited %d %v", issued, err)
+	}
+	var aud string
+	_ = h.srv.DB.Super.QueryRow(ctx, `SELECT detail->>'audience' FROM audit_log WHERE event = 'actions.oidc.issued' ORDER BY seq LIMIT 1`).Scan(&aud)
+	if aud != "sts.amazonaws.com" {
+		t.Errorf("the audited audience %q", aud)
+	}
+	// Once the task ends, no more.
+	run.finish(t, deploy)
+	run.finish(t, plain)
+	if code, _ := ask(u, deploy.Secrets["GITHUB_TOKEN"]); code != 403 {
+		t.Fatalf("after the task: %d", code)
+	}
+
+	// An agent's run of the same workflow gets no OIDC: not in its
+	// context, and the database refuses a job that asks.
+	git.PushAs(fixture.RepoWidgets, "agent/x", "x", map[string]string{"x": "1"}, 43)
+	r.drain(t)
+	ag := r.runner(t, "widgets", client.RunnerAgent)
+	for range 2 {
+		task := ag.fetch(t)
+		if task == nil {
+			t.Fatal("no agent task")
+		}
+		if ctxOf(task, "actions_id_token_request_url") != "" {
+			t.Fatalf("the agent's %s may ask for a token", jobOf(task))
+		}
+		ag.finish(t, task)
+	}
+	actor := uuid.MustParse(fixture.Bob)
+	for _, trust := range []string{"fork", "untrusted", "agent"} {
+		class := "standard"
+		if trust == "agent" {
+			class = "agent"
+		}
+		_, _, err := r.svc.Enqueue(ctx, actions.Run{Repo: uuid.MustParse(fixture.RepoWidgets), Workflow: "x.yml", Name: trust, Event: "push",
+			Ref: "refs/heads/main", Sha: head, Source: head, Actor: &actor, Trust: trust,
+			Jobs: []actions.Job{{Key: "j", Name: "j", Payload: []byte("{}"), RunsOn: []string{"linux"}, Class: class, IDToken: true}}})
+		if err == nil || !strings.Contains(err.Error(), "OIDC") {
+			t.Errorf("a %s run's job with an id token: %v", trust, err)
+		}
 	}
 }

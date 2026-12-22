@@ -1,6 +1,6 @@
 # S4: Actions
 
-*Design, 2026-12-21. Built so far: A1 (the runner service), A2 (workflows on push and pull requests), A3 (job tokens, and git with them), A4 (secrets, variables, and the run API) and A5 (the trust table, and the escape spike).*
+*Design, 2026-12-21. Built so far: A1 (the runner service), A2 (workflows on push and pull requests), A3 (job tokens, and git with them), A4 (secrets, variables, and the run API), A5 (the trust table, and the escape spike) and A6's OIDC half.*
 
 S4's exit is **CI, plus the agent sandbox, on Hagane** (architecture §8): stock forgejo-runner and gitea-runner register with Hagane and run GitHub-Actions workflows, and agent work runs under the trusted-workflow policy instead of forge-operator's fork, home repo and main repo layout. The behaviour to match is in the [Actions inventory](../research/inventory/actions.md). This page settles how Hagane does it, and where it deliberately does not copy Forgejo.
 
@@ -162,6 +162,7 @@ The runtime token (artifacts, and the cache scope) is an HS256 JWT keyed from a 
 
   So the Actions issuer signs **RS256** with an RSA-2048 key of its own: a Transit `rsa-2048` key with PKCS#1 v1.5 signatures in production, or a DB key in development. Its JWKS sets `use: sig` and `alg: RS256`. Hagane's other tokens (gitdb and the registry) stay ES256 on the existing issuer.
 - **A6's exit** includes a real federation into each of the three clouds, done by hand once, with the trust-policy snippets kept in the docs.
+- *As built (A6, OIDC):* the issuer is `issuer.Issuer` with `Alg: RS256` and keys of its own (signing_keys purpose `actions`, or Transit `rsa-2048`). The request token is the job token, and the URL is given only to jobs that may have one (`id_token`, refused by the database for runs that may not write). Tokens last 10 minutes and are audited (`actions.oidc.issued`). The snippets are in [the OIDC guide](../guides/actions-oidc.md); **the hand federation into the three clouds is still to do.**
 
 ## 6. The rules engine
 

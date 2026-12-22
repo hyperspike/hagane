@@ -8,17 +8,21 @@ import (
 	"go.yaml.in/yaml/v4"
 )
 
-func TestJobPermissions(t *testing.T) {
-	node := func(s string) *yaml.Node {
-		if s == "" {
-			return &yaml.Node{}
-		}
-		var n yaml.Node
-		if err := yaml.Unmarshal([]byte(s), &n); err != nil {
-			t.Fatal(err)
-		}
-		return n.Content[0]
+// node is s's YAML node; an empty one for "".
+func node(t *testing.T, s string) *yaml.Node {
+	t.Helper()
+	if s == "" {
+		return &yaml.Node{}
 	}
+	var n yaml.Node
+	if err := yaml.Unmarshal([]byte(s), &n); err != nil {
+		t.Fatal(err)
+	}
+	return n.Content[0]
+}
+
+func TestJobPermissions(t *testing.T) {
+	node := func(s string) *yaml.Node { return node(t, s) }
 	for _, c := range []struct {
 		name, workflow, job, trust string
 		want                       string // comma-separated; "!" for an error
@@ -50,6 +54,27 @@ func TestJobPermissions(t *testing.T) {
 		}
 		if err != nil || !slices.Equal(got, strings.Split(c.want, ",")) {
 			t.Errorf("%s: %v %v, want %s", c.name, got, err, c.want)
+		}
+	}
+}
+
+func TestJobIDToken(t *testing.T) {
+	for _, c := range []struct {
+		name, workflow, job, trust string
+		want                       bool
+	}{
+		{"none asked", "", "", "trusted", false},
+		{"the job asks", "", "{id-token: write, contents: read}", "trusted", true},
+		{"the workflow asks", "{id-token: write}", "", "default", true},
+		{"the job's replaces it", "{id-token: write}", "{contents: read}", "trusted", false},
+		{"write-all", "write-all", "", "trusted", true},
+		{"read only", "{id-token: read}", "", "trusted", false},
+		{"a fork's", "{id-token: write}", "", "fork", false},
+		{"an untrusted run's", "write-all", "", "untrusted", false},
+		{"an agent's", "{id-token: write}", "", "agent", false},
+	} {
+		if got := JobIDToken(node(t, c.workflow), node(t, c.job), c.trust); got != c.want {
+			t.Errorf("%s: %v", c.name, got)
 		}
 	}
 }

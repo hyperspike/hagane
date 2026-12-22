@@ -158,7 +158,11 @@ func newStackOpts(t *testing.T, o stackOptions) *stack {
 	is.Register(mux)
 	srv := server.NewServer(&store.Store{Pool: d.App}, git, server.Options{Issuer: is, GitURL: ts.URL})
 	mux.Handle("/api/", server.New(srv))
-	runs := actions.NewService(&store.Store{Pool: d.App}, actions.Options{URL: ts.URL})
+	oidc := actions.NewOIDCIssuer(d.App, ts.URL, nil, nil)
+	if err := oidc.Init(ctx); err != nil {
+		t.Fatal(err)
+	}
+	runs := actions.NewService(&store.Store{Pool: d.App}, actions.Options{URL: ts.URL, OIDC: oidc})
 	mux.Handle(actions.Prefix+"/", runs.Handler())
 	gitURL, err := url.Parse(strings.TrimSuffix(g.RemoteURL("x", ""), "/x.git"))
 	if err != nil {

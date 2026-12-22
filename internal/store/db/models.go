@@ -751,6 +751,7 @@ type SigningKey struct {
 	CreatedAt  time.Time
 	RetiredAt  *time.Time
 	PublicKey  []byte
+	Purpose    string
 }
 
 type SpiffeTrustDomain struct {
@@ -855,6 +856,7 @@ type WorkflowJob struct {
 	QueuedAt     *time.Time
 	IfExpr       string
 	Permissions  []string
+	IDToken      bool
 }
 
 type WorkflowRun struct {

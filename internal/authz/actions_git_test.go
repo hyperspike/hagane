@@ -250,10 +250,16 @@ func realCheckout(t *testing.T, bin string) {
 	actor := uuid.MustParse(fixture.Alice)
 	payload := "name: checkout\non: push\njobs:\n  checkout:\n    name: checkout\n    runs-on: hagane-test\n    steps:\n" +
 		"      - uses: actions/checkout@v4\n" +
-		"      - run: echo \"checked out $(git rev-parse HEAD)\" && test -f README.md\n"
+		"      - run: echo \"checked out $(git rev-parse HEAD)\" && test -f README.md\n" +
+		// The runner hands the step what core.getIDToken asks with (A6).
+		"      - run: |\n" +
+		"          test -n \"$ACTIONS_ID_TOKEN_REQUEST_URL\"\n" +
+		"          curl -sf -H \"Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN\" \"$ACTIONS_ID_TOKEN_REQUEST_URL&audience=hagane-test\" | grep -q '\"value\"'\n" +
+		"          echo got an OIDC token\n"
 	run, _, err := st.runs.Enqueue(ctx, actions.Run{Repo: c.JSON201.Id, Workflow: ".github/workflows/checkout.yml", Name: "checkout",
 		Event: "push", Ref: "refs/heads/main", Sha: tip, Source: tip, Actor: &actor, Trust: "trusted",
-		Jobs: []actions.Job{{Key: "checkout", Name: "checkout", Class: "standard", RunsOn: []string{"hagane-test"}, Payload: []byte(payload)}}})
+		Jobs: []actions.Job{{Key: "checkout", Name: "checkout", Class: "standard", RunsOn: []string{"hagane-test"}, Payload: []byte(payload),
+			IDToken: true}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -293,7 +299,7 @@ func realCheckout(t *testing.T, bin string) {
 		}
 		time.Sleep(300 * time.Millisecond)
 	}
-	if s := status(); s != "success" || !strings.Contains(text, "checked out "+tip) {
+	if s := status(); s != "success" || !strings.Contains(text, "checked out "+tip) || !strings.Contains(text, "got an OIDC token") {
 		t.Fatalf("the run is %s; log:\n%s\n--- runner:\n%s", s, text, out.String())
 	}
 }

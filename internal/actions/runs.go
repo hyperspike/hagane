@@ -47,6 +47,8 @@ type Job struct {
 	If string
 	// Permissions are its token's (JobPermissions).
 	Permissions []string
+	// IDToken says it may ask for OIDC tokens (JobIDToken).
+	IDToken bool
 }
 
 // Enqueue creates a run and its jobs in one transaction; the jobs that
@@ -73,7 +75,7 @@ func (s *Service) Enqueue(ctx context.Context, r Run) (id, number int64, err err
 		for _, j := range r.Jobs {
 			if _, err := q.ActionsAddJob(ctx, db.ActionsAddJobParams{Run: run.ID, Key: j.Key, Name: j.Name, Payload: j.Payload,
 				RunsOn: orEmpty(j.RunsOn), Class: j.Class, Needs: orEmpty(j.Needs), IfExpr: j.If,
-				Permissions: permsOr(j.Permissions), Now: now}); err != nil {
+				Permissions: permsOr(j.Permissions), IDToken: j.IDToken, Now: now}); err != nil {
 				return 0, 0, fmt.Errorf("actions: job %s: %w", j.Key, err)
 			}
 		}

@@ -140,7 +140,8 @@ func jobsOf(content []byte, git *model.GithubContext, class, trust string) ([]Jo
 			return nil, fmt.Errorf("job %s: %w", id, err)
 		}
 		jobs = append(jobs, Job{Key: key, Name: name, Payload: payload, RunsOn: job.RunsOn(), Class: class,
-			Needs: job.Needs(), If: strings.TrimSpace(job.If.Value), Permissions: perms})
+			Needs: job.Needs(), If: strings.TrimSpace(job.If.Value), Permissions: perms,
+			IDToken: JobIDToken(&swf.RawPermissions, &job.RawPermissions, trust)})
 	}
 	if len(jobs) == 0 {
 		return nil, fmt.Errorf("no jobs")

@@ -5,7 +5,8 @@
 //	GET /.well-known/openid-configuration
 //	GET /.well-known/jwks.json
 //
-// Keys are ES256, in a Keyring: OpenBao's Transit engine in production
+// Keys are ES256 (RS256 for the Actions issuer, Options.Alg), in a
+// Keyring: OpenBao's Transit engine in production
 // (TransitKeys: the private key never leaves OpenBao), or signing_keys in
 // development (DBKeys). The newest key signs; every published key is in
 // the JWKS, so a rotation doesn't break tokens in flight. Rotation keeps
@@ -17,7 +18,6 @@ package issuer
 import (
 	"context"
 	"crypto"
-	"crypto/ecdsa"
 	_ "crypto/sha256" // for crypto.SHA256
 	"encoding/base64"
 	"encoding/json"
@@ -43,13 +43,21 @@ type Options struct {
 	Now func() time.Time
 	// Keys is where the signing keys live; signing_keys (DBKeys) if nil.
 	Keys Keyring
+	// Alg is the signing algorithm: ES256 (the default) or RS256. Keys
+	// must hold keys of its type.
+	Alg jose.SignatureAlgorithm
+	// Claims are the claims the discovery document lists, beyond the
+	// registered ones; preferred_username and gitdb_scope by default.
+	Claims []string
 }
 
 // Issuer signs tokens.
 type Issuer struct {
-	keys Keyring
-	url  string
-	now  func() time.Time
+	keys   Keyring
+	url    string
+	now    func() time.Time
+	alg    jose.SignatureAlgorithm
+	claims []string
 
 	mu        sync.Mutex
 	published []PublicKey // newest (the signing key) first
@@ -59,7 +67,7 @@ type Issuer struct {
 // PublicKey is a published key.
 type PublicKey struct {
 	Kid string
-	Key *ecdsa.PublicKey
+	Key crypto.PublicKey // *ecdsa.PublicKey (ES256) or *rsa.PublicKey (RS256)
 }
 
 // Keyring keeps the signing keys.
@@ -68,7 +76,8 @@ type Keyring interface {
 	Init(ctx context.Context) error
 	// Keys are the published keys, the signing key first.
 	Keys(ctx context.Context) ([]PublicKey, error)
-	// Sign signs input (the JWS signing input) with key kid: ES256, r || s.
+	// Sign signs input (the JWS signing input) with key kid: for ES256,
+	// r || s; for RS256, the PKCS#1 v1.5 signature.
 	Sign(ctx context.Context, kid string, input []byte) ([]byte, error)
 	// Rotate makes a new signing key, keeping the one before published.
 	Rotate(ctx context.Context) error
@@ -88,10 +97,19 @@ func New(pool *pgxpool.Pool, opt Options) *Issuer {
 	if opt.Now == nil {
 		opt.Now = time.Now
 	}
+	if opt.Alg == "" {
+		opt.Alg = jose.ES256
+	}
+	if opt.Alg != jose.ES256 && opt.Alg != jose.RS256 {
+		panic("issuer: ES256 or RS256")
+	}
 	if opt.Keys == nil {
 		opt.Keys = NewDBKeys(pool, opt.Now)
 	}
-	return &Issuer{keys: opt.Keys, url: strings.TrimRight(opt.URL, "/"), now: opt.Now}
+	if opt.Claims == nil {
+		opt.Claims = []string{"preferred_username", "gitdb_scope"}
+	}
+	return &Issuer{keys: opt.Keys, url: strings.TrimRight(opt.URL, "/"), now: opt.Now, alg: opt.Alg, claims: opt.Claims}
 }
 
 // URL is the issuer.
@@ -119,7 +137,7 @@ func (i *Issuer) Rotate(ctx context.Context) error {
 }
 
 // kid is the key's RFC 7638 thumbprint, so it names the key itself.
-func kid(pub *ecdsa.PublicKey) string {
+func kid(pub crypto.PublicKey) string {
 	tp, err := (&jose.JSONWebKey{Key: pub}).Thumbprint(crypto.SHA256)
 	if err != nil {
 		panic(err)
@@ -157,17 +175,18 @@ type opaque struct {
 	ctx  context.Context
 	keys Keyring
 	pub  PublicKey
+	alg  jose.SignatureAlgorithm
 }
 
 func (o opaque) Public() *jose.JSONWebKey {
-	return &jose.JSONWebKey{Key: o.pub.Key, KeyID: o.pub.Kid, Algorithm: string(jose.ES256), Use: "sig"}
+	return &jose.JSONWebKey{Key: o.pub.Key, KeyID: o.pub.Kid, Algorithm: string(o.alg), Use: "sig"}
 }
 
-func (o opaque) Algs() []jose.SignatureAlgorithm { return []jose.SignatureAlgorithm{jose.ES256} }
+func (o opaque) Algs() []jose.SignatureAlgorithm { return []jose.SignatureAlgorithm{o.alg} }
 
 func (o opaque) SignPayload(payload []byte, alg jose.SignatureAlgorithm) ([]byte, error) {
-	if alg != jose.ES256 {
-		return nil, fmt.Errorf("issuer: %s isn't ES256", alg)
+	if alg != o.alg {
+		return nil, fmt.Errorf("issuer: %s isn't %s", alg, o.alg)
 	}
 	return o.keys.Sign(o.ctx, o.pub.Kid, payload)
 }
@@ -190,7 +209,7 @@ func (i *Issuer) Sign(ctx context.Context, t Token) (string, time.Time, error) {
 	if t.TTL > MaxTTL {
 		return "", time.Time{}, fmt.Errorf("issuer: a token lives at most %s", MaxTTL)
 	}
-	signer, err := jose.NewSigner(jose.SigningKey{Algorithm: jose.ES256, Key: opaque{ctx: ctx, keys: i.keys, pub: keys[0]}},
+	signer, err := jose.NewSigner(jose.SigningKey{Algorithm: i.alg, Key: opaque{ctx: ctx, keys: i.keys, pub: keys[0], alg: i.alg}},
 		(&jose.SignerOptions{}).WithType("JWT"))
 	if err != nil {
 		return "", time.Time{}, err
@@ -209,17 +228,22 @@ func (i *Issuer) Sign(ctx context.Context, t Token) (string, time.Time, error) {
 }
 
 // Register adds the discovery document and the JWKS to mux.
-func (i *Issuer) Register(mux *http.ServeMux) {
-	mux.HandleFunc("GET /.well-known/openid-configuration", func(w http.ResponseWriter, _ *http.Request) {
+func (i *Issuer) Register(mux *http.ServeMux) { i.RegisterAt(mux, "") }
+
+// RegisterAt adds them under prefix (the issuer URL's path, as
+// /api/actions), where a verifier looks for them.
+func (i *Issuer) RegisterAt(mux *http.ServeMux, prefix string) {
+	mux.HandleFunc("GET "+prefix+"/.well-known/openid-configuration", func(w http.ResponseWriter, _ *http.Request) {
 		write(w, map[string]any{
 			"issuer": i.url, "jwks_uri": i.url + "/.well-known/jwks.json",
-			"id_token_signing_alg_values_supported": []string{"ES256"},
+			"id_token_signing_alg_values_supported": []string{string(i.alg)},
 			"subject_types_supported":               []string{"public"},
 			"response_types_supported":              []string{"id_token"},
-			"claims_supported":                      []string{"sub", "aud", "exp", "iat", "nbf", "jti", "preferred_username", "gitdb_scope"},
+			"scopes_supported":                      []string{"openid"},
+			"claims_supported":                      append([]string{"sub", "aud", "exp", "iat", "nbf", "jti", "iss"}, i.claims...),
 		})
 	})
-	mux.HandleFunc("GET /.well-known/jwks.json", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("GET "+prefix+"/.well-known/jwks.json", func(w http.ResponseWriter, r *http.Request) {
 		keys, err := i.current(r.Context())
 		if err != nil {
 			http.Error(w, "no keys", http.StatusServiceUnavailable)
@@ -227,7 +251,7 @@ func (i *Issuer) Register(mux *http.ServeMux) {
 		}
 		set := jose.JSONWebKeySet{}
 		for _, k := range keys {
-			set.Keys = append(set.Keys, jose.JSONWebKey{Key: k.Key, KeyID: k.Kid, Algorithm: "ES256", Use: "sig"})
+			set.Keys = append(set.Keys, jose.JSONWebKey{Key: k.Key, KeyID: k.Kid, Algorithm: string(i.alg), Use: "sig"})
 		}
 		write(w, set)
 	})

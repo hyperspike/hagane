@@ -5,10 +5,11 @@
 //	                 SCIM provisioning (/scim/v2), the MCP gateway (/mcp) and the
 //	                 web UI (everything else, from the embedded web/dist), and
 //	                 gitdb's AuthzProvider when HAGANE_AUTHZ_LISTEN is set
-//	hagane rotate-signing-key
-//	                 sign new tokens with a new key; the previous key stays
-//	                 published, and the one before it is retired (so rotate
-//	                 no more often than tokens live, 8h at most)
+//	hagane rotate-signing-key [actions]
+//	                 sign new tokens with a new key (the Actions issuer's,
+//	                 with actions); the previous key stays published, and
+//	                 the one before it is retired (so rotate no more often
+//	                 than tokens live, 8h at most)
 //	hagane sync-gitdb-users
 //	                 create Hagane's users and bots in gitdb and link them to
 //	                 Hagane's issuer (HAGANE_BASE_URL), as the schema owner
@@ -96,6 +97,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/go-jose/go-jose/v4"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"google.golang.org/grpc"
@@ -137,7 +139,7 @@ func main() {
 	case "sync-gitdb-users":
 		err = syncUsers(ctx)
 	case "rotate-signing-key":
-		err = rotateKey(ctx)
+		err = rotateKey(ctx, os.Args[2:])
 	case "scim-token":
 		err = scimToken(ctx, os.Args[2:])
 	case "enterprise-owner":
@@ -272,7 +274,12 @@ func serve(ctx context.Context, args []string) error {
 	mux := http.NewServeMux()
 	mux.Handle("/api/", server.New(srv))
 	// The Actions runner protocol (S4), for forgejo-runner and gitea-runner.
-	runs := actions.NewService(&store.Store{Pool: pool}, actions.Options{URL: base, Secrets: seal})
+	oidc := actions.NewOIDCIssuer(pool, base, actionsKeys(seal, pool), nil)
+	if err := oidc.Init(ctx); err != nil {
+		return err
+	}
+	slog.Info("actions issuer", "url", oidc.URL(), "keys", oidc.Backend())
+	runs := actions.NewService(&store.Store{Pool: pool}, actions.Options{URL: base, Secrets: seal, OIDC: oidc})
 	mux.Handle(actions.Prefix+"/", runs.Handler())
 	login.New(pool, login.Options{BaseURL: base, Secrets: seal}).Register(mux)
 	so := scim.Options{BaseURL: base, Issuer: base}
@@ -523,7 +530,7 @@ func enterpriseOwner(ctx context.Context, args []string) error {
 	return nil
 }
 
-func rotateKey(ctx context.Context) error {
+func rotateKey(ctx context.Context, args []string) error {
 	dsn, err := env("HAGANE_DATABASE_URL")
 	if err != nil {
 		return err
@@ -538,6 +545,12 @@ func rotateKey(ctx context.Context) error {
 		return err
 	}
 	is := issuer.New(pool, issuer.Options{Keys: issuerKeys(seal, pool)})
+	switch {
+	case len(args) == 1 && args[0] == "actions":
+		is = actions.NewOIDCIssuer(pool, "", actionsKeys(seal, pool), nil)
+	case len(args) > 0:
+		return errors.New("usage: hagane rotate-signing-key [actions]")
+	}
 	if err := is.Rotate(ctx); err != nil {
 		return err
 	}
@@ -553,6 +566,21 @@ func issuerKeys(seal secrets.Sealer, pool *pgxpool.Pool) issuer.Keyring {
 		return issuer.NewTransitKeys(t.Signer(os.Getenv("HAGANE_BAO_ISSUER_KEY")), pool, nil)
 	}
 	return issuer.NewDBKeys(pool, nil)
+}
+
+// actionsKeys are the Actions issuer's (RS256): OpenBao Transit's
+// rsa-2048 key HAGANE_BAO_ACTIONS_KEY (default hagane-actions-oidc) when
+// the secret store is OpenBao, else signing_keys's 'actions' (nil).
+func actionsKeys(seal secrets.Sealer, pool *pgxpool.Pool) issuer.Keyring {
+	t, ok := seal.(*secrets.Transit)
+	if !ok {
+		return nil
+	}
+	key := os.Getenv("HAGANE_BAO_ACTIONS_KEY")
+	if key == "" {
+		key = "hagane-actions-oidc"
+	}
+	return issuer.NewTransitKeysFor(t.RSASigner(key), pool, nil, issuer.PurposeActions, jose.RS256)
 }
 
 func listenAddr() string {

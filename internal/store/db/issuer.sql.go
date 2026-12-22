@@ -13,17 +13,24 @@ import (
 )
 
 const addSigningKey = `-- name: AddSigningKey :exec
-INSERT INTO signing_keys (kid, private_key, created_at) VALUES ($1, $2, $3)
+INSERT INTO signing_keys (kid, private_key, created_at, purpose)
+VALUES ($1, $2, $3, $4::text)
 `
 
 type AddSigningKeyParams struct {
 	Kid        string
 	PrivateKey []byte
 	CreatedAt  time.Time
+	Purpose    string
 }
 
 func (q *Queries) AddSigningKey(ctx context.Context, arg AddSigningKeyParams) error {
-	_, err := q.db.Exec(ctx, addSigningKey, arg.Kid, arg.PrivateKey, arg.CreatedAt)
+	_, err := q.db.Exec(ctx, addSigningKey,
+		arg.Kid,
+		arg.PrivateKey,
+		arg.CreatedAt,
+		arg.Purpose,
+	)
 	return err
 }
 
@@ -90,26 +97,33 @@ func (q *Queries) HandOverSigningKey(ctx context.Context, arg HandOverSigningKey
 
 const retireSigningKeys = `-- name: RetireSigningKeys :exec
 UPDATE signing_keys SET retired_at = $1::timestamptz
-WHERE retired_at IS NULL AND kid NOT IN (
-  SELECT kid FROM signing_keys WHERE retired_at IS NULL ORDER BY created_at DESC, kid LIMIT $2::int)
+WHERE purpose = $2::text AND retired_at IS NULL AND kid NOT IN (
+  SELECT kid FROM signing_keys WHERE purpose = $2::text AND retired_at IS NULL
+  ORDER BY created_at DESC, kid LIMIT $3::int)
 `
 
 type RetireSigningKeysParams struct {
-	At   time.Time
-	Keep int32
+	At      time.Time
+	Purpose string
+	Keep    int32
 }
 
 // Retires every live key but the newest keep.
 func (q *Queries) RetireSigningKeys(ctx context.Context, arg RetireSigningKeysParams) error {
-	_, err := q.db.Exec(ctx, retireSigningKeys, arg.At, arg.Keep)
+	_, err := q.db.Exec(ctx, retireSigningKeys, arg.At, arg.Purpose, arg.Keep)
 	return err
 }
 
 const signingKeys = `-- name: SigningKeys :many
 SELECT kid, private_key, public_key, created_at FROM signing_keys
-WHERE retired_at IS NULL OR retired_at > $1::timestamptz
+WHERE purpose = $1::text AND (retired_at IS NULL OR retired_at > $2::timestamptz)
 ORDER BY created_at DESC, kid LIMIT 16
 `
+
+type SigningKeysParams struct {
+	Purpose string
+	At      time.Time
+}
 
 type SigningKeysRow struct {
 	Kid        string
@@ -120,8 +134,8 @@ type SigningKeysRow struct {
 
 // The published keys: live, or retired at a time still to come (handed
 // over to Transit). A key without private_key only verifies.
-func (q *Queries) SigningKeys(ctx context.Context, at time.Time) ([]SigningKeysRow, error) {
-	rows, err := q.db.Query(ctx, signingKeys, at)
+func (q *Queries) SigningKeys(ctx context.Context, arg SigningKeysParams) ([]SigningKeysRow, error) {
+	rows, err := q.db.Query(ctx, signingKeys, arg.Purpose, arg.At)
 	if err != nil {
 		return nil, err
 	}

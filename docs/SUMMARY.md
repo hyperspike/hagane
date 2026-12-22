@@ -2,6 +2,10 @@
 
 [Architecture](README.md)
 
+# Guides
+
+- [Actions: OIDC federation](guides/actions-oidc.md)
+
 # Design
 
 - [S4: Actions](design/s4-actions.md)

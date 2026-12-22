@@ -38,7 +38,8 @@ func (q *Queries) ActionsActor(ctx context.Context, arg ActionsActorParams) (Act
 
 const actionsAddJob = `-- name: ActionsAddJob :one
 SELECT hagane_actions_add_job($1::bigint, $2::text, $3::text, $4::bytea,
-  $5::text[], $6::text, $7::text[], $8::text, $9::text[], $10::timestamptz)::bigint AS id
+  $5::text[], $6::text, $7::text[], $8::text, $9::text[],
+  $10::boolean, $11::timestamptz)::bigint AS id
 `
 
 type ActionsAddJobParams struct {
@@ -51,6 +52,7 @@ type ActionsAddJobParams struct {
 	Needs       []string
 	IfExpr      string
 	Permissions []string
+	IDToken     bool
 	Now         time.Time
 }
 
@@ -65,6 +67,7 @@ func (q *Queries) ActionsAddJob(ctx context.Context, arg ActionsAddJobParams) (i
 		arg.Needs,
 		arg.IfExpr,
 		arg.Permissions,
+		arg.IDToken,
 		arg.Now,
 	)
 	var id int64
@@ -373,6 +376,92 @@ func (q *Queries) ActionsJobToken(ctx context.Context, arg ActionsJobTokenParams
 	var id uuid.UUID
 	err := row.Scan(&id)
 	return id, err
+}
+
+const actionsOIDC = `-- name: ActionsOIDC :many
+SELECT sub::text AS sub, repository::text AS repository, repository_owner::text AS repository_owner,
+  repository_id::uuid AS repository_id, repository_owner_id::uuid AS repository_owner_id,
+  repository_visibility::text AS repository_visibility, run_id::bigint AS run_id, run_number::bigint AS run_number,
+  run_attempt::int AS run_attempt, workflow::text AS workflow, workflow_path::text AS workflow_path, event_name::text AS event_name,
+  ref::text AS ref, sha::text AS sha, source_sha::text AS source_sha, actor::text AS actor, coalesce(actor_id, '00000000-0000-0000-0000-000000000000')::uuid AS actor_id, job::text AS job,
+  trust::text AS trust, default_branch::text AS default_branch
+FROM hagane_actions_oidc($1::bytea, $2::bigint, $3::text, $4::timestamptz)
+`
+
+type ActionsOIDCParams struct {
+	Secret   []byte
+	Run      int64
+	Audience string
+	Now      time.Time
+}
+
+type ActionsOIDCRow struct {
+	Sub                  string
+	Repository           string
+	RepositoryOwner      string
+	RepositoryID         uuid.UUID
+	RepositoryOwnerID    uuid.UUID
+	RepositoryVisibility string
+	RunID                int64
+	RunNumber            int64
+	RunAttempt           int32
+	Workflow             string
+	WorkflowPath         string
+	EventName            string
+	Ref                  string
+	Sha                  string
+	SourceSha            string
+	Actor                string
+	ActorID              uuid.UUID
+	Job                  string
+	Trust                string
+	DefaultBranch        string
+}
+
+func (q *Queries) ActionsOIDC(ctx context.Context, arg ActionsOIDCParams) ([]ActionsOIDCRow, error) {
+	rows, err := q.db.Query(ctx, actionsOIDC,
+		arg.Secret,
+		arg.Run,
+		arg.Audience,
+		arg.Now,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ActionsOIDCRow{}
+	for rows.Next() {
+		var i ActionsOIDCRow
+		if err := rows.Scan(
+			&i.Sub,
+			&i.Repository,
+			&i.RepositoryOwner,
+			&i.RepositoryID,
+			&i.RepositoryOwnerID,
+			&i.RepositoryVisibility,
+			&i.RunID,
+			&i.RunNumber,
+			&i.RunAttempt,
+			&i.Workflow,
+			&i.WorkflowPath,
+			&i.EventName,
+			&i.Ref,
+			&i.Sha,
+			&i.SourceSha,
+			&i.Actor,
+			&i.ActorID,
+			&i.Job,
+			&i.Trust,
+			&i.DefaultBranch,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const actionsPut = `-- name: ActionsPut :one
@@ -1303,6 +1392,22 @@ func (q *Queries) RunnerUpdateTask(ctx context.Context, arg RunnerUpdateTaskPara
 	var status string
 	err := row.Scan(&status)
 	return status, err
+}
+
+const taskIDToken = `-- name: TaskIDToken :one
+SELECT hagane_task_id_token($1::bigint, $2::bigint)::boolean AS ok
+`
+
+type TaskIDTokenParams struct {
+	Runner int64
+	Task   int64
+}
+
+func (q *Queries) TaskIDToken(ctx context.Context, arg TaskIDTokenParams) (bool, error) {
+	row := q.db.QueryRow(ctx, taskIDToken, arg.Runner, arg.Task)
+	var ok bool
+	err := row.Scan(&ok)
+	return ok, err
 }
 
 const taskInputs = `-- name: TaskInputs :many

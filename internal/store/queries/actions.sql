@@ -45,7 +45,8 @@ SELECT id::bigint AS id, number::bigint AS number FROM hagane_actions_create_run
 
 -- name: ActionsAddJob :one
 SELECT hagane_actions_add_job(sqlc.arg(run)::bigint, sqlc.arg(key)::text, sqlc.arg(name)::text, sqlc.arg(payload)::bytea,
-  sqlc.arg(runs_on)::text[], sqlc.arg(class)::text, sqlc.arg(needs)::text[], sqlc.arg(if_expr)::text, sqlc.arg(permissions)::text[], sqlc.arg(now)::timestamptz)::bigint AS id;
+  sqlc.arg(runs_on)::text[], sqlc.arg(class)::text, sqlc.arg(needs)::text[], sqlc.arg(if_expr)::text, sqlc.arg(permissions)::text[],
+  sqlc.arg(id_token)::boolean, sqlc.arg(now)::timestamptz)::bigint AS id;
 
 -- name: RunnerTake :many
 SELECT task_id::bigint AS task_id, job_id::bigint AS job_id, attempt::int AS attempt
@@ -182,3 +183,15 @@ SELECT principal_id, granted_by, created_at FROM actions_trust WHERE repo_id = s
 
 -- name: ActionsUntrust :one
 SELECT coalesce(hagane_actions_untrust(sqlc.arg(repo)::uuid, sqlc.arg(login)::text)::text, '')::text AS result;
+
+-- name: TaskIDToken :one
+SELECT hagane_task_id_token(sqlc.arg(runner)::bigint, sqlc.arg(task)::bigint)::boolean AS ok;
+
+-- name: ActionsOIDC :many
+SELECT sub::text AS sub, repository::text AS repository, repository_owner::text AS repository_owner,
+  repository_id::uuid AS repository_id, repository_owner_id::uuid AS repository_owner_id,
+  repository_visibility::text AS repository_visibility, run_id::bigint AS run_id, run_number::bigint AS run_number,
+  run_attempt::int AS run_attempt, workflow::text AS workflow, workflow_path::text AS workflow_path, event_name::text AS event_name,
+  ref::text AS ref, sha::text AS sha, source_sha::text AS source_sha, actor::text AS actor, coalesce(actor_id, '00000000-0000-0000-0000-000000000000')::uuid AS actor_id, job::text AS job,
+  trust::text AS trust, default_branch::text AS default_branch
+FROM hagane_actions_oidc(sqlc.arg(secret)::bytea, sqlc.arg(run)::bigint, sqlc.arg(audience)::text, sqlc.arg(now)::timestamptz);

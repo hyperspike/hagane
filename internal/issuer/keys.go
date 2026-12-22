@@ -2,9 +2,11 @@ package issuer
 
 import (
 	"context"
+	"crypto"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/rsa"
 	"crypto/sha256"
 	"crypto/x509"
 	"errors"
@@ -14,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/go-jose/go-jose/v4"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/hyperspike/hagane/internal/secrets"
@@ -22,28 +25,43 @@ import (
 
 // DBKeys keeps the keys in signing_keys: for development, where there is
 // no OpenBao. A key handed over to Transit is published but doesn't sign.
+// Each issuer's keys have a purpose of their own: Hagane's (ES256) and
+// the Actions issuer's (RS256).
 type DBKeys struct {
-	q   *db.Queries
-	now func() time.Time
+	q       *db.Queries
+	now     func() time.Time
+	purpose string
+	alg     jose.SignatureAlgorithm
 
 	mu   sync.Mutex
-	priv map[string]*ecdsa.PrivateKey
+	priv map[string]crypto.Signer
 }
 
-// NewDBKeys is DBKeys on pool (as hagane_app).
+// Key purposes in signing_keys.
+const (
+	PurposeHagane  = "hagane"
+	PurposeActions = "actions"
+)
+
+// NewDBKeys is Hagane's ES256 DBKeys on pool (as hagane_app).
 func NewDBKeys(pool *pgxpool.Pool, now func() time.Time) *DBKeys {
+	return NewDBKeysFor(pool, now, PurposeHagane, jose.ES256)
+}
+
+// NewDBKeysFor is DBKeys for purpose's keys, of alg (ES256 or RS256).
+func NewDBKeysFor(pool *pgxpool.Pool, now func() time.Time, purpose string, alg jose.SignatureAlgorithm) *DBKeys {
 	if now == nil {
 		now = time.Now
 	}
-	return &DBKeys{q: db.New(pool), now: now, priv: map[string]*ecdsa.PrivateKey{}}
+	return &DBKeys{q: db.New(pool), now: now, purpose: purpose, alg: alg, priv: map[string]crypto.Signer{}}
 }
 
 // Name implements Keyring.
-func (k *DBKeys) Name() string { return "database" }
+func (k *DBKeys) Name() string { return "database (" + k.purpose + ")" }
 
 // Init implements Keyring.
 func (k *DBKeys) Init(ctx context.Context) error {
-	rows, err := k.q.SigningKeys(ctx, k.now())
+	rows, err := k.q.SigningKeys(ctx, db.SigningKeysParams{At: k.now(), Purpose: k.purpose})
 	if err != nil {
 		return err
 	}
@@ -60,11 +78,17 @@ func (k *DBKeys) Rotate(ctx context.Context) error {
 	if err := k.add(ctx); err != nil {
 		return err
 	}
-	return k.q.RetireSigningKeys(ctx, db.RetireSigningKeysParams{At: k.now(), Keep: 2})
+	return k.q.RetireSigningKeys(ctx, db.RetireSigningKeysParams{At: k.now(), Keep: 2, Purpose: k.purpose})
 }
 
 func (k *DBKeys) add(ctx context.Context) error {
-	priv, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	var priv crypto.Signer
+	var err error
+	if k.alg == jose.RS256 {
+		priv, err = rsa.GenerateKey(rand.Reader, 2048)
+	} else {
+		priv, err = ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	}
 	if err != nil {
 		return err
 	}
@@ -72,20 +96,20 @@ func (k *DBKeys) add(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	return k.q.AddSigningKey(ctx, db.AddSigningKeyParams{Kid: kid(&priv.PublicKey), PrivateKey: der, CreatedAt: k.now()})
+	return k.q.AddSigningKey(ctx, db.AddSigningKeyParams{Kid: kid(priv.Public()), PrivateKey: der, CreatedAt: k.now(), Purpose: k.purpose})
 }
 
 // Keys implements Keyring: the newest key that can sign first, then the
 // rest of the published ones.
 func (k *DBKeys) Keys(ctx context.Context) ([]PublicKey, error) {
-	rows, err := k.q.SigningKeys(ctx, k.now())
+	rows, err := k.q.SigningKeys(ctx, db.SigningKeysParams{At: k.now(), Purpose: k.purpose})
 	if err != nil {
 		return nil, err
 	}
 	var signing, rest []PublicKey
-	priv := map[string]*ecdsa.PrivateKey{}
+	priv := map[string]crypto.Signer{}
 	for _, r := range rows {
-		pub, p, err := parseRow(r)
+		pub, p, err := parseRow(r, k.alg)
 		if err != nil {
 			return nil, err
 		}
@@ -108,28 +132,38 @@ func (k *DBKeys) Keys(ctx context.Context) ([]PublicKey, error) {
 	return append(signing, rest...), nil
 }
 
-// parseRow is a row's public key, and its private key if it still has one.
-func parseRow(r db.SigningKeysRow) (*ecdsa.PublicKey, *ecdsa.PrivateKey, error) {
+// parseRow is a row's public key, and its private key if it still has
+// one; both must be alg's (ECDSA P-256 for ES256, RSA for RS256).
+func parseRow(r db.SigningKeysRow, alg jose.SignatureAlgorithm) (crypto.PublicKey, crypto.Signer, error) {
 	if r.PrivateKey != nil {
 		key, err := x509.ParsePKCS8PrivateKey(r.PrivateKey)
 		if err != nil {
 			return nil, nil, err
 		}
-		p, ok := key.(*ecdsa.PrivateKey)
-		if !ok {
-			return nil, nil, errors.New("issuer: a signing key is not ECDSA")
+		p, ok := key.(crypto.Signer)
+		if !ok || !ofAlg(p.Public(), alg) {
+			return nil, nil, fmt.Errorf("issuer: a signing key isn't %s's", alg)
 		}
-		return &p.PublicKey, p, nil
+		return p.Public(), p, nil
 	}
-	key, err := x509.ParsePKIXPublicKey(r.PublicKey)
+	pub, err := x509.ParsePKIXPublicKey(r.PublicKey)
 	if err != nil {
 		return nil, nil, err
 	}
-	pub, ok := key.(*ecdsa.PublicKey)
-	if !ok {
-		return nil, nil, errors.New("issuer: a signing key is not ECDSA")
+	if !ofAlg(pub, alg) {
+		return nil, nil, fmt.Errorf("issuer: a signing key isn't %s's", alg)
 	}
 	return pub, nil, nil
+}
+
+func ofAlg(pub crypto.PublicKey, alg jose.SignatureAlgorithm) bool {
+	switch k := pub.(type) {
+	case *ecdsa.PublicKey:
+		return alg == jose.ES256 && k.Curve == elliptic.P256()
+	case *rsa.PublicKey:
+		return alg == jose.RS256 && k.N.BitLen() >= 2048
+	}
+	return false
 }
 
 // Sign implements Keyring.
@@ -141,7 +175,10 @@ func (k *DBKeys) Sign(_ context.Context, kid string, input []byte) ([]byte, erro
 		return nil, fmt.Errorf("issuer: no private key for %s", kid)
 	}
 	sum := sha256.Sum256(input)
-	r, s, err := ecdsa.Sign(rand.Reader, p, sum[:])
+	if rk, ok := p.(*rsa.PrivateKey); ok {
+		return rsa.SignPKCS1v15(rand.Reader, rk, crypto.SHA256, sum[:])
+	}
+	r, s, err := ecdsa.Sign(rand.Reader, p.(*ecdsa.PrivateKey), sum[:])
 	if err != nil {
 		return nil, err
 	}
@@ -151,25 +188,35 @@ func (k *DBKeys) Sign(_ context.Context, kid string, input []byte) ([]byte, erro
 	return out, nil
 }
 
-// TransitKeys signs with an ecdsa-p256 key in OpenBao Transit. The newest
-// two versions are published (the newest signs), and so, until tokens
-// they signed have expired, are the keys signing_keys held before.
+// TransitKeys signs with a key in OpenBao Transit (ecdsa-p256 for ES256,
+// rsa-2048 for RS256). The newest two versions are published (the newest
+// signs), and so, until tokens they signed have expired, are the keys
+// signing_keys held before for its purpose.
 type TransitKeys struct {
-	t   *secrets.TransitSigner
-	q   *db.Queries
-	now func() time.Time
+	t       *secrets.TransitSigner
+	q       *db.Queries
+	now     func() time.Time
+	purpose string
+	alg     jose.SignatureAlgorithm
 
 	mu       sync.Mutex
 	versions map[string]int // kid → version
 }
 
-// NewTransitKeys is TransitKeys on signer, with pool (as hagane_app) for
-// the keys signing_keys held before.
+// NewTransitKeys is Hagane's ES256 TransitKeys on signer, with pool (as
+// hagane_app) for the keys signing_keys held before.
 func NewTransitKeys(signer *secrets.TransitSigner, pool *pgxpool.Pool, now func() time.Time) *TransitKeys {
+	return NewTransitKeysFor(signer, pool, now, PurposeHagane, jose.ES256)
+}
+
+// NewTransitKeysFor is TransitKeys for purpose, of alg; signer's key must
+// be of alg's type.
+func NewTransitKeysFor(signer *secrets.TransitSigner, pool *pgxpool.Pool, now func() time.Time, purpose string,
+	alg jose.SignatureAlgorithm) *TransitKeys {
 	if now == nil {
 		now = time.Now
 	}
-	return &TransitKeys{t: signer, q: db.New(pool), now: now, versions: map[string]int{}}
+	return &TransitKeys{t: signer, q: db.New(pool), now: now, purpose: purpose, alg: alg, versions: map[string]int{}}
 }
 
 // Name implements Keyring.
@@ -182,7 +229,7 @@ func (k *TransitKeys) Init(ctx context.Context) error {
 	if err := k.t.Ensure(ctx); err != nil {
 		return err
 	}
-	rows, err := k.q.SigningKeys(ctx, k.now())
+	rows, err := k.q.SigningKeys(ctx, db.SigningKeysParams{At: k.now(), Purpose: k.purpose})
 	if err != nil {
 		return err
 	}
@@ -190,7 +237,7 @@ func (k *TransitKeys) Init(ctx context.Context) error {
 		if r.PrivateKey == nil {
 			continue
 		}
-		pub, _, err := parseRow(r)
+		pub, _, err := parseRow(r, k.alg)
 		if err != nil {
 			return err
 		}
@@ -225,11 +272,14 @@ func (k *TransitKeys) Keys(ctx context.Context) ([]PublicKey, error) {
 	out := make([]PublicKey, 0, len(vs))
 	versions := map[string]int{}
 	for _, v := range vs {
+		if !ofAlg(v.Public, k.alg) {
+			return nil, fmt.Errorf("issuer: %s isn't %s's key", k.t.Ref(), k.alg)
+		}
 		id := kid(v.Public)
 		versions[id] = v.Version
 		out = append(out, PublicKey{Kid: id, Key: v.Public})
 	}
-	rows, err := k.q.SigningKeys(ctx, k.now())
+	rows, err := k.q.SigningKeys(ctx, db.SigningKeysParams{At: k.now(), Purpose: k.purpose})
 	if err != nil {
 		return nil, err
 	}
@@ -237,7 +287,7 @@ func (k *TransitKeys) Keys(ctx context.Context) ([]PublicKey, error) {
 		if r.PrivateKey != nil {
 			continue // not handed over yet (another replica's Init will)
 		}
-		pub, _, err := parseRow(r)
+		pub, _, err := parseRow(r, k.alg)
 		if err != nil {
 			return nil, err
 		}
