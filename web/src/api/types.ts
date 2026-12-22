@@ -99,3 +99,4 @@ export type GraphRuleViolation = S["GraphRuleViolation"];
 export type GraphFinding = S["GraphFinding"];
 export type GraphFindingList = S["GraphFindingList"];
 export type GraphFindingCount = S["GraphFindingCount"];
+export type ActionsCache = components["schemas"]["ActionsCache"];

@@ -93,6 +93,7 @@ const filter = (k: string, v: string) => void router.replace({ query: { ...route
     <div class="bar">
       <h2 class="h">{{ picked ? `${picked.name} runs` : "Workflow runs" }}</h2>
       <div class="filters">
+        <RouterLink :to="{ name: 'actions-caches', params: { owner: repoRef.owner, repo: repoRef.repo } }" class="btn"><Icon name="cache" />Caches</RouterLink>
         <RouterLink v-if="canApprove" :to="{ name: 'actions-trusted', params: { owner: repoRef.owner, repo: repoRef.repo } }" class="btn"><Icon name="shield" />Trusted contributors</RouterLink>
         <label for="ar-status" class="sr-only">Status</label>
         <select id="ar-status" class="input" :value="status ?? ''" @change="filter('status', ($event.target as HTMLSelectElement).value)">

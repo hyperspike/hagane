@@ -27,7 +27,16 @@ const issuesActive = computed(() => ["issues", "issue", "new-issue", "labels", "
 const canPulls = computed(() => !!repo.data?.viewer_permissions?.includes("repo.pulls.read"));
 const pullsActive = computed(() => ["pulls", "pull", "pull-commits", "pull-files", "merge-queue"].includes(String(route.name)));
 const canActions = computed(() => !!repo.data?.viewer_permissions?.includes("repo.actions.read"));
-const actionsActive = computed(() => ["actions", "run", "actions-trusted"].includes(String(route.name)));
+const actionsActive = computed(() => ["actions", "run", "actions-trusted", "actions-caches"].includes(String(route.name)));
+// The repo a fork was made from, when the viewer can see it.
+const upstream = useLoad(
+  () => repo.data?.fork_of,
+  () =>
+    repo.data?.fork_of
+      ? call(api.GET("/repositories/{repo_id}", { params: { path: { repo_id: repo.data.fork_of } } })).catch(() => undefined)
+      : Promise.resolve(undefined),
+);
+const visibility = { private: "Private", internal: "Internal", limited: "Limited", public: "" } as const;
 const canCode = computed(() => !!repo.data?.viewer_permissions?.includes("repo.contents.read"));
 const graphActive = computed(() => String(route.name).startsWith("graph"));
 const branchesActive = computed(() => ["branches", "compare"].includes(String(route.name)));
@@ -45,9 +54,17 @@ const branchesActive = computed(() => ["branches", "compare"].includes(String(ro
             <RouterLink :to="repoLink(ref)" class="link-plain strong">{{ ref.repo }}</RouterLink>
           </h1>
           <template v-if="repo.data">
-            <span v-if="repo.data.visibility !== 'public'" class="tag tag-outline">{{ repo.data.visibility === "private" ? "Private" : "Internal" }}</span>
+            <span v-if="visibility[repo.data.visibility]" class="tag tag-outline">{{ visibility[repo.data.visibility] }}</span>
             <span v-if="repo.data.archived" class="tag tag-outline">Archived</span>
-            <span v-if="repo.data.fork_of" class="tag tag-outline"><Icon name="repo-forked" :size="12" />Fork</span>
+            <RouterLink
+              v-if="upstream.data"
+              :to="repoLink({ owner: upstream.data.owner.login, repo: upstream.data.name })"
+              class="tag tag-outline link-plain"
+              :title="`Forked from ${upstream.data.full_name}`"
+            >
+              <Icon name="repo-forked" :size="12" />Fork of {{ upstream.data.full_name }}
+            </RouterLink>
+            <span v-else-if="repo.data.fork_of" class="tag tag-outline"><Icon name="repo-forked" :size="12" />Fork</span>
             <span class="spacer" />
             <ForkButton v-if="canFork" :repo="repo.data" />
           </template>

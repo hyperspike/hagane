@@ -58,6 +58,17 @@ async function ok(p: Promise<{ response: Response; error?: unknown }>) {
 const graphs = useGraphBranches();
 const graphRefs = computed(() => new Set((graphs.data?.branches ?? []).map((b) => b.ref)));
 const graphCompare = (b: Branch) => graphRefs.value.has(def.value) && graphRefs.value.has(b.name) && b.name !== def.value;
+// A fork's branch fast-forwards from the branch of the same name it was
+// forked from (syncForkBranch); 409 when the two have diverged.
+const isFork = computed(() => !!repo.data?.fork_of);
+const synced = ref<{ branch: string; text: string }>();
+const sync = (b: Branch) =>
+  act(`sync:${b.name}`, async () => {
+    synced.value = undefined;
+    const r = await call(api.POST("/repos/{owner}/{repo}/branches/{branch}/sync", { params: { path: { ...repoRef.value, branch: b.name } } }));
+    b.commit = r.commit;
+    synced.value = { branch: b.name, text: r.fast_forwarded ? `Fast-forwarded to ${shortSha(r.commit)}.` : "Already up to date." };
+  });
 
 const creating = reactive({ open: false, name: "", from: "" });
 function startCreate() {
@@ -131,6 +142,17 @@ const restore = (b: Branch) =>
               <Icon v-if="b.protected" name="shield-lock" label="Protected" class="secondary" />
               <span class="spacer" />
               <RouterLink :to="commitLink(repoRef, b.commit)" class="sha">{{ shortSha(b.commit) }}</RouterLink>
+              <span v-if="synced?.branch === b.name" class="small muted" role="status">{{ synced.text }}</span>
+              <button
+                v-if="isFork && canWrite"
+                type="button"
+                class="btn btn-small"
+                :disabled="!!busy"
+                :title="`Fast-forward ${b.name} from the repository this was forked from`"
+                @click="sync(b)"
+              >
+                <Icon name="sync" />{{ busy === `sync:${b.name}` ? "Syncing…" : "Sync" }}
+              </button>
               <RouterLink v-if="b.name !== def" :to="compareLink(repoRef, def, b.name)" class="btn btn-small"><Icon name="git-compare" />Compare</RouterLink>
               <RouterLink
                 v-if="graphCompare(b)"

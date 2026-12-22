@@ -39,7 +39,8 @@ async function all<T>(get: (cursor?: string) => Promise<{ items: T[]; next_curso
 }
 const q = (cursor?: string) => ({ limit: 100, ...(cursor ? { cursor } : {}) });
 const team = useLoad(key, () => call(api.GET("/orgs/{org}/teams/{team}", { params: { path: path.value } })));
-const members = useLoad(key, () => all<TeamMember>((c) => call(api.GET("/orgs/{org}/teams/{team}/members", { params: { path: path.value, query: q(c) } }))));
+const memberRound = ref(0);
+const members = useLoad(() => `${key.value}#${memberRound.value}`, () => all<TeamMember>((c) => call(api.GET("/orgs/{org}/teams/{team}/members", { params: { path: path.value, query: q(c) } }))));
 const repos = useLoad(key, () => all((c) => call(api.GET("/orgs/{org}/teams/{team}/repos", { params: { path: path.value, query: q(c) } }))));
 const teams = useLoad(org, () => all<Team>((c) => call(api.GET("/orgs/{org}/teams", { params: { path: { org: org.value }, query: q(c) } }))));
 
@@ -47,6 +48,41 @@ const orgWrite = computed(() => can("org.teams.write"));
 const maintainer = computed(() => !!members.data?.some((m) => m.login === session.user?.login && m.role === "maintainer"));
 const canManage = computed(() => orgWrite.value || maintainer.value);
 const fromIdp = computed(() => !!team.data?.idp_group);
+
+// Taking members from an IdP group (as SCIM keeps it) instead of adding
+// them here, and stopping: either way the members the team had go.
+const linking = ref(false);
+const group = ref("");
+const groups = useLoad(
+  () => (linking.value ? org.value : ""),
+  () =>
+    linking.value
+      ? all((c) => call(api.GET("/orgs/{org}/idp-groups", { params: { path: { org: org.value }, query: q(c) } })))
+      : Promise.resolve([]),
+);
+const groupBusy = ref(false);
+const groupError = ref("");
+async function setGroup(link: boolean) {
+  const n = members.data?.length ?? 0;
+  const ok = link
+    ? confirm(`Take ${team.data?.name}'s members from this group? Its ${n} current member${n === 1 ? "" : "s"} will be removed.`)
+    : confirm(`Stop taking ${team.data?.name}'s members from ${team.data?.idp_group?.display_name}? The team will have no members until you add some.`);
+  if (!ok) return;
+  groupBusy.value = true;
+  groupError.value = "";
+  try {
+    team.data = link
+      ? await call(api.PUT("/orgs/{org}/teams/{team}/idp-group", { params: { path: path.value }, body: { group_id: group.value } }))
+      : await call(api.DELETE("/orgs/{org}/teams/{team}/idp-group", { params: { path: path.value } }));
+    linking.value = false;
+    group.value = "";
+    memberRound.value++;
+  } catch (e) {
+    groupError.value = failure(e);
+  } finally {
+    groupBusy.value = false;
+  }
+}
 
 // Settings.
 const form = reactive({ name: "", description: "", parent: "" });
@@ -172,9 +208,13 @@ const remove = () =>
 
       <section class="box" aria-labelledby="tmm-h">
         <h2 id="tmm-h" class="box-header h">Members</h2>
-        <p v-if="fromIdp" class="pad small secondary note">
-          Its members come from the IdP group <strong>{{ team.data.idp_group!.display_name }}</strong> ({{ team.data.idp_group!.idp }}).
-        </p>
+        <div v-if="fromIdp" class="pad small secondary note field-row">
+          <span class="grow">
+            Its members come from the IdP group <strong>{{ team.data.idp_group!.display_name }}</strong> ({{ team.data.idp_group!.idp }}), as your identity provider
+            keeps it.
+          </span>
+          <button v-if="orgWrite" type="button" class="btn btn-small" :disabled="groupBusy" @click="setGroup(false)">Unlink group</button>
+        </div>
         <form v-else-if="canManage" class="pad field-row note" @submit.prevent="addMember">
           <label for="tm-who" class="sr-only">Login</label>
           <input id="tm-who" v-model="who" class="input grow" placeholder="Login to add" autocomplete="off" spellcheck="false" />
@@ -185,6 +225,19 @@ const remove = () =>
           </select>
           <button type="submit" class="btn btn-primary" :disabled="busy || !who.trim()">Add</button>
         </form>
+        <div v-if="orgWrite && !fromIdp" class="pad note small">
+          <button v-if="!linking" type="button" class="btn btn-small" @click="linking = true">Take members from an IdP group…</button>
+          <form v-else class="field-row" @submit.prevent="setGroup(true)">
+            <label for="tm-group" class="sr-only">IdP group</label>
+            <select id="tm-group" v-model="group" class="input grow" :disabled="groups.loading">
+              <option value="">{{ groups.loading ? "Loading groups…" : groups.data?.length ? "Choose a group…" : "No groups: SCIM hasn't provisioned any" }}</option>
+              <option v-for="g in groups.data ?? []" :key="g.id" :value="g.id">{{ g.display_name }} ({{ g.idp }}, {{ g.members_count }})</option>
+            </select>
+            <button type="submit" class="btn btn-small btn-primary" :disabled="groupBusy || !group">Link</button>
+            <button type="button" class="btn btn-small" @click="linking = false">Cancel</button>
+          </form>
+        </div>
+        <p v-if="groupError" class="pad text-danger small" role="alert">{{ groupError }}</p>
         <Loading v-if="!members.data" />
         <p v-else-if="!members.data.length" class="box-empty">No members yet.</p>
         <ul v-else class="list">

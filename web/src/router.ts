@@ -100,6 +100,7 @@ export const router = createRouter({
         { path: "milestones", name: "milestones", component: () => import("@/pages/MilestonesPage.vue") },
         { path: "actions", name: "actions", component: () => import("@/pages/ActionsPage.vue") },
         { path: "actions/trusted", name: "actions-trusted", component: () => import("@/pages/ActionsTrustedPage.vue") },
+        { path: "actions/caches", name: "actions-caches", component: () => import("@/pages/ActionsCachesPage.vue") },
         { path: "actions/runs/:number(\\d+)", name: "run", component: () => import("@/pages/RunPage.vue") },
         { path: "queue", name: "merge-queue", component: () => import("@/pages/QueuePage.vue") },
         {

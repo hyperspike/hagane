@@ -7,9 +7,9 @@ import Breadcrumb from "@/components/Breadcrumb.vue";
 import CodeView from "@/components/CodeView.vue";
 import CommitBar from "@/components/CommitBar.vue";
 import ErrorState from "@/components/ErrorState.vue";
+import Icon from "@/components/Icon.vue";
 import Loading from "@/components/Loading.vue";
 import FileOutline from "@/components/graph/FileOutline.vue";
-import Icon from "@/components/Icon.vue";
 import { useGraphBranches } from "@/lib/graphref";
 import RefSelector from "@/components/RefSelector.vue";
 import { bytes, plural } from "@/lib/format";
@@ -41,6 +41,10 @@ const OUTLINE_KEY = "hagane.blob.symbols";
 const outlineOpen = ref(localStorage.getItem(OUTLINE_KEY) === "1");
 watch(outlineOpen, (v) => localStorage.setItem(OUTLINE_KEY, v ? "1" : "0"));
 const withOutline = computed(() => !!graphBranch.value && outlineOpen.value && !!showable.value && !preview.value);
+// The file's bytes, from the UI API (a GET passes its cross-origin check).
+const rawHref = computed(
+  () => `/api/ui/repos/${encodeURIComponent(repoRef.value.owner)}/${encodeURIComponent(repoRef.value.repo)}/raw?${new URLSearchParams({ ref: gitRef.value, path: path.value })}`,
+);
 const showable = computed(() => blob.data && !blob.data.file.binary && !blob.data.file.lfs_pointer && blob.data.file.encoding === "utf-8");
 </script>
 
@@ -81,16 +85,19 @@ const showable = computed(() => blob.data && !blob.data.file.binary && !blob.dat
             <div class="btn-group">
               <RouterLink :to="blobLink(repoRef, blob.data.commit_id, path)" class="btn btn-small">Permalink</RouterLink>
               <RouterLink v-if="showable" :to="blameLink(repoRef, gitRef, path)" class="btn btn-small">Blame</RouterLink>
+              <a :href="rawHref" class="btn btn-small" download><Icon name="download" />Raw</a>
             </div>
           </header>
           <p v-if="blob.data.file.lfs_pointer" class="box-empty">Stored with Git LFS.</p>
-          <p v-else-if="blob.data.file.binary" class="box-empty">Binary file not shown.</p>
+          <p v-else-if="blob.data.file.binary" class="box-empty">Binary file not shown. <a :href="rawHref" download>Download it</a>.</p>
           <p v-else-if="blob.data.file.encoding !== 'utf-8'" class="box-empty">This file isn't UTF-8 text, so it isn't shown.</p>
           <p v-else-if="lines.length === 0" class="box-empty">This file is empty.</p>
           <RenderedFile v-else-if="preview" :repo="repoRef" :git-ref="gitRef" :path="path" :text="blob.data.file.content" class="rendered" />
           <template v-else>
             <CodeView :lines="lines" :tokens="blob.data.highlight" />
-            <p v-if="blob.data.file.truncated" class="box-empty small">This file is too large to show in full; only its start is shown.</p>
+            <p v-if="blob.data.file.truncated" class="box-empty small">
+              This file is too large to show in full; only its start is shown. <a :href="rawHref" download>Download it</a>.
+            </p>
           </template>
         </section>
         <FileOutline
