@@ -102,7 +102,7 @@ function merge() {
         <Icon name="git-merge" class="merged" />
         <p>
           <strong>{{ p.merged_by?.login ?? "Someone" }}</strong> merged this into <span class="mono">{{ p.base.ref }}</span>
-          <template v-if="p.merged_at"> <RelTime :at="p.merged_at" /></template>
+          <template v-if="p.merged_at">{{ " " }}<RelTime :at="p.merged_at" /></template>
           <template v-if="p.merge_commit_sha"> as <RouterLink :to="commitLink(repo, p.merge_commit_sha)" class="sha">{{ shortSha(p.merge_commit_sha) }}</RouterLink></template>.
         </p>
       </div>

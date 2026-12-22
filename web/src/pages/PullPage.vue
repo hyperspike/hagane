@@ -9,7 +9,7 @@ import VerifiedBadge from "@/components/VerifiedBadge.vue";
 import { computed, onUnmounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { api } from "@/api/client";
-import type { MergeMethod, PullReview, PullReviewComment, TimelineItem } from "@/api/types";
+import type { MergeMethod, PullReview, PullReviewComment, PullStackMerge, TimelineItem } from "@/api/types";
 import Avatar from "@/components/Avatar.vue";
 import ErrorState from "@/components/ErrorState.vue";
 import Icon from "@/components/Icon.vue";
@@ -20,6 +20,7 @@ import Conversation from "@/components/issues/Conversation.vue";
 import IssueHeader from "@/components/issues/IssueHeader.vue";
 import StateBadge from "@/components/issues/StateBadge.vue";
 import MergeBox from "@/components/pulls/MergeBox.vue";
+import StackBox from "@/components/pulls/StackBox.vue";
 import PullFiles, { type Draft } from "@/components/pulls/PullFiles.vue";
 import PullImpact from "@/components/graph/PullImpact.vue";
 import TierTag from "@/components/graph/TierTag.vue";
@@ -69,6 +70,19 @@ t.also.push(
   async () => void (comments.data = await getComments()),
 );
 const p = computed(() => pull.data);
+
+// The stack it's in, read again when it moves (a restack, a merge).
+const stackNote = ref("");
+watch(key, () => (stackNote.value = ""));
+const stack = useLoad(
+  () => (pull.data ? `${key.value}@${pull.data.base.ref}@${pull.data.head.sha}@${pull.data.merged}@${pull.data.issue.state}` : ""),
+  () => (pull.data ? call(api.GET("/repos/{owner}/{repo}/pulls/{number}/stack", { params: { path: at.value } })).catch(() => undefined) : Promise.resolve(undefined)),
+);
+// Show it when there's more than this one, or one merged below it,
+// or while what the last restack or stack merge did is still to say.
+const inStack = computed(() => !!stack.data && (stack.data.pulls.length > 1 || !!stack.data.pulls[0]?.restack || !!stackNote.value));
+const below = computed(() => stack.data?.pulls.find((e) => e.current)?.below);
+const canMergeHere = computed(() => !!repo.data?.viewer_permissions?.includes("repo.pulls.merge") && !repo.data?.archived);
 
 // Its review tier: a tag on the Impact tab when a ruleset reviews by tier,
 // in full there. Read again while a graph build may change it.
@@ -120,6 +134,28 @@ const autoMerge = (body: { method?: MergeMethod; commit_title?: string } | null)
   );
 const updateBranch = (method: "merge" | "rebase") =>
   t.act(() => done(api.PUT("/repos/{owner}/{repo}/pulls/{number}/update-branch", { params: { path: at.value }, body: { method, sha: p.value!.head.sha } })));
+const restack = () =>
+  t.act(async () => {
+    const r = await call(api.PUT("/repos/{owner}/{repo}/pulls/{number}/restack", { params: { path: at.value } }));
+    const moved = r.above.filter((x) => x.rebased).length;
+    stackNote.value =
+      `Moved onto ${r.to_base}` +
+      (r.rebased ? ", its own commits rebased" : r.reason ? `, but its head wasn't rebased: ${r.reason}${r.conflicts.length ? ` (${r.conflicts.join(", ")})` : ""}` : "") +
+      (moved ? `; ${moved} above it followed.` : ".");
+  });
+const mergeStack = (body: { method: MergeMethod; sha: string; delete_branches: boolean }) =>
+  t.act(async () => {
+    const res = await call(api.PUT("/repos/{owner}/{repo}/pulls/{number}/stack/merge", { params: { path: at.value }, body }));
+    if (!("merged" in res)) {
+      stackNote.value = "Merging the stack waits on an approval.";
+      return;
+    }
+    const r: PullStackMerge = res;
+    const n = r.merged.map((m) => `#${m.number}`).join(", ");
+    stackNote.value = r.stopped
+      ? `${n ? `Merged ${n}, then stopped` : "Stopped"} at #${r.stopped.number}: ${r.stopped.detail}`
+      : `Merged ${n}.`;
+  });
 const setDraft = (draft: boolean) => t.act(() => done(api.PATCH("/repos/{owner}/{repo}/pulls/{number}", { params: { path: at.value }, body: { draft } })));
 const lineComment = (d: Draft) =>
   t.act(() => done(api.POST("/repos/{owner}/{repo}/pulls/{number}/comments", { params: { path: at.value }, body: { ...d, commit_sha: p.value!.head.sha } })));
@@ -228,6 +264,10 @@ const actorless = (item: TimelineItem) =>
   (item.kind === "removed_from_merge_queue" && str(item, "reason") !== "dequeued") ||
   (item.kind === "auto_merge_disabled" && str(item, "reason") === "queued");
 /** A timeline entry's boolean field. */
+const conflicts = (item: TimelineItem) => {
+  const v = (item.data as Record<string, unknown> | undefined)?.["conflicts"];
+  return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
+};
 const flag = (item: TimelineItem, k: string) => (item.data as Record<string, unknown> | undefined)?.[k] === true;
 // Why it left the queue: taken out, or put out.
 const dequeueReasons: Record<string, string> = {
@@ -269,6 +309,9 @@ const review_ = (item: TimelineItem) => reviewById.value.get(str(item, "review_i
             <RouterLink :to="treeLink(repoRef, p.base.ref)" class="branch">{{ p.base.ref }}</RouterLink> from
             <RouterLink v-if="p.head.sha && headRepo(p, repoRef)" :to="treeLink(headRepo(p, repoRef)!, p.head.ref)" class="branch">{{ headLabel(p) }}</RouterLink>
             <span v-else class="branch">{{ headLabel(p) }}</span>
+            <template v-if="below && !p.merged">
+              · stacked on <RouterLink :to="pullLink(repoRef, below)">#{{ below }}</RouterLink>
+            </template>
           </span>
         </template>
         <nav class="pull-tabs" aria-label="Pull request">
@@ -366,7 +409,7 @@ const review_ = (item: TimelineItem) => reviewById.value.get(str(item, "review_i
           </div>
           <div v-else class="event small secondary">
             <Icon
-              :name="item.kind === 'merged' ? 'git-merge' : item.kind.endsWith('merge_queue') ? 'git-merge-queue' : item.kind.startsWith('auto_merge') ? 'clock' : item.kind === 'head_updated' ? 'git-commit' : item.kind.startsWith('review') ? 'eye' : item.kind === 'base_changed' ? 'git-branch' : 'git-pull-request'"
+              :name="item.kind === 'merged' ? 'git-merge' : item.kind.endsWith('merge_queue') ? 'git-merge-queue' : item.kind.startsWith('auto_merge') ? 'clock' : item.kind === 'head_updated' ? 'git-commit' : item.kind.startsWith('review') ? 'eye' : item.kind === 'base_changed' ? 'git-branch' : item.kind === 'restacked' ? 'stack' : 'git-pull-request'"
               class="muted"
             />
             <template v-if="!actorless(item)">
@@ -378,6 +421,14 @@ const review_ = (item: TimelineItem) => reviewById.value.get(str(item, "review_i
               <strong>{{ str(item, "base") }}</strong>{{ methodWords[str(item, "method")] ?? "" }}<template v-if="flag(item, 'merge_queue')"> via the merge queue</template>
             </template>
             <template v-else-if="item.kind === 'base_changed'">changed the base from <strong>{{ str(item, "from") }}</strong> to <strong>{{ str(item, "to") }}</strong></template>
+            <template v-else-if="item.kind === 'restacked'">
+              <template v-if="str(item, 'base_to')">restacked this from <strong>{{ str(item, "base_from") }}</strong> onto <strong>{{ str(item, "base_to") }}</strong></template>
+              <template v-else>restacked this</template>
+              after <RouterLink :to="pullLink(repoRef, num(item, 'pull'))">#{{ num(item, "pull") }}</RouterLink>
+              {{ str(item, "base_to") ? "merged" : "moved" }}<template v-if="str(item, 'head_to')">, rebasing it to
+                <RouterLink :to="commitLink(repoRef, str(item, 'head_to'))" class="sha">{{ shortSha(str(item, "head_to")) }}</RouterLink></template
+              ><template v-else-if="str(item, 'reason')">; its head wasn't rebased ({{ str(item, "reason") }}<template v-if="conflicts(item).length">: {{ conflicts(item).join(", ") }}</template>)</template>
+            </template>
             <template v-else-if="item.kind === 'head_updated'">
               {{ headWords[str(item, "method")] ?? "pushed to the branch" }}
               <RouterLink v-if="str(item, 'to')" :to="commitLink(repoRef, str(item, 'to'))" class="sha">{{ shortSha(str(item, "to")) }}</RouterLink>
@@ -416,6 +467,17 @@ const review_ = (item: TimelineItem) => reviewById.value.get(str(item, "review_i
               />
             </div>
           </section>
+          <StackBox
+            v-if="inStack && stack.data"
+            :stack="stack.data"
+            :pull="p"
+            :repo="repoRef"
+            :busy="t.busy"
+            :can-merge="canMergeHere"
+            :note="stackNote"
+            @restack="restack"
+            @merge="mergeStack"
+          />
           <MergeBox :pull="p" :repo="repoRef" :busy="t.busy" @merge="merge" @update="updateBranch" @draft="setDraft" @auto="autoMerge" @queue="queue" />
         </template>
         <template #sidebar-top>

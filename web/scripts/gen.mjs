@@ -60,7 +60,7 @@ fs.writeFileSync(path.join(web, "src/styles/tokens.css"), out.join("\n"));
 const ICONS = [
   "alert", "arrow-left", "book", "check", "chevron-down", "chevron-right", "code", "copy",
   "dot-fill", "file", "file-binary", "file-directory-fill", "file-submodule", "file-symlink-file",
-  "git-branch", "git-commit", "git-compare", "history", "home", "link", "lock", "mark-github",
+  "git-branch", "git-commit", "git-compare", "stack", "history", "home", "link", "lock", "mark-github",
   "organization", "people", "repo", "repo-forked", "search", "shield-lock", "tag", "x",
   // Settings, members, bots and agents, approvals and the audit log (S2).
   "archive", "clock", "cpu", "eye", "gear", "globe", "hubot", "inbox", "kebab-horizontal", "key", "law", "log",

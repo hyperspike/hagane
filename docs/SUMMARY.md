@@ -15,6 +15,7 @@
 - [S5: The code graph](design/s5-graph.md)
 - [Search](design/search.md)
 - [Activity feed](design/activity.md)
+- [Stacked pull requests](design/stacks.md)
 
 # Research
 
