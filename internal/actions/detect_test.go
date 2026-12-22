@@ -1,0 +1,92 @@
+package actions
+
+import (
+	"slices"
+	"testing"
+)
+
+func TestPlan(t *testing.T) {
+	wf := func(on string) []Workflow {
+		return []Workflow{{Path: ".github/workflows/x.yml", Content: []byte("on:\n" + on + "\njobs:\n  a:\n    runs-on: linux\n    steps:\n      - run: echo\n" +
+			"  b:\n    needs: a\n    runs-on: [linux, big]\n    steps:\n      - run: echo\n")}}
+	}
+	changed := func(ps ...string) func() ([]string, bool, error) {
+		return func() ([]string, bool, error) { return ps, ps != nil, nil }
+	}
+	for _, c := range []struct {
+		name, on string
+		ev       Event
+		runs     bool
+	}{
+		{"any push", "  push:", Event{Name: "push", Ref: "refs/heads/main"}, true},
+		{"push list form", "  [push, pull_request]", Event{Name: "pull_request", Action: "opened", Ref: "refs/heads/main"}, true},
+		{"other event", "  push:", Event{Name: "pull_request", Action: "opened", Ref: "refs/heads/main"}, false},
+		{"branch match", "  push:\n    branches: [main]", Event{Name: "push", Ref: "refs/heads/main"}, true},
+		{"branch glob", "  push:\n    branches: ['release/**']", Event{Name: "push", Ref: "refs/heads/release/1/2"}, true},
+		{"branch miss", "  push:\n    branches: [main]", Event{Name: "push", Ref: "refs/heads/dev"}, false},
+		{"branch negated", "  push:\n    branches: ['**', '!dev']", Event{Name: "push", Ref: "refs/heads/dev"}, false},
+		{"branches-ignore", "  push:\n    branches-ignore: [dev]", Event{Name: "push", Ref: "refs/heads/dev"}, false},
+		{"branches-ignore other", "  push:\n    branches-ignore: [dev]", Event{Name: "push", Ref: "refs/heads/main"}, true},
+		{"only tags, a branch", "  push:\n    tags: ['v*']", Event{Name: "push", Ref: "refs/heads/main"}, false},
+		{"only tags, a tag", "  push:\n    tags: ['v*']", Event{Name: "push", Ref: "refs/tags/v1"}, true},
+		{"only branches, a tag", "  push:\n    branches: [main]", Event{Name: "push", Ref: "refs/tags/v1"}, false},
+		{"both, a tag", "  push:\n    branches: [main]\n    tags: ['v*']", Event{Name: "push", Ref: "refs/tags/v1"}, true},
+		{"tags ignore paths", "  push:\n    tags: ['v*']\n    paths: [src/**]", Event{Name: "push", Ref: "refs/tags/v1", Changed: changed("docs/a")}, true},
+		{"paths hit", "  push:\n    paths: ['src/**']", Event{Name: "push", Ref: "refs/heads/main", Changed: changed("src/a.go")}, true},
+		{"paths miss", "  push:\n    paths: ['src/**']", Event{Name: "push", Ref: "refs/heads/main", Changed: changed("docs/a")}, false},
+		{"paths unknown", "  push:\n    paths: ['src/**']", Event{Name: "push", Ref: "refs/heads/main", Changed: changed()}, true},
+		{"paths-ignore all", "  push:\n    paths-ignore: ['docs/**']", Event{Name: "push", Ref: "refs/heads/main", Changed: changed("docs/a", "docs/b")}, false},
+		{"paths-ignore some", "  push:\n    paths-ignore: ['docs/**']", Event{Name: "push", Ref: "refs/heads/main", Changed: changed("docs/a", "go.mod")}, true},
+		{"pr default types", "  pull_request:", Event{Name: "pull_request", Action: "synchronize", Ref: "refs/heads/main"}, true},
+		{"pr closed", "  pull_request:", Event{Name: "pull_request", Action: "closed", Ref: "refs/heads/main"}, false},
+		{"pr types", "  pull_request:\n    types: [opened]", Event{Name: "pull_request", Action: "reopened", Ref: "refs/heads/main"}, false},
+		{"pr base branch", "  pull_request:\n    branches: [main]", Event{Name: "pull_request", Action: "opened", Ref: "refs/heads/dev"}, false},
+	} {
+		ps, err := Plan(wf(c.on), c.ev, "standard")
+		if err != nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		if (len(ps) == 1) != c.runs {
+			t.Errorf("%s: planned %+v, want runs %v", c.name, ps, c.runs)
+			continue
+		}
+		if c.runs {
+			p := ps[0]
+			if p.Err != nil || p.Name != "x.yml" || len(p.Jobs) != 2 || p.Jobs[0].Key != "a" || !slices.Equal(p.Jobs[1].Needs, []string{"a"}) ||
+				!slices.Equal(p.Jobs[1].RunsOn, []string{"linux", "big"}) || p.Jobs[1].Class != "standard" {
+				t.Errorf("%s: %+v", c.name, p)
+			}
+		}
+	}
+
+	// A workflow that doesn't parse, and one with a cycle: planned, with
+	// the error, so a failed run says why.
+	for name, content := range map[string]string{
+		"yaml":         "on: push\njobs: [\n",
+		"cycle":        "on: push\njobs:\n  a:\n    needs: b\n    runs-on: x\n    steps: [{run: echo}]\n  b:\n    needs: a\n    runs-on: x\n    steps: [{run: echo}]\n",
+		"uses":         "on: push\njobs:\n  a:\n    uses: ./.github/workflows/other.yml\n",
+		"unknown need": "on: push\njobs:\n  a:\n    needs: z\n    runs-on: x\n    steps: [{run: echo}]\n",
+	} {
+		ps, err := Plan([]Workflow{{Path: "w.yml", Content: []byte(content)}}, Event{Name: "push", Ref: "refs/heads/main"}, "standard")
+		if err != nil || len(ps) != 1 || ps[0].Err == nil {
+			t.Errorf("%s: %+v %v", name, ps, err)
+		}
+	}
+	// A matrix: one job per combination, sharing the key.
+	ps, err := Plan([]Workflow{{Path: "m.yml", Content: []byte("name: M\non: push\njobs:\n  t:\n    runs-on: x\n    strategy:\n      matrix:\n" +
+		"        os: [a, b]\n        v: [1, 2]\n    steps: [{run: echo}]\n")}}, Event{Name: "push", Ref: "refs/heads/main"}, "agent")
+	if err != nil || len(ps) != 1 || len(ps[0].Jobs) != 4 || ps[0].Name != "M" {
+		t.Fatalf("matrix %+v %v", ps, err)
+	}
+	var names []string
+	for _, j := range ps[0].Jobs {
+		if j.Key != "t" || j.Class != "agent" {
+			t.Errorf("matrix job %+v", j)
+		}
+		names = append(names, j.Name)
+	}
+	slices.Sort(names)
+	if !slices.Equal(names, []string{"t (a, 1)", "t (a, 2)", "t (b, 1)", "t (b, 2)"}) {
+		t.Errorf("matrix names %v", names)
+	}
+}

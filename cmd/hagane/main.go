@@ -264,7 +264,8 @@ func serve(ctx context.Context, args []string) error {
 	mux := http.NewServeMux()
 	mux.Handle("/api/", server.New(srv))
 	// The Actions runner protocol (S4), for forgejo-runner and gitea-runner.
-	mux.Handle(actions.Prefix+"/", actions.NewService(&store.Store{Pool: pool}, actions.Options{URL: base}).Handler())
+	runs := actions.NewService(&store.Store{Pool: pool}, actions.Options{URL: base})
+	mux.Handle(actions.Prefix+"/", runs.Handler())
 	login.New(pool, login.Options{BaseURL: base, Secrets: seal}).Register(mux)
 	so := scim.Options{BaseURL: base, Issuer: base}
 	if g, ok := git.(*gitdb.Git); ok {
@@ -306,6 +307,8 @@ func serve(ctx context.Context, args []string) error {
 	go srv.RunAutoMerge(ctx, 2*time.Second)
 	// Merge queues: batches built, tested by their statuses, and landed.
 	go srv.RunMergeQueue(ctx, 5*time.Second)
+	// Actions: workflows run for pushes and pull requests.
+	go srv.RunActions(ctx, runs, 2*time.Second)
 
 	proxies, err := clientip.Parse(os.Getenv("HAGANE_TRUSTED_PROXIES"))
 	if err != nil {

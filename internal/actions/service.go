@@ -295,8 +295,32 @@ func (s *Service) task(ctx context.Context, r runner, id int64) (*runnerv1.Task,
 	if err != nil {
 		return nil, internal(ctx, "a task's context", err)
 	}
+	needs := map[string]*runnerv1.TaskNeed{}
+	ns, err := s.q().TaskNeeds(ctx, db.TaskNeedsParams{Runner: r.ID, Task: id})
+	if err != nil {
+		return nil, internal(ctx, "a task's needs", err)
+	}
+	// A matrix's jobs make one need: failed if any failed (else cancelled
+	// if any was, skipped if all were), with all their outputs.
+	rank := map[runnerv1.Result]int{runnerv1.Result_RESULT_SKIPPED: 1, runnerv1.Result_RESULT_SUCCESS: 2,
+		runnerv1.Result_RESULT_CANCELLED: 3, runnerv1.Result_RESULT_FAILURE: 4}
+	for _, n := range ns {
+		need := needs[n.JobKey]
+		if need == nil {
+			need = &runnerv1.TaskNeed{Outputs: map[string]string{}, Result: runnerv1.Result_RESULT_SKIPPED}
+			needs[n.JobKey] = need
+		}
+		outs := map[string]string{}
+		_ = json.Unmarshal(n.Outputs, &outs)
+		for k, v := range outs {
+			need.Outputs[k] = v
+		}
+		if r := resultOf(n.Status); rank[r] > rank[need.Result] {
+			need.Result = r
+		}
+	}
 	return &runnerv1.Task{Id: t.TaskID, WorkflowPayload: t.Payload, Context: c, Secrets: map[string]string{},
-		Needs: map[string]*runnerv1.TaskNeed{}, Vars: map[string]string{}}, nil
+		Needs: needs, Vars: map[string]string{}}, nil
 }
 
 var results = map[runnerv1.Result]string{

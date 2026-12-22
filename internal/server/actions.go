@@ -1,0 +1,224 @@
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"log/slog"
+	"strconv"
+	"strings"
+	"time"
+
+	"gitea.com/gitea/runner/act/model"
+	"github.com/google/uuid"
+
+	"github.com/hyperspike/hagane/internal/actions"
+	"github.com/hyperspike/hagane/internal/api"
+	"github.com/hyperspike/hagane/internal/store/db"
+)
+
+// The Actions trigger worker (S4 A2): it reads the event outbox and runs
+// the workflows that pushes and pull requests trigger. An event handled
+// twice (a crash before the cursor moved) makes nothing twice: each run
+// has a trigger key.
+
+// RunActions triggers workflows until ctx ends, every interval.
+func (s *Server) RunActions(ctx context.Context, svc *actions.Service, every time.Duration) {
+	for {
+		if err := s.TriggerActions(ctx, svc); err != nil && !errors.Is(err, context.Canceled) {
+			slog.Warn("actions: triggering", "err", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(every):
+		}
+	}
+}
+
+// TriggerActions handles the outbox's events since the cursor, until it
+// has caught up. An enterprise whose event fails (gitdb down) stops there,
+// to be tried again; the others go on.
+func (s *Server) TriggerActions(ctx context.Context, svc *actions.Service) error {
+	for {
+		evs, err := s.store.Queries().ActionsEvents(ctx, 200)
+		if err != nil {
+			return err
+		}
+		if len(evs) == 0 {
+			return nil
+		}
+		failed := map[uuid.UUID]bool{}
+		upto := map[uuid.UUID]int64{}
+		var firstErr error
+		for _, ev := range evs {
+			if failed[ev.EnterpriseID] {
+				continue
+			}
+			if err := s.triggerEvent(ctx, svc, ev); err != nil {
+				failed[ev.EnterpriseID] = true
+				if firstErr == nil {
+					firstErr = err
+				}
+				continue
+			}
+			upto[ev.EnterpriseID] = ev.Seq
+		}
+		for eid, seq := range upto {
+			if err := s.store.Queries().ActionsAdvance(ctx, db.ActionsAdvanceParams{Enterprise: eid, Upto: seq}); err != nil {
+				return err
+			}
+		}
+		if firstErr != nil {
+			return firstErr
+		}
+	}
+}
+
+// trigger is an event Actions runs workflows for.
+type trigger struct {
+	event, action string
+	ref, sha      string
+	before        string // a push's old tip, a pull request's base
+	number        int64
+	headRef       string
+	baseRef       string
+}
+
+func (s *Server) triggerEvent(ctx context.Context, svc *actions.Service, ev db.ActionsEventsRow) error {
+	if ev.RepoID == uuid.Nil || ev.GitdbID == 0 && ev.DefaultBranch == "" {
+		return nil // not a repo's, or the repo is gone or archived
+	}
+	if ev.ActorID == uuid.Nil {
+		return nil // Hagane itself, for no one: nothing runs
+	}
+	var t trigger
+	switch ev.Type {
+	case "push.created", "push.updated":
+		var p struct{ Ref, Before, After string }
+		if err := json.Unmarshal(ev.Payload, &p); err != nil || p.After == "" {
+			return nil
+		}
+		if !strings.HasPrefix(p.Ref, "refs/heads/") && !strings.HasPrefix(p.Ref, "refs/tags/") {
+			return nil
+		}
+		t = trigger{event: "push", ref: p.Ref, sha: p.After, before: p.Before}
+	case "pull.opened", "pull.synchronize", "pull.reopened":
+		var p struct {
+			Pull api.Pull `json:"pull"`
+		}
+		if err := json.Unmarshal(ev.Payload, &p); err != nil {
+			return nil
+		}
+		if p.Pull.Head.CrossRepo || p.Pull.Head.Sha == "" {
+			return nil // fork pull requests wait for the trust rules (A5)
+		}
+		t = trigger{event: "pull_request", action: strings.TrimPrefix(ev.Type, "pull."), ref: "refs/heads/" + p.Pull.Head.Ref,
+			sha: p.Pull.Head.Sha, before: p.Pull.Base.Sha, number: p.Pull.Number, headRef: p.Pull.Head.Ref, baseRef: p.Pull.Base.Ref}
+	default:
+		return nil
+	}
+	key := RepoKey{ID: ev.RepoID.String(), GitdbID: ev.GitdbID}
+	ctx = AsService(ctx)
+
+	// Bots and agents run only the default branch's workflows, on agent
+	// runners (the trusted-workflow policy).
+	trust, class, source := "trusted", "standard", t.sha
+	if ev.ActorKind == "bot" || ev.ActorKind == "agent" {
+		trust, class = "agent", "agent"
+		tip, ok, err := s.git.Branch(ctx, key, ev.DefaultBranch)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return nil
+		}
+		source = tip
+	}
+	wfs, err := s.readWorkflows(ctx, key, source)
+	if err != nil || len(wfs) == 0 {
+		return err
+	}
+	matchRef := t.ref
+	if t.event == "pull_request" {
+		matchRef = "refs/heads/" + t.baseRef
+	}
+	gh := &model.GithubContext{Event: map[string]any{}, EventName: t.event, Ref: t.ref, Sha: t.sha, HeadRef: t.headRef, BaseRef: t.baseRef}
+	planned, err := actions.Plan(wfs, actions.Event{Name: t.event, Action: t.action, Ref: matchRef, Git: gh,
+		Changed: func() ([]string, bool, error) { return s.changedPaths(ctx, key, t) }}, class)
+	if err != nil {
+		return err
+	}
+	for _, p := range planned {
+		run := actions.Run{Repo: ev.RepoID, Workflow: p.Workflow, Name: p.Name, Event: t.event, Ref: t.ref, Sha: t.sha,
+			Source: source, Actor: &ev.ActorID, Trust: trust, Jobs: p.Jobs,
+			TriggerKey: strings.Join([]string{t.event, t.action, strconv.FormatInt(t.number, 10), t.ref, t.sha, p.Workflow}, ":")}
+		if p.Err != nil {
+			run.Err = p.Err.Error()
+		}
+		id, n, err := svc.Enqueue(ctx, run)
+		if err != nil {
+			return err
+		}
+		if id != 0 {
+			slog.InfoContext(ctx, "actions: run", "repo", ev.RepoID, "run", n, "workflow", p.Workflow, "event", t.event, "jobs", len(p.Jobs))
+		}
+	}
+	return nil
+}
+
+// readWorkflows reads the workflows at commit, from the first workflow
+// directory there is.
+func (s *Server) readWorkflows(ctx context.Context, key RepoKey, commit string) ([]actions.Workflow, error) {
+	for _, dir := range actions.WorkflowDirs {
+		tv, _, err := s.git.TreeView(ctx, key, commit, dir, "", 200, false)
+		if isNotFound(err) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		var out []actions.Workflow
+		for _, e := range tv.Entries {
+			if e.Mode == api.TreeEntryModeN040000 || !actions.IsWorkflowFile(e.Name) {
+				continue
+			}
+			if e.Size > actions.MaxWorkflowSize {
+				out = append(out, actions.Workflow{Path: e.Path, Content: []byte("too large: over 256 KiB")})
+				continue
+			}
+			r, _, _, err := s.git.RawBlob(ctx, key, commit, e.Path)
+			if err != nil {
+				return nil, err
+			}
+			b, err := io.ReadAll(io.LimitReader(r, actions.MaxWorkflowSize+1))
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, actions.Workflow{Path: e.Path, Content: b})
+		}
+		return out, nil
+	}
+	return nil, nil
+}
+
+// changedPaths are what a push or pull request changes, when known: not
+// for a new branch, nor a diff too large to list.
+func (s *Server) changedPaths(ctx context.Context, key RepoKey, t trigger) ([]string, bool, error) {
+	if t.before == "" || strings.Trim(t.before, "0") == "" {
+		return nil, false, nil
+	}
+	cv, _, err := s.git.CompareView(ctx, key, t.before, t.sha, t.event == "pull_request", false)
+	if err != nil {
+		return nil, false, err
+	}
+	if cv.CommitsTruncated {
+		return nil, false, nil
+	}
+	paths := make([]string, len(cv.Files))
+	for i, f := range cv.Files {
+		paths[i] = f.Path
+	}
+	return paths, true, nil
+}

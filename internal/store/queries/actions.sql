@@ -38,14 +38,14 @@ SELECT hagane_runner_declare(sqlc.arg(runner)::bigint, sqlc.arg(version)::text, 
 -- name: ActionsVersion :one
 SELECT hagane_actions_version(sqlc.arg(enterprise)::uuid)::bigint AS version;
 
--- name: ActionsCreateRun :one
+-- name: ActionsCreateRun :many
 SELECT id::bigint AS id, number::bigint AS number FROM hagane_actions_create_run(sqlc.arg(repo)::uuid, sqlc.arg(workflow)::text,
   sqlc.arg(name)::text, sqlc.arg(event)::text, sqlc.arg(ref)::text, sqlc.arg(sha)::text, sqlc.arg(source)::text,
-  sqlc.narg(actor)::uuid, sqlc.arg(trust)::text, sqlc.arg(now)::timestamptz);
+  sqlc.narg(actor)::uuid, sqlc.arg(trust)::text, sqlc.arg(trigger_key)::text, sqlc.arg(error)::text, sqlc.arg(now)::timestamptz);
 
 -- name: ActionsAddJob :one
 SELECT hagane_actions_add_job(sqlc.arg(run)::bigint, sqlc.arg(key)::text, sqlc.arg(name)::text, sqlc.arg(payload)::bytea,
-  sqlc.arg(runs_on)::text[], sqlc.arg(class)::text, sqlc.arg(needs)::text[], sqlc.arg(now)::timestamptz)::bigint AS id;
+  sqlc.arg(runs_on)::text[], sqlc.arg(class)::text, sqlc.arg(needs)::text[], sqlc.arg(if_expr)::text, sqlc.arg(now)::timestamptz)::bigint AS id;
 
 -- name: RunnerTake :many
 SELECT task_id::bigint AS task_id, job_id::bigint AS job_id, attempt::int AS attempt
@@ -73,3 +73,16 @@ SELECT hagane_runner_summary(sqlc.arg(runner)::bigint, sqlc.arg(task)::bigint, s
 -- name: TaskLog :many
 SELECT idx::bigint AS idx, at::timestamptz AS at, content::text AS content
 FROM hagane_task_log(sqlc.arg(task)::bigint, sqlc.arg(from_idx)::bigint, sqlc.arg(lim)::int);
+
+-- name: ActionsEvents :many
+SELECT enterprise_id::uuid AS enterprise_id, seq::bigint AS seq, type::text AS type, repo_id::uuid AS repo_id,
+  actor_id::uuid AS actor_id, actor_kind::text AS actor_kind, payload::jsonb AS payload, at::timestamptz AS at,
+  gitdb_id::bigint AS gitdb_id, default_branch::text AS default_branch
+FROM hagane_actions_events(sqlc.arg(lim)::int);
+
+-- name: ActionsAdvance :exec
+SELECT hagane_actions_advance(sqlc.arg(enterprise)::uuid, sqlc.arg(upto)::bigint);
+
+-- name: TaskNeeds :many
+SELECT job_key::text AS job_key, status::text AS status, outputs::jsonb AS outputs
+FROM hagane_task_needs(sqlc.arg(runner)::bigint, sqlc.arg(task)::bigint);

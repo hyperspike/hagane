@@ -11,6 +11,11 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type ActionsCursor struct {
+	EnterpriseID uuid.UUID
+	Seq          int64
+}
+
 type ActionsVersion struct {
 	EnterpriseID uuid.UUID
 	Version      int64
@@ -817,6 +822,7 @@ type WorkflowJob struct {
 	Attempts     int32
 	CreatedAt    time.Time
 	QueuedAt     *time.Time
+	IfExpr       string
 }
 
 type WorkflowRun struct {
@@ -836,4 +842,6 @@ type WorkflowRun struct {
 	CreatedAt    time.Time
 	StartedAt    *time.Time
 	FinishedAt   *time.Time
+	TriggerKey   string
+	Error        string
 }

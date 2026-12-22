@@ -24,7 +24,13 @@ type Run struct {
 	// Trust is the run's trust level: trusted, fork, untrusted, default or
 	// agent.
 	Trust string
-	Jobs  []Job
+	// TriggerKey names what made the run (event, ref, sha, workflow): a
+	// second run with the same key isn't made.
+	TriggerKey string
+	// Err is why the workflow can't run: the run is made failed, with no
+	// jobs.
+	Err  string
+	Jobs []Job
 }
 
 // Job is one job of a run, as the single-job workflow a runner is given.
@@ -35,10 +41,15 @@ type Job struct {
 	// Class is the runners it may run on: standard or agent.
 	Class string
 	Needs []string
+	// If is the job's if: expression, when it has one: a job whose needs
+	// didn't all succeed runs only with one (always(), failure()), which
+	// its runner evaluates.
+	If string
 }
 
 // Enqueue creates a run and its jobs in one transaction; the jobs that
-// need nothing are queued at once. It returns the run's id and number.
+// need nothing are queued at once. It returns the run's id and number,
+// or zeros when a run with its trigger key exists.
 func (s *Service) Enqueue(ctx context.Context, r Run) (id, number int64, err error) {
 	tx, err := s.store.Pool.Begin(ctx)
 	if err != nil {
@@ -47,15 +58,21 @@ func (s *Service) Enqueue(ctx context.Context, r Run) (id, number int64, err err
 	defer func() { _ = tx.Rollback(ctx) }()
 	q := db.New(tx)
 	now := s.now()
-	run, err := q.ActionsCreateRun(ctx, db.ActionsCreateRunParams{Repo: r.Repo, Workflow: r.Workflow, Name: r.Name, Event: r.Event,
-		Ref: r.Ref, Sha: r.Sha, Source: r.Source, Actor: r.Actor, Trust: r.Trust, Now: now})
+	runs, err := q.ActionsCreateRun(ctx, db.ActionsCreateRunParams{Repo: r.Repo, Workflow: r.Workflow, Name: r.Name, Event: r.Event,
+		Ref: r.Ref, Sha: r.Sha, Source: r.Source, Actor: r.Actor, Trust: r.Trust, TriggerKey: r.TriggerKey, Error: r.Err, Now: now})
 	if err != nil {
 		return 0, 0, fmt.Errorf("actions: a run: %w", err)
 	}
-	for _, j := range r.Jobs {
-		if _, err := q.ActionsAddJob(ctx, db.ActionsAddJobParams{Run: run.ID, Key: j.Key, Name: j.Name, Payload: j.Payload,
-			RunsOn: orEmpty(j.RunsOn), Class: j.Class, Needs: orEmpty(j.Needs), Now: now}); err != nil {
-			return 0, 0, fmt.Errorf("actions: job %s: %w", j.Key, err)
+	if len(runs) == 0 {
+		return 0, 0, nil
+	}
+	run := runs[0]
+	if r.Err == "" {
+		for _, j := range r.Jobs {
+			if _, err := q.ActionsAddJob(ctx, db.ActionsAddJobParams{Run: run.ID, Key: j.Key, Name: j.Name, Payload: j.Payload,
+				RunsOn: orEmpty(j.RunsOn), Class: j.Class, Needs: orEmpty(j.Needs), IfExpr: j.If, Now: now}); err != nil {
+				return 0, 0, fmt.Errorf("actions: job %s: %w", j.Key, err)
+			}
 		}
 	}
 	return run.ID, run.Number, tx.Commit(ctx)

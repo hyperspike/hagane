@@ -14,7 +14,7 @@ import (
 
 const actionsAddJob = `-- name: ActionsAddJob :one
 SELECT hagane_actions_add_job($1::bigint, $2::text, $3::text, $4::bytea,
-  $5::text[], $6::text, $7::text[], $8::timestamptz)::bigint AS id
+  $5::text[], $6::text, $7::text[], $8::text, $9::timestamptz)::bigint AS id
 `
 
 type ActionsAddJobParams struct {
@@ -25,6 +25,7 @@ type ActionsAddJobParams struct {
 	RunsOn  []string
 	Class   string
 	Needs   []string
+	IfExpr  string
 	Now     time.Time
 }
 
@@ -37,6 +38,7 @@ func (q *Queries) ActionsAddJob(ctx context.Context, arg ActionsAddJobParams) (i
 		arg.RunsOn,
 		arg.Class,
 		arg.Needs,
+		arg.IfExpr,
 		arg.Now,
 	)
 	var id int64
@@ -44,23 +46,39 @@ func (q *Queries) ActionsAddJob(ctx context.Context, arg ActionsAddJobParams) (i
 	return id, err
 }
 
-const actionsCreateRun = `-- name: ActionsCreateRun :one
+const actionsAdvance = `-- name: ActionsAdvance :exec
+SELECT hagane_actions_advance($1::uuid, $2::bigint)
+`
+
+type ActionsAdvanceParams struct {
+	Enterprise uuid.UUID
+	Upto       int64
+}
+
+func (q *Queries) ActionsAdvance(ctx context.Context, arg ActionsAdvanceParams) error {
+	_, err := q.db.Exec(ctx, actionsAdvance, arg.Enterprise, arg.Upto)
+	return err
+}
+
+const actionsCreateRun = `-- name: ActionsCreateRun :many
 SELECT id::bigint AS id, number::bigint AS number FROM hagane_actions_create_run($1::uuid, $2::text,
   $3::text, $4::text, $5::text, $6::text, $7::text,
-  $8::uuid, $9::text, $10::timestamptz)
+  $8::uuid, $9::text, $10::text, $11::text, $12::timestamptz)
 `
 
 type ActionsCreateRunParams struct {
-	Repo     uuid.UUID
-	Workflow string
-	Name     string
-	Event    string
-	Ref      string
-	Sha      string
-	Source   string
-	Actor    *uuid.UUID
-	Trust    string
-	Now      time.Time
+	Repo       uuid.UUID
+	Workflow   string
+	Name       string
+	Event      string
+	Ref        string
+	Sha        string
+	Source     string
+	Actor      *uuid.UUID
+	Trust      string
+	TriggerKey string
+	Error      string
+	Now        time.Time
 }
 
 type ActionsCreateRunRow struct {
@@ -68,8 +86,8 @@ type ActionsCreateRunRow struct {
 	Number int64
 }
 
-func (q *Queries) ActionsCreateRun(ctx context.Context, arg ActionsCreateRunParams) (ActionsCreateRunRow, error) {
-	row := q.db.QueryRow(ctx, actionsCreateRun,
+func (q *Queries) ActionsCreateRun(ctx context.Context, arg ActionsCreateRunParams) ([]ActionsCreateRunRow, error) {
+	rows, err := q.db.Query(ctx, actionsCreateRun,
 		arg.Repo,
 		arg.Workflow,
 		arg.Name,
@@ -79,11 +97,77 @@ func (q *Queries) ActionsCreateRun(ctx context.Context, arg ActionsCreateRunPara
 		arg.Source,
 		arg.Actor,
 		arg.Trust,
+		arg.TriggerKey,
+		arg.Error,
 		arg.Now,
 	)
-	var i ActionsCreateRunRow
-	err := row.Scan(&i.ID, &i.Number)
-	return i, err
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ActionsCreateRunRow{}
+	for rows.Next() {
+		var i ActionsCreateRunRow
+		if err := rows.Scan(&i.ID, &i.Number); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const actionsEvents = `-- name: ActionsEvents :many
+SELECT enterprise_id::uuid AS enterprise_id, seq::bigint AS seq, type::text AS type, repo_id::uuid AS repo_id,
+  actor_id::uuid AS actor_id, actor_kind::text AS actor_kind, payload::jsonb AS payload, at::timestamptz AS at,
+  gitdb_id::bigint AS gitdb_id, default_branch::text AS default_branch
+FROM hagane_actions_events($1::int)
+`
+
+type ActionsEventsRow struct {
+	EnterpriseID  uuid.UUID
+	Seq           int64
+	Type          string
+	RepoID        uuid.UUID
+	ActorID       uuid.UUID
+	ActorKind     string
+	Payload       []byte
+	At            time.Time
+	GitdbID       int64
+	DefaultBranch string
+}
+
+func (q *Queries) ActionsEvents(ctx context.Context, lim int32) ([]ActionsEventsRow, error) {
+	rows, err := q.db.Query(ctx, actionsEvents, lim)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ActionsEventsRow{}
+	for rows.Next() {
+		var i ActionsEventsRow
+		if err := rows.Scan(
+			&i.EnterpriseID,
+			&i.Seq,
+			&i.Type,
+			&i.RepoID,
+			&i.ActorID,
+			&i.ActorKind,
+			&i.Payload,
+			&i.At,
+			&i.GitdbID,
+			&i.DefaultBranch,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const actionsVersion = `-- name: ActionsVersion :one
@@ -583,6 +667,42 @@ func (q *Queries) TaskLog(ctx context.Context, arg TaskLogParams) ([]TaskLogRow,
 	for rows.Next() {
 		var i TaskLogRow
 		if err := rows.Scan(&i.Idx, &i.At, &i.Content); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const taskNeeds = `-- name: TaskNeeds :many
+SELECT job_key::text AS job_key, status::text AS status, outputs::jsonb AS outputs
+FROM hagane_task_needs($1::bigint, $2::bigint)
+`
+
+type TaskNeedsParams struct {
+	Runner int64
+	Task   int64
+}
+
+type TaskNeedsRow struct {
+	JobKey  string
+	Status  string
+	Outputs []byte
+}
+
+func (q *Queries) TaskNeeds(ctx context.Context, arg TaskNeedsParams) ([]TaskNeedsRow, error) {
+	rows, err := q.db.Query(ctx, taskNeeds, arg.Runner, arg.Task)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []TaskNeedsRow{}
+	for rows.Next() {
+		var i TaskNeedsRow
+		if err := rows.Scan(&i.JobKey, &i.Status, &i.Outputs); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
