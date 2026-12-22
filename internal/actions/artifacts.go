@@ -26,8 +26,8 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	"github.com/hyperspike/hagane/internal/blobstore"
 	resultsv1 "github.com/hyperspike/hagane/internal/actions/gen/results/v1"
+	"github.com/hyperspike/hagane/internal/blobstore"
 	"github.com/hyperspike/hagane/internal/store/db"
 )
 
@@ -232,7 +232,6 @@ func (s *Service) createArtifact(ctx context.Context, t runtimeTask, body []byte
 	case "exists":
 		return nil, http.StatusConflict, "already_exists", "this run attempt already has an artifact named " + req.Name
 	}
-	s.dropBlobs(ctx, res.Stale)
 	return &resultsv1.CreateArtifactResponse{Ok: true, SignedUploadUrl: s.signedURL("UploadArtifact", t, res.ID, now)}, 0, "", ""
 }
 
@@ -264,7 +263,6 @@ func (s *Service) finalizeArtifact(ctx context.Context, t runtimeTask, body []by
 	case "size":
 		return nil, badRequest, "invalid_argument", "the size isn't what was uploaded"
 	}
-	s.dropBlobs(ctx, res.Stale)
 	return &resultsv1.FinalizeArtifactResponse{Ok: true, ArtifactId: id}, 0, "", ""
 }
 
@@ -324,7 +322,6 @@ func (s *Service) deleteArtifact(ctx context.Context, t runtimeTask, body []byte
 	if len(rows) != 1 {
 		return nil, notFound, "not_found", "no artifact " + req.Name + " in this run"
 	}
-	s.dropBlobs(ctx, rows[0].Keys)
 	return &resultsv1.DeleteArtifactResponse{Ok: true, ArtifactId: rows[0].ID}, 0, "", ""
 }
 
@@ -437,9 +434,6 @@ func (s *Service) uploadArtifact(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "no artifact being uploaded by this task", http.StatusNotFound)
 			return
 		}
-		if res.Stale != "" {
-			s.dropBlobs(ctx, []string{res.Stale})
-		}
 		w.WriteHeader(http.StatusCreated)
 	case "blocklist", "blockList":
 		var bl blockList
@@ -510,8 +504,8 @@ func StreamBlobs(ctx context.Context, b blobstore.Store, w io.Writer, keys []str
 	return nil
 }
 
-// dropBlobs deletes blobs no row names any more; one that fails is left
-// for housekeeping (A7).
+// dropBlobs deletes blobs no row ever named (a block the database
+// refused). A row's blob goes through blob_garbage when the row goes.
 func (s *Service) dropBlobs(ctx context.Context, keys []string) {
 	for _, k := range keys {
 		if err := s.blobs.Delete(context.WithoutCancel(ctx), k); err != nil {

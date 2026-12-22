@@ -143,6 +143,11 @@ type Avatar struct {
 	UpdatedAt    time.Time
 }
 
+type BlobGarbage struct {
+	Key string
+	At  time.Time
+}
+
 type CommitSigningKey struct {
 	ID           uuid.UUID
 	EnterpriseID uuid.UUID
@@ -867,24 +872,25 @@ type WorkflowArtifact struct {
 }
 
 type WorkflowJob struct {
-	ID           int64
-	RunID        int64
-	EnterpriseID uuid.UUID
-	RepoID       uuid.UUID
-	JobKey       string
-	Name         string
-	Payload      []byte
-	RunsOn       []string
-	Class        string
-	Needs        []string
-	Status       string
-	Outputs      []byte
-	Attempts     int32
-	CreatedAt    time.Time
-	QueuedAt     *time.Time
-	IfExpr       string
-	Permissions  []string
-	IDToken      bool
+	ID             int64
+	RunID          int64
+	EnterpriseID   uuid.UUID
+	RepoID         uuid.UUID
+	JobKey         string
+	Name           string
+	Payload        []byte
+	RunsOn         []string
+	Class          string
+	Needs          []string
+	Status         string
+	Outputs        []byte
+	Attempts       int32
+	CreatedAt      time.Time
+	QueuedAt       *time.Time
+	IfExpr         string
+	Permissions    []string
+	IDToken        bool
+	TimeoutMinutes int32
 }
 
 type WorkflowRun struct {

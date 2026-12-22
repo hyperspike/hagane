@@ -132,14 +132,6 @@ func (s *Server) DeleteArtifact(ctx context.Context, req api.DeleteArtifactReque
 	}
 	st := stateFrom(ctx)
 	st.resource = "workflow_artifact:" + strconv.FormatInt(req.ArtifactId, 10)
-	if s.blobs != nil {
-		afterCommit(ctx, func(ctx context.Context) {
-			for _, k := range keys {
-				if err := s.blobs.Delete(ctx, k); err != nil {
-					slog.WarnContext(ctx, "server: an artifact's blob", "key", k, "err", err)
-				}
-			}
-		})
-	}
+	// Its blobs go through blob_garbage, once this commits.
 	return api.DeleteArtifact204Response{}, nil
 }

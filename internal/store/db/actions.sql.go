@@ -355,6 +355,67 @@ func (q *Queries) ActionsGit(ctx context.Context, arg ActionsGitParams) (Actions
 	return i, err
 }
 
+const actionsHousekeep = `-- name: ActionsHousekeep :many
+SELECT zombies::int AS zombies, timed_out::int AS timed_out, abandoned::int AS abandoned, runners::int AS runners,
+  artifacts::int AS artifacts, runs::int AS runs
+FROM hagane_actions_housekeep($1::timestamptz, $2::int)
+`
+
+type ActionsHousekeepParams struct {
+	Now time.Time
+	Lim int32
+}
+
+type ActionsHousekeepRow struct {
+	Zombies   int32
+	TimedOut  int32
+	Abandoned int32
+	Runners   int32
+	Artifacts int32
+	Runs      int32
+}
+
+func (q *Queries) ActionsHousekeep(ctx context.Context, arg ActionsHousekeepParams) ([]ActionsHousekeepRow, error) {
+	rows, err := q.db.Query(ctx, actionsHousekeep, arg.Now, arg.Lim)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ActionsHousekeepRow{}
+	for rows.Next() {
+		var i ActionsHousekeepRow
+		if err := rows.Scan(
+			&i.Zombies,
+			&i.TimedOut,
+			&i.Abandoned,
+			&i.Runners,
+			&i.Artifacts,
+			&i.Runs,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const actionsJobTimeout = `-- name: ActionsJobTimeout :exec
+SELECT hagane_actions_job_timeout($1::bigint, $2::int)
+`
+
+type ActionsJobTimeoutParams struct {
+	Job     int64
+	Minutes int32
+}
+
+func (q *Queries) ActionsJobTimeout(ctx context.Context, arg ActionsJobTimeoutParams) error {
+	_, err := q.db.Exec(ctx, actionsJobTimeout, arg.Job, arg.Minutes)
+	return err
+}
+
 const actionsJobToken = `-- name: ActionsJobToken :one
 SELECT hagane_actions_job_token($1::bigint, $2::bigint, $3::bytea, $4::timestamptz)::uuid AS id
 `
@@ -848,6 +909,39 @@ func (q *Queries) ArtifactRemove(ctx context.Context, arg ArtifactRemoveParams) 
 	var keys []string
 	err := row.Scan(&keys)
 	return keys, err
+}
+
+const blobGarbage = `-- name: BlobGarbage :many
+SELECT key::text AS key FROM hagane_blob_garbage($1::int)
+`
+
+func (q *Queries) BlobGarbage(ctx context.Context, lim int32) ([]string, error) {
+	rows, err := q.db.Query(ctx, blobGarbage, lim)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var key string
+		if err := rows.Scan(&key); err != nil {
+			return nil, err
+		}
+		items = append(items, key)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const blobGarbageDone = `-- name: BlobGarbageDone :exec
+SELECT hagane_blob_garbage_done($1::text[])
+`
+
+func (q *Queries) BlobGarbageDone(ctx context.Context, keys []string) error {
+	_, err := q.db.Exec(ctx, blobGarbageDone, keys)
+	return err
 }
 
 const createRunnerToken = `-- name: CreateRunnerToken :one

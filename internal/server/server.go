@@ -222,17 +222,6 @@ func (s *Server) sessionAuth(next http.Handler) http.Handler {
 type reqTx struct {
 	tx pgx.Tx
 	q  *db.Queries
-	// after runs once the handler's work has committed (deleting the
-	// blobs of rows it deleted).
-	after []func(context.Context)
-}
-
-// afterCommit runs fn when the request's transaction has committed and
-// its handler succeeded; never when it rolls back.
-func afterCommit(ctx context.Context, fn func(context.Context)) {
-	if t := txFrom(ctx); t != nil {
-		t.after = append(t.after, fn)
-	}
 }
 
 func txFrom(ctx context.Context) *reqTx {
@@ -266,17 +255,11 @@ func (s *Server) txMiddleware(f StrictHandlerFunc, _ string) StrictHandlerFunc {
 		}
 		// The tx outlives nothing: a streamed body (RawBlob) reads from gitdb.
 		defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
-		rt := &reqTx{tx: tx, q: qs}
-		resp, err := f(context.WithValue(ctx, txKey, rt), w, r, req)
+		resp, err := f(context.WithValue(ctx, txKey, &reqTx{tx: tx, q: qs}), w, r, req)
 		var pending *approvalPending
 		if err == nil || errors.As(err, &pending) {
 			if cerr := tx.Commit(ctx); cerr != nil {
 				return nil, internalError(cerr)
-			}
-		}
-		if err == nil {
-			for _, fn := range rt.after {
-				fn(context.WithoutCancel(ctx))
 			}
 		}
 		return resp, err

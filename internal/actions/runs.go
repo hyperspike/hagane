@@ -49,7 +49,13 @@ type Job struct {
 	Permissions []string
 	// IDToken says it may ask for OIDC tokens (JobIDToken).
 	IDToken bool
+	// Timeout is its timeout-minutes: MaxTimeout when 0.
+	Timeout int
 }
+
+// MaxTimeout is the most minutes a job runs (and its default), as on
+// GitHub.
+const MaxTimeout = 360
 
 // Enqueue creates a run and its jobs in one transaction; the jobs that
 // need nothing are queued at once. It returns the run's id and number,
@@ -73,10 +79,16 @@ func (s *Service) Enqueue(ctx context.Context, r Run) (id, number int64, err err
 	run := runs[0]
 	if r.Err == "" {
 		for _, j := range r.Jobs {
-			if _, err := q.ActionsAddJob(ctx, db.ActionsAddJobParams{Run: run.ID, Key: j.Key, Name: j.Name, Payload: j.Payload,
+			jid, err := q.ActionsAddJob(ctx, db.ActionsAddJobParams{Run: run.ID, Key: j.Key, Name: j.Name, Payload: j.Payload,
 				RunsOn: orEmpty(j.RunsOn), Class: j.Class, Needs: orEmpty(j.Needs), IfExpr: j.If,
-				Permissions: permsOr(j.Permissions), IDToken: j.IDToken, Now: now}); err != nil {
+				Permissions: permsOr(j.Permissions), IDToken: j.IDToken, Now: now})
+			if err != nil {
 				return 0, 0, fmt.Errorf("actions: job %s: %w", j.Key, err)
+			}
+			if j.Timeout > 0 && j.Timeout < MaxTimeout {
+				if err := q.ActionsJobTimeout(ctx, db.ActionsJobTimeoutParams{Job: jid, Minutes: int32(j.Timeout)}); err != nil {
+					return 0, 0, fmt.Errorf("actions: job %s: %w", j.Key, err)
+				}
 			}
 		}
 	}

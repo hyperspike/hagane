@@ -368,6 +368,9 @@ func serve(ctx context.Context, args []string) error {
 	go srv.RunMergeQueue(ctx, 5*time.Second)
 	// Actions: workflows run for pushes and pull requests.
 	go srv.RunActions(ctx, runs, 2*time.Second)
+	// Actions housekeeping: zombie and timed-out tasks, abandoned jobs,
+	// gone runners, expired artifacts, runs past retention.
+	go runs.RunHousekeeping(ctx, time.Minute)
 
 	proxies, err := clientip.Parse(os.Getenv("HAGANE_TRUSTED_PROXIES"))
 	if err != nil {

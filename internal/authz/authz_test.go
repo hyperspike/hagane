@@ -21,8 +21,8 @@ import (
 
 	"github.com/hyperspike/hagane/client"
 	"github.com/hyperspike/hagane/internal/actions"
-	"github.com/hyperspike/hagane/internal/blobstore"
 	"github.com/hyperspike/hagane/internal/authz"
+	"github.com/hyperspike/hagane/internal/blobstore"
 	"github.com/hyperspike/hagane/internal/fixture"
 	"github.com/hyperspike/hagane/internal/gitdb"
 	"github.com/hyperspike/hagane/internal/issuer"

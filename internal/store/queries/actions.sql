@@ -250,3 +250,17 @@ WHERE a.id = sqlc.arg(id) AND a.repo_id = sqlc.arg(repo) AND a.status = 'uploade
 
 -- name: ArtifactRemove :one
 SELECT hagane_artifact_remove(sqlc.arg(repo)::uuid, sqlc.arg(id)::bigint)::text[] AS keys;
+
+-- name: ActionsJobTimeout :exec
+SELECT hagane_actions_job_timeout(sqlc.arg(job)::bigint, sqlc.arg(minutes)::int);
+
+-- name: ActionsHousekeep :many
+SELECT zombies::int AS zombies, timed_out::int AS timed_out, abandoned::int AS abandoned, runners::int AS runners,
+  artifacts::int AS artifacts, runs::int AS runs
+FROM hagane_actions_housekeep(sqlc.arg(now)::timestamptz, sqlc.arg(lim)::int);
+
+-- name: BlobGarbage :many
+SELECT key::text AS key FROM hagane_blob_garbage(sqlc.arg(lim)::int);
+
+-- name: BlobGarbageDone :exec
+SELECT hagane_blob_garbage_done(sqlc.arg(keys)::text[]);

@@ -306,6 +306,10 @@ func TestActionsArtifacts(t *testing.T) {
 	want(t, "delete", del, err, 204)
 	again, err := h.as(fixture.TokenBob).DownloadArtifactWithResponse(ctx, "acme", "widgets", id)
 	want(t, "a deleted artifact", again, err, 404)
+	// Its blobs go at the next housekeeping round.
+	if _, err := r.svc.Housekeep(ctx); err != nil {
+		t.Fatal(err)
+	}
 	for _, k := range keys {
 		if _, err := h.srv.Blobs.Get(ctx, k); err == nil {
 			t.Errorf("blob %s outlived its artifact", k)

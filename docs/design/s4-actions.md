@@ -206,6 +206,8 @@ Two new rule types join the rulesets, next to required_status_checks and the com
 - Abandoned queued jobs after 24 hours.
 - Offline runners after 24 hours, and ephemeral runners when their task ends.
 
+- *As built (A7, housekeeping):* one round a minute (`hagane_actions_housekeep`, 00062). Servers take turns through a transaction-scoped advisory lock, not a leader. A stuck task, a timed-out task and an abandoned job end as `failure`, `failure` and `cancelled`, as in Gitea. Word from the runner is an update or a stored log line. `timeout-minutes` must be a number, otherwise it's 6 hours. Removing a runner is a soft delete. Expired artifacts, pending artifacts whose task ended, and runs finished over 365 days ago (unless a legal hold covers their repo) go in the same round. A blob outlives its row only in `blob_garbage`, which a trigger fills however a block row goes, a repo's cascade included; the round then deletes those blobs from the store. Logs stay in Postgres, so they go with their runs; sealing them into blobs is still to do.
+
 **Concurrency** (`concurrency:` on the workflow or job) supports both queue-behind and `cancel-in-progress`.
 
 ## 8. Secrets, variables, artifacts, cache, logs

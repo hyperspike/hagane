@@ -90,3 +90,12 @@ func TestPlan(t *testing.T) {
 		t.Errorf("matrix names %v", names)
 	}
 }
+
+func TestTimeoutOf(t *testing.T) {
+	for v, want := range map[string]int{"": 360, "5": 5, " 30 ": 30, "0": 360, "-1": 360, "361": 360, "360": 360,
+		"${{ inputs.minutes }}": 360, "1.5": 360} {
+		if got := timeoutOf(v); got != want {
+			t.Errorf("timeoutOf(%q) = %d, want %d", v, got, want)
+		}
+	}
+}

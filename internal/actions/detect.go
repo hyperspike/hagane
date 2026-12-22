@@ -5,6 +5,7 @@ import (
 	"maps"
 	"path"
 	"slices"
+	"strconv"
 	"strings"
 
 	"gitea.com/gitea/runner/act/model"
@@ -141,7 +142,7 @@ func jobsOf(content []byte, git *model.GithubContext, class, trust string) ([]Jo
 		}
 		jobs = append(jobs, Job{Key: key, Name: name, Payload: payload, RunsOn: job.RunsOn(), Class: class,
 			Needs: job.Needs(), If: strings.TrimSpace(job.If.Value), Permissions: perms,
-			IDToken: JobIDToken(&swf.RawPermissions, &job.RawPermissions, trust)})
+			IDToken: JobIDToken(&swf.RawPermissions, &job.RawPermissions, trust), Timeout: timeoutOf(job.TimeoutMinutes)})
 	}
 	if len(jobs) == 0 {
 		return nil, fmt.Errorf("no jobs")
@@ -291,4 +292,14 @@ func pathFilter(acts map[string][]string, ev Event) (bool, error) {
 		}
 	}
 	return true, nil
+}
+
+// timeoutOf is a job's timeout-minutes: MaxTimeout when it's unset, an
+// expression (which only the runner can evaluate), or out of range.
+func timeoutOf(v string) int {
+	n, err := strconv.Atoi(strings.TrimSpace(v))
+	if err != nil || n < 1 || n > MaxTimeout {
+		return MaxTimeout
+	}
+	return n
 }
