@@ -53,6 +53,10 @@ type Git interface {
 	// Grep searches the files at revision, line by line (gitdb's
 	// TreeService.Grep).
 	Grep(ctx context.Context, repo RepoKey, revision string, q GrepQuery) (GrepResult, error)
+	// Archive streams revision's whole tree as a tar archive (gitdb's
+	// ArchiveService), and says which commit it resolved to. The graph
+	// builder reads trees this way.
+	Archive(ctx context.Context, repo RepoKey, revision string) (r io.ReadCloser, commit string, err error)
 
 	// Repos and refs:
 	//

@@ -1,0 +1,171 @@
+package graphsvc
+
+import (
+	"archive/tar"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"path"
+	"strings"
+	"testing/fstest"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/hyperspike/hagane/internal/codeboard/access"
+	"github.com/hyperspike/hagane/internal/codeboard/codegraph"
+	"github.com/hyperspike/hagane/internal/codeboard/extract"
+	"github.com/hyperspike/hagane/internal/codeboard/extract/languages"
+	"github.com/hyperspike/hagane/internal/server"
+)
+
+var _ server.GraphBuilder = (*Service)(nil)
+
+// Limits on the trees the builder reads into memory: larger files are
+// left out of the graph (the extractors skip far smaller ones), and a tree
+// over MaxTreeBytes isn't built.
+const (
+	maxBuildFile = 4 << 20
+	MaxTreeBytes = 512 << 20
+)
+
+// ErrTreeTooLarge is a tree over MaxTreeBytes.
+var ErrTreeTooLarge = errors.New("graph: the tree is too large to build")
+
+// builder is who writes repo's graph: the builder itself, with write (and
+// for drops admin) on that repo alone.
+func builder(r server.GraphRepo, admin bool) (access.Caller, uuid.UUID, error) {
+	repo, err := uuid.Parse(r.ID)
+	if err != nil {
+		return access.Caller{}, uuid.Nil, fmt.Errorf("graph: repo id %q: %w", r.ID, err)
+	}
+	c := access.Caller{ID: repo, Kind: "service", DisplayName: "graph builder",
+		Grants: access.Grants{WriteRepos: []uuid.UUID{repo}}}
+	if admin {
+		c.Grants.AdminRepos = []uuid.UUID{repo}
+	}
+	if org, err := uuid.Parse(r.OrgID); err == nil {
+		c.Grants.ReadOrgs = []uuid.UUID{org}
+	}
+	return c, repo, nil
+}
+
+// Build replaces the branch's graph with one extracted from the commit's
+// tree, read from gitdb. A graph at the commit already, from this
+// extractor, is left alone.
+func (s *Service) Build(ctx context.Context, b server.GraphBuild) (server.GraphBuilt, error) {
+	c, repo, err := builder(b.Repo, false)
+	if err != nil {
+		return server.GraphBuilt{}, err
+	}
+	org, err := uuid.Parse(b.Repo.OrgID)
+	if err != nil {
+		return server.GraphBuilt{}, fmt.Errorf("graph: org id %q: %w", b.Repo.OrgID, err)
+	}
+	head, cur, err := s.head(ctx, c, repo, b.Branch)
+	if err != nil {
+		return server.GraphBuilt{}, err
+	}
+	if head == b.Commit && cur == extract.Version {
+		return server.GraphBuilt{Skipped: true}, nil
+	}
+	start := time.Now()
+	fsys, err := s.tree(ctx, b.Repo.RepoKey, b.Commit)
+	if err != nil {
+		return server.GraphBuilt{}, err
+	}
+	res, err := extract.Extract(ctx, extract.Options{Root: "/" + b.Name, FS: fsys}, languages.All()...)
+	if err != nil {
+		return server.GraphBuilt{}, fmt.Errorf("graph: extract: %w", err)
+	}
+	in := codegraph.IngestInput{RepoID: repo, OrgID: org, Repo: b.Name, Ref: b.Branch, Commit: b.Commit,
+		BaseCommit: head, Full: true, Extractor: extract.Version, Files: res.Files}
+	_, err = s.graph.Ingest(ctx, c, in)
+	// The builder is the graph's only writer, so a head it didn't expect
+	// (a build that raced it, or a graph from before the builder) is one
+	// to replace.
+	if ce := (*codegraph.ConflictError)(nil); errors.As(err, &ce) && ce.CurrentHead != head {
+		in.BaseCommit = ce.CurrentHead
+		_, err = s.graph.Ingest(ctx, c, in)
+	}
+	if err != nil {
+		return server.GraphBuilt{}, fmt.Errorf("graph: ingest: %w", err)
+	}
+	out := server.GraphBuilt{Files: len(res.Files), Warnings: len(res.Warnings)}
+	for _, f := range res.Files {
+		out.Nodes += len(f.Nodes)
+	}
+	slog.Info("graph: built", "repo", b.Repo.ID, "branch", b.Branch, "commit", b.Commit, "files", out.Files,
+		"nodes", out.Nodes, "warnings", out.Warnings, "took", time.Since(start).Round(time.Millisecond).String())
+	return out, nil
+}
+
+// DropBranch empties the branch's graph, if it has one.
+func (s *Service) DropBranch(ctx context.Context, r server.GraphRepo, branch string) error {
+	c, repo, err := builder(r, true)
+	if err != nil {
+		return err
+	}
+	if _, err := s.graph.DropGraphs(ctx, c, repo, branch); err != nil && !errors.Is(err, access.ErrNotFound) {
+		return err
+	}
+	return nil
+}
+
+// head is the branch graph's commit and extractor, "" for none.
+func (s *Service) head(ctx context.Context, c access.Caller, repo uuid.UUID, branch string) (commit, extractor string, err error) {
+	gs, err := s.graph.ListGraphs(ctx, c, repo)
+	if err != nil && !errors.Is(err, codegraph.ErrNoGraph) && !errors.Is(err, access.ErrNotFound) {
+		return "", "", err
+	}
+	for _, g := range gs {
+		if g.Ref == branch && g.Dependency == "" {
+			return g.HeadCommit, g.Extractor, nil
+		}
+	}
+	return "", "", nil
+}
+
+// tree reads the commit's tree from gitdb's archive into memory.
+func (s *Service) tree(ctx context.Context, repo server.RepoKey, commit string) (fstest.MapFS, error) {
+	rc, _, err := s.git.Archive(server.AsService(ctx), repo, commit)
+	if err != nil {
+		return nil, fmt.Errorf("graph: archive: %w", err)
+	}
+	defer func() { _ = rc.Close() }()
+	return readTar(rc, MaxTreeBytes)
+}
+
+// readTar is the regular files of a tar archive, by clean relative path.
+// Links, files over maxBuildFile and paths leaving the root are left out.
+func readTar(r io.Reader, limit int64) (fstest.MapFS, error) {
+	fsys := fstest.MapFS{}
+	tr := tar.NewReader(r)
+	var total int64
+	for {
+		h, err := tr.Next()
+		if errors.Is(err, io.EOF) {
+			return fsys, nil
+		}
+		if err != nil {
+			return nil, fmt.Errorf("graph: archive: %w", err)
+		}
+		if h.Typeflag != tar.TypeReg || h.Size > maxBuildFile {
+			continue
+		}
+		name := path.Clean(strings.TrimPrefix(h.Name, "./"))
+		if name == "." || path.IsAbs(name) || name == ".." || strings.HasPrefix(name, "../") {
+			continue
+		}
+		if total += h.Size; total > limit {
+			return nil, ErrTreeTooLarge
+		}
+		data, err := io.ReadAll(io.LimitReader(tr, h.Size))
+		if err != nil {
+			return nil, fmt.Errorf("graph: archive: %w", err)
+		}
+		fsys[name] = &fstest.MapFile{Data: data, Mode: 0o644, ModTime: h.ModTime}
+	}
+}

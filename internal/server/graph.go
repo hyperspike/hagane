@@ -268,3 +268,29 @@ func (s *Server) pullPaths(ctx context.Context, repo RepoKey, pr api.Pull) ([]st
 	}
 	return paths[:min(len(paths), maxImpactFiles)], nil
 }
+
+// GraphBuild is one branch's graph to build: the graph of Repo's Branch,
+// extracted from Commit (docs/design/s5-graph.md, G5).
+type GraphBuild struct {
+	Repo   GraphRepo
+	Name   string // the repo's name, as its graph is labelled
+	Branch string
+	Commit string
+}
+
+// GraphBuilt is what a build did.
+type GraphBuilt struct {
+	// Skipped says the graph was at Commit already, from this extractor.
+	Skipped  bool
+	Files    int
+	Nodes    int
+	Warnings int
+}
+
+// GraphBuilder builds branches' graphs from their trees. Only the graph
+// builder writes graphs: clients don't upload them (§1.2).
+type GraphBuilder interface {
+	Build(ctx context.Context, b GraphBuild) (GraphBuilt, error)
+	// DropBranch empties a deleted branch's graph; none is no error.
+	DropBranch(ctx context.Context, repo GraphRepo, branch string) error
+}

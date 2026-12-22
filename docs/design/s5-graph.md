@@ -29,7 +29,7 @@ A graph that review tiers read (architecture §5, row 11) can't come from a clie
 
 - **Hagane builds the graph of every pushed ref** from gitdb. The extractors already read an `fs.FS`, and gitdb's tree reads give one.
 - **The client stops uploading.** It keeps its local index for work that isn't pushed, and asks the server about what is.
-- **Until the builder lands, server graphs are empty.** That's accepted: the builder is G5.
+- **The builder is G5** (§3.2): every pushed branch's graph is built in `hagane serve`.
 
 ### 1.3 Hagane decides; the graph database enforces
 
@@ -100,7 +100,7 @@ type Grants struct {
 - **Findings go through the API** (open question 1). `uploadGraphFindings` takes SARIF 2.1.0 per branch and commit, and `listGraphFindings` lists it. Both use `repo.findings.read` and `repo.findings.write`, held by the repo's writers and the `repo:findings` scope, because findings can name weaknesses not yet fixed. An Actions job gets them with `security-events`, and an untrusted run never does. Agents can't upload.
 - **Code search** (`searchGraphCode`, `searchGraphSemantic`) is behind its own `GraphSearch` interface, so forge-wide search can put it behind a shared one later.
   - Grep is gitdb's `TreeService.Grep` at the graph's commit: POSIX extended expressions, not Codeboard's RE2. Each line is placed in its declaration.
-  - Semantic search embeds queries with `HAGANE_OLLAMA_URL` (503 `semantic_unavailable` without it). It finds nothing until something writes symbol embeddings server-side, which is the builder's job (G5).
+  - Semantic search embeds queries with `HAGANE_OLLAMA_URL` (503 `semantic_unavailable` without it). It ranks the symbols the graph worker has embedded (G5, §3.2).
 - **G4c, the client: done.**
   - **Transport:** `codeboard client run` and the shim forward to Hagane's `/mcp` as `HAGANE_TOKEN`, filling in owner, repo and ref. Owner and repo come from the git remote on `HAGANE_URL`'s host, and `HAGANE_REPO=owner/repo` overrides that.
   - **Local answers:** while Hagane's graph of the branch is at another commit, `find_graph_nodes` and `get_graph_source` answer from a local index of the checked-out commit, in the API's shapes. They carry degree but no hub score or community. Everything else is forwarded.
@@ -111,6 +111,26 @@ type Grants struct {
   - The dependency graphs' `dependency` parameter.
   - `graph_stats`, which the report covers.
 
+### 3.2 What G5 decided
+
+- **One graph per branch head,** as in Codeboard (open question 3). Review tiers on an old pull request read the graph of its head branch as it is now; per-commit graphs can come with G6 if that isn't enough.
+- **The queue follows the outbox.** `hagane serve` reads the push events the ref stream writes (00044) from a cursor per enterprise into `graph_builds` (00074): one row per branch, holding its newest commit, or nothing for a deleted branch. A run of pushes builds once. The first run starts at each enterprise's first event, so branches pushed before the builder existed are built too.
+- **Builds run in `hagane serve`,** `HAGANE_GRAPH_BUILDERS` at a time (default 1; 0 for a process that shouldn't build). Each build:
+  - reads the commit's tree as one tar stream from gitdb's archive (at most 512 MiB; files over 4 MiB are left out);
+  - runs the extractors the client runs;
+  - writes a full ingest with a write grant on that repo alone. The builder is the graph's only writer, so a head it didn't expect is replaced.
+  
+  A failure is retried with backoff (30 s, doubling, at most an hour). After six failures it waits for the next push. A deleted branch's graph is dropped.
+- **Analytics and embeddings run beside it,** as Codeboard's worker processes did, each when its role's DSN is set:
+  - `HAGANE_GRAPH_ANALYTICS_DATABASE_URL`, as `codeboard_graph`, computes hub scores, communities and the stored report;
+  - `HAGANE_GRAPH_WORKER_DATABASE_URL`, as `codeboard_worker`, embeds symbols with `HAGANE_OLLAMA_URL`'s model. That model must be registered in the graph database first (`codeboard retrieval add-model`), and each ingest then queues its embedding job.
+- **Not yet:**
+  - incremental builds (each build re-extracts the whole tree);
+  - dependency fetching and the reference tier;
+  - co-change edges, which need history the archive lacks;
+  - removing a deleted repo's graphs;
+  - a build's status in the API.
+
 ## 4. Milestones
 
 | # | What | Done when |
@@ -120,11 +140,11 @@ type Grants struct {
 | G3 | **The schema.** Forward migrations: repo-keyed tables, `cb_can_read`/`cb_can_write`, the reader functions re-created; memories, scopes, principals and the dropped features' tables go, and `memory` with them. The test harness grants repos instead of scopes. | The graph security suite passes against repo grants, including reads across repos refused. |
 | G4 | **Hagane serves the graph.** The graph database pool in `hagane serve`, the spec operations and generated MCP tools (porting the wording and formatting of Codeboard's graph tools, in its history). **The client is redone on Hagane:** Hagane tokens, no uploads, no agent identity or signal inbox, and its local index for unpushed work. Until then the client's server features have no server. | An agent asks Hagane's MCP for a repo's dependents with its own token, and is refused another org's repo. |
 | G4s | **Code search.** Grep and semantic search over a branch's graph, as operations and MCP tools (§3.1). | Grep finds a line at the graph's commit in its declaration; semantic search ranks embedded symbols once G5 writes their embeddings. |
-| G5 | **The builder.** On push events from the outbox: read the tree from gitdb, extract, write the graph, and embed its symbols for semantic search. | A push to Hagane shows up in the graph within a minute, with no client. |
+| G5 | **The builder.** On push events from the outbox: read the tree from gitdb, extract, write the graph, and embed its symbols for semantic search (§3.2). | A push to Hagane shows up in the graph within a minute, with no client. |
 | G6 | **Review tiers and the UI.** The classifier on `graph_impact`; the graph pages in the SPA. | Architecture §5, row 11. |
 
 ## 5. Open questions
 
 1. ~~**Findings (SARIF).**~~ Through the API, with `repo.findings.write` (G4, §3.1).
 2. ~~**The enterprise's private modules.**~~ An org setting (G3, §2.1). An enterprise-wide list can come later, on top.
-3. **Graph history.** One graph per branch head, as in Codeboard, or per commit for review tiers on old pull requests. Decide in G5.
+3. ~~**Graph history.**~~ One graph per branch head, as in Codeboard (G5, §3.2).

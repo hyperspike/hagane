@@ -358,6 +358,59 @@ func (g *Git) RawBlob(ctx context.Context, k server.RepoKey, ref, p string) (io.
 	return pr, first.GetInfo().GetSize(), pin(first.GetHeader()), nil
 }
 
+// Archive streams revision's tree as a tar archive. The first message,
+// which names the commit, is read before returning.
+func (g *Git) Archive(ctx context.Context, k server.RepoKey, revision string) (io.ReadCloser, string, error) {
+	ctx, cancel := context.WithCancel(ctx)
+	stream, err := g.c.Archive.GetArchive(as(ctx), &gitv1.GetArchiveRequest{Header: read(k), Revision: revision,
+		Format: gitv1.ArchiveFormat_ARCHIVE_FORMAT_TAR})
+	if err != nil {
+		cancel()
+		return nil, "", statusError(err)
+	}
+	first, err := stream.Recv()
+	if err != nil {
+		cancel()
+		if errors.Is(err, io.EOF) {
+			return nil, "", &server.Problem{Status: 404, Code: "not_found", Title: "Not Found", Detail: "No such revision."}
+		}
+		return nil, "", statusError(err)
+	}
+	pr, pw := io.Pipe()
+	go func() {
+		defer cancel()
+		if _, err := pw.Write(first.GetData()); err != nil {
+			return
+		}
+		for {
+			m, err := stream.Recv()
+			if errors.Is(err, io.EOF) {
+				_ = pw.Close()
+				return
+			}
+			if err != nil {
+				_ = pw.CloseWithError(statusError(err))
+				return
+			}
+			if _, err := pw.Write(m.GetData()); err != nil {
+				return
+			}
+		}
+	}()
+	return archiveReader{pr, cancel}, first.GetCommitId(), nil
+}
+
+// archiveReader is an archive's stream; closing it ends the RPC.
+type archiveReader struct {
+	*io.PipeReader
+	cancel context.CancelFunc
+}
+
+func (a archiveReader) Close() error {
+	a.cancel()
+	return a.PipeReader.Close()
+}
+
 func (g *Git) CommitView(ctx context.Context, k server.RepoKey, id string) (api.CommitView, server.Pin, error) {
 	var (
 		c     *gitv1.GetCommitResponse

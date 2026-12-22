@@ -1,6 +1,7 @@
 package gitdb_test
 
 import (
+	"archive/tar"
 	"context"
 	"errors"
 	"fmt"
@@ -199,6 +200,30 @@ func TestPages(t *testing.T) {
 	}
 	if gr, err := a.Grep(ctx, k, first, server.GrepQuery{Pattern: "^(package|func) ", Max: 1}); err != nil || len(gr.Matches) != 1 || !gr.Truncated {
 		t.Errorf("grep, capped: %+v %v", gr, err)
+	}
+
+	// Archive: the commit's tree as tar, as the graph builder reads it.
+	if rc, commit, err := a.Archive(ctx, k, second); err != nil || commit != second {
+		t.Errorf("archive: %q %v", commit, err)
+	} else {
+		tr, found := tar.NewReader(rc), map[string]string{}
+		for {
+			h, err := tr.Next()
+			if err != nil {
+				if !errors.Is(err, io.EOF) {
+					t.Errorf("archive: %v", err)
+				}
+				break
+			}
+			if h.Typeflag == tar.TypeReg {
+				b, _ := io.ReadAll(tr)
+				found[h.Name] = string(b)
+			}
+		}
+		_ = rc.Close()
+		if !strings.Contains(found["cmd/site/main.go"], "fmt.Println(1)") {
+			t.Errorf("archive files: %v", found)
+		}
 	}
 
 	c, _, err := a.CommitView(ctx, k, second)

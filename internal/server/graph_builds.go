@@ -1,0 +1,112 @@
+package server
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/hyperspike/hagane/internal/store/db"
+)
+
+// The graph builder (S5, G5; 00074). Hagane builds the graph of every
+// pushed branch itself, from gitdb: graphs are never uploaded (§1.2). It
+// follows the outbox's push events into graph_builds, one row per branch
+// with its newest commit, and builders claim rows, extract the commit's
+// tree and write its graph. One graph per branch head, as in Codeboard.
+
+const (
+	graphBuildLease   = 15 * time.Minute
+	graphBuildTimeout = 10 * time.Minute
+)
+
+// RunGraphBuilds queues branch pushes and builds them, workers at a time,
+// until ctx ends. Without a graph that builds, it does nothing.
+func (s *Server) RunGraphBuilds(ctx context.Context, workers int, every time.Duration) {
+	b, ok := s.graph.(GraphBuilder)
+	if !ok || workers < 1 {
+		return
+	}
+	wake := make(chan struct{}, workers)
+	for range workers {
+		go func() {
+			for ctx.Err() == nil {
+				built, err := s.BuildGraph(ctx, b)
+				if err != nil && !errors.Is(err, context.Canceled) {
+					slog.Warn("graph builds: claim", "err", err)
+				}
+				if built {
+					continue
+				}
+				select {
+				case <-ctx.Done():
+				case <-wake:
+				case <-time.After(every):
+				}
+			}
+		}()
+	}
+	for ctx.Err() == nil {
+		n, err := s.QueueGraphBuilds(ctx)
+		if err != nil && !errors.Is(err, context.Canceled) {
+			slog.Warn("graph builds: queue", "err", err)
+		}
+		for range min(n, workers) {
+			select {
+			case wake <- struct{}{}:
+			default:
+			}
+		}
+		select {
+		case <-ctx.Done():
+		case <-time.After(every):
+		}
+	}
+}
+
+// QueueGraphBuilds queues the branch pushes since the last call, and says
+// how many builds that queued.
+func (s *Server) QueueGraphBuilds(ctx context.Context) (int, error) {
+	total := 0
+	for {
+		n, err := s.store.Queries().GraphQueue(ctx, db.GraphQueueParams{Lim: 500, Now: s.now()})
+		if err != nil || n == 0 {
+			return total, err
+		}
+		total += int(n)
+	}
+}
+
+// BuildGraph claims the build due first and runs it, and says whether
+// there was one. A build's own failure is recorded on its row, to be tried
+// again later, not returned.
+func (s *Server) BuildGraph(ctx context.Context, b GraphBuilder) (bool, error) {
+	qs := s.store.Queries()
+	rows, err := qs.GraphClaim(ctx, db.GraphClaimParams{Now: s.now(),
+		Lease: pgtype.Interval{Microseconds: graphBuildLease.Microseconds(), Valid: true}})
+	if err != nil || len(rows) == 0 {
+		return false, err
+	}
+	c := rows[0]
+	repo := GraphRepo{RepoKey: RepoKey{ID: c.RepoID.String(), GitdbID: c.GitdbID}, OrgID: c.OrgID.String()}
+	bctx, cancel := context.WithTimeout(ctx, graphBuildTimeout)
+	if c.CommitID == "" {
+		err = b.DropBranch(bctx, repo, c.Branch)
+	} else {
+		_, err = b.Build(bctx, GraphBuild{Repo: repo, Name: c.Name, Branch: c.Branch, Commit: c.CommitID})
+	}
+	cancel()
+	if ctx.Err() != nil {
+		return true, ctx.Err() // shutting down: the lease runs out, and another process builds it
+	}
+	msg := ""
+	if err != nil {
+		msg = err.Error()
+		slog.Warn("graph builds: build failed", "repo", c.Owner+"/"+c.Name, "branch", c.Branch, "commit", c.CommitID,
+			"attempt", c.Attempts, "err", err)
+	}
+	return true, qs.GraphDone(context.WithoutCancel(ctx), db.GraphDoneParams{RepoID: c.RepoID, Branch: c.Branch,
+		CommitID: c.CommitID, Err: msg, Now: s.now()})
+}

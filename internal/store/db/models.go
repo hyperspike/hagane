@@ -274,6 +274,22 @@ type GitdbCursor struct {
 	UpdatedAt time.Time
 }
 
+type GraphBuild struct {
+	RepoID      uuid.UUID
+	Branch      string
+	CommitID    string
+	QueuedAt    time.Time
+	NotBefore   time.Time
+	LeasedUntil *time.Time
+	Attempts    int32
+	LastError   string
+}
+
+type GraphCursor struct {
+	EnterpriseID uuid.UUID
+	Seq          int64
+}
+
 type IdempotencyKey struct {
 	PrincipalID uuid.UUID
 	Key         string

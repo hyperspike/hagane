@@ -37,6 +37,16 @@
 //	HAGANE_GRAPH_MIGRATE_DATABASE_URL
 //	                             the code graph's DSN as its schema owner, for
 //	                             migrate; unset leaves that database alone
+//	HAGANE_GRAPH_ANALYTICS_DATABASE_URL
+//	                             the code graph's DSN as codeboard_graph, to
+//	                             compute hub scores and communities; unset,
+//	                             reports say their analytics are pending
+//	HAGANE_GRAPH_WORKER_DATABASE_URL
+//	                             the code graph's DSN as codeboard_worker, to
+//	                             embed symbols with HAGANE_OLLAMA_URL's model
+//	HAGANE_GRAPH_BUILDERS        graphs built at once from pushed branches
+//	                             (default 1; 0 builds none, as for a second
+//	                             process sharing the database)
 //	HAGANE_OLLAMA_URL            an Ollama for semantic code search's query
 //	                             embeddings; unset, searchGraphSemantic is 503
 //	HAGANE_EMBEDDING_MODEL       the model the graph's symbols were embedded
@@ -108,6 +118,7 @@ import (
 	"github.com/hyperspike/hagane/internal/actions"
 	"github.com/hyperspike/hagane/internal/blobstore"
 	"github.com/hyperspike/hagane/internal/codeboard/codegraph"
+	"github.com/hyperspike/hagane/internal/codeboard/jobs"
 	"github.com/hyperspike/hagane/internal/codeboard/embeddings"
 	"github.com/hyperspike/hagane/internal/codeboard/findings"
 	graphdb "github.com/hyperspike/hagane/internal/codeboard/postgres"
@@ -238,8 +249,10 @@ func migrateGraph(ctx context.Context) error {
 }
 
 // openGraph serves the code graph from HAGANE_GRAPH_DATABASE_URL, which
-// must be the web-facing role (it reads, and can't write graphs) and
-// migrated: nil, and no graphs, when it is unset.
+// must be the web-facing role and migrated: nil, and no graphs, when it is
+// unset. Its transactions read with the caller's grant; only the graph
+// builder's carry a write grant, for the repo it builds. The graph's
+// background workers start beside it (graphWorkers).
 func openGraph(ctx context.Context, git server.Git) (server.Graph, func(), error) {
 	dsn := os.Getenv("HAGANE_GRAPH_DATABASE_URL")
 	if dsn == "" {
@@ -262,7 +275,82 @@ func openGraph(ctx context.Context, git server.Git) (server.Graph, func(), error
 		pool.Close()
 		return nil, nil, err
 	}
-	return graphsvc.New(cg, findings.New(pool, cg), git), pool.Close, nil
+	stop, err := graphWorkers(ctx, cg.Semantic.Provider)
+	if err != nil {
+		pool.Close()
+		return nil, nil, err
+	}
+	return graphsvc.New(cg, findings.New(pool, cg), git), func() { stop(); pool.Close() }, nil
+}
+
+// graphWorkers runs the code graph's background work, each part when its
+// role's DSN is set (they were Codeboard's separate worker processes):
+//
+//   - HAGANE_GRAPH_ANALYTICS_DATABASE_URL, as codeboard_graph: degrees,
+//     hub scores, communities and the stored report, after each build;
+//   - HAGANE_GRAPH_WORKER_DATABASE_URL, as codeboard_worker, with
+//     HAGANE_OLLAMA_URL: the symbols' embeddings for semantic search. The
+//     model must be registered in the graph database (codeboard retrieval
+//     add-model) before builds queue its jobs.
+func graphWorkers(ctx context.Context, p embeddings.EmbeddingProvider) (func(), error) {
+	ctx, cancel := context.WithCancel(ctx)
+	var pools []*pgxpool.Pool
+	stop := func() {
+		cancel()
+		for _, p := range pools {
+			p.Close()
+		}
+	}
+	open := func(key, role string) (*pgxpool.Pool, error) {
+		pool, err := graphdb.Open(ctx, os.Getenv(key))
+		if err == nil {
+			pools = append(pools, pool)
+			err = graphdb.CheckRuntimeRole(ctx, pool, role)
+		}
+		if err != nil {
+			stop()
+			return nil, fmt.Errorf("%s: %w", key, err)
+		}
+		return pool, nil
+	}
+	if os.Getenv("HAGANE_GRAPH_ANALYTICS_DATABASE_URL") != "" {
+		pool, err := open("HAGANE_GRAPH_ANALYTICS_DATABASE_URL", graphdb.RoleGraph)
+		if err != nil {
+			return nil, err
+		}
+		m := codegraph.NewMaintainer(pool)
+		m.Logger, m.MaintainAfter, m.MaintainRows = slog.Default(), 2*time.Minute, 20000
+		go func() {
+			if err := m.Run(ctx, 5*time.Second); err != nil && !errors.Is(err, context.Canceled) {
+				slog.Error("graph analytics stopped", "err", err)
+			}
+		}()
+		slog.Info("graph analytics")
+	}
+	if os.Getenv("HAGANE_GRAPH_WORKER_DATABASE_URL") != "" {
+		if p == nil {
+			stop()
+			return nil, errors.New("HAGANE_GRAPH_WORKER_DATABASE_URL embeds symbols, and needs HAGANE_OLLAMA_URL")
+		}
+		pool, err := open("HAGANE_GRAPH_WORKER_DATABASE_URL", graphdb.RoleWorker)
+		if err != nil {
+			return nil, err
+		}
+		ix, err := embeddings.NewCodeIndexer(ctx, pool, p)
+		if err != nil {
+			stop()
+			return nil, fmt.Errorf("HAGANE_GRAPH_WORKER_DATABASE_URL: %w", err)
+		}
+		ix.Logger = slog.Default()
+		w := ix.Worker(jobs.Config{Name: "hagane", Logger: slog.Default()})
+		go func() {
+			if err := w.Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
+				slog.Error("graph embeddings stopped", "err", err)
+			}
+		}()
+		slog.Info("graph embeddings", "model", p.Model().Name)
+	}
+	return stop, nil
 }
 
 // semantic embeds semantic search's queries with HAGANE_OLLAMA_URL's
@@ -487,6 +575,14 @@ func serve(ctx context.Context, args []string) error {
 	go purge.New(pool, purger, nil).Run(ctx, time.Hour)
 	// Push events: gitdb's ref stream into the outbox and open pull requests.
 	go srv.RunPushes(ctx)
+	// The code graph: every pushed branch's graph built from gitdb.
+	builders := 1
+	if v := os.Getenv("HAGANE_GRAPH_BUILDERS"); v != "" {
+		if builders, err = strconv.Atoi(v); err != nil || builders < 0 {
+			return errors.New("HAGANE_GRAPH_BUILDERS must be a number of builds at once")
+		}
+	}
+	go srv.RunGraphBuilds(ctx, builders, 2*time.Second)
 	// Auto-merge: pull requests merged as whoever enabled it, once nothing blocks them.
 	go srv.RunAutoMerge(ctx, 2*time.Second)
 	// Merge queues: batches built, tested by their statuses, and landed.

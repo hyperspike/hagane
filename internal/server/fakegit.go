@@ -1,6 +1,7 @@
 package server
 
 import (
+	"archive/tar"
 	"bytes"
 	"context"
 	"crypto/sha1" //nolint:gosec // fake commit ids, as git's
@@ -672,6 +673,36 @@ func (g *FakeGit) RawBlob(_ context.Context, key RepoKey, ref, p string) (io.Rea
 		return nil, 0, Pin{}, err
 	}
 	return strings.NewReader(data), int64(len(data)), Pin{Generation: r.gen}, nil
+}
+
+// Archive is the commit's files as a tar archive, in path order.
+func (g *FakeGit) Archive(_ context.Context, key RepoKey, revision string) (io.ReadCloser, string, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	r, err := g.open(key.ID)
+	if err != nil {
+		return nil, "", err
+	}
+	c, err := r.resolve(revision)
+	if err != nil {
+		return nil, "", err
+	}
+	var b bytes.Buffer
+	tw := tar.NewWriter(&b)
+	for _, p := range slices.Sorted(maps.Keys(c.files)) {
+		data := c.files[p]
+		if err := tw.WriteHeader(&tar.Header{Name: p, Mode: 0o644, Size: int64(len(data)), ModTime: c.when,
+			Typeflag: tar.TypeReg}); err != nil {
+			return nil, "", err
+		}
+		if _, err := io.WriteString(tw, data); err != nil {
+			return nil, "", err
+		}
+	}
+	if err := tw.Close(); err != nil {
+		return nil, "", err
+	}
+	return io.NopCloser(&b), c.id, nil
 }
 
 // Grep searches the commit's files with Go's regexp, close enough to
