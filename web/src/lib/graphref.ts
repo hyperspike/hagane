@@ -1,6 +1,6 @@
 // The graph pages' shared state: the branch whose graph they read, from
 // ?ref= or the default branch, and the branches that have graphs.
-import { computed } from "vue";
+import { computed, type Ref } from "vue";
 import { useRoute } from "vue-router";
 import { api } from "@/api/client";
 import { call, useLoad } from "@/lib/load";
@@ -19,10 +19,10 @@ export const queryParam = (v: unknown): string => (typeof v === "string" ? v : A
 // A query parameter as a list: repeated, or one value.
 export const queryList = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && !!x) : typeof v === "string" && v ? [v] : []);
 
-export function useGraphBranches() {
+export function useGraphBranches(round?: Ref<number>) {
   const { ref: repoRef } = useRepo();
   return useLoad(
-    () => [repoRef.value],
+    () => [repoRef.value, round?.value ?? 0],
     () => call(api.GET("/repos/{owner}/{repo}/graph/branches", { params: { path: repoRef.value } })),
   );
 }

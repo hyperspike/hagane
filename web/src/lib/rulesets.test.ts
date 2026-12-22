@@ -64,3 +64,20 @@ test("required workflows: round trip, blank rows dropped, a bare tag name pinned
   ]);
   assert.equal(blankForm(true).required.length, 1);
 });
+
+test("review tiers: paths by tier and approvals, both ways", () => {
+  const r = {
+    id: "x", name: "tiers", target: "branch", enforcement: "active", source: { kind: "repo", name: "a/b" },
+    conditions: { ref_name: { include: ["~DEFAULT_BRANCH"] } }, bypass_actors: [],
+    rules: [{ type: "review_tier", parameters: { tier_paths: [{ tier: "medium", paths: ["web/**"] }, { tier: "high", paths: ["internal/auth/**", "go.mod"] }, { tier: "medium", paths: ["docs/*.md"] }], tier_approvals: { high: 2 } } }],
+  } as unknown as Ruleset;
+  const f = toForm(r);
+  assert.equal(f.tierMedium, "web/**\ndocs/*.md");
+  assert.equal(f.tierHigh, "internal/auth/**\ngo.mod");
+  assert.equal(f.tierApprovalsMedium, 0);
+  assert.equal(f.tierApprovalsHigh, 2);
+  assert.deepEqual(fromForm(f, false).rules, [
+    { type: "review_tier", parameters: { tier_paths: [{ tier: "high", paths: ["internal/auth/**", "go.mod"] }, { tier: "medium", paths: ["web/**", "docs/*.md"] }], tier_approvals: { medium: 0, high: 2 } } },
+  ]);
+  assert.deepEqual(fromForm({ ...f, tierMedium: "", tierHigh: " " }, false).rules, [{ type: "review_tier", parameters: { tier_approvals: { medium: 0, high: 2 } } }]);
+});

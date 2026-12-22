@@ -6,7 +6,7 @@
 // request, its reviews and line comments, and the conversation.
 import StatusIcon from "@/components/checks/StatusIcon.vue";
 import VerifiedBadge from "@/components/VerifiedBadge.vue";
-import { computed, ref } from "vue";
+import { computed, onUnmounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { api } from "@/api/client";
 import type { MergeMethod, PullReview, PullReviewComment, TimelineItem } from "@/api/types";
@@ -22,6 +22,7 @@ import StateBadge from "@/components/issues/StateBadge.vue";
 import MergeBox from "@/components/pulls/MergeBox.vue";
 import PullFiles, { type Draft } from "@/components/pulls/PullFiles.vue";
 import PullImpact from "@/components/graph/PullImpact.vue";
+import TierTag from "@/components/graph/TierTag.vue";
 import ReviewThread from "@/components/pulls/ReviewThread.vue";
 import { plural, shortSha } from "@/lib/format";
 import { commitLink, param, pullLink, pullsLink, treeLink } from "@/lib/links";
@@ -68,6 +69,26 @@ t.also.push(
   async () => void (comments.data = await getComments()),
 );
 const p = computed(() => pull.data);
+
+// Its review tier: a tag on the Impact tab when a ruleset reviews by tier,
+// in full there. Read again while a graph build may change it.
+const tierRound = ref(0);
+const tier = useLoad(
+  () => `${key.value}@${pull.data?.head.sha ?? ""}#${tierRound.value}`,
+  () =>
+    pull.data && !pull.data.merged
+      ? call(api.GET("/repos/{owner}/{repo}/pulls/{number}/review-tier", { params: { path: { ...repoRef.value, number: pull.data.number } } })).catch(() => undefined)
+      : Promise.resolve(undefined),
+);
+let tierTimer: ReturnType<typeof setTimeout> | undefined;
+watch(
+  () => tier.data?.graph.state,
+  (s) => {
+    clearTimeout(tierTimer);
+    if (s === "building") tierTimer = setTimeout(() => tierRound.value++, 15000);
+  },
+);
+onUnmounted(() => clearTimeout(tierTimer));
 const i = computed(() => t.issue.data);
 const open = computed(() => p.value?.issue.state === "open" && !p.value.merged);
 const writable = computed(() => !repo.data?.archived && !!repo.data?.viewer_permissions?.includes("repo.pulls.create"));
@@ -262,6 +283,7 @@ const review_ = (item: TimelineItem) => reviewById.value.get(str(item, "review_i
           </RouterLink>
           <RouterLink v-if="canImpact" :to="pullLink(repoRef, p.number, 'impact')" :class="{ on: tab === 'impact' }" :aria-current="tab === 'impact' ? 'page' : undefined">
             <Icon name="graph" />Impact
+            <TierTag v-if="tier.data?.rulesets.length" :tier="tier.data.tier" :title="`Review tier ${tier.data.tier}`" class="tab-tier" />
           </RouterLink>
           <span class="spacer" />
           <span class="small"><span class="add">+{{ p.additions }}</span> <span class="del">−{{ p.deletions }}</span></span>
@@ -454,7 +476,7 @@ const review_ = (item: TimelineItem) => reviewById.value.get(str(item, "review_i
         </ul>
       </section>
 
-      <PullImpact v-else-if="tab === 'impact'" :repo="repoRef" :pull="p" />
+      <PullImpact v-else-if="tab === 'impact'" :repo="repoRef" :pull="p" :tier="tier.data" />
 
       <template v-else>
         <p v-if="t.error" class="text-danger" role="alert">{{ t.error }}</p>
@@ -484,6 +506,11 @@ const review_ = (item: TimelineItem) => reviewById.value.get(str(item, "review_i
 </template>
 
 <style scoped>
+.tab-tier {
+  margin-left: var(--space-1);
+  font-size: 11px;
+}
+
 .branch {
   padding: 0 6px;
   color: var(--color-text-default);

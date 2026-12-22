@@ -6,12 +6,14 @@ import type { Pull } from "@/api/types";
 import ErrorState from "@/components/ErrorState.vue";
 import GraphEmpty from "@/components/graph/GraphEmpty.vue";
 import ImpactView from "@/components/graph/ImpactView.vue";
+import ReviewTierPanel from "@/components/graph/ReviewTierPanel.vue";
+import type { components } from "@/api/schema";
 import Loading from "@/components/Loading.vue";
 import { isNoGraph } from "@/lib/graph";
 import type { RepoRef } from "@/lib/links";
 import { call, useLoad } from "@/lib/load";
 
-const props = defineProps<{ repo: RepoRef; pull: Pull }>();
+const props = defineProps<{ repo: RepoRef; pull: Pull; tier?: components["schemas"]["PullReviewTier"] | undefined }>();
 
 const impact = useLoad(
   () => [props.repo, props.pull.number, props.pull.head.sha],
@@ -20,6 +22,7 @@ const impact = useLoad(
 </script>
 
 <template>
+  <ReviewTierPanel v-if="tier" class="pull-impact" :repo="repo" :tier="tier" :base="pull.base.ref" />
   <GraphEmpty v-if="isNoGraph(impact.error)" :branch="pull.base.ref" />
   <ErrorState v-else-if="impact.error" :error="impact.error" />
   <Loading v-else-if="impact.loading && !impact.data" />

@@ -203,11 +203,45 @@ const bypassHelp = { user: "A user or bot, by login", team: "A team of the repos
                   <button type="button" class="btn btn-small" @click="form.required.push({ repository: '', path: '.github/workflows/', ref: '' })">Add a workflow</button>
                 </p>
               </div>
+              <div v-if="r.type === 'review_tier' && form.rules.review_tier" class="params stack-sm">
+                <p class="small secondary">
+                  A pull request's tier is the highest its changed paths match, or higher when the code graph finds it reaches widely: many dependents, several
+                  parts of the code, or deleted tests.
+                </p>
+                <div class="two">
+                  <div class="field">
+                    <label for="re-th">High-tier paths</label>
+                    <textarea id="re-th" v-model="form.tierHigh" class="input mono" rows="3" spellcheck="false" placeholder="internal/auth/**" />
+                  </div>
+                  <div class="field">
+                    <label for="re-tm">Medium-tier paths</label>
+                    <textarea id="re-tm" v-model="form.tierMedium" class="input mono" rows="3" spellcheck="false" placeholder="web/**" />
+                  </div>
+                </div>
+                <p class="help small secondary">Globs, one a line: * within a directory, ** across. A path matching both is high.</p>
+                <div class="two">
+                  <div class="field">
+                    <label for="re-tam">Approvals at medium</label>
+                    <input id="re-tam" v-model.number="form.tierApprovalsMedium" type="number" min="0" max="10" class="input narrow" />
+                  </div>
+                  <div class="field">
+                    <label for="re-tah">Approvals at high</label>
+                    <input id="re-tah" v-model.number="form.tierApprovalsHigh" type="number" min="0" max="10" class="input narrow" />
+                  </div>
+                </div>
+                <p class="help small secondary">
+                  These raise a pull request rule's approvals, never lower them; a low-tier pull request needs only the pull request rule's.
+                </p>
+              </div>
               <div v-if="r.type === 'workflow_policy' && form.rules.workflow_policy" class="params stack-sm">
                 <fieldset class="plain stack-xs">
                   <legend class="label">Agents' runs wait for approval</legend>
                   <label class="choice"><input v-model="form.agentApproval" type="radio" value="never" /><span>Never</span></label>
                   <label class="choice"><input v-model="form.agentApproval" type="radio" value="paths" /><span>When they change certain paths</span></label>
+                  <label class="choice">
+                    <input v-model="form.agentApproval" type="radio" value="tier" />
+                    <span>Unless their pull request is low tier <span class="help small secondary">as a review tiers rule sets it; a push with no pull request waits</span></span>
+                  </label>
                   <label class="choice"><input v-model="form.agentApproval" type="radio" value="always" /><span>Always</span></label>
                 </fieldset>
                 <div v-if="form.agentApproval === 'paths'" class="field">

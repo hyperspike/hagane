@@ -18,6 +18,7 @@ export const RULES: { type: RuleType; label: string; help: string }[] = [
   { type: "update", label: "Block updates", help: "Nobody may move a matching ref, merging included." },
   { type: "agents", label: "Keep agents out", help: "Agents may not create, update or delete a matching ref." },
   { type: "required_workflows", label: "Require workflows", help: "Pinned workflows, from any repository in the enterprise, run on every push and pull request here, and must pass to merge." },
+  { type: "review_tier", label: "Review tiers", help: "A pull request gets a tier, low, medium or high, from the paths it changes and what the code graph says it reaches; higher tiers need more approvals to merge. It blocks no push." },
   { type: "workflow_policy", label: "Actions policy", help: "Which agents' runs wait for approval. It blocks no push, and only tightens: what agents' runs may do is set in the org's Actions policy." },
 ];
 export const ruleLabel = (t: string) => RULES.find((r) => r.type === t)?.label ?? t;
@@ -44,6 +45,11 @@ export interface RulesetForm {
   queueTimeout: number;
   agentApproval: "never" | "paths" | "tier" | "always";
   agentPaths: string;
+  /** review_tier: globs, one a line, that make a pull request at least medium or high. */
+  tierMedium: string;
+  tierHigh: string;
+  tierApprovalsMedium: number;
+  tierApprovalsHigh: number;
   required: RequiredWorkflow[];
   bypass: BypassActor[];
 }
@@ -78,6 +84,10 @@ export function blankForm(org: boolean): RulesetForm {
     queueTimeout: 60,
     agentApproval: "never",
     agentPaths: "",
+    tierMedium: "",
+    tierHigh: "",
+    tierApprovalsMedium: 1,
+    tierApprovalsHigh: 2,
     required: [{ repository: "", path: ".github/workflows/", ref: "" }],
     bypass: [],
   };
@@ -86,7 +96,8 @@ export function blankForm(org: boolean): RulesetForm {
 export function toForm(r: Ruleset): RulesetForm {
   const f = blankForm(false);
   const param = (t: RuleType) => r.rules.find((x) => x.type === t)?.parameters ?? {};
-  const pr = param("pull_request"), sc = param("required_status_checks"), mq = param("merge_queue"), wp = param("workflow_policy"), rw = param("required_workflows");
+  const pr = param("pull_request"), sc = param("required_status_checks"), mq = param("merge_queue"), wp = param("workflow_policy"), rw = param("required_workflows"), rt = param("review_tier");
+  const tierPaths = (t: "medium" | "high") => (rt.tier_paths ?? []).filter((x) => x.tier === t).flatMap((x) => x.paths).join("\n");
   return {
     ...f,
     name: r.name,
@@ -109,6 +120,10 @@ export function toForm(r: Ruleset): RulesetForm {
     queueTimeout: mq.check_response_timeout_minutes ?? 60,
     agentApproval: wp.agent_approval ?? "never",
     agentPaths: join(wp.agent_approval_paths),
+    tierMedium: tierPaths("medium"),
+    tierHigh: tierPaths("high"),
+    tierApprovalsMedium: rt.tier_approvals?.medium ?? (r.rules.some((x) => x.type === "review_tier") ? 0 : f.tierApprovalsMedium),
+    tierApprovalsHigh: rt.tier_approvals?.high ?? (r.rules.some((x) => x.type === "review_tier") ? 0 : f.tierApprovalsHigh),
     required: rw.workflows?.length ? rw.workflows.map((w) => ({ ...w })) : f.required,
     bypass: r.bypass_actors.map((b) => ({ ...b })),
   };
@@ -144,6 +159,23 @@ export function fromForm(f: RulesetForm, org: boolean): CreateRuleset {
           ...(f.agentApproval === "paths" ? { agent_approval_paths: lines(f.agentPaths) } : {}),
         },
       };
+    if (r.type === "review_tier") {
+      const medium = lines(f.tierMedium), high = lines(f.tierHigh);
+      return {
+        type: r.type,
+        parameters: {
+          ...(medium.length || high.length
+            ? {
+                tier_paths: [
+                  ...(high.length ? [{ tier: "high" as const, paths: high }] : []),
+                  ...(medium.length ? [{ tier: "medium" as const, paths: medium }] : []),
+                ],
+              }
+            : {}),
+          tier_approvals: { medium: f.tierApprovalsMedium, high: f.tierApprovalsHigh },
+        },
+      };
+    }
     return { type: r.type };
   });
   return {
