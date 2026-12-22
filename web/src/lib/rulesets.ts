@@ -14,7 +14,10 @@ export const RULES: { type: RuleType; label: string; help: string }[] = [
   { type: "creation", label: "Block creation", help: "Nobody may create a matching ref." },
   { type: "update", label: "Block updates", help: "Nobody may move a matching ref, merging included." },
   { type: "agents", label: "Keep agents out", help: "Agents may not create, update or delete a matching ref." },
+  { type: "workflow_policy", label: "Actions policy", help: "Which runs wait for approval, and what agents' runs may do. It blocks no push." },
 ];
+/** What an agent run's job token may be given write on. */
+export const AGENT_PERMS = ["actions", "checks", "contents", "issues", "pull-requests", "statuses"] as const;
 export const ruleLabel = (t: string) => RULES.find((r) => r.type === t)?.label ?? t;
 
 export interface RulesetForm {
@@ -37,6 +40,11 @@ export interface RulesetForm {
   queueMethod: "merge" | "squash" | "rebase";
   queueBatch: number;
   queueTimeout: number;
+  forkApproval: "all_untrusted" | "first_time";
+  agentApproval: "never" | "paths" | "always";
+  agentPaths: string;
+  agentOidc: boolean;
+  agentWrite: string[];
   bypass: BypassActor[];
 }
 
@@ -63,6 +71,11 @@ export function blankForm(org: boolean): RulesetForm {
     queueMethod: "merge",
     queueBatch: 5,
     queueTimeout: 60,
+    forkApproval: "all_untrusted",
+    agentApproval: "never",
+    agentPaths: "",
+    agentOidc: false,
+    agentWrite: [],
     bypass: [],
   };
 }
@@ -70,7 +83,7 @@ export function blankForm(org: boolean): RulesetForm {
 export function toForm(r: Ruleset): RulesetForm {
   const f = blankForm(false);
   const param = (t: RuleType) => r.rules.find((x) => x.type === t)?.parameters ?? {};
-  const pr = param("pull_request"), sc = param("required_status_checks"), mq = param("merge_queue");
+  const pr = param("pull_request"), sc = param("required_status_checks"), mq = param("merge_queue"), wp = param("workflow_policy");
   return {
     ...f,
     name: r.name,
@@ -91,6 +104,11 @@ export function toForm(r: Ruleset): RulesetForm {
     queueMethod: (mq.merge_method as RulesetForm["queueMethod"]) ?? "merge",
     queueBatch: mq.max_entries_to_build ?? 5,
     queueTimeout: mq.check_response_timeout_minutes ?? 60,
+    forkApproval: wp.fork_approval ?? "all_untrusted",
+    agentApproval: wp.agent_approval ?? "never",
+    agentPaths: join(wp.agent_approval_paths),
+    agentOidc: !!wp.agent_oidc,
+    agentWrite: Object.entries(wp.agent_token_permissions ?? {}).filter(([, v]) => v === "write").map(([k]) => k),
     bypass: r.bypass_actors.map((b) => ({ ...b })),
   };
 }
@@ -112,6 +130,17 @@ export function fromForm(f: RulesetForm, org: boolean): CreateRuleset {
       return { type: r.type, parameters: { required_status_checks: lines(f.checks).map((context) => ({ context })), strict_required_status_checks_policy: f.strict } };
     if (r.type === "merge_queue")
       return { type: r.type, parameters: { merge_method: f.queueMethod, max_entries_to_build: f.queueBatch, check_response_timeout_minutes: f.queueTimeout } };
+    if (r.type === "workflow_policy")
+      return {
+        type: r.type,
+        parameters: {
+          fork_approval: f.forkApproval,
+          agent_approval: f.agentApproval,
+          ...(f.agentApproval === "paths" ? { agent_approval_paths: lines(f.agentPaths) } : {}),
+          agent_oidc: f.agentOidc,
+          ...(f.agentWrite.length ? { agent_token_permissions: Object.fromEntries(f.agentWrite.map((k) => [k, "write" as const])) } : {}),
+        },
+      };
     return { type: r.type };
   });
   return {

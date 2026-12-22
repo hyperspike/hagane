@@ -9,7 +9,7 @@ import Icon from "@/components/Icon.vue";
 import Loading from "@/components/Loading.vue";
 import { useLoad } from "@/lib/load";
 import { failure } from "@/lib/mutate";
-import { RULES, blankForm, fromForm, toForm, type RulesetForm } from "@/lib/rulesets";
+import { AGENT_PERMS, RULES, blankForm, fromForm, toForm, type RulesetForm } from "@/lib/rulesets";
 import type { RulesetScope } from "@/lib/rulesetScope";
 
 const props = defineProps<{ scope: RulesetScope; scopeKey: string; id: string; canWrite: boolean }>();
@@ -176,6 +176,38 @@ const bypassHelp = { user: "A user or bot, by login", team: "A team of the repos
                   <input id="re-qt" v-model.number="form.queueTimeout" type="number" min="1" max="360" class="input" />
                 </div>
               </div>
+              <div v-if="r.type === 'workflow_policy' && form.rules.workflow_policy" class="params stack-sm">
+                <fieldset class="plain stack-xs">
+                  <legend class="label">Fork pull requests' runs wait for approval</legend>
+                  <label class="choice"><input v-model="form.forkApproval" type="radio" value="all_untrusted" /><span>From anyone without write access or trust</span></label>
+                  <label class="choice"
+                    ><input v-model="form.forkApproval" type="radio" value="first_time" /><span>Only from first-time contributors <span class="help small secondary">trusting anyone who has had a pull request merged here</span></span></label
+                  >
+                </fieldset>
+                <fieldset class="plain stack-xs">
+                  <legend class="label">Agents' runs wait for approval</legend>
+                  <label class="choice"><input v-model="form.agentApproval" type="radio" value="never" /><span>Never</span></label>
+                  <label class="choice"><input v-model="form.agentApproval" type="radio" value="paths" /><span>When they change certain paths</span></label>
+                  <label class="choice"><input v-model="form.agentApproval" type="radio" value="always" /><span>Always</span></label>
+                </fieldset>
+                <div v-if="form.agentApproval === 'paths'" class="field">
+                  <label for="re-ap">Paths</label>
+                  <textarea id="re-ap" v-model="form.agentPaths" class="input mono" rows="3" spellcheck="false" placeholder=".github/**" />
+                  <p class="help small secondary">Globs, one a line: * within a directory, ** across. A push whose changes aren't known, such as a new branch's first, waits too.</p>
+                </div>
+                <fieldset class="plain stack-xs">
+                  <legend class="label">Agents' job tokens may write</legend>
+                  <div class="perms">
+                    <label v-for="k in AGENT_PERMS" :key="k" class="choice"><input v-model="form.agentWrite" type="checkbox" :value="k" /><span class="mono">{{ k }}</span></label>
+                  </div>
+                  <p class="help small secondary">Anything unticked is read at most. A job still gets only what its workflow asks for.</p>
+                </fieldset>
+                <label class="choice"
+                  ><input v-model="form.agentOidc" type="checkbox" /><span
+                    >Agents' jobs may ask for OIDC tokens <span class="help small secondary">their subject names an agent run (repo:OWNER/REPO:agent:…), so a cloud trust policy for CI won't take them unless it says so</span></span
+                  ></label
+                >
+              </div>
             </li>
           </ul>
         </section>
@@ -307,5 +339,22 @@ const bypassHelp = { user: "A user or bot, by login", team: "A team of the repos
   .three {
     grid-template-columns: 1fr;
   }
+}
+
+.stack-xs {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+legend.label {
+  margin-bottom: var(--space-1);
+  padding: 0;
+}
+
+.perms {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-1) var(--space-3);
 }
 </style>

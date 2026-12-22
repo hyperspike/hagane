@@ -32,3 +32,19 @@ test("a repo's ruleset names no repositories; blank bypass rows go", () => {
 test("summary", () => {
   assert.equal(summary(rs), "Require a pull request, Require status checks, Block force pushes · the default branch, release/*");
 });
+
+test("workflow policy: round trip; paths only with paths; write keys only", () => {
+  const p = {
+    ...rs,
+    rules: [{ type: "workflow_policy", parameters: { fork_approval: "first_time", agent_approval: "paths", agent_approval_paths: ["deploy/**", ".github/**"], agent_oidc: true, agent_token_permissions: { contents: "write", issues: "read" } } }],
+  } as unknown as Ruleset;
+  const f = toForm(p);
+  assert.equal(f.forkApproval, "first_time");
+  assert.equal(f.agentPaths, "deploy/**\n.github/**");
+  assert.deepEqual(f.agentWrite, ["contents"]);
+  assert.deepEqual(fromForm(f, true).rules, [
+    { type: "workflow_policy", parameters: { fork_approval: "first_time", agent_approval: "paths", agent_approval_paths: ["deploy/**", ".github/**"], agent_oidc: true, agent_token_permissions: { contents: "write" } } },
+  ]);
+  const g = { ...f, agentApproval: "always" as const, agentWrite: [] };
+  assert.deepEqual(fromForm(g, true).rules, [{ type: "workflow_policy", parameters: { fork_approval: "first_time", agent_approval: "always", agent_oidc: true } }]);
+});
