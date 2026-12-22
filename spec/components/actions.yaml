@@ -240,3 +240,67 @@ WorkflowArtifactPage:
     items:
       type: array
       items: {$ref: '#/WorkflowArtifact'}
+Workflow:
+  type: object
+  description: A workflow file of the default branch.
+  required: [path, file, name, state, schedules]
+  properties:
+    path: {type: string, description: 'Its path, such as .github/workflows/ci.yml.'}
+    file: {type: string, description: 'Its file name, which the workflow operations take.'}
+    name: {type: string, description: 'Its name, or its file name.'}
+    state:
+      type: string
+      enum: [active, disabled]
+      x-enum-varnames: [WorkflowStateActive, WorkflowStateDisabled]
+      description: Disabled, nothing triggers it.
+    error: {type: string, description: "Why it doesn't parse, when it doesn't."}
+    dispatch: {$ref: '#/WorkflowDispatch'}
+    schedules:
+      type: array
+      items: {$ref: '#/WorkflowSchedule'}
+WorkflowDispatch:
+  type: object
+  description: Its on.workflow_dispatch, when it has one.
+  required: [inputs]
+  properties:
+    inputs:
+      type: array
+      items: {$ref: '#/WorkflowInput'}
+WorkflowInput:
+  type: object
+  required: [name, type, required]
+  properties:
+    name: {type: string}
+    description: {type: string}
+    type:
+      type: string
+      enum: [string, boolean, choice, number, environment]
+      x-enum-varnames: [WorkflowInputString, WorkflowInputBoolean, WorkflowInputChoice, WorkflowInputNumber, WorkflowInputEnvironment]
+    required: {type: boolean}
+    default: {type: string}
+    options:
+      type: array
+      items: {type: string}
+      description: A choice's.
+WorkflowSchedule:
+  type: object
+  required: [cron, next_at]
+  properties:
+    cron: {type: string, description: 'In UTC: five fields, or @daily and the like.'}
+    next_at: {type: string, format: date-time}
+WorkflowPage:
+  type: object
+  required: [items]
+  properties:
+    items:
+      type: array
+      items: {$ref: '#/Workflow'}
+DispatchWorkflow:
+  type: object
+  properties:
+    ref: {type: string, maxLength: 255, description: The branch or tag to run it at; the default branch by default.}
+    inputs:
+      type: object
+      maxProperties: 25
+      additionalProperties: {type: string, maxLength: 65535}
+      description: Its workflow_dispatch inputs; booleans as true or false.

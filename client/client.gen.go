@@ -1440,6 +1440,51 @@ func (e WebhookDeliveryState) Valid() bool {
 	}
 }
 
+// Defines values for WorkflowState.
+const (
+	WorkflowStateActive   WorkflowState = "active"
+	WorkflowStateDisabled WorkflowState = "disabled"
+)
+
+// Valid indicates whether the value is a known member of the WorkflowState enum.
+func (e WorkflowState) Valid() bool {
+	switch e {
+	case WorkflowStateActive:
+		return true
+	case WorkflowStateDisabled:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for WorkflowInputType.
+const (
+	WorkflowInputBoolean     WorkflowInputType = "boolean"
+	WorkflowInputChoice      WorkflowInputType = "choice"
+	WorkflowInputEnvironment WorkflowInputType = "environment"
+	WorkflowInputNumber      WorkflowInputType = "number"
+	WorkflowInputString      WorkflowInputType = "string"
+)
+
+// Valid indicates whether the value is a known member of the WorkflowInputType enum.
+func (e WorkflowInputType) Valid() bool {
+	switch e {
+	case WorkflowInputBoolean:
+		return true
+	case WorkflowInputChoice:
+		return true
+	case WorkflowInputEnvironment:
+		return true
+	case WorkflowInputNumber:
+		return true
+	case WorkflowInputString:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for WorkflowJobStatus.
 const (
 	JobBlocked   WorkflowJobStatus = "blocked"
@@ -2962,6 +3007,15 @@ type DeletedOrgPage struct {
 // DismissPullReview defines model for DismissPullReview.
 type DismissPullReview struct {
 	Message string `json:"message"`
+}
+
+// DispatchWorkflow defines model for DispatchWorkflow.
+type DispatchWorkflow struct {
+	// Inputs Its workflow_dispatch inputs; booleans as true or false.
+	Inputs *map[string]string `json:"inputs,omitempty"`
+
+	// Ref The branch or tag to run it at; the default branch by default.
+	Ref *string `json:"ref,omitempty"`
 }
 
 // EnableAutoMerge defines model for EnableAutoMerge.
@@ -4877,6 +4931,31 @@ type WebhookPage struct {
 	NextCursor *string   `json:"next_cursor"`
 }
 
+// Workflow A workflow file of the default branch.
+type Workflow struct {
+	// Dispatch Its on.workflow_dispatch, when it has one.
+	Dispatch *WorkflowDispatch `json:"dispatch,omitempty"`
+
+	// Error Why it doesn't parse, when it doesn't.
+	Error *string `json:"error,omitempty"`
+
+	// File Its file name, which the workflow operations take.
+	File string `json:"file"`
+
+	// Name Its name, or its file name.
+	Name string `json:"name"`
+
+	// Path Its path, such as .github/workflows/ci.yml.
+	Path      string             `json:"path"`
+	Schedules []WorkflowSchedule `json:"schedules"`
+
+	// State Disabled, nothing triggers it.
+	State WorkflowState `json:"state"`
+}
+
+// WorkflowState Disabled, nothing triggers it.
+type WorkflowState string
+
 // WorkflowArtifact A file a job uploaded with actions/upload-artifact@v4: a zip unless the job uploaded one file unarchived (content_type then says what it is). The run's jobs see the latest attempt's of each name.
 type WorkflowArtifact struct {
 	// Attempt The run attempt that uploaded it.
@@ -4904,6 +4983,26 @@ type WorkflowArtifactPage struct {
 	Items []WorkflowArtifact `json:"items"`
 }
 
+// WorkflowDispatch Its on.workflow_dispatch, when it has one.
+type WorkflowDispatch struct {
+	Inputs []WorkflowInput `json:"inputs"`
+}
+
+// WorkflowInput defines model for WorkflowInput.
+type WorkflowInput struct {
+	Default     *string `json:"default,omitempty"`
+	Description *string `json:"description,omitempty"`
+	Name        string  `json:"name"`
+
+	// Options A choice's.
+	Options  *[]string         `json:"options,omitempty"`
+	Required bool              `json:"required"`
+	Type     WorkflowInputType `json:"type"`
+}
+
+// WorkflowInputType defines model for WorkflowInput.Type.
+type WorkflowInputType string
+
 // WorkflowJob defines model for WorkflowJob.
 type WorkflowJob struct {
 	// Attempt Its latest task's; 0 before it first ran.
@@ -4930,6 +5029,11 @@ type WorkflowJobStatus string
 // WorkflowJobPage defines model for WorkflowJobPage.
 type WorkflowJobPage struct {
 	Items []WorkflowJob `json:"items"`
+}
+
+// WorkflowPage defines model for WorkflowPage.
+type WorkflowPage struct {
+	Items []Workflow `json:"items"`
 }
 
 // WorkflowRun defines model for WorkflowRun.
@@ -4991,6 +5095,13 @@ type WorkflowRunPage struct {
 
 // WorkflowRunStatus waiting is a fork pull request's run waiting for approval.
 type WorkflowRunStatus string
+
+// WorkflowSchedule defines model for WorkflowSchedule.
+type WorkflowSchedule struct {
+	// Cron In UTC: five fields, or @daily and the like.
+	Cron   string    `json:"cron"`
+	NextAt time.Time `json:"next_at"`
+}
 
 // WorkflowStep defines model for WorkflowStep.
 type WorkflowStep struct {
@@ -5205,6 +5316,9 @@ type TrustDomainParam = string
 
 // WebhookIDParam defines model for WebhookIDParam.
 type WebhookIDParam = openapi_types.UUID
+
+// WorkflowParam defines model for WorkflowParam.
+type WorkflowParam = string
 
 // ApprovalRequiredResponse defines model for ApprovalRequiredResponse.
 type ApprovalRequiredResponse = Approval
@@ -5514,6 +5628,18 @@ type ListWorkflowRunsParams struct {
 	Status *WorkflowRunStatus `form:"status,omitempty" json:"status,omitempty"`
 	Event  *string            `form:"event,omitempty" json:"event,omitempty"`
 	Sha    *string            `form:"sha,omitempty" json:"sha,omitempty"`
+}
+
+// DisableWorkflowParams defines parameters for DisableWorkflow.
+type DisableWorkflowParams struct {
+	// ApprovalId For agents, the approved Approval that unlocks this call.
+	ApprovalId *ApprovalHeaderParam `json:"Approval-Id,omitempty"`
+}
+
+// EnableWorkflowParams defines parameters for EnableWorkflow.
+type EnableWorkflowParams struct {
+	// ApprovalId For agents, the approved Approval that unlocks this call.
+	ApprovalId *ApprovalHeaderParam `json:"Approval-Id,omitempty"`
 }
 
 // GetBlameParams defines parameters for GetBlame.
@@ -6115,6 +6241,9 @@ type PutRepoSecretJSONRequestBody = PutActionsSecret
 
 // PutRepoVariableJSONRequestBody defines body for PutRepoVariable for application/json ContentType.
 type PutRepoVariableJSONRequestBody = PutActionsVariable
+
+// DispatchWorkflowJSONRequestBody defines body for DispatchWorkflow for application/json ContentType.
+type DispatchWorkflowJSONRequestBody = DispatchWorkflow
 
 // CreateBranchJSONRequestBody defines body for CreateBranch for application/json ContentType.
 type CreateBranchJSONRequestBody = CreateBranch
@@ -8130,6 +8259,55 @@ type ClientInterface interface {
 	//
 	// Corresponds with PUT /repos/{owner}/{repo}/actions/variables/{name} (the `PutRepoVariable` operationId).
 	PutRepoVariable(ctx context.Context, owner OwnerParam, repo RepoParam, name ActionsNameParam, body PutRepoVariableJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListWorkflows List a repo's workflows
+	//
+	// The default branch's workflow files, in the first workflow directory it has (.forgejo, .gitea, then .github), by path, with whether each is disabled, its dispatch inputs and its schedules.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/actions/workflows (the `ListWorkflows` operationId).
+	ListWorkflows(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DisableWorkflow Disable a workflow
+	//
+	// Nothing triggers it, schedules and dispatches included, until it's enabled. Runs under way go on. 404 when the default branch has no such workflow.
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/actions/workflows/{workflow}/disable (the `DisableWorkflow` operationId).
+	DisableWorkflow(ctx context.Context, owner OwnerParam, repo RepoParam, workflow WorkflowParam, params *DisableWorkflowParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DispatchWorkflowWithBody Run a workflow by hand
+	//
+	// Its on.workflow_dispatch, at ref as it is now: the run is made shortly
+	// after, by the trigger worker, for the caller (an agent's runs as the
+	// default branch, with agent trust). Inputs are checked against the
+	// workflow's as GitHub does: 400 for an unknown or missing one, or a
+	// value its type doesn't take, or a workflow with no workflow_dispatch;
+	// 409 when the workflow is disabled.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/actions/workflows/{workflow}/dispatches (the `DispatchWorkflow` operationId).
+	DispatchWorkflowWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, workflow WorkflowParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DispatchWorkflow Run a workflow by hand
+	//
+	// Its on.workflow_dispatch, at ref as it is now: the run is made shortly
+	// after, by the trigger worker, for the caller (an agent's runs as the
+	// default branch, with agent trust). Inputs are checked against the
+	// workflow's as GitHub does: 400 for an unknown or missing one, or a
+	// value its type doesn't take, or a workflow with no workflow_dispatch;
+	// 409 when the workflow is disabled.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/actions/workflows/{workflow}/dispatches (the `DispatchWorkflow` operationId).
+	DispatchWorkflow(ctx context.Context, owner OwnerParam, repo RepoParam, workflow WorkflowParam, body DispatchWorkflowJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// EnableWorkflow Enable a workflow
+	//
+	// Events trigger it again; its schedules resume at their next time. 404 when the default branch has no such workflow.
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/actions/workflows/{workflow}/enable (the `EnableWorkflow` operationId).
+	EnableWorkflow(ctx context.Context, owner OwnerParam, repo RepoParam, workflow WorkflowParam, params *EnableWorkflowParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetBlame Blame a file
 	//
@@ -13171,6 +13349,105 @@ func (c *Client) PutRepoVariableWithBody(ctx context.Context, owner OwnerParam, 
 // Corresponds with PUT /repos/{owner}/{repo}/actions/variables/{name} (the `PutRepoVariable` operationId).
 func (c *Client) PutRepoVariable(ctx context.Context, owner OwnerParam, repo RepoParam, name ActionsNameParam, body PutRepoVariableJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewPutRepoVariableRequest(c.Server, owner, repo, name, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListWorkflows List a repo's workflows
+//
+// The default branch's workflow files, in the first workflow directory it has (.forgejo, .gitea, then .github), by path, with whether each is disabled, its dispatch inputs and its schedules.
+//
+// Corresponds with GET /repos/{owner}/{repo}/actions/workflows (the `ListWorkflows` operationId).
+func (c *Client) ListWorkflows(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListWorkflowsRequest(c.Server, owner, repo)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DisableWorkflow Disable a workflow
+//
+// Nothing triggers it, schedules and dispatches included, until it's enabled. Runs under way go on. 404 when the default branch has no such workflow.
+//
+// Corresponds with PUT /repos/{owner}/{repo}/actions/workflows/{workflow}/disable (the `DisableWorkflow` operationId).
+func (c *Client) DisableWorkflow(ctx context.Context, owner OwnerParam, repo RepoParam, workflow WorkflowParam, params *DisableWorkflowParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDisableWorkflowRequest(c.Server, owner, repo, workflow, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DispatchWorkflowWithBody Run a workflow by hand
+//
+// Its on.workflow_dispatch, at ref as it is now: the run is made shortly
+// after, by the trigger worker, for the caller (an agent's runs as the
+// default branch, with agent trust). Inputs are checked against the
+// workflow's as GitHub does: 400 for an unknown or missing one, or a
+// value its type doesn't take, or a workflow with no workflow_dispatch;
+// 409 when the workflow is disabled.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /repos/{owner}/{repo}/actions/workflows/{workflow}/dispatches (the `DispatchWorkflow` operationId).
+func (c *Client) DispatchWorkflowWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, workflow WorkflowParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDispatchWorkflowRequestWithBody(c.Server, owner, repo, workflow, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DispatchWorkflow Run a workflow by hand
+//
+// Its on.workflow_dispatch, at ref as it is now: the run is made shortly
+// after, by the trigger worker, for the caller (an agent's runs as the
+// default branch, with agent trust). Inputs are checked against the
+// workflow's as GitHub does: 400 for an unknown or missing one, or a
+// value its type doesn't take, or a workflow with no workflow_dispatch;
+// 409 when the workflow is disabled.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /repos/{owner}/{repo}/actions/workflows/{workflow}/dispatches (the `DispatchWorkflow` operationId).
+func (c *Client) DispatchWorkflow(ctx context.Context, owner OwnerParam, repo RepoParam, workflow WorkflowParam, body DispatchWorkflowJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDispatchWorkflowRequest(c.Server, owner, repo, workflow, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// EnableWorkflow Enable a workflow
+//
+// Events trigger it again; its schedules resume at their next time. 404 when the default branch has no such workflow.
+//
+// Corresponds with PUT /repos/{owner}/{repo}/actions/workflows/{workflow}/enable (the `EnableWorkflow` operationId).
+func (c *Client) EnableWorkflow(ctx context.Context, owner OwnerParam, repo RepoParam, workflow WorkflowParam, params *EnableWorkflowParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewEnableWorkflowRequest(c.Server, owner, repo, workflow, params)
 	if err != nil {
 		return nil, err
 	}
@@ -24390,6 +24667,234 @@ func NewPutRepoVariableRequestWithBody(server string, owner OwnerParam, repo Rep
 	return req, nil
 }
 
+// NewListWorkflowsRequest constructs an http.Request for the ListWorkflows method
+func NewListWorkflowsRequest(server string, owner OwnerParam, repo RepoParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/actions/workflows"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewDisableWorkflowRequest constructs an http.Request for the DisableWorkflow method
+func NewDisableWorkflowRequest(server string, owner OwnerParam, repo RepoParam, workflow WorkflowParam, params *DisableWorkflowParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "workflow", workflow, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/actions/workflows/" + pathParam2 + "/disable"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.ApprovalId != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Approval-Id", *params.ApprovalId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: "uuid"})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Approval-Id", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewDispatchWorkflowRequest calls the generic DispatchWorkflow builder with application/json body
+func NewDispatchWorkflowRequest(server string, owner OwnerParam, repo RepoParam, workflow WorkflowParam, body DispatchWorkflowJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewDispatchWorkflowRequestWithBody(server, owner, repo, workflow, "application/json", bodyReader)
+}
+
+// NewDispatchWorkflowRequestWithBody constructs an http.Request for the DispatchWorkflow method, with any body, and a specified content type
+func NewDispatchWorkflowRequestWithBody(server string, owner OwnerParam, repo RepoParam, workflow WorkflowParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "workflow", workflow, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/actions/workflows/" + pathParam2 + "/dispatches"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewEnableWorkflowRequest constructs an http.Request for the EnableWorkflow method
+func NewEnableWorkflowRequest(server string, owner OwnerParam, repo RepoParam, workflow WorkflowParam, params *EnableWorkflowParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "workflow", workflow, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/actions/workflows/" + pathParam2 + "/enable"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.ApprovalId != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Approval-Id", *params.ApprovalId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: "uuid"})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Approval-Id", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
 // NewGetBlameRequest constructs an http.Request for the GetBlame method
 func NewGetBlameRequest(server string, owner OwnerParam, repo RepoParam, params *GetBlameParams) (*http.Request, error) {
 	var err error
@@ -33771,6 +34276,61 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with PUT /repos/{owner}/{repo}/actions/variables/{name} (the `PutRepoVariable` operationId).
 	PutRepoVariableWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, name ActionsNameParam, body PutRepoVariableJSONRequestBody, reqEditors ...RequestEditorFn) (*PutRepoVariableResponse, error)
+
+	// ListWorkflowsWithResponse List a repo's workflows
+	//
+	// The default branch's workflow files, in the first workflow directory it has (.forgejo, .gitea, then .github), by path, with whether each is disabled, its dispatch inputs and its schedules.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/actions/workflows (the `ListWorkflows` operationId).
+	ListWorkflowsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*ListWorkflowsResponse, error)
+
+	// DisableWorkflowWithResponse Disable a workflow
+	//
+	// Nothing triggers it, schedules and dispatches included, until it's enabled. Runs under way go on. 404 when the default branch has no such workflow.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/actions/workflows/{workflow}/disable (the `DisableWorkflow` operationId).
+	DisableWorkflowWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, workflow WorkflowParam, params *DisableWorkflowParams, reqEditors ...RequestEditorFn) (*DisableWorkflowResponse, error)
+
+	// DispatchWorkflowWithBodyWithResponse Run a workflow by hand
+	//
+	// Its on.workflow_dispatch, at ref as it is now: the run is made shortly
+	// after, by the trigger worker, for the caller (an agent's runs as the
+	// default branch, with agent trust). Inputs are checked against the
+	// workflow's as GitHub does: 400 for an unknown or missing one, or a
+	// value its type doesn't take, or a workflow with no workflow_dispatch;
+	// 409 when the workflow is disabled.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/actions/workflows/{workflow}/dispatches (the `DispatchWorkflow` operationId).
+	DispatchWorkflowWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, workflow WorkflowParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*DispatchWorkflowResponse, error)
+
+	// DispatchWorkflowWithResponse Run a workflow by hand
+	//
+	// Its on.workflow_dispatch, at ref as it is now: the run is made shortly
+	// after, by the trigger worker, for the caller (an agent's runs as the
+	// default branch, with agent trust). Inputs are checked against the
+	// workflow's as GitHub does: 400 for an unknown or missing one, or a
+	// value its type doesn't take, or a workflow with no workflow_dispatch;
+	// 409 when the workflow is disabled.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/actions/workflows/{workflow}/dispatches (the `DispatchWorkflow` operationId).
+	DispatchWorkflowWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, workflow WorkflowParam, body DispatchWorkflowJSONRequestBody, reqEditors ...RequestEditorFn) (*DispatchWorkflowResponse, error)
+
+	// EnableWorkflowWithResponse Enable a workflow
+	//
+	// Events trigger it again; its schedules resume at their next time. 404 when the default branch has no such workflow.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/actions/workflows/{workflow}/enable (the `EnableWorkflow` operationId).
+	EnableWorkflowWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, workflow WorkflowParam, params *EnableWorkflowParams, reqEditors ...RequestEditorFn) (*EnableWorkflowResponse, error)
 
 	// GetBlameWithResponse Blame a file
 	//
@@ -44263,6 +44823,247 @@ func (r PutRepoVariableResponse) ContentType() string {
 	return ""
 }
 
+type ListWorkflowsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *WorkflowPage
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListWorkflowsResponse) GetJSON200() *WorkflowPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListWorkflowsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListWorkflowsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListWorkflowsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListWorkflowsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListWorkflowsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListWorkflowsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// DisableWorkflowResponse202Headers the declared response headers of an HTTP 202 response for DisableWorkflow
+type DisableWorkflowResponse202Headers struct {
+	Location *string
+}
+
+type DisableWorkflowResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON202 the response for an HTTP 202 `application/json` response
+	JSON202 *ApprovalRequiredResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+	// Headers202 the parsed response headers for an HTTP 202 response
+	Headers202 *DisableWorkflowResponse202Headers
+}
+
+// GetJSON202 returns the response for an HTTP 202 `application/json` response
+func (r DisableWorkflowResponse) GetJSON202() *ApprovalRequiredResponse {
+	return r.JSON202
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DisableWorkflowResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DisableWorkflowResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DisableWorkflowResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DisableWorkflowResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DisableWorkflowResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DisableWorkflowResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DispatchWorkflowResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r DispatchWorkflowResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DispatchWorkflowResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r DispatchWorkflowResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DispatchWorkflowResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DispatchWorkflowResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DispatchWorkflowResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DispatchWorkflowResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DispatchWorkflowResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// EnableWorkflowResponse202Headers the declared response headers of an HTTP 202 response for EnableWorkflow
+type EnableWorkflowResponse202Headers struct {
+	Location *string
+}
+
+type EnableWorkflowResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON202 the response for an HTTP 202 `application/json` response
+	JSON202 *ApprovalRequiredResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+	// Headers202 the parsed response headers for an HTTP 202 response
+	Headers202 *EnableWorkflowResponse202Headers
+}
+
+// GetJSON202 returns the response for an HTTP 202 `application/json` response
+func (r EnableWorkflowResponse) GetJSON202() *ApprovalRequiredResponse {
+	return r.JSON202
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r EnableWorkflowResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r EnableWorkflowResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r EnableWorkflowResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r EnableWorkflowResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r EnableWorkflowResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r EnableWorkflowResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 // GetBlameResponse200Headers the declared response headers of an HTTP 200 response for GetBlame
 type GetBlameResponse200Headers struct {
 	CacheControl *string
@@ -54504,6 +55305,91 @@ func (c *ClientWithResponses) PutRepoVariableWithResponse(ctx context.Context, o
 	return ParsePutRepoVariableResponse(rsp)
 }
 
+// ListWorkflowsWithResponse List a repo's workflows
+//
+// The default branch's workflow files, in the first workflow directory it has (.forgejo, .gitea, then .github), by path, with whether each is disabled, its dispatch inputs and its schedules.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/actions/workflows (the `ListWorkflows` operationId).
+func (c *ClientWithResponses) ListWorkflowsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*ListWorkflowsResponse, error) {
+	rsp, err := c.ListWorkflows(ctx, owner, repo, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListWorkflowsResponse(rsp)
+}
+
+// DisableWorkflowWithResponse Disable a workflow
+//
+// Nothing triggers it, schedules and dispatches included, until it's enabled. Runs under way go on. 404 when the default branch has no such workflow.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /repos/{owner}/{repo}/actions/workflows/{workflow}/disable (the `DisableWorkflow` operationId).
+func (c *ClientWithResponses) DisableWorkflowWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, workflow WorkflowParam, params *DisableWorkflowParams, reqEditors ...RequestEditorFn) (*DisableWorkflowResponse, error) {
+	rsp, err := c.DisableWorkflow(ctx, owner, repo, workflow, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDisableWorkflowResponse(rsp)
+}
+
+// DispatchWorkflowWithBodyWithResponse Run a workflow by hand
+//
+// Its on.workflow_dispatch, at ref as it is now: the run is made shortly
+// after, by the trigger worker, for the caller (an agent's runs as the
+// default branch, with agent trust). Inputs are checked against the
+// workflow's as GitHub does: 400 for an unknown or missing one, or a
+// value its type doesn't take, or a workflow with no workflow_dispatch;
+// 409 when the workflow is disabled.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/actions/workflows/{workflow}/dispatches (the `DispatchWorkflow` operationId).
+func (c *ClientWithResponses) DispatchWorkflowWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, workflow WorkflowParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*DispatchWorkflowResponse, error) {
+	rsp, err := c.DispatchWorkflowWithBody(ctx, owner, repo, workflow, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDispatchWorkflowResponse(rsp)
+}
+
+// DispatchWorkflowWithResponse Run a workflow by hand
+//
+// Its on.workflow_dispatch, at ref as it is now: the run is made shortly
+// after, by the trigger worker, for the caller (an agent's runs as the
+// default branch, with agent trust). Inputs are checked against the
+// workflow's as GitHub does: 400 for an unknown or missing one, or a
+// value its type doesn't take, or a workflow with no workflow_dispatch;
+// 409 when the workflow is disabled.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/actions/workflows/{workflow}/dispatches (the `DispatchWorkflow` operationId).
+func (c *ClientWithResponses) DispatchWorkflowWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, workflow WorkflowParam, body DispatchWorkflowJSONRequestBody, reqEditors ...RequestEditorFn) (*DispatchWorkflowResponse, error) {
+	rsp, err := c.DispatchWorkflow(ctx, owner, repo, workflow, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDispatchWorkflowResponse(rsp)
+}
+
+// EnableWorkflowWithResponse Enable a workflow
+//
+// Events trigger it again; its schedules resume at their next time. 404 when the default branch has no such workflow.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /repos/{owner}/{repo}/actions/workflows/{workflow}/enable (the `EnableWorkflow` operationId).
+func (c *ClientWithResponses) EnableWorkflowWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, workflow WorkflowParam, params *EnableWorkflowParams, reqEditors ...RequestEditorFn) (*EnableWorkflowResponse, error) {
+	rsp, err := c.EnableWorkflow(ctx, owner, repo, workflow, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseEnableWorkflowResponse(rsp)
+}
+
 // GetBlameWithResponse Blame a file
 //
 // The blame page: gitdb `BlameService.Blame`, up to 5000 lines a call.
@@ -63783,6 +64669,208 @@ func ParsePutRepoVariableResponse(rsp *http.Response) (*PutRepoVariableResponse,
 		}
 		response.ApplicationproblemJSONDefault = &dest
 
+	}
+
+	return response, nil
+}
+
+// ParseListWorkflowsResponse parses an HTTP response from a ListWorkflowsWithResponse call
+func ParseListWorkflowsResponse(rsp *http.Response) (*ListWorkflowsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListWorkflowsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest WorkflowPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDisableWorkflowResponse parses an HTTP response from a DisableWorkflowWithResponse call
+func ParseDisableWorkflowResponse(rsp *http.Response) (*DisableWorkflowResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DisableWorkflowResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 202:
+		var dest ApprovalRequiredResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON202 = &dest
+
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 202:
+		var headers DisableWorkflowResponse202Headers
+		if values := rsp.Header.Values("Location"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Location", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.Location = &value
+		}
+		response.Headers202 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseDispatchWorkflowResponse parses an HTTP response from a DispatchWorkflowWithResponse call
+func ParseDispatchWorkflowResponse(rsp *http.Response) (*DispatchWorkflowResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DispatchWorkflowResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseEnableWorkflowResponse parses an HTTP response from a EnableWorkflowWithResponse call
+func ParseEnableWorkflowResponse(rsp *http.Response) (*EnableWorkflowResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &EnableWorkflowResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 202:
+		var dest ApprovalRequiredResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON202 = &dest
+
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 202:
+		var headers EnableWorkflowResponse202Headers
+		if values := rsp.Header.Values("Location"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Location", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.Location = &value
+		}
+		response.Headers202 = &headers
 	}
 
 	return response, nil

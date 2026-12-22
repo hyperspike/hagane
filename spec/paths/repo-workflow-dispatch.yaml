@@ -1,0 +1,30 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/WorkflowParam'}
+post:
+  operationId: dispatchWorkflow
+  summary: Run a workflow by hand
+  description: |
+    Its on.workflow_dispatch, at ref as it is now: the run is made shortly
+    after, by the trigger worker, for the caller (an agent's runs as the
+    default branch, with agent trust). Inputs are checked against the
+    workflow's as GitHub does: 400 for an unknown or missing one, or a
+    value its type doesn't take, or a workflow with no workflow_dispatch;
+    409 when the workflow is disabled.
+  tags: [actions]
+  x-permission: repo.actions.write
+  x-surface: both
+  x-agent: allow
+  x-audit: {event: workflow.dispatched}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/DispatchWorkflow'}
+  responses:
+    '204': {description: Dispatched.}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

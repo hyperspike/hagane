@@ -266,6 +266,17 @@ func (q *Queries) ActionsDeny(ctx context.Context, arg ActionsDenyParams) (strin
 	return result, err
 }
 
+const actionsDisabled = `-- name: ActionsDisabled :one
+SELECT hagane_actions_disabled($1::uuid)::text[] AS workflows
+`
+
+func (q *Queries) ActionsDisabled(ctx context.Context, repo uuid.UUID) ([]string, error) {
+	row := q.db.QueryRow(ctx, actionsDisabled, repo)
+	var workflows []string
+	err := row.Scan(&workflows)
+	return workflows, err
+}
+
 const actionsEvents = `-- name: ActionsEvents :many
 SELECT enterprise_id::uuid AS enterprise_id, seq::bigint AS seq, type::text AS type, repo_id::uuid AS repo_id,
   actor_id::uuid AS actor_id, actor_kind::text AS actor_kind, payload::jsonb AS payload, at::timestamptz AS at,
@@ -620,6 +631,20 @@ func (q *Queries) ActionsRunConcurrency(ctx context.Context, arg ActionsRunConcu
 	return err
 }
 
+const actionsRunPayload = `-- name: ActionsRunPayload :exec
+SELECT hagane_actions_run_payload($1::bigint, $2::jsonb)
+`
+
+type ActionsRunPayloadParams struct {
+	Run     int64
+	Payload []byte
+}
+
+func (q *Queries) ActionsRunPayload(ctx context.Context, arg ActionsRunPayloadParams) error {
+	_, err := q.db.Exec(ctx, actionsRunPayload, arg.Run, arg.Payload)
+	return err
+}
+
 const actionsRuntime = `-- name: ActionsRuntime :many
 SELECT task_id::bigint AS task_id, run_id::bigint AS run_id, job_id::bigint AS job_id, attempt::int AS attempt,
   repo_id::uuid AS repo_id, org_id::uuid AS org_id, key::bytea AS key
@@ -682,6 +707,131 @@ type ActionsRuntimeSetParams struct {
 func (q *Queries) ActionsRuntimeSet(ctx context.Context, arg ActionsRuntimeSetParams) error {
 	_, err := q.db.Exec(ctx, actionsRuntimeSet, arg.Runner, arg.Task, arg.Hash)
 	return err
+}
+
+const actionsScheduleClaim = `-- name: ActionsScheduleClaim :one
+SELECT hagane_actions_schedule_claim($1::bigint, $2::timestamptz, $3::timestamptz)::boolean AS ok
+`
+
+type ActionsScheduleClaimParams struct {
+	ID   int64
+	At   time.Time
+	Next time.Time
+}
+
+func (q *Queries) ActionsScheduleClaim(ctx context.Context, arg ActionsScheduleClaimParams) (bool, error) {
+	row := q.db.QueryRow(ctx, actionsScheduleClaim, arg.ID, arg.At, arg.Next)
+	var ok bool
+	err := row.Scan(&ok)
+	return ok, err
+}
+
+const actionsSchedulesDue = `-- name: ActionsSchedulesDue :many
+SELECT id::bigint AS id, repo_id::uuid AS repo_id, workflow::text AS workflow, cron::text AS cron, sha::text AS sha,
+  coalesce(actor_id, '00000000-0000-0000-0000-000000000000')::uuid AS actor_id, actor_kind::text AS actor_kind,
+  next_at::timestamptz AS next_at, coalesce(gitdb_id, 0)::bigint AS gitdb_id, default_branch::text AS default_branch
+FROM hagane_actions_schedules_due($1::timestamptz, $2::int)
+`
+
+type ActionsSchedulesDueParams struct {
+	Now time.Time
+	Lim int32
+}
+
+type ActionsSchedulesDueRow struct {
+	ID            int64
+	RepoID        uuid.UUID
+	Workflow      string
+	Cron          string
+	Sha           string
+	ActorID       uuid.UUID
+	ActorKind     string
+	NextAt        time.Time
+	GitdbID       int64
+	DefaultBranch string
+}
+
+func (q *Queries) ActionsSchedulesDue(ctx context.Context, arg ActionsSchedulesDueParams) ([]ActionsSchedulesDueRow, error) {
+	rows, err := q.db.Query(ctx, actionsSchedulesDue, arg.Now, arg.Lim)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ActionsSchedulesDueRow{}
+	for rows.Next() {
+		var i ActionsSchedulesDueRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.RepoID,
+			&i.Workflow,
+			&i.Cron,
+			&i.Sha,
+			&i.ActorID,
+			&i.ActorKind,
+			&i.NextAt,
+			&i.GitdbID,
+			&i.DefaultBranch,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const actionsSchedulesSet = `-- name: ActionsSchedulesSet :one
+SELECT hagane_actions_schedules_set($1::uuid, $2::text, $3::uuid,
+  $4::text[], $5::text[], $6::timestamptz[])::int AS n
+`
+
+type ActionsSchedulesSetParams struct {
+	Repo      uuid.UUID
+	Sha       string
+	Actor     *uuid.UUID
+	Workflows []string
+	Crons     []string
+	Nexts     []time.Time
+}
+
+func (q *Queries) ActionsSchedulesSet(ctx context.Context, arg ActionsSchedulesSetParams) (int32, error) {
+	row := q.db.QueryRow(ctx, actionsSchedulesSet,
+		arg.Repo,
+		arg.Sha,
+		arg.Actor,
+		arg.Workflows,
+		arg.Crons,
+		arg.Nexts,
+	)
+	var n int32
+	err := row.Scan(&n)
+	return n, err
+}
+
+const actionsSetDisabled = `-- name: ActionsSetDisabled :one
+SELECT hagane_actions_set_disabled($1::uuid, $2::text, $3::boolean,
+  $4::timestamptz)::text AS changed
+`
+
+type ActionsSetDisabledParams struct {
+	Repo     uuid.UUID
+	Workflow string
+	Disabled bool
+	Now      time.Time
+}
+
+func (q *Queries) ActionsSetDisabled(ctx context.Context, arg ActionsSetDisabledParams) (string, error) {
+	row := q.db.QueryRow(ctx, actionsSetDisabled,
+		arg.Repo,
+		arg.Workflow,
+		arg.Disabled,
+		arg.Now,
+	)
+	var changed string
+	err := row.Scan(&changed)
+	return changed, err
 }
 
 const actionsUntrust = `-- name: ActionsUntrust :one
@@ -1582,6 +1732,65 @@ func (q *Queries) RepoArtifact(ctx context.Context, arg RepoArtifactParams) (Rep
 	return i, err
 }
 
+const repoDisabledWorkflows = `-- name: RepoDisabledWorkflows :many
+SELECT workflow, disabled_at FROM workflow_settings WHERE repo_id = $1 ORDER BY workflow
+`
+
+type RepoDisabledWorkflowsRow struct {
+	Workflow   string
+	DisabledAt time.Time
+}
+
+func (q *Queries) RepoDisabledWorkflows(ctx context.Context, repo uuid.UUID) ([]RepoDisabledWorkflowsRow, error) {
+	rows, err := q.db.Query(ctx, repoDisabledWorkflows, repo)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []RepoDisabledWorkflowsRow{}
+	for rows.Next() {
+		var i RepoDisabledWorkflowsRow
+		if err := rows.Scan(&i.Workflow, &i.DisabledAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const repoSchedules = `-- name: RepoSchedules :many
+SELECT workflow, cron, next_at FROM workflow_schedules WHERE repo_id = $1 ORDER BY workflow, cron
+`
+
+type RepoSchedulesRow struct {
+	Workflow string
+	Cron     string
+	NextAt   time.Time
+}
+
+func (q *Queries) RepoSchedules(ctx context.Context, repo uuid.UUID) ([]RepoSchedulesRow, error) {
+	rows, err := q.db.Query(ctx, repoSchedules, repo)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []RepoSchedulesRow{}
+	for rows.Next() {
+		var i RepoSchedulesRow
+		if err := rows.Scan(&i.Workflow, &i.Cron, &i.NextAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const runArtifacts = `-- name: RunArtifacts :many
 SELECT id, name, size, content_type, attempt, job_id, hash, created_at, expires_at FROM workflow_artifacts
 WHERE run_id = $1 AND status = 'uploaded' AND expires_at > $2
@@ -1938,6 +2147,22 @@ func (q *Queries) RunnerUpdateTask(ctx context.Context, arg RunnerUpdateTaskPara
 	var status string
 	err := row.Scan(&status)
 	return status, err
+}
+
+const taskEvent = `-- name: TaskEvent :one
+SELECT coalesce(hagane_task_event($1::bigint, $2::bigint), '{}')::jsonb AS payload
+`
+
+type TaskEventParams struct {
+	Runner int64
+	Task   int64
+}
+
+func (q *Queries) TaskEvent(ctx context.Context, arg TaskEventParams) ([]byte, error) {
+	row := q.db.QueryRow(ctx, taskEvent, arg.Runner, arg.Task)
+	var payload []byte
+	err := row.Scan(&payload)
+	return payload, err
 }
 
 const taskIDToken = `-- name: TaskIDToken :one

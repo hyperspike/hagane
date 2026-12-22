@@ -312,8 +312,14 @@ func (s *Service) task(ctx context.Context, r runner, id int64) (*runnerv1.Task,
 	if workflow == "" {
 		workflow = t.Workflow
 	}
+	event := map[string]any{}
+	if p, err := s.q().TaskEvent(ctx, db.TaskEventParams{Runner: r.ID, Task: id}); err != nil {
+		return nil, internal(ctx, "a task's event", err)
+	} else if err := json.Unmarshal(p, &event); err != nil {
+		return nil, internal(ctx, "a task's event", err)
+	}
 	gh := map[string]any{
-		"event":                       map[string]any{},
+		"event":                       event,
 		"event_name":                  t.Event,
 		"repository":                  t.OrgLogin + "/" + t.RepoName,
 		"repository_owner":            t.OrgLogin,

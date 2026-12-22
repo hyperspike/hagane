@@ -2795,6 +2795,113 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/repos/{owner}/{repo}/actions/workflows": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List a repo's workflows
+         * @description The default branch's workflow files, in the first workflow directory it has (.forgejo, .gitea, then .github), by path, with whether each is disabled, its dispatch inputs and its schedules.
+         */
+        get: operations["listWorkflows"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/actions/workflows/{workflow}/enable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                /** @description The workflow's file name, such as ci.yml. */
+                workflow: components["parameters"]["WorkflowParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Enable a workflow
+         * @description Events trigger it again; its schedules resume at their next time. 404 when the default branch has no such workflow.
+         */
+        put: operations["enableWorkflow"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/actions/workflows/{workflow}/disable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                /** @description The workflow's file name, such as ci.yml. */
+                workflow: components["parameters"]["WorkflowParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Disable a workflow
+         * @description Nothing triggers it, schedules and dispatches included, until it's enabled. Runs under way go on. 404 when the default branch has no such workflow.
+         */
+        put: operations["disableWorkflow"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/actions/workflows/{workflow}/dispatches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                /** @description The workflow's file name, such as ci.yml. */
+                workflow: components["parameters"]["WorkflowParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run a workflow by hand
+         * @description Its on.workflow_dispatch, at ref as it is now: the run is made shortly
+         *     after, by the trigger worker, for the caller (an agent's runs as the
+         *     default branch, with agent trust). Inputs are checked against the
+         *     workflow's as GitHub does: 400 for an unknown or missing one, or a
+         *     value its type doesn't take, or a workflow with no workflow_dispatch;
+         *     409 when the workflow is disabled.
+         */
+        post: operations["dispatchWorkflow"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/repos/{owner}/{repo}/actions/runs": {
         parameters: {
             query?: never;
@@ -5052,6 +5159,55 @@ export interface components {
         WorkflowJobPage: {
             items: components["schemas"]["WorkflowJob"][];
         };
+        /** @description A workflow file of the default branch. */
+        Workflow: {
+            /** @description Its path, such as .github/workflows/ci.yml. */
+            path: string;
+            /** @description Its file name, which the workflow operations take. */
+            file: string;
+            /** @description Its name, or its file name. */
+            name: string;
+            /**
+             * @description Disabled, nothing triggers it.
+             * @enum {string}
+             */
+            state: "active" | "disabled";
+            /** @description Why it doesn't parse, when it doesn't. */
+            error?: string;
+            dispatch?: components["schemas"]["WorkflowDispatch"];
+            schedules: components["schemas"]["WorkflowSchedule"][];
+        };
+        /** @description Its on.workflow_dispatch, when it has one. */
+        WorkflowDispatch: {
+            inputs: components["schemas"]["WorkflowInput"][];
+        };
+        WorkflowInput: {
+            name: string;
+            description?: string;
+            /** @enum {string} */
+            type: "string" | "boolean" | "choice" | "number" | "environment";
+            required: boolean;
+            default?: string;
+            /** @description A choice's. */
+            options?: string[];
+        };
+        WorkflowSchedule: {
+            /** @description In UTC: five fields, or @daily and the like. */
+            cron: string;
+            /** Format: date-time */
+            next_at: string;
+        };
+        WorkflowPage: {
+            items: components["schemas"]["Workflow"][];
+        };
+        DispatchWorkflow: {
+            /** @description The branch or tag to run it at; the default branch by default. */
+            ref?: string;
+            /** @description Its workflow_dispatch inputs; booleans as true or false. */
+            inputs?: {
+                [key: string]: string;
+            };
+        };
         /** @description A file a job uploaded with actions/upload-artifact@v4: a zip unless the job uploaded one file unarchived (content_type then says what it is). The run's jobs see the latest attempt's of each name. */
         WorkflowArtifact: {
             /** Format: int64 */
@@ -7096,6 +7252,8 @@ export interface components {
         RunnerIDParam: number;
         /** @description The run's number in the repo. */
         RunNumberParam: number;
+        /** @description The workflow's file name, such as ci.yml. */
+        WorkflowParam: string;
         ArtifactIDParam: number;
         JobIDParam: number;
         /** @description A secret's or variable's name; matched without regard to case, kept uppercase. */
@@ -12549,6 +12707,124 @@ export interface operations {
                 };
             };
             404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listWorkflows: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The workflows. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowPage"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    enableWorkflow: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description For agents, the approved Approval that unlocks this call. */
+                "Approval-Id"?: components["parameters"]["ApprovalHeaderParam"];
+            };
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                /** @description The workflow's file name, such as ci.yml. */
+                workflow: components["parameters"]["WorkflowParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            202: components["responses"]["ApprovalRequiredResponse"];
+            /** @description Done (or it already was). */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    disableWorkflow: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description For agents, the approved Approval that unlocks this call. */
+                "Approval-Id"?: components["parameters"]["ApprovalHeaderParam"];
+            };
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                /** @description The workflow's file name, such as ci.yml. */
+                workflow: components["parameters"]["WorkflowParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            202: components["responses"]["ApprovalRequiredResponse"];
+            /** @description Done (or it already was). */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    dispatchWorkflow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                /** @description The workflow's file name, such as ci.yml. */
+                workflow: components["parameters"]["WorkflowParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DispatchWorkflow"];
+            };
+        };
+        responses: {
+            /** @description Dispatched. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
             default: components["responses"]["ErrorResponse"];
         };
     };

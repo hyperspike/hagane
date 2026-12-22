@@ -1,0 +1,22 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+get:
+  operationId: listWorkflows
+  summary: List a repo's workflows
+  description: >-
+    The default branch's workflow files, in the first workflow directory it
+    has (.forgejo, .gitea, then .github), by path, with whether each is
+    disabled, its dispatch inputs and its schedules.
+  tags: [actions]
+  x-permission: repo.actions.read
+  x-surface: both
+  x-agent: allow
+  responses:
+    '200':
+      description: The workflows.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/WorkflowPage'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

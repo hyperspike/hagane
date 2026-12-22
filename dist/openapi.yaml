@@ -5588,6 +5588,123 @@ paths:
           $ref: '#/components/responses/NotFoundResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/actions/workflows:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+    get:
+      operationId: listWorkflows
+      summary: List a repo's workflows
+      description: The default branch's workflow files, in the first workflow directory it has (.forgejo, .gitea, then .github), by path, with whether each is disabled, its dispatch inputs and its schedules.
+      tags:
+        - actions
+      x-permission: repo.actions.read
+      x-surface: both
+      x-agent: allow
+      responses:
+        '200':
+          description: The workflows.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkflowPage'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/actions/workflows/{workflow}/enable:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/WorkflowParam'
+    put:
+      operationId: enableWorkflow
+      summary: Enable a workflow
+      description: Events trigger it again; its schedules resume at their next time. 404 when the default branch has no such workflow.
+      tags:
+        - actions
+      x-permission: repo.actions.write
+      x-surface: both
+      x-agent: approve
+      x-audit:
+        event: workflow.enabled
+      parameters:
+        - $ref: '#/components/parameters/ApprovalHeaderParam'
+      responses:
+        '202':
+          $ref: '#/components/responses/ApprovalRequiredResponse'
+        '204':
+          description: Done (or it already was).
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/actions/workflows/{workflow}/disable:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/WorkflowParam'
+    put:
+      operationId: disableWorkflow
+      summary: Disable a workflow
+      description: Nothing triggers it, schedules and dispatches included, until it's enabled. Runs under way go on. 404 when the default branch has no such workflow.
+      tags:
+        - actions
+      x-permission: repo.actions.write
+      x-surface: both
+      x-agent: approve
+      x-audit:
+        event: workflow.disabled
+      parameters:
+        - $ref: '#/components/parameters/ApprovalHeaderParam'
+      responses:
+        '202':
+          $ref: '#/components/responses/ApprovalRequiredResponse'
+        '204':
+          description: Done (or it already was).
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/actions/workflows/{workflow}/dispatches:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/WorkflowParam'
+    post:
+      operationId: dispatchWorkflow
+      summary: Run a workflow by hand
+      description: |
+        Its on.workflow_dispatch, at ref as it is now: the run is made shortly
+        after, by the trigger worker, for the caller (an agent's runs as the
+        default branch, with agent trust). Inputs are checked against the
+        workflow's as GitHub does: 400 for an unknown or missing one, or a
+        value its type doesn't take, or a workflow with no workflow_dispatch;
+        409 when the workflow is disabled.
+      tags:
+        - actions
+      x-permission: repo.actions.write
+      x-surface: both
+      x-agent: allow
+      x-audit:
+        event: workflow.dispatched
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DispatchWorkflow'
+      responses:
+        '204':
+          description: Dispatched.
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /repos/{owner}/{repo}/actions/runs:
     parameters:
       - $ref: '#/components/parameters/OwnerParam'
@@ -8749,6 +8866,14 @@ components:
         type: integer
         format: int64
         minimum: 1
+    WorkflowParam:
+      name: workflow
+      in: path
+      required: true
+      description: The workflow's file name, such as ci.yml.
+      schema:
+        type: string
+        pattern: ^[A-Za-z0-9._-]{1,250}\.ya?ml$
     ArtifactIDParam:
       name: artifact_id
       in: path
@@ -10167,6 +10292,122 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/WorkflowJob'
+    Workflow:
+      type: object
+      description: A workflow file of the default branch.
+      required:
+        - path
+        - file
+        - name
+        - state
+        - schedules
+      properties:
+        path:
+          type: string
+          description: Its path, such as .github/workflows/ci.yml.
+        file:
+          type: string
+          description: Its file name, which the workflow operations take.
+        name:
+          type: string
+          description: Its name, or its file name.
+        state:
+          type: string
+          enum:
+            - active
+            - disabled
+          x-enum-varnames:
+            - WorkflowStateActive
+            - WorkflowStateDisabled
+          description: Disabled, nothing triggers it.
+        error:
+          type: string
+          description: Why it doesn't parse, when it doesn't.
+        dispatch:
+          $ref: '#/components/schemas/WorkflowDispatch'
+        schedules:
+          type: array
+          items:
+            $ref: '#/components/schemas/WorkflowSchedule'
+    WorkflowDispatch:
+      type: object
+      description: Its on.workflow_dispatch, when it has one.
+      required:
+        - inputs
+      properties:
+        inputs:
+          type: array
+          items:
+            $ref: '#/components/schemas/WorkflowInput'
+    WorkflowInput:
+      type: object
+      required:
+        - name
+        - type
+        - required
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+        type:
+          type: string
+          enum:
+            - string
+            - boolean
+            - choice
+            - number
+            - environment
+          x-enum-varnames:
+            - WorkflowInputString
+            - WorkflowInputBoolean
+            - WorkflowInputChoice
+            - WorkflowInputNumber
+            - WorkflowInputEnvironment
+        required:
+          type: boolean
+        default:
+          type: string
+        options:
+          type: array
+          items:
+            type: string
+          description: A choice's.
+    WorkflowSchedule:
+      type: object
+      required:
+        - cron
+        - next_at
+      properties:
+        cron:
+          type: string
+          description: 'In UTC: five fields, or @daily and the like.'
+        next_at:
+          type: string
+          format: date-time
+    WorkflowPage:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Workflow'
+    DispatchWorkflow:
+      type: object
+      properties:
+        ref:
+          type: string
+          maxLength: 255
+          description: The branch or tag to run it at; the default branch by default.
+        inputs:
+          type: object
+          maxProperties: 25
+          additionalProperties:
+            type: string
+            maxLength: 65535
+          description: Its workflow_dispatch inputs; booleans as true or false.
     WorkflowArtifact:
       type: object
       description: 'A file a job uploaded with actions/upload-artifact@v4: a zip unless the job uploaded one file unarchived (content_type then says what it is). The run''s jobs see the latest attempt''s of each name.'

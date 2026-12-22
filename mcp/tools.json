@@ -1993,6 +1993,70 @@
     }
   },
   {
+    "name": "disable_workflow",
+    "title": "Disable a workflow",
+    "description": "Disable a workflow. Nothing triggers it, schedules and dispatches included, until it's enabled. Runs under way go on. 404 when the default branch has no such workflow. Needs a human's approval before it runs.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "approval_id": {
+          "description": "For agents, the approved Approval that unlocks this call.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        },
+        "workflow": {
+          "description": "The workflow's file name, such as ci.yml.",
+          "pattern": "^[A-Za-z0-9._-]{1,250}\\.ya?ml$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "owner",
+        "repo",
+        "workflow"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "approve",
+      "args": {
+        "approval_id": {
+          "in": "header",
+          "name": "Approval-Id"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        },
+        "workflow": {
+          "in": "path",
+          "name": "workflow"
+        }
+      },
+      "id": "disableWorkflow",
+      "method": "PUT",
+      "path": "/repos/{owner}/{repo}/actions/workflows/{workflow}/disable"
+    }
+  },
+  {
     "name": "dismiss_pull_review",
     "title": "Dismiss a review",
     "description": "Dismiss a review. It no longer counts toward the review decision.",
@@ -2071,6 +2135,80 @@
     }
   },
   {
+    "name": "dispatch_workflow",
+    "title": "Run a workflow by hand",
+    "description": "Run a workflow by hand. Its on.workflow_dispatch, at ref as it is now: the run is made shortly\nafter, by the trigger worker, for the caller (an agent's runs as the\ndefault branch, with agent trust). Inputs are checked against the\nworkflow's as GitHub does: 400 for an unknown or missing one, or a\nvalue its type doesn't take, or a workflow with no workflow_dispatch;\n409 when the workflow is disabled.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "properties": {
+            "inputs": {
+              "additionalProperties": {
+                "maxLength": 65535,
+                "type": "string"
+              },
+              "description": "Its workflow_dispatch inputs; booleans as true or false.",
+              "type": "object"
+            },
+            "ref": {
+              "description": "The branch or tag to run it at; the default branch by default.",
+              "maxLength": 255,
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        },
+        "workflow": {
+          "description": "The workflow's file name, such as ci.yml.",
+          "pattern": "^[A-Za-z0-9._-]{1,250}\\.ya?ml$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "body",
+        "owner",
+        "repo",
+        "workflow"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        },
+        "workflow": {
+          "in": "path",
+          "name": "workflow"
+        }
+      },
+      "id": "dispatchWorkflow",
+      "method": "POST",
+      "path": "/repos/{owner}/{repo}/actions/workflows/{workflow}/dispatches"
+    }
+  },
+  {
     "name": "download_artifact",
     "title": "Download an artifact",
     "description": "Download an artifact. Streams its bytes from the blob store, with `Content-Disposition:\nattachment` and a sandboxing CSP, as getRawBlob is served: an artifact\nis what a job made, so it's untrusted content.",
@@ -2123,6 +2261,70 @@
       "id": "downloadArtifact",
       "method": "GET",
       "path": "/repos/{owner}/{repo}/actions/artifacts/{artifact_id}/download"
+    }
+  },
+  {
+    "name": "enable_workflow",
+    "title": "Enable a workflow",
+    "description": "Enable a workflow. Events trigger it again; its schedules resume at their next time. 404 when the default branch has no such workflow. Needs a human's approval before it runs.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "approval_id": {
+          "description": "For agents, the approved Approval that unlocks this call.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        },
+        "workflow": {
+          "description": "The workflow's file name, such as ci.yml.",
+          "pattern": "^[A-Za-z0-9._-]{1,250}\\.ya?ml$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "owner",
+        "repo",
+        "workflow"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "approve",
+      "args": {
+        "approval_id": {
+          "in": "header",
+          "name": "Approval-Id"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        },
+        "workflow": {
+          "in": "path",
+          "name": "workflow"
+        }
+      },
+      "id": "enableWorkflow",
+      "method": "PUT",
+      "path": "/repos/{owner}/{repo}/actions/workflows/{workflow}/enable"
     }
   },
   {
@@ -6954,6 +7156,51 @@
       "id": "listWorkflowRuns",
       "method": "GET",
       "path": "/repos/{owner}/{repo}/actions/runs"
+    }
+  },
+  {
+    "name": "list_workflows",
+    "title": "List a repo's workflows",
+    "description": "List a repo's workflows. The default branch's workflow files, in the first workflow directory it has (.forgejo, .gitea, then .github), by path, with whether each is disabled, its dispatch inputs and its schedules.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "listWorkflows",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/actions/workflows"
     }
   },
   {

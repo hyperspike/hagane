@@ -2,6 +2,7 @@ package actions
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"time"
 
@@ -32,7 +33,9 @@ type Run struct {
 	Err string
 	// Concurrency is the workflow's concurrency: group, if any.
 	Concurrency Concurrency
-	Jobs        []Job
+	// Payload is the event's payload, its tasks' github.event.
+	Payload map[string]any
+	Jobs    []Job
 }
 
 // Job is one job of a run, as the single-job workflow a runner is given.
@@ -81,6 +84,15 @@ func (s *Service) Enqueue(ctx context.Context, r Run) (id, number int64, err err
 		return 0, 0, nil
 	}
 	run := runs[0]
+	if len(r.Payload) > 0 {
+		b, err := json.Marshal(r.Payload)
+		if err != nil {
+			return 0, 0, fmt.Errorf("actions: a run's event: %w", err)
+		}
+		if err := q.ActionsRunPayload(ctx, db.ActionsRunPayloadParams{Run: run.ID, Payload: b}); err != nil {
+			return 0, 0, fmt.Errorf("actions: a run's event: %w", err)
+		}
+	}
 	if r.Err == "" && r.Concurrency.Group != "" {
 		// Before its jobs, so the runs it cancels are gone when they're
 		// queued.

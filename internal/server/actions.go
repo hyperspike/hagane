@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -28,6 +29,9 @@ func (s *Server) RunActions(ctx context.Context, svc *actions.Service, every tim
 	for {
 		if err := s.TriggerActions(ctx, svc); err != nil && !errors.Is(err, context.Canceled) {
 			slog.Warn("actions: triggering", "err", err)
+		}
+		if err := s.FireSchedules(ctx, svc); err != nil && !errors.Is(err, context.Canceled) {
+			slog.Warn("actions: schedules", "err", err)
 		}
 		select {
 		case <-ctx.Done():
@@ -85,6 +89,10 @@ type trigger struct {
 	headRef       string
 	baseRef       string
 	fork          bool // a pull request from another repo of the network
+	// workflow is the only workflow a schedule or a dispatch runs; nonce
+	// tells its runs apart (the fire time, the dispatch's event).
+	workflow, nonce string
+	payload         map[string]any // github.event, when not a pull request's
 }
 
 func (s *Server) triggerEvent(ctx context.Context, svc *actions.Service, ev db.ActionsEventsRow) error {
@@ -114,6 +122,16 @@ func (s *Server) triggerEvent(ctx context.Context, svc *actions.Service, ev db.A
 		}
 		ts = []trigger{{event: "pull_request", action: strings.TrimPrefix(ev.Type, "pull."), ref: "refs/heads/" + p.Pull.Head.Ref,
 			sha: p.Pull.Head.Sha, before: p.Pull.Base.Sha, number: p.Pull.Number, headRef: p.Pull.Head.Ref, baseRef: p.Pull.Base.Ref}}
+	case "workflow.dispatched":
+		var p struct {
+			Workflow, Ref, Sha string
+			Inputs             map[string]string
+		}
+		if err := json.Unmarshal(ev.Payload, &p); err != nil || p.Workflow == "" || p.Sha == "" {
+			return nil
+		}
+		ts = []trigger{{event: "workflow_dispatch", ref: p.Ref, sha: p.Sha, workflow: p.Workflow,
+			nonce: strconv.FormatInt(ev.Seq, 10), payload: map[string]any{"inputs": p.Inputs, "ref": p.Ref, "workflow": p.Workflow}}}
 	default:
 		return nil
 	}
@@ -139,6 +157,11 @@ func (s *Server) triggerEvent(ctx context.Context, svc *actions.Service, ev db.A
 		return err
 	}
 	who := actions.Actor{Kind: ev.ActorKind, Writes: a.Writes, Trusted: a.Trusted}
+	if ts[0].event == "push" && ts[0].ref == "refs/heads/"+ev.DefaultBranch {
+		if err := s.rebuildSchedules(ctx, key, ev, ts[0].sha); err != nil {
+			return err
+		}
+	}
 	if ts[0].number != 0 {
 		t := &ts[0]
 		if t.fork = a.Fork; t.fork {
@@ -189,6 +212,9 @@ func (s *Server) triggerRuns(ctx context.Context, svc *actions.Service, ev db.Ac
 	if err != nil || len(wfs) == 0 {
 		return err
 	}
+	if wfs, err = s.enabledWorkflows(ctx, ev.RepoID, wfs, t.workflow); err != nil || len(wfs) == 0 {
+		return err
+	}
 	matchRef := t.ref
 	if t.number != 0 {
 		matchRef = "refs/heads/" + t.baseRef
@@ -207,6 +233,9 @@ func (s *Server) triggerRuns(ctx context.Context, svc *actions.Service, ev db.Ac
 			"base": map[string]any{"ref": t.baseRef, "sha": t.before}}
 		gh.Event = map[string]any{"number": t.number, "action": t.action, "pull_request": pr}
 	}
+	if t.payload != nil {
+		gh.Event = t.payload
+	}
 	planned, err := actions.Plan(wfs, actions.Event{Name: t.event, Action: t.action, Ref: matchRef, Git: gh,
 		Changed: func() ([]string, bool, error) { return s.changedPaths(ctx, key, t) }}, d.Class, d.Trust)
 	if err != nil {
@@ -214,8 +243,11 @@ func (s *Server) triggerRuns(ctx context.Context, svc *actions.Service, ev db.Ac
 	}
 	for _, p := range planned {
 		run := actions.Run{Repo: ev.RepoID, Workflow: p.Workflow, Name: p.Name, Event: t.event, Ref: ref, Sha: sha,
-			Source: source, Actor: &ev.ActorID, Trust: d.Trust, Jobs: p.Jobs, Concurrency: p.Concurrency,
-			TriggerKey: strings.Join([]string{t.event, t.action, strconv.FormatInt(t.number, 10), t.ref, t.sha, p.Workflow}, ":")}
+			Source: source, Actor: &ev.ActorID, Trust: d.Trust, Jobs: p.Jobs, Concurrency: p.Concurrency, Payload: gh.Event,
+			TriggerKey: strings.Join([]string{t.event, t.action, strconv.FormatInt(t.number, 10), t.ref, t.sha, p.Workflow, t.nonce}, ":")}
+		if ev.ActorID == uuid.Nil {
+			run.Actor = nil
+		}
 		if p.Err != nil {
 			run.Err = p.Err.Error()
 		}
@@ -284,4 +316,100 @@ func (s *Server) changedPaths(ctx context.Context, key RepoKey, t trigger) ([]st
 		paths[i] = f.Path
 	}
 	return paths, true, nil
+}
+
+// enabledWorkflows are wfs less the repo's disabled workflows; only the
+// one named when only is set.
+func (s *Server) enabledWorkflows(ctx context.Context, repo uuid.UUID, wfs []actions.Workflow, only string) ([]actions.Workflow, error) {
+	off, err := s.store.Queries().ActionsDisabled(ctx, repo)
+	if err != nil {
+		return nil, err
+	}
+	out := wfs[:0:0]
+	for _, w := range wfs {
+		if !slices.Contains(off, w.Path) && (only == "" || w.Path == only) {
+			out = append(out, w)
+		}
+	}
+	return out, nil
+}
+
+// rebuildSchedules replaces the repo's schedules with the default
+// branch's, now at sha (pushed by ev's actor).
+func (s *Server) rebuildSchedules(ctx context.Context, key RepoKey, ev db.ActionsEventsRow, sha string) error {
+	wfs, err := s.readWorkflows(ctx, key, sha)
+	if err != nil {
+		return err
+	}
+	now := s.now()
+	var paths, crons []string
+	var nexts []time.Time
+	for _, sc := range actions.Schedules(wfs) {
+		n, err := actions.NextRun(sc.Cron, now)
+		if err != nil {
+			continue
+		}
+		paths, crons, nexts = append(paths, sc.Workflow), append(crons, sc.Cron), append(nexts, n)
+	}
+	actor := &ev.ActorID
+	_, err = s.store.Queries().ActionsSchedulesSet(ctx, db.ActionsSchedulesSetParams{Repo: ev.RepoID, Sha: sha, Actor: actor,
+		Workflows: orNone(paths), Crons: orNone(crons), Nexts: orNoneT(nexts)})
+	return err
+}
+
+func orNone(v []string) []string {
+	if v == nil {
+		return []string{}
+	}
+	return v
+}
+
+func orNoneT(v []time.Time) []time.Time {
+	if v == nil {
+		return []time.Time{}
+	}
+	return v
+}
+
+// FireSchedules runs the schedules due now: each as the default branch's
+// tip when it was last pushed, for whoever pushed it, with default trust
+// (an agent's push, agent trust). A schedule missed while Hagane was down
+// fires once, then keeps its cron.
+func (s *Server) FireSchedules(ctx context.Context, svc *actions.Service) error {
+	ctx = AsService(ctx)
+	now := s.now()
+	due, err := s.store.Queries().ActionsSchedulesDue(ctx, db.ActionsSchedulesDueParams{Now: now, Lim: 100})
+	if err != nil {
+		return err
+	}
+	var errs []error
+	for _, sc := range due {
+		next, err := actions.NextRun(sc.Cron, now)
+		if err != nil {
+			continue
+		}
+		ok, err := s.store.Queries().ActionsScheduleClaim(ctx, db.ActionsScheduleClaimParams{ID: sc.ID, At: sc.NextAt, Next: next})
+		if err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		if !ok {
+			continue // another server fired it
+		}
+		ref := "refs/heads/" + sc.DefaultBranch
+		ev := db.ActionsEventsRow{RepoID: sc.RepoID, ActorID: sc.ActorID, ActorKind: sc.ActorKind, GitdbID: sc.GitdbID,
+			DefaultBranch: sc.DefaultBranch}
+		d := actions.Decision{Trust: "default", Class: "standard", From: actions.FromHead}
+		if sc.ActorKind == "bot" || sc.ActorKind == "agent" {
+			d = actions.Trust("schedule", false, actions.Actor{Kind: sc.ActorKind})
+		}
+		t := trigger{event: "schedule", ref: ref, sha: sc.Sha, workflow: sc.Workflow,
+			nonce: sc.Cron + "@" + strconv.FormatInt(sc.NextAt.Unix(), 10), payload: map[string]any{"schedule": sc.Cron}}
+		key := RepoKey{ID: sc.RepoID.String(), GitdbID: sc.GitdbID}
+		tip := func() (string, error) { return sc.Sha, nil }
+		if err := s.triggerRuns(ctx, svc, ev, key, t, d, tip); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	return errors.Join(errs...)
 }

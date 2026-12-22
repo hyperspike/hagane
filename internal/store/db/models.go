@@ -920,4 +920,23 @@ type WorkflowRun struct {
 	ApprovalAt        *time.Time
 	ConcurrencyGroup  string
 	ConcurrencyCancel bool
+	EventPayload      []byte
+}
+
+type WorkflowSchedule struct {
+	ID           int64
+	EnterpriseID uuid.UUID
+	RepoID       uuid.UUID
+	Workflow     string
+	Cron         string
+	Sha          string
+	ActorID      *uuid.UUID
+	NextAt       time.Time
+}
+
+type WorkflowSetting struct {
+	RepoID     uuid.UUID
+	Workflow   string
+	DisabledAt time.Time
+	DisabledBy *uuid.UUID
 }

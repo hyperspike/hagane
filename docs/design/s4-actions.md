@@ -1,6 +1,6 @@
 # S4: Actions
 
-*Design, 2026-12-21. Built so far: A1 (the runner service), A2 (workflows on push and pull requests), A3 (job tokens, and git with them), A4 (secrets, variables, and the run API), A5 (the trust table, and the escape spike) and A6's OIDC half.*
+*Design, 2026-12-21. Built so far: A1 (the runner service), A2 (workflows on push and pull requests), A3 (job tokens, and git with them), A4 (secrets, variables, and the run API), A5 (the trust table, and the escape spike), A6 (OIDC, artifacts) and A7 (housekeeping, concurrency, schedules and dispatch).*
 
 S4's exit is **CI, plus the agent sandbox, on Hagane** (architecture §8): stock forgejo-runner and gitea-runner register with Hagane and run GitHub-Actions workflows, and agent work runs under the trusted-workflow policy instead of forge-operator's fork, home repo and main repo layout. The behaviour to match is in the [Actions inventory](../research/inventory/actions.md). This page settles how Hagane does it, and where it deliberately does not copy Forgejo.
 
@@ -211,6 +211,7 @@ Two new rule types join the rulesets, next to required_status_checks and the com
 **Concurrency** (`concurrency:` on the workflow or job) supports both queue-behind and `cancel-in-progress`.
 
 - *As built (A7, concurrency):* 00063. Groups are evaluated when the run is planned, with the github context (`github.workflow` is the workflow's name) and the job's matrix, so `needs` and `vars` read as empty. A run or job entering its repo's group cancels the one waiting there, and with `cancel-in-progress` the one running. A job enters when it's queued (a trigger), so a rerun enters again. `hagane_runner_take` skips a job whose run's group or own group has another one running. A run or job leaving its group moves the tasks version, so runners ask again.
+- *As built (A7, schedules and dispatch):* 00064. Schedules are the default branch's `on: schedule` crons, in UTC (robfig/cron's standard parser, so `@daily` works too). The trigger worker rebuilds them on each push to the default branch. A due one fires once at the commit it was last rebuilt from, for whoever pushed it, with `default` trust (agent trust when an agent pushed it); one missed while Hagane was down fires once, not once per missed time. `dispatchWorkflow` checks the inputs as GitHub does and emits a `workflow.dispatched` outbox event, from which the trigger worker makes the run, so a dispatch is audited in the caller's transaction like any write. A run now keeps its event's payload (`event_payload`), which its tasks get as `github.event`: a dispatch's `inputs`, a schedule's `schedule`, and a pull request's number. A disabled workflow (`workflow_settings`) isn't triggered by anything.
 
 ## 8. Secrets, variables, artifacts, cache, logs
 

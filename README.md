@@ -151,6 +151,8 @@ The enterprise's owners also keep **bots of the enterprise's own** (`/api/v1/ent
 
 **Concurrency** (S4 A7, 00063). `concurrency:` on a workflow or a job, as on GitHub. A repo's group runs one run or job at a time and keeps the newest waiting; `cancel-in-progress` cancels the one running instead. Groups are evaluated when the run is planned.
 
+**Schedules and dispatch** (S4 A7, 00064). The default branch's `on: schedule` crons fire on time, as its tip, for whoever last pushed it. `dispatchWorkflow` runs a workflow by hand at a branch or tag, with its `workflow_dispatch` inputs checked. `listWorkflows`, `enableWorkflow` and `disableWorkflow` list and switch a repo's workflows; a disabled one isn't triggered by anything. Tasks get their run's event payload as `github.event`.
+
 **Git over HTTPS at Hagane's URL.** With `HAGANE_GITDB_GIT_URL` (gitdb's smart-HTTP router), Hagane serves git at `/{owner}/{repo}.git` (each repository's `clone_url`), or without `.git` as `actions/checkout` asks, by proxy. Credentials gitdb accepts pass through. A job's token is exchanged, request by request, for a five-minute git token of the Actions bot, scoped to the task's repo and read-only unless the job may push; the job never holds it, so its git access ends with its task. gitdb asks Hagane about the bot as about anyone: on a repo, it may do what the tasks running there may, and pushes go through rulesets. The bot's gitdb user is made and linked on its first clone. `TestRealCheckout` runs `actions/checkout@v4` on both runners; it fetches the action from GitHub, so it runs only with `HAGANE_TEST_NETWORK=1`.
 
 **Transfers.** A repo moves to another org of its enterprise in two steps, as in gitdb:

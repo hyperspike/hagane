@@ -1,0 +1,20 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/WorkflowParam'}
+put:
+  operationId: disableWorkflow
+  summary: Disable a workflow
+  description: Nothing triggers it, schedules and dispatches included, until it's enabled. Runs under way go on. 404 when the default branch has no such workflow.
+  tags: [actions]
+  x-permission: repo.actions.write
+  x-surface: both
+  x-agent: approve
+  x-audit: {event: workflow.disabled}
+  parameters:
+    - $ref: '../openapi.yaml#/components/parameters/ApprovalHeaderParam'
+  responses:
+    '202': {$ref: '../openapi.yaml#/components/responses/ApprovalRequiredResponse'}
+    '204': {description: Done (or it already was).}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

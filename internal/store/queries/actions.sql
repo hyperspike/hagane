@@ -270,3 +270,35 @@ SELECT hagane_actions_run_concurrency(sqlc.arg(run)::bigint, sqlc.arg(grp)::text
 
 -- name: ActionsJobConcurrency :exec
 SELECT hagane_actions_job_concurrency(sqlc.arg(job)::bigint, sqlc.arg(grp)::text, sqlc.arg(cancel)::boolean, sqlc.arg(now)::timestamptz);
+
+-- name: ActionsRunPayload :exec
+SELECT hagane_actions_run_payload(sqlc.arg(run)::bigint, sqlc.arg(payload)::jsonb);
+
+-- name: TaskEvent :one
+SELECT coalesce(hagane_task_event(sqlc.arg(runner)::bigint, sqlc.arg(task)::bigint), '{}')::jsonb AS payload;
+
+-- name: ActionsDisabled :one
+SELECT hagane_actions_disabled(sqlc.arg(repo)::uuid)::text[] AS workflows;
+
+-- name: ActionsSetDisabled :one
+SELECT hagane_actions_set_disabled(sqlc.arg(repo)::uuid, sqlc.arg(workflow)::text, sqlc.arg(disabled)::boolean,
+  sqlc.arg(now)::timestamptz)::text AS changed;
+
+-- name: ActionsSchedulesSet :one
+SELECT hagane_actions_schedules_set(sqlc.arg(repo)::uuid, sqlc.arg(sha)::text, sqlc.narg(actor)::uuid,
+  sqlc.arg(workflows)::text[], sqlc.arg(crons)::text[], sqlc.arg(nexts)::timestamptz[])::int AS n;
+
+-- name: ActionsSchedulesDue :many
+SELECT id::bigint AS id, repo_id::uuid AS repo_id, workflow::text AS workflow, cron::text AS cron, sha::text AS sha,
+  coalesce(actor_id, '00000000-0000-0000-0000-000000000000')::uuid AS actor_id, actor_kind::text AS actor_kind,
+  next_at::timestamptz AS next_at, coalesce(gitdb_id, 0)::bigint AS gitdb_id, default_branch::text AS default_branch
+FROM hagane_actions_schedules_due(sqlc.arg(now)::timestamptz, sqlc.arg(lim)::int);
+
+-- name: ActionsScheduleClaim :one
+SELECT hagane_actions_schedule_claim(sqlc.arg(id)::bigint, sqlc.arg(at)::timestamptz, sqlc.arg(next)::timestamptz)::boolean AS ok;
+
+-- name: RepoSchedules :many
+SELECT workflow, cron, next_at FROM workflow_schedules WHERE repo_id = sqlc.arg(repo) ORDER BY workflow, cron;
+
+-- name: RepoDisabledWorkflows :many
+SELECT workflow, disabled_at FROM workflow_settings WHERE repo_id = sqlc.arg(repo) ORDER BY workflow;

@@ -229,6 +229,10 @@ func matches(e *jobparser.Event, ev Event) (bool, error) {
 	_, hasT := acts["tags"]
 	_, hasTI := acts["tags-ignore"]
 	switch ev.Name {
+	case "schedule", "workflow_dispatch":
+		// No filters: the schedule's or the dispatch's workflow is the one
+		// asked for.
+		return true, nil
 	case "push":
 		switch {
 		case isBranch && (hasT || hasTI) && !(hasB || hasBI):

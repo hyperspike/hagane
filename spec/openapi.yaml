@@ -319,6 +319,14 @@ paths:
     $ref: paths/repo-runner.yaml
   /orgs/{org}/actions/runners:
     $ref: paths/org-runners.yaml
+  /repos/{owner}/{repo}/actions/workflows:
+    $ref: paths/repo-workflows.yaml
+  /repos/{owner}/{repo}/actions/workflows/{workflow}/enable:
+    $ref: paths/repo-workflow-enable.yaml
+  /repos/{owner}/{repo}/actions/workflows/{workflow}/disable:
+    $ref: paths/repo-workflow-disable.yaml
+  /repos/{owner}/{repo}/actions/workflows/{workflow}/dispatches:
+    $ref: paths/repo-workflow-dispatch.yaml
   /repos/{owner}/{repo}/actions/runs:
     $ref: paths/repo-runs.yaml
   /repos/{owner}/{repo}/actions/runs/{run_number}:
@@ -802,6 +810,12 @@ components:
       required: true
       description: The run's number in the repo.
       schema: {type: integer, format: int64, minimum: 1}
+    WorkflowParam:
+      name: workflow
+      in: path
+      required: true
+      description: The workflow's file name, such as ci.yml.
+      schema: {type: string, pattern: '^[A-Za-z0-9._-]{1,250}\.ya?ml$'}
     ArtifactIDParam:
       name: artifact_id
       in: path
@@ -988,6 +1002,18 @@ components:
       $ref: components/actions.yaml#/WorkflowJob
     WorkflowJobPage:
       $ref: components/actions.yaml#/WorkflowJobPage
+    Workflow:
+      $ref: components/actions.yaml#/Workflow
+    WorkflowDispatch:
+      $ref: components/actions.yaml#/WorkflowDispatch
+    WorkflowInput:
+      $ref: components/actions.yaml#/WorkflowInput
+    WorkflowSchedule:
+      $ref: components/actions.yaml#/WorkflowSchedule
+    WorkflowPage:
+      $ref: components/actions.yaml#/WorkflowPage
+    DispatchWorkflow:
+      $ref: components/actions.yaml#/DispatchWorkflow
     WorkflowArtifact:
       $ref: components/actions.yaml#/WorkflowArtifact
     WorkflowArtifactPage:
