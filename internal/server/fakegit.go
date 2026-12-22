@@ -36,6 +36,12 @@ type FakeGit struct {
 	// gitdb user, for the events of writes made for one.
 	log     []RefEvent
 	UserIDs map[string]int64
+	// epoch tags the cursors this FakeGit gives, so that one a database
+	// kept from another process's is lost, not resumed in a different
+	// log. seeded is where an empty cursor starts: the log's end, except
+	// that SeedWorkflows's pushes, made before anything streams, are kept.
+	epoch  string
+	seeded int
 	// Orgs are those CreateOrg made.
 	Orgs []string
 	// Forge are gitdb's signing keys, for ForgeKeys.
@@ -117,7 +123,7 @@ func NewFakeGit(now time.Time, branches map[string][]string, repos ...string) *F
 }
 
 func newFakeGit(now time.Time, repos ...string) *FakeGit {
-	g := &FakeGit{repos: map[string]*fakeRepo{}}
+	g := &FakeGit{repos: map[string]*fakeRepo{}, epoch: strconv.FormatInt(time.Now().UnixNano(), 36), seeded: -1}
 	for _, id := range repos {
 		r := &fakeRepo{gen: 7, head: "main", commits: map[string]*fakeCommit{}, branches: map[string]string{}, tags: map[string]string{}}
 		for i, ch := range []fakeChange{
@@ -209,9 +215,17 @@ func (g *FakeGit) actor(ctx context.Context) int64 { return g.UserIDs[GitdbUser(
 func (g *FakeGit) StreamRefUpdates(ctx context.Context, cursor string, fn func([]RefEvent, string) error) error {
 	g.mu.Lock()
 	n := 0
+	plain, tagged := cursor, false
+	if e, v, ok := strings.Cut(cursor, "."); ok {
+		plain, tagged = v, e == g.epoch
+	}
 	if cursor == "" {
 		n = len(g.log) // from now on
-	} else if v, err := strconv.Atoi(cursor); err == nil && v <= len(g.log) {
+		if g.seeded >= 0 {
+			n = g.seeded
+		}
+		g.seeded = -1
+	} else if v, err := strconv.Atoi(plain); err == nil && v <= len(g.log) && (tagged || !strings.Contains(cursor, ".")) {
 		n = v
 	} else {
 		g.mu.Unlock()
@@ -223,7 +237,7 @@ func (g *FakeGit) StreamRefUpdates(ctx context.Context, cursor string, fn func([
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	return fn(evs, strconv.Itoa(end))
+	return fn(evs, g.epoch+"."+strconv.Itoa(end))
 }
 
 // Tip is a branch's commit, for tests.
@@ -1475,6 +1489,16 @@ jobs:
 
 // SeedWorkflows pushes FixtureWorkflows to repo's main as the gitdb user
 // who (for serve -fixture, so the workflows UI has something to show).
+//
+// Its generation is the time, so the push isn't taken for one a database
+// kept from an earlier serve has seen (ref_events_seen).
 func (g *FakeGit) SeedWorkflows(repo string, who int64) {
-	g.PushAs(repo, "main", "Add workflows", FixtureWorkflows, who)
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.seeded < 0 {
+		g.seeded = len(g.log)
+	}
+	r := g.repos[repo]
+	r.gen = max(r.gen, time.Now().Unix())
+	g.push(repo, "main", "Add workflows", FixtureWorkflows, who)
 }
