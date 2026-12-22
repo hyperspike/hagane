@@ -192,6 +192,15 @@ func TestPages(t *testing.T) {
 		t.Errorf("raw: %q %d", b, size)
 	}
 
+	// Grep, at a commit: a fixed string, case ignored, under a path.
+	gr, err := a.Grep(ctx, k, second, server.GrepQuery{Pattern: "PRINTLN", Fixed: true, IgnoreCase: true, Paths: []string{"cmd/"}})
+	if err != nil || len(gr.Matches) != 1 || gr.Matches[0] != (server.GrepLine{Path: "cmd/site/main.go", Line: 5, Text: "func main() { fmt.Println(1) }"}) || gr.Truncated {
+		t.Errorf("grep: %+v %v", gr, err)
+	}
+	if gr, err := a.Grep(ctx, k, first, server.GrepQuery{Pattern: "^(package|func) ", Max: 1}); err != nil || len(gr.Matches) != 1 || !gr.Truncated {
+		t.Errorf("grep, capped: %+v %v", gr, err)
+	}
+
 	c, _, err := a.CommitView(ctx, k, second)
 	if err != nil || c.Commit.Id != second || len(c.Files) != 1 || c.Files[0].Status != "modified" || c.Files[0].Patch == "" {
 		t.Errorf("commit: %+v %v", c, err)

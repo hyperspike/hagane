@@ -1,0 +1,53 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/OwnerParam'
+  - $ref: '../openapi.yaml#/components/parameters/RepoParam'
+get:
+  operationId: searchGraphCode
+  summary: Search a branch's code by text
+  description: |
+    Search the text of a branch's files, like grep, at the commit its code
+    graph reflects: the lines matching a fixed string or, with `regex`, a POSIX
+    extended regular expression, each with the declaration (function, method,
+    type) it falls in. Use it for identifiers, strings and messages; use
+    searchGraphSemantic for what code does.
+  tags: [graph]
+  x-permission: repo.contents.read
+  x-surface: both
+  x-agent: allow
+  parameters:
+    - $ref: '../openapi.yaml#/components/parameters/GraphBranchParam'
+    - name: pattern
+      in: query
+      required: true
+      description: 'The text to find: a fixed string, unless regex.'
+      schema: {type: string, minLength: 2, maxLength: 200}
+    - name: regex
+      in: query
+      description: 'pattern is a POSIX extended regular expression.'
+      schema: {type: boolean, default: false}
+    - name: case_sensitive
+      in: query
+      description: 'Match case; by default case is ignored.'
+      schema: {type: boolean, default: false}
+    - name: path_prefix
+      in: query
+      description: 'Only files under this path, such as internal/auth/.'
+      schema: {type: string, maxLength: 1000}
+    - name: limit
+      in: query
+      description: 'The most matching lines.'
+      schema: {type: integer, minimum: 1, maximum: 500, default: 50}
+    - $ref: '../openapi.yaml#/components/parameters/IfNoneMatchParam'
+  responses:
+    '200':
+      description: The matches.
+      headers:
+        ETag: {$ref: '../openapi.yaml#/components/headers/ETag'}
+        Cache-Control: {$ref: '../openapi.yaml#/components/headers/CacheControl'}
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/GraphGrepResult'}
+    '304': {$ref: '../openapi.yaml#/components/responses/NotModifiedResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

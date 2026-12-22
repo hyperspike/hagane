@@ -10365,6 +10365,233 @@
     }
   },
   {
+    "name": "search_graph_code",
+    "title": "Search a branch's code by text",
+    "description": "Search a branch's code by text. Search the text of a branch's files, like grep, at the commit its code\ngraph reflects: the lines matching a fixed string or, with `regex`, a POSIX\nextended regular expression, each with the declaration (function, method,\ntype) it falls in. Use it for identifiers, strings and messages; use\nsearchGraphSemantic for what code does.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "case_sensitive": {
+          "default": false,
+          "description": "Match case; by default case is ignored.",
+          "type": "boolean"
+        },
+        "if_none_match": {
+          "description": "An `ETag` from an earlier read; 304 when it still holds.",
+          "type": "string"
+        },
+        "limit": {
+          "default": 50,
+          "description": "The most matching lines.",
+          "maximum": 500,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "path_prefix": {
+          "description": "Only files under this path, such as internal/auth/.",
+          "maxLength": 1000,
+          "type": "string"
+        },
+        "pattern": {
+          "description": "The text to find: a fixed string, unless regex.",
+          "maxLength": 200,
+          "minLength": 2,
+          "type": "string"
+        },
+        "ref": {
+          "description": "A branch name; empty is the default branch. Graphs are kept for branch heads only.",
+          "maxLength": 255,
+          "type": "string"
+        },
+        "regex": {
+          "default": false,
+          "description": "pattern is a POSIX extended regular expression.",
+          "type": "boolean"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "owner",
+        "pattern",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "case_sensitive": {
+          "in": "query",
+          "name": "case_sensitive"
+        },
+        "if_none_match": {
+          "in": "header",
+          "name": "If-None-Match"
+        },
+        "limit": {
+          "in": "query",
+          "name": "limit"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "path_prefix": {
+          "in": "query",
+          "name": "path_prefix"
+        },
+        "pattern": {
+          "in": "query",
+          "name": "pattern"
+        },
+        "ref": {
+          "in": "query",
+          "name": "ref"
+        },
+        "regex": {
+          "in": "query",
+          "name": "regex"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "searchGraphCode",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/graph/grep"
+    }
+  },
+  {
+    "name": "search_graph_semantic",
+    "title": "Search a branch's code by meaning",
+    "description": "Search a branch's code by meaning. Find a branch's symbols by meaning rather than name: describe what the\ncode does (where are request rate limits enforced) and get the closest\nfunctions, methods and types, each with a 0-1 cosine similarity. It\nmatches names, signatures, doc comments and paths, not function bodies,\nso undocumented code is found mainly by its name. `names` also matches\nthe query's words against symbol names and ranks both together, for\nqueries that name part of the answer. Use findGraphNodes when you know\nthe name. 503 `semantic_unavailable` when this Hagane has no embedding\nmodel; `pending_embeddings` counts symbols not embedded yet, which can't\nmatch.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "if_none_match": {
+          "description": "An `ETag` from an earlier read; 304 when it still holds.",
+          "type": "string"
+        },
+        "include_docs": {
+          "default": false,
+          "description": "Rank Markdown, HTML and CSS sections like code instead of below it.",
+          "type": "boolean"
+        },
+        "kind": {
+          "description": "Only these node kinds, such as function, method, struct or interface. Repeat it for several.",
+          "items": {
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 20,
+          "type": "array"
+        },
+        "limit": {
+          "default": 20,
+          "description": "The most results.",
+          "maximum": 200,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "names": {
+          "default": false,
+          "description": "Also match the query's words against symbol names, and rank both together (Reciprocal Rank Fusion).",
+          "type": "boolean"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "q": {
+          "description": "What the code does, in plain words.",
+          "maxLength": 500,
+          "minLength": 1,
+          "type": "string"
+        },
+        "ref": {
+          "description": "A branch name; empty is the default branch. Graphs are kept for branch heads only.",
+          "maxLength": 255,
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "owner",
+        "q",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "if_none_match": {
+          "in": "header",
+          "name": "If-None-Match"
+        },
+        "include_docs": {
+          "in": "query",
+          "name": "include_docs"
+        },
+        "kind": {
+          "in": "query",
+          "name": "kind"
+        },
+        "limit": {
+          "in": "query",
+          "name": "limit"
+        },
+        "names": {
+          "in": "query",
+          "name": "names"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "q": {
+          "in": "query",
+          "name": "q"
+        },
+        "ref": {
+          "in": "query",
+          "name": "ref"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "searchGraphSemantic",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/graph/search"
+    }
+  },
+  {
     "name": "set_issue_labels",
     "title": "Replace an issue's labels",
     "description": "Replace an issue's labels. At most one label per exclusive scope (400 otherwise).",

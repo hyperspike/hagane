@@ -1,6 +1,7 @@
 package server_test
 
 import (
+	"fmt"
 	"net/http/httptest"
 	"slices"
 	"strings"
@@ -248,5 +249,38 @@ func TestGraphFindings(t *testing.T) {
 	// Carol reads the public site, but findings are its writers'.
 	if r, _ := h.as(fixture.TokenCarol).ListGraphFindingsWithResponse(ctx, "acme", "site", nil); r.StatusCode() != 403 && r.StatusCode() != 404 {
 		t.Fatalf("carol's findings on site: %d %s", r.StatusCode(), r.Body)
+	}
+}
+
+// TestGraphSearch: grep finds lines at the graph's commit, each in its
+// declaration; semantic search, with no embedding model, is 503.
+func TestGraphSearch(t *testing.T) {
+	h := newGraphHarness(t)
+	bob := h.as(fixture.TokenBob)
+	r, err := bob.SearchGraphCodeWithResponse(ctx, "acme", "widgets", &client.SearchGraphCodeParams{Pattern: "clean"})
+	if err != nil || r.StatusCode() != 200 {
+		t.Fatalf("grep: %v %s", err, r.Body)
+	}
+	got := []string{}
+	for _, m := range r.JSON200.Matches {
+		got = append(got, fmt.Sprintf("%s:%d %s %s", m.File, m.Line, val(m.Node), m.Text))
+	}
+	want := []string{"lib/lib.go:4 lib/lib.go::Run Clean()", "lib/util.go:3 lib/util.go::Clean func Clean() {}"}
+	if !slices.Equal(got, want) || r.JSON200.Files != 2 || r.JSON200.Capped || r.JSON200.CommitId != h.srv.Git.Tip(fixture.RepoWidgets, "main") {
+		t.Fatalf("grep: %q, want %q (%s)", got, want, r.Body)
+	}
+	// A regular expression, under a path, case-sensitively, capped.
+	r, err = bob.SearchGraphCodeWithResponse(ctx, "acme", "widgets", &client.SearchGraphCodeParams{Pattern: "^func (Run|Helper)",
+		Regex: ptr(true), CaseSensitive: ptr(true), PathPrefix: ptr("lib/"), Limit: ptr(1)})
+	if err != nil || r.StatusCode() != 200 || len(r.JSON200.Matches) != 1 || !r.JSON200.Capped || val(r.JSON200.Matches[0].Node) != "lib/lib.go::Run" {
+		t.Fatalf("grep regex: %v %s", err, r.Body)
+	}
+	if r, _ := bob.SearchGraphCodeWithResponse(ctx, "acme", "widgets", &client.SearchGraphCodeParams{Pattern: "Run", Ref: ptr("dev")}); r.StatusCode() != 404 ||
+		code(t, r.Body) != "graph_not_built" {
+		t.Fatalf("grep, no graph: %d %s", r.StatusCode(), r.Body)
+	}
+	s, err := bob.SearchGraphSemanticWithResponse(ctx, "acme", "widgets", &client.SearchGraphSemanticParams{Q: "cleans up"})
+	if err != nil || s.StatusCode() != 503 || code(t, s.Body) != "semantic_unavailable" {
+		t.Fatalf("semantic: %v %d %s", err, s.StatusCode(), s.Body)
 	}
 }

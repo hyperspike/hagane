@@ -285,6 +285,38 @@ func (g *Git) BlobView(ctx context.Context, k server.RepoKey, ref, p string) (ap
 	return view, pin(r.GetHeader()), nil
 }
 
+// Grep is TreeService.Grep, its stream read whole.
+func (g *Git) Grep(ctx context.Context, k server.RepoKey, revision string, q server.GrepQuery) (server.GrepResult, error) {
+	req := &gitv1.GrepRequest{Header: read(k), Revision: revision, Pattern: []byte(q.Pattern), FixedStrings: q.Fixed,
+		IgnoreCase: q.IgnoreCase, MaxMatches: int32(q.Max)}
+	for _, p := range q.Paths {
+		// gitdb takes a directory without its trailing slash.
+		if p = strings.Trim(p, "/"); p != "" {
+			req.Paths = append(req.Paths, []byte(p))
+		}
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	stream, err := g.c.Tree.Grep(as(ctx), req)
+	if err != nil {
+		return server.GrepResult{}, statusError(err)
+	}
+	var out server.GrepResult
+	for {
+		m, err := stream.Recv()
+		if errors.Is(err, io.EOF) {
+			return out, nil
+		}
+		if err != nil {
+			return server.GrepResult{}, statusError(err)
+		}
+		for _, x := range m.GetMatches() {
+			out.Matches = append(out.Matches, server.GrepLine{Path: string(x.GetPath()), Line: int(x.GetLineNumber()), Text: string(x.GetLine())})
+		}
+		out.Truncated = out.Truncated || m.GetTruncated()
+	}
+}
+
 // RawBlob streams a file's whole content. The first message is read before
 // returning, so a missing path is an error here and not a broken body.
 func (g *Git) RawBlob(ctx context.Context, k server.RepoKey, ref, p string) (io.Reader, int64, server.Pin, error) {

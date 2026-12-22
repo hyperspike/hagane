@@ -37,6 +37,10 @@
 //	HAGANE_GRAPH_MIGRATE_DATABASE_URL
 //	                             the code graph's DSN as its schema owner, for
 //	                             migrate; unset leaves that database alone
+//	HAGANE_OLLAMA_URL            an Ollama for semantic code search's query
+//	                             embeddings; unset, searchGraphSemantic is 503
+//	HAGANE_EMBEDDING_MODEL       the model the graph's symbols were embedded
+//	                             with (default nomic-embed-text)
 //	HAGANE_ADDR                  listen address (default 127.0.0.1:8080)
 //	HAGANE_BASE_URL              Hagane's external URL: OIDC callbacks, and the
 //	                             issuer gitdb trusts (default http://HAGANE_ADDR)
@@ -104,6 +108,7 @@ import (
 	"github.com/hyperspike/hagane/internal/actions"
 	"github.com/hyperspike/hagane/internal/blobstore"
 	"github.com/hyperspike/hagane/internal/codeboard/codegraph"
+	"github.com/hyperspike/hagane/internal/codeboard/embeddings"
 	"github.com/hyperspike/hagane/internal/codeboard/findings"
 	graphdb "github.com/hyperspike/hagane/internal/codeboard/postgres"
 	"github.com/hyperspike/hagane/internal/graphsvc"
@@ -253,7 +258,35 @@ func openGraph(ctx context.Context, git server.Git) (server.Graph, func(), error
 		return nil, nil, fmt.Errorf("graph database: %w", err)
 	}
 	cg := codegraph.NewService(pool)
+	if cg.Semantic, err = semantic(); err != nil {
+		pool.Close()
+		return nil, nil, err
+	}
 	return graphsvc.New(cg, findings.New(pool, cg), git), pool.Close, nil
+}
+
+// semantic embeds semantic search's queries with HAGANE_OLLAMA_URL's
+// HAGANE_EMBEDDING_MODEL, which must be the model the graph's symbols were
+// embedded with: no provider, and no semantic search, without the URL.
+func semantic() (codegraph.Semantic, error) {
+	url := os.Getenv("HAGANE_OLLAMA_URL")
+	if url == "" {
+		return codegraph.Semantic{}, nil
+	}
+	name := os.Getenv("HAGANE_EMBEDDING_MODEL")
+	if name == "" {
+		name = "nomic-embed-text"
+	}
+	m, minSim := embeddings.Model{Name: name}, 0.0
+	if known, ok := embeddings.KnownModel(name); ok {
+		m, minSim = known.Model, known.CodeMinSimilarity
+	}
+	p, err := embeddings.NewOllama(url, m, &http.Client{Timeout: 30 * time.Second})
+	if err != nil {
+		return codegraph.Semantic{}, fmt.Errorf("HAGANE_OLLAMA_URL: %w", err)
+	}
+	slog.Info("semantic code search", "model", name)
+	return codegraph.Semantic{Provider: p, MinSimilarity: minSim, Logger: slog.Default()}, nil
 }
 
 // fixtureAliceGitdb is alice's gitdb id with the fake git.

@@ -50,6 +50,9 @@ type Git interface {
 	ListCommits(ctx context.Context, repo RepoKey, ref, path, pageToken string, limit int) ([]api.GitCommit, string, Pin, error)
 	ListTags(ctx context.Context, repo RepoKey, order, pageToken string, limit int) (tags []Tag, next string, err error)
 	Generation(ctx context.Context, repo RepoKey) (int64, error)
+	// Grep searches the files at revision, line by line (gitdb's
+	// TreeService.Grep).
+	Grep(ctx context.Context, repo RepoKey, revision string, q GrepQuery) (GrepResult, error)
 
 	// Repos and refs:
 	//
@@ -129,6 +132,30 @@ type Git interface {
 type RepoKey struct {
 	ID      string
 	GitdbID int64
+}
+
+// GrepQuery is what Grep looks for: Pattern is a POSIX extended regular
+// expression, or a fixed string with Fixed; Paths limit the search to
+// those paths and what is under them; Max caps the matches (0: 1000).
+type GrepQuery struct {
+	Pattern           string
+	Fixed, IgnoreCase bool
+	Paths             []string
+	Max               int
+}
+
+// GrepLine is one matching line, its number counted from 1.
+type GrepLine struct {
+	Path string
+	Line int
+	Text string
+}
+
+// GrepResult is Grep's matches, in path and line order; Truncated says
+// the search stopped at Max or its time cap.
+type GrepResult struct {
+	Matches   []GrepLine
+	Truncated bool
 }
 
 // NewRepo is a repo to create in gitdb. Org and Name are gitdb's (see

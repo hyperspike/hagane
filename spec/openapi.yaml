@@ -504,6 +504,10 @@ paths:
     $ref: paths/graph-rules.yaml
   /repos/{owner}/{repo}/graph/findings:
     $ref: paths/graph-findings.yaml
+  /repos/{owner}/{repo}/graph/grep:
+    $ref: paths/graph-grep.yaml
+  /repos/{owner}/{repo}/graph/search:
+    $ref: paths/graph-search.yaml
   /repos/{owner}/{repo}/pulls/{number}/impact:
     $ref: paths/repo-pull-impact.yaml
   /user/approvals:
@@ -1393,6 +1397,12 @@ components:
       $ref: components/graph.yaml#/GraphFindingCount
     GraphFindingList:
       $ref: components/graph.yaml#/GraphFindingList
+    GraphGrepMatch:
+      $ref: components/graph.yaml#/GraphGrepMatch
+    GraphGrepResult:
+      $ref: components/graph.yaml#/GraphGrepResult
+    GraphSearchResult:
+      $ref: components/graph.yaml#/GraphSearchResult
     Team:
       $ref: components/teams.yaml#/Team
     TeamPage:

@@ -12,6 +12,7 @@ import (
 	"maps"
 	"net/http"
 	"path"
+	"regexp"
 	"slices"
 	"sort"
 	"strconv"
@@ -671,6 +672,56 @@ func (g *FakeGit) RawBlob(_ context.Context, key RepoKey, ref, p string) (io.Rea
 		return nil, 0, Pin{}, err
 	}
 	return strings.NewReader(data), int64(len(data)), Pin{Generation: r.gen}, nil
+}
+
+// Grep searches the commit's files with Go's regexp, close enough to
+// POSIX extended expressions for tests.
+func (g *FakeGit) Grep(_ context.Context, key RepoKey, revision string, q GrepQuery) (GrepResult, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	r, err := g.open(key.ID)
+	if err != nil {
+		return GrepResult{}, err
+	}
+	c, err := r.resolve(revision)
+	if err != nil {
+		return GrepResult{}, err
+	}
+	expr := q.Pattern
+	if q.Fixed {
+		expr = regexp.QuoteMeta(expr)
+	}
+	if q.IgnoreCase {
+		expr = "(?i)" + expr
+	}
+	re, err := regexp.Compile(expr)
+	if err != nil {
+		return GrepResult{}, problem(http.StatusBadRequest, "invalid_request", "Not a regular expression.")
+	}
+	max := q.Max
+	if max <= 0 {
+		max = 1000
+	}
+	paths := slices.Sorted(maps.Keys(c.files))
+	var out GrepResult
+	for _, p := range paths {
+		if len(q.Paths) > 0 && !slices.ContainsFunc(q.Paths, func(u string) bool {
+			return p == u || strings.HasPrefix(p, strings.TrimSuffix(u, "/")+"/")
+		}) {
+			continue
+		}
+		for i, l := range strings.Split(c.files[p], "\n") {
+			if !re.MatchString(l) {
+				continue
+			}
+			if len(out.Matches) == max {
+				out.Truncated = true
+				return out, nil
+			}
+			out.Matches = append(out.Matches, GrepLine{Path: p, Line: i + 1, Text: l})
+		}
+	}
+	return out, nil
 }
 
 // diff is a against b, in path order, with whole-file patches.

@@ -30,6 +30,7 @@ type Graph interface {
 	Impact(ctx context.Context, repo GraphRepo, in GraphImpactInput) (api.GraphImpact, error)
 	GraphReads
 	GraphFindings
+	GraphSearch
 }
 
 // GraphRepo is the repo a graph read is about, as the handler authorized
