@@ -49,6 +49,10 @@ func (m Model) Predicate(alias string) string {
 // the models registered when it ran.
 func (m Model) CodeIndexName() string { return m.indexName("code_embeddings_") }
 
+// IssueIndexName is the name of the model's HNSW index on
+// issue_embeddings (migration 00063 derives it the same way).
+func (m Model) IssueIndexName() string { return m.indexName("issue_embeddings_") }
+
 func (m Model) indexName(prefix string) string {
 	b := []byte(prefix)
 	for i, c := range []byte(m.Name) {
@@ -93,8 +97,13 @@ func (m Model) createIndexSQL(table, index string, concurrently bool) string {
 		c, index, table, m.VectorExpr(""), m.Predicate(""))
 }
 
-// AddModel registers a model and builds its HNSW index over code graph
-// nodes. It is an operator path (DDL needs table-owner privileges). An existing registration with the
+// CreateIssueIndexSQL builds the model's HNSW index on issue_embeddings.
+func (m Model) CreateIssueIndexSQL(concurrently bool) string {
+	return m.createIndexSQL("issue_embeddings", m.IssueIndexName(), concurrently)
+}
+
+// AddModel registers a model and builds its HNSW indexes over code graph
+// nodes and over issues. It is an operator path (DDL needs table-owner privileges). An existing registration with the
 // same dimensions is accepted, so the call is safe to repeat; different
 // dimensions are rejected.
 func AddModel(ctx context.Context, pool *pgxpool.Pool, m Model, concurrently bool) error {
@@ -117,6 +126,7 @@ func AddModel(ctx context.Context, pool *pgxpool.Pool, m Model, concurrently boo
 	}
 	for _, ix := range []struct{ name, sql string }{
 		{m.CodeIndexName(), m.CreateCodeIndexSQL(concurrently)},
+		{m.IssueIndexName(), m.CreateIssueIndexSQL(concurrently)},
 	} {
 		if _, err := pool.Exec(ctx, ix.sql); err != nil {
 			return err

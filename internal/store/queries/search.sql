@@ -13,7 +13,20 @@
 SELECT s.id::uuid AS id, s.score::float8 AS score, s.total::integer AS total FROM hagane_search_issues(sqlc.arg(text)::text, sqlc.arg(kind)::text, sqlc.arg(state)::text,
   sqlc.narg(merged)::boolean, sqlc.narg(draft)::boolean, sqlc.arg(repos)::text[], sqlc.arg(orgs)::text[],
   sqlc.narg(author_id)::uuid, sqlc.narg(assignee_id)::uuid, sqlc.arg(labels)::text[], sqlc.arg(sort)::text,
-  sqlc.arg(descending)::boolean, sqlc.arg(off)::integer, sqlc.arg(lim)::integer) s;
+  sqlc.arg(descending)::boolean, sqlc.arg(off)::integer, sqlc.arg(lim)::integer, sqlc.narg(only_ids)::uuid[]) s;
+
+-- name: IssueSearchRepos :many
+-- The repos whose issues the request may read: those semantic issue
+-- search looks in. Pull requests and filters are checked after, by
+-- SearchIssues with only.
+SELECT rp.repo_id::uuid AS repo_id FROM hagane_request_repos_perms(NULL) rp WHERE 'repo.issues.read' = ANY(rp.perms);
+
+-- name: IssuesChanged :many
+-- The issue embedder's next page (hagane_issues_changed), as a worker.
+SELECT c.id::uuid AS id, c.repo_id::uuid AS repo_id, c.pull::boolean AS pull, c.title::text AS title, c.body::text AS body,
+       c.deleted::boolean AS deleted, c.updated_at::timestamptz AS updated_at
+FROM hagane_issues_changed(sqlc.arg(after_at)::timestamptz, sqlc.arg(after_id)::uuid, sqlc.arg(until_at)::timestamptz,
+  sqlc.arg(lim)::integer) c;
 
 -- name: SearchRepos :many
 -- A page of the repos that match: words in the name, topics or

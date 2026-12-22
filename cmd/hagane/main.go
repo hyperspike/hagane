@@ -146,6 +146,7 @@ import (
 	"github.com/hyperspike/hagane/internal/egress"
 	"github.com/hyperspike/hagane/internal/fixture"
 	"github.com/hyperspike/hagane/internal/gitdb"
+	"github.com/hyperspike/hagane/internal/issuesem"
 	"github.com/hyperspike/hagane/internal/issuer"
 	"github.com/hyperspike/hagane/internal/login"
 	"github.com/hyperspike/hagane/internal/mcpgw"
@@ -253,34 +254,38 @@ func migrateGraph(ctx context.Context) error {
 // unset. Its transactions read with the caller's grant; only the graph
 // builder's carry a write grant, for the repo it builds. The graph's
 // background workers start beside it (graphWorkers).
-func openGraph(ctx context.Context, git server.Git) (server.Graph, func(), error) {
+func openGraph(ctx context.Context, git server.Git, hagane *pgxpool.Pool) (server.Graph, server.IssueSemantic, func(), error) {
 	dsn := os.Getenv("HAGANE_GRAPH_DATABASE_URL")
 	if dsn == "" {
-		return nil, func() {}, nil
+		return nil, nil, func() {}, nil
 	}
 	pool, err := graphdb.Open(ctx, dsn)
 	if err != nil {
-		return nil, nil, fmt.Errorf("graph database: %w", err)
+		return nil, nil, nil, fmt.Errorf("graph database: %w", err)
 	}
 	if err := graphdb.CheckRuntimeRole(ctx, pool, graphdb.RoleApp); err != nil {
 		pool.Close()
-		return nil, nil, fmt.Errorf("graph database: %w", err)
+		return nil, nil, nil, fmt.Errorf("graph database: %w", err)
 	}
 	if err := graphdb.CheckSchema(ctx, pool); err != nil {
 		pool.Close()
-		return nil, nil, fmt.Errorf("graph database: %w", err)
+		return nil, nil, nil, fmt.Errorf("graph database: %w", err)
 	}
 	cg := codegraph.NewService(pool)
 	if cg.Semantic, err = semantic(); err != nil {
 		pool.Close()
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
-	stop, err := graphWorkers(ctx, cg.Semantic.Provider)
+	stop, err := graphWorkers(ctx, cg.Semantic.Provider, hagane)
 	if err != nil {
 		pool.Close()
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
-	return graphsvc.New(cg, findings.New(pool, cg), git), func() { stop(); pool.Close() }, nil
+	var issues server.IssueSemantic
+	if cg.Semantic.Provider != nil {
+		issues = &issuesem.Searcher{Pool: pool, Provider: cg.Semantic.Provider, MinSimilarity: issueMinSimilarity()}
+	}
+	return graphsvc.New(cg, findings.New(pool, cg), git), issues, func() { stop(); pool.Close() }, nil
 }
 
 // graphWorkers runs the code graph's background work, each part when its
@@ -291,8 +296,10 @@ func openGraph(ctx context.Context, git server.Git) (server.Graph, func(), error
 //   - HAGANE_GRAPH_WORKER_DATABASE_URL, as codeboard_worker, with
 //     HAGANE_OLLAMA_URL: the symbols' embeddings for semantic search. The
 //     model must be registered in the graph database (codeboard retrieval
-//     add-model) before builds queue its jobs.
-func graphWorkers(ctx context.Context, p embeddings.EmbeddingProvider) (func(), error) {
+//     add-model) before builds queue its jobs. The same worker embeds
+//     issues and pull requests (from hagane, as a worker) for semantic
+//     issue search.
+func graphWorkers(ctx context.Context, p embeddings.EmbeddingProvider, hagane *pgxpool.Pool) (func(), error) {
 	ctx, cancel := context.WithCancel(ctx)
 	var pools []*pgxpool.Pool
 	stop := func() {
@@ -349,6 +356,12 @@ func graphWorkers(ctx context.Context, p embeddings.EmbeddingProvider) (func(), 
 			}
 		}()
 		slog.Info("graph embeddings", "model", p.Model().Name)
+		ie := &issuesem.Embedder{Hagane: hagane, Graph: pool, Provider: p, Logger: slog.Default()}
+		go func() {
+			if err := ie.Run(ctx, 10*time.Second); err != nil && !errors.Is(err, context.Canceled) {
+				slog.Error("issue embeddings stopped", "err", err)
+			}
+		}()
 	}
 	return stop, nil
 }
@@ -377,6 +390,19 @@ func semantic() (codegraph.Semantic, error) {
 	// A search across repos asks for its query's embedding once per repo.
 	cached := embeddings.NewQueryCache(p, 1024, 10*time.Minute)
 	return codegraph.Semantic{Provider: cached, MinSimilarity: minSim, Logger: slog.Default()}, nil
+}
+
+// issueMinSimilarity is the least similarity a semantic issue match has:
+// the model's text floor.
+func issueMinSimilarity() float64 {
+	name := os.Getenv("HAGANE_EMBEDDING_MODEL")
+	if name == "" {
+		name = "nomic-embed-text"
+	}
+	if known, ok := embeddings.KnownModel(name); ok {
+		return known.MinSimilarity
+	}
+	return 0
 }
 
 // fixtureAliceGitdb is alice's gitdb id with the fake git.
@@ -449,11 +475,12 @@ func serve(ctx context.Context, args []string) error {
 		fg.Put(fixture.RepoWidgets, "main", server.SampleGraph("main", fake.Tip(fixture.RepoWidgets, "main"), fixture.Now))
 		graph, graphName = fg, "fake (a sample for widgets)"
 	}
-	if g, closeGraph, err := openGraph(ctx, git); err != nil {
+	var issueSem server.IssueSemantic
+	if g, is, closeGraph, err := openGraph(ctx, git, pool); err != nil {
 		return err
 	} else if g != nil {
 		defer closeGraph()
-		graph, graphName = g, "the graph database"
+		graph, graphName, issueSem = g, "the graph database", is
 	}
 	slog.Info("code graph", "from", graphName)
 	base := baseURL(addr)
@@ -510,7 +537,7 @@ func serve(ctx context.Context, args []string) error {
 		}
 	}
 	srv := server.NewServer(&store.Store{Pool: pool}, git, server.Options{Issuer: is, SPIFFE: sv, Secrets: seal, GitURL: gitURL,
-		Blobs: blobs, Graph: graph})
+		Blobs: blobs, Graph: graph, IssueSemantic: issueSem})
 	mux := http.NewServeMux()
 	mux.Handle("/api/", server.New(srv))
 	// The Actions runner protocol (S4), for forgejo-runner and gitea-runner.

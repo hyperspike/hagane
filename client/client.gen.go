@@ -6470,6 +6470,14 @@ type SigningKeyList struct {
 	Items []SigningKey `json:"items"`
 }
 
+// SimilarIssueList Issues and pull requests closest in meaning to one, most similar first. Each one's score is its cosine similarity.
+type SimilarIssueList struct {
+	Items []IssueSearchHit `json:"items"`
+
+	// Pending The issue hasn't been embedded yet, so nothing is listed. It will be shortly.
+	Pending bool `json:"pending"`
+}
+
 // StackStop The pull request whose merge failed, and why; it and those above it are open.
 type StackStop struct {
 	// Code As mergePull's 409 would say: merge_conflict, base_moved and so on.
@@ -8444,6 +8452,11 @@ type ListIssueCommentsParams struct {
 
 // ListIssueCommentsParamsRender defines parameters for ListIssueComments.
 type ListIssueCommentsParamsRender string
+
+// ListSimilarIssuesParams defines parameters for ListSimilarIssues.
+type ListSimilarIssuesParams struct {
+	Limit *LimitParam `form:"limit,omitempty" json:"limit,omitempty"`
+}
 
 // ListIssueTimelineParams defines parameters for ListIssueTimeline.
 type ListIssueTimelineParams struct {
@@ -11831,6 +11844,17 @@ type ClientInterface interface {
 	// Corresponds with DELETE /repos/{owner}/{repo}/issues/{number}/reactions/{content} (the `RemoveIssueReaction` operationId).
 	RemoveIssueReaction(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, content ReactionContentParam, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ListSimilarIssues Issues like this one
+	//
+	// Issues and pull requests closest in meaning to this one (its title and
+	// body), in every repo you can read them in, most similar first: likely
+	// duplicates. 503 semantic_unavailable when this Hagane has no embedding
+	// model. An issue is embedded shortly after it's written; until then
+	// `pending` is true and nothing is listed.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/issues/{number}/similar (the `ListSimilarIssues` operationId).
+	ListSimilarIssues(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, params *ListSimilarIssuesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListIssueTimeline An issue's timeline
 	//
 	// Comments and changes (closed, labeled, assigned, ...), oldest first.
@@ -12659,7 +12683,10 @@ type ClientInterface interface {
 	// `label:name` (each given must be on it; quote names with spaces) and
 	// `sort:created`, `sort:updated` or `sort:comments`, each with `-asc` or
 	// `-desc`. Words may be "quoted phrases", `-excluded`, or joined with
-	// `or`. With words it sorts by best match, without by newest.
+	// `or`. With words it sorts by best match, without by newest. When this
+	// Hagane has an embedding model, best match also finds issues close in
+	// meaning to the words: the best 100 word matches and those are ranked
+	// together, and `total_count` counts them too.
 	// Only the first 1000 matches can be paged to: narrow the query instead.
 	//
 	// Corresponds with GET /search/issues (the `SearchIssues` operationId).
@@ -18478,6 +18505,27 @@ func (c *Client) RemoveIssueReaction(ctx context.Context, owner OwnerParam, repo
 	return c.Client.Do(req)
 }
 
+// ListSimilarIssues Issues like this one
+//
+// Issues and pull requests closest in meaning to this one (its title and
+// body), in every repo you can read them in, most similar first: likely
+// duplicates. 503 semantic_unavailable when this Hagane has no embedding
+// model. An issue is embedded shortly after it's written; until then
+// `pending` is true and nothing is listed.
+//
+// Corresponds with GET /repos/{owner}/{repo}/issues/{number}/similar (the `ListSimilarIssues` operationId).
+func (c *Client) ListSimilarIssues(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, params *ListSimilarIssuesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListSimilarIssuesRequest(c.Server, owner, repo, number, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // ListIssueTimeline An issue's timeline
 //
 // Comments and changes (closed, labeled, assigned, ...), oldest first.
@@ -20176,7 +20224,10 @@ func (c *Client) SearchCodeSemantic(ctx context.Context, params *SearchCodeSeman
 // `label:name` (each given must be on it; quote names with spaces) and
 // `sort:created`, `sort:updated` or `sort:comments`, each with `-asc` or
 // `-desc`. Words may be "quoted phrases", `-excluded`, or joined with
-// `or`. With words it sorts by best match, without by newest.
+// `or`. With words it sorts by best match, without by newest. When this
+// Hagane has an embedding model, best match also finds issues close in
+// meaning to the words: the best 100 word matches and those are ranked
+// together, and `total_count` counts them too.
 // Only the first 1000 matches can be paged to: narrow the query instead.
 //
 // Corresponds with GET /search/issues (the `SearchIssues` operationId).
@@ -35584,6 +35635,81 @@ func NewRemoveIssueReactionRequest(server string, owner OwnerParam, repo RepoPar
 	return req, nil
 }
 
+// NewListSimilarIssuesRequest constructs an http.Request for the ListSimilarIssues method
+func NewListSimilarIssuesRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, params *ListSimilarIssuesParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "number", number, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/issues/" + pathParam2 + "/similar"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewListIssueTimelineRequest constructs an http.Request for the ListIssueTimeline method
 func NewListIssueTimelineRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, params *ListIssueTimelineParams) (*http.Request, error) {
 	var err error
@@ -43451,6 +43577,19 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with DELETE /repos/{owner}/{repo}/issues/{number}/reactions/{content} (the `RemoveIssueReaction` operationId).
 	RemoveIssueReactionWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, content ReactionContentParam, reqEditors ...RequestEditorFn) (*RemoveIssueReactionResponse, error)
 
+	// ListSimilarIssuesWithResponse Issues like this one
+	//
+	// Issues and pull requests closest in meaning to this one (its title and
+	// body), in every repo you can read them in, most similar first: likely
+	// duplicates. 503 semantic_unavailable when this Hagane has no embedding
+	// model. An issue is embedded shortly after it's written; until then
+	// `pending` is true and nothing is listed.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/issues/{number}/similar (the `ListSimilarIssues` operationId).
+	ListSimilarIssuesWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, params *ListSimilarIssuesParams, reqEditors ...RequestEditorFn) (*ListSimilarIssuesResponse, error)
+
 	// ListIssueTimelineWithResponse An issue's timeline
 	//
 	// Comments and changes (closed, labeled, assigned, ...), oldest first.
@@ -44357,7 +44496,10 @@ type ClientWithResponsesInterface interface {
 	// `label:name` (each given must be on it; quote names with spaces) and
 	// `sort:created`, `sort:updated` or `sort:comments`, each with `-asc` or
 	// `-desc`. Words may be "quoted phrases", `-excluded`, or joined with
-	// `or`. With words it sorts by best match, without by newest.
+	// `or`. With words it sorts by best match, without by newest. When this
+	// Hagane has an embedding model, best match also finds issues close in
+	// meaning to the words: the best 100 word matches and those are ranked
+	// together, and `total_count` counts them too.
 	// Only the first 1000 matches can be paged to: narrow the query instead.
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -58908,6 +59050,68 @@ func (r RemoveIssueReactionResponse) ContentType() string {
 	return ""
 }
 
+type ListSimilarIssuesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SimilarIssueList
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ErrorResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListSimilarIssuesResponse) GetJSON200() *SimilarIssueList {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListSimilarIssuesResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r ListSimilarIssuesResponse) GetApplicationproblemJSON503() *ErrorResponse {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListSimilarIssuesResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListSimilarIssuesResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListSimilarIssuesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListSimilarIssuesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListSimilarIssuesResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListIssueTimelineResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -68523,6 +68727,25 @@ func (c *ClientWithResponses) RemoveIssueReactionWithResponse(ctx context.Contex
 	return ParseRemoveIssueReactionResponse(rsp)
 }
 
+// ListSimilarIssuesWithResponse Issues like this one
+//
+// Issues and pull requests closest in meaning to this one (its title and
+// body), in every repo you can read them in, most similar first: likely
+// duplicates. 503 semantic_unavailable when this Hagane has no embedding
+// model. An issue is embedded shortly after it's written; until then
+// `pending` is true and nothing is listed.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/issues/{number}/similar (the `ListSimilarIssues` operationId).
+func (c *ClientWithResponses) ListSimilarIssuesWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, params *ListSimilarIssuesParams, reqEditors ...RequestEditorFn) (*ListSimilarIssuesResponse, error) {
+	rsp, err := c.ListSimilarIssues(ctx, owner, repo, number, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListSimilarIssuesResponse(rsp)
+}
+
 // ListIssueTimelineWithResponse An issue's timeline
 //
 // Comments and changes (closed, labeled, assigned, ...), oldest first.
@@ -69951,7 +70174,10 @@ func (c *ClientWithResponses) SearchCodeSemanticWithResponse(ctx context.Context
 // `label:name` (each given must be on it; quote names with spaces) and
 // `sort:created`, `sort:updated` or `sort:comments`, each with `-asc` or
 // `-desc`. Words may be "quoted phrases", `-excluded`, or joined with
-// `or`. With words it sorts by best match, without by newest.
+// `or`. With words it sorts by best match, without by newest. When this
+// Hagane has an embedding model, best match also finds issues close in
+// meaning to the words: the best 100 word matches and those are ranked
+// together, and `total_count` counts them too.
 // Only the first 1000 matches can be paged to: narrow the query instead.
 //
 // Returns a wrapper object for the known response body format(s).
@@ -81797,6 +82023,53 @@ func ParseRemoveIssueReactionResponse(rsp *http.Response) (*RemoveIssueReactionR
 			return nil, err
 		}
 		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListSimilarIssuesResponse parses an HTTP response from a ListSimilarIssuesWithResponse call
+func ParseListSimilarIssuesResponse(rsp *http.Response) (*ListSimilarIssuesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListSimilarIssuesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SimilarIssueList
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest ErrorResponse

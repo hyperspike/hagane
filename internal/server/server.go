@@ -52,6 +52,8 @@ type Server struct {
 	policies policyCache
 	// search answers forge-wide searches; Postgres's indexes when nil.
 	search search.Backend
+	// issueSem finds issues by meaning; none when nil.
+	issueSem IssueSemantic
 }
 
 // Options configure a Server.
@@ -73,12 +75,15 @@ type Options struct {
 	Blobs blobstore.Store
 	// Graph reads code graphs; without it, no branch has one.
 	Graph Graph
+	// IssueSemantic finds issues by meaning, for searchIssues and
+	// listSimilarIssues; without it, issues are found by their words.
+	IssueSemantic IssueSemantic
 }
 
 // NewServer returns a server on a store (connected as hagane_app) and gitdb.
 func NewServer(st *store.Store, git Git, opts Options) *Server {
 	s := &Server{store: st, git: git, clock: opts.Now, issuer: opts.Issuer, spiffe: opts.SPIFFE, seal: opts.Secrets, gitURL: strings.TrimSuffix(opts.GitURL, "/"),
-		blobs: opts.Blobs, graph: opts.Graph}
+		blobs: opts.Blobs, graph: opts.Graph, issueSem: opts.IssueSemantic}
 	if s.clock == nil {
 		s.clock = time.Now
 	}

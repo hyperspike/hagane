@@ -1,0 +1,28 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/IssueNumberParam'}
+get:
+  operationId: listSimilarIssues
+  summary: Issues like this one
+  description: |
+    Issues and pull requests closest in meaning to this one (its title and
+    body), in every repo you can read them in, most similar first: likely
+    duplicates. 503 semantic_unavailable when this Hagane has no embedding
+    model. An issue is embedded shortly after it's written; until then
+    `pending` is true and nothing is listed.
+  tags: [issues]
+  x-permission: repo.issues.read
+  x-surface: both
+  x-agent: allow
+  parameters:
+    - {$ref: '../openapi.yaml#/components/parameters/LimitParam'}
+  responses:
+    '200':
+      description: The closest issues.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/SimilarIssueList'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '503': {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

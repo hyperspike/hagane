@@ -1925,6 +1925,35 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/repos/{owner}/{repo}/issues/{number}/similar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Issues like this one
+         * @description Issues and pull requests closest in meaning to this one (its title and
+         *     body), in every repo you can read them in, most similar first: likely
+         *     duplicates. 503 semantic_unavailable when this Hagane has no embedding
+         *     model. An issue is embedded shortly after it's written; until then
+         *     `pending` is true and nothing is listed.
+         */
+        get: operations["listSimilarIssues"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/repos/{owner}/{repo}/issues/{number}/reactions": {
         parameters: {
             query?: never;
@@ -4061,7 +4090,10 @@ export interface paths {
          *     `label:name` (each given must be on it; quote names with spaces) and
          *     `sort:created`, `sort:updated` or `sort:comments`, each with `-asc` or
          *     `-desc`. Words may be "quoted phrases", `-excluded`, or joined with
-         *     `or`. With words it sorts by best match, without by newest.
+         *     `or`. With words it sorts by best match, without by newest. When this
+         *     Hagane has an embedding model, best match also finds issues close in
+         *     meaning to the words: the best 100 word matches and those are ranked
+         *     together, and `total_count` counts them too.
          *     Only the first 1000 matches can be paged to: narrow the query instead.
          */
         get: operations["searchIssues"];
@@ -6914,6 +6946,12 @@ export interface components {
             /** @description How many match in all. */
             total_count: number;
             next_cursor?: string | null;
+        };
+        /** @description Issues and pull requests closest in meaning to one, most similar first. Each one's score is its cosine similarity. */
+        SimilarIssueList: {
+            items: components["schemas"]["IssueSearchHit"][];
+            /** @description The issue hasn't been embedded yet, so nothing is listed. It will be shortly. */
+            pending: boolean;
         };
         RepositorySearchPage: {
             items: components["schemas"]["Repository"][];
@@ -13610,6 +13648,36 @@ export interface operations {
                 };
             };
             404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listSimilarIssues: {
+        parameters: {
+            query?: {
+                limit?: components["parameters"]["LimitParam"];
+            };
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The closest issues. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SimilarIssueList"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            503: components["responses"]["ErrorResponse"];
             default: components["responses"]["ErrorResponse"];
         };
     };

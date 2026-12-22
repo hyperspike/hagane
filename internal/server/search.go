@@ -80,42 +80,20 @@ func (s *Server) SearchIssues(ctx context.Context, req api.SearchIssuesRequestOb
 	if err != nil {
 		return nil, err
 	}
-	h, err := s.searcher().Issues(ctx, sq, p)
+	var h search.Hits
+	if s.issueSem != nil && sq.Text != "" && sq.Sort == "best-match" {
+		h, err = s.fusedIssues(ctx, sq, p)
+	} else {
+		h, err = s.searcher().Issues(ctx, sq, p)
+	}
 	if err != nil {
 		return nil, badQuery(err)
 	}
-	rows, err := q(ctx).IssueHitsByID(ctx, hitIDs(h))
+	items, err := issueHits(ctx, h)
 	if err != nil {
-		return nil, internalError(err)
+		return nil, err
 	}
-	byID := make(map[uuid.UUID]db.IssueHitsByIDRow, len(rows))
-	who := idSet{}
-	for _, r := range rows {
-		byID[r.ID] = r
-		who.add(r.AuthorID)
-	}
-	by, err := refs(ctx, who.list())
-	if err != nil {
-		return nil, internalError(err)
-	}
-	page := api.IssueSearchPage{Items: []api.IssueSearchHit{}, TotalCount: h.Total, NextCursor: nextCursor(p, h)}
-	for _, it := range h.Items {
-		r, ok := byID[it.ID]
-		if !ok {
-			continue // gone, or not the caller's to read, since it was found
-		}
-		hit := api.IssueSearchHit{Id: r.ID, Repository: api.RepositoryName{Owner: r.Owner, Name: r.Repo}, Number: r.Number,
-			PullRequest: r.Kind == "pull", Title: r.Title, State: api.IssueState(r.State), Author: refOf(by, r.AuthorID),
-			Comments: int(r.Comments), Merged: r.Merged, Draft: r.Draft, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
-			Score: it.Score}
-		if r.StateReason != nil {
-			hit.StateReason = api.StateReason(*r.StateReason)
-		}
-		if r.ClosedAt != nil {
-			hit.ClosedAt = *r.ClosedAt
-		}
-		page.Items = append(page.Items, hit)
-	}
+	page := api.IssueSearchPage{Items: items, TotalCount: h.Total, NextCursor: nextCursor(p, h)}
 	return api.SearchIssues200JSONResponse(page), nil
 }
 
@@ -234,7 +212,10 @@ func login(ctx context.Context, l string) (*uuid.UUID, error) {
 func (pgSearch) Issues(ctx context.Context, sq search.Issues, p search.Page) (search.Hits, error) {
 	arg := db.SearchIssuesParams{Text: sq.Text, Kind: sq.Kind, State: sq.State, Merged: sq.Merged, Draft: sq.Draft,
 		Repos: []string{}, Orgs: lowerAll(sq.Orgs), Labels: lowerAll(sq.Labels), Sort: sq.Sort, Descending: sq.Desc,
-		Off: int32(p.Offset), Lim: int32(p.Limit)}
+		Off: int32(p.Offset), Lim: int32(p.Limit), OnlyIds: sq.Only}
+	if sq.Only != nil && len(sq.Only) == 0 {
+		return search.Hits{}, nil
+	}
 	for _, r := range sq.Repos {
 		arg.Repos = append(arg.Repos, strings.ToLower(r.Owner+"/"+r.Name))
 	}

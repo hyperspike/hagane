@@ -55,7 +55,16 @@ func New(t testing.TB) *Fixture {
 // The fixture's own repos exist only in the fake.
 func NewWith(t testing.TB, git server.Git, now func() time.Time) *Fixture {
 	t.Helper()
-	return newWith(t, git, now, nil)
+	return newWith(t, git, now, nil, nil)
+}
+
+// NewWithIssueSemantic is New with sem finding issues by meaning.
+func NewWithIssueSemantic(t testing.TB, sem server.IssueSemantic) *Fixture {
+	t.Helper()
+	git := server.NewFakeGit(fixture.Now, fixture.Branches, fixture.RepoWidgets, fixture.RepoSite, fixture.RepoHandbook)
+	f := newWith(t, git, func() time.Time { return fixture.Now }, nil, sem)
+	f.Git = git
+	return f
 }
 
 // NewWithGraph is New with mk's code graph in place of the fake one, such
@@ -63,12 +72,12 @@ func NewWith(t testing.TB, git server.Git, now func() time.Time) *Fixture {
 func NewWithGraph(t testing.TB, mk func(server.Git) server.Graph) *Fixture {
 	t.Helper()
 	git := server.NewFakeGit(fixture.Now, fixture.Branches, fixture.RepoWidgets, fixture.RepoSite, fixture.RepoHandbook)
-	f := newWith(t, git, func() time.Time { return fixture.Now }, mk(git))
+	f := newWith(t, git, func() time.Time { return fixture.Now }, mk(git), nil)
 	f.Git = git
 	return f
 }
 
-func newWith(t testing.TB, git server.Git, now func() time.Time, graph server.Graph) *Fixture {
+func newWith(t testing.TB, git server.Git, now func() time.Time, graph server.Graph, sem server.IssueSemantic) *Fixture {
 	t.Helper()
 	d := pgtest.Shared(t).NewDB(t)
 	if err := fixture.Seed(context.Background(), d.Super, specmeta.Scopes); err != nil {
@@ -86,7 +95,8 @@ func newWith(t testing.TB, git server.Git, now func() time.Time, graph server.Gr
 		fake = server.NewFakeGraph()
 		graph = fake
 	}
-	s := server.NewServer(&store.Store{Pool: d.App}, git, server.Options{Now: now, SPIFFE: v, Secrets: sk, Blobs: bs, Graph: graph})
+	s := server.NewServer(&store.Store{Pool: d.App}, git, server.Options{Now: now, SPIFFE: v, Secrets: sk, Blobs: bs, Graph: graph,
+		IssueSemantic: sem})
 	return &Fixture{Server: s, DB: d, SPIFFEClient: hc, SPIFFE: v, Secrets: sk, Blobs: bs, Graph: fake}
 }
 

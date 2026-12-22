@@ -168,6 +168,91 @@ func (q *Queries) IssueHitsByID(ctx context.Context, ids []uuid.UUID) ([]IssueHi
 	return items, nil
 }
 
+const issueSearchRepos = `-- name: IssueSearchRepos :many
+SELECT rp.repo_id::uuid AS repo_id FROM hagane_request_repos_perms(NULL) rp WHERE 'repo.issues.read' = ANY(rp.perms)
+`
+
+// The repos whose issues the request may read: those semantic issue
+// search looks in. Pull requests and filters are checked after, by
+// SearchIssues with only.
+func (q *Queries) IssueSearchRepos(ctx context.Context) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, issueSearchRepos)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var repo_id uuid.UUID
+		if err := rows.Scan(&repo_id); err != nil {
+			return nil, err
+		}
+		items = append(items, repo_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const issuesChanged = `-- name: IssuesChanged :many
+SELECT c.id::uuid AS id, c.repo_id::uuid AS repo_id, c.pull::boolean AS pull, c.title::text AS title, c.body::text AS body,
+       c.deleted::boolean AS deleted, c.updated_at::timestamptz AS updated_at
+FROM hagane_issues_changed($1::timestamptz, $2::uuid, $3::timestamptz,
+  $4::integer) c
+`
+
+type IssuesChangedParams struct {
+	AfterAt time.Time
+	AfterID uuid.UUID
+	UntilAt time.Time
+	Lim     int32
+}
+
+type IssuesChangedRow struct {
+	ID        uuid.UUID
+	RepoID    uuid.UUID
+	Pull      bool
+	Title     string
+	Body      string
+	Deleted   bool
+	UpdatedAt time.Time
+}
+
+// The issue embedder's next page (hagane_issues_changed), as a worker.
+func (q *Queries) IssuesChanged(ctx context.Context, arg IssuesChangedParams) ([]IssuesChangedRow, error) {
+	rows, err := q.db.Query(ctx, issuesChanged,
+		arg.AfterAt,
+		arg.AfterID,
+		arg.UntilAt,
+		arg.Lim,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []IssuesChangedRow{}
+	for rows.Next() {
+		var i IssuesChangedRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.RepoID,
+			&i.Pull,
+			&i.Title,
+			&i.Body,
+			&i.Deleted,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const orgsByID = `-- name: OrgsByID :many
 SELECT o.id, o.login, o.name, o.created_at, a.effective::text[] AS effective,
        coalesce((SELECT hash FROM avatars WHERE org_id = o.id), '')::text AS avatar_hash
@@ -293,7 +378,7 @@ const searchIssues = `-- name: SearchIssues :many
 SELECT s.id::uuid AS id, s.score::float8 AS score, s.total::integer AS total FROM hagane_search_issues($1::text, $2::text, $3::text,
   $4::boolean, $5::boolean, $6::text[], $7::text[],
   $8::uuid, $9::uuid, $10::text[], $11::text,
-  $12::boolean, $13::integer, $14::integer) s
+  $12::boolean, $13::integer, $14::integer, $15::uuid[]) s
 `
 
 type SearchIssuesParams struct {
@@ -311,6 +396,7 @@ type SearchIssuesParams struct {
 	Descending bool
 	Off        int32
 	Lim        int32
+	OnlyIds    []uuid.UUID
 }
 
 type SearchIssuesRow struct {
@@ -345,6 +431,7 @@ func (q *Queries) SearchIssues(ctx context.Context, arg SearchIssuesParams) ([]S
 		arg.Descending,
 		arg.Off,
 		arg.Lim,
+		arg.OnlyIds,
 	)
 	if err != nil {
 		return nil, err

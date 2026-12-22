@@ -262,6 +262,8 @@ paths:
     $ref: paths/repo-issue-comment-reaction.yaml
   /repos/{owner}/{repo}/issues/{number}/timeline:
     $ref: paths/repo-issue-timeline.yaml
+  /repos/{owner}/{repo}/issues/{number}/similar:
+    $ref: paths/repo-issue-similar.yaml
   /repos/{owner}/{repo}/issues/{number}/reactions:
     $ref: paths/repo-issue-reactions.yaml
   /repos/{owner}/{repo}/issues/{number}/reactions/{content}:
@@ -1227,6 +1229,8 @@ components:
       $ref: components/search.yaml#/RepositoryName
     IssueSearchPage:
       $ref: components/search.yaml#/IssueSearchPage
+    SimilarIssueList:
+      $ref: components/search.yaml#/SimilarIssueList
     RepositorySearchPage:
       $ref: components/search.yaml#/RepositorySearchPage
     OrganizationSearchPage:

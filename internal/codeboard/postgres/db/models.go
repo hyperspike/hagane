@@ -431,6 +431,23 @@ type EmbeddingModel struct {
 	CreatedAt  time.Time
 }
 
+type IssueEmbedding struct {
+	IssueID    uuid.UUID
+	RepoID     uuid.UUID
+	Pull       bool
+	Model      string
+	Dimensions int32
+	TextHash   []byte
+	Embedding  pgvector.Vector
+	UpdatedAt  time.Time
+}
+
+type IssueEmbeddingCursor struct {
+	Model     string
+	UpdatedAt time.Time
+	IssueID   uuid.UUID
+}
+
 type Job struct {
 	ID          int64
 	OrgID       *uuid.UUID

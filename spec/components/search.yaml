@@ -32,6 +32,13 @@ IssueSearchPage:
     items: {type: array, items: {$ref: '#/IssueSearchHit'}}
     total_count: {type: integer, description: How many match in all.}
     next_cursor: {type: string, nullable: true}
+SimilarIssueList:
+  type: object
+  description: "Issues and pull requests closest in meaning to one, most similar first. Each one's score is its cosine similarity."
+  required: [items, pending]
+  properties:
+    items: {type: array, items: {$ref: '#/IssueSearchHit'}}
+    pending: {type: boolean, description: "The issue hasn't been embedded yet, so nothing is listed. It will be shortly."}
 RepositorySearchPage:
   type: object
   required: [items, total_count]

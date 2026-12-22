@@ -8843,6 +8843,71 @@
     }
   },
   {
+    "name": "list_similar_issues",
+    "title": "Issues like this one",
+    "description": "Issues like this one. Issues and pull requests closest in meaning to this one (its title and\nbody), in every repo you can read them in, most similar first: likely\nduplicates. 503 semantic_unavailable when this Hagane has no embedding\nmodel. An issue is embedded shortly after it's written; until then\n`pending` is true and nothing is listed.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "limit": {
+          "default": 30,
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "number",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "limit": {
+          "in": "query",
+          "name": "limit"
+        },
+        "number": {
+          "in": "path",
+          "name": "number"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "listSimilarIssues",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/issues/{number}/similar"
+    }
+  },
+  {
     "name": "list_tags",
     "title": "List tags",
     "description": "List tags. Tags, newest first or by name. gitdb `CommitService.ListTags`.",
@@ -11240,7 +11305,7 @@
   {
     "name": "search_issues",
     "title": "Search issues and pull requests",
-    "description": "Search issues and pull requests. Issues and pull requests across every repo you can read, matching words\nin their title, body or comments, and qualifiers:\n`is:issue`, `is:pr`, `is:open`, `is:closed`, `is:merged`, `is:unmerged`,\n`is:draft` (`state:` and `type:` take the same values),\n`repo:owner/name`, `org:login`, `author:login`, `assignee:login`,\n`label:name` (each given must be on it; quote names with spaces) and\n`sort:created`, `sort:updated` or `sort:comments`, each with `-asc` or\n`-desc`. Words may be \"quoted phrases\", `-excluded`, or joined with\n`or`. With words it sorts by best match, without by newest.\nOnly the first 1000 matches can be paged to: narrow the query instead.",
+    "description": "Search issues and pull requests. Issues and pull requests across every repo you can read, matching words\nin their title, body or comments, and qualifiers:\n`is:issue`, `is:pr`, `is:open`, `is:closed`, `is:merged`, `is:unmerged`,\n`is:draft` (`state:` and `type:` take the same values),\n`repo:owner/name`, `org:login`, `author:login`, `assignee:login`,\n`label:name` (each given must be on it; quote names with spaces) and\n`sort:created`, `sort:updated` or `sort:comments`, each with `-asc` or\n`-desc`. Words may be \"quoted phrases\", `-excluded`, or joined with\n`or`. With words it sorts by best match, without by newest. When this\nHagane has an embedding model, best match also finds issues close in\nmeaning to the words: the best 100 word matches and those are ranked\ntogether, and `total_count` counts them too.\nOnly the first 1000 matches can be paged to: narrow the query instead.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {

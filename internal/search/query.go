@@ -158,6 +158,10 @@ type Issues struct {
 	// "updated" or "comments"; Desc orders largest first.
 	Sort string
 	Desc bool
+	// Only, when set, keeps to these issues: the ones semantic search
+	// found, checked against the filters and what the request may read.
+	// Text is then empty. Never set from a query.
+	Only []uuid.UUID
 }
 
 var issueKeys = []string{"is", "state", "type", "repo", "org", "author", "assignee", "label", "sort"}

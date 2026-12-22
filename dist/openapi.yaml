@@ -4124,6 +4124,40 @@ paths:
           $ref: '#/components/responses/NotFoundResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/issues/{number}/similar:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/IssueNumberParam'
+    get:
+      operationId: listSimilarIssues
+      summary: Issues like this one
+      description: |
+        Issues and pull requests closest in meaning to this one (its title and
+        body), in every repo you can read them in, most similar first: likely
+        duplicates. 503 semantic_unavailable when this Hagane has no embedding
+        model. An issue is embedded shortly after it's written; until then
+        `pending` is true and nothing is listed.
+      tags:
+        - issues
+      x-permission: repo.issues.read
+      x-surface: both
+      x-agent: allow
+      parameters:
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: The closest issues.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SimilarIssueList'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '503':
+          $ref: '#/components/responses/ErrorResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /repos/{owner}/{repo}/issues/{number}/reactions:
     parameters:
       - $ref: '#/components/parameters/OwnerParam'
@@ -7342,7 +7376,10 @@ paths:
         `label:name` (each given must be on it; quote names with spaces) and
         `sort:created`, `sort:updated` or `sort:comments`, each with `-asc` or
         `-desc`. Words may be "quoted phrases", `-excluded`, or joined with
-        `or`. With words it sorts by best match, without by newest.
+        `or`. With words it sorts by best match, without by newest. When this
+        Hagane has an embedding model, best match also finds issues close in
+        meaning to the words: the best 100 word matches and those are ranked
+        together, and `total_count` counts them too.
         Only the first 1000 matches can be paged to: narrow the query instead.
       tags:
         - search
@@ -13857,6 +13894,20 @@ components:
         next_cursor:
           type: string
           nullable: true
+    SimilarIssueList:
+      type: object
+      description: Issues and pull requests closest in meaning to one, most similar first. Each one's score is its cosine similarity.
+      required:
+        - items
+        - pending
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/IssueSearchHit'
+        pending:
+          type: boolean
+          description: The issue hasn't been embedded yet, so nothing is listed. It will be shortly.
     RepositorySearchPage:
       type: object
       required:

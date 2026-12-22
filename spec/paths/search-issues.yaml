@@ -10,7 +10,10 @@ get:
     `label:name` (each given must be on it; quote names with spaces) and
     `sort:created`, `sort:updated` or `sort:comments`, each with `-asc` or
     `-desc`. Words may be "quoted phrases", `-excluded`, or joined with
-    `or`. With words it sorts by best match, without by newest.
+    `or`. With words it sorts by best match, without by newest. When this
+    Hagane has an embedding model, best match also finds issues close in
+    meaning to the words: the best 100 word matches and those are ranked
+    together, and `total_count` counts them too.
     Only the first 1000 matches can be paged to: narrow the query instead.
   tags: [search]
   x-permission: search.read
