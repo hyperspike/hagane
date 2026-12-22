@@ -741,42 +741,6 @@ func (e PullRequestRuleParametersAgentApproval) Valid() bool {
 	}
 }
 
-// Defines values for PullRequestRuleParametersAgentTokenPermissions.
-const (
-	AgentPermissionRead  PullRequestRuleParametersAgentTokenPermissions = "read"
-	AgentPermissionWrite PullRequestRuleParametersAgentTokenPermissions = "write"
-)
-
-// Valid indicates whether the value is a known member of the PullRequestRuleParametersAgentTokenPermissions enum.
-func (e PullRequestRuleParametersAgentTokenPermissions) Valid() bool {
-	switch e {
-	case AgentPermissionRead:
-		return true
-	case AgentPermissionWrite:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for PullRequestRuleParametersForkApproval.
-const (
-	ForkApprovalAllUntrusted PullRequestRuleParametersForkApproval = "all_untrusted"
-	ForkApprovalFirstTime    PullRequestRuleParametersForkApproval = "first_time"
-)
-
-// Valid indicates whether the value is a known member of the PullRequestRuleParametersForkApproval enum.
-func (e PullRequestRuleParametersForkApproval) Valid() bool {
-	switch e {
-	case ForkApprovalAllUntrusted:
-		return true
-	case ForkApprovalFirstTime:
-		return true
-	default:
-		return false
-	}
-}
-
 // Defines values for PullReviewCommentSide.
 const (
 	CommentSideLeft  PullReviewCommentSide = "left"
@@ -2119,6 +2083,45 @@ func (e ListMyApprovalsParamsState) Valid() bool {
 type AcceptTransfer struct {
 	// Teams The org's teams to give a role on the repository.
 	Teams *[]TransferTeam `json:"teams,omitempty"`
+}
+
+// ActionsPolicy The org's Actions policy repo, and whether its policy file counts.
+// What loosens Actions' defaults for the org's repos (agent write tokens,
+// agent OIDC, first_time fork approval) is set only in
+// .hagane/actions-policy.yml on the policy repo's default branch, so it
+// changes only through a reviewed pull request. It counts while that
+// branch is protected: an active ruleset's pull_request rule with at
+// least one approval and code owner review, and CODEOWNERS naming owners
+// of the file. workflow_policy rulesets only tighten what it grants.
+//
+// The file:
+//
+//	policies:
+//	  - repositories: [widgets, "svc-*"]  # repo name patterns; default ~ALL
+//	    refs: [~DEFAULT_BRANCH, "release/*"]  # branch patterns; default ~ALL
+//	    agent_oidc: true
+//	    agent_token_permissions: {contents: write, pull-requests: write}
+//	    agent_approval: paths
+//	    agent_approval_paths: ["infra/**"]
+//	    fork_approval: first_time
+//
+// Where entries overlap, they combine most restrictively. A mistake
+// anywhere in the file voids all of it.
+type ActionsPolicy struct {
+	// Active The file counts.
+	Active bool `json:"active"`
+
+	// Path The policy file's path in it.
+	Path string `json:"path"`
+
+	// Policies How many entries it has, when it counts.
+	Policies *int `json:"policies,omitempty"`
+
+	// Problem Why it doesn't, when it doesn't.
+	Problem *string `json:"problem,omitempty"`
+
+	// Repository The policy repo's name, in the org; empty for none.
+	Repository *string `json:"repository,omitempty"`
 }
 
 // ActionsSecret A secret, by name; its value is never shown.
@@ -3955,20 +3958,11 @@ type PullRequestRuleParameters struct {
 	// AgentApprovalPaths workflow_policy's, for agent_approval paths: globs (* within a segment, ** across).
 	AgentApprovalPaths *[]string `json:"agent_approval_paths,omitempty"`
 
-	// AgentOidc workflow_policy's: an agent run's jobs may ask for OIDC tokens, as their permissions say (id-token: write). Their subject is repo:OWNER/REPO:agent:..., so a cloud trust policy written for CI doesn't take them unless it names agent runs.
-	AgentOidc *bool `json:"agent_oidc,omitempty"`
-
-	// AgentTokenPermissions workflow_policy's: what an agent run's job token may write, by permissions key (actions, checks, contents, issues, pull-requests, statuses): write. Unlisted keys are read at most, as without a policy. A job still gets only what its permissions ask for.
-	AgentTokenPermissions *map[string]PullRequestRuleParametersAgentTokenPermissions `json:"agent_token_permissions,omitempty"`
-
 	// CheckResponseTimeoutMinutes merge_queue's: how long a batch's required checks have to report, after which a pending one fails; default 60.
 	CheckResponseTimeoutMinutes *int `json:"check_response_timeout_minutes,omitempty"`
 
 	// DismissStaleReviewsOnPush Count only approvals of the head as it is now.
 	DismissStaleReviewsOnPush *bool `json:"dismiss_stale_reviews_on_push,omitempty"`
-
-	// ForkApproval workflow_policy's: which fork pull requests' runs wait for approval. all_untrusted (the default): from anyone without write on the repo or a trust grant. first_time: also not from those who have had a pull request merged here.
-	ForkApproval *PullRequestRuleParametersForkApproval `json:"fork_approval,omitempty"`
 
 	// MaxEntriesToBuild merge_queue's: how many entries a batch builds and tests at once; default 5.
 	MaxEntriesToBuild *int `json:"max_entries_to_build,omitempty"`
@@ -3997,12 +3991,6 @@ type PullRequestRuleParameters struct {
 
 // PullRequestRuleParametersAgentApproval workflow_policy's: which agent runs wait for approval (repo.actions.approve), like an untrusted fork's. never (the default); paths, those whose push or pull request changes a path matching agent_approval_paths (or whose change isn't known, such as a new branch's first push); always. An agent run is approved once; a rerun of one that wasn't waits again.
 type PullRequestRuleParametersAgentApproval string
-
-// PullRequestRuleParametersAgentTokenPermissions defines model for PullRequestRuleParameters.AgentTokenPermissions.
-type PullRequestRuleParametersAgentTokenPermissions string
-
-// PullRequestRuleParametersForkApproval workflow_policy's: which fork pull requests' runs wait for approval. all_untrusted (the default): from anyone without write on the repo or a trust grant. first_time: also not from those who have had a pull request merged here.
-type PullRequestRuleParametersForkApproval string
 
 // PullReview defines model for PullReview.
 type PullReview struct {
@@ -4335,7 +4323,7 @@ type RulesetPage struct {
 
 // RulesetRule defines model for RulesetRule.
 type RulesetRule struct {
-	// Parameters The pull_request rule's (the review fields), the required_status_checks rule's (the check fields), the merge_queue rule's (the queue fields), the workflow_policy rule's (the agent_* and fork_approval fields) or the required_workflows rule's (workflows); no other rule has any.
+	// Parameters The pull_request rule's (the review fields), the required_status_checks rule's (the check fields), the merge_queue rule's (the queue fields), the workflow_policy rule's (agent_approval and agent_approval_paths) or the required_workflows rule's (workflows); no other rule has any.
 	Parameters *PullRequestRuleParameters `json:"parameters,omitempty"`
 
 	// Type creation: nobody may create a matching ref. update: nobody may move
@@ -4353,9 +4341,10 @@ type RulesetRule struct {
 	// every commit that reaches a matching branch has a verified
 	// signature (see CommitVerification); what Hagane writes onto it must
 	// be signed by gitdb, so its signing must be on. workflow_policy:
-	// what Actions runs on a matching ref may do (the agent_* and
-	// fork_approval fields); it refuses no write, and the rulesets that
-	// apply combine most restrictively. required_workflows: the
+	// which agent runs on a matching ref wait for approval
+	// (agent_approval); it refuses no write, and the rulesets that apply
+	// combine most restrictively. It only tightens: what loosens Actions'
+	// defaults is in the org's policy repo (getOrgActionsPolicy). required_workflows: the
 	// workflows its parameters name run, from their own repositories at
 	// their pinned refs, on every push to a matching branch and every pull
 	// request into one, whatever the repo's files say; a pull request
@@ -4380,9 +4369,10 @@ type RulesetRule struct {
 // every commit that reaches a matching branch has a verified
 // signature (see CommitVerification); what Hagane writes onto it must
 // be signed by gitdb, so its signing must be on. workflow_policy:
-// what Actions runs on a matching ref may do (the agent_* and
-// fork_approval fields); it refuses no write, and the rulesets that
-// apply combine most restrictively. required_workflows: the
+// which agent runs on a matching ref wait for approval
+// (agent_approval); it refuses no write, and the rulesets that apply
+// combine most restrictively. It only tightens: what loosens Actions'
+// defaults is in the org's policy repo (getOrgActionsPolicy). required_workflows: the
 // workflows its parameters name run, from their own repositories at
 // their pinned refs, on every push to a matching branch and every pull
 // request into one, whatever the repo's files say; a pull request
@@ -4434,6 +4424,12 @@ type RunnerToken struct {
 	Class     RunnerClass `json:"class"`
 	ExpiresAt time.Time   `json:"expires_at"`
 	Token     string      `json:"token"`
+}
+
+// SetActionsPolicy defines model for SetActionsPolicy.
+type SetActionsPolicy struct {
+	// Repository A repo of the org, by name; empty for none.
+	Repository string `json:"repository"`
 }
 
 // SetAgentRepository defines model for SetAgentRepository.
@@ -6280,6 +6276,9 @@ type UpdateTrustDomainJSONRequestBody = UpdateTrustDomain
 // UpdateOrganizationJSONRequestBody defines body for UpdateOrganization for application/json ContentType.
 type UpdateOrganizationJSONRequestBody = UpdateOrganization
 
+// SetOrgActionsPolicyJSONRequestBody defines body for SetOrgActionsPolicy for application/json ContentType.
+type SetOrgActionsPolicyJSONRequestBody = SetActionsPolicy
+
 // CreateOrgRunnerTokenJSONRequestBody defines body for CreateOrgRunnerToken for application/json ContentType.
 type CreateOrgRunnerTokenJSONRequestBody = CreateRunnerToken
 
@@ -7447,6 +7446,31 @@ type ClientInterface interface {
 	//
 	// Corresponds with PATCH /orgs/{org} (the `UpdateOrganization` operationId).
 	UpdateOrganization(ctx context.Context, org OrgParam, body UpdateOrganizationJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetOrgActionsPolicy Get the org's Actions policy repo
+	//
+	// Which repo it is, and whether its policy file counts (and why not).
+	//
+	// Corresponds with GET /orgs/{org}/actions/policy (the `GetOrgActionsPolicy` operationId).
+	GetOrgActionsPolicy(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetOrgActionsPolicyWithBody Set the org's Actions policy repo
+	//
+	// One of the org's repos, or none. Its policy file then decides what loosens Actions' defaults for every repo of the org, so protect the repo with an enterprise ruleset, out of the org owners' reach, to keep an owner from changing it alone.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /orgs/{org}/actions/policy (the `SetOrgActionsPolicy` operationId).
+	SetOrgActionsPolicyWithBody(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetOrgActionsPolicy Set the org's Actions policy repo
+	//
+	// One of the org's repos, or none. Its policy file then decides what loosens Actions' defaults for every repo of the org, so protect the repo with an enterprise ruleset, out of the org owners' reach, to keep an owner from changing it alone.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /orgs/{org}/actions/policy (the `SetOrgActionsPolicy` operationId).
+	SetOrgActionsPolicy(ctx context.Context, org OrgParam, body SetOrgActionsPolicyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListOrgRunners List the org (for every repo in it)'s Actions runners
 	//
@@ -11337,6 +11361,61 @@ func (c *Client) UpdateOrganizationWithBody(ctx context.Context, org OrgParam, c
 // Corresponds with PATCH /orgs/{org} (the `UpdateOrganization` operationId).
 func (c *Client) UpdateOrganization(ctx context.Context, org OrgParam, body UpdateOrganizationJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewUpdateOrganizationRequest(c.Server, org, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetOrgActionsPolicy Get the org's Actions policy repo
+//
+// Which repo it is, and whether its policy file counts (and why not).
+//
+// Corresponds with GET /orgs/{org}/actions/policy (the `GetOrgActionsPolicy` operationId).
+func (c *Client) GetOrgActionsPolicy(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetOrgActionsPolicyRequest(c.Server, org)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetOrgActionsPolicyWithBody Set the org's Actions policy repo
+//
+// One of the org's repos, or none. Its policy file then decides what loosens Actions' defaults for every repo of the org, so protect the repo with an enterprise ruleset, out of the org owners' reach, to keep an owner from changing it alone.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /orgs/{org}/actions/policy (the `SetOrgActionsPolicy` operationId).
+func (c *Client) SetOrgActionsPolicyWithBody(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetOrgActionsPolicyRequestWithBody(c.Server, org, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetOrgActionsPolicy Set the org's Actions policy repo
+//
+// One of the org's repos, or none. Its policy file then decides what loosens Actions' defaults for every repo of the org, so protect the repo with an enterprise ruleset, out of the org owners' reach, to keep an owner from changing it alone.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /orgs/{org}/actions/policy (the `SetOrgActionsPolicy` operationId).
+func (c *Client) SetOrgActionsPolicy(ctx context.Context, org OrgParam, body SetOrgActionsPolicyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetOrgActionsPolicyRequest(c.Server, org, body)
 	if err != nil {
 		return nil, err
 	}
@@ -19585,6 +19664,87 @@ func NewUpdateOrganizationRequestWithBody(server string, org OrgParam, contentTy
 	}
 
 	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewGetOrgActionsPolicyRequest constructs an http.Request for the GetOrgActionsPolicy method
+func NewGetOrgActionsPolicyRequest(server string, org OrgParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/actions/policy"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewSetOrgActionsPolicyRequest calls the generic SetOrgActionsPolicy builder with application/json body
+func NewSetOrgActionsPolicyRequest(server string, org OrgParam, body SetOrgActionsPolicyJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewSetOrgActionsPolicyRequestWithBody(server, org, "application/json", bodyReader)
+}
+
+// NewSetOrgActionsPolicyRequestWithBody constructs an http.Request for the SetOrgActionsPolicy method, with any body, and a specified content type
+func NewSetOrgActionsPolicyRequestWithBody(server string, org OrgParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/actions/policy"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
 	if err != nil {
 		return nil, err
 	}
@@ -33347,6 +33507,33 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with PATCH /orgs/{org} (the `UpdateOrganization` operationId).
 	UpdateOrganizationWithResponse(ctx context.Context, org OrgParam, body UpdateOrganizationJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateOrganizationResponse, error)
 
+	// GetOrgActionsPolicyWithResponse Get the org's Actions policy repo
+	//
+	// Which repo it is, and whether its policy file counts (and why not).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /orgs/{org}/actions/policy (the `GetOrgActionsPolicy` operationId).
+	GetOrgActionsPolicyWithResponse(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*GetOrgActionsPolicyResponse, error)
+
+	// SetOrgActionsPolicyWithBodyWithResponse Set the org's Actions policy repo
+	//
+	// One of the org's repos, or none. Its policy file then decides what loosens Actions' defaults for every repo of the org, so protect the repo with an enterprise ruleset, out of the org owners' reach, to keep an owner from changing it alone.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /orgs/{org}/actions/policy (the `SetOrgActionsPolicy` operationId).
+	SetOrgActionsPolicyWithBodyWithResponse(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetOrgActionsPolicyResponse, error)
+
+	// SetOrgActionsPolicyWithResponse Set the org's Actions policy repo
+	//
+	// One of the org's repos, or none. Its policy file then decides what loosens Actions' defaults for every repo of the org, so protect the repo with an enterprise ruleset, out of the org owners' reach, to keep an owner from changing it alone.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /orgs/{org}/actions/policy (the `SetOrgActionsPolicy` operationId).
+	SetOrgActionsPolicyWithResponse(ctx context.Context, org OrgParam, body SetOrgActionsPolicyJSONRequestBody, reqEditors ...RequestEditorFn) (*SetOrgActionsPolicyResponse, error)
+
 	// ListOrgRunnersWithResponse List the org (for every repo in it)'s Actions runners
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -39615,6 +39802,123 @@ func (r UpdateOrganizationResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r UpdateOrganizationResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetOrgActionsPolicyResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ActionsPolicy
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetOrgActionsPolicyResponse) GetJSON200() *ActionsPolicy {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetOrgActionsPolicyResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetOrgActionsPolicyResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetOrgActionsPolicyResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetOrgActionsPolicyResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetOrgActionsPolicyResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetOrgActionsPolicyResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type SetOrgActionsPolicyResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ActionsPolicy
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SetOrgActionsPolicyResponse) GetJSON200() *ActionsPolicy {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r SetOrgActionsPolicyResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r SetOrgActionsPolicyResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r SetOrgActionsPolicyResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r SetOrgActionsPolicyResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SetOrgActionsPolicyResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SetOrgActionsPolicyResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SetOrgActionsPolicyResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -53655,6 +53959,51 @@ func (c *ClientWithResponses) UpdateOrganizationWithResponse(ctx context.Context
 	return ParseUpdateOrganizationResponse(rsp)
 }
 
+// GetOrgActionsPolicyWithResponse Get the org's Actions policy repo
+//
+// Which repo it is, and whether its policy file counts (and why not).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /orgs/{org}/actions/policy (the `GetOrgActionsPolicy` operationId).
+func (c *ClientWithResponses) GetOrgActionsPolicyWithResponse(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*GetOrgActionsPolicyResponse, error) {
+	rsp, err := c.GetOrgActionsPolicy(ctx, org, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetOrgActionsPolicyResponse(rsp)
+}
+
+// SetOrgActionsPolicyWithBodyWithResponse Set the org's Actions policy repo
+//
+// One of the org's repos, or none. Its policy file then decides what loosens Actions' defaults for every repo of the org, so protect the repo with an enterprise ruleset, out of the org owners' reach, to keep an owner from changing it alone.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /orgs/{org}/actions/policy (the `SetOrgActionsPolicy` operationId).
+func (c *ClientWithResponses) SetOrgActionsPolicyWithBodyWithResponse(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetOrgActionsPolicyResponse, error) {
+	rsp, err := c.SetOrgActionsPolicyWithBody(ctx, org, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetOrgActionsPolicyResponse(rsp)
+}
+
+// SetOrgActionsPolicyWithResponse Set the org's Actions policy repo
+//
+// One of the org's repos, or none. Its policy file then decides what loosens Actions' defaults for every repo of the org, so protect the repo with an enterprise ruleset, out of the org owners' reach, to keep an owner from changing it alone.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /orgs/{org}/actions/policy (the `SetOrgActionsPolicy` operationId).
+func (c *ClientWithResponses) SetOrgActionsPolicyWithResponse(ctx context.Context, org OrgParam, body SetOrgActionsPolicyJSONRequestBody, reqEditors ...RequestEditorFn) (*SetOrgActionsPolicyResponse, error) {
+	rsp, err := c.SetOrgActionsPolicy(ctx, org, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetOrgActionsPolicyResponse(rsp)
+}
+
 // ListOrgRunnersWithResponse List the org (for every repo in it)'s Actions runners
 //
 // Returns a wrapper object for the known response body format(s).
@@ -60695,6 +61044,93 @@ func ParseUpdateOrganizationResponse(rsp *http.Response) (*UpdateOrganizationRes
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest Organization
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetOrgActionsPolicyResponse parses an HTTP response from a GetOrgActionsPolicyWithResponse call
+func ParseGetOrgActionsPolicyResponse(rsp *http.Response) (*GetOrgActionsPolicyResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetOrgActionsPolicyResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ActionsPolicy
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSetOrgActionsPolicyResponse parses an HTTP response from a SetOrgActionsPolicyWithResponse call
+func ParseSetOrgActionsPolicyResponse(rsp *http.Response) (*SetOrgActionsPolicyResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SetOrgActionsPolicyResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ActionsPolicy
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}

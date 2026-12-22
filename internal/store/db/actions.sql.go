@@ -573,6 +573,43 @@ func (q *Queries) ActionsOIDC(ctx context.Context, arg ActionsOIDCParams) ([]Act
 	return items, nil
 }
 
+const actionsPolicyRepo = `-- name: ActionsPolicyRepo :many
+SELECT id::uuid AS id, gitdb_id::bigint AS gitdb_id, name::text AS name, default_branch::text AS default_branch
+FROM hagane_actions_policy_repo($1::uuid)
+`
+
+type ActionsPolicyRepoRow struct {
+	ID            uuid.UUID
+	GitdbID       int64
+	Name          string
+	DefaultBranch string
+}
+
+func (q *Queries) ActionsPolicyRepo(ctx context.Context, repo uuid.UUID) ([]ActionsPolicyRepoRow, error) {
+	rows, err := q.db.Query(ctx, actionsPolicyRepo, repo)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ActionsPolicyRepoRow{}
+	for rows.Next() {
+		var i ActionsPolicyRepoRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.GitdbID,
+			&i.Name,
+			&i.DefaultBranch,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const actionsPut = `-- name: ActionsPut :one
 SELECT coalesce(hagane_actions_put($1::text, $2::uuid, $3::uuid, $4::text,
   $5::text, $6::timestamptz)::text, '')::text AS made
@@ -1817,6 +1854,33 @@ func (q *Queries) ListWorkflowRuns(ctx context.Context, arg ListWorkflowRunsPara
 		return nil, err
 	}
 	return items, nil
+}
+
+const orgPolicyRepo = `-- name: OrgPolicyRepo :one
+SELECT coalesce(o.actions_policy_repo, '00000000-0000-0000-0000-000000000000')::uuid AS repo_id FROM orgs o WHERE o.id = $1::uuid
+`
+
+func (q *Queries) OrgPolicyRepo(ctx context.Context, org uuid.UUID) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, orgPolicyRepo, org)
+	var repo_id uuid.UUID
+	err := row.Scan(&repo_id)
+	return repo_id, err
+}
+
+const orgPolicyRepoSet = `-- name: OrgPolicyRepoSet :one
+SELECT coalesce(hagane_org_policy_repo_set($1::uuid, $2::uuid)::text, '')::text
+`
+
+type OrgPolicyRepoSetParams struct {
+	Org  uuid.UUID
+	Repo *uuid.UUID
+}
+
+func (q *Queries) OrgPolicyRepoSet(ctx context.Context, arg OrgPolicyRepoSetParams) (string, error) {
+	row := q.db.QueryRow(ctx, orgPolicyRepoSet, arg.Org, arg.Repo)
+	var column_1 string
+	err := row.Scan(&column_1)
+	return column_1, err
 }
 
 const repoArtifact = `-- name: RepoArtifact :one

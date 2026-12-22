@@ -25,8 +25,13 @@ import (
 
 // codeOwnersAt is the CODEOWNERS file on commit, or none.
 func (s *Server) codeOwnersAt(ctx context.Context, sc scope, commit string) (codeowners.File, bool, error) {
+	return s.codeOwnersIn(ctx, sc.repo.key(), commit)
+}
+
+// codeOwnersIn is codeOwnersAt for any repo.
+func (s *Server) codeOwnersIn(ctx context.Context, key RepoKey, commit string) (codeowners.File, bool, error) {
 	for _, path := range codeowners.Files {
-		b, _, err := s.git.BlobView(ctx, sc.repo.key(), commit, path)
+		b, _, err := s.git.BlobView(ctx, key, commit, path)
 		var p *Problem
 		if errors.As(err, &p) && p.Status == http.StatusNotFound {
 			continue

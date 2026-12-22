@@ -499,7 +499,9 @@ func (s *Server) FireSchedules(ctx context.Context, svc *actions.Service) error 
 	return errors.Join(errs...)
 }
 
-// runPolicy is the workflow_policy of repo's rulesets for runs on ref.
+// runPolicy is the workflow_policy for repo's runs on ref: what its org's
+// policy file grants (when the policy repo is protected), held to the
+// tightening of the rulesets that apply.
 func (s *Server) runPolicy(ctx context.Context, repo uuid.UUID, defaultBranch, ref string) (rules.PolicyParams, error) {
 	qs := s.store.Queries()
 	name, err := qs.ActionsRepoName(ctx, repo)
@@ -510,8 +512,86 @@ func (s *Server) runPolicy(ctx context.Context, repo uuid.UUID, defaultBranch, r
 	if err != nil {
 		return rules.PolicyParams{}, err
 	}
-	pol, _ := rules.Policy(repoRulesets(rows), rules.Repo{Name: name, DefaultBranch: defaultBranch}, ref)
-	return pol, nil
+	rrepo := rules.Repo{Name: name, DefaultBranch: defaultBranch}
+	tighten, _ := rules.Policy(repoRulesets(rows), rrepo, ref)
+	var loosen rules.PolicyParams
+	prs, err := qs.ActionsPolicyRepo(ctx, repo)
+	if err != nil {
+		return rules.PolicyParams{}, err
+	}
+	if len(prs) > 0 {
+		pr := prs[0]
+		st, err := s.policyStatus(ctx, pr.ID, RepoKey{ID: pr.ID.String(), GitdbID: pr.GitdbID}, pr.Name, pr.DefaultBranch)
+		if err != nil {
+			return rules.PolicyParams{}, err
+		}
+		if st.problem != "" {
+			slog.WarnContext(ctx, "actions: the org's policy file loosens nothing", "repo", repo, "policy_repo", pr.Name, "why", st.problem)
+		}
+		loosen, _ = rules.Policy(st.sets, rrepo, ref)
+	}
+	return rules.Combine(tighten.Tightening(), loosen), nil
+}
+
+// policyState is an org's policy file as it stands: its rulesets when it
+// counts, else why it doesn't.
+type policyState struct {
+	sets    []rules.Ruleset
+	problem string
+}
+
+// policyStatus reads the policy repo's policy file at its default branch's
+// tip. It counts only while that branch is protected: an active ruleset's
+// pull_request rule with an approval and code owner review, and CODEOWNERS
+// naming owners for the file. So no one changes it alone.
+func (s *Server) policyStatus(ctx context.Context, id uuid.UUID, key RepoKey, name, defaultBranch string) (policyState, error) {
+	qs := s.store.Queries()
+	rows, err := qs.RepoRulesets(ctx, id)
+	if err != nil {
+		return policyState{}, err
+	}
+	protected := false
+	for _, r := range rules.PullRequests(repoRulesets(rows), rules.Repo{Name: name, DefaultBranch: defaultBranch}, "refs/heads/"+defaultBranch) {
+		if r.Checks == nil && !r.Evaluate && r.Params.RequiredApprovals >= 1 && r.Params.CodeOwners {
+			protected = true
+		}
+	}
+	if !protected {
+		return policyState{problem: "the policy repo's default branch has no active pull_request rule with an approval and code owner review"}, nil
+	}
+	tip, ok, err := s.git.Branch(ctx, key, defaultBranch)
+	if err != nil {
+		return policyState{}, err
+	}
+	if !ok {
+		return policyState{problem: "the policy repo has no default branch"}, nil
+	}
+	owners, _, err := s.codeOwnersIn(ctx, key, tip)
+	if err != nil {
+		return policyState{}, err
+	}
+	if len(owners.Owners(rules.PolicyFile)) == 0 {
+		return policyState{problem: "CODEOWNERS names no owner of " + rules.PolicyFile}, nil
+	}
+	body, _, _, err := s.git.RawBlob(ctx, key, tip, rules.PolicyFile)
+	if isNotFound(err) {
+		return policyState{problem: "no " + rules.PolicyFile}, nil
+	}
+	if err != nil {
+		return policyState{}, err
+	}
+	b, err := io.ReadAll(io.LimitReader(body, 256<<10+1))
+	if err != nil {
+		return policyState{}, err
+	}
+	if len(b) > 256<<10 {
+		return policyState{problem: rules.PolicyFile + " is over 256 KiB"}, nil
+	}
+	sets, err := rules.ParsePolicyFile(b, actions.PermissionKeys())
+	if err != nil {
+		return policyState{problem: err.Error()}, nil
+	}
+	return policyState{sets: sets}, nil
 }
 
 // requiredWorkflow is a required workflow as read for a run: its content

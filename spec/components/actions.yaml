@@ -304,3 +304,40 @@ DispatchWorkflow:
       maxProperties: 25
       additionalProperties: {type: string, maxLength: 65535}
       description: Its workflow_dispatch inputs; booleans as true or false.
+ActionsPolicy:
+  type: object
+  description: |
+    The org's Actions policy repo, and whether its policy file counts.
+    What loosens Actions' defaults for the org's repos (agent write tokens,
+    agent OIDC, first_time fork approval) is set only in
+    .hagane/actions-policy.yml on the policy repo's default branch, so it
+    changes only through a reviewed pull request. It counts while that
+    branch is protected: an active ruleset's pull_request rule with at
+    least one approval and code owner review, and CODEOWNERS naming owners
+    of the file. workflow_policy rulesets only tighten what it grants.
+
+    The file:
+
+        policies:
+          - repositories: [widgets, "svc-*"]  # repo name patterns; default ~ALL
+            refs: [~DEFAULT_BRANCH, "release/*"]  # branch patterns; default ~ALL
+            agent_oidc: true
+            agent_token_permissions: {contents: write, pull-requests: write}
+            agent_approval: paths
+            agent_approval_paths: ["infra/**"]
+            fork_approval: first_time
+
+    Where entries overlap, they combine most restrictively. A mistake
+    anywhere in the file voids all of it.
+  required: [path, active]
+  properties:
+    repository: {type: string, description: 'The policy repo''s name, in the org; empty for none.'}
+    path: {type: string, description: The policy file's path in it.}
+    active: {type: boolean, description: The file counts.}
+    problem: {type: string, description: 'Why it doesn''t, when it doesn''t.'}
+    policies: {type: integer, description: 'How many entries it has, when it counts.'}
+SetActionsPolicy:
+  type: object
+  required: [repository]
+  properties:
+    repository: {type: string, maxLength: 100, description: 'A repo of the org, by name; empty for none.'}

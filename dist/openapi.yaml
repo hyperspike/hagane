@@ -3220,6 +3220,59 @@ paths:
           $ref: '#/components/responses/NotFoundResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/actions/policy:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+    get:
+      operationId: getOrgActionsPolicy
+      summary: Get the org's Actions policy repo
+      description: Which repo it is, and whether its policy file counts (and why not).
+      tags:
+        - actions
+      x-permission: org.rulesets.read
+      x-surface: both
+      x-agent: allow
+      responses:
+        '200':
+          description: The policy repo.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActionsPolicy'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    put:
+      operationId: setOrgActionsPolicy
+      summary: Set the org's Actions policy repo
+      description: One of the org's repos, or none. Its policy file then decides what loosens Actions' defaults for every repo of the org, so protect the repo with an enterprise ruleset, out of the org owners' reach, to keep an owner from changing it alone.
+      tags:
+        - actions
+      x-permission: org.rulesets.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: actions.policy.set
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetActionsPolicy'
+      responses:
+        '200':
+          description: The policy repo, as set.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActionsPolicy'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /orgs/{org}/rulesets:
     parameters:
       - $ref: '#/components/parameters/OrgParam'
@@ -9082,32 +9135,6 @@ components:
             minLength: 1
             maxLength: 255
           description: 'workflow_policy''s, for agent_approval paths: globs (* within a segment, ** across).'
-        agent_oidc:
-          type: boolean
-          x-go-type-skip-optional-pointer: false
-          description: 'workflow_policy''s: an agent run''s jobs may ask for OIDC tokens, as their permissions say (id-token: write). Their subject is repo:OWNER/REPO:agent:..., so a cloud trust policy written for CI doesn''t take them unless it names agent runs.'
-        agent_token_permissions:
-          type: object
-          maxProperties: 10
-          additionalProperties:
-            type: string
-            enum:
-              - read
-              - write
-            x-enum-varnames:
-              - AgentPermissionRead
-              - AgentPermissionWrite
-          description: 'workflow_policy''s: what an agent run''s job token may write, by permissions key (actions, checks, contents, issues, pull-requests, statuses): write. Unlisted keys are read at most, as without a policy. A job still gets only what its permissions ask for.'
-        fork_approval:
-          type: string
-          enum:
-            - all_untrusted
-            - first_time
-          x-enum-varnames:
-            - ForkApprovalAllUntrusted
-            - ForkApprovalFirstTime
-          x-go-type-skip-optional-pointer: false
-          description: 'workflow_policy''s: which fork pull requests'' runs wait for approval. all_untrusted (the default): from anyone without write on the repo or a trust grant. first_time: also not from those who have had a pull request merged here.'
     RequiredStatusCheck:
       type: object
       required:
@@ -10486,6 +10513,59 @@ components:
             type: string
             maxLength: 65535
           description: Its workflow_dispatch inputs; booleans as true or false.
+    ActionsPolicy:
+      type: object
+      description: |
+        The org's Actions policy repo, and whether its policy file counts.
+        What loosens Actions' defaults for the org's repos (agent write tokens,
+        agent OIDC, first_time fork approval) is set only in
+        .hagane/actions-policy.yml on the policy repo's default branch, so it
+        changes only through a reviewed pull request. It counts while that
+        branch is protected: an active ruleset's pull_request rule with at
+        least one approval and code owner review, and CODEOWNERS naming owners
+        of the file. workflow_policy rulesets only tighten what it grants.
+
+        The file:
+
+            policies:
+              - repositories: [widgets, "svc-*"]  # repo name patterns; default ~ALL
+                refs: [~DEFAULT_BRANCH, "release/*"]  # branch patterns; default ~ALL
+                agent_oidc: true
+                agent_token_permissions: {contents: write, pull-requests: write}
+                agent_approval: paths
+                agent_approval_paths: ["infra/**"]
+                fork_approval: first_time
+
+        Where entries overlap, they combine most restrictively. A mistake
+        anywhere in the file voids all of it.
+      required:
+        - path
+        - active
+      properties:
+        repository:
+          type: string
+          description: The policy repo's name, in the org; empty for none.
+        path:
+          type: string
+          description: The policy file's path in it.
+        active:
+          type: boolean
+          description: The file counts.
+        problem:
+          type: string
+          description: Why it doesn't, when it doesn't.
+        policies:
+          type: integer
+          description: How many entries it has, when it counts.
+    SetActionsPolicy:
+      type: object
+      required:
+        - repository
+      properties:
+        repository:
+          type: string
+          maxLength: 100
+          description: A repo of the org, by name; empty for none.
     WorkflowArtifact:
       type: object
       description: 'A file a job uploaded with actions/upload-artifact@v4: a zip unless the job uploaded one file unarchived (content_type then says what it is). The run''s jobs see the latest attempt''s of each name.'
@@ -13311,9 +13391,10 @@ components:
             every commit that reaches a matching branch has a verified
             signature (see CommitVerification); what Hagane writes onto it must
             be signed by gitdb, so its signing must be on. workflow_policy:
-            what Actions runs on a matching ref may do (the agent_* and
-            fork_approval fields); it refuses no write, and the rulesets that
-            apply combine most restrictively. required_workflows: the
+            which agent runs on a matching ref wait for approval
+            (agent_approval); it refuses no write, and the rulesets that apply
+            combine most restrictively. It only tightens: what loosens Actions'
+            defaults is in the org's policy repo (getOrgActionsPolicy). required_workflows: the
             workflows its parameters name run, from their own repositories at
             their pinned refs, on every push to a matching branch and every pull
             request into one, whatever the repo's files say; a pull request
@@ -13323,7 +13404,7 @@ components:
         parameters:
           allOf:
             - $ref: '#/components/schemas/PullRequestRuleParameters'
-          description: The pull_request rule's (the review fields), the required_status_checks rule's (the check fields), the merge_queue rule's (the queue fields), the workflow_policy rule's (the agent_* and fork_approval fields) or the required_workflows rule's (workflows); no other rule has any.
+          description: The pull_request rule's (the review fields), the required_status_checks rule's (the check fields), the merge_queue rule's (the queue fields), the workflow_policy rule's (agent_approval and agent_approval_paths) or the required_workflows rule's (workflows); no other rule has any.
           x-go-type-skip-optional-pointer: false
     BypassActor:
       type: object

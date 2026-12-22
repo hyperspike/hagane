@@ -11,6 +11,7 @@ import (
 	"github.com/hyperspike/hagane/client"
 	runnerv1 "github.com/hyperspike/hagane/internal/actions/gen/runner/v1"
 	"github.com/hyperspike/hagane/internal/fixture"
+	"github.com/hyperspike/hagane/internal/server"
 )
 
 const agentCI = `name: Build
@@ -22,9 +23,31 @@ jobs:
     steps: [{run: echo}]
 `
 
+// policyRepo makes acme/handbook acme's Actions policy repo, protected (a
+// pull_request rule with an approval and code owner review; CODEOWNERS
+// owning the policy file), with policy as its policy file.
+func policyRepo(t *testing.T, r *actionsRig, policy string) {
+	t.Helper()
+	alice := r.h.as(fixture.TokenAlice)
+	rs, err := alice.CreateRepoRulesetWithResponse(ctx, "acme", "handbook", client.CreateRuleset{Name: "reviewed",
+		Conditions: client.RulesetConditions{RefName: client.PatternCondition{Include: []string{"~DEFAULT_BRANCH"}}},
+		Rules: []client.RulesetRule{{Type: client.PullRequest, Parameters: &client.PullRequestRuleParameters{
+			RequiredApprovingReviewCount: ptr(1), RequireCodeOwnerReview: ptr(true)}}}})
+	want(t, "protect the policy repo", rs, err, 201)
+	r.h.srv.Git.Push(fixture.RepoHandbook, "main", "policy", map[string]string{
+		".github/CODEOWNERS": "/.hagane/ @alice\n", ".hagane/actions-policy.yml": policy})
+	r.drain(t)
+	sp, err := alice.SetOrgActionsPolicyWithResponse(ctx, "acme", client.SetActionsPolicy{Repository: "handbook"})
+	want(t, "set the policy repo", sp, err, 200)
+	if !sp.JSON200.Active {
+		t.Fatalf("the policy file doesn't count: %v", sp.JSON200.Problem)
+	}
+}
+
 // TestActionsWorkflowPolicy (S4 A8): a workflow_policy ruleset holds an
-// agent's runs that touch its paths for approval, and grants agent runs
-// write permissions and OIDC tokens (with an agent subject).
+// agent's runs that touch its paths for approval; the org's policy file
+// grants agent runs write permissions and OIDC tokens (with an agent
+// subject).
 func TestActionsWorkflowPolicy(t *testing.T) {
 	r := newActionsRig(t)
 	h, git := r.h, r.h.srv.Git
@@ -66,23 +89,20 @@ func TestActionsWorkflowPolicy(t *testing.T) {
 	for what, p := range map[string]client.PullRequestRuleParameters{
 		"paths without paths":      {AgentApproval: &paths},
 		"paths without paths mode": {AgentApprovalPaths: &[]string{"infra/**"}},
-		"an unknown permission": {AgentTokenPermissions: &map[string]client.PullRequestRuleParametersAgentTokenPermissions{
-			"packages": client.AgentPermissionWrite}},
-		"another rule's parameter": {AgentOidc: ptr(true), RequiredApprovingReviewCount: ptr(1)},
+		"another rule's parameter": {AgentApproval: &paths, AgentApprovalPaths: &[]string{"x"}, RequiredApprovingReviewCount: ptr(1)},
 	} {
 		rs, err := alice.CreateRepoRulesetWithResponse(ctx, "acme", "widgets", client.CreateRuleset{Name: "p", Conditions: cond, Rules: policy(p)})
 		want(t, what, rs, err, 400)
 	}
+	// The ruleset tightens (paths); the policy file loosens.
 	rs, err := alice.CreateRepoRulesetWithResponse(ctx, "acme", "widgets", client.CreateRuleset{Name: "agents", Conditions: cond,
-		Rules: policy(client.PullRequestRuleParameters{AgentApproval: &paths, AgentApprovalPaths: &[]string{"infra/**"}, AgentOidc: ptr(true),
-			AgentTokenPermissions: &map[string]client.PullRequestRuleParametersAgentTokenPermissions{
-				"contents": client.AgentPermissionWrite}})})
+		Rules: policy(client.PullRequestRuleParameters{AgentApproval: &paths, AgentApprovalPaths: &[]string{"infra/**"}})})
 	want(t, "the policy", rs, err, 201)
 	got := rs.JSON201.Rules[0].Parameters
-	if got == nil || got.AgentApproval == nil || *got.AgentApproval != paths || got.ForkApproval == nil ||
-		*got.ForkApproval != client.ForkApprovalAllUntrusted || (*got.AgentTokenPermissions)["contents"] != "write" {
+	if got == nil || got.AgentApproval == nil || *got.AgentApproval != paths {
 		t.Fatalf("the policy as stored: %+v", got)
 	}
+	policyRepo(t, r, "policies:\n  - repositories: [widgets]\n    agent_oidc: true\n    agent_token_permissions: {contents: write}\n")
 
 	// A new branch: its change isn't known, so it waits.
 	git.PushAs(fixture.RepoWidgets, "agent/b", "b", map[string]string{"b": "1"}, 43)
@@ -176,11 +196,7 @@ func TestActionsForkFirstTime(t *testing.T) {
 	r.drain(t)
 	git.Push(S, "main", "CI", map[string]string{".github/workflows/ci.yml": forkCI})
 	r.drain(t)
-	first := client.ForkApprovalFirstTime
-	rs, err := alice.CreateRepoRulesetWithResponse(ctx, "acme", "site", client.CreateRuleset{Name: "forks",
-		Conditions: client.RulesetConditions{RefName: client.PatternCondition{Include: []string{"~DEFAULT_BRANCH"}}},
-		Rules:      []client.RulesetRule{{Type: client.RuleWorkflowPolicy, Parameters: &client.PullRequestRuleParameters{ForkApproval: &first}}}})
-	want(t, "the policy", rs, err, 201)
+	policyRepo(t, r, "policies:\n  - repositories: [site]\n    refs: [~DEFAULT_BRANCH]\n    fork_approval: first_time\n")
 
 	sql(`INSERT INTO orgs (id, enterprise_id, login, name, gitdb_org)
 		VALUES ('88888888-8888-4888-8888-888888888888', $1, 'daves', 'Dave''s', 'daves')`, fixture.EnterpriseAcme)
@@ -207,11 +223,75 @@ func TestActionsForkFirstTime(t *testing.T) {
 	if w := propose("one"); w.Status != client.RunWaiting || w.Trust != client.TrustUntrusted {
 		t.Fatalf("a first-time poster's run: %s %s", w.Status, w.Trust)
 	}
-	// Once one of dave's pull requests has merged, his next runs as a
+	// Once one of dave's pull requests has merged, their next runs as a
 	// trusted fork's.
 	sql(`UPDATE pulls SET merged_at = now(), merge_commit_sha = repeat('a', 40) WHERE issue_id =
 		(SELECT id FROM issues WHERE repo_id = $1 AND number = 1)`, S)
 	if w := propose("two"); w.Status != client.RunQueued || w.Trust != client.TrustFork {
 		t.Fatalf("a returning poster's run: %s %s", w.Status, w.Trust)
 	}
+}
+
+// TestActionsPolicyRepo (S4 A8): the org's policy file loosens only while
+// its repo is protected, and only an org's ruleset writers name the repo.
+func TestActionsPolicyRepo(t *testing.T) {
+	r := newActionsRig(t)
+	h, git := r.h, r.h.srv.Git
+	alice, bob := h.as(fixture.TokenAlice), h.as(fixture.TokenBob)
+	state := func(what, problem string) {
+		t.Helper()
+		g, err := alice.GetOrgActionsPolicyWithResponse(ctx, "acme")
+		want(t, what, g, err, 200)
+		if g.JSON200.Active || g.JSON200.Problem == nil || !strings.Contains(*g.JSON200.Problem, problem) {
+			t.Fatalf("%s: active %v, %v", what, g.JSON200.Active, g.JSON200.Problem)
+		}
+	}
+	state("no policy repo", "no policy repo")
+	sp, err := bob.SetOrgActionsPolicyWithResponse(ctx, "acme", client.SetActionsPolicy{Repository: "widgets"})
+	if err != nil || sp.StatusCode() != 403 && sp.StatusCode() != 404 {
+		t.Fatalf("bob sets the policy repo: %v %v", sp.StatusCode(), err)
+	}
+	sp, err = alice.SetOrgActionsPolicyWithResponse(ctx, "acme", client.SetActionsPolicy{Repository: "nope"})
+	want(t, "a repo that isn't there", sp, err, 400)
+
+	good := "policies:\n  - agent_oidc: true\n"
+	git.Push(fixture.RepoHandbook, "main", "policy", map[string]string{".hagane/actions-policy.yml": good})
+	r.drain(t)
+	sp, err = alice.SetOrgActionsPolicyWithResponse(ctx, "acme", client.SetActionsPolicy{Repository: "handbook"})
+	want(t, "an unprotected policy repo", sp, err, 200)
+	state("unprotected", "no active pull_request rule")
+	// Approvals without code owners aren't enough.
+	rs, err := alice.CreateRepoRulesetWithResponse(ctx, "acme", "handbook", client.CreateRuleset{Name: "one approval",
+		Conditions: client.RulesetConditions{RefName: client.PatternCondition{Include: []string{"~DEFAULT_BRANCH"}}},
+		Rules: []client.RulesetRule{{Type: client.PullRequest, Parameters: &client.PullRequestRuleParameters{
+			RequiredApprovingReviewCount: ptr(1)}}}})
+	want(t, "approvals", rs, err, 201)
+	state("no code owner review", "no active pull_request rule")
+	rs, err = alice.CreateRepoRulesetWithResponse(ctx, "acme", "handbook", client.CreateRuleset{Name: "owners",
+		Conditions: client.RulesetConditions{RefName: client.PatternCondition{Include: []string{"~DEFAULT_BRANCH"}}},
+		Rules: []client.RulesetRule{{Type: client.PullRequest, Parameters: &client.PullRequestRuleParameters{
+			RequiredApprovingReviewCount: ptr(1), RequireCodeOwnerReview: ptr(true)}}}})
+	want(t, "code owners", rs, err, 201)
+	state("no CODEOWNERS", "CODEOWNERS names no owner")
+	git.Push(fixture.RepoHandbook, "main", "owners", map[string]string{".github/CODEOWNERS": "*.md @alice\n"})
+	r.drain(t)
+	state("CODEOWNERS not owning the file", "CODEOWNERS names no owner")
+	git.Push(fixture.RepoHandbook, "main", "owners", map[string]string{".github/CODEOWNERS": "/.hagane/ @alice\n",
+		".hagane/actions-policy.yml": "policies:\n  - agent_oidc: true\n    fork_approval: sometimes\n"})
+	r.drain(t)
+	state("a bad file", "fork_approval")
+	git.Push(fixture.RepoHandbook, "main", "fixed", map[string]string{".hagane/actions-policy.yml": good})
+	r.drain(t)
+	g, err := alice.GetOrgActionsPolicyWithResponse(ctx, "acme")
+	want(t, "fixed", g, err, 200)
+	if !g.JSON200.Active || g.JSON200.Policies == nil || *g.JSON200.Policies != 1 || *g.JSON200.Repository != "handbook" {
+		t.Fatalf("the protected policy repo: %+v", g.JSON200)
+	}
+	if !slices.ContainsFunc(h.srv.Audit(t), func(a server.AuditRecord) bool { return a.Event == "actions.policy.set" }) {
+		t.Fatal("setting the policy repo wasn't audited")
+	}
+	// None again.
+	sp, err = alice.SetOrgActionsPolicyWithResponse(ctx, "acme", client.SetActionsPolicy{})
+	want(t, "none", sp, err, 200)
+	state("none", "no policy repo")
 }

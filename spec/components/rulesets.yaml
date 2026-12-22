@@ -70,9 +70,10 @@ RulesetRule:
         every commit that reaches a matching branch has a verified
         signature (see CommitVerification); what Hagane writes onto it must
         be signed by gitdb, so its signing must be on. workflow_policy:
-        what Actions runs on a matching ref may do (the agent_* and
-        fork_approval fields); it refuses no write, and the rulesets that
-        apply combine most restrictively. required_workflows: the
+        which agent runs on a matching ref wait for approval
+        (agent_approval); it refuses no write, and the rulesets that apply
+        combine most restrictively. It only tightens: what loosens Actions'
+        defaults is in the org's policy repo (getOrgActionsPolicy). required_workflows: the
         workflows its parameters name run, from their own repositories at
         their pinned refs, on every push to a matching branch and every pull
         request into one, whatever the repo's files say; a pull request
@@ -81,7 +82,7 @@ RulesetRule:
         refuses any write to a matching ref.
     parameters:
       allOf: [{$ref: '#/PullRequestRuleParameters'}]
-      description: 'The pull_request rule''s (the review fields), the required_status_checks rule''s (the check fields), the merge_queue rule''s (the queue fields), the workflow_policy rule''s (the agent_* and fork_approval fields) or the required_workflows rule''s (workflows); no other rule has any.'
+      description: 'The pull_request rule''s (the review fields), the required_status_checks rule''s (the check fields), the merge_queue rule''s (the queue fields), the workflow_policy rule''s (agent_approval and agent_approval_paths) or the required_workflows rule''s (workflows); no other rule has any.'
       x-go-type-skip-optional-pointer: false
 PullRequestRuleParameters:
   type: object
@@ -124,33 +125,6 @@ PullRequestRuleParameters:
       maxItems: 50
       items: {type: string, minLength: 1, maxLength: 255}
       description: 'workflow_policy''s, for agent_approval paths: globs (* within a segment, ** across).'
-    agent_oidc:
-      type: boolean
-      x-go-type-skip-optional-pointer: false
-      description: >-
-        workflow_policy's: an agent run's jobs may ask for OIDC tokens, as
-        their permissions say (id-token: write). Their subject is
-        repo:OWNER/REPO:agent:..., so a cloud trust policy written for CI
-        doesn't take them unless it names agent runs.
-    agent_token_permissions:
-      type: object
-      maxProperties: 10
-      additionalProperties: {type: string, enum: [read, write], x-enum-varnames: [AgentPermissionRead, AgentPermissionWrite]}
-      description: >-
-        workflow_policy's: what an agent run's job token may write, by
-        permissions key (actions, checks, contents, issues, pull-requests,
-        statuses): write. Unlisted keys are read at most, as without a
-        policy. A job still gets only what its permissions ask for.
-    fork_approval:
-      type: string
-      enum: [all_untrusted, first_time]
-      x-enum-varnames: [ForkApprovalAllUntrusted, ForkApprovalFirstTime]
-      x-go-type-skip-optional-pointer: false
-      description: >-
-        workflow_policy's: which fork pull requests' runs wait for approval.
-        all_untrusted (the default): from anyone without write on the repo
-        or a trust grant. first_time: also not from those who have had a
-        pull request merged here.
 RequiredWorkflow:
   type: object
   required: [repository, path, ref]

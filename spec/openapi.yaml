@@ -221,6 +221,8 @@ paths:
     $ref: paths/enterprise-rulesets.yaml
   /enterprises/{enterprise}/rulesets/{ruleset_id}:
     $ref: paths/enterprise-ruleset.yaml
+  /orgs/{org}/actions/policy:
+    $ref: paths/org-actions-policy.yaml
   /orgs/{org}/rulesets:
     $ref: paths/org-rulesets.yaml
   /orgs/{org}/rulesets/{ruleset_id}:
@@ -1016,6 +1018,10 @@ components:
       $ref: components/actions.yaml#/WorkflowPage
     DispatchWorkflow:
       $ref: components/actions.yaml#/DispatchWorkflow
+    ActionsPolicy:
+      $ref: components/actions.yaml#/ActionsPolicy
+    SetActionsPolicy:
+      $ref: components/actions.yaml#/SetActionsPolicy
     WorkflowArtifact:
       $ref: components/actions.yaml#/WorkflowArtifact
     WorkflowArtifactPage:

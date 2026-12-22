@@ -93,14 +93,13 @@ func onlyParams(p api.PullRequestRuleParameters, rule string) error {
 			p.RequiredReviewThreadResolution,
 		rules.RequiredStatusChecks: len(p.RequiredStatusChecks) > 0 || p.StrictRequiredStatusChecksPolicy,
 		rules.MergeQueue:           p.MergeMethod != nil || p.MaxEntriesToBuild != 0 || p.CheckResponseTimeoutMinutes != 0,
-		rules.WorkflowPolicy: p.AgentApproval != nil || len(p.AgentApprovalPaths) > 0 || p.AgentOidc != nil ||
-			len(p.AgentTokenPermissions) > 0 || p.ForkApproval != nil,
-		rules.RequiredWorkflows: len(p.Workflows) > 0,
+		rules.WorkflowPolicy:       p.AgentApproval != nil || len(p.AgentApprovalPaths) > 0,
+		rules.RequiredWorkflows:    len(p.Workflows) > 0,
 	}
 	for r, on := range set {
 		if on && r != rule {
 			return invalid("rules", "a pull_request rule takes the review parameters, required_status_checks the check ones, "+
-				"merge_queue the queue ones, workflow_policy the agent_* and fork_approval ones and required_workflows workflows")
+				"merge_queue the queue ones, workflow_policy the agent_approval ones and required_workflows workflows")
 		}
 	}
 	return nil
@@ -124,29 +123,16 @@ func queueParams(p api.PullRequestRuleParameters) (rules.QueueParams, error) {
 }
 
 func policyParamsAPI(p rules.PolicyParams) *api.PullRequestRuleParameters {
-	out := &api.PullRequestRuleParameters{AgentApprovalPaths: p.AgentApprovalPaths, AgentOidc: &p.AgentOIDC}
 	a := api.PullRequestRuleParametersAgentApproval(cmp.Or(p.AgentApproval, "never"))
-	f := api.PullRequestRuleParametersForkApproval(cmp.Or(p.ForkApproval, "all_untrusted"))
-	out.AgentApproval, out.ForkApproval = &a, &f
-	for k, v := range p.AgentPermissions {
-		if out.AgentTokenPermissions == nil {
-			out.AgentTokenPermissions = map[string]api.PullRequestRuleParametersAgentTokenPermissions{}
-		}
-		out.AgentTokenPermissions[k] = api.PullRequestRuleParametersAgentTokenPermissions(v)
-	}
-	return out
+	return &api.PullRequestRuleParameters{AgentApproval: &a, AgentApprovalPaths: p.AgentApprovalPaths}
 }
 
+// policyParams are a workflow_policy rule's: only what tightens. What
+// loosens is the org's policy repo's (getOrgActionsPolicy).
 func policyParams(p api.PullRequestRuleParameters) (rules.PolicyParams, error) {
 	out := rules.PolicyParams{AgentApprovalPaths: p.AgentApprovalPaths}
 	if p.AgentApproval != nil {
 		out.AgentApproval = string(*p.AgentApproval)
-	}
-	if p.ForkApproval != nil {
-		out.ForkApproval = string(*p.ForkApproval)
-	}
-	if p.AgentOidc != nil {
-		out.AgentOIDC = *p.AgentOidc
 	}
 	if out.AgentApproval == "paths" && len(out.AgentApprovalPaths) == 0 {
 		return out, invalid("rules", "agent_approval paths names its paths: parameters.agent_approval_paths")
@@ -158,16 +144,6 @@ func policyParams(p api.PullRequestRuleParameters) (rules.PolicyParams, error) {
 		if !rules.ValidPattern(g) {
 			return out, invalid("rules", "not a path pattern: "+g)
 		}
-	}
-	keys := actions.PermissionKeys()
-	for k, v := range p.AgentTokenPermissions {
-		if !slices.Contains(keys, k) {
-			return out, invalid("rules", "agent_token_permissions: "+k+" isn't one of "+strings.Join(keys, ", "))
-		}
-		if out.AgentPermissions == nil {
-			out.AgentPermissions = map[string]string{}
-		}
-		out.AgentPermissions[k] = string(v)
 	}
 	return out, nil
 }

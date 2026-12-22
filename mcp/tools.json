@@ -3145,6 +3145,41 @@
     }
   },
   {
+    "name": "get_org_actions_policy",
+    "title": "Get the org's Actions policy repo",
+    "description": "Get the org's Actions policy repo. Which repo it is, and whether its policy file counts (and why not).",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "org": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "org"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "org": {
+          "in": "path",
+          "name": "org"
+        }
+      },
+      "id": "getOrgActionsPolicy",
+      "method": "GET",
+      "path": "/orgs/{org}/actions/policy"
+    }
+  },
+  {
     "name": "get_org_member",
     "title": "Get an org member",
     "description": "Get an org member.",

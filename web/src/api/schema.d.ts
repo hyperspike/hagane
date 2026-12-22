@@ -1489,6 +1489,32 @@ export interface paths {
         patch: operations["updateEnterpriseRuleset"];
         trace?: never;
     };
+    "/orgs/{org}/actions/policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Get the org's Actions policy repo
+         * @description Which repo it is, and whether its policy file counts (and why not).
+         */
+        get: operations["getOrgActionsPolicy"];
+        /**
+         * Set the org's Actions policy repo
+         * @description One of the org's repos, or none. Its policy file then decides what loosens Actions' defaults for every repo of the org, so protect the repo with an enterprise ruleset, out of the org owners' reach, to keep an owner from changing it alone.
+         */
+        put: operations["setOrgActionsPolicy"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/orgs/{org}/rulesets": {
         parameters: {
             query?: never;
@@ -4652,17 +4678,6 @@ export interface components {
             agent_approval?: "never" | "paths" | "always";
             /** @description workflow_policy's, for agent_approval paths: globs (* within a segment, ** across). */
             agent_approval_paths?: string[];
-            /** @description workflow_policy's: an agent run's jobs may ask for OIDC tokens, as their permissions say (id-token: write). Their subject is repo:OWNER/REPO:agent:..., so a cloud trust policy written for CI doesn't take them unless it names agent runs. */
-            agent_oidc?: boolean;
-            /** @description workflow_policy's: what an agent run's job token may write, by permissions key (actions, checks, contents, issues, pull-requests, statuses): write. Unlisted keys are read at most, as without a policy. A job still gets only what its permissions ask for. */
-            agent_token_permissions?: {
-                [key: string]: "read" | "write";
-            };
-            /**
-             * @description workflow_policy's: which fork pull requests' runs wait for approval. all_untrusted (the default): from anyone without write on the repo or a trust grant. first_time: also not from those who have had a pull request merged here.
-             * @enum {string}
-             */
-            fork_approval?: "all_untrusted" | "first_time";
         };
         RequiredStatusCheck: {
             /** @description A commit status's context. */
@@ -5236,6 +5251,46 @@ export interface components {
             inputs?: {
                 [key: string]: string;
             };
+        };
+        /**
+         * @description The org's Actions policy repo, and whether its policy file counts.
+         *     What loosens Actions' defaults for the org's repos (agent write tokens,
+         *     agent OIDC, first_time fork approval) is set only in
+         *     .hagane/actions-policy.yml on the policy repo's default branch, so it
+         *     changes only through a reviewed pull request. It counts while that
+         *     branch is protected: an active ruleset's pull_request rule with at
+         *     least one approval and code owner review, and CODEOWNERS naming owners
+         *     of the file. workflow_policy rulesets only tighten what it grants.
+         *
+         *     The file:
+         *
+         *         policies:
+         *           - repositories: [widgets, "svc-*"]  # repo name patterns; default ~ALL
+         *             refs: [~DEFAULT_BRANCH, "release/*"]  # branch patterns; default ~ALL
+         *             agent_oidc: true
+         *             agent_token_permissions: {contents: write, pull-requests: write}
+         *             agent_approval: paths
+         *             agent_approval_paths: ["infra/**"]
+         *             fork_approval: first_time
+         *
+         *     Where entries overlap, they combine most restrictively. A mistake
+         *     anywhere in the file voids all of it.
+         */
+        ActionsPolicy: {
+            /** @description The policy repo's name, in the org; empty for none. */
+            repository?: string;
+            /** @description The policy file's path in it. */
+            path: string;
+            /** @description The file counts. */
+            active: boolean;
+            /** @description Why it doesn't, when it doesn't. */
+            problem?: string;
+            /** @description How many entries it has, when it counts. */
+            policies?: number;
+        };
+        SetActionsPolicy: {
+            /** @description A repo of the org, by name; empty for none. */
+            repository: string;
         };
         /** @description A file a job uploaded with actions/upload-artifact@v4: a zip unless the job uploaded one file unarchived (content_type then says what it is). The run's jobs see the latest attempt's of each name. */
         WorkflowArtifact: {
@@ -6482,9 +6537,10 @@ export interface components {
              *     every commit that reaches a matching branch has a verified
              *     signature (see CommitVerification); what Hagane writes onto it must
              *     be signed by gitdb, so its signing must be on. workflow_policy:
-             *     what Actions runs on a matching ref may do (the agent_* and
-             *     fork_approval fields); it refuses no write, and the rulesets that
-             *     apply combine most restrictively. required_workflows: the
+             *     which agent runs on a matching ref wait for approval
+             *     (agent_approval); it refuses no write, and the rulesets that apply
+             *     combine most restrictively. It only tightens: what loosens Actions'
+             *     defaults is in the org's policy repo (getOrgActionsPolicy). required_workflows: the
              *     workflows its parameters name run, from their own repositories at
              *     their pinned refs, on every push to a matching branch and every pull
              *     request into one, whatever the repo's files say; a pull request
@@ -6494,7 +6550,7 @@ export interface components {
              * @enum {string}
              */
             type: "creation" | "update" | "deletion" | "non_fast_forward" | "agents" | "pull_request" | "required_status_checks" | "merge_queue" | "required_linear_history" | "required_signatures" | "workflow_policy" | "required_workflows";
-            /** @description The pull_request rule's (the review fields), the required_status_checks rule's (the check fields), the merge_queue rule's (the queue fields), the workflow_policy rule's (the agent_* and fork_approval fields) or the required_workflows rule's (workflows); no other rule has any. */
+            /** @description The pull_request rule's (the review fields), the required_status_checks rule's (the check fields), the merge_queue rule's (the queue fields), the workflow_policy rule's (agent_approval and agent_approval_paths) or the required_workflows rule's (workflows); no other rule has any. */
             parameters?: components["schemas"]["PullRequestRuleParameters"];
         };
         /** @description Exempt from this ruleset. Agents never are. */
@@ -10321,6 +10377,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Ruleset"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getOrgActionsPolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The policy repo. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActionsPolicy"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    setOrgActionsPolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetActionsPolicy"];
+            };
+        };
+        responses: {
+            /** @description The policy repo, as set. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActionsPolicy"];
                 };
             };
             400: components["responses"]["BadRequestResponse"];

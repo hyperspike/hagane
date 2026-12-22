@@ -1,0 +1,45 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/OrgParam'
+get:
+  operationId: getOrgActionsPolicy
+  summary: Get the org's Actions policy repo
+  description: Which repo it is, and whether its policy file counts (and why not).
+  tags: [actions]
+  x-permission: org.rulesets.read
+  x-surface: both
+  x-agent: allow
+  responses:
+    '200':
+      description: The policy repo.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/ActionsPolicy'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+put:
+  operationId: setOrgActionsPolicy
+  summary: Set the org's Actions policy repo
+  description: >-
+    One of the org's repos, or none. Its policy file then decides what
+    loosens Actions' defaults for every repo of the org, so protect the
+    repo with an enterprise ruleset, out of the org owners' reach, to keep
+    an owner from changing it alone.
+  tags: [actions]
+  x-permission: org.rulesets.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: actions.policy.set}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/SetActionsPolicy'}
+  responses:
+    '200':
+      description: The policy repo, as set.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/ActionsPolicy'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

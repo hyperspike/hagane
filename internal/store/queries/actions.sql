@@ -319,3 +319,13 @@ SELECT id::uuid AS id, gitdb_id::bigint AS gitdb_id FROM hagane_actions_required
 
 -- name: ActionsRequiredState :many
 SELECT workflow::text AS workflow, status::text AS status FROM hagane_actions_required_state(sqlc.arg(repo)::uuid, sqlc.arg(sha)::text, sqlc.arg(workflows)::text[]);
+
+-- name: OrgPolicyRepoSet :one
+SELECT coalesce(hagane_org_policy_repo_set(sqlc.arg(org)::uuid, sqlc.narg(repo)::uuid)::text, '')::text;
+
+-- name: OrgPolicyRepo :one
+SELECT coalesce(o.actions_policy_repo, '00000000-0000-0000-0000-000000000000')::uuid AS repo_id FROM orgs o WHERE o.id = sqlc.arg(org)::uuid;
+
+-- name: ActionsPolicyRepo :many
+SELECT id::uuid AS id, gitdb_id::bigint AS gitdb_id, name::text AS name, default_branch::text AS default_branch
+FROM hagane_actions_policy_repo(sqlc.arg(repo)::uuid);
