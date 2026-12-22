@@ -12,6 +12,7 @@
 # Design
 
 - [S4: Actions](design/s4-actions.md)
+- [S5: The code graph](design/s5-graph.md)
 
 # Research
 
