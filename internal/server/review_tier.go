@@ -82,7 +82,7 @@ func (s *Server) reviewTier(ctx context.Context, t tierTarget) (tiered, error) {
 		floor, matched := r.Params.Floor(changed)
 		for _, tier := range []string{rules.TierHigh, rules.TierMedium} {
 			if ps := matched[tier]; len(ps) > 0 && rules.TierRank(tier) >= rules.TierRank(floor) {
-				raise(tier, "path", fmt.Sprintf("%s's %s paths match %d changed file(s).", r.Ruleset, tier, len(ps)), r.Ruleset, ps)
+				raise(tier, "path", fmt.Sprintf("%s %s the %s paths of %s.", count(len(ps), "changed file"), verb(len(ps), "match"), tier, r.Ruleset), r.Ruleset, ps)
 			}
 		}
 		if rules.TierRank(floor) > rules.TierRank(string(out.Floor)) {
@@ -93,7 +93,7 @@ func (s *Server) reviewTier(ctx context.Context, t tierTarget) (tiered, error) {
 	// The graph raises it.
 	if len(deletedTests) > 0 {
 		out.Graph.DeletedTests = deletedTests[:min(len(deletedTests), tierMaxPaths)]
-		raise(rules.TierHigh, "graph", fmt.Sprintf("Deletes %d test file(s).", len(deletedTests)), "", deletedTests)
+		raise(rules.TierHigh, "graph", fmt.Sprintf("Deletes %s.", count(len(deletedTests), "test file")), "", deletedTests)
 	}
 	if s.graph != nil {
 		im, err := s.graph.Impact(ctx, t.graph, GraphImpactInput{Base: t.baseRef, Head: t.headRef, Files: changed})
@@ -116,7 +116,7 @@ func (s *Server) reviewTier(ctx context.Context, t tierTarget) (tiered, error) {
 			case g.DependentFiles >= tierHighDependentFiles:
 				raise(rules.TierHigh, "graph", fmt.Sprintf("%d files depend on what it changes.", g.DependentFiles), "", nil)
 			case g.Dependents > 0:
-				raise(rules.TierMedium, "graph", fmt.Sprintf("%d declaration(s) in other files depend on what it changes.", g.Dependents), "", nil)
+				raise(rules.TierMedium, "graph", fmt.Sprintf("%s in other files %s on what it changes.", count(g.Dependents, "declaration"), verb(g.Dependents, "depend")), "", nil)
 			}
 			switch {
 			case g.Communities >= tierHighCommunities:
@@ -279,4 +279,23 @@ func (s *Server) runTier(ctx context.Context, repo uuid.UUID, key RepoKey, defau
 		return ""
 	}
 	return string(out.Tier)
+}
+
+// count is n of noun, plural when n isn't 1.
+func count(n int, noun string) string {
+	if n == 1 {
+		return "1 " + noun
+	}
+	return fmt.Sprintf("%d %ss", n, noun)
+}
+
+// verb is a present-tense verb agreeing with n things.
+func verb(n int, v string) string {
+	if n != 1 {
+		return v
+	}
+	if strings.HasSuffix(v, "ch") || strings.HasSuffix(v, "sh") || strings.HasSuffix(v, "s") {
+		return v + "es"
+	}
+	return v + "s"
 }

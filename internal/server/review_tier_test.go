@@ -11,3 +11,12 @@ func TestTestPath(t *testing.T) {
 		}
 	}
 }
+
+func TestTierWording(t *testing.T) {
+	if got := count(1, "test file") + " " + verb(1, "match"); got != "1 test file matches" {
+		t.Error(got)
+	}
+	if got := count(3, "declaration") + " " + verb(3, "depend"); got != "3 declarations depend" {
+		t.Error(got)
+	}
+}
