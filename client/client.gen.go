@@ -429,6 +429,45 @@ func (e FileStatStatus) Valid() bool {
 	}
 }
 
+// Defines values for GraphNeighborDirection.
+const (
+	In  GraphNeighborDirection = "in"
+	Out GraphNeighborDirection = "out"
+)
+
+// Valid indicates whether the value is a known member of the GraphNeighborDirection enum.
+func (e GraphNeighborDirection) Valid() bool {
+	switch e {
+	case In:
+		return true
+	case Out:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GraphNeighborProvenance.
+const (
+	Ambiguous GraphNeighborProvenance = "ambiguous"
+	Extracted GraphNeighborProvenance = "extracted"
+	Inferred  GraphNeighborProvenance = "inferred"
+)
+
+// Valid indicates whether the value is a known member of the GraphNeighborProvenance enum.
+func (e GraphNeighborProvenance) Valid() bool {
+	switch e {
+	case Ambiguous:
+		return true
+	case Extracted:
+		return true
+	case Inferred:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for IdpKind.
 const (
 	IdpKindEntra IdpKind = "entra"
@@ -3379,10 +3418,37 @@ type GraphEndpoint struct {
 	Kind           string `json:"kind"`
 }
 
+// GraphNeighbor One edge to or from a node, with the node at the other end.
+type GraphNeighbor struct {
+	// Direction `out`: the node is the edge's source; `in`: its target.
+	Direction GraphNeighborDirection `json:"direction"`
+
+	// EdgeKind calls, references, imports, contains, implements, tests and so on.
+	EdgeKind string `json:"edge_kind"`
+
+	// Line Where the edge is made, in the source node's file.
+	Line *int `json:"line,omitempty"`
+
+	// Node A file, symbol or other node of a code graph.
+	Node GraphNode `json:"node"`
+
+	// Provenance extracted: stated in the code; inferred: deduced, such as a call through an interface; ambiguous: one of several possible targets.
+	Provenance GraphNeighborProvenance `json:"provenance"`
+}
+
+// GraphNeighborDirection `out`: the node is the edge's source; `in`: its target.
+type GraphNeighborDirection string
+
+// GraphNeighborProvenance extracted: stated in the code; inferred: deduced, such as a call through an interface; ambiguous: one of several possible targets.
+type GraphNeighborProvenance string
+
 // GraphNode A file, symbol or other node of a code graph.
 type GraphNode struct {
 	// Community The community it belongs to, once communities are found. 0 is a community.
 	Community *int `json:"community,omitempty"`
+
+	// Complexity Cyclomatic complexity, on functions and methods whose code is not straight-line.
+	Complexity *int `json:"complexity,omitempty"`
 
 	// Degree Its edges, both ways.
 	Degree  int  `json:"degree"`
@@ -3402,7 +3468,43 @@ type GraphNode struct {
 	Language      *string `json:"language,omitempty"`
 	Name          string  `json:"name"`
 	QualifiedName *string `json:"qualified_name,omitempty"`
-	StartLine     *int    `json:"start_line,omitempty"`
+
+	// Signature Its declaration line, for functions, methods and types.
+	Signature *string `json:"signature,omitempty"`
+	StartLine *int    `json:"start_line,omitempty"`
+
+	// Summary Its doc comment's first sentence.
+	Summary *string `json:"summary,omitempty"`
+
+	// Test Set on test declarations.
+	Test *GraphTestInfo `json:"test,omitempty"`
+
+	// UnlinkedCalls Calls naming it that could not be linked to one target: its callers may be more than the graph shows.
+	UnlinkedCalls *int `json:"unlinked_calls,omitempty"`
+}
+
+// GraphNodeDetail A node of a branch's code graph with its neighbours.
+type GraphNodeDetail struct {
+	CommitId string `json:"commit_id"`
+
+	// Community A cluster of densely connected nodes (Leiden).
+	Community *GraphCommunity `json:"community,omitempty"`
+
+	// Hotspot A complex function in a file that changes often: the riskiest code to change.
+	Hotspot bool `json:"hotspot"`
+
+	// MoreIncoming It has more incoming edges than were returned.
+	MoreIncoming bool `json:"more_incoming"`
+
+	// MoreOutgoing It has more outgoing edges than were returned.
+	MoreOutgoing bool `json:"more_outgoing"`
+
+	// Neighbors Up to `limit` edges each way, extracted before inferred, and the busiest neighbours first.
+	Neighbors []GraphNeighbor `json:"neighbors"`
+
+	// Node A file, symbol or other node of a code graph.
+	Node GraphNode `json:"node"`
+	Ref  string    `json:"ref"`
 }
 
 // GraphReport A branch's code graph at a glance: its size, the code most else depends
@@ -3460,6 +3562,14 @@ type GraphSurprise struct {
 
 	// Why What makes it surprising, in a sentence.
 	Why string `json:"why"`
+}
+
+// GraphTestInfo Set on test declarations.
+type GraphTestInfo struct {
+	Framework *string `json:"framework,omitempty"`
+
+	// Kind test, benchmark, fuzz, example and so on.
+	Kind string `json:"kind"`
 }
 
 // HighlightRun [class, text]
@@ -6094,6 +6204,18 @@ type ListForksParams struct {
 type CreateForkParams struct {
 	// IdempotencyKey Retrying with the same key returns the first result.
 	IdempotencyKey *IdempotencyKeyParam `json:"Idempotency-Key,omitempty"`
+}
+
+// GetGraphNodeParams defines parameters for GetGraphNode.
+type GetGraphNodeParams struct {
+	// Ref A branch name; empty is the default branch.
+	Ref *string `form:"ref,omitempty" json:"ref,omitempty"`
+
+	// Limit The most edges to return each way.
+	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// IfNoneMatch An `ETag` from an earlier read; 304 when it still holds.
+	IfNoneMatch *IfNoneMatchParam `json:"If-None-Match,omitempty"`
 }
 
 // GetGraphReportParams defines parameters for GetGraphReport.
@@ -8867,6 +8989,16 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /repos/{owner}/{repo}/forks (the `CreateFork` operationId).
 	CreateFork(ctx context.Context, owner OwnerParam, repo RepoParam, params *CreateForkParams, body CreateForkJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetGraphNode Get a code graph node and its neighbours
+	//
+	// A symbol page: the node (a function, type, file, route and so on), what
+	// it calls, references and imports, and what calls, references, imports
+	// and tests it. 404 `graph_not_built` when the branch has no graph, and
+	// `not_found` when its graph has no such node.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/graph/nodes/{key} (the `GetGraphNode` operationId).
+	GetGraphNode(ctx context.Context, owner OwnerParam, repo RepoParam, key string, params *GetGraphNodeParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetGraphReport Get a branch's code graph report
 	//
@@ -14363,6 +14495,26 @@ func (c *Client) CreateForkWithBody(ctx context.Context, owner OwnerParam, repo 
 // Corresponds with POST /repos/{owner}/{repo}/forks (the `CreateFork` operationId).
 func (c *Client) CreateFork(ctx context.Context, owner OwnerParam, repo RepoParam, params *CreateForkParams, body CreateForkJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewCreateForkRequest(c.Server, owner, repo, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetGraphNode Get a code graph node and its neighbours
+//
+// A symbol page: the node (a function, type, file, route and so on), what
+// it calls, references and imports, and what calls, references, imports
+// and tests it. 404 `graph_not_built` when the branch has no graph, and
+// `not_found` when its graph has no such node.
+//
+// Corresponds with GET /repos/{owner}/{repo}/graph/nodes/{key} (the `GetGraphNode` operationId).
+func (c *Client) GetGraphNode(ctx context.Context, owner OwnerParam, repo RepoParam, key string, params *GetGraphNodeParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetGraphNodeRequest(c.Server, owner, repo, key, params)
 	if err != nil {
 		return nil, err
 	}
@@ -27286,6 +27438,108 @@ func NewCreateForkRequestWithBody(server string, owner OwnerParam, repo RepoPara
 	return req, nil
 }
 
+// NewGetGraphNodeRequest constructs an http.Request for the GetGraphNode method
+func NewGetGraphNodeRequest(server string, owner OwnerParam, repo RepoParam, key string, params *GetGraphNodeParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "key", key, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/graph/nodes/" + pathParam2
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Ref != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "ref", *params.Ref, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.IfNoneMatch != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "If-None-Match", *params.IfNoneMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("If-None-Match", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
 // NewGetGraphReportRequest constructs an http.Request for the GetGraphReport method
 func NewGetGraphReportRequest(server string, owner OwnerParam, repo RepoParam, params *GetGraphReportParams) (*http.Request, error) {
 	var err error
@@ -35516,6 +35770,18 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /repos/{owner}/{repo}/forks (the `CreateFork` operationId).
 	CreateForkWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *CreateForkParams, body CreateForkJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateForkResponse, error)
+
+	// GetGraphNodeWithResponse Get a code graph node and its neighbours
+	//
+	// A symbol page: the node (a function, type, file, route and so on), what
+	// it calls, references and imports, and what calls, references, imports
+	// and tests it. 404 `graph_not_built` when the branch has no graph, and
+	// `not_found` when its graph has no such node.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/graph/nodes/{key} (the `GetGraphNode` operationId).
+	GetGraphNodeWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, key string, params *GetGraphNodeParams, reqEditors ...RequestEditorFn) (*GetGraphNodeResponse, error)
 
 	// GetGraphReportWithResponse Get a branch's code graph report
 	//
@@ -47634,6 +47900,83 @@ func (r CreateForkResponse) ContentType() string {
 	return ""
 }
 
+// GetGraphNodeResponse200Headers the declared response headers of an HTTP 200 response for GetGraphNode
+type GetGraphNodeResponse200Headers struct {
+	CacheControl *string
+	ETag         *string
+}
+
+// GetGraphNodeResponse304Headers the declared response headers of an HTTP 304 response for GetGraphNode
+type GetGraphNodeResponse304Headers struct {
+	ETag *string
+}
+
+type GetGraphNodeResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *GraphNodeDetail
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *GetGraphNodeResponse200Headers
+	// Headers304 the parsed response headers for an HTTP 304 response
+	Headers304 *GetGraphNodeResponse304Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetGraphNodeResponse) GetJSON200() *GraphNodeDetail {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r GetGraphNodeResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetGraphNodeResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetGraphNodeResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetGraphNodeResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetGraphNodeResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetGraphNodeResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetGraphNodeResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 // GetGraphReportResponse200Headers the declared response headers of an HTTP 200 response for GetGraphReport
 type GetGraphReportResponse200Headers struct {
 	CacheControl *string
@@ -57171,6 +57514,24 @@ func (c *ClientWithResponses) CreateForkWithResponse(ctx context.Context, owner 
 		return nil, err
 	}
 	return ParseCreateForkResponse(rsp)
+}
+
+// GetGraphNodeWithResponse Get a code graph node and its neighbours
+//
+// A symbol page: the node (a function, type, file, route and so on), what
+// it calls, references and imports, and what calls, references, imports
+// and tests it. 404 `graph_not_built` when the branch has no graph, and
+// `not_found` when its graph has no such node.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/graph/nodes/{key} (the `GetGraphNode` operationId).
+func (c *ClientWithResponses) GetGraphNodeWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, key string, params *GetGraphNodeParams, reqEditors ...RequestEditorFn) (*GetGraphNodeResponse, error) {
+	rsp, err := c.GetGraphNode(ctx, owner, repo, key, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetGraphNodeResponse(rsp)
 }
 
 // GetGraphReportWithResponse Get a branch's code graph report
@@ -67655,6 +68016,86 @@ func ParseCreateForkResponse(rsp *http.Response) (*CreateForkResponse, error) {
 		}
 		response.ApplicationproblemJSONDefault = &dest
 
+	}
+
+	return response, nil
+}
+
+// ParseGetGraphNodeResponse parses an HTTP response from a GetGraphNodeWithResponse call
+func ParseGetGraphNodeResponse(rsp *http.Response) (*GetGraphNodeResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetGraphNodeResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest GraphNodeDetail
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case rsp.StatusCode == 304:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers GetGraphNodeResponse200Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 304:
+		var headers GetGraphNodeResponse304Headers
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		response.Headers304 = &headers
 	}
 
 	return response, nil

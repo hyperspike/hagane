@@ -4607,6 +4607,35 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/repos/{owner}/{repo}/graph/nodes/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                /** @description A node's key, from a report or another node. Keys are opaque and belong to one branch's graph. */
+                key: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Get a code graph node and its neighbours
+         * @description A symbol page: the node (a function, type, file, route and so on), what
+         *     it calls, references and imports, and what calls, references, imports
+         *     and tests it. 404 `graph_not_built` when the branch has no graph, and
+         *     `not_found` when its graph has no such node.
+         */
+        get: operations["getGraphNode"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/user/approvals": {
         parameters: {
             query?: never;
@@ -6443,6 +6472,15 @@ export interface components {
             hub_score?: number;
             /** @description The community it belongs to, once communities are found. 0 is a community. */
             community?: number;
+            /** @description Its declaration line, for functions, methods and types. */
+            signature?: string;
+            /** @description Its doc comment's first sentence. */
+            summary?: string;
+            /** @description Cyclomatic complexity, on functions and methods whose code is not straight-line. */
+            complexity?: number;
+            /** @description Calls naming it that could not be linked to one target: its callers may be more than the graph shows. */
+            unlinked_calls?: number;
+            test?: components["schemas"]["GraphTestInfo"];
         };
         /** @description A cluster of densely connected nodes (Leiden). */
         GraphCommunity: {
@@ -6529,6 +6567,45 @@ export interface components {
             /** @description Import cycles in all; `cycles` shows the largest few. */
             import_cycles: number;
             cycles: components["schemas"]["GraphCycle"][];
+        };
+        /** @description Set on test declarations. */
+        GraphTestInfo: {
+            /** @description test, benchmark, fuzz, example and so on. */
+            kind: string;
+            framework?: string;
+        };
+        /** @description One edge to or from a node, with the node at the other end. */
+        GraphNeighbor: {
+            /**
+             * @description `out`: the node is the edge's source; `in`: its target.
+             * @enum {string}
+             */
+            direction: "out" | "in";
+            /** @description calls, references, imports, contains, implements, tests and so on. */
+            edge_kind: string;
+            /**
+             * @description extracted: stated in the code; inferred: deduced, such as a call through an interface; ambiguous: one of several possible targets.
+             * @enum {string}
+             */
+            provenance: "extracted" | "inferred" | "ambiguous";
+            /** @description Where the edge is made, in the source node's file. */
+            line?: number;
+            node: components["schemas"]["GraphNode"];
+        };
+        /** @description A node of a branch's code graph with its neighbours. */
+        GraphNodeDetail: {
+            ref: string;
+            commit_id: string;
+            node: components["schemas"]["GraphNode"];
+            community?: components["schemas"]["GraphCommunity"];
+            /** @description Up to `limit` edges each way, extracted before inferred, and the busiest neighbours first. */
+            neighbors: components["schemas"]["GraphNeighbor"][];
+            /** @description It has more incoming edges than were returned. */
+            more_incoming: boolean;
+            /** @description It has more outgoing edges than were returned. */
+            more_outgoing: boolean;
+            /** @description A complex function in a file that changes often: the riskiest code to change. */
+            hotspot: boolean;
         };
         Team: {
             /** Format: uuid */
@@ -15778,6 +15855,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GraphReport"];
+                };
+            };
+            304: components["responses"]["NotModifiedResponse"];
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getGraphNode: {
+        parameters: {
+            query?: {
+                /** @description A branch name; empty is the default branch. */
+                ref?: string;
+                /** @description The most edges to return each way. */
+                limit?: number;
+            };
+            header?: {
+                /** @description An `ETag` from an earlier read; 304 when it still holds. */
+                "If-None-Match"?: components["parameters"]["IfNoneMatchParam"];
+            };
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                /** @description A node's key, from a report or another node. Keys are opaque and belong to one branch's graph. */
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The node. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GraphNodeDetail"];
                 };
             };
             304: components["responses"]["NotModifiedResponse"];

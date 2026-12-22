@@ -76,6 +76,7 @@ export const router = createRouter({
         { path: "commit/:sha([0-9a-f]{40}|[0-9a-f]{64})", name: "commit", component: () => import("@/pages/CommitPage.vue") },
         { path: "branches", name: "branches", component: () => import("@/pages/BranchesPage.vue") },
         { path: "graph", name: "graph", component: () => import("@/pages/RepoGraphPage.vue") },
+        { path: "graph/nodes/:key", name: "graph-node", component: () => import("@/pages/GraphNodePage.vue") },
         { path: "compare", name: "compare", component: () => import("@/pages/ComparePage.vue") },
         { path: "issues", name: "issues", component: () => import("@/pages/IssuesPage.vue") },
         { path: "issues/new", name: "new-issue", component: () => import("@/pages/NewIssuePage.vue") },

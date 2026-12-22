@@ -24,6 +24,61 @@ GraphNode:
       type: integer
       description: 'The community it belongs to, once communities are found. 0 is a community.'
       x-go-type-skip-optional-pointer: false
+    signature: {type: string, description: 'Its declaration line, for functions, methods and types.'}
+    summary: {type: string, description: Its doc comment's first sentence.}
+    complexity:
+      type: integer
+      minimum: 0
+      description: 'Cyclomatic complexity, on functions and methods whose code is not straight-line.'
+    unlinked_calls:
+      type: integer
+      minimum: 0
+      description: 'Calls naming it that could not be linked to one target: its callers may be more than the graph shows.'
+    test: {$ref: '#/GraphTestInfo'}
+GraphTestInfo:
+  type: object
+  description: Set on test declarations.
+  required: [kind]
+  properties:
+    kind: {type: string, description: 'test, benchmark, fuzz, example and so on.'}
+    framework: {type: string}
+GraphNeighbor:
+  type: object
+  description: One edge to or from a node, with the node at the other end.
+  required: [direction, edge_kind, provenance, node]
+  properties:
+    direction:
+      type: string
+      enum: [out, in]
+      description: '`out`: the node is the edge''s source; `in`: its target.'
+    edge_kind: {type: string, description: 'calls, references, imports, contains, implements, tests and so on.'}
+    provenance:
+      type: string
+      enum: [extracted, inferred, ambiguous]
+      description: 'extracted: stated in the code; inferred: deduced, such as a call through an interface; ambiguous: one of several possible targets.'
+    line:
+      type: integer
+      minimum: 1
+      description: 'Where the edge is made, in the source node''s file.'
+    node: {$ref: '#/GraphNode'}
+GraphNodeDetail:
+  type: object
+  description: A node of a branch's code graph with its neighbours.
+  required: [ref, commit_id, node, neighbors, more_incoming, more_outgoing, hotspot]
+  properties:
+    ref: {type: string}
+    commit_id: {type: string}
+    node: {$ref: '#/GraphNode'}
+    community: {$ref: '#/GraphCommunity'}
+    neighbors:
+      type: array
+      description: 'Up to `limit` edges each way, extracted before inferred, and the busiest neighbours first.'
+      items: {$ref: '#/GraphNeighbor'}
+    more_incoming: {type: boolean, description: 'It has more incoming edges than were returned.'}
+    more_outgoing: {type: boolean, description: 'It has more outgoing edges than were returned.'}
+    hotspot:
+      type: boolean
+      description: 'A complex function in a file that changes often: the riskiest code to change.'
 GraphCommunity:
   type: object
   description: A cluster of densely connected nodes (Leiden).

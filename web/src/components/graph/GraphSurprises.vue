@@ -3,8 +3,7 @@
 // are often a layer reaching where it shouldn't.
 import type { GraphSurprise } from "@/api/types";
 import Icon from "@/components/Icon.vue";
-import { communityAnchor } from "@/lib/graph";
-import { blobLink, type RepoRef } from "@/lib/links";
+import { blobLink, graphNodeLink, type RepoRef } from "@/lib/links";
 
 defineProps<{ repo: RepoRef; gitRef: string; surprises: GraphSurprise[] }>();
 </script>
@@ -18,9 +17,9 @@ defineProps<{ repo: RepoRef; gitRef: string; surprises: GraphSurprise[] }>();
     <ul class="list">
       <li v-for="(s, i) in surprises" :key="i" class="box-row surprise">
         <div class="edge">
-          <a :href="`#${communityAnchor(s.src.community)}`" class="end mono small ellipsis" :title="s.src.community_label">{{ s.src.file }}</a>
+          <RouterLink :to="graphNodeLink(repo, s.src.key, gitRef)" class="end mono small ellipsis" :title="`${s.src.kind} in ${s.src.community_label}`">{{ s.src.file }}</RouterLink>
           <span class="muted small via"><Icon name="arrow-right" :size="12" />{{ s.edge_kind }}</span>
-          <a :href="`#${communityAnchor(s.dst.community)}`" class="end mono small ellipsis" :title="s.dst.community_label">{{ s.dst.file }}</a>
+          <RouterLink :to="graphNodeLink(repo, s.dst.key, gitRef)" class="end mono small ellipsis" :title="`${s.dst.kind} in ${s.dst.community_label}`">{{ s.dst.file }}</RouterLink>
         </div>
         <p class="why">{{ s.why }}</p>
         <RouterLink :to="blobLink(repo, gitRef, s.file, s.line)" class="muted small mono">{{ s.file }}<template v-if="s.line">:{{ s.line }}</template></RouterLink>

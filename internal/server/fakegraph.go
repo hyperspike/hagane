@@ -1,7 +1,9 @@
 package server
 
 import (
+	"cmp"
 	"context"
+	"slices"
 	"sync"
 	"time"
 
@@ -11,53 +13,184 @@ import (
 )
 
 // FakeGraph stands in for the code graph until G4 serves it
-// (docs/design/s5-graph.md): reports put by hand, per repo and branch.
+// (docs/design/s5-graph.md): graphs put by hand, per repo and branch.
 type FakeGraph struct {
-	mu      sync.Mutex
-	reports map[string]api.GraphReport
+	mu     sync.Mutex
+	graphs map[string]FakeGraphData
+}
+
+// FakeGraphData is one branch's graph: its report, and the nodes and edges
+// node reads answer from.
+type FakeGraphData struct {
+	Report   api.GraphReport
+	Nodes    []api.GraphNode
+	Edges    []FakeEdge
+	Hotspots []string // keys
+}
+
+// FakeEdge is an edge between two nodes, by key.
+type FakeEdge struct {
+	Src, Dst   string
+	Kind       string
+	Provenance api.GraphNeighborProvenance // extracted when empty
+	Line       int
 }
 
 // NewFakeGraph has no graphs.
-func NewFakeGraph() *FakeGraph { return &FakeGraph{reports: map[string]api.GraphReport{}} }
+func NewFakeGraph() *FakeGraph { return &FakeGraph{graphs: map[string]FakeGraphData{}} }
 
 func fakeGraphKey(repo, branch string) string { return repo + "\x00" + branch }
 
-// Put sets the report of repo's branch (a Hagane repo id).
-func (g *FakeGraph) Put(repo, branch string, r api.GraphReport) {
+// Put sets the graph of repo's branch (a Hagane repo id).
+func (g *FakeGraph) Put(repo, branch string, d FakeGraphData) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	g.reports[fakeGraphKey(repo, branch)] = r
+	g.graphs[fakeGraphKey(repo, branch)] = d
 }
 
-// Report is the report Put for the branch, or ErrNoGraph.
-func (g *FakeGraph) Report(_ context.Context, repo RepoKey, branch string) (api.GraphReport, error) {
+func (g *FakeGraph) get(repo RepoKey, branch string) (FakeGraphData, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	r, ok := g.reports[fakeGraphKey(repo.ID, branch)]
+	d, ok := g.graphs[fakeGraphKey(repo.ID, branch)]
 	if !ok {
-		return api.GraphReport{}, ErrNoGraph
+		return FakeGraphData{}, ErrNoGraph
 	}
-	return r, nil
+	return d, nil
 }
 
-// SampleGraphReport is a small Go service's report, for the fixture's
-// acme/widgets: enough to fill every part of the Graph tab.
-func SampleGraphReport(branch, commit string, at time.Time) api.GraphReport {
+// Report is the report Put for the branch.
+func (g *FakeGraph) Report(_ context.Context, repo RepoKey, branch string) (api.GraphReport, error) {
+	d, err := g.get(repo, branch)
+	return d.Report, err
+}
+
+// Node answers as codegraph.Service.Node does: up to limit edges each way,
+// extracted before inferred, the busiest neighbours first.
+func (g *FakeGraph) Node(_ context.Context, repo RepoKey, branch, key string, limit int) (api.GraphNodeDetail, error) {
+	d, err := g.get(repo, branch)
+	if err != nil {
+		return api.GraphNodeDetail{}, err
+	}
+	nodes := map[string]api.GraphNode{}
+	for _, n := range d.Nodes {
+		nodes[n.Key] = n
+	}
+	n, ok := nodes[key]
+	if !ok {
+		return api.GraphNodeDetail{}, ErrNoNode
+	}
+	var in, out []api.GraphNeighbor
+	for _, e := range d.Edges {
+		prov := cmp.Or(e.Provenance, api.Extracted)
+		switch key {
+		case e.Src:
+			out = append(out, api.GraphNeighbor{Direction: api.Out, EdgeKind: e.Kind, Provenance: prov, Line: e.Line, Node: nodes[e.Dst]})
+		case e.Dst:
+			in = append(in, api.GraphNeighbor{Direction: api.In, EdgeKind: e.Kind, Provenance: prov, Line: e.Line, Node: nodes[e.Src]})
+		}
+	}
+	inferred := func(n api.GraphNeighbor) int {
+		if n.Provenance == api.Extracted {
+			return 0
+		}
+		return 1
+	}
+	order := func(a, b api.GraphNeighbor) int {
+		return cmp.Or(cmp.Compare(inferred(a), inferred(b)), cmp.Compare(b.Node.Degree, a.Node.Degree), cmp.Compare(a.Node.Name, b.Node.Name))
+	}
+	slices.SortStableFunc(in, order)
+	slices.SortStableFunc(out, order)
+	det := api.GraphNodeDetail{Ref: d.Report.Ref, CommitId: d.Report.CommitId, Node: n, Hotspot: slices.Contains(d.Hotspots, key),
+		MoreIncoming: len(in) > limit, MoreOutgoing: len(out) > limit}
+	det.Neighbors = append(out[:min(limit, len(out))], in[:min(limit, len(in))]...)
+	if n.Community != nil {
+		for _, c := range d.Report.Communities {
+			if c.Id == *n.Community {
+				det.Community = c
+			}
+		}
+	}
+	return det, nil
+}
+
+// sampleKey is a sample node's key: stable, so links survive a restart.
+func sampleKey(name string) string {
+	return uuid.NewSHA1(uuid.NameSpaceURL, []byte("hagane-sample-graph:"+name)).String()
+}
+
+// SampleGraph is a small Go service's graph, for the fixture's
+// acme/widgets: enough to fill every part of the Graph tab and the symbol
+// pages.
+func SampleGraph(branch, commit string, at time.Time) FakeGraphData {
 	f32 := func(v float32) *float32 { return &v }
 	i := func(v int) *int { return &v }
-	key := func() string { return uuid.NewString() }
-	hubs := []api.GraphNode{
-		{Key: key(), Kind: "type", Name: "Widget", QualifiedName: "widgets/internal/widget.Widget", File: "internal/widget/widget.go", Language: "go", StartLine: 12, EndLine: 31, Degree: 48, HubScore: f32(9.4), Community: i(0)},
-		{Key: key(), Kind: "function", Name: "Open", QualifiedName: "widgets/internal/store.Open", File: "internal/store/store.go", Language: "go", StartLine: 22, EndLine: 61, Degree: 31, HubScore: f32(6.1), Community: i(1)},
-		{Key: key(), Kind: "method", Name: "Handle", QualifiedName: "widgets/internal/api.(*Server).Handle", File: "internal/api/server.go", Language: "go", StartLine: 40, EndLine: 88, Degree: 27, HubScore: f32(4.8), Community: i(2)},
-		{Key: key(), Kind: "interface", Name: "Store", QualifiedName: "widgets/internal/store.Store", File: "internal/store/store.go", Language: "go", StartLine: 9, EndLine: 18, Degree: 22, HubScore: f32(4.2), Community: i(1)},
-		{Key: key(), Kind: "function", Name: "Validate", QualifiedName: "widgets/internal/widget.Validate", File: "internal/widget/validate.go", Language: "go", StartLine: 7, EndLine: 39, Degree: 15, HubScore: f32(2.7), Community: i(0)},
-		{Key: key(), Kind: "route", Name: "GET /widgets/{id}", File: "internal/api/routes.go", Language: "go", StartLine: 14, Degree: 6, HubScore: f32(1.6), Community: i(2)},
+	node := func(kind, name, qual, file string, start, end, degree int, score float32, community int) api.GraphNode {
+		n := api.GraphNode{Key: sampleKey(qual), Kind: kind, Name: name, QualifiedName: qual, File: file, Language: "go", StartLine: start, EndLine: end, Degree: degree, Community: i(community)}
+		if score > 0 {
+			n.HubScore = f32(score)
+		}
+		return n
 	}
+	widget := node("type", "Widget", "widgets/internal/widget.Widget", "internal/widget/widget.go", 12, 31, 48, 9.4, 0)
+	widget.Signature = "type Widget struct"
+	widget.Summary = "Widget is a part in the catalogue, with its kind and price."
+	validate := node("function", "Validate", "widgets/internal/widget.Validate", "internal/widget/validate.go", 7, 39, 15, 2.7, 0)
+	validate.Signature = "func Validate(ctx context.Context, w *Widget) error"
+	validate.Summary = "Validate checks a widget before it is stored."
+	validate.Complexity = 14
+	kind := node("type", "Kind", "widgets/internal/widget.Kind", "internal/widget/widget.go", 5, 10, 9, 1.4, 0)
+	kind.Signature = "type Kind string"
+	open := node("function", "Open", "widgets/internal/store.Open", "internal/store/store.go", 22, 61, 31, 6.1, 1)
+	open.Signature = "func Open(ctx context.Context, dsn string) (Store, error)"
+	open.Summary = "Open connects to the database and returns its Store."
+	open.UnlinkedCalls = 2
+	store := node("interface", "Store", "widgets/internal/store.Store", "internal/store/store.go", 9, 18, 22, 4.2, 1)
+	store.Signature = "type Store interface"
+	pg := node("type", "pgStore", "widgets/internal/store.pgStore", "internal/store/pg.go", 14, 20, 12, 1.9, 1)
+	get := node("method", "Get", "widgets/internal/store.(*pgStore).Get", "internal/store/pg.go", 40, 58, 7, 1.2, 1)
+	get.Signature = "func (s *pgStore) Get(ctx context.Context, id string) (*widget.Widget, error)"
+	handle := node("method", "Handle", "widgets/internal/api.(*Server).Handle", "internal/api/server.go", 40, 88, 27, 4.8, 2)
+	handle.Signature = "func (s *Server) Handle(w http.ResponseWriter, r *http.Request)"
+	handle.Complexity = 11
+	server := node("type", "Server", "widgets/internal/api.Server", "internal/api/server.go", 18, 24, 14, 2.2, 2)
+	route := node("route", "GET /widgets/{id}", "GET /widgets/{id}", "internal/api/routes.go", 14, 0, 6, 1.6, 2)
+	route.QualifiedName = ""
+	mainFn := node("function", "main", "widgets/cmd/widgets.main", "cmd/widgets/main.go", 11, 40, 5, 0.8, 3)
+	testValidate := node("function", "TestValidate", "widgets/internal/widget.TestValidate", "internal/widget/validate_test.go", 9, 44, 3, 0, 0)
+	testValidate.Test = api.GraphTestInfo{Kind: "test", Framework: "go test"}
+	testOpen := node("function", "TestOpen", "widgets/internal/store.TestOpen", "internal/store/store_test.go", 12, 30, 2, 0, 1)
+	testOpen.Test = api.GraphTestInfo{Kind: "test", Framework: "go test"}
+
+	e := func(src, dst api.GraphNode, kind string, line int) FakeEdge {
+		return FakeEdge{Src: src.Key, Dst: dst.Key, Kind: kind, Line: line}
+	}
+	edges := []FakeEdge{
+		e(route, handle, "routes_to", 14),
+		e(handle, validate, "calls", 52),
+		e(handle, widget, "references", 47),
+		e(handle, store, "references", 44),
+		{Src: handle.Key, Dst: get.Key, Kind: "calls", Provenance: api.Inferred, Line: 60},
+		e(server, store, "references", 20),
+		e(validate, widget, "references", 7),
+		e(validate, kind, "references", 21),
+		e(validate, open, "calls", 33),
+		e(widget, kind, "references", 14),
+		e(pg, store, "implements", 14),
+		e(get, widget, "references", 40),
+		e(open, store, "references", 22),
+		e(open, pg, "references", 55),
+		e(mainFn, open, "calls", 23),
+		e(mainFn, server, "references", 30),
+		e(testValidate, validate, "tests", 9),
+		e(testValidate, validate, "calls", 17),
+		e(testOpen, open, "tests", 12),
+		e(testOpen, open, "calls", 15),
+	}
+	hubs := []api.GraphNode{widget, open, handle, store, validate, route}
 	end := func(n api.GraphNode, label string) api.GraphEndpoint {
 		return api.GraphEndpoint{Key: n.Key, Kind: n.Kind, File: n.File, Community: *n.Community, CommunityLabel: label}
 	}
-	return api.GraphReport{
+	report := api.GraphReport{
 		Ref: branch, CommitId: commit, UpdatedAt: at,
 		Stats: api.GraphStats{Files: 42, Nodes: 618, Edges: 2203,
 			NodesByKind: map[string]int64{"file": 42, "function": 211, "method": 164, "type": 71, "interface": 9, "field": 102, "route": 11, "test": 8}},
@@ -69,7 +202,7 @@ func SampleGraphReport(branch, commit string, at time.Time) api.GraphReport {
 			{Id: 3, Label: "cmd/widgets: main, flags", Directory: "cmd/widgets", Size: 46, Files: 5},
 		},
 		Surprises: []api.GraphSurprise{{
-			Src: end(hubs[4], "internal/widget: Widget, Validate, Kind"), Dst: end(hubs[1], "internal/store: Open, Store, Tx"),
+			Src: end(validate, "internal/widget: Widget, Validate, Kind"), Dst: end(open, "internal/store: Open, Store, Tx"),
 			EdgeKind: "calls", File: "internal/widget/validate.go", Line: 33,
 			Why: "Validate calls into the store, though the widget and store communities share 2 edges where 31 were expected.",
 		}},
@@ -81,5 +214,11 @@ func SampleGraphReport(branch, commit string, at time.Time) api.GraphReport {
 				{From: "widgets/internal/widget", To: "widgets/internal/api", File: "internal/widget/errors.go", Line: 5},
 			},
 		}},
+	}
+	return FakeGraphData{
+		Report:   report,
+		Nodes:    []api.GraphNode{widget, validate, kind, open, store, pg, get, handle, server, route, mainFn, testValidate, testOpen},
+		Edges:    edges,
+		Hotspots: []string{validate.Key},
 	}
 }

@@ -55,3 +55,68 @@ export function reportState(r: Pick<GraphReport, "analytics_pending" | "refreshi
   if (r.refreshing) return "refreshing";
   return "ready";
 }
+
+// ---- symbol pages --------------------------------------------------------
+
+type Direction = "out" | "in";
+
+// Edge kinds in words, each way: "calls" is "Calls" out and "Called by" in.
+const EDGE_WORDS: Record<string, [outgoing: string, incoming: string]> = {
+  calls: ["Calls", "Called by"],
+  tests: ["Tests", "Tested by"],
+  implements: ["Implements", "Implemented by"],
+  inherits: ["Inherits from", "Inherited by"],
+  references: ["References", "Referenced by"],
+  imports: ["Imports", "Imported by"],
+  defines: ["Defines", "Defined by"],
+  contains: ["Contains", "Contained in"],
+  uses: ["Uses", "Used by"],
+  extends: ["Extends", "Extended by"],
+  embeds: ["Embeds", "Embedded in"],
+  queries: ["Queries", "Queried by"],
+  configures: ["Configures", "Configured by"],
+  documents: ["Documents", "Documented by"],
+  depends_on: ["Depends on", "Depended on by"],
+  generated_from: ["Generated from", "Generates"],
+};
+
+// The order groups are shown in: who depends on it first, then what it
+// depends on, structure last. Kinds not listed follow, by name.
+const GROUP_ORDER = [
+  "in:calls", "out:calls", "in:tests", "out:tests", "out:implements", "in:implements", "out:inherits", "in:inherits",
+  "in:references", "out:references", "in:imports", "out:imports", "out:defines", "in:defines", "in:contains", "out:contains",
+];
+
+const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+export function edgeLabel(direction: Direction, kind: string): string {
+  const w = EDGE_WORDS[kind];
+  if (w) return direction === "out" ? w[0] : w[1];
+  const k = capital(kindLabel(kind));
+  return direction === "out" ? k : `${k} (incoming)`;
+}
+
+export interface NeighborGroup<N> {
+  id: string; // direction:kind
+  direction: Direction;
+  kind: string;
+  label: string;
+  items: N[];
+}
+
+// Neighbours grouped by direction and edge kind, in GROUP_ORDER, each
+// group keeping the server's order.
+export function groupNeighbors<N extends { direction: Direction; edge_kind: string }>(ns: readonly N[]): NeighborGroup<N>[] {
+  const groups = new Map<string, NeighborGroup<N>>();
+  for (const n of ns) {
+    const id = `${n.direction}:${n.edge_kind}`;
+    let g = groups.get(id);
+    if (!g) groups.set(id, (g = { id, direction: n.direction, kind: n.edge_kind, label: edgeLabel(n.direction, n.edge_kind), items: [] }));
+    g.items.push(n);
+  }
+  const rank = (id: string) => {
+    const i = GROUP_ORDER.indexOf(id);
+    return i < 0 ? GROUP_ORDER.length : i;
+  };
+  return [...groups.values()].sort((a, b) => rank(a.id) - rank(b.id) || a.id.localeCompare(b.id));
+}

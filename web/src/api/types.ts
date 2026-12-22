@@ -71,3 +71,5 @@ export type GraphNode = S["GraphNode"];
 export type GraphCommunity = S["GraphCommunity"];
 export type GraphSurprise = S["GraphSurprise"];
 export type GraphCycle = S["GraphCycle"];
+export type GraphNodeDetail = S["GraphNodeDetail"];
+export type GraphNeighbor = S["GraphNeighbor"];

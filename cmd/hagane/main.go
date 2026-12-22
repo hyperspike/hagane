@@ -264,7 +264,7 @@ func serve(ctx context.Context, args []string) error {
 		fake.SeedWorkflows(fixture.RepoWidgets, fixtureAliceGitdb)
 		git = fake
 		fg := server.NewFakeGraph()
-		fg.Put(fixture.RepoWidgets, "main", server.SampleGraphReport("main", fake.Tip(fixture.RepoWidgets, "main"), fixture.Now))
+		fg.Put(fixture.RepoWidgets, "main", server.SampleGraph("main", fake.Tip(fixture.RepoWidgets, "main"), fixture.Now))
 		graph = fg
 	}
 	base := baseURL(addr)

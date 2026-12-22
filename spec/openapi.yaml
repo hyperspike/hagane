@@ -468,6 +468,8 @@ paths:
     $ref: paths/code-blame.yaml
   /repos/{owner}/{repo}/graph/report:
     $ref: paths/graph-report.yaml
+  /repos/{owner}/{repo}/graph/nodes/{key}:
+    $ref: paths/graph-node.yaml
   /user/approvals:
     $ref: paths/user-approvals.yaml
   /user/git-tokens:
@@ -1261,6 +1263,12 @@ components:
       $ref: components/graph.yaml#/GraphStats
     GraphReport:
       $ref: components/graph.yaml#/GraphReport
+    GraphTestInfo:
+      $ref: components/graph.yaml#/GraphTestInfo
+    GraphNeighbor:
+      $ref: components/graph.yaml#/GraphNeighbor
+    GraphNodeDetail:
+      $ref: components/graph.yaml#/GraphNodeDetail
     Team:
       $ref: components/teams.yaml#/Team
     TeamPage:

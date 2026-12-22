@@ -4,7 +4,7 @@
 import { computed } from "vue";
 import type { GraphCommunity, GraphNode } from "@/api/types";
 import { communitiesById, communityAnchor, formatCount, hubScore, kindLabel } from "@/lib/graph";
-import { blobLink, type RepoRef } from "@/lib/links";
+import { blobLink, graphNodeLink, type RepoRef } from "@/lib/links";
 
 const props = defineProps<{ repo: RepoRef; gitRef: string; hubs: GraphNode[]; communities: GraphCommunity[]; pending: boolean }>();
 const byId = computed(() => communitiesById(props.communities));
@@ -33,8 +33,8 @@ const byId = computed(() => communitiesById(props.communities));
             <div class="name-cell">
               <span class="tag tag-outline kind">{{ kindLabel(n.kind) }}</span>
               <span class="who">
-                <RouterLink :to="blobLink(repo, gitRef, n.file, n.start_line)" class="strong ellipsis" :title="n.qualified_name || n.name">{{ n.name }}</RouterLink>
-                <span class="muted small mono ellipsis" :title="n.file">{{ n.file }}<template v-if="n.start_line">:{{ n.start_line }}</template></span>
+                <RouterLink :to="graphNodeLink(repo, n.key, gitRef)" class="strong ellipsis" :title="n.qualified_name || n.name">{{ n.name }}</RouterLink>
+                <RouterLink :to="blobLink(repo, gitRef, n.file, n.start_line)" class="muted small mono ellipsis link-plain" :title="n.file">{{ n.file }}<template v-if="n.start_line">:{{ n.start_line }}</template></RouterLink>
               </span>
             </div>
           </td>

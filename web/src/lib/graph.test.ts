@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { communitiesById, formatCount, hubScore, isNoGraph, kindLabel, reportState, share, topKinds } from "./graph.ts";
+import { communitiesById, edgeLabel, formatCount, groupNeighbors, hubScore, isNoGraph, kindLabel, reportState, share, topKinds } from "./graph.ts";
 
 test("isNoGraph", () => {
   assert.equal(isNoGraph({ status: 404, problem: { code: "graph_not_built" } }), true);
@@ -52,4 +52,38 @@ test("reportState", () => {
   assert.equal(reportState({ analytics_pending: true, refreshing: true }), "pending");
   assert.equal(reportState({ analytics_pending: false, refreshing: true }), "refreshing");
   assert.equal(reportState({ analytics_pending: false, refreshing: false }), "ready");
+});
+
+test("edgeLabel", () => {
+  assert.equal(edgeLabel("out", "calls"), "Calls");
+  assert.equal(edgeLabel("in", "calls"), "Called by");
+  assert.equal(edgeLabel("in", "contains"), "Contained in");
+  assert.equal(edgeLabel("in", "generated_from"), "Generates");
+  assert.equal(edgeLabel("out", "routes_to"), "Routes to");
+  assert.equal(edgeLabel("in", "routes_to"), "Routes to (incoming)");
+});
+
+test("groupNeighbors", () => {
+  const n = (direction: "in" | "out", edge_kind: string, name: string) => ({ direction, edge_kind, name });
+  const gs = groupNeighbors([
+    n("out", "references", "Store"),
+    n("in", "routes_to", "GET /"),
+    n("in", "calls", "Validate"),
+    n("out", "calls", "Get"),
+    n("in", "calls", "main"),
+    n("in", "tests", "TestOpen"),
+    n("out", "an_edge", "x"),
+  ]);
+  assert.deepEqual(
+    gs.map((g) => [g.label, g.items.map((i) => i.name).join(",")]),
+    [
+      ["Called by", "Validate,main"],
+      ["Calls", "Get"],
+      ["Tested by", "TestOpen"],
+      ["References", "Store"],
+      ["Routes to (incoming)", "GET /"],
+      ["An edge", "x"],
+    ],
+  );
+  assert.deepEqual(groupNeighbors([]), []);
 });

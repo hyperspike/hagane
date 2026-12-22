@@ -8,6 +8,7 @@ import { api } from "@/api/client";
 import ErrorState from "@/components/ErrorState.vue";
 import GraphCommunities from "@/components/graph/GraphCommunities.vue";
 import GraphCycles from "@/components/graph/GraphCycles.vue";
+import GraphEmpty from "@/components/graph/GraphEmpty.vue";
 import GraphHubs from "@/components/graph/GraphHubs.vue";
 import GraphSummary from "@/components/graph/GraphSummary.vue";
 import GraphSurprises from "@/components/graph/GraphSurprises.vue";
@@ -42,11 +43,7 @@ const state = computed(() => (report.data ? reportState(report.data) : "ready"))
       </span>
     </div>
 
-    <div v-if="noGraph" class="box box-empty empty" role="status">
-      <Icon name="graph" :size="24" />
-      <h2>No code graph for {{ gitRef }} yet</h2>
-      <p>Hagane builds a branch's graph from what is pushed to it. Once one is built, this page shows its hubs, communities and import cycles.</p>
-    </div>
+    <GraphEmpty v-if="noGraph" :branch="gitRef" />
     <ErrorState v-else-if="report.error" :error="report.error" />
     <Loading v-else-if="report.loading && !report.data" />
     <template v-else-if="report.data">
@@ -72,23 +69,6 @@ const state = computed(() => (report.data ? reportState(report.data) : "ready"))
   align-items: center;
   flex-wrap: wrap;
   gap: var(--space-3);
-}
-
-.empty {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.empty h2 {
-  color: var(--color-text-strong);
-  font-size: var(--font-size-h);
-}
-
-.empty p {
-  max-width: 52ch;
-  margin: 0;
 }
 
 .notice {
