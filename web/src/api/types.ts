@@ -63,3 +63,5 @@ export type RunnerToken = S["RunnerToken"];
 export type CreateRunnerToken = S["CreateRunnerToken"];
 export type Approval = S["Approval"];
 export type AuditEvent = S["AuditEvent"];
+export type WorkflowRun = S["WorkflowRun"];
+export type WorkflowJob = S["WorkflowJob"];

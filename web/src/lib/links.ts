@@ -49,7 +49,7 @@ export const compareLink = (r: RepoRef, base: string, head: string): RouteLocati
 export const settingsLink = (r: RepoRef): RouteLocationRaw => ({ name: "settings", params: { owner: r.owner, repo: r.repo } });
 export const queueLink = (r: RepoRef, branch: string): RouteLocationRaw => ({ name: "merge-queue", params: { owner: r.owner, repo: r.repo }, query: { branch } });
 export const newOrgLink: RouteLocationRaw = { name: "new-org" };
-export const orgSettingsLink = (org: string, section: "" | "members" | "teams" | "bots" | "agents" | "rules" | "runners" | "hooks" | "audit" = ""): RouteLocationRaw => ({
+export const orgSettingsLink = (org: string, section: "" | "members" | "teams" | "bots" | "agents" | "rules" | "runners" | "secrets" | "hooks" | "audit" = ""): RouteLocationRaw => ({
   name: section ? `org-${section}` : "org-settings",
   params: { org },
 });
@@ -97,4 +97,10 @@ export const pullLink = (r: RepoRef, number: number, tab: "" | "commits" | "file
   name: tab ? `pull-${tab}` : "pull",
   params: { owner: r.owner, repo: r.repo, number: String(number) },
   ...(hash ? { hash } : {}),
+});
+export const actionsLink = (r: RepoRef, query: Record<string, string> = {}): RouteLocationRaw => ({ name: "actions", params: { owner: r.owner, repo: r.repo }, query });
+export const runLink = (r: RepoRef, number: number, job?: number): RouteLocationRaw => ({
+  name: "run",
+  params: { owner: r.owner, repo: r.repo, number: String(number) },
+  ...(job ? { query: { job: String(job) } } : {}),
 });

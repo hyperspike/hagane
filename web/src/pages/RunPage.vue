@@ -1,0 +1,310 @@
+<script setup lang="ts">
+// One workflow run: what ran it and how it went, its jobs (and what each
+// waits on), and the chosen job's log. Until it finishes it's read again
+// every few seconds. Writers can cancel it, or run it (or only its
+// failed jobs) again.
+import { computed, onBeforeUnmount, ref, watch } from "vue";
+import { useRoute, useRouter } from "vue-router";
+import { api } from "@/api/client";
+import type { WorkflowJob, WorkflowRun } from "@/api/types";
+import JobLog from "@/components/actions/JobLog.vue";
+import Avatar from "@/components/Avatar.vue";
+import ErrorState from "@/components/ErrorState.vue";
+import Icon from "@/components/Icon.vue";
+import Loading from "@/components/Loading.vue";
+import RelTime from "@/components/RelTime.vue";
+import { duration, eventWords, finished, refWords, statusClass, statusIcon, statusWords, workflowFile } from "@/lib/actions";
+import { actionsLink, commitLink, param, pullLink, runLink, treeLink } from "@/lib/links";
+import { ApiError, call } from "@/lib/load";
+import { failure } from "@/lib/mutate";
+import { useRepo } from "@/lib/repo";
+
+const route = useRoute();
+const router = useRouter();
+const { ref: repoRef, repo } = useRepo();
+const number = computed(() => Number(param(route.params.number)));
+const path = computed(() => ({ ...repoRef.value, run_number: number.value }));
+
+const run = ref<WorkflowRun | null>(null);
+const jobs = ref<WorkflowJob[]>([]);
+const error = ref<ApiError | null>(null);
+const asApiError = (e: unknown) => (e instanceof ApiError ? e : new ApiError(0, { title: "Error", detail: e instanceof Error ? e.message : String(e) }));
+let timer: ReturnType<typeof setTimeout> | undefined;
+let gen = 0;
+async function load(g = gen) {
+  clearTimeout(timer);
+  try {
+    const [r, j] = await Promise.all([
+      call(api.GET("/repos/{owner}/{repo}/actions/runs/{run_number}", { params: { path: path.value } })),
+      call(api.GET("/repos/{owner}/{repo}/actions/runs/{run_number}/jobs", { params: { path: path.value } })),
+    ]);
+    if (g !== gen) return;
+    run.value = r;
+    jobs.value = j.items;
+    error.value = null;
+  } catch (e) {
+    if (g !== gen) return;
+    error.value = asApiError(e);
+  }
+  if (g === gen && (!run.value || !finished(run.value.status) || jobs.value.some((x) => !finished(x.status)))) timer = setTimeout(() => void load(g), 4000);
+}
+watch(
+  path,
+  () => {
+    gen++;
+    run.value = null;
+    jobs.value = [];
+    void load(gen);
+  },
+  { immediate: true },
+);
+onBeforeUnmount(() => {
+  clearTimeout(timer);
+  gen++;
+});
+
+// The job shown: ?job=, else the first that failed, is running, or ran.
+const job = computed(() => {
+  const want = Number(route.query.job);
+  return (
+    jobs.value.find((j) => j.id === want) ??
+    jobs.value.find((j) => j.status === "failure") ??
+    jobs.value.find((j) => j.status === "running") ??
+    jobs.value.find((j) => j.attempt > 0) ??
+    jobs.value[0]
+  );
+});
+const attempt = ref(0);
+watch(
+  () => `${job.value?.id}#${job.value?.attempt}`,
+  () => (attempt.value = job.value?.attempt ?? 0),
+  { immediate: true },
+);
+
+const can = computed(() => !!repo.data?.viewer_permissions?.includes("repo.actions.write"));
+const busy = ref(false);
+const actError = ref("");
+async function act(what: "cancel" | "rerun" | "rerun-failed") {
+  busy.value = true;
+  actError.value = "";
+  try {
+    const opts = { params: { path: path.value } };
+    if (what === "cancel") await call(api.POST("/repos/{owner}/{repo}/actions/runs/{run_number}/cancel", opts));
+    else if (what === "rerun") await call(api.POST("/repos/{owner}/{repo}/actions/runs/{run_number}/rerun", opts));
+    else await call(api.POST("/repos/{owner}/{repo}/actions/runs/{run_number}/rerun-failed-jobs", opts));
+    if (what !== "cancel") void router.replace({ query: {} });
+    await load();
+  } catch (e) {
+    actError.value = failure(e);
+  } finally {
+    busy.value = false;
+  }
+}
+const trustWords: Record<string, string> = {
+  trusted: "",
+  default: "",
+  fork: "From a fork: no secrets, a read-only token.",
+  untrusted: "Untrusted: no secrets, a read-only token.",
+  agent: "Started by an agent: only what its human allows.",
+};
+</script>
+
+<template>
+  <div class="container page stack">
+    <p class="back"><RouterLink :to="actionsLink(repoRef)" class="small"><Icon name="arrow-left" :size="12" /> Workflow runs</RouterLink></p>
+    <ErrorState v-if="error && !run" :error="error" />
+    <Loading v-else-if="!run" />
+    <template v-else>
+      <header class="head">
+        <Icon :name="statusIcon[run.status]" :class="statusClass[run.status]" :size="24" />
+        <div class="grow">
+          <h2 class="h">
+            {{ run.name || workflowFile(run.workflow) }} <span class="secondary">#{{ run.number }}</span>
+          </h2>
+          <p class="small secondary meta">
+            <strong>{{ statusWords[run.status] }}</strong>
+            <template v-if="run.attempt > 1"> · attempt {{ run.attempt }}</template>
+            · {{ eventWords(run.event) }}{{ " " }}
+            <template v-if="refWords(run.ref).pull"><RouterLink :to="pullLink(repoRef, refWords(run.ref).pull!)">{{ refWords(run.ref).text }}</RouterLink></template>
+            <template v-else-if="refWords(run.ref).branch"><RouterLink :to="treeLink(repoRef, refWords(run.ref).branch!)" class="mono">{{ refWords(run.ref).text }}</RouterLink></template>
+            <template v-else><span class="mono">{{ refWords(run.ref).text }}</span></template>
+            · <RouterLink :to="commitLink(repoRef, run.sha)" class="mono">{{ run.sha.slice(0, 7) }}</RouterLink>
+            <template v-if="run.actor"> · <Avatar :name="run.actor.login" :src="run.actor.avatar_url" :size="14" /> {{ run.actor.login }}</template>
+            · <RelTime :at="run.created_at" />
+            <template v-if="run.started_at"> · <Icon name="clock" :size="12" /> {{ duration(run.started_at, run.finished_at) }}</template>
+          </p>
+          <p class="small secondary meta"><span class="mono">{{ run.workflow }}</span><template v-if="trustWords[run.trust]"> · {{ trustWords[run.trust] }}</template></p>
+        </div>
+        <div v-if="can" class="acts">
+          <button v-if="!finished(run.status)" type="button" class="btn" :disabled="busy" @click="act('cancel')"><Icon name="stop" />Cancel run</button>
+          <template v-else>
+            <button v-if="run.status === 'failure' || run.status === 'cancelled'" type="button" class="btn" :disabled="busy" @click="act('rerun-failed')">
+              <Icon name="sync" />Re-run failed jobs
+            </button>
+            <button type="button" class="btn" :disabled="busy" @click="act('rerun')"><Icon name="sync" />Re-run all jobs</button>
+          </template>
+        </div>
+      </header>
+      <p v-if="actError" class="text-danger" role="alert">{{ actError }}</p>
+      <p v-if="run.error" class="box flash text-danger" role="alert"><Icon name="alert" /> This workflow couldn't run: {{ run.error }}</p>
+
+      <div class="body">
+        <nav class="box jobs" aria-label="Jobs">
+          <h3 class="box-header hh">Jobs</h3>
+          <p v-if="!jobs.length" class="pad small secondary">No jobs.</p>
+          <RouterLink
+            v-for="j in jobs"
+            :key="j.id"
+            :to="runLink(repoRef, run.number, j.id)"
+            replace
+            class="job link-plain"
+            :class="{ on: job?.id === j.id }"
+            :aria-current="job?.id === j.id ? 'true' : undefined"
+          >
+            <Icon :name="statusIcon[j.status]" :class="statusClass[j.status]" :size="14" :aria-label="statusWords[j.status]" role="img" />
+            <span class="grow ellipsis">{{ j.name }}</span>
+            <span class="small secondary">{{ duration(j.started_at, j.finished_at) }}</span>
+          </RouterLink>
+        </nav>
+        <div v-if="job" class="box log">
+          <div class="box-header loghead">
+            <h3 class="hh grow">
+              {{ job.name }}
+              <span class="small secondary normal">
+                {{ statusWords[job.status] }}<template v-if="job.needs.length"> · needs {{ job.needs.join(", ") }}</template> · runs on
+                <span class="mono">{{ job.runs_on.join(", ") }}</span>
+              </span>
+            </h3>
+            <template v-if="job.attempt > 1">
+              <label :for="`rl-att`" class="sr-only">Attempt</label>
+              <select id="rl-att" v-model.number="attempt" class="input small att">
+                <option v-for="a in job.attempt" :key="a" :value="a">Attempt {{ a }}{{ a === job.attempt ? " (latest)" : "" }}</option>
+              </select>
+            </template>
+          </div>
+          <JobLog :repo="repoRef" :job="job" :attempt="attempt" />
+        </div>
+      </div>
+    </template>
+  </div>
+</template>
+
+<style scoped>
+.back {
+  margin: 0;
+}
+
+.head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
+.head > :first-child {
+  margin-top: 4px;
+}
+
+.grow {
+  flex: 1;
+  min-width: 0;
+}
+
+.h {
+  margin: 0;
+  font-size: var(--font-size-h2);
+  font-weight: normal;
+}
+
+.meta {
+  margin: var(--space-1) 0 0;
+}
+
+.acts {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.flash {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+}
+
+.body {
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-4);
+}
+
+.hh {
+  margin: 0;
+  font-size: var(--font-size-base);
+}
+
+.normal {
+  font-weight: normal;
+}
+
+.pad {
+  margin: 0;
+  padding: var(--space-3);
+}
+
+.job {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-left: 2px solid transparent;
+}
+
+.job + .job {
+  border-top: var(--border-width) solid var(--color-border-subtle);
+}
+
+.job:hover {
+  background: var(--color-surface-inset);
+}
+
+.job.on {
+  border-left-color: var(--color-accent-border);
+  background: var(--color-surface-inset);
+  font-weight: var(--font-weight-semibold);
+}
+
+.loghead {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.att {
+  width: auto;
+}
+
+.log {
+  overflow: hidden;
+}
+
+:deep(.running) {
+  animation: pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :deep(.running) {
+    animation: none;
+  }
+}
+
+@media (max-width: 767.98px) {
+  .body {
+    grid-template-columns: 1fr;
+  }
+}
+</style>

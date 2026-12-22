@@ -72,6 +72,8 @@ const ICONS = [
   "webhook", "eye-closed", "git-merge-queue",
   // The audit log's export.
   "download",
+  // Actions.
+  "workflow", "play", "stop", "circle", "circle-slash", "check-circle-fill", "x-circle-fill", "skip-fill",
 ];
 const data = JSON.parse(fs.readFileSync(path.join(root, "node_modules/@primer/octicons/build/data.json"), "utf8"));
 const pkg = JSON.parse(fs.readFileSync(path.join(root, "node_modules/@primer/octicons/package.json"), "utf8"));

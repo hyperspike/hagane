@@ -8,7 +8,7 @@ import ErrorState from "@/components/ErrorState.vue";
 import Icon from "@/components/Icon.vue";
 import ForkButton from "@/components/ForkButton.vue";
 import Loading from "@/components/Loading.vue";
-import { branchesLink, issuesLink, ownerLink, param, pullsLink, repoLink, settingsLink } from "@/lib/links";
+import { actionsLink, branchesLink, issuesLink, ownerLink, param, pullsLink, repoLink, settingsLink } from "@/lib/links";
 import { call, useLoad } from "@/lib/load";
 import { provideRepo } from "@/lib/repo";
 import { SETTINGS_PERMS } from "@/lib/settings";
@@ -26,6 +26,8 @@ const canIssues = computed(() => !!repo.data?.viewer_permissions?.includes("repo
 const issuesActive = computed(() => ["issues", "issue", "new-issue", "labels", "milestones"].includes(String(route.name)));
 const canPulls = computed(() => !!repo.data?.viewer_permissions?.includes("repo.pulls.read"));
 const pullsActive = computed(() => ["pulls", "pull", "pull-commits", "pull-files", "merge-queue"].includes(String(route.name)));
+const canActions = computed(() => !!repo.data?.viewer_permissions?.includes("repo.actions.read"));
+const actionsActive = computed(() => ["actions", "run"].includes(String(route.name)));
 const branchesActive = computed(() => ["branches", "compare"].includes(String(route.name)));
 </script>
 
@@ -57,6 +59,9 @@ const branchesActive = computed(() => ["branches", "compare"].includes(String(ro
           </RouterLink>
           <RouterLink v-if="canPulls" :to="pullsLink(ref)" class="tab" :class="{ active: pullsActive }" :aria-current="pullsActive ? 'page' : undefined">
             <Icon name="git-pull-request" />Pull requests
+          </RouterLink>
+          <RouterLink v-if="canActions" :to="actionsLink(ref)" class="tab" :class="{ active: actionsActive }" :aria-current="actionsActive ? 'page' : undefined">
+            <Icon name="workflow" />Actions
           </RouterLink>
           <RouterLink :to="branchesLink(ref)" class="tab" :class="{ active: branchesActive }" :aria-current="branchesActive ? 'page' : undefined">
             <Icon name="git-branch" />Branches

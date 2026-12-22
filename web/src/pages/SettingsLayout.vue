@@ -18,10 +18,10 @@ const any = computed(() => SETTINGS_PERMS.some(can));
 const general = computed(() => SETTINGS_PERMS.filter((p) => p !== "repo.webhooks.read").some(can));
 const section = computed(() => {
   const n = String(route.name);
-  return n.startsWith("settings-hook") ? "hooks" : n.startsWith("settings-rule") ? "rules" : n === "settings-runners" ? "runners" : "general";
+  return n.startsWith("settings-hook") ? "hooks" : n.startsWith("settings-rule") ? "rules" : n === "settings-runners" ? "runners" : n === "settings-secrets" ? "secrets" : "general";
 });
 const allowed = computed(() =>
-  section.value === "hooks" ? can("repo.webhooks.read") : section.value === "rules" ? can("repo.rulesets.read") : section.value === "runners" ? can("repo.runners.write") : general.value,
+  section.value === "hooks" ? can("repo.webhooks.read") : section.value === "rules" ? can("repo.rulesets.read") : section.value === "runners" ? can("repo.runners.write") : section.value === "secrets" ? can("repo.secrets.write") : general.value,
 );
 const denied = new ApiError(403, { title: "Forbidden", detail: "You can't change this repository's settings." });
 </script>
@@ -39,6 +39,9 @@ const denied = new ApiError(403, { title: "Forbidden", detail: "You can't change
         </RouterLink>
         <RouterLink v-if="can('repo.runners.write')" :to="{ name: 'settings-runners', params: { owner: repoRef.owner, repo: repoRef.repo } }" :class="{ on: section === 'runners' }" :aria-current="section === 'runners' ? 'page' : undefined">
           <Icon name="cpu" />Runners
+        </RouterLink>
+        <RouterLink v-if="can('repo.secrets.write')" :to="{ name: 'settings-secrets', params: { owner: repoRef.owner, repo: repoRef.repo } }" :class="{ on: section === 'secrets' }" :aria-current="section === 'secrets' ? 'page' : undefined">
+          <Icon name="lock" />Secrets and variables
         </RouterLink>
         <RouterLink v-if="can('repo.webhooks.read')" :to="hooksLink(repoRef)" :class="{ on: section === 'hooks' }" :aria-current="section === 'hooks' ? 'page' : undefined">
           <Icon name="webhook" />Webhooks
