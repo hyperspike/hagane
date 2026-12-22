@@ -48,3 +48,23 @@ test("workflow policy: round trip; paths only with paths; write keys only", () =
   const g = { ...f, agentApproval: "always" as const, agentWrite: [] };
   assert.deepEqual(fromForm(g, true).rules, [{ type: "workflow_policy", parameters: { fork_approval: "first_time", agent_approval: "always", agent_oidc: true } }]);
 });
+
+test("required workflows: round trip, blank rows dropped, a bare tag name pinned as a tag", () => {
+  const sha = "a".repeat(40);
+  const p = { ...rs, rules: [{ type: "required_workflows", parameters: { workflows: [{ repository: "acme/handbook", path: ".github/workflows/scan.yml", ref: sha }] } }] } as unknown as Ruleset;
+  const f = toForm(p);
+  assert.deepEqual(f.required, [{ repository: "acme/handbook", path: ".github/workflows/scan.yml", ref: sha }]);
+  f.required.push({ repository: " acme/tools ", path: ".forgejo/workflows/lint.yaml", ref: "v1.2" }, { repository: "", path: ".github/workflows/", ref: "" });
+  assert.deepEqual(fromForm(f, true).rules, [
+    {
+      type: "required_workflows",
+      parameters: {
+        workflows: [
+          { repository: "acme/handbook", path: ".github/workflows/scan.yml", ref: sha },
+          { repository: "acme/tools", path: ".forgejo/workflows/lint.yaml", ref: "refs/tags/v1.2" },
+        ],
+      },
+    },
+  ]);
+  assert.equal(blankForm(true).required.length, 1);
+});

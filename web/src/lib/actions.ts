@@ -58,4 +58,10 @@ export function duration(from?: string, to?: string, now = Date.now()): string {
 }
 
 /** .github/workflows/ci.yml → ci.yml */
-export const workflowFile = (w: string) => w.split("/").pop() ?? w;
+// A run's workflow: a path of the repo's own (.github/workflows/ci.yml), or
+// a required workflow's OWNER/REPO/PATH@REF.
+const REQUIRED = /^([^/]+\/[^/]+)\/(.+)@([^@]+)$/;
+export const workflowFile = (w: string) => {
+  const m = REQUIRED.exec(w);
+  return m && !w.startsWith(".") ? `${m[2]!.split("/").pop()} (required, from ${m[1]})` : (w.split("/").pop() ?? w);
+};

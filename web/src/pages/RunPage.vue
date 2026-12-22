@@ -167,12 +167,18 @@ async function decide(what: "approve" | "always" | "deny") {
         <h3 id="rp-ap-h" class="box-header hh"><Icon name="shield" /> This run waits for approval</h3>
         <div class="apad stack-sm">
           <p class="small">
+            <template v-if="run.trust === 'agent'"
+              >It's an agent's run<template v-if="run.actor"> by <strong>{{ run.actor.login }}</strong></template>, and this branch's Actions policy has agents' runs wait
+              for approval. It runs the default branch's workflows with no secrets; look at what it changed before you approve.</template
+            >
+            <template v-else>
             It's from a fork's pull request<template v-if="run.actor"> by <strong>{{ run.actor.login }}</strong></template>, who isn't trusted in this repository yet. Its
             workflows are this repository's, not the fork's, and it gets no secrets and a read-only token; read the pull request's changes before you approve.
+          </template>
           </p>
           <div v-if="canApprove" class="field-row">
             <button type="button" class="btn btn-primary" :disabled="busy" @click="decide('approve')"><Icon name="check" />Approve and run</button>
-            <button v-if="run.actor" type="button" class="btn" :disabled="busy" @click="decide('always')"><Icon name="check" />Approve, and always trust {{ run.actor.login }}</button>
+            <button v-if="run.actor && run.trust !== 'agent'" type="button" class="btn" :disabled="busy" @click="decide('always')"><Icon name="check" />Approve, and always trust {{ run.actor.login }}</button>
             <button type="button" class="btn btn-danger" :disabled="busy" @click="decide('deny')"><Icon name="x" />Don't run</button>
           </div>
           <p v-else class="small secondary">Someone who can write to this repository has to approve it.</p>

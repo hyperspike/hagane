@@ -1,6 +1,9 @@
 // Rulesets as a form: which rules, their parameters, which refs and repos,
 // who bypasses; to and from the API's shape, and a one-line summary.
 import type { BypassActor, CreateRuleset, Ruleset, RulesetRule } from "@/api/types";
+import type { components } from "@/api/schema";
+
+type RequiredWorkflow = components["schemas"]["RequiredWorkflow"];
 
 type RuleType = RulesetRule["type"];
 export const RULES: { type: RuleType; label: string; help: string }[] = [
@@ -14,6 +17,7 @@ export const RULES: { type: RuleType; label: string; help: string }[] = [
   { type: "creation", label: "Block creation", help: "Nobody may create a matching ref." },
   { type: "update", label: "Block updates", help: "Nobody may move a matching ref, merging included." },
   { type: "agents", label: "Keep agents out", help: "Agents may not create, update or delete a matching ref." },
+  { type: "required_workflows", label: "Require workflows", help: "Pinned workflows, from any repository in the enterprise, run on every push and pull request here, and must pass to merge." },
   { type: "workflow_policy", label: "Actions policy", help: "Which runs wait for approval, and what agents' runs may do. It blocks no push." },
 ];
 /** What an agent run's job token may be given write on. */
@@ -45,9 +49,15 @@ export interface RulesetForm {
   agentPaths: string;
   agentOidc: boolean;
   agentWrite: string[];
+  required: RequiredWorkflow[];
   bypass: BypassActor[];
 }
 
+// A pinned ref: a full sha as it is, a tag as refs/tags/NAME (a bare name is taken as a tag's).
+export const refOf = (s: string) => {
+  const t = s.trim();
+  return /^[0-9a-f]{40}([0-9a-f]{24})?$/.test(t) || t.startsWith("refs/") ? t : t ? `refs/tags/${t}` : "";
+};
 const lines = (s: string) => s.split(/[\n,]/).map((x) => x.trim()).filter(Boolean);
 const join = (a: readonly string[] | undefined) => (a ?? []).join("\n");
 
@@ -76,6 +86,7 @@ export function blankForm(org: boolean): RulesetForm {
     agentPaths: "",
     agentOidc: false,
     agentWrite: [],
+    required: [{ repository: "", path: ".github/workflows/", ref: "" }],
     bypass: [],
   };
 }
@@ -83,7 +94,7 @@ export function blankForm(org: boolean): RulesetForm {
 export function toForm(r: Ruleset): RulesetForm {
   const f = blankForm(false);
   const param = (t: RuleType) => r.rules.find((x) => x.type === t)?.parameters ?? {};
-  const pr = param("pull_request"), sc = param("required_status_checks"), mq = param("merge_queue"), wp = param("workflow_policy");
+  const pr = param("pull_request"), sc = param("required_status_checks"), mq = param("merge_queue"), wp = param("workflow_policy"), rw = param("required_workflows");
   return {
     ...f,
     name: r.name,
@@ -109,6 +120,7 @@ export function toForm(r: Ruleset): RulesetForm {
     agentPaths: join(wp.agent_approval_paths),
     agentOidc: !!wp.agent_oidc,
     agentWrite: Object.entries(wp.agent_token_permissions ?? {}).filter(([, v]) => v === "write").map(([k]) => k),
+    required: rw.workflows?.length ? rw.workflows.map((w) => ({ ...w })) : f.required,
     bypass: r.bypass_actors.map((b) => ({ ...b })),
   };
 }
@@ -130,6 +142,11 @@ export function fromForm(f: RulesetForm, org: boolean): CreateRuleset {
       return { type: r.type, parameters: { required_status_checks: lines(f.checks).map((context) => ({ context })), strict_required_status_checks_policy: f.strict } };
     if (r.type === "merge_queue")
       return { type: r.type, parameters: { merge_method: f.queueMethod, max_entries_to_build: f.queueBatch, check_response_timeout_minutes: f.queueTimeout } };
+    if (r.type === "required_workflows")
+      return {
+        type: r.type,
+        parameters: { workflows: f.required.filter((w) => w.repository.trim()).map((w) => ({ repository: w.repository.trim(), path: w.path.trim(), ref: refOf(w.ref) })) },
+      };
     if (r.type === "workflow_policy")
       return {
         type: r.type,

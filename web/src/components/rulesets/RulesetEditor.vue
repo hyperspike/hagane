@@ -176,6 +176,33 @@ const bypassHelp = { user: "A user or bot, by login", team: "A team of the repos
                   <input id="re-qt" v-model.number="form.queueTimeout" type="number" min="1" max="360" class="input" />
                 </div>
               </div>
+              <div v-if="r.type === 'required_workflows' && form.rules.required_workflows" class="params stack-sm">
+                <p class="small secondary">
+                  Each runs from its own repository, pinned to a commit or tag, whatever this repository's files say. Its repository must be in this enterprise,
+                  and readable by you.
+                </p>
+                <div v-for="(w, i) in form.required" :key="i" class="rw">
+                  <div class="field">
+                    <label :for="`re-rw-repo-${i}`">Repository</label>
+                    <input :id="`re-rw-repo-${i}`" v-model="w.repository" class="input mono" placeholder="org/repo" autocomplete="off" spellcheck="false" />
+                  </div>
+                  <div class="field">
+                    <label :for="`re-rw-path-${i}`">Workflow file</label>
+                    <input :id="`re-rw-path-${i}`" v-model="w.path" class="input mono" autocomplete="off" spellcheck="false" />
+                  </div>
+                  <div class="field">
+                    <label :for="`re-rw-ref-${i}`">Commit or tag</label>
+                    <input :id="`re-rw-ref-${i}`" v-model="w.ref" class="input mono" placeholder="v1.2 or a full sha" autocomplete="off" spellcheck="false" />
+                  </div>
+                  <button v-if="form.required.length > 1" type="button" class="btn btn-small rw-x" :aria-label="`Remove required workflow ${i + 1}`" @click="form.required.splice(i, 1)">
+                    Remove
+                  </button>
+                </div>
+                <p class="help small secondary">Never a branch, so what runs changes only when this rule does. A tag can still be moved by whoever may write its repository's tags.</p>
+                <p v-if="form.required.length < 10">
+                  <button type="button" class="btn btn-small" @click="form.required.push({ repository: '', path: '.github/workflows/', ref: '' })">Add a workflow</button>
+                </p>
+              </div>
               <div v-if="r.type === 'workflow_policy' && form.rules.workflow_policy" class="params stack-sm">
                 <fieldset class="plain stack-xs">
                   <legend class="label">Fork pull requests' runs wait for approval</legend>
@@ -356,5 +383,16 @@ legend.label {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--space-1) var(--space-3);
+}
+
+.rw {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1fr) auto;
+  gap: var(--space-2);
+  align-items: end;
+}
+
+.rw-x {
+  margin-bottom: 4px;
 }
 </style>
