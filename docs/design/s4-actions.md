@@ -1,6 +1,6 @@
 # S4: Actions
 
-*Design, 2026-12-21. Built so far: A1 (the runner service), A2 (workflows on push and pull requests), A3 (job tokens, and git with them) and A4 (secrets, variables, and the run API).*
+*Design, 2026-12-21. Built so far: A1 (the runner service), A2 (workflows on push and pull requests), A3 (job tokens, and git with them), A4 (secrets, variables, and the run API) and A5 (the trust table, and the escape spike).*
 
 S4's exit is **CI, plus the agent sandbox, on Hagane** (architecture §8): stock forgejo-runner and gitea-runner register with Hagane and run GitHub-Actions workflows, and agent work runs under the trusted-workflow policy instead of forge-operator's fork, home repo and main repo layout. The behaviour to match is in the [Actions inventory](../research/inventory/actions.md). This page settles how Hagane does it, and where it deliberately does not copy Forgejo.
 
@@ -123,6 +123,7 @@ Notes:
   - Job tokens that can always write: tokens are capped, and the cap is enforced (§5).
 - Agent runs schedule **only on `agent`-class runners**, which can't be enterprise-scoped. So an instance-wide runner never takes agent work (architecture §5, #2). A standard runner never takes an agent run, even when the labels match.
 - **The escape spike** (architecture §5, #10) runs against this table before A5 lands: an agent PR that edits `.github/workflows` must not run its edit, see a secret, or write with its token.
+- *As built (A5):* `actions.Trust` is the table, with a table test. Whether a pull request is a fork's comes from the database, never the event's payload. An untrusted fork's run and its jobs are `waiting`, which only approval moves; `repo.actions.approve` (writers; never agents) approves once, or always (an `actions_trust` row), or denies. A rerun of a run that wasn't approved waits again. `pull_request_target` runs the default branch's workflows at its tip, as that commit, so a default checkout is no one's change. Agent runs need no approval until `workflow_policy` brings the threshold (A8). The escape spike is `TestEscapeSpike`.
 
 ## 5. Tokens
 

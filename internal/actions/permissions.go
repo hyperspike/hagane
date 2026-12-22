@@ -35,7 +35,7 @@ var DefaultPermissions = []string{"repo.contents.read", "repo.metadata.read"}
 
 // JobPermissions are the Hagane permissions of a job's token: job's
 // permissions: if it has one, else its workflow's, else the default; a
-// run whose trust isn't "trusted" gets only reads.
+// run whose trust may not write (Writes) gets only reads.
 func JobPermissions(workflow, job *yaml.Node, trust string) ([]string, error) {
 	n := job
 	if n == nil || n.Kind == 0 {
@@ -85,7 +85,7 @@ func JobPermissions(workflow, job *yaml.Node, trust string) ([]string, error) {
 	default:
 		return nil, fmt.Errorf("permissions: a map, read-all or write-all")
 	}
-	if trust != "trusted" {
+	if !Writes(trust) {
 		perms = slices.DeleteFunc(perms, func(p string) bool { return !isRead(p) })
 	}
 	sort.Strings(perms)

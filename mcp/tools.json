@@ -3983,6 +3983,51 @@
     }
   },
   {
+    "name": "list_actions_trusted",
+    "title": "List whom the repo trusts with fork pull requests' runs",
+    "description": "List whom the repo trusts with fork pull requests' runs. Their fork pull requests' runs need no approval. Approving a run always adds its poster.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "listActionsTrusted",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/actions/trusted"
+    }
+  },
+  {
     "name": "list_agents",
     "title": "List the org's agents",
     "description": "List the org's agents.",
@@ -6684,7 +6729,9 @@
           "type": "string"
         },
         "status": {
+          "description": "waiting is a fork pull request's run waiting for approval.",
           "enum": [
+            "waiting",
             "queued",
             "running",
             "success",

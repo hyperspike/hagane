@@ -1,0 +1,17 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/LoginParam'}
+delete:
+  operationId: removeActionsTrust
+  summary: Stop trusting someone with fork pull requests' runs
+  description: Their later fork pull requests' runs wait for approval again.
+  tags: [actions]
+  x-permission: repo.actions.approve
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: actions.trust.removed}
+  responses:
+    '204': {description: Removed.}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

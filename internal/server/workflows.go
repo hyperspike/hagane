@@ -30,6 +30,13 @@ func runAPI(r db.ListWorkflowRunsRow, by map[uuid.UUID]api.PrincipalRef) api.Wor
 	if r.ActorID != nil {
 		out.Actor = by[*r.ActorID]
 	}
+	out.Approval = api.WorkflowRunApproval(r.Approval)
+	if r.ApprovalBy != nil {
+		out.ApprovalBy = by[*r.ApprovalBy]
+	}
+	if r.ApprovalAt != nil {
+		out.ApprovalAt = *r.ApprovalAt
+	}
 	if r.StartedAt != nil {
 		out.StartedAt = *r.StartedAt
 	}
@@ -59,7 +66,7 @@ func (s *Server) ListWorkflowRuns(ctx context.Context, req api.ListWorkflowRunsR
 	}
 	var ids []uuid.UUID
 	for _, r := range rows {
-		ids = append(ids, idsOf(r.ActorID)...)
+		ids = append(ids, idsOf(r.ActorID, r.ApprovalBy)...)
 	}
 	by, err := refs(ctx, ids)
 	if err != nil {
@@ -86,7 +93,7 @@ func (s *Server) run(ctx context.Context, number int64) (db.ListWorkflowRunsRow,
 		return db.ListWorkflowRunsRow{}, api.WorkflowRun{}, internalError(err)
 	}
 	row := db.ListWorkflowRunsRow(r)
-	by, err := refs(ctx, idsOf(row.ActorID))
+	by, err := refs(ctx, idsOf(row.ActorID, row.ApprovalBy))
 	if err != nil {
 		return row, api.WorkflowRun{}, internalError(err)
 	}
@@ -193,6 +200,10 @@ func (s *Server) runChange(ctx context.Context, number int64, result string, err
 		return api.WorkflowRun{}, problem(http.StatusConflict, "running", "The run is still running; cancel it first.")
 	case "nothing":
 		return api.WorkflowRun{}, problem(http.StatusConflict, "nothing_failed", "No job of the run failed or was cancelled.")
+	case "not_waiting":
+		return api.WorkflowRun{}, problem(http.StatusConflict, "not_waiting", "The run isn't waiting for approval.")
+	case "no_actor":
+		return api.WorkflowRun{}, problem(http.StatusConflict, "no_actor", "The run's poster is gone: approve it once.")
 	}
 	_, out, err := s.run(ctx, number)
 	if err != nil {
@@ -237,6 +248,69 @@ func (s *Server) RerunFailedJobs(ctx context.Context, req api.RerunFailedJobsReq
 		return nil, err
 	}
 	return api.RerunFailedJobs201JSONResponse(out), nil
+}
+
+func (s *Server) ApproveWorkflowRun(ctx context.Context, req api.ApproveWorkflowRunRequestObject) (api.ApproveWorkflowRunResponseObject, error) {
+	always := req.Body != nil && req.Body.Always
+	res, err := q(ctx).ActionsApprove(ctx, db.ActionsApproveParams{Repo: uuid.MustParse(s.repoFrom(ctx).ID), Number: req.RunNumber,
+		Always: always, Now: s.now()})
+	out, err := s.runChange(ctx, req.RunNumber, res, err)
+	if err != nil {
+		return nil, err
+	}
+	st := stateFrom(ctx)
+	st.detail["always"] = always
+	if always && out.Actor.Login != "" {
+		st.detail["trusted"] = out.Actor.Login
+	}
+	return api.ApproveWorkflowRun200JSONResponse(out), nil
+}
+
+func (s *Server) DenyWorkflowRun(ctx context.Context, req api.DenyWorkflowRunRequestObject) (api.DenyWorkflowRunResponseObject, error) {
+	res, err := q(ctx).ActionsDeny(ctx, db.ActionsDenyParams{Repo: uuid.MustParse(s.repoFrom(ctx).ID), Number: req.RunNumber, Now: s.now()})
+	out, err := s.runChange(ctx, req.RunNumber, res, err)
+	if err != nil {
+		return nil, err
+	}
+	return api.DenyWorkflowRun200JSONResponse(out), nil
+}
+
+func (s *Server) ListActionsTrusted(ctx context.Context, _ api.ListActionsTrustedRequestObject) (api.ListActionsTrustedResponseObject, error) {
+	rows, err := q(ctx).ListActionsTrust(ctx, uuid.MustParse(s.repoFrom(ctx).ID))
+	if err != nil {
+		return nil, internalError(err)
+	}
+	var ids []uuid.UUID
+	for _, r := range rows {
+		ids = append(ids, idsOf(&r.PrincipalID, r.GrantedBy)...)
+	}
+	by, err := refs(ctx, ids)
+	if err != nil {
+		return nil, internalError(err)
+	}
+	page := api.ActionsTrustPage{Items: []api.ActionsTrust{}}
+	for _, r := range rows {
+		t := api.ActionsTrust{User: by[r.PrincipalID], CreatedAt: r.CreatedAt}
+		if r.GrantedBy != nil {
+			t.GrantedBy = by[*r.GrantedBy]
+		}
+		page.Items = append(page.Items, t)
+	}
+	return api.ListActionsTrusted200JSONResponse(page), nil
+}
+
+func (s *Server) RemoveActionsTrust(ctx context.Context, req api.RemoveActionsTrustRequestObject) (api.RemoveActionsTrustResponseObject, error) {
+	res, err := q(ctx).ActionsUntrust(ctx, db.ActionsUntrustParams{Repo: uuid.MustParse(s.repoFrom(ctx).ID), Login: req.Login})
+	if err != nil {
+		return nil, internalError(err)
+	}
+	if res != "true" {
+		return nil, notFound()
+	}
+	st := stateFrom(ctx)
+	st.resource = "actions_trust:" + s.repoFrom(ctx).ID + "/" + strings.ToLower(req.Login)
+	st.detail = map[string]any{"login": req.Login}
+	return api.RemoveActionsTrust204Response{}, nil
 }
 
 // --- secrets and variables ---

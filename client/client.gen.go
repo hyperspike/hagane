@@ -1449,6 +1449,7 @@ const (
 	JobRunning   WorkflowJobStatus = "running"
 	JobSkipped   WorkflowJobStatus = "skipped"
 	JobSuccess   WorkflowJobStatus = "success"
+	JobWaiting   WorkflowJobStatus = "waiting"
 )
 
 // Valid indicates whether the value is a known member of the WorkflowJobStatus enum.
@@ -1467,6 +1468,26 @@ func (e WorkflowJobStatus) Valid() bool {
 	case JobSkipped:
 		return true
 	case JobSuccess:
+		return true
+	case JobWaiting:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for WorkflowRunApproval.
+const (
+	RunApproved WorkflowRunApproval = "approved"
+	RunDenied   WorkflowRunApproval = "denied"
+)
+
+// Valid indicates whether the value is a known member of the WorkflowRunApproval enum.
+func (e WorkflowRunApproval) Valid() bool {
+	switch e {
+	case RunApproved:
+		return true
+	case RunDenied:
 		return true
 	default:
 		return false
@@ -1508,6 +1529,7 @@ const (
 	RunRunning   WorkflowRunStatus = "running"
 	RunSkipped   WorkflowRunStatus = "skipped"
 	RunSuccess   WorkflowRunStatus = "success"
+	RunWaiting   WorkflowRunStatus = "waiting"
 )
 
 // Valid indicates whether the value is a known member of the WorkflowRunStatus enum.
@@ -1524,6 +1546,8 @@ func (e WorkflowRunStatus) Valid() bool {
 	case RunSkipped:
 		return true
 	case RunSuccess:
+		return true
+	case RunWaiting:
 		return true
 	default:
 		return false
@@ -2001,6 +2025,22 @@ type ActionsSecretPage struct {
 	Items []ActionsSecret `json:"items"`
 }
 
+// ActionsTrust defines model for ActionsTrust.
+type ActionsTrust struct {
+	CreatedAt time.Time `json:"created_at"`
+
+	// GrantedBy Who did something. Absent fields are empty, as for a principal that was purged (login "ghost").
+	GrantedBy *PrincipalRef `json:"granted_by,omitempty"`
+
+	// User Who did something. Absent fields are empty, as for a principal that was purged (login "ghost").
+	User PrincipalRef `json:"user"`
+}
+
+// ActionsTrustPage defines model for ActionsTrustPage.
+type ActionsTrustPage struct {
+	Items []ActionsTrust `json:"items"`
+}
+
 // ActionsVariable defines model for ActionsVariable.
 type ActionsVariable struct {
 	CreatedAt time.Time `json:"created_at"`
@@ -2123,6 +2163,12 @@ type ApprovalDecision struct {
 type ApprovalPage struct {
 	Items      []Approval `json:"items"`
 	NextCursor *string    `json:"next_cursor"`
+}
+
+// ApproveWorkflowRun defines model for ApproveWorkflowRun.
+type ApproveWorkflowRun struct {
+	// Always Trust its poster from now on (their later fork pull requests run unapproved), and approve their other waiting runs.
+	Always *bool `json:"always,omitempty"`
 }
 
 // AuditAnchor defines model for AuditAnchor.
@@ -4864,6 +4910,13 @@ type WorkflowRun struct {
 	// Actor Who did something. Absent fields are empty, as for a principal that was purged (login "ghost").
 	Actor *PrincipalRef `json:"actor,omitempty"`
 
+	// Approval An untrusted fork's run: approved, or denied (it was cancelled unrun). Absent while it waits.
+	Approval   *WorkflowRunApproval `json:"approval,omitempty"`
+	ApprovalAt *time.Time           `json:"approval_at,omitempty"`
+
+	// ApprovalBy Who did something. Absent fields are empty, as for a principal that was purged (login "ghost").
+	ApprovalBy *PrincipalRef `json:"approval_by,omitempty"`
+
 	// Attempt Counts from 1; each rerun adds one.
 	Attempt   int       `json:"attempt"`
 	CreatedAt time.Time `json:"created_at"`
@@ -4884,18 +4937,23 @@ type WorkflowRun struct {
 	Sha string `json:"sha"`
 
 	// SourceSha The commit its workflow was read from: the default branch's, for a bot or agent.
-	SourceSha *string           `json:"source_sha,omitempty"`
-	StartedAt *time.Time        `json:"started_at,omitempty"`
-	Status    WorkflowRunStatus `json:"status"`
+	SourceSha *string    `json:"source_sha,omitempty"`
+	StartedAt *time.Time `json:"started_at,omitempty"`
 
-	// Trust What the run was trusted with (secrets, a writing token, which runners).
+	// Status waiting is a fork pull request's run waiting for approval.
+	Status WorkflowRunStatus `json:"status"`
+
+	// Trust What the run was trusted with. trusted: a push, or a pull request within the repo (secrets, a token as its workflow asks). fork: a fork's pull request from someone who writes here or is trusted (no secrets, a reading token). untrusted: anyone else's (its base's workflows, after approval). default: pull_request_target (the default branch's workflows, with secrets). agent: a bot's or agent's (the default branch's workflows, no secrets, a reading token, agent runners only).
 	Trust WorkflowRunTrust `json:"trust"`
 
 	// Workflow The workflow file, such as .github/workflows/ci.yml.
 	Workflow string `json:"workflow"`
 }
 
-// WorkflowRunTrust What the run was trusted with (secrets, a writing token, which runners).
+// WorkflowRunApproval An untrusted fork's run: approved, or denied (it was cancelled unrun). Absent while it waits.
+type WorkflowRunApproval string
+
+// WorkflowRunTrust What the run was trusted with. trusted: a push, or a pull request within the repo (secrets, a token as its workflow asks). fork: a fork's pull request from someone who writes here or is trusted (no secrets, a reading token). untrusted: anyone else's (its base's workflows, after approval). default: pull_request_target (the default branch's workflows, with secrets). agent: a bot's or agent's (the default branch's workflows, no secrets, a reading token, agent runners only).
 type WorkflowRunTrust string
 
 // WorkflowRunPage defines model for WorkflowRunPage.
@@ -4904,7 +4962,7 @@ type WorkflowRunPage struct {
 	NextCursor *string       `json:"next_cursor,omitempty"`
 }
 
-// WorkflowRunStatus defines model for WorkflowRunStatus.
+// WorkflowRunStatus waiting is a fork pull request's run waiting for approval.
 type WorkflowRunStatus string
 
 // WorkflowStep defines model for WorkflowStep.
@@ -6018,6 +6076,9 @@ type UpdateRepositoryJSONRequestBody = UpdateRepository
 
 // CreateRepoRunnerTokenJSONRequestBody defines body for CreateRepoRunnerToken for application/json ContentType.
 type CreateRepoRunnerTokenJSONRequestBody = CreateRunnerToken
+
+// ApproveWorkflowRunJSONRequestBody defines body for ApproveWorkflowRun for application/json ContentType.
+type ApproveWorkflowRunJSONRequestBody = ApproveWorkflowRun
 
 // PutRepoSecretJSONRequestBody defines body for PutRepoSecret for application/json ContentType.
 type PutRepoSecretJSONRequestBody = PutActionsSecret
@@ -7890,12 +7951,37 @@ type ClientInterface interface {
 	// Corresponds with GET /repos/{owner}/{repo}/actions/runs/{run_number} (the `GetWorkflowRun` operationId).
 	GetWorkflowRun(ctx context.Context, owner OwnerParam, repo RepoParam, runNumber RunNumberParam, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ApproveWorkflowRunWithBody Approve a fork pull request's waiting run
+	//
+	// Its jobs queue, still with no secrets and a reading token, from its base's workflows. With always, its poster is trusted in the repo from now on, and their other waiting runs are approved too. 409 when it isn't waiting.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/actions/runs/{run_number}/approve (the `ApproveWorkflowRun` operationId).
+	ApproveWorkflowRunWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, runNumber RunNumberParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ApproveWorkflowRun Approve a fork pull request's waiting run
+	//
+	// Its jobs queue, still with no secrets and a reading token, from its base's workflows. With always, its poster is trusted in the repo from now on, and their other waiting runs are approved too. 409 when it isn't waiting.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/actions/runs/{run_number}/approve (the `ApproveWorkflowRun` operationId).
+	ApproveWorkflowRun(ctx context.Context, owner OwnerParam, repo RepoParam, runNumber RunNumberParam, body ApproveWorkflowRunJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// CancelWorkflowRun Cancel a workflow run
 	//
 	// Its jobs not yet finished are cancelled; a runner running one stops at its next update. 409 when the run has finished.
 	//
 	// Corresponds with POST /repos/{owner}/{repo}/actions/runs/{run_number}/cancel (the `CancelWorkflowRun` operationId).
 	CancelWorkflowRun(ctx context.Context, owner OwnerParam, repo RepoParam, runNumber RunNumberParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DenyWorkflowRun Deny a fork pull request's waiting run
+	//
+	// It's cancelled, unrun; a rerun waits for approval again. 409 when it isn't waiting.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/actions/runs/{run_number}/deny (the `DenyWorkflowRun` operationId).
+	DenyWorkflowRun(ctx context.Context, owner OwnerParam, repo RepoParam, runNumber RunNumberParam, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListRunJobs List a workflow run's jobs
 	//
@@ -7947,6 +8033,20 @@ type ClientInterface interface {
 	//
 	// Corresponds with PUT /repos/{owner}/{repo}/actions/secrets/{name} (the `PutRepoSecret` operationId).
 	PutRepoSecret(ctx context.Context, owner OwnerParam, repo RepoParam, name ActionsNameParam, body PutRepoSecretJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListActionsTrusted List whom the repo trusts with fork pull requests' runs
+	//
+	// Their fork pull requests' runs need no approval. Approving a run always adds its poster.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/actions/trusted (the `ListActionsTrusted` operationId).
+	ListActionsTrusted(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RemoveActionsTrust Stop trusting someone with fork pull requests' runs
+	//
+	// Their later fork pull requests' runs wait for approval again.
+	//
+	// Corresponds with DELETE /repos/{owner}/{repo}/actions/trusted/{login} (the `RemoveActionsTrust` operationId).
+	RemoveActionsTrust(ctx context.Context, owner OwnerParam, repo RepoParam, login LoginParam, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListRepoVariables List the repo's Actions variables
 	//
@@ -12678,6 +12778,44 @@ func (c *Client) GetWorkflowRun(ctx context.Context, owner OwnerParam, repo Repo
 	return c.Client.Do(req)
 }
 
+// ApproveWorkflowRunWithBody Approve a fork pull request's waiting run
+//
+// Its jobs queue, still with no secrets and a reading token, from its base's workflows. With always, its poster is trusted in the repo from now on, and their other waiting runs are approved too. 409 when it isn't waiting.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /repos/{owner}/{repo}/actions/runs/{run_number}/approve (the `ApproveWorkflowRun` operationId).
+func (c *Client) ApproveWorkflowRunWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, runNumber RunNumberParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewApproveWorkflowRunRequestWithBody(c.Server, owner, repo, runNumber, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ApproveWorkflowRun Approve a fork pull request's waiting run
+//
+// Its jobs queue, still with no secrets and a reading token, from its base's workflows. With always, its poster is trusted in the repo from now on, and their other waiting runs are approved too. 409 when it isn't waiting.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /repos/{owner}/{repo}/actions/runs/{run_number}/approve (the `ApproveWorkflowRun` operationId).
+func (c *Client) ApproveWorkflowRun(ctx context.Context, owner OwnerParam, repo RepoParam, runNumber RunNumberParam, body ApproveWorkflowRunJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewApproveWorkflowRunRequest(c.Server, owner, repo, runNumber, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // CancelWorkflowRun Cancel a workflow run
 //
 // Its jobs not yet finished are cancelled; a runner running one stops at its next update. 409 when the run has finished.
@@ -12685,6 +12823,23 @@ func (c *Client) GetWorkflowRun(ctx context.Context, owner OwnerParam, repo Repo
 // Corresponds with POST /repos/{owner}/{repo}/actions/runs/{run_number}/cancel (the `CancelWorkflowRun` operationId).
 func (c *Client) CancelWorkflowRun(ctx context.Context, owner OwnerParam, repo RepoParam, runNumber RunNumberParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewCancelWorkflowRunRequest(c.Server, owner, repo, runNumber)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DenyWorkflowRun Deny a fork pull request's waiting run
+//
+// It's cancelled, unrun; a rerun waits for approval again. 409 when it isn't waiting.
+//
+// Corresponds with POST /repos/{owner}/{repo}/actions/runs/{run_number}/deny (the `DenyWorkflowRun` operationId).
+func (c *Client) DenyWorkflowRun(ctx context.Context, owner OwnerParam, repo RepoParam, runNumber RunNumberParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDenyWorkflowRunRequest(c.Server, owner, repo, runNumber)
 	if err != nil {
 		return nil, err
 	}
@@ -12806,6 +12961,40 @@ func (c *Client) PutRepoSecretWithBody(ctx context.Context, owner OwnerParam, re
 // Corresponds with PUT /repos/{owner}/{repo}/actions/secrets/{name} (the `PutRepoSecret` operationId).
 func (c *Client) PutRepoSecret(ctx context.Context, owner OwnerParam, repo RepoParam, name ActionsNameParam, body PutRepoSecretJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewPutRepoSecretRequest(c.Server, owner, repo, name, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListActionsTrusted List whom the repo trusts with fork pull requests' runs
+//
+// Their fork pull requests' runs need no approval. Approving a run always adds its poster.
+//
+// Corresponds with GET /repos/{owner}/{repo}/actions/trusted (the `ListActionsTrusted` operationId).
+func (c *Client) ListActionsTrusted(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListActionsTrustedRequest(c.Server, owner, repo)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RemoveActionsTrust Stop trusting someone with fork pull requests' runs
+//
+// Their later fork pull requests' runs wait for approval again.
+//
+// Corresponds with DELETE /repos/{owner}/{repo}/actions/trusted/{login} (the `RemoveActionsTrust` operationId).
+func (c *Client) RemoveActionsTrust(ctx context.Context, owner OwnerParam, repo RepoParam, login LoginParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRemoveActionsTrustRequest(c.Server, owner, repo, login)
 	if err != nil {
 		return nil, err
 	}
@@ -23261,6 +23450,67 @@ func NewGetWorkflowRunRequest(server string, owner OwnerParam, repo RepoParam, r
 	return req, nil
 }
 
+// NewApproveWorkflowRunRequest calls the generic ApproveWorkflowRun builder with application/json body
+func NewApproveWorkflowRunRequest(server string, owner OwnerParam, repo RepoParam, runNumber RunNumberParam, body ApproveWorkflowRunJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewApproveWorkflowRunRequestWithBody(server, owner, repo, runNumber, "application/json", bodyReader)
+}
+
+// NewApproveWorkflowRunRequestWithBody constructs an http.Request for the ApproveWorkflowRun method, with any body, and a specified content type
+func NewApproveWorkflowRunRequestWithBody(server string, owner OwnerParam, repo RepoParam, runNumber RunNumberParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "run_number", runNumber, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/actions/runs/" + pathParam2 + "/approve"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewCancelWorkflowRunRequest constructs an http.Request for the CancelWorkflowRun method
 func NewCancelWorkflowRunRequest(server string, owner OwnerParam, repo RepoParam, runNumber RunNumberParam) (*http.Request, error) {
 	var err error
@@ -23292,6 +23542,54 @@ func NewCancelWorkflowRunRequest(server string, owner OwnerParam, repo RepoParam
 	}
 
 	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/actions/runs/" + pathParam2 + "/cancel"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewDenyWorkflowRunRequest constructs an http.Request for the DenyWorkflowRun method
+func NewDenyWorkflowRunRequest(server string, owner OwnerParam, repo RepoParam, runNumber RunNumberParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "run_number", runNumber, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/actions/runs/" + pathParam2 + "/deny"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -23599,6 +23897,95 @@ func NewPutRepoSecretRequestWithBody(server string, owner OwnerParam, repo RepoP
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewListActionsTrustedRequest constructs an http.Request for the ListActionsTrusted method
+func NewListActionsTrustedRequest(server string, owner OwnerParam, repo RepoParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/actions/trusted"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewRemoveActionsTrustRequest constructs an http.Request for the RemoveActionsTrust method
+func NewRemoveActionsTrustRequest(server string, owner OwnerParam, repo RepoParam, login LoginParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "login", login, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/actions/trusted/" + pathParam2
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
 
 	return req, nil
 }
@@ -32957,6 +33344,24 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /repos/{owner}/{repo}/actions/runs/{run_number} (the `GetWorkflowRun` operationId).
 	GetWorkflowRunWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, runNumber RunNumberParam, reqEditors ...RequestEditorFn) (*GetWorkflowRunResponse, error)
 
+	// ApproveWorkflowRunWithBodyWithResponse Approve a fork pull request's waiting run
+	//
+	// Its jobs queue, still with no secrets and a reading token, from its base's workflows. With always, its poster is trusted in the repo from now on, and their other waiting runs are approved too. 409 when it isn't waiting.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/actions/runs/{run_number}/approve (the `ApproveWorkflowRun` operationId).
+	ApproveWorkflowRunWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, runNumber RunNumberParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ApproveWorkflowRunResponse, error)
+
+	// ApproveWorkflowRunWithResponse Approve a fork pull request's waiting run
+	//
+	// Its jobs queue, still with no secrets and a reading token, from its base's workflows. With always, its poster is trusted in the repo from now on, and their other waiting runs are approved too. 409 when it isn't waiting.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/actions/runs/{run_number}/approve (the `ApproveWorkflowRun` operationId).
+	ApproveWorkflowRunWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, runNumber RunNumberParam, body ApproveWorkflowRunJSONRequestBody, reqEditors ...RequestEditorFn) (*ApproveWorkflowRunResponse, error)
+
 	// CancelWorkflowRunWithResponse Cancel a workflow run
 	//
 	// Its jobs not yet finished are cancelled; a runner running one stops at its next update. 409 when the run has finished.
@@ -32965,6 +33370,15 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /repos/{owner}/{repo}/actions/runs/{run_number}/cancel (the `CancelWorkflowRun` operationId).
 	CancelWorkflowRunWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, runNumber RunNumberParam, reqEditors ...RequestEditorFn) (*CancelWorkflowRunResponse, error)
+
+	// DenyWorkflowRunWithResponse Deny a fork pull request's waiting run
+	//
+	// It's cancelled, unrun; a rerun waits for approval again. 409 when it isn't waiting.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/actions/runs/{run_number}/deny (the `DenyWorkflowRun` operationId).
+	DenyWorkflowRunWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, runNumber RunNumberParam, reqEditors ...RequestEditorFn) (*DenyWorkflowRunResponse, error)
 
 	// ListRunJobsWithResponse List a workflow run's jobs
 	//
@@ -33026,6 +33440,24 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with PUT /repos/{owner}/{repo}/actions/secrets/{name} (the `PutRepoSecret` operationId).
 	PutRepoSecretWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, name ActionsNameParam, body PutRepoSecretJSONRequestBody, reqEditors ...RequestEditorFn) (*PutRepoSecretResponse, error)
+
+	// ListActionsTrustedWithResponse List whom the repo trusts with fork pull requests' runs
+	//
+	// Their fork pull requests' runs need no approval. Approving a run always adds its poster.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/actions/trusted (the `ListActionsTrusted` operationId).
+	ListActionsTrustedWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*ListActionsTrustedResponse, error)
+
+	// RemoveActionsTrustWithResponse Stop trusting someone with fork pull requests' runs
+	//
+	// Their later fork pull requests' runs wait for approval again.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /repos/{owner}/{repo}/actions/trusted/{login} (the `RemoveActionsTrust` operationId).
+	RemoveActionsTrustWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, login LoginParam, reqEditors ...RequestEditorFn) (*RemoveActionsTrustResponse, error)
 
 	// ListRepoVariablesWithResponse List the repo's Actions variables
 	//
@@ -42617,6 +43049,68 @@ func (r GetWorkflowRunResponse) ContentType() string {
 	return ""
 }
 
+type ApproveWorkflowRunResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *WorkflowRun
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ApproveWorkflowRunResponse) GetJSON200() *WorkflowRun {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ApproveWorkflowRunResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r ApproveWorkflowRunResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ApproveWorkflowRunResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ApproveWorkflowRunResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ApproveWorkflowRunResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ApproveWorkflowRunResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ApproveWorkflowRunResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type CancelWorkflowRunResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -42673,6 +43167,68 @@ func (r CancelWorkflowRunResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r CancelWorkflowRunResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DenyWorkflowRunResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *WorkflowRun
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r DenyWorkflowRunResponse) GetJSON200() *WorkflowRun {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DenyWorkflowRunResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r DenyWorkflowRunResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DenyWorkflowRunResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DenyWorkflowRunResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DenyWorkflowRunResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DenyWorkflowRunResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DenyWorkflowRunResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -43010,6 +43566,109 @@ func (r PutRepoSecretResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r PutRepoSecretResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListActionsTrustedResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ActionsTrustPage
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListActionsTrustedResponse) GetJSON200() *ActionsTrustPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListActionsTrustedResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListActionsTrustedResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListActionsTrustedResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListActionsTrustedResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListActionsTrustedResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListActionsTrustedResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type RemoveActionsTrustResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r RemoveActionsTrustResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r RemoveActionsTrustResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r RemoveActionsTrustResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RemoveActionsTrustResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RemoveActionsTrustResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RemoveActionsTrustResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -53117,6 +53776,36 @@ func (c *ClientWithResponses) GetWorkflowRunWithResponse(ctx context.Context, ow
 	return ParseGetWorkflowRunResponse(rsp)
 }
 
+// ApproveWorkflowRunWithBodyWithResponse Approve a fork pull request's waiting run
+//
+// Its jobs queue, still with no secrets and a reading token, from its base's workflows. With always, its poster is trusted in the repo from now on, and their other waiting runs are approved too. 409 when it isn't waiting.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/actions/runs/{run_number}/approve (the `ApproveWorkflowRun` operationId).
+func (c *ClientWithResponses) ApproveWorkflowRunWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, runNumber RunNumberParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ApproveWorkflowRunResponse, error) {
+	rsp, err := c.ApproveWorkflowRunWithBody(ctx, owner, repo, runNumber, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseApproveWorkflowRunResponse(rsp)
+}
+
+// ApproveWorkflowRunWithResponse Approve a fork pull request's waiting run
+//
+// Its jobs queue, still with no secrets and a reading token, from its base's workflows. With always, its poster is trusted in the repo from now on, and their other waiting runs are approved too. 409 when it isn't waiting.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/actions/runs/{run_number}/approve (the `ApproveWorkflowRun` operationId).
+func (c *ClientWithResponses) ApproveWorkflowRunWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, runNumber RunNumberParam, body ApproveWorkflowRunJSONRequestBody, reqEditors ...RequestEditorFn) (*ApproveWorkflowRunResponse, error) {
+	rsp, err := c.ApproveWorkflowRun(ctx, owner, repo, runNumber, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseApproveWorkflowRunResponse(rsp)
+}
+
 // CancelWorkflowRunWithResponse Cancel a workflow run
 //
 // Its jobs not yet finished are cancelled; a runner running one stops at its next update. 409 when the run has finished.
@@ -53130,6 +53819,21 @@ func (c *ClientWithResponses) CancelWorkflowRunWithResponse(ctx context.Context,
 		return nil, err
 	}
 	return ParseCancelWorkflowRunResponse(rsp)
+}
+
+// DenyWorkflowRunWithResponse Deny a fork pull request's waiting run
+//
+// It's cancelled, unrun; a rerun waits for approval again. 409 when it isn't waiting.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/actions/runs/{run_number}/deny (the `DenyWorkflowRun` operationId).
+func (c *ClientWithResponses) DenyWorkflowRunWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, runNumber RunNumberParam, reqEditors ...RequestEditorFn) (*DenyWorkflowRunResponse, error) {
+	rsp, err := c.DenyWorkflowRun(ctx, owner, repo, runNumber, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDenyWorkflowRunResponse(rsp)
 }
 
 // ListRunJobsWithResponse List a workflow run's jobs
@@ -53233,6 +53937,36 @@ func (c *ClientWithResponses) PutRepoSecretWithResponse(ctx context.Context, own
 		return nil, err
 	}
 	return ParsePutRepoSecretResponse(rsp)
+}
+
+// ListActionsTrustedWithResponse List whom the repo trusts with fork pull requests' runs
+//
+// Their fork pull requests' runs need no approval. Approving a run always adds its poster.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/actions/trusted (the `ListActionsTrusted` operationId).
+func (c *ClientWithResponses) ListActionsTrustedWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*ListActionsTrustedResponse, error) {
+	rsp, err := c.ListActionsTrusted(ctx, owner, repo, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListActionsTrustedResponse(rsp)
+}
+
+// RemoveActionsTrustWithResponse Stop trusting someone with fork pull requests' runs
+//
+// Their later fork pull requests' runs wait for approval again.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /repos/{owner}/{repo}/actions/trusted/{login} (the `RemoveActionsTrust` operationId).
+func (c *ClientWithResponses) RemoveActionsTrustWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, login LoginParam, reqEditors ...RequestEditorFn) (*RemoveActionsTrustResponse, error) {
+	rsp, err := c.RemoveActionsTrust(ctx, owner, repo, login, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRemoveActionsTrustResponse(rsp)
 }
 
 // ListRepoVariablesWithResponse List the repo's Actions variables
@@ -61873,6 +62607,53 @@ func ParseGetWorkflowRunResponse(rsp *http.Response) (*GetWorkflowRunResponse, e
 	return response, nil
 }
 
+// ParseApproveWorkflowRunResponse parses an HTTP response from a ApproveWorkflowRunWithResponse call
+func ParseApproveWorkflowRunResponse(rsp *http.Response) (*ApproveWorkflowRunResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ApproveWorkflowRunResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest WorkflowRun
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseCancelWorkflowRunResponse parses an HTTP response from a CancelWorkflowRunWithResponse call
 func ParseCancelWorkflowRunResponse(rsp *http.Response) (*CancelWorkflowRunResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -61893,6 +62674,53 @@ func ParseCancelWorkflowRunResponse(rsp *http.Response) (*CancelWorkflowRunRespo
 			return nil, err
 		}
 		response.JSON202 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDenyWorkflowRunResponse parses an HTTP response from a DenyWorkflowRunWithResponse call
+func ParseDenyWorkflowRunResponse(rsp *http.Response) (*DenyWorkflowRunResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DenyWorkflowRunResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest WorkflowRun
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundResponse
@@ -62156,6 +62984,82 @@ func ParsePutRepoSecretResponse(rsp *http.Response) (*PutRepoSecretResponse, err
 			return nil, err
 		}
 		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListActionsTrustedResponse parses an HTTP response from a ListActionsTrustedWithResponse call
+func ParseListActionsTrustedResponse(rsp *http.Response) (*ListActionsTrustedResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListActionsTrustedResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ActionsTrustPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRemoveActionsTrustResponse parses an HTTP response from a RemoveActionsTrustWithResponse call
+func ParseRemoveActionsTrustResponse(rsp *http.Response) (*RemoveActionsTrustResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RemoveActionsTrustResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundResponse

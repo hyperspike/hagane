@@ -331,6 +331,14 @@ paths:
     $ref: paths/repo-run-rerun.yaml
   /repos/{owner}/{repo}/actions/runs/{run_number}/rerun-failed-jobs:
     $ref: paths/repo-run-rerun-failed.yaml
+  /repos/{owner}/{repo}/actions/runs/{run_number}/approve:
+    $ref: paths/repo-run-approve.yaml
+  /repos/{owner}/{repo}/actions/runs/{run_number}/deny:
+    $ref: paths/repo-run-deny.yaml
+  /repos/{owner}/{repo}/actions/trusted:
+    $ref: paths/repo-actions-trusted.yaml
+  /repos/{owner}/{repo}/actions/trusted/{login}:
+    $ref: paths/repo-actions-trusted-user.yaml
   /repos/{owner}/{repo}/actions/jobs/{job_id}/logs:
     $ref: paths/repo-job-logs.yaml
   /repos/{owner}/{repo}/actions/secrets:
@@ -985,6 +993,12 @@ components:
       $ref: components/actions.yaml#/ActionsVariable
     ActionsVariablePage:
       $ref: components/actions.yaml#/ActionsVariablePage
+    ApproveWorkflowRun:
+      $ref: components/actions.yaml#/ApproveWorkflowRun
+    ActionsTrust:
+      $ref: components/actions.yaml#/ActionsTrust
+    ActionsTrustPage:
+      $ref: components/actions.yaml#/ActionsTrustPage
     PutActionsVariable:
       $ref: components/actions.yaml#/PutActionsVariable
     Webhook:

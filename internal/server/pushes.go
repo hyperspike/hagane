@@ -155,7 +155,7 @@ func (s *Server) handlePush(ctx context.Context, ev RefEvent) error {
 						return err
 					}
 				}
-				pull["head"] = map[string]any{"ref": pr.HeadRef, "sha": u.New}
+				pull["head"] = map[string]any{"ref": pr.HeadRef, "sha": u.New, "cross_repo": pr.CrossRepo}
 				b, _ := json.Marshal(map[string]any{"pull": pull, "after": u.New, "pusher": pusher})
 				if _, err := qs.PullSynchronize(ctx, db.PullSynchronizeParams{IssueID: pr.IssueID, After: u.New, Actor: actor,
 					Payload: b, At: at}); err != nil {

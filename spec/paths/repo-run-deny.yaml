@@ -1,0 +1,22 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RunNumberParam'}
+post:
+  operationId: denyWorkflowRun
+  summary: Deny a fork pull request's waiting run
+  description: It's cancelled, unrun; a rerun waits for approval again. 409 when it isn't waiting.
+  tags: [actions]
+  x-permission: repo.actions.approve
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: workflow.run.denied}
+  responses:
+    '200':
+      description: Denied.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/WorkflowRun'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

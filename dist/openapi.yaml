@@ -5765,6 +5765,116 @@ paths:
           $ref: '#/components/responses/ConflictResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/actions/runs/{run_number}/approve:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/RunNumberParam'
+    post:
+      operationId: approveWorkflowRun
+      summary: Approve a fork pull request's waiting run
+      description: Its jobs queue, still with no secrets and a reading token, from its base's workflows. With always, its poster is trusted in the repo from now on, and their other waiting runs are approved too. 409 when it isn't waiting.
+      tags:
+        - actions
+      x-permission: repo.actions.approve
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: workflow.run.approved
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ApproveWorkflowRun'
+      responses:
+        '200':
+          description: Approved.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkflowRun'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/actions/runs/{run_number}/deny:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/RunNumberParam'
+    post:
+      operationId: denyWorkflowRun
+      summary: Deny a fork pull request's waiting run
+      description: It's cancelled, unrun; a rerun waits for approval again. 409 when it isn't waiting.
+      tags:
+        - actions
+      x-permission: repo.actions.approve
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: workflow.run.denied
+      responses:
+        '200':
+          description: Denied.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkflowRun'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/actions/trusted:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+    get:
+      operationId: listActionsTrusted
+      summary: List whom the repo trusts with fork pull requests' runs
+      description: Their fork pull requests' runs need no approval. Approving a run always adds its poster.
+      tags:
+        - actions
+      x-permission: repo.actions.approve
+      x-surface: both
+      x-agent: allow
+      responses:
+        '200':
+          description: Whom it trusts.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActionsTrustPage'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/actions/trusted/{login}:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/LoginParam'
+    delete:
+      operationId: removeActionsTrust
+      summary: Stop trusting someone with fork pull requests' runs
+      description: Their later fork pull requests' runs wait for approval again.
+      tags:
+        - actions
+      x-permission: repo.actions.approve
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: actions.trust.removed
+      responses:
+        '204':
+          description: Removed.
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /repos/{owner}/{repo}/actions/jobs/{job_id}/logs:
     parameters:
       - $ref: '#/components/parameters/OwnerParam'
@@ -9825,7 +9935,7 @@ components:
           $ref: '#/components/schemas/WorkflowRunStatus'
         trust:
           type: string
-          description: What the run was trusted with (secrets, a writing token, which runners).
+          description: 'What the run was trusted with. trusted: a push, or a pull request within the repo (secrets, a token as its workflow asks). fork: a fork''s pull request from someone who writes here or is trusted (no secrets, a reading token). untrusted: anyone else''s (its base''s workflows, after approval). default: pull_request_target (the default branch''s workflows, with secrets). agent: a bot''s or agent''s (the default branch''s workflows, no secrets, a reading token, agent runners only).'
           enum:
             - trusted
             - fork
@@ -9846,6 +9956,20 @@ components:
           description: Why the workflow couldn't run, when it couldn't.
         actor:
           $ref: '#/components/schemas/PrincipalRef'
+        approval:
+          type: string
+          description: 'An untrusted fork''s run: approved, or denied (it was cancelled unrun). Absent while it waits.'
+          enum:
+            - approved
+            - denied
+          x-enum-varnames:
+            - RunApproved
+            - RunDenied
+        approval_by:
+          $ref: '#/components/schemas/PrincipalRef'
+        approval_at:
+          type: string
+          format: date-time
         created_at:
           type: string
           format: date-time
@@ -9857,7 +9981,9 @@ components:
           format: date-time
     WorkflowRunStatus:
       type: string
+      description: waiting is a fork pull request's run waiting for approval.
       enum:
+        - waiting
         - queued
         - running
         - success
@@ -9865,6 +9991,7 @@ components:
         - cancelled
         - skipped
       x-enum-varnames:
+        - RunWaiting
         - RunQueued
         - RunRunning
         - RunSuccess
@@ -9904,6 +10031,7 @@ components:
         status:
           type: string
           enum:
+            - waiting
             - blocked
             - queued
             - running
@@ -9912,6 +10040,7 @@ components:
             - cancelled
             - skipped
           x-enum-varnames:
+            - JobWaiting
             - JobBlocked
             - JobQueued
             - JobRunning
@@ -10068,6 +10197,34 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/ActionsVariable'
+    ApproveWorkflowRun:
+      type: object
+      properties:
+        always:
+          type: boolean
+          description: Trust its poster from now on (their later fork pull requests run unapproved), and approve their other waiting runs.
+    ActionsTrust:
+      type: object
+      required:
+        - user
+        - created_at
+      properties:
+        user:
+          $ref: '#/components/schemas/PrincipalRef'
+        granted_by:
+          $ref: '#/components/schemas/PrincipalRef'
+        created_at:
+          type: string
+          format: date-time
+    ActionsTrustPage:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ActionsTrust'
     PutActionsVariable:
       type: object
       required:

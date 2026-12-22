@@ -1,0 +1,28 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RunNumberParam'}
+post:
+  operationId: approveWorkflowRun
+  summary: Approve a fork pull request's waiting run
+  description: >-
+    Its jobs queue, still with no secrets and a reading token, from its base's workflows. With always, its poster is trusted
+    in the repo from now on, and their other waiting runs are approved too. 409 when it isn't waiting.
+  tags: [actions]
+  x-permission: repo.actions.approve
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: workflow.run.approved}
+  requestBody:
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/ApproveWorkflowRun'}
+  responses:
+    '200':
+      description: Approved.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/WorkflowRun'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

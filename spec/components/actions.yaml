@@ -55,8 +55,9 @@ RunnerToken:
     expires_at: {type: string, format: date-time}
 WorkflowRunStatus:
   type: string
-  enum: [queued, running, success, failure, cancelled, skipped]
-  x-enum-varnames: [RunQueued, RunRunning, RunSuccess, RunFailure, RunCancelled, RunSkipped]
+  description: waiting is a fork pull request's run waiting for approval.
+  enum: [waiting, queued, running, success, failure, cancelled, skipped]
+  x-enum-varnames: [RunWaiting, RunQueued, RunRunning, RunSuccess, RunFailure, RunCancelled, RunSkipped]
 WorkflowRun:
   type: object
   required: [number, workflow, name, event, ref, sha, status, trust, attempt, created_at]
@@ -71,12 +72,23 @@ WorkflowRun:
     status: {$ref: '#/WorkflowRunStatus'}
     trust:
       type: string
-      description: What the run was trusted with (secrets, a writing token, which runners).
+      description: >-
+        What the run was trusted with. trusted: a push, or a pull request within the repo (secrets, a token as its workflow
+        asks). fork: a fork's pull request from someone who writes here or is trusted (no secrets, a reading token). untrusted:
+        anyone else's (its base's workflows, after approval). default: pull_request_target (the default branch's workflows, with
+        secrets). agent: a bot's or agent's (the default branch's workflows, no secrets, a reading token, agent runners only).
       enum: [trusted, fork, untrusted, default, agent]
       x-enum-varnames: [TrustTrusted, TrustFork, TrustUntrusted, TrustDefault, TrustAgent]
     attempt: {type: integer, description: 'Counts from 1; each rerun adds one.'}
     error: {type: string, description: 'Why the workflow couldn''t run, when it couldn''t.'}
     actor: {$ref: '../openapi.yaml#/components/schemas/PrincipalRef'}
+    approval:
+      type: string
+      description: 'An untrusted fork''s run: approved, or denied (it was cancelled unrun). Absent while it waits.'
+      enum: [approved, denied]
+      x-enum-varnames: [RunApproved, RunDenied]
+    approval_by: {$ref: '../openapi.yaml#/components/schemas/PrincipalRef'}
+    approval_at: {type: string, format: date-time}
     created_at: {type: string, format: date-time}
     started_at: {type: string, format: date-time}
     finished_at: {type: string, format: date-time}
@@ -97,8 +109,8 @@ WorkflowJob:
     name: {type: string}
     status:
       type: string
-      enum: [blocked, queued, running, success, failure, cancelled, skipped]
-      x-enum-varnames: [JobBlocked, JobQueued, JobRunning, JobSuccess, JobFailure, JobCancelled, JobSkipped]
+      enum: [waiting, blocked, queued, running, success, failure, cancelled, skipped]
+      x-enum-varnames: [JobWaiting, JobBlocked, JobQueued, JobRunning, JobSuccess, JobFailure, JobCancelled, JobSkipped]
     runs_on:
       type: array
       items: {type: string}
@@ -186,3 +198,21 @@ JobLogLine:
     index: {type: integer, format: int64}
     at: {type: string, format: date-time}
     content: {type: string}
+ApproveWorkflowRun:
+  type: object
+  properties:
+    always: {type: boolean, description: 'Trust its poster from now on (their later fork pull requests run unapproved), and approve their other waiting runs.'}
+ActionsTrust:
+  type: object
+  required: [user, created_at]
+  properties:
+    user: {$ref: '../openapi.yaml#/components/schemas/PrincipalRef'}
+    granted_by: {$ref: '../openapi.yaml#/components/schemas/PrincipalRef'}
+    created_at: {type: string, format: date-time}
+ActionsTrustPage:
+  type: object
+  required: [items]
+  properties:
+    items:
+      type: array
+      items: {$ref: '#/ActionsTrust'}

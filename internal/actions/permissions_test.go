@@ -32,6 +32,8 @@ func TestJobPermissions(t *testing.T) {
 		{"read-all", "read-all", "", "trusted", "repo.actions.read,repo.contents.read,repo.issues.read,repo.metadata.read,repo.pulls.read"},
 		{"write-all, untrusted", "write-all", "", "agent", "repo.actions.read,repo.contents.read,repo.issues.read,repo.metadata.read,repo.pulls.read"},
 		{"actions", "{actions: write}", "", "trusted", "repo.actions.read,repo.actions.write,repo.metadata.read"},
+		{"pull_request_target writes as asked", "{contents: write}", "", "default", "repo.branches.write,repo.contents.read,repo.metadata.read"},
+		{"a fork's run only reads", "{contents: write}", "", "fork", "repo.contents.read,repo.metadata.read"},
 		{"a write, capped", "{statuses: write}", "", "fork", "repo.contents.read,repo.metadata.read"},
 		{"none", "{contents: none}", "", "trusted", "repo.metadata.read"},
 		{"GitHub's, granting nothing", "{packages: write, id-token: write}", "", "trusted", "repo.metadata.read"},

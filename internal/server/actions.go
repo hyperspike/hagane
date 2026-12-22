@@ -84,6 +84,7 @@ type trigger struct {
 	number        int64
 	headRef       string
 	baseRef       string
+	fork          bool // a pull request from another repo of the network
 }
 
 func (s *Server) triggerEvent(ctx context.Context, svc *actions.Service, ev db.ActionsEventsRow) error {
@@ -93,7 +94,7 @@ func (s *Server) triggerEvent(ctx context.Context, svc *actions.Service, ev db.A
 	if ev.ActorID == uuid.Nil {
 		return nil // Hagane itself, for no one: nothing runs
 	}
-	var t trigger
+	var ts []trigger
 	switch ev.Type {
 	case "push.created", "push.updated":
 		var p struct{ Ref, Before, After string }
@@ -103,56 +104,109 @@ func (s *Server) triggerEvent(ctx context.Context, svc *actions.Service, ev db.A
 		if !strings.HasPrefix(p.Ref, "refs/heads/") && !strings.HasPrefix(p.Ref, "refs/tags/") {
 			return nil
 		}
-		t = trigger{event: "push", ref: p.Ref, sha: p.After, before: p.Before}
+		ts = []trigger{{event: "push", ref: p.Ref, sha: p.After, before: p.Before}}
 	case "pull.opened", "pull.synchronize", "pull.reopened":
 		var p struct {
 			Pull api.Pull `json:"pull"`
 		}
-		if err := json.Unmarshal(ev.Payload, &p); err != nil {
+		if err := json.Unmarshal(ev.Payload, &p); err != nil || p.Pull.Head.Sha == "" {
 			return nil
 		}
-		if p.Pull.Head.CrossRepo || p.Pull.Head.Sha == "" {
-			return nil // fork pull requests wait for the trust rules (A5)
-		}
-		t = trigger{event: "pull_request", action: strings.TrimPrefix(ev.Type, "pull."), ref: "refs/heads/" + p.Pull.Head.Ref,
-			sha: p.Pull.Head.Sha, before: p.Pull.Base.Sha, number: p.Pull.Number, headRef: p.Pull.Head.Ref, baseRef: p.Pull.Base.Ref}
+		ts = []trigger{{event: "pull_request", action: strings.TrimPrefix(ev.Type, "pull."), ref: "refs/heads/" + p.Pull.Head.Ref,
+			sha: p.Pull.Head.Sha, before: p.Pull.Base.Sha, number: p.Pull.Number, headRef: p.Pull.Head.Ref, baseRef: p.Pull.Base.Ref}}
 	default:
 		return nil
 	}
 	key := RepoKey{ID: ev.RepoID.String(), GitdbID: ev.GitdbID}
 	ctx = AsService(ctx)
 
-	// Bots and agents run only the default branch's workflows, on agent
-	// runners (the trusted-workflow policy).
-	trust, class, source := "trusted", "standard", t.sha
-	if ev.ActorKind == "bot" || ev.ActorKind == "agent" {
-		trust, class = "agent", "agent"
-		tip, ok, err := s.git.Branch(ctx, key, ev.DefaultBranch)
-		if err != nil {
+	// Lazily: the default branch's tip, and what the actor may do here.
+	var tip string
+	defaultTip := func() (string, error) {
+		if tip == "" {
+			t, ok, err := s.git.Branch(ctx, key, ev.DefaultBranch)
+			if err != nil || !ok {
+				return "", err
+			}
+			tip = t
+		}
+		return tip, nil
+	}
+	// Who the actor is here, and whether a pull request is a fork's, come
+	// from the database: an event's payload doesn't decide trust.
+	a, err := s.store.Queries().ActionsActor(ctx, db.ActionsActorParams{Repo: ev.RepoID, Actor: ev.ActorID, Number: ts[0].number})
+	if err != nil {
+		return err
+	}
+	who := actions.Actor{Kind: ev.ActorKind, Writes: a.Writes, Trusted: a.Trusted}
+	if ts[0].number != 0 {
+		t := &ts[0]
+		if t.fork = a.Fork; t.fork {
+			t.ref = pullRef(t.number) // the head's mirror in the base
+		}
+		target := *t
+		target.event = "pull_request_target"
+		ts = append(ts, target)
+	}
+	for _, t := range ts {
+		if err := s.triggerRuns(ctx, svc, ev, key, t, actions.Trust(t.event, t.fork, who), defaultTip); err != nil {
 			return err
 		}
-		if !ok {
-			return nil
+	}
+	return nil
+}
+
+// triggerRuns makes the runs t triggers, with trust d.
+func (s *Server) triggerRuns(ctx context.Context, svc *actions.Service, ev db.ActionsEventsRow, key RepoKey, t trigger,
+	d actions.Decision, defaultTip func() (string, error)) error {
+	var source string
+	switch d.From {
+	case actions.FromHead:
+		source = t.sha
+	case actions.FromBase:
+		source = t.before
+		if source == "" {
+			b, ok, err := s.git.Branch(ctx, key, t.baseRef)
+			if err != nil || !ok {
+				return err
+			}
+			source = b
+		}
+	case actions.FromDefault:
+		tip, err := defaultTip()
+		if err != nil || tip == "" {
+			return err // no default branch: nothing runs
 		}
 		source = tip
+	}
+	// pull_request_target runs as the base: the default branch's tip is
+	// its commit, so checking out by default checks out no one's change.
+	ref, sha := t.ref, t.sha
+	if t.event == "pull_request_target" {
+		ref, sha = "refs/heads/"+ev.DefaultBranch, source
 	}
 	wfs, err := s.readWorkflows(ctx, key, source)
 	if err != nil || len(wfs) == 0 {
 		return err
 	}
 	matchRef := t.ref
-	if t.event == "pull_request" {
+	if t.number != 0 {
 		matchRef = "refs/heads/" + t.baseRef
 	}
-	gh := &model.GithubContext{Event: map[string]any{}, EventName: t.event, Ref: t.ref, Sha: t.sha, HeadRef: t.headRef, BaseRef: t.baseRef}
+	gh := &model.GithubContext{Event: map[string]any{}, EventName: t.event, Ref: ref, Sha: sha, HeadRef: t.headRef, BaseRef: t.baseRef}
+	if t.number != 0 {
+		pr := map[string]any{"number": t.number, "head": map[string]any{"ref": t.headRef, "sha": t.sha},
+			"base": map[string]any{"ref": t.baseRef, "sha": t.before}}
+		gh.Event = map[string]any{"number": t.number, "action": t.action, "pull_request": pr}
+	}
 	planned, err := actions.Plan(wfs, actions.Event{Name: t.event, Action: t.action, Ref: matchRef, Git: gh,
-		Changed: func() ([]string, bool, error) { return s.changedPaths(ctx, key, t) }}, class, trust)
+		Changed: func() ([]string, bool, error) { return s.changedPaths(ctx, key, t) }}, d.Class, d.Trust)
 	if err != nil {
 		return err
 	}
 	for _, p := range planned {
-		run := actions.Run{Repo: ev.RepoID, Workflow: p.Workflow, Name: p.Name, Event: t.event, Ref: t.ref, Sha: t.sha,
-			Source: source, Actor: &ev.ActorID, Trust: trust, Jobs: p.Jobs,
+		run := actions.Run{Repo: ev.RepoID, Workflow: p.Workflow, Name: p.Name, Event: t.event, Ref: ref, Sha: sha,
+			Source: source, Actor: &ev.ActorID, Trust: d.Trust, Jobs: p.Jobs,
 			TriggerKey: strings.Join([]string{t.event, t.action, strconv.FormatInt(t.number, 10), t.ref, t.sha, p.Workflow}, ":")}
 		if p.Err != nil {
 			run.Err = p.Err.Error()
@@ -162,7 +216,8 @@ func (s *Server) triggerEvent(ctx context.Context, svc *actions.Service, ev db.A
 			return err
 		}
 		if id != 0 {
-			slog.InfoContext(ctx, "actions: run", "repo", ev.RepoID, "run", n, "workflow", p.Workflow, "event", t.event, "jobs", len(p.Jobs))
+			slog.InfoContext(ctx, "actions: run", "repo", ev.RepoID, "run", n, "workflow", p.Workflow, "event", t.event,
+				"trust", d.Trust, "jobs", len(p.Jobs))
 		}
 	}
 	return nil

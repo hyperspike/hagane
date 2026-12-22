@@ -101,6 +101,9 @@ permissions:
   repo.actions.write:
     resource: repo
     description: Cancel the repo's workflow runs and run them again.
+  repo.actions.approve:
+    resource: repo
+    description: Approve, or deny, the runs of pull requests from forks by people the repo doesn't trust yet, and say whom it trusts.
   repo.secrets.write:
     resource: repo
     description: Set and remove the repo's Actions secrets (seeing only their names) and variables.
@@ -301,7 +304,7 @@ scopes:
     permissions: [repo.actions.read, repo.metadata.read]
   actions:write:
     extends: actions:read
-    permissions: [repo.actions.write]
+    permissions: [repo.actions.write, repo.actions.approve]
   repo:secrets:
     permissions: [repo.secrets.write]
   org:secrets:
@@ -372,7 +375,8 @@ roles:
     write:
       extends: read
       permissions: [repo.branches.write, repo.branches.delete, repo.collaborators.read,
-                    repo.issues.triage, repo.labels.write, repo.pulls.merge, repo.statuses.write, repo.actions.write]
+                    repo.issues.triage, repo.labels.write, repo.pulls.merge, repo.statuses.write, repo.actions.write,
+                    repo.actions.approve]
     maintain:
       extends: write
       permissions: [repo.settings.write, repo.rulesets.read]

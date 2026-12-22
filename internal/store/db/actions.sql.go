@@ -12,6 +12,30 @@ import (
 	"github.com/google/uuid"
 )
 
+const actionsActor = `-- name: ActionsActor :one
+SELECT writes::boolean AS writes, trusted::boolean AS trusted, fork::boolean AS fork
+FROM hagane_actions_actor($1::uuid, $2::uuid, $3::bigint)
+`
+
+type ActionsActorParams struct {
+	Repo   uuid.UUID
+	Actor  uuid.UUID
+	Number int64
+}
+
+type ActionsActorRow struct {
+	Writes  bool
+	Trusted bool
+	Fork    bool
+}
+
+func (q *Queries) ActionsActor(ctx context.Context, arg ActionsActorParams) (ActionsActorRow, error) {
+	row := q.db.QueryRow(ctx, actionsActor, arg.Repo, arg.Actor, arg.Number)
+	var i ActionsActorRow
+	err := row.Scan(&i.Writes, &i.Trusted, &i.Fork)
+	return i, err
+}
+
 const actionsAddJob = `-- name: ActionsAddJob :one
 SELECT hagane_actions_add_job($1::bigint, $2::text, $3::text, $4::bytea,
   $5::text[], $6::text, $7::text[], $8::text, $9::text[], $10::timestamptz)::bigint AS id
@@ -60,6 +84,30 @@ type ActionsAdvanceParams struct {
 func (q *Queries) ActionsAdvance(ctx context.Context, arg ActionsAdvanceParams) error {
 	_, err := q.db.Exec(ctx, actionsAdvance, arg.Enterprise, arg.Upto)
 	return err
+}
+
+const actionsApprove = `-- name: ActionsApprove :one
+SELECT coalesce(hagane_actions_approve($1::uuid, $2::bigint, $3::boolean,
+  $4::timestamptz), '')::text AS result
+`
+
+type ActionsApproveParams struct {
+	Repo   uuid.UUID
+	Number int64
+	Always bool
+	Now    time.Time
+}
+
+func (q *Queries) ActionsApprove(ctx context.Context, arg ActionsApproveParams) (string, error) {
+	row := q.db.QueryRow(ctx, actionsApprove,
+		arg.Repo,
+		arg.Number,
+		arg.Always,
+		arg.Now,
+	)
+	var result string
+	err := row.Scan(&result)
+	return result, err
 }
 
 const actionsBotGitdb = `-- name: ActionsBotGitdb :exec
@@ -196,6 +244,23 @@ func (q *Queries) ActionsDelivered(ctx context.Context, arg ActionsDeliveredPara
 		arg.Now,
 	)
 	return err
+}
+
+const actionsDeny = `-- name: ActionsDeny :one
+SELECT coalesce(hagane_actions_deny($1::uuid, $2::bigint, $3::timestamptz), '')::text AS result
+`
+
+type ActionsDenyParams struct {
+	Repo   uuid.UUID
+	Number int64
+	Now    time.Time
+}
+
+func (q *Queries) ActionsDeny(ctx context.Context, arg ActionsDenyParams) (string, error) {
+	row := q.db.QueryRow(ctx, actionsDeny, arg.Repo, arg.Number, arg.Now)
+	var result string
+	err := row.Scan(&result)
+	return result, err
 }
 
 const actionsEvents = `-- name: ActionsEvents :many
@@ -363,6 +428,22 @@ func (q *Queries) ActionsRerun(ctx context.Context, arg ActionsRerunParams) (str
 	return result, err
 }
 
+const actionsUntrust = `-- name: ActionsUntrust :one
+SELECT coalesce(hagane_actions_untrust($1::uuid, $2::text)::text, '')::text AS result
+`
+
+type ActionsUntrustParams struct {
+	Repo  uuid.UUID
+	Login string
+}
+
+func (q *Queries) ActionsUntrust(ctx context.Context, arg ActionsUntrustParams) (string, error) {
+	row := q.db.QueryRow(ctx, actionsUntrust, arg.Repo, arg.Login)
+	var result string
+	err := row.Scan(&result)
+	return result, err
+}
+
 const actionsVersion = `-- name: ActionsVersion :one
 SELECT hagane_actions_version($1::uuid)::bigint AS version
 `
@@ -426,7 +507,8 @@ func (q *Queries) DeleteRunner(ctx context.Context, arg DeleteRunnerParams) (boo
 }
 
 const getWorkflowRun = `-- name: GetWorkflowRun :one
-SELECT id, number, workflow, name, event, ref, sha, source_sha, actor_id, trust, status, error, attempt, created_at, started_at, finished_at
+SELECT id, number, workflow, name, event, ref, sha, source_sha, actor_id, trust, status, error, attempt, created_at, started_at, finished_at,
+  approval, approval_by, approval_at
 FROM workflow_runs WHERE repo_id = $1::uuid AND number = $2::bigint
 `
 
@@ -452,6 +534,9 @@ type GetWorkflowRunRow struct {
 	CreatedAt  time.Time
 	StartedAt  *time.Time
 	FinishedAt *time.Time
+	Approval   string
+	ApprovalBy *uuid.UUID
+	ApprovalAt *time.Time
 }
 
 func (q *Queries) GetWorkflowRun(ctx context.Context, arg GetWorkflowRunParams) (GetWorkflowRunRow, error) {
@@ -474,6 +559,9 @@ func (q *Queries) GetWorkflowRun(ctx context.Context, arg GetWorkflowRunParams) 
 		&i.CreatedAt,
 		&i.StartedAt,
 		&i.FinishedAt,
+		&i.Approval,
+		&i.ApprovalBy,
+		&i.ApprovalAt,
 	)
 	return i, err
 }
@@ -583,6 +671,36 @@ func (q *Queries) ListActionsSecrets(ctx context.Context, arg ListActionsSecrets
 	for rows.Next() {
 		var i ListActionsSecretsRow
 		if err := rows.Scan(&i.Name, &i.CreatedAt, &i.UpdatedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listActionsTrust = `-- name: ListActionsTrust :many
+SELECT principal_id, granted_by, created_at FROM actions_trust WHERE repo_id = $1::uuid ORDER BY created_at, principal_id
+`
+
+type ListActionsTrustRow struct {
+	PrincipalID uuid.UUID
+	GrantedBy   *uuid.UUID
+	CreatedAt   time.Time
+}
+
+func (q *Queries) ListActionsTrust(ctx context.Context, repo uuid.UUID) ([]ListActionsTrustRow, error) {
+	rows, err := q.db.Query(ctx, listActionsTrust, repo)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListActionsTrustRow{}
+	for rows.Next() {
+		var i ListActionsTrustRow
+		if err := rows.Scan(&i.PrincipalID, &i.GrantedBy, &i.CreatedAt); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -810,7 +928,8 @@ func (q *Queries) ListRunJobs(ctx context.Context, run int64) ([]ListRunJobsRow,
 }
 
 const listWorkflowRuns = `-- name: ListWorkflowRuns :many
-SELECT id, number, workflow, name, event, ref, sha, source_sha, actor_id, trust, status, error, attempt, created_at, started_at, finished_at
+SELECT id, number, workflow, name, event, ref, sha, source_sha, actor_id, trust, status, error, attempt, created_at, started_at, finished_at,
+  approval, approval_by, approval_at
 FROM workflow_runs
 WHERE repo_id = $1::uuid AND ($2::bigint = 0 OR number < $2::bigint)
   AND ($3::text = '' OR status = $3::text)
@@ -845,6 +964,9 @@ type ListWorkflowRunsRow struct {
 	CreatedAt  time.Time
 	StartedAt  *time.Time
 	FinishedAt *time.Time
+	Approval   string
+	ApprovalBy *uuid.UUID
+	ApprovalAt *time.Time
 }
 
 func (q *Queries) ListWorkflowRuns(ctx context.Context, arg ListWorkflowRunsParams) ([]ListWorkflowRunsRow, error) {
@@ -880,6 +1002,9 @@ func (q *Queries) ListWorkflowRuns(ctx context.Context, arg ListWorkflowRunsPara
 			&i.CreatedAt,
 			&i.StartedAt,
 			&i.FinishedAt,
+			&i.Approval,
+			&i.ApprovalBy,
+			&i.ApprovalAt,
 		); err != nil {
 			return nil, err
 		}

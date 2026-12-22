@@ -34,7 +34,7 @@ type Workflow struct {
 
 // Event is what happened, for matching workflows' on: against.
 type Event struct {
-	// Name is the GitHub event: push, or pull_request.
+	// Name is the GitHub event: push, pull_request or pull_request_target.
 	Name string
 	// Action is a pull_request's: opened, synchronize, reopened.
 	Action string
@@ -227,7 +227,7 @@ func matches(e *jobparser.Event, ev Event) (bool, error) {
 		if isTag {
 			return true, nil
 		}
-	case "pull_request":
+	case "pull_request", "pull_request_target":
 		types := acts["types"]
 		if len(types) == 0 {
 			types = []string{"opened", "synchronize", "reopened"}

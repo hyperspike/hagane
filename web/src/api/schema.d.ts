@@ -2946,6 +2946,108 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/repos/{owner}/{repo}/actions/runs/{run_number}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                /** @description The run's number in the repo. */
+                run_number: components["parameters"]["RunNumberParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve a fork pull request's waiting run
+         * @description Its jobs queue, still with no secrets and a reading token, from its base's workflows. With always, its poster is trusted in the repo from now on, and their other waiting runs are approved too. 409 when it isn't waiting.
+         */
+        post: operations["approveWorkflowRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/actions/runs/{run_number}/deny": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                /** @description The run's number in the repo. */
+                run_number: components["parameters"]["RunNumberParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Deny a fork pull request's waiting run
+         * @description It's cancelled, unrun; a rerun waits for approval again. 409 when it isn't waiting.
+         */
+        post: operations["denyWorkflowRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/actions/trusted": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List whom the repo trusts with fork pull requests' runs
+         * @description Their fork pull requests' runs need no approval. Approving a run always adds its poster.
+         */
+        get: operations["listActionsTrusted"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/actions/trusted/{login}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Stop trusting someone with fork pull requests' runs
+         * @description Their later fork pull requests' runs wait for approval again.
+         */
+        delete: operations["removeActionsTrust"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/repos/{owner}/{repo}/actions/jobs/{job_id}/logs": {
         parameters: {
             query?: never;
@@ -4815,7 +4917,7 @@ export interface components {
             source_sha?: string;
             status: components["schemas"]["WorkflowRunStatus"];
             /**
-             * @description What the run was trusted with (secrets, a writing token, which runners).
+             * @description What the run was trusted with. trusted: a push, or a pull request within the repo (secrets, a token as its workflow asks). fork: a fork's pull request from someone who writes here or is trusted (no secrets, a reading token). untrusted: anyone else's (its base's workflows, after approval). default: pull_request_target (the default branch's workflows, with secrets). agent: a bot's or agent's (the default branch's workflows, no secrets, a reading token, agent runners only).
              * @enum {string}
              */
             trust: "trusted" | "fork" | "untrusted" | "default" | "agent";
@@ -4824,6 +4926,14 @@ export interface components {
             /** @description Why the workflow couldn't run, when it couldn't. */
             error?: string;
             actor?: components["schemas"]["PrincipalRef"];
+            /**
+             * @description An untrusted fork's run: approved, or denied (it was cancelled unrun). Absent while it waits.
+             * @enum {string}
+             */
+            approval?: "approved" | "denied";
+            approval_by?: components["schemas"]["PrincipalRef"];
+            /** Format: date-time */
+            approval_at?: string;
             /** Format: date-time */
             created_at: string;
             /** Format: date-time */
@@ -4831,8 +4941,11 @@ export interface components {
             /** Format: date-time */
             finished_at?: string;
         };
-        /** @enum {string} */
-        WorkflowRunStatus: "queued" | "running" | "success" | "failure" | "cancelled" | "skipped";
+        /**
+         * @description waiting is a fork pull request's run waiting for approval.
+         * @enum {string}
+         */
+        WorkflowRunStatus: "waiting" | "queued" | "running" | "success" | "failure" | "cancelled" | "skipped";
         WorkflowRunPage: {
             items: components["schemas"]["WorkflowRun"][];
             next_cursor?: string;
@@ -4844,7 +4957,7 @@ export interface components {
             key: string;
             name: string;
             /** @enum {string} */
-            status: "blocked" | "queued" | "running" | "success" | "failure" | "cancelled" | "skipped";
+            status: "waiting" | "blocked" | "queued" | "running" | "success" | "failure" | "cancelled" | "skipped";
             runs_on: string[];
             needs: string[];
             /** @description Its latest task's; 0 before it first ran. */
@@ -4913,6 +5026,19 @@ export interface components {
         };
         ActionsVariablePage: {
             items: components["schemas"]["ActionsVariable"][];
+        };
+        ApproveWorkflowRun: {
+            /** @description Trust its poster from now on (their later fork pull requests run unapproved), and approve their other waiting runs. */
+            always?: boolean;
+        };
+        ActionsTrust: {
+            user: components["schemas"]["PrincipalRef"];
+            granted_by?: components["schemas"]["PrincipalRef"];
+            /** Format: date-time */
+            created_at: string;
+        };
+        ActionsTrustPage: {
+            items: components["schemas"]["ActionsTrust"][];
         };
         PutActionsVariable: {
             value: string;
@@ -12489,6 +12615,120 @@ export interface operations {
             };
             404: components["responses"]["NotFoundResponse"];
             409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    approveWorkflowRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                /** @description The run's number in the repo. */
+                run_number: components["parameters"]["RunNumberParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ApproveWorkflowRun"];
+            };
+        };
+        responses: {
+            /** @description Approved. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowRun"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    denyWorkflowRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                /** @description The run's number in the repo. */
+                run_number: components["parameters"]["RunNumberParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Denied. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowRun"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listActionsTrusted: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Whom it trusts. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActionsTrustPage"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    removeActionsTrust: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFoundResponse"];
             default: components["responses"]["ErrorResponse"];
         };
     };

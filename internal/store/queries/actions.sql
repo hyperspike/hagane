@@ -99,7 +99,8 @@ FROM hagane_actions_git(sqlc.arg(secret)::bytea, sqlc.arg(now)::timestamptz);
 SELECT hagane_actions_bot_gitdb(sqlc.arg(bot)::uuid, sqlc.arg(gitdb_id)::bigint, sqlc.arg(issuer)::text);
 
 -- name: ListWorkflowRuns :many
-SELECT id, number, workflow, name, event, ref, sha, source_sha, actor_id, trust, status, error, attempt, created_at, started_at, finished_at
+SELECT id, number, workflow, name, event, ref, sha, source_sha, actor_id, trust, status, error, attempt, created_at, started_at, finished_at,
+  approval, approval_by, approval_at
 FROM workflow_runs
 WHERE repo_id = sqlc.arg(repo)::uuid AND (sqlc.arg(before)::bigint = 0 OR number < sqlc.arg(before)::bigint)
   AND (sqlc.arg(status)::text = '' OR status = sqlc.arg(status)::text)
@@ -108,7 +109,8 @@ WHERE repo_id = sqlc.arg(repo)::uuid AND (sqlc.arg(before)::bigint = 0 OR number
 ORDER BY number DESC LIMIT sqlc.arg(lim)::int;
 
 -- name: GetWorkflowRun :one
-SELECT id, number, workflow, name, event, ref, sha, source_sha, actor_id, trust, status, error, attempt, created_at, started_at, finished_at
+SELECT id, number, workflow, name, event, ref, sha, source_sha, actor_id, trust, status, error, attempt, created_at, started_at, finished_at,
+  approval, approval_by, approval_at
 FROM workflow_runs WHERE repo_id = sqlc.arg(repo)::uuid AND number = sqlc.arg(number)::bigint;
 
 -- name: ListRunJobs :many
@@ -163,3 +165,20 @@ FROM hagane_task_inputs(sqlc.arg(runner)::bigint, sqlc.arg(task)::bigint);
 
 -- name: ActionsDelivered :exec
 SELECT hagane_actions_delivered(sqlc.arg(runner)::bigint, sqlc.arg(task)::bigint, sqlc.arg(names)::text[], sqlc.arg(now)::timestamptz);
+
+-- name: ActionsActor :one
+SELECT writes::boolean AS writes, trusted::boolean AS trusted, fork::boolean AS fork
+FROM hagane_actions_actor(sqlc.arg(repo)::uuid, sqlc.arg(actor)::uuid, sqlc.arg(number)::bigint);
+
+-- name: ActionsApprove :one
+SELECT coalesce(hagane_actions_approve(sqlc.arg(repo)::uuid, sqlc.arg(number)::bigint, sqlc.arg(always)::boolean,
+  sqlc.arg(now)::timestamptz), '')::text AS result;
+
+-- name: ActionsDeny :one
+SELECT coalesce(hagane_actions_deny(sqlc.arg(repo)::uuid, sqlc.arg(number)::bigint, sqlc.arg(now)::timestamptz), '')::text AS result;
+
+-- name: ListActionsTrust :many
+SELECT principal_id, granted_by, created_at FROM actions_trust WHERE repo_id = sqlc.arg(repo)::uuid ORDER BY created_at, principal_id;
+
+-- name: ActionsUntrust :one
+SELECT coalesce(hagane_actions_untrust(sqlc.arg(repo)::uuid, sqlc.arg(login)::text)::text, '')::text AS result;

@@ -27,6 +27,13 @@ type ActionsSecret struct {
 	UpdatedBy    *uuid.UUID
 }
 
+type ActionsTrust struct {
+	RepoID      uuid.UUID
+	PrincipalID uuid.UUID
+	GrantedBy   *uuid.UUID
+	CreatedAt   time.Time
+}
+
 type ActionsVariable struct {
 	EnterpriseID uuid.UUID
 	OrgID        uuid.UUID
@@ -870,4 +877,7 @@ type WorkflowRun struct {
 	TriggerKey   string
 	Error        string
 	Attempt      int32
+	Approval     string
+	ApprovalBy   *uuid.UUID
+	ApprovalAt   *time.Time
 }
