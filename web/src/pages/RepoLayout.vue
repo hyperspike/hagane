@@ -27,7 +27,7 @@ const issuesActive = computed(() => ["issues", "issue", "new-issue", "labels", "
 const canPulls = computed(() => !!repo.data?.viewer_permissions?.includes("repo.pulls.read"));
 const pullsActive = computed(() => ["pulls", "pull", "pull-commits", "pull-files", "merge-queue"].includes(String(route.name)));
 const canActions = computed(() => !!repo.data?.viewer_permissions?.includes("repo.actions.read"));
-const actionsActive = computed(() => ["actions", "run"].includes(String(route.name)));
+const actionsActive = computed(() => ["actions", "run", "actions-trusted"].includes(String(route.name)));
 const branchesActive = computed(() => ["branches", "compare"].includes(String(route.name)));
 </script>
 

@@ -17,8 +17,9 @@ import { useRepo } from "@/lib/repo";
 
 const route = useRoute();
 const router = useRouter();
-const { ref: repoRef } = useRepo();
-const STATUSES: RunStatus[] = ["queued", "running", "success", "failure", "cancelled", "skipped"];
+const { ref: repoRef, repo } = useRepo();
+const canApprove = computed(() => !!repo.data?.viewer_permissions?.includes("repo.actions.approve"));
+const STATUSES: RunStatus[] = ["waiting", "queued", "running", "success", "failure", "cancelled", "skipped"];
 const EVENTS = ["push", "pull_request", "workflow_dispatch", "schedule"];
 const q = (k: string) => (typeof route.query[k] === "string" ? (route.query[k] as string) : "");
 const status = computed(() => (STATUSES.includes(q("status") as RunStatus) ? (q("status") as RunStatus) : undefined));
@@ -40,6 +41,7 @@ const filter = (k: string, v: string) => void router.replace({ query: { ...route
     <div class="bar">
       <h2 class="h">Workflow runs</h2>
       <div class="filters">
+        <RouterLink v-if="canApprove" :to="{ name: 'actions-trusted', params: { owner: repoRef.owner, repo: repoRef.repo } }" class="btn"><Icon name="shield" />Trusted contributors</RouterLink>
         <label for="ar-status" class="sr-only">Status</label>
         <select id="ar-status" class="input" :value="status ?? ''" @change="filter('status', ($event.target as HTMLSelectElement).value)">
           <option value="">Any status</option>
@@ -144,6 +146,7 @@ const filter = (k: string, v: string) => void router.replace({ query: { ...route
 
 .branch {
   padding: 0 4px;
+  color: var(--color-text-default);
   border-radius: var(--radius-default);
   background: var(--color-surface-inset);
 }

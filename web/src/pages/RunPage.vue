@@ -102,11 +102,28 @@ async function act(what: "cancel" | "rerun" | "rerun-failed") {
 }
 const trustWords: Record<string, string> = {
   trusted: "",
-  default: "",
+  default: "From pull_request_target: the default branch's workflows, with secrets.",
   fork: "From a fork: no secrets, a read-only token.",
-  untrusted: "Untrusted: no secrets, a read-only token.",
-  agent: "Started by an agent: only what its human allows.",
+  untrusted: "From a fork by someone not trusted here: its base's workflows, no secrets, a read-only token, once approved.",
+  agent: "From a bot or agent: the default branch's workflows, no secrets, a read-only token, agent runners only.",
 };
+
+// A fork pull request's run from someone not trusted here waits for a writer.
+const canApprove = computed(() => !!repo.data?.viewer_permissions?.includes("repo.actions.approve"));
+async function decide(what: "approve" | "always" | "deny") {
+  busy.value = true;
+  actError.value = "";
+  try {
+    const opts = { params: { path: path.value } };
+    if (what === "deny") await call(api.POST("/repos/{owner}/{repo}/actions/runs/{run_number}/deny", opts));
+    else await call(api.POST("/repos/{owner}/{repo}/actions/runs/{run_number}/approve", { ...opts, body: { always: what === "always" } }));
+    await load();
+  } catch (e) {
+    actError.value = failure(e);
+  } finally {
+    busy.value = false;
+  }
+}
 </script>
 
 <template>
@@ -135,7 +152,7 @@ const trustWords: Record<string, string> = {
           </p>
           <p class="small secondary meta"><span class="mono">{{ run.workflow }}</span><template v-if="trustWords[run.trust]"> · {{ trustWords[run.trust] }}</template></p>
         </div>
-        <div v-if="can" class="acts">
+        <div v-if="can && run.status !== 'waiting'" class="acts">
           <button v-if="!finished(run.status)" type="button" class="btn" :disabled="busy" @click="act('cancel')"><Icon name="stop" />Cancel run</button>
           <template v-else>
             <button v-if="run.status === 'failure' || run.status === 'cancelled'" type="button" class="btn" :disabled="busy" @click="act('rerun-failed')">
@@ -145,6 +162,26 @@ const trustWords: Record<string, string> = {
           </template>
         </div>
       </header>
+      <section v-if="run.status === 'waiting'" class="box approval" aria-labelledby="rp-ap-h">
+        <h3 id="rp-ap-h" class="box-header hh"><Icon name="shield" /> This run waits for approval</h3>
+        <div class="apad stack-sm">
+          <p class="small">
+            It's from a fork's pull request<template v-if="run.actor"> by <strong>{{ run.actor.login }}</strong></template>, who isn't trusted in this repository yet. Its
+            workflows are this repository's, not the fork's, and it gets no secrets and a read-only token; read the pull request's changes before you approve.
+          </p>
+          <div v-if="canApprove" class="field-row">
+            <button type="button" class="btn btn-primary" :disabled="busy" @click="decide('approve')"><Icon name="check" />Approve and run</button>
+            <button v-if="run.actor" type="button" class="btn" :disabled="busy" @click="decide('always')"><Icon name="check" />Approve, and always trust {{ run.actor.login }}</button>
+            <button type="button" class="btn btn-danger" :disabled="busy" @click="decide('deny')"><Icon name="x" />Don't run</button>
+          </div>
+          <p v-else class="small secondary">Someone who can write to this repository has to approve it.</p>
+        </div>
+      </section>
+      <p v-else-if="run.approval" class="small secondary decided">
+        <Icon :name="run.approval === 'approved' ? 'check' : 'x'" :class="run.approval === 'approved' ? 'text-success' : 'text-danger'" :size="12" />
+        {{ run.approval === "approved" ? "Approved to run" : "Not approved to run" }}<template v-if="run.approval_by"> by {{ run.approval_by.login }}</template
+        ><template v-if="run.approval_at">{{ " " }}<RelTime :at="run.approval_at" /></template>.
+      </p>
       <p v-if="actError" class="text-danger" role="alert">{{ actError }}</p>
       <p v-if="run.error" class="box flash text-danger" role="alert"><Icon name="alert" /> This workflow couldn't run: {{ run.error }}</p>
 
@@ -222,6 +259,21 @@ const trustWords: Record<string, string> = {
 .acts {
   display: flex;
   gap: var(--space-2);
+}
+
+.apad {
+  padding: var(--space-3) var(--space-4);
+}
+
+.stack-sm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.stack-sm p,
+.decided {
+  margin: 0;
 }
 
 .flash {

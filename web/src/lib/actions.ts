@@ -1,10 +1,11 @@
 // Workflow runs and jobs in words and icons.
 import type { IconName } from "@/icons.gen";
 
-export type RunStatus = "queued" | "running" | "success" | "failure" | "cancelled" | "skipped";
+export type RunStatus = "waiting" | "queued" | "running" | "success" | "failure" | "cancelled" | "skipped";
 export type JobStatus = RunStatus | "blocked";
 
 export const statusIcon: Record<JobStatus, IconName> = {
+  waiting: "clock",
   queued: "circle",
   blocked: "circle",
   running: "dot-fill",
@@ -14,6 +15,7 @@ export const statusIcon: Record<JobStatus, IconName> = {
   skipped: "skip-fill",
 };
 export const statusClass: Record<JobStatus, string> = {
+  waiting: "text-attention",
   queued: "text-attention",
   blocked: "muted",
   running: "text-attention running",
@@ -23,6 +25,7 @@ export const statusClass: Record<JobStatus, string> = {
   skipped: "muted",
 };
 export const statusWords: Record<JobStatus, string> = {
+  waiting: "Awaiting approval",
   queued: "Queued",
   blocked: "Waiting",
   running: "In progress",

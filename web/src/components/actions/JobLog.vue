@@ -114,6 +114,7 @@ const time = (at: string) => new Date(at).toLocaleTimeString(undefined, { hour12
     <Loading v-else-if="!loaded" />
     <p v-else-if="!sections.length" class="empty small">
       <template v-if="job.status === 'skipped'">This job was skipped.</template>
+      <template v-else-if="job.status === 'waiting'">Waiting for the run to be approved.</template>
       <template v-else-if="job.status === 'blocked'">Waiting for {{ job.needs.join(", ") }}.</template>
       <template v-else-if="job.status === 'queued'">Waiting for a runner with {{ job.runs_on.join(", ") }}.</template>
       <template v-else-if="job.status === 'cancelled'">Cancelled before it wrote anything.</template>
@@ -224,7 +225,7 @@ const time = (at: string) => new Date(at).toLocaleTimeString(undefined, { hour12
   flex: none;
   width: 56px;
   padding-right: var(--space-3);
-  color: #71717a;
+  color: #a1a1aa;
   text-align: right;
   user-select: none;
 }
@@ -270,7 +271,7 @@ const time = (at: string) => new Date(at).toLocaleTimeString(undefined, { hour12
 }
 
 .ansi-black {
-  color: #71717a;
+  color: #a1a1aa;
 }
 
 .ansi-red {
