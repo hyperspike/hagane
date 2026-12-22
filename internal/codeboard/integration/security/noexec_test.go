@@ -1,4 +1,4 @@
-package mirror
+package security
 
 import (
 	"go/ast"
@@ -12,6 +12,9 @@ import (
 
 	"github.com/go-git/go-git/v5/plumbing/transport/client"
 	"github.com/go-git/go-git/v5/plumbing/transport/file"
+
+	// Installs the in-process file:// transport.
+	_ "github.com/hyperspike/hagane/internal/codeboard/client"
 )
 
 // processStarters are the calls that run a program without os/exec.
@@ -36,7 +39,7 @@ var mayStartProcesses = []string{
 // imports os/exec or execabs, or calls a process-starting function, except
 // the client shim's own directories.
 func TestNoProcessExecution(t *testing.T) {
-	root := filepath.Join("..", "..", "..")
+	root := filepath.Join("..", "..", "..", "..")
 	forbidden := map[string]bool{"os/exec": true, "golang.org/x/sys/execabs": true}
 	checked, exempt := 0, 0
 	for _, dir := range []string{filepath.Join("cmd", "codeboard"), filepath.Join("cmd", "codeboard-shim"), filepath.Join("internal", "codeboard")} {

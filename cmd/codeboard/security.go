@@ -46,20 +46,20 @@ func dbCmd(ctx context.Context, args []string) error {
 	case len(args) > 0 && args[0] == "top":
 		return withPool(ctx, func(pool *pgxpool.Pool) error { return dbTop(ctx, pool, args[1:]) })
 	case len(args) == 0 || args[0] != "create-login":
-		return errors.New("usage: codeboard db create-login --role app|worker|mirror|graph|reference|operator|observer --user NAME\n" +
+		return errors.New("usage: codeboard db create-login --role app|worker|graph|reference|operator|observer --user NAME\n" +
 			"       codeboard db stats-setup   (statement measurement extensions and the observer role; superuser)\n" +
 			"       codeboard db top [--limit N] [--advise] [--reset]")
 	}
 	fs := flag.NewFlagSet("db create-login", flag.ExitOnError)
-	role := fs.String("role", "", "app (serve), worker (embeddings), mirror (git export), graph (graph worker), reference (reference worker), "+
+	role := fs.String("role", "", "app (serve), worker (embeddings), graph (graph worker), reference (reference worker), "+
 		"operator, or observer (statement statistics; after db stats-setup) (required)")
 	user := fs.String("user", "", "login role name to create (required)")
 	_ = fs.Parse(args[1:])
-	groups := map[string]string{"app": postgres.RoleApp, "worker": postgres.RoleWorker, "mirror": postgres.RoleMirror, "graph": postgres.RoleGraph,
+	groups := map[string]string{"app": postgres.RoleApp, "worker": postgres.RoleWorker, "graph": postgres.RoleGraph,
 		"reference": postgres.RoleReference, "operator": postgres.RoleOperator, "observer": observerRole}
 	group, ok := groups[*role]
 	if !ok {
-		return errors.New("--role must be app, worker, mirror, graph, reference, operator or observer")
+		return errors.New("--role must be app, worker, graph, reference, operator or observer")
 	}
 	if !loginName.MatchString(*user) {
 		return errors.New("--user must be a lowercase identifier")
@@ -74,7 +74,7 @@ func dbCmd(ctx context.Context, args []string) error {
 		password = base64.RawURLEncoding.EncodeToString(b)
 	}
 	return withPool(ctx, func(pool *pgxpool.Pool) error {
-		// The group roles come from migration 00003 (and 00007 for mirror),
+		// The group roles come from migration 00003,
 		// so a fresh database is migrated first, as init does.
 		if err := postgres.Migrate(ctx, pool); err != nil {
 			return err

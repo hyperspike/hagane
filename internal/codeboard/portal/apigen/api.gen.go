@@ -14,9 +14,9 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/hyperspike/hagane/internal/codeboard/codegraph"
 	"github.com/oapi-codegen/runtime"
 	openapi_types "github.com/oapi-codegen/runtime/types"
-	"github.com/hyperspike/hagane/internal/codeboard/codegraph"
 )
 
 // Defines values for ActionResultOutcome.

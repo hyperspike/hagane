@@ -1,7 +1,7 @@
 // Command codeboard runs the Codeboard server and its operator CLI.
 //
 // Operator subcommands (init, scope, principal, member, token, memory, idp,
-// audit, embeddings, jobs, mirror) connect as the operator role (DATABASE_URL) and
+// audit, embeddings, jobs) connect as the operator role (DATABASE_URL) and
 // are trusted by virtue of that access. serve connects as the app role
 // (CODEBOARD_APP_DATABASE_URL) and worker as the worker role
 // (CODEBOARD_WORKER_DATABASE_URL); both refuse to start with a role that
@@ -48,7 +48,7 @@ commands:
   serve                         run the MCP server (app database role)
   migrate                       apply database migrations
   init                          create the first organization, owner and token
-  db create-login               create a login role for serve, worker, mirror, graph or operator
+  db create-login               create a login role for serve, worker, graph or operator
   scope create|list|config      manage the scope tree
   principal create|list|disable|enable
                                 manage principals
@@ -65,8 +65,6 @@ commands:
   jobs status|dead|retry-dead   inspect the job queue and dead letters, requeue them
   healthcheck                   probe this container's /healthz (Docker HEALTHCHECK)
   version                       print the version
-  mirror enable|status|worker|verify|requeue|mark-purged|rebuild
-                                one-way git mirror (see docs/operations/mirror.md)
   graph worker|extract          code graph maintenance (CODEBOARD_GRAPH_DATABASE_URL); local extraction
   reference fetch               fetch, verify and extract a Go module version (CODEBOARD_REFERENCE_*)
   client run|sync|watch|mcp     run beside a coding session: sync the code graph on commits, serve MCP on stdio
@@ -136,8 +134,6 @@ func run(ctx context.Context, cmd string, args []string) error {
 		return embeddingsCmd(ctx, args)
 	case "jobs":
 		return jobsCmd(ctx, args)
-	case "mirror":
-		return mirrorCmd(ctx, args)
 	case "graph":
 		return graphCmd(ctx, args)
 	case "reference":

@@ -38,7 +38,7 @@ var contract struct {
 func loadContract() (*openapi3.T, routers.Router, error) {
 	contract.once.Do(func() {
 		loader := openapi3.NewLoader()
-		doc, err := loader.LoadFromFile("../../api/openapi.yaml")
+		doc, err := loader.LoadFromFile("../../portal/api/openapi.yaml")
 		if err != nil {
 			contract.err = err
 			return

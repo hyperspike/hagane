@@ -1,0 +1,2722 @@
+openapi: 3.0.3
+info:
+  title: Codeboard portal API
+  version: 1.0.0
+  description: |
+    The JSON API behind the Codeboard web portal (docs/decisions/web-ui.md).
+    It is mounted under the portal base path, so with the default base path
+    the server URL is /portal/api/v1.
+
+    Authentication is either the portal session cookie, with the session's
+    CSRF token in the X-CSRF-Token header on every state-changing request,
+    or a personal access token as a bearer token. Bearer tokens are
+    accepted on GET requests only: reviews and other changes need a browser
+    session.
+
+    Every response is computed in the caller's database transaction under
+    row-level security. Names, memory text and graph records are untrusted
+    data written by people and agents; clients must render them as text.
+servers:
+  - url: /portal/api/v1
+security:
+  - session: []
+  - bearer: []
+tags:
+  - name: session
+  - name: memories
+  - name: review
+  - name: graph
+
+paths:
+  /session:
+    get:
+      tags: [session]
+      operationId: getSession
+      summary: The signed-in principal and the session's CSRF token
+      responses:
+        "200":
+          description: The session
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SessionInfo" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /session/organization:
+    post:
+      tags: [session]
+      operationId: switchOrganization
+      summary: Make another of the caller's organizations the session's current one
+      description: |
+        A portal session acts in one organization at a time
+        (docs/decisions/portal-admin.md, "Credentials belong to one
+        organization"); every request reaches only that organization's
+        scopes. The caller must be an active member of it (404 otherwise).
+        Bearer callers act in their token's organization and cannot switch.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SwitchOrganizationRequest" }
+      responses:
+        "200":
+          description: The session, now in that organization
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SessionInfo" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /account:
+    get:
+      tags: [session]
+      operationId: getAccount
+      summary: Linked SSO identities and the providers that can be connected
+      responses:
+        "200":
+          description: The account
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Account" }
+        default: { $ref: "#/components/responses/Error" }
+
+  # --- signals and agent activity (docs/decisions/web-ui.md) -------------
+  /agents:
+    get:
+      tags: [activity]
+      operationId: listAgents
+      summary: The caller's own agents, or the agents present in a scope
+      description: |
+        Without scope, the caller's own agents (retired ones too with
+        include_retired). With scope, every agent present in that scope,
+        as the agent_list MCP tool lists them. Agent names, repositories
+        and branches are chosen by people and clients: render them as text.
+      parameters:
+        - { name: scope, in: query, description: "scope path or id", schema: { type: string } }
+        - { name: include_idle, in: query, description: "with scope: also agents idle for more than 7 days", schema: { type: boolean } }
+        - { name: include_retired, in: query, description: "without scope: also retired agents", schema: { type: boolean } }
+      responses:
+        "200":
+          description: The agents, most recently seen first
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AgentList" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /signals/deliveries:
+    get:
+      tags: [activity]
+      operationId: listSignalDeliveries
+      summary: Delivery status of signals sent to the caller's own agents
+      description: |
+        Who signalled which of your agents, where and when, and whether the
+        agent acknowledged it, newest first. Never the subject or body: an
+        inbox is private to its agent (docs/decisions/client-identity.md).
+        Needs a signed-in browser session; a bearer token gets 403, because
+        every one of a person's agents holds their token.
+      security:
+        - session: []
+      parameters:
+        - { name: before, in: query, description: "page back: only deliveries with a smaller seq", schema: { type: integer, format: int64 } }
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: A page of deliveries
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DeliveryPage" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /signals/stream:
+    get:
+      tags: [activity]
+      operationId: streamActivity
+      summary: Live delivery status and agent activity as Server-Sent Events
+      description: |
+        A text/event-stream for EventSource, so a GET with the session
+        cookie and no CSRF token; a bearer token gets 403. Events:
+
+        - `delivery` (data: SignalDelivery). A new delivery carries
+          `id: <seq>`; a changed one (now acknowledged) carries no id.
+        - `agents` (data: AgentList): the caller's own agents, at the start
+          and whenever they change.
+        - `heartbeat` (data: StreamHeartbeat), every 25 s by default.
+        - `end` (data: StreamEnd), then the server closes the stream.
+          After `lifetime` or `draining` the browser reconnects by itself
+          with Last-Event-ID; after `session` the session is over.
+
+        The stream ends after a bounded lifetime (10 minutes by default),
+        when the server drains, and within one heartbeat of the session
+        ending (sign-out, idle or absolute timeout, a disabled principal).
+        An open stream does not extend the session's idle timeout. A
+        session may hold a few streams at once (4 by default); more get 429.
+      security:
+        - session: []
+      parameters:
+        - { name: after, in: query, description: "replay deliveries after this seq (the cursor of listSignalDeliveries)", schema: { type: integer, format: int64 } }
+        - { name: Last-Event-ID, in: header, description: "set by EventSource on reconnect; wins over after", schema: { type: string } }
+      responses:
+        "200":
+          description: The event stream
+          content:
+            text/event-stream:
+              schema: { type: string }
+        default: { $ref: "#/components/responses/Error" }
+
+  /scopes:
+    get:
+      tags: [memories]
+      operationId: listScopes
+      summary: Scopes the caller can browse, as an indented tree
+      responses:
+        "200":
+          description: The scopes, sorted by path
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ScopeTree" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /scope/memories:
+    get:
+      tags: [memories]
+      operationId: getScopePage
+      summary: A scope's own and inherited memories
+      parameters:
+        - $ref: "#/components/parameters/ScopeRequired"
+        - { name: kind, in: query, schema: { type: string } }
+        - { name: trust, in: query, schema: { type: string } }
+        - { name: status, in: query, schema: { type: string } }
+        - { name: since, in: query, description: "YYYY-MM-DD, updated on or after", schema: { type: string } }
+        - { name: until, in: query, description: "YYYY-MM-DD, updated on or before", schema: { type: string } }
+        - { name: overridden, in: query, description: "show inherited memories that are overridden here", schema: { type: boolean } }
+      responses:
+        "200":
+          description: The scope page
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ScopePage" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /scope/members:
+    get:
+      tags: [memories]
+      operationId: listMembers
+      parameters:
+        - $ref: "#/components/parameters/ScopeRequired"
+      responses:
+        "200":
+          description: The scope's members
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Members" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /scope/audit:
+    get:
+      tags: [review]
+      operationId: getAuditLog
+      parameters:
+        - $ref: "#/components/parameters/ScopeRequired"
+        - { name: actor, in: query, schema: { type: string } }
+        - { name: client, in: query, schema: { type: string } }
+        - { name: action, in: query, schema: { type: string } }
+        - { name: outcome, in: query, schema: { type: string } }
+        - { name: target, in: query, schema: { type: string } }
+        - { name: since, in: query, schema: { type: string } }
+        - { name: until, in: query, schema: { type: string } }
+      responses:
+        "200":
+          description: Audit events, newest first
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuditLog" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /scope/review:
+    get:
+      tags: [review]
+      operationId: getReviewQueue
+      parameters:
+        - $ref: "#/components/parameters/ScopeRequired"
+      responses:
+        "200":
+          description: Memories awaiting review and pending promotion requests
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ReviewQueue" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /scope/doc-imports:
+    get:
+      tags: [review]
+      operationId: getDocImports
+      summary: Whether the scope imports its repositories' decision records
+      description: |
+        Clients syncing the scope's repositories turn decision records into
+        memory proposals while this is on (docs/decisions/decision-record-memories.md).
+        It needs the scope's source mode to be full.
+      parameters:
+        - $ref: "#/components/parameters/ScopeRequired"
+      responses:
+        "200":
+          description: The switch
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DocImports" }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      tags: [review]
+      operationId: setDocImports
+      summary: Turn decision imports on or off, as a maintainer of the scope itself
+      description: |
+        Turning them on needs the scope's effective source mode to be full
+        (400 otherwise). Turning them off leaves memories already imported
+        alone. Audited.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DocImportsRequest" }
+      responses:
+        "200":
+          description: The switch after the change
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DocImports" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /scope/finding-style:
+    get:
+      tags: [review]
+      operationId: getFindingStyle
+      summary: Whether the scope stores style findings
+      description: |
+        Uploads of lint and SAST findings for the scope's repositories store
+        security and correctness findings; style findings only while this is
+        on (docs/decisions/code-graph-findings.md). It is the scope's own
+        setting, not inherited.
+      parameters:
+        - $ref: "#/components/parameters/ScopeRequired"
+      responses:
+        "200":
+          description: The switch
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FindingStyle" }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      tags: [review]
+      operationId: setFindingStyle
+      summary: Turn storing style findings on or off, as a maintainer of the scope itself
+      description: |
+        Turning it off deletes the scope's stored style findings. Audited.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/FindingStyleRequest" }
+      responses:
+        "200":
+          description: The switch after the change
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FindingStyle" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /search:
+    get:
+      tags: [memories]
+      operationId: searchMemories
+      parameters:
+        - { name: q, in: query, schema: { type: string } }
+        - { name: scope, in: query, description: "defaults to the deepest browsable scope", schema: { type: string } }
+        - { name: mode, in: query, schema: { type: string, enum: [hybrid, fulltext, vector] } }
+        - { name: kind, in: query, schema: { type: string } }
+        - { name: overridden, in: query, schema: { type: boolean } }
+        - { name: superseded, in: query, schema: { type: boolean } }
+      responses:
+        "200":
+          description: Results; empty with ran=false when q is empty
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SearchPage" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /memories/{id}:
+    get:
+      tags: [memories]
+      operationId: getMemory
+      parameters:
+        - $ref: "#/components/parameters/MemoryID"
+        - { name: scope, in: query, description: "the scope it is viewed from", schema: { type: string } }
+      responses:
+        "200":
+          description: The memory with its history and review context
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MemoryPage" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /memories/{id}/approve:
+    post:
+      tags: [review]
+      operationId: approveMemory
+      parameters: [{ $ref: "#/components/parameters/MemoryID" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ApproveRequest" }
+      responses:
+        "200": { $ref: "#/components/responses/Action" }
+        default: { $ref: "#/components/responses/Error" }
+  /memories/{id}/reject:
+    post:
+      tags: [review]
+      operationId: rejectMemory
+      parameters: [{ $ref: "#/components/parameters/MemoryID" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RejectRequest" }
+      responses:
+        "200": { $ref: "#/components/responses/Action" }
+        default: { $ref: "#/components/responses/Error" }
+  /memories/{id}/archive:
+    post:
+      tags: [review]
+      operationId: archiveMemory
+      parameters: [{ $ref: "#/components/parameters/MemoryID" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ArchiveRequest" }
+      responses:
+        "200": { $ref: "#/components/responses/Action" }
+        default: { $ref: "#/components/responses/Error" }
+  /memories/{id}/supersede:
+    post:
+      tags: [review]
+      operationId: supersedeMemory
+      parameters: [{ $ref: "#/components/parameters/MemoryID" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SupersedeRequest" }
+      responses:
+        "200": { $ref: "#/components/responses/Action" }
+        default: { $ref: "#/components/responses/Error" }
+  /memories/{id}/promote:
+    post:
+      tags: [review]
+      operationId: promoteMemory
+      parameters: [{ $ref: "#/components/parameters/MemoryID" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PromoteRequest" }
+      responses:
+        "200": { $ref: "#/components/responses/Action" }
+        default: { $ref: "#/components/responses/Error" }
+  /memories/{id}/override:
+    post:
+      tags: [review]
+      operationId: overrideMemory
+      parameters: [{ $ref: "#/components/parameters/MemoryID" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OverrideRequest" }
+      responses:
+        "200": { $ref: "#/components/responses/Action" }
+        default: { $ref: "#/components/responses/Error" }
+  /memories/{id}/apply-import-supersession:
+    post:
+      tags: [review]
+      operationId: applyImportSupersession
+      summary: Supersede an imported memory as its record asks
+      description: |
+        The memory's decision record says another record replaces it, and
+        the client that imported it could not supersede (it needs
+        maintainer). A maintainer of the scope applies it here.
+      parameters: [{ $ref: "#/components/parameters/MemoryID" }]
+      responses:
+        "200": { $ref: "#/components/responses/Action" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /promotions/{id}:
+    get:
+      tags: [review]
+      operationId: getPromotion
+      parameters: [{ $ref: "#/components/parameters/PromotionID" }]
+      responses:
+        "200":
+          description: The promotion request
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PromotionPage" }
+        default: { $ref: "#/components/responses/Error" }
+  /promotions/{id}/accept:
+    post:
+      tags: [review]
+      operationId: acceptPromotion
+      parameters: [{ $ref: "#/components/parameters/PromotionID" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NoteRequest" }
+      responses:
+        "200": { $ref: "#/components/responses/Action" }
+        default: { $ref: "#/components/responses/Error" }
+  /promotions/{id}/reject:
+    post:
+      tags: [review]
+      operationId: rejectPromotion
+      parameters: [{ $ref: "#/components/parameters/PromotionID" }]
+      responses:
+        "200": { $ref: "#/components/responses/Action" }
+        default: { $ref: "#/components/responses/Error" }
+  /promotions/{id}/cancel:
+    post:
+      tags: [review]
+      operationId: cancelPromotion
+      parameters: [{ $ref: "#/components/parameters/PromotionID" }]
+      responses:
+        "200": { $ref: "#/components/responses/Action" }
+        default: { $ref: "#/components/responses/Error" }
+
+  # --- code graph -----------------------------------------------------------
+
+  /graphs:
+    get:
+      tags: [graph]
+      operationId: listGraphs
+      summary: Repository branch graphs in the scopes the caller can browse
+      responses:
+        "200":
+          description: Graphs grouped by scope
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GraphList" }
+        default: { $ref: "#/components/responses/Error" }
+  /graphs/drop:
+    post:
+      tags: [graph]
+      operationId: dropGraphs
+      summary: Drop a repository's graph at one branch, or at every branch
+      description: |
+        Empties the graphs and hides them from listings; their ingest history
+        is kept. Needs maintainer on the scope that owns them. A client that
+        syncs the branch again sends a full extraction and the graph returns.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DropGraphsRequest" }
+      responses:
+        "200":
+          description: The graphs dropped
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DropGraphsResult" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /graphs/fetch-dependencies:
+    post:
+      tags: [graph]
+      operationId: setFetchDependencies
+      summary: Turn fetching a repository's dependencies on or off
+      description: |
+        Whether the reference worker fetches the graphs of the dependencies
+        a repository uses, and of the dependencies those use in turn, so
+        uses resolve into dependency code and advisories can be traced to
+        it. Off for every repository until a maintainer turns it on. Turning
+        it off stops new fetches; the dependency graphs already fetched stay,
+        and the repository's uses still resolve into them. Needs maintainer
+        on the scope that owns the repository.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SetFetchDependenciesRequest" }
+      responses:
+        "200":
+          description: The repository's setting
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RepoSettings" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /graph/report:
+    get:
+      tags: [graph]
+      operationId: getGraphReport
+      description: |
+        The graph worker stores each graph's report once its analytics are
+        current. A stored report carries an ETag and `Cache-Control: private,
+        no-cache`, so a browser revalidates it with If-None-Match and gets 304
+        while it is unchanged; a report built per request (analytics
+        pending, or not stored yet) carries neither.
+      parameters:
+        - $ref: "#/components/parameters/GraphScope"
+        - $ref: "#/components/parameters/GraphRepo"
+        - $ref: "#/components/parameters/GraphBranch"
+        - $ref: "#/components/parameters/IfNoneMatch"
+      responses:
+        "200":
+          description: The graph report
+          headers: &reportHeaders
+            ETag: { $ref: "#/components/headers/ETag" }
+            Cache-Control: { $ref: "#/components/headers/CacheControl" }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [graph, report]
+                properties:
+                  graph: { $ref: "#/components/schemas/Graph" }
+                  report: { $ref: "#/components/schemas/Report" }
+        "304":
+          description: The stored report is unchanged since the ETag given
+          headers: *reportHeaders
+        default: { $ref: "#/components/responses/Error" }
+
+  /graph/report/markdown:
+    get:
+      tags: [graph]
+      operationId: getGraphReportMarkdown
+      summary: The graph report as GRAPH_REPORT.md, to commit to the repository
+      description: Cached as getGraphReport is, under its own ETag.
+      parameters:
+        - $ref: "#/components/parameters/GraphScope"
+        - $ref: "#/components/parameters/GraphRepo"
+        - $ref: "#/components/parameters/GraphBranch"
+        - $ref: "#/components/parameters/IfNoneMatch"
+      responses:
+        "200":
+          description: Markdown, as an attachment
+          headers: *reportHeaders
+          content:
+            text/markdown:
+              schema: { type: string }
+        "304":
+          description: The stored report is unchanged since the ETag given
+          headers: *reportHeaders
+        default: { $ref: "#/components/responses/Error" }
+
+  /graph/stats:
+    get:
+      tags: [graph]
+      operationId: getGraphStats
+      parameters: &graphRef
+        - $ref: "#/components/parameters/GraphScope"
+        - $ref: "#/components/parameters/GraphRepo"
+        - $ref: "#/components/parameters/GraphBranch"
+      responses:
+        "200":
+          description: Counts by node and edge kind
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [graph, stats]
+                properties:
+                  graph: { $ref: "#/components/schemas/Graph" }
+                  stats: { $ref: "#/components/schemas/Stats" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /graph/advisories:
+    get:
+      tags: [graph]
+      operationId: getGraphAdvisories
+      summary: Vulnerability advisories affecting the repository's dependencies
+      description: >-
+        OSV advisories (CVE, GHSA, Go and RustSec ids) affecting the versions
+        the graph's dependencies are at, worst first, each at the level it
+        reaches: pinned, imported or reachable
+        (docs/decisions/dependency-advisories.md). Summaries are the
+        advisory databases' text.
+      parameters:
+        - $ref: "#/components/parameters/GraphScope"
+        - $ref: "#/components/parameters/GraphRepo"
+        - $ref: "#/components/parameters/GraphBranch"
+        - name: advisory
+          in: query
+          description: only this advisory, by OSV id or alias (CVE-..., GHSA-...)
+          schema: { type: string }
+        - name: dependency
+          in: query
+          description: only this dependency, as ecosystem:name
+          schema: { type: string }
+        - name: min_level
+          in: query
+          description: pinned (default), imported or reachable
+          schema: { type: string, enum: [pinned, imported, reachable] }
+        - name: limit
+          in: query
+          description: most matches (default 100, at most 500)
+          schema: { type: integer }
+      responses:
+        "200":
+          description: Matches, worst first
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [graph, advisories]
+                properties:
+                  graph: { $ref: "#/components/schemas/Graph" }
+                  advisories: { $ref: "#/components/schemas/AdvisoryReport" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /graph/decisions:
+    get:
+      tags: [graph]
+      operationId: getDecisionGraph
+      summary: The repository's decision records and the links between them
+      description: >-
+        Markdown records under docs/decisions/ and docs/adr/, and any file
+        imported as a memory (docs/decisions/decision-record-memories.md),
+        with each record's own status and imported memory, and the
+        references and supersessions between them, for drawing as a DAG
+        (docs/decisions/decision-record-graph.md).
+      parameters: *graphRef
+      responses:
+        "200":
+          description: Records and links
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [graph, decisions]
+                properties:
+                  graph: { $ref: "#/components/schemas/Graph" }
+                  decisions: { $ref: "#/components/schemas/DecisionGraph" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /graph/hubs:
+    get:
+      tags: [graph]
+      operationId: getGraphHubs
+      parameters:
+        - $ref: "#/components/parameters/GraphScope"
+        - $ref: "#/components/parameters/GraphRepo"
+        - $ref: "#/components/parameters/GraphBranch"
+        - $ref: "#/components/parameters/Limit"
+        - { name: by_degree, in: query, schema: { type: boolean } }
+        - { name: include_files, in: query, schema: { type: boolean } }
+      responses:
+        "200":
+          description: The most central nodes
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/NodeList" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /graph/communities:
+    get:
+      tags: [graph]
+      operationId: listGraphCommunities
+      parameters:
+        - $ref: "#/components/parameters/GraphScope"
+        - $ref: "#/components/parameters/GraphRepo"
+        - $ref: "#/components/parameters/GraphBranch"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Communities, largest first
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [graph, communities]
+                properties:
+                  graph: { $ref: "#/components/schemas/Graph" }
+                  communities:
+                    type: array
+                    items: { $ref: "#/components/schemas/Community" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /graph/communities/overview:
+    get:
+      tags: [graph]
+      operationId: getCommunityOverview
+      summary: Communities as nodes and the edges between them, for drawing
+      parameters:
+        - $ref: "#/components/parameters/GraphScope"
+        - $ref: "#/components/parameters/GraphRepo"
+        - $ref: "#/components/parameters/GraphBranch"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: The community graph
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [graph, overview]
+                properties:
+                  graph: { $ref: "#/components/schemas/Graph" }
+                  overview: { $ref: "#/components/schemas/CommunityGraph" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /graph/layout:
+    get:
+      tags: [graph]
+      operationId: getGraphLayout
+      summary: The whole graph at its stored layout, most connected nodes first
+      parameters:
+        - $ref: "#/components/parameters/GraphScope"
+        - $ref: "#/components/parameters/GraphRepo"
+        - $ref: "#/components/parameters/GraphBranch"
+        - name: limit
+          in: query
+          description: most nodes (default 10,000, at most 100,000)
+          schema: { type: integer }
+      responses:
+        "200":
+          description: Laid-out nodes, the structural edges between them and community labels
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [graph, layout]
+                properties:
+                  graph: { $ref: "#/components/schemas/Graph" }
+                  layout: { $ref: "#/components/schemas/Layout" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /graph/community:
+    get:
+      tags: [graph]
+      operationId: getGraphCommunity
+      parameters:
+        - $ref: "#/components/parameters/GraphScope"
+        - $ref: "#/components/parameters/GraphRepo"
+        - $ref: "#/components/parameters/GraphBranch"
+        - $ref: "#/components/parameters/Limit"
+        - { name: id, in: query, x-go-type-skip-optional-pointer: false, schema: { type: integer } }
+        - { name: node, in: query, description: "the community of this node", schema: { type: string } }
+      responses:
+        "200":
+          description: One community with its members and linked communities
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [graph, community]
+                properties:
+                  graph: { $ref: "#/components/schemas/Graph" }
+                  community: { $ref: "#/components/schemas/CommunityDetail" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /graph/nodes:
+    get:
+      tags: [graph]
+      operationId: findGraphNodes
+      parameters:
+        - $ref: "#/components/parameters/GraphScope"
+        - $ref: "#/components/parameters/GraphRepo"
+        - $ref: "#/components/parameters/GraphBranch"
+        - $ref: "#/components/parameters/Limit"
+        - { name: q, in: query, required: true, schema: { type: string } }
+        - { name: kinds, in: query, style: form, explode: false, schema: { type: array, items: { type: string } } }
+        - { name: path_prefix, in: query, schema: { type: string } }
+        - { name: semantic, in: query, description: "search by meaning over symbol embeddings", schema: { type: boolean } }
+        - { name: names, in: query, description: "with semantic, also match the query's words against names and rank both by reciprocal rank fusion; name-only matches have no similarity", schema: { type: boolean } }
+      responses:
+        "200":
+          description: Matching nodes
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/NodeList" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /graph/node:
+    get:
+      tags: [graph]
+      operationId: getGraphNode
+      parameters:
+        - $ref: "#/components/parameters/GraphScope"
+        - $ref: "#/components/parameters/GraphRepo"
+        - $ref: "#/components/parameters/GraphBranch"
+        - $ref: "#/components/parameters/NodeSelector"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: The node with its edges
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [graph, node]
+                properties:
+                  graph: { $ref: "#/components/schemas/Graph" }
+                  node: { $ref: "#/components/schemas/NodeDetail" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /graph/subgraph:
+    get:
+      tags: [graph]
+      operationId: getGraphSubgraph
+      summary: The neighbourhood of a node, sized for drawing
+      parameters:
+        - $ref: "#/components/parameters/GraphScope"
+        - $ref: "#/components/parameters/GraphRepo"
+        - $ref: "#/components/parameters/GraphBranch"
+        - $ref: "#/components/parameters/NodeSelector"
+        - $ref: "#/components/parameters/Limit"
+        - { name: depth, in: query, schema: { type: integer } }
+        - { name: direction, in: query, schema: { type: string, enum: [out, in, any] } }
+        - { name: kinds, in: query, style: form, explode: false, schema: { type: array, items: { type: string } } }
+      responses:
+        "200":
+          description: Nodes and the edges among them
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [graph, subgraph]
+                properties:
+                  graph: { $ref: "#/components/schemas/Graph" }
+                  subgraph: { $ref: "#/components/schemas/Subgraph" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /graph/path:
+    get:
+      tags: [graph]
+      operationId: getGraphPath
+      parameters:
+        - $ref: "#/components/parameters/GraphScope"
+        - $ref: "#/components/parameters/GraphRepo"
+        - $ref: "#/components/parameters/GraphBranch"
+        - { name: from, in: query, required: true, schema: { type: string } }
+        - { name: to, in: query, required: true, schema: { type: string } }
+        - { name: max_depth, in: query, schema: { type: integer } }
+        - { name: directed, in: query, schema: { type: boolean } }
+      responses:
+        "200":
+          description: The shortest path, if one exists
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [graph, path]
+                properties:
+                  graph: { $ref: "#/components/schemas/Graph" }
+                  path: { $ref: "#/components/schemas/Path" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /graph/affected:
+    get:
+      tags: [graph]
+      operationId: getGraphAffected
+      parameters:
+        - $ref: "#/components/parameters/GraphScope"
+        - $ref: "#/components/parameters/GraphRepo"
+        - $ref: "#/components/parameters/GraphBranch"
+        - $ref: "#/components/parameters/NodeSelector"
+        - $ref: "#/components/parameters/Limit"
+        - { name: depth, in: query, schema: { type: integer } }
+      responses:
+        "200":
+          description: What depends on the node, and the tests to run
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [graph, impact]
+                properties:
+                  graph: { $ref: "#/components/schemas/Graph" }
+                  impact: { $ref: "#/components/schemas/Impact" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /graph/cycles:
+    get:
+      tags: [graph]
+      operationId: getGraphCycles
+      parameters:
+        - $ref: "#/components/parameters/GraphScope"
+        - $ref: "#/components/parameters/GraphRepo"
+        - $ref: "#/components/parameters/GraphBranch"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Import cycles, largest first
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [graph, cycles, total]
+                properties:
+                  graph: { $ref: "#/components/schemas/Graph" }
+                  total: { type: integer }
+                  cycles:
+                    type: array
+                    items: { $ref: "#/components/schemas/ImportCycle" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /graph/source:
+    get:
+      tags: [graph]
+      operationId: getGraphSource
+      summary: A node's source text or a documentation section, when the scope stores source
+      parameters:
+        - $ref: "#/components/parameters/GraphScope"
+        - $ref: "#/components/parameters/GraphRepo"
+        - $ref: "#/components/parameters/GraphBranch"
+        - { name: node, in: query, schema: { type: string } }
+        - { name: section, in: query, schema: { type: string } }
+        - { name: context, in: query, schema: { type: integer } }
+      responses:
+        "200":
+          description: The text
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [graph, source]
+                properties:
+                  graph: { $ref: "#/components/schemas/Graph" }
+                  source: { $ref: "#/components/schemas/SourceText" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /graph/grep:
+    get:
+      tags: [graph]
+      operationId: grepGraphSource
+      summary: Lines of the stored source matching a literal or a regular expression, when the scope stores source
+      parameters:
+        - $ref: "#/components/parameters/GraphScope"
+        - $ref: "#/components/parameters/GraphRepo"
+        - $ref: "#/components/parameters/GraphBranch"
+        - $ref: "#/components/parameters/Limit"
+        - { name: pattern, in: query, required: true, schema: { type: string } }
+        - { name: regex, in: query, description: "treat pattern as an RE2 regular expression", schema: { type: boolean } }
+        - { name: case_sensitive, in: query, schema: { type: boolean } }
+        - { name: path_prefix, in: query, schema: { type: string } }
+      responses:
+        "200":
+          description: Matching lines, each with the declaration it falls in
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [graph, result]
+                properties:
+                  graph: { $ref: "#/components/schemas/Graph" }
+                  result: { $ref: "#/components/schemas/GrepResult" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /graph/diff:
+    get:
+      tags: [graph]
+      operationId: getGraphDiff
+      summary: What changed between two branch graphs, or on one branch since a commit
+      parameters:
+        - $ref: "#/components/parameters/GraphScope"
+        - $ref: "#/components/parameters/GraphRepo"
+        - { name: base, in: query, schema: { type: string } }
+        - { name: head, in: query, required: true, schema: { type: string } }
+        - { name: since, in: query, description: "a commit on head; replaces base", schema: { type: string } }
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: The diff
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GraphDiff" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /graph/impact:
+    get:
+      tags: [graph]
+      operationId: getGraphImpact
+      summary: The impact of a branch (a pull request) on its base
+      parameters:
+        - $ref: "#/components/parameters/GraphScope"
+        - $ref: "#/components/parameters/GraphRepo"
+        - { name: base, in: query, schema: { type: string } }
+        - { name: head, in: query, required: true, schema: { type: string } }
+        - { name: depth, in: query, schema: { type: integer } }
+      responses:
+        "200":
+          description: The impact assessment
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ChangeImpact" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /graph/export:
+    get:
+      tags: [graph]
+      operationId: exportGraph
+      summary: The whole graph as GraphML, Cypher, node-link JSON, an Obsidian vault, an SVG drawing, a JSON Canvas map or a Markdown wiki
+      parameters:
+        - $ref: "#/components/parameters/GraphScope"
+        - $ref: "#/components/parameters/GraphRepo"
+        - $ref: "#/components/parameters/GraphBranch"
+        - name: format
+          in: query
+          required: true
+          schema: { type: string, enum: [graphml, cypher, json, obsidian, svg, canvas, wiki] }
+        - name: synthetic
+          in: query
+          description: include similarity, co-change and group edges and nodes
+          schema: { type: boolean }
+      responses:
+        "200":
+          description: |
+            The export, streamed as an attachment. X-Codeboard-Truncated is
+            set when the graph exceeded the server's export limit.
+          content:
+            application/graphml+xml: { schema: { type: string, format: binary } }
+            application/json: { schema: { type: string, format: binary } }
+            text/plain: { schema: { type: string, format: binary } }
+            application/zip: { schema: { type: string, format: binary } }
+            image/svg+xml: { schema: { type: string, format: binary } }
+        default: { $ref: "#/components/responses/Error" }
+
+components:
+  securitySchemes:
+    session:
+      type: apiKey
+      in: cookie
+      name: __Secure-cb_portal
+      description: The portal session cookie (cb_portal without HTTPS). State-changing requests also need X-CSRF-Token.
+    bearer:
+      type: http
+      scheme: bearer
+      description: A personal access token; GET requests only.
+
+  parameters:
+    ScopeRequired:
+      name: scope
+      in: query
+      required: true
+      description: scope path or id
+      schema: { type: string }
+    MemoryID:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    PromotionID:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    IfNoneMatch:
+      name: If-None-Match
+      in: header
+      description: ETags of a stored report the client holds; a match gets 304
+      schema: { type: string }
+    GraphScope:
+      name: scope
+      in: query
+      required: true
+      schema: { type: string }
+    GraphRepo:
+      name: repo
+      in: query
+      description: optional when the scope has one repository
+      schema: { type: string }
+    GraphBranch:
+      name: ref
+      in: query
+      description: branch; optional when the repository has one graph or a main/master graph
+      schema: { type: string }
+    NodeSelector:
+      name: node
+      in: query
+      required: true
+      description: node key or an unambiguous name
+      schema: { type: string }
+    Limit:
+      name: limit
+      in: query
+      schema: { type: integer }
+
+  responses:
+    Error:
+      description: An error. Messages never name what the caller cannot see.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Action:
+      description: The outcome of a review action
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ActionResult" }
+
+  headers:
+    ETag:
+      description: Identifies a stored report; absent on a report built per request
+      schema: { type: string }
+    CacheControl:
+      description: "`private, no-cache` with an ETag (revalidate each use), else `no-store`"
+      schema: { type: string }
+
+  schemas:
+    Error:
+      type: object
+      required: [error, message]
+      properties:
+        error:
+          type: string
+          description: a stable code
+          enum: [not_found, forbidden, conflict, stale, closed, not_active, secret, invalid, ambiguous, rate_limited, unauthenticated, csrf, unavailable, internal]
+        message: { type: string }
+        request_id: { type: string }
+        candidates:
+          description: for ambiguous node selectors, the nodes it matched
+          type: array
+          items: { $ref: "#/components/schemas/NodeView" }
+
+    # --- session ---------------------------------------------------------
+    PrincipalInfo:
+      type: object
+      required: [id, kind, display_name]
+      properties:
+        id: { type: string, format: uuid }
+        kind: { type: string, enum: [human, service] }
+        display_name: { type: string }
+    Provider:
+      type: object
+      required: [id, display_name]
+      properties:
+        id: { type: string }
+        display_name: { type: string }
+    SessionInfo:
+      type: object
+      required: [principal, auth_method, base_path]
+      properties:
+        principal: { $ref: "#/components/schemas/PrincipalInfo" }
+        auth_method: { type: string, enum: [session, bearer] }
+        sign_in_method: { type: string, description: "token or sso, for a session" }
+        csrf:
+          type: string
+          description: the session's CSRF token; keep it in memory only
+        base_path: { type: string, description: "the portal base path, \"\" at the root" }
+        server_version: { type: string }
+        organization:
+          description: the organization this session or token acts in; absent until one is chosen
+          allOf: [{ $ref: "#/components/schemas/OrganizationInfo" }]
+        organizations:
+          description: the organizations the principal belongs to, any status (sessions only)
+          type: array
+          items: { $ref: "#/components/schemas/OrganizationInfo" }
+    OrganizationInfo:
+      type: object
+      required: [id, path, name, status]
+      properties:
+        id: { type: string, format: uuid }
+        path: { type: string, description: "the organization's root scope path" }
+        name: { type: string }
+        status: { type: string, enum: [pending, active, suspended] }
+        handle: { type: string, description: "the person's handle in this organization, if set" }
+    SwitchOrganizationRequest:
+      type: object
+      required: [organization]
+      properties:
+        organization: { type: string, description: "root scope path or id" }
+    LinkedIdentity:
+      type: object
+      required: [issuer, subject, linked_at]
+      properties:
+        issuer: { type: string }
+        subject: { type: string }
+        linked_at: { type: string, format: date-time }
+    Account:
+      type: object
+      required: [identities, providers, kind]
+      properties:
+        identities:
+          type: array
+          items: { $ref: "#/components/schemas/LinkedIdentity" }
+        providers:
+          description: SSO providers that can be connected (empty when SSO is off or unavailable)
+          type: array
+          items: { $ref: "#/components/schemas/Provider" }
+        sign_in_method: { type: string }
+        kind: { type: string }
+
+    # --- signals and agent activity --------------------------------------
+    AgentInfo:
+      description: An agent; names, repositories and branches are untrusted text.
+      type: object
+      required: [id, handle, name, person, last_seen_at, live_sessions, own]
+      properties:
+        id: { type: string, format: uuid }
+        handle: { type: string, description: "@person/agent-serial" }
+        name: { type: string }
+        person: { type: string, description: "the principal's display name" }
+        repo: { type: string }
+        branch: { type: string }
+        ephemeral: { type: boolean }
+        created_at: { type: string, format: date-time, description: "own agents only" }
+        last_seen_at: { type: string, format: date-time }
+        retired_at: { type: string, format: date-time }
+        live_sessions: { type: integer, format: int64 }
+        own: { type: boolean, description: "one of the caller's own agents" }
+    AgentList:
+      type: object
+      required: [agents]
+      properties:
+        scope: { type: string, description: "the scope listed, when one was asked for" }
+        agents:
+          type: array
+          items: { $ref: "#/components/schemas/AgentInfo" }
+    SignalSender:
+      description: Who sent a signal, as the server verified it.
+      type: object
+      required: [name]
+      properties:
+        person: { type: string, description: "@handle" }
+        name: { type: string }
+        agent: { type: string, description: "@person/agent-serial, when an agent sent it" }
+        agent_id: { type: string, format: uuid }
+    SignalDelivery:
+      description: |
+        One signal delivered to one of the caller's agents. It never
+        carries the subject or body.
+      type: object
+      required: [signal_id, seq, scope, agent_id, agent, to_kind, from, delivered_at, expires_at]
+      properties:
+        signal_id: { type: string, format: uuid }
+        seq: { type: integer, format: int64 }
+        scope: { type: string }
+        agent_id: { type: string, format: uuid }
+        agent: { type: string, description: "the recipient agent's handle" }
+        to_kind:
+          type: string
+          enum: [agent, session, principal, scope]
+          x-enum-varnames: [ToAgent, ToSession, ToPrincipal, ToScope]
+        to_session: { type: boolean, description: "addressed to one session of the agent" }
+        from: { $ref: "#/components/schemas/SignalSender" }
+        delivered_at: { type: string, format: date-time }
+        acked_at: { type: string, format: date-time }
+        expires_at: { type: string, format: date-time }
+    DeliveryPage:
+      type: object
+      required: [deliveries, cursor]
+      properties:
+        deliveries:
+          type: array
+          items: { $ref: "#/components/schemas/SignalDelivery" }
+        cursor:
+          type: integer
+          format: int64
+          description: the newest seq listed (0 when none); pass it to the stream as after
+        more: { type: boolean, description: "older deliveries exist: page back with before" }
+    StreamHeartbeat:
+      type: object
+      required: [at]
+      properties:
+        at: { type: string, format: date-time }
+    StreamEnd:
+      type: object
+      required: [reason]
+      properties:
+        reason:
+          type: string
+          enum: [lifetime, draining, session]
+          x-enum-varnames: [EndLifetime, EndDraining, EndSession]
+          description: lifetime and draining reconnect; session means sign in again
+
+    # --- memories --------------------------------------------------------
+    MdNode:
+      description: |
+        One element of formatted memory text. The server parses Markdown
+        into this closed set; clients render each tag as the matching
+        element and text as text, never as markup.
+      type: object
+      required: [tag]
+      properties:
+        tag:
+          type: string
+          enum: [text, p, h3, h4, h5, ul, ol, li, blockquote, pre, code, em, strong, hr, br, a, image]
+        text: { type: string, description: "for text, code inside pre, and image (its alt text)" }
+        href: { type: string, description: "for a: an allowlisted, normalized URL" }
+        children:
+          type: array
+          items: { $ref: "#/components/schemas/MdNode" }
+    Link:
+      type: object
+      required: [text]
+      properties:
+        text: { type: string }
+        href: { type: string, description: "present only when the scheme is allowed" }
+    Scope:
+      type: object
+      required: [id, level, slug, name, depth, path]
+      properties:
+        id: { type: string, format: uuid }
+        parent_id: { type: string, format: uuid }
+        level: { type: string }
+        slug: { type: string }
+        name: { type: string }
+        depth: { type: integer }
+        path: { type: string }
+    ScopeTreeItem:
+      allOf:
+        - $ref: "#/components/schemas/Scope"
+        - type: object
+          required: [indent]
+          properties:
+            indent: { type: integer, description: "depth relative to the shallowest listed scope, at most 8" }
+    ScopeTree:
+      type: object
+      required: [scopes]
+      properties:
+        scopes:
+          type: array
+          items: { $ref: "#/components/schemas/ScopeTreeItem" }
+    MemoryCard:
+      description: A memory as listings show it, with the first 400 characters formatted.
+      type: object
+      required: [id, origin_scope, inherited, kind, status, trust, revision, title, excerpt, created_by, updated_at]
+      properties:
+        id: { type: string, format: uuid }
+        origin_scope: { type: string }
+        inherited: { type: boolean }
+        kind: { type: string }
+        status: { type: string }
+        trust: { type: string, enum: [unverified, cited, approved] }
+        revision: { type: integer }
+        title: { type: string }
+        excerpt:
+          type: array
+          items: { $ref: "#/components/schemas/MdNode" }
+        source: { $ref: "#/components/schemas/Link" }
+        created_by: { type: string, format: uuid }
+        created_by_name: { type: string }
+        approved_by_name: { type: string }
+        approved_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        score: { type: number, format: double, description: "search only: rank-based 0-1 relevance" }
+        retrievers:
+          type: array
+          items: { type: string }
+        overridden_by:
+          type: array
+          items: { type: string, format: uuid }
+    Attribution:
+      description: |
+        Who and what made a change, as the client reported it. Client names
+        are descriptive, never authorization evidence. Credential and
+        correlation identifiers are never included.
+      type: object
+      required: [summary]
+      properties:
+        summary: { type: string, description: "one line for people" }
+        channel: { type: string, description: "entry point: mcp, rpc, portal..." }
+        auth_method: { type: string }
+        client_name: { type: string }
+        client_name_label: { type: string, description: "how client_name was obtained" }
+        client_version: { type: string }
+        application_name: { type: string, description: "the OAuth application" }
+        tool: { type: string }
+        protocol_version: { type: string }
+        server_version: { type: string }
+        agent: { type: string, description: "the agent's public handle" }
+    MemoryRef:
+      type: object
+      required: [id, title, origin_scope, status, trust]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        origin_scope: { type: string }
+        status: { type: string }
+        trust: { type: string }
+        excerpt:
+          description: the first 300 characters, formatted (conflicts only)
+          type: array
+          items: { $ref: "#/components/schemas/MdNode" }
+    Override:
+      type: object
+      required: [overridden, by]
+      properties:
+        overridden: { $ref: "#/components/schemas/MemoryCard" }
+        by: { $ref: "#/components/schemas/MemoryCard" }
+    InheritedGroup:
+      type: object
+      required: [scope, memories]
+      properties:
+        scope: { $ref: "#/components/schemas/Scope" }
+        memories:
+          type: array
+          items: { $ref: "#/components/schemas/MemoryCard" }
+    ScopePage:
+      type: object
+      required: [scope, role, ancestors, own, inherited, overrides, hidden, own_count, inherited_count, can_review, can_write, kinds, limit]
+      properties:
+        scope: { $ref: "#/components/schemas/Scope" }
+        role: { type: string }
+        ancestors:
+          type: array
+          items: { $ref: "#/components/schemas/Scope" }
+        own:
+          type: array
+          items: { $ref: "#/components/schemas/MemoryCard" }
+        inherited:
+          type: array
+          items: { $ref: "#/components/schemas/InheritedGroup" }
+        overrides:
+          description: inherited memories overridden here, and by what
+          type: array
+          items: { $ref: "#/components/schemas/Override" }
+        hidden: { type: integer, description: "inherited memories collapsed by overrides" }
+        own_count: { type: string, description: "a count, with + when the listing hit its limit" }
+        inherited_count: { type: string }
+        can_review: { type: boolean }
+        can_write: { type: boolean }
+        kinds:
+          type: array
+          items: { type: string }
+        limit: { type: integer }
+    Similar:
+      type: object
+      required: [other, similarity]
+      properties:
+        other: { $ref: "#/components/schemas/MemoryRef" }
+        similarity: { type: number, format: double }
+    SearchHit:
+      allOf:
+        - $ref: "#/components/schemas/MemoryCard"
+        - type: object
+          required: [similar]
+          properties:
+            similar:
+              description: similar memories in ancestor scopes
+              type: array
+              items: { $ref: "#/components/schemas/Similar" }
+    SearchMeta:
+      type: object
+      required: [mode, retrievers, vector_status, overrides_in_effect, score_note]
+      properties:
+        mode: { type: string }
+        retrievers:
+          type: array
+          items: { type: string }
+        vector_status: { type: string }
+        vector_message: { type: string }
+        pending_embeddings: { type: integer }
+        overrides_in_effect: { type: integer }
+        score_note: { type: string }
+    SearchPage:
+      type: object
+      required: [scope, query, mode, ran, results, kinds]
+      properties:
+        scope: { type: string }
+        query: { type: string }
+        mode: { type: string }
+        ran: { type: boolean }
+        results:
+          type: array
+          items: { $ref: "#/components/schemas/SearchHit" }
+        meta: { $ref: "#/components/schemas/SearchMeta" }
+        kinds:
+          type: array
+          items: { type: string }
+    Member:
+      type: object
+      required: [principal_id, display_name, role, cascade, source, updated_at]
+      properties:
+        principal_id: { type: string, format: uuid }
+        display_name: { type: string }
+        role: { type: string }
+        cascade: { type: boolean }
+        source: { type: string }
+        updated_at: { type: string, format: date-time }
+    Members:
+      type: object
+      required: [scope, members]
+      properties:
+        scope: { $ref: "#/components/schemas/Scope" }
+        members:
+          type: array
+          items: { $ref: "#/components/schemas/Member" }
+    AuditRow:
+      type: object
+      required: [id, occurred_at, action, target_type, target_id, outcome, client, detail]
+      properties:
+        id: { type: integer, format: int64 }
+        occurred_at: { type: string, format: date-time }
+        actor_id: { type: string, format: uuid }
+        actor_name: { type: string }
+        action: { type: string }
+        target_type: { type: string }
+        target_id: { type: string }
+        outcome: { type: string }
+        request_id: { type: string }
+        client: { type: string, description: "who and what made the call, as reported" }
+        detail: { type: string, description: "the event details, as indented JSON text" }
+    AuditLog:
+      type: object
+      required: [scope, rows, limit]
+      properties:
+        scope: { type: string }
+        rows:
+          type: array
+          items: { $ref: "#/components/schemas/AuditRow" }
+        limit: { type: integer }
+    QueueRow:
+      type: object
+      required: [id, origin_scope, kind, trust, revision, state_version, title, author, updated_at, requested, proposes_override, conflicts]
+      properties:
+        id: { type: string, format: uuid }
+        origin_scope: { type: string }
+        kind: { type: string }
+        trust: { type: string }
+        revision: { type: integer }
+        state_version: { type: integer, format: int64 }
+        title: { type: string }
+        author: { type: string }
+        updated_at: { type: string, format: date-time }
+        requested: { type: boolean }
+        proposes_override: { type: boolean }
+        conflicts: { type: integer, description: "similar memories elsewhere (first 25 rows only)" }
+        imported: { type: boolean, description: "imported from a decision record in a repository" }
+    PendingSupersession:
+      type: object
+      required: [memory_id, superseded_by, repo, path, title, replacement_title]
+      properties:
+        memory_id: { type: string, format: uuid }
+        superseded_by: { type: string, format: uuid }
+        repo: { type: string }
+        path: { type: string, description: "the record that says it is superseded" }
+        title: { type: string }
+        replacement_title: { type: string }
+    ImportedFrom:
+      type: object
+      required: [repo, path, commit]
+      properties:
+        repo: { type: string }
+        path: { type: string }
+        commit: { type: string, description: "the commit last imported" }
+        pending_superseded_by: { type: string, format: uuid, description: "the record says this memory replaces it; waiting for a maintainer" }
+    DocImports:
+      type: object
+      required: [scope, mode, doc_imports, can_change]
+      properties:
+        scope: { type: string }
+        mode: { type: string, description: "the scope's effective source mode: off, index or full" }
+        doc_imports: { type: boolean }
+        can_change: { type: boolean, description: "the viewer maintains the scope itself" }
+    DocImportsRequest:
+      type: object
+      required: [scope, enabled]
+      properties:
+        scope: { type: string }
+        enabled: { type: boolean }
+    FindingStyle:
+      type: object
+      required: [scope, style, can_change]
+      properties:
+        scope: { type: string }
+        style: { type: boolean, description: "uploads store style findings" }
+        can_change: { type: boolean, description: "the viewer maintains the scope itself" }
+    FindingStyleRequest:
+      type: object
+      required: [scope, enabled]
+      properties:
+        scope: { type: string }
+        enabled: { type: boolean }
+    PromotionSnapshot:
+      type: object
+      required: [kind, title, content, revision, source_scope, submitted_by_name, submitted_at]
+      properties:
+        kind: { type: string }
+        title: { type: string }
+        content: { type: string }
+        content_tree:
+          type: array
+          items: { $ref: "#/components/schemas/MdNode" }
+        rationale: { type: string }
+        rationale_tree:
+          type: array
+          items: { $ref: "#/components/schemas/MdNode" }
+        source: { $ref: "#/components/schemas/Link" }
+        revision: { type: integer }
+        source_scope: { type: string }
+        submitted_by_name: { type: string }
+        submitted_at: { type: string, format: date-time }
+    PromotionRequest:
+      type: object
+      required: [id, status, destination_scope_id, submitted_by, snapshot, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        status: { type: string }
+        destination_scope_id: { type: string, format: uuid }
+        source_memory_id: { type: string, format: uuid }
+        source_scope_id: { type: string, format: uuid }
+        submitted_by: { type: string, format: uuid }
+        rationale: { type: string, description: "why the submitter thinks it belongs at the parent level" }
+        rationale_tree:
+          type: array
+          items: { $ref: "#/components/schemas/MdNode" }
+        snapshot: { $ref: "#/components/schemas/PromotionSnapshot" }
+        decided_by: { type: string, format: uuid }
+        decided_at: { type: string, format: date-time }
+        result_memory_id: { type: string, format: uuid }
+        created_at: { type: string, format: date-time }
+    ReviewQueue:
+      type: object
+      required: [scope, items, promotions]
+      properties:
+        scope: { $ref: "#/components/schemas/Scope" }
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/QueueRow" }
+        promotions:
+          type: array
+          items: { $ref: "#/components/schemas/PromotionRequest" }
+        pending_supersessions:
+          description: supersessions imported decision records ask for (maintainers only)
+          type: array
+          items: { $ref: "#/components/schemas/PendingSupersession" }
+    Finding:
+      type: object
+      required: [field, rule]
+      properties:
+        field: { type: string }
+        rule: { type: string }
+    DiffLine:
+      type: object
+      required: [op, text]
+      properties:
+        op: { type: string, enum: ["+", "-", " "] }
+        text: { type: string }
+    RevisionView:
+      type: object
+      required: [revision, kind, title, author, created_at, fields, diff, attribution]
+      properties:
+        revision: { type: integer }
+        kind: { type: string }
+        title: { type: string }
+        change_note: { type: string }
+        author: { type: string }
+        created_at: { type: string, format: date-time }
+        fields:
+          description: which of title, kind, rationale, source and overrides changed
+          type: array
+          items: { type: string }
+        diff:
+          type: array
+          items: { $ref: "#/components/schemas/DiffLine" }
+        diff_note: { type: string }
+        attribution: { $ref: "#/components/schemas/Attribution" }
+    EventView:
+      type: object
+      required: [type, label, actor, revision, created_at]
+      properties:
+        type: { type: string }
+        label: { type: string }
+        actor: { type: string }
+        revision: { type: integer }
+        created_at: { type: string, format: date-time }
+    Conflict:
+      type: object
+      required: [memory, other, similarity, can_mark]
+      properties:
+        memory: { $ref: "#/components/schemas/MemoryRef" }
+        other: { $ref: "#/components/schemas/MemoryRef" }
+        similarity: { type: number, format: double }
+        can_mark: { type: boolean, description: "the viewer can propose that this memory overrides other" }
+    MemoryFull:
+      type: object
+      required: [id, scope_id, origin_scope, inherited, kind, status, trust, revision, state_version, title, content, content_tree, created_by_name, revised_by_name, created_at, updated_at, created_via, revised_via]
+      properties:
+        id: { type: string, format: uuid }
+        scope_id: { type: string, format: uuid }
+        origin_scope: { type: string }
+        inherited: { type: boolean }
+        kind: { type: string }
+        status: { type: string }
+        trust: { type: string, enum: [unverified, cited, approved] }
+        revision: { type: integer }
+        state_version: { type: integer, format: int64 }
+        title: { type: string }
+        content: { type: string }
+        content_tree:
+          type: array
+          items: { $ref: "#/components/schemas/MdNode" }
+        rationale: { type: string }
+        rationale_tree:
+          type: array
+          items: { $ref: "#/components/schemas/MdNode" }
+        source: { $ref: "#/components/schemas/Link" }
+        overrides:
+          type: array
+          items: { type: string, format: uuid }
+        superseded_by: { type: string, format: uuid }
+        promoted_from: { type: string, format: uuid }
+        created_by_name: { type: string }
+        revised_by_name: { type: string }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        created_via: { $ref: "#/components/schemas/Attribution" }
+        revised_via: { $ref: "#/components/schemas/Attribution" }
+        override_status: { type: string }
+        review_decision: { type: string }
+        review_revision: { type: integer }
+        reviewer_name: { type: string }
+        reviewed_at: { type: string, format: date-time }
+    PromoteOption:
+      type: object
+      required: [parent, dest_maintainer]
+      properties:
+        parent: { $ref: "#/components/schemas/Scope" }
+        dest_maintainer: { type: boolean, description: "the viewer can accept at the destination too" }
+    MemoryPage:
+      type: object
+      required: [memory, role, can_write, can_review, revisions, events, chain, overrides, findings, conflicts, kinds]
+      properties:
+        memory: { $ref: "#/components/schemas/MemoryFull" }
+        from: { type: string, description: "the scope it is viewed from, when valid" }
+        role: { type: string }
+        can_write: { type: boolean }
+        can_review: { type: boolean }
+        revisions:
+          type: array
+          items: { $ref: "#/components/schemas/RevisionView" }
+        events:
+          description: newest first
+          type: array
+          items: { $ref: "#/components/schemas/EventView" }
+        chain:
+          description: the supersession chain after this memory, as far as the viewer can read
+          type: array
+          items: { $ref: "#/components/schemas/MemoryRef" }
+        promoted_from: { $ref: "#/components/schemas/MemoryRef" }
+        overrides:
+          type: array
+          items: { $ref: "#/components/schemas/MemoryRef" }
+        findings:
+          type: array
+          items: { $ref: "#/components/schemas/Finding" }
+        conflicts:
+          type: array
+          items: { $ref: "#/components/schemas/Conflict" }
+        promote: { $ref: "#/components/schemas/PromoteOption" }
+        imported_from: { $ref: "#/components/schemas/ImportedFrom" }
+        kinds:
+          type: array
+          items: { type: string }
+    PromotionPage:
+      type: object
+      required: [request, dest_maintainer, members, findings, source_visible, decided]
+      properties:
+        request: { $ref: "#/components/schemas/PromotionRequest" }
+        destination: { $ref: "#/components/schemas/Scope" }
+        dest_maintainer: { type: boolean }
+        members: { type: integer, description: "-1 when the viewer may not list members" }
+        findings:
+          type: array
+          items: { $ref: "#/components/schemas/Finding" }
+        source_visible: { type: boolean }
+        decided: { type: boolean }
+
+    ApproveRequest:
+      type: object
+      required: [revision, state_version]
+      properties:
+        revision: { type: integer }
+        state_version: { type: integer, format: int64 }
+        note: { type: string }
+        promote: { type: boolean, description: "also promote to the parent scope" }
+        consent: { type: boolean, description: "consent to share the snapshot with the parent's reviewers" }
+        promote_rationale: { type: string }
+    RejectRequest:
+      type: object
+      required: [revision, state_version, note]
+      properties:
+        revision: { type: integer }
+        state_version: { type: integer, format: int64 }
+        note: { type: string }
+    ArchiveRequest:
+      type: object
+      required: [state_version]
+      properties:
+        state_version: { type: integer, format: int64 }
+        reason: { type: string }
+    SupersedeRequest:
+      type: object
+      required: [revision, kind, title, content]
+      properties:
+        revision: { type: integer }
+        reason: { type: string }
+        kind: { type: string }
+        title: { type: string }
+        content: { type: string }
+        rationale: { type: string }
+        source_uri: { type: string }
+    PromoteRequest:
+      type: object
+      required: [revision, consent]
+      properties:
+        revision: { type: integer }
+        consent: { type: boolean }
+        promote_rationale: { type: string }
+    OverrideRequest:
+      type: object
+      required: [revision, overridden]
+      properties:
+        revision: { type: integer }
+        overridden: { type: string, format: uuid }
+    NoteRequest:
+      type: object
+      properties:
+        note: { type: string }
+    ActionResult:
+      type: object
+      required: [outcome, message]
+      properties:
+        outcome:
+          type: string
+          enum: [approved, rejected, archived, superseded, promoted, requested, override, accepted, promotion_rejected, cancelled, import_superseded]
+        message: { type: string, description: "what happened, for the person" }
+        warning: { type: string, description: "a partial outcome, such as approved but not promoted" }
+        memory_id: { type: string, format: uuid, description: "where to go next" }
+        promotion_id: { type: string, format: uuid }
+
+    # --- code graph ------------------------------------------------------
+    # These mirror internal/codegraph's JSON and reuse its Go types
+    # (x-go-type). integration tests validate responses against them.
+    Graph:
+      type: object
+      x-go-type: codegraph.Graph
+      x-go-type-import: { path: github.com/hyperspike/hagane/internal/codeboard/codegraph }
+      required: [id, repo, ref, state_version, updated_at]
+      properties:
+        id: { type: string, format: uuid }
+        repo: { type: string }
+        ref: { type: string }
+        head_commit: { type: string }
+        extractor: { type: string }
+        state_version: { type: integer, format: int64 }
+        analytics_pending: { type: boolean }
+        updated_at: { type: string, format: date-time }
+        fetch_dependencies:
+          type: boolean
+          description: the reference worker fetches the repository's dependencies (a repository setting, the same on each branch)
+    ScopeGraphs:
+      type: object
+      required: [scope, graphs, can_drop]
+      properties:
+        scope: { $ref: "#/components/schemas/Scope" }
+        graphs:
+          type: array
+          items: { $ref: "#/components/schemas/Graph" }
+        can_drop:
+          type: boolean
+          description: the caller maintains the scope, so may drop its graphs and change its repositories' settings
+    DropGraphsRequest:
+      type: object
+      required: [scope, repo]
+      properties:
+        scope: { type: string }
+        repo: { type: string }
+        ref:
+          type: string
+          description: the branch to drop; omitted or empty drops every branch of the repository
+    SetFetchDependenciesRequest:
+      type: object
+      required: [scope, repo, fetch_dependencies]
+      properties:
+        scope: { type: string }
+        repo: { type: string }
+        fetch_dependencies: { type: boolean }
+    RepoSettings:
+      type: object
+      x-go-type: codegraph.RepoSettings
+      x-go-type-import: { path: github.com/hyperspike/hagane/internal/codeboard/codegraph }
+      required: [repo, fetch_dependencies]
+      properties:
+        repo: { type: string }
+        fetch_dependencies: { type: boolean }
+    DropGraphsResult:
+      type: object
+      x-go-type: codegraph.DropResult
+      x-go-type-import: { path: github.com/hyperspike/hagane/internal/codeboard/codegraph }
+      required: [repo, refs, nodes_deleted]
+      properties:
+        repo: { type: string }
+        refs:
+          type: array
+          items: { type: string }
+        nodes_deleted: { type: integer, format: int64 }
+    GraphList:
+      type: object
+      required: [scopes]
+      properties:
+        scopes:
+          description: scopes with at least one graph
+          type: array
+          items: { $ref: "#/components/schemas/ScopeGraphs" }
+    TestInfo:
+      type: object
+      required: [kind]
+      properties:
+        kind: { type: string }
+        framework: { type: string }
+        id: { type: string }
+    NodeView:
+      type: object
+      x-go-type: codegraph.NodeView
+      x-go-type-import: { path: github.com/hyperspike/hagane/internal/codeboard/codegraph }
+      required: [key, kind, name, file, degree]
+      properties:
+        key: { type: string }
+        kind: { type: string }
+        name: { type: string }
+        qualified_name: { type: string }
+        file: { type: string }
+        language: { type: string }
+        start_line: { type: integer }
+        end_line: { type: integer }
+        signature: { type: string }
+        summary: { type: string }
+        degree: { type: integer }
+        hub_score: { type: number, format: double }
+        community: { type: integer }
+        depth: { type: integer }
+        similarity: { type: number, format: double }
+        test: { $ref: "#/components/schemas/TestInfo" }
+        position: { $ref: "#/components/schemas/Position" }
+    Position:
+      type: object
+      x-go-type: codegraph.Position
+      x-go-type-import: { path: github.com/hyperspike/hagane/internal/codeboard/codegraph }
+      required: [x, y]
+      properties:
+        x: { type: number, format: double }
+        y: { type: number, format: double }
+    NodeList:
+      type: object
+      required: [graph, nodes]
+      properties:
+        graph: { $ref: "#/components/schemas/Graph" }
+        nodes:
+          type: array
+          items: { $ref: "#/components/schemas/NodeView" }
+        semantic: { $ref: "#/components/schemas/SemanticMeta" }
+    SemanticMeta:
+      type: object
+      x-go-type: codegraph.SemanticMeta
+      x-go-type-import: { path: github.com/hyperspike/hagane/internal/codeboard/codegraph }
+      required: [model, min_similarity, pending_embeddings]
+      properties:
+        model: { type: string }
+        min_similarity: { type: number, format: double }
+        pending_embeddings: { type: integer, format: int64 }
+    EdgeView:
+      type: object
+      x-go-type: codegraph.EdgeView
+      x-go-type-import: { path: github.com/hyperspike/hagane/internal/codeboard/codegraph }
+      required: [src, dst, kind, provenance, confidence, file]
+      properties:
+        src: { type: string }
+        dst: { type: string }
+        kind: { type: string }
+        provenance: { type: string }
+        confidence: { type: integer }
+        file: { type: string }
+        line: { type: integer }
+    Neighbor:
+      type: object
+      required: [direction, edge_kind, provenance, confidence, node]
+      properties:
+        direction: { type: string, enum: [out, in] }
+        edge_kind: { type: string }
+        provenance: { type: string }
+        confidence: { type: integer }
+        line: { type: integer }
+        node: { $ref: "#/components/schemas/NodeView" }
+    GroupMember:
+      type: object
+      required: [key, kind, file, role]
+      properties:
+        key: { type: string }
+        kind: { type: string }
+        file: { type: string }
+        role: { type: string }
+    Group:
+      type: object
+      required: [key, kind, name, members]
+      properties:
+        key: { type: string }
+        kind: { type: string }
+        name: { type: string }
+        members:
+          type: array
+          items: { $ref: "#/components/schemas/GroupMember" }
+        untouched:
+          type: array
+          items: { type: string }
+        members_capped: { type: boolean }
+    NodeDetail:
+      type: object
+      x-go-type: codegraph.NodeDetail
+      x-go-type-import: { path: github.com/hyperspike/hagane/internal/codeboard/codegraph }
+      required: [node, outgoing, incoming, groups]
+      properties:
+        node: { $ref: "#/components/schemas/NodeView" }
+        outgoing:
+          type: array
+          nullable: true
+          items: { $ref: "#/components/schemas/Neighbor" }
+        incoming:
+          type: array
+          nullable: true
+          items: { $ref: "#/components/schemas/Neighbor" }
+        groups:
+          type: array
+          nullable: true
+          items: { $ref: "#/components/schemas/Group" }
+    Subgraph:
+      type: object
+      x-go-type: codegraph.Subgraph
+      x-go-type-import: { path: github.com/hyperspike/hagane/internal/codeboard/codegraph }
+      required: [root, nodes, edges]
+      properties:
+        root: { $ref: "#/components/schemas/NodeView" }
+        nodes:
+          type: array
+          nullable: true
+          items: { $ref: "#/components/schemas/NodeView" }
+        edges:
+          type: array
+          nullable: true
+          items: { $ref: "#/components/schemas/EdgeView" }
+        capped: { type: boolean }
+    PathStep:
+      type: object
+      required: [node]
+      properties:
+        node: { $ref: "#/components/schemas/NodeView" }
+        via: { type: string }
+        reverse: { type: boolean }
+    Path:
+      type: object
+      x-go-type: codegraph.Path
+      x-go-type-import: { path: github.com/hyperspike/hagane/internal/codeboard/codegraph }
+      required: [found]
+      properties:
+        found: { type: boolean }
+        direction: { type: string }
+        meet: { type: string }
+        steps:
+          type: array
+          items: { $ref: "#/components/schemas/PathStep" }
+        limited: { type: boolean }
+    EdgeCount:
+      type: object
+      required: [kind, provenance, edges]
+      properties:
+        kind: { type: string }
+        provenance: { type: string }
+        edges: { type: integer, format: int64 }
+    Stats:
+      type: object
+      x-go-type: codegraph.Stats
+      x-go-type-import: { path: github.com/hyperspike/hagane/internal/codeboard/codegraph }
+      required: [files, nodes_by_kind, edges_by_kind]
+      properties:
+        files: { type: integer, format: int64 }
+        nodes_by_kind:
+          type: object
+          nullable: true
+          additionalProperties: { type: integer, format: int64 }
+        edges_by_kind:
+          type: array
+          nullable: true
+          items: { $ref: "#/components/schemas/EdgeCount" }
+    AdvisoryReport:
+      type: object
+      x-go-type: codegraph.AdvisoryReport
+      x-go-type-import: { path: github.com/hyperspike/hagane/internal/codeboard/codegraph }
+      required: [matches, dependencies_checked]
+      properties:
+        matches: { type: array, nullable: true, items: { $ref: "#/components/schemas/AdvisoryMatch" } }
+        dependencies_checked: { type: integer }
+        advisories_imported:
+          type: object
+          description: when each ecosystem's advisories were last imported (RFC 3339)
+          additionalProperties: { type: string }
+        note: { type: string }
+        truncated: { type: boolean }
+        usage:
+          type: object
+          description: by ecosystem:name, where the graph's code imports and uses the dependencies matches count imports or uses of (at most 50 of each)
+          additionalProperties: { $ref: "#/components/schemas/DependencyUsage" }
+    DependencyUsage:
+      type: object
+      required: [imports, uses]
+      properties:
+        imports: { type: array, items: { $ref: "#/components/schemas/AdvisorySite" } }
+        uses: { type: array, items: { $ref: "#/components/schemas/AdvisorySite" } }
+    AdvisorySite:
+      type: object
+      required: [node, node_kind, file]
+      properties:
+        node: { type: string }
+        node_kind: { type: string }
+        file: { type: string }
+        line: { type: integer }
+        use: { type: string, description: "a use's kind: calls, references or binds" }
+        target: { type: string, description: the symbol a use names }
+        version: { type: string, description: the dependency version a use is of }
+        resolves_to: { type: string, description: the dependency graph's node a use resolved to }
+    AdvisoryMatch:
+      type: object
+      required: [advisory, url, dependency, version, version_from, level]
+      properties:
+        advisory: { type: string }
+        aliases: { type: array, nullable: true, items: { type: string } }
+        summary: { type: string }
+        severity: { type: string, description: "the database's own label: LOW, MODERATE, HIGH, CRITICAL" }
+        scores: { type: array, nullable: true, items: { type: string }, description: severity vectors as given (CVSS) }
+        url: { type: string }
+        dependency: { type: string, description: ecosystem:name }
+        version: { type: string }
+        version_from: { type: string, enum: [locked, required, used, declared] }
+        fixed: { type: string }
+        level: { type: string, enum: [pinned, imported, reachable] }
+        why_not_further: { type: string }
+        imports: { type: integer }
+        uses: { type: integer }
+        vulnerable_symbols: { type: array, nullable: true, items: { type: string } }
+        reaching_uses: { type: array, nullable: true, items: { $ref: "#/components/schemas/AdvisoryReach" } }
+        via:
+          type: array
+          nullable: true
+          description: the dependencies a reachable path goes through, from the one the code uses towards the vulnerable one
+          items: { $ref: "#/components/schemas/AdvisoryHop" }
+        unparsed: { type: boolean }
+        pending: { type: boolean }
+    AdvisoryHop:
+      type: object
+      required: [dependency, provenance]
+      properties:
+        dependency: { type: string, description: "ecosystem:name@version" }
+        provenance: { type: string, enum: [extracted, inferred] }
+    AdvisoryReach:
+      type: object
+      required: [node, node_kind, file, resolves_to]
+      properties:
+        node: { type: string }
+        node_kind: { type: string }
+        file: { type: string }
+        line: { type: integer }
+        resolves_to: { type: string }
+        direct: { type: boolean }
+    DecisionGraph:
+      type: object
+      x-go-type: codegraph.DecisionGraph
+      x-go-type-import: { path: github.com/hyperspike/hagane/internal/codeboard/codegraph }
+      required: [records, links]
+      properties:
+        records: { type: array, items: { $ref: "#/components/schemas/DecisionRecord" } }
+        links: { type: array, items: { $ref: "#/components/schemas/DecisionLink" } }
+        truncated: { type: boolean }
+    DecisionRecord:
+      type: object
+      required: [path, title, status]
+      properties:
+        path: { type: string }
+        title: { type: string }
+        status:
+          type: string
+          description: The record's own status, from its Status line ("" without one).
+          enum: ["", accepted, proposed, superseded, rejected, deprecated, other]
+        status_text: { type: string }
+        memory_id: { type: string, format: uuid }
+        trust: { type: string }
+        memory_status: { type: string }
+    DecisionLink:
+      type: object
+      required: [from, to, kind, confidence]
+      properties:
+        from: { type: string }
+        to: { type: string }
+        kind:
+          type: string
+          description: references (from cites to) or superseded_by.
+          enum: [references, superseded_by]
+        confidence: { type: integer }
+        mentions: { type: integer }
+    Community:
+      type: object
+      x-go-type: codegraph.Community
+      x-go-type-import: { path: github.com/hyperspike/hagane/internal/codeboard/codegraph }
+      required: [id, label, directory, size, files, top]
+      properties:
+        id: { type: integer }
+        label: { type: string }
+        directory: { type: string }
+        size: { type: integer, format: int64 }
+        files: { type: integer, format: int64 }
+        top:
+          type: array
+          nullable: true
+          items: { type: string }
+    LinkedCommunity:
+      type: object
+      required: [id, label, size, edges]
+      properties:
+        id: { type: integer }
+        label: { type: string }
+        size: { type: integer, format: int64 }
+        edges: { type: integer, format: int64 }
+    CommunityDetail:
+      type: object
+      x-go-type: codegraph.CommunityDetail
+      x-go-type-import: { path: github.com/hyperspike/hagane/internal/codeboard/codegraph }
+      required: [community, members, linked]
+      properties:
+        community: { $ref: "#/components/schemas/Community" }
+        members:
+          type: array
+          nullable: true
+          items: { $ref: "#/components/schemas/NodeView" }
+        linked:
+          type: array
+          nullable: true
+          items: { $ref: "#/components/schemas/LinkedCommunity" }
+        capped: { type: boolean }
+    CommunityLink:
+      type: object
+      required: [src, dst, edges]
+      properties:
+        src: { type: integer }
+        dst: { type: integer }
+        edges: { type: integer, format: int64 }
+    CommunityGraph:
+      type: object
+      x-go-type: codegraph.CommunityGraph
+      x-go-type-import: { path: github.com/hyperspike/hagane/internal/codeboard/codegraph }
+      required: [communities, links]
+      properties:
+        communities:
+          type: array
+          nullable: true
+          items: { $ref: "#/components/schemas/Community" }
+        links:
+          type: array
+          nullable: true
+          items: { $ref: "#/components/schemas/CommunityLink" }
+        total: { type: integer, description: "communities in the graph, of which the largest are listed" }
+    Layout:
+      type: object
+      x-go-type: codegraph.Layout
+      x-go-type-import: { path: github.com/hyperspike/hagane/internal/codeboard/codegraph }
+      required: [nodes, edges, kinds, communities, total]
+      properties:
+        nodes:
+          type: array
+          items: { $ref: "#/components/schemas/LayoutNode" }
+        edges:
+          type: array
+          items: { $ref: "#/components/schemas/LayoutEdge" }
+        kinds:
+          type: array
+          description: edge kinds, indexed by LayoutEdge.k
+          items: { type: string }
+        communities:
+          type: array
+          items: { $ref: "#/components/schemas/Community" }
+        total: { type: integer, format: int64, description: "nodes of the graph with a position" }
+        truncated: { type: boolean }
+    LayoutNode:
+      type: object
+      x-go-type: codegraph.LayoutNode
+      x-go-type-import: { path: github.com/hyperspike/hagane/internal/codeboard/codegraph }
+      required: [key, kind, name, file, degree, x, y]
+      properties:
+        key: { type: string }
+        kind: { type: string }
+        name: { type: string }
+        file: { type: string }
+        community: { type: integer }
+        degree: { type: integer }
+        hub_score: { type: number, format: double }
+        x: { type: number, format: double }
+        y: { type: number, format: double }
+    LayoutEdge:
+      type: object
+      x-go-type: codegraph.LayoutEdge
+      x-go-type-import: { path: github.com/hyperspike/hagane/internal/codeboard/codegraph }
+      description: an edge between two indexes of Layout.nodes; k indexes Layout.kinds
+      required: [s, t, k]
+      properties:
+        s: { type: integer }
+        t: { type: integer }
+        k: { type: integer }
+    ReportNode:
+      type: object
+      required: [key, kind, file, community, community_label]
+      properties:
+        key: { type: string }
+        kind: { type: string }
+        file: { type: string }
+        community: { type: integer }
+        community_label: { type: string }
+    Surprise:
+      type: object
+      required: [src, dst, edge_kind, provenance, confidence, file, pair_edges, expected, score, why]
+      properties:
+        src: { $ref: "#/components/schemas/ReportNode" }
+        dst: { $ref: "#/components/schemas/ReportNode" }
+        edge_kind: { type: string }
+        provenance: { type: string }
+        confidence: { type: integer }
+        file: { type: string }
+        line: { type: integer }
+        pair_edges: { type: integer, format: int64 }
+        expected: { type: number, format: double }
+        score: { type: number, format: double }
+        why: { type: string }
+    CycleHop:
+      type: object
+      required: [from, to, file]
+      properties:
+        from: { type: string }
+        to: { type: string }
+        file: { type: string }
+        line: { type: integer }
+    ImportCycle:
+      type: object
+      x-go-type: codegraph.ImportCycle
+      x-go-type-import: { path: github.com/hyperspike/hagane/internal/codeboard/codegraph }
+      required: [members, size, path]
+      properties:
+        members:
+          type: array
+          items: { type: string }
+        size: { type: integer }
+        path:
+          type: array
+          items: { $ref: "#/components/schemas/CycleHop" }
+    Question:
+      type: object
+      required: [question, tool, args]
+      properties:
+        question: { type: string }
+        tool: { type: string }
+        args:
+          type: object
+          nullable: true
+          additionalProperties: true
+    Report:
+      type: object
+      x-go-type: codegraph.Report
+      x-go-type-import: { path: github.com/hyperspike/hagane/internal/codeboard/codegraph }
+      required: [stats, hubs, communities, surprising_connections, import_cycles, cycles, questions]
+      properties:
+        stats: { $ref: "#/components/schemas/Stats" }
+        hubs:
+          type: array
+          nullable: true
+          items: { $ref: "#/components/schemas/NodeView" }
+        communities:
+          type: array
+          nullable: true
+          items: { $ref: "#/components/schemas/Community" }
+        surprising_connections:
+          type: array
+          nullable: true
+          items: { $ref: "#/components/schemas/Surprise" }
+        import_cycles: { type: integer }
+        cycles:
+          type: array
+          nullable: true
+          items: { $ref: "#/components/schemas/ImportCycle" }
+        hotspots:
+          type: array
+          nullable: true
+          description: complex functions in often changed files, riskiest first (docs/decisions/code-complexity.md); absent when the client sent no history
+          items: { $ref: "#/components/schemas/Hotspot" }
+        questions:
+          type: array
+          nullable: true
+          items: { $ref: "#/components/schemas/Question" }
+        refreshing:
+          type: boolean
+          description: the stored report of the graph's state, served while the graph worker refreshes analytics due again without a new ingest (resolved dependency uses); hubs and communities may change once it has
+    Hotspot:
+      type: object
+      required: [key, kind, name, file, complexity, nesting, file_commits, score]
+      properties:
+        key: { type: string }
+        kind: { type: string }
+        name: { type: string }
+        file: { type: string }
+        language: { type: string }
+        start_line: { type: integer }
+        end_line: { type: integer }
+        complexity: { type: integer, description: cyclomatic complexity }
+        nesting: { type: integer, description: deepest nesting of control structures }
+        file_commits: { type: integer, description: "counted commits that changed the file, rounded down to a power of two" }
+        score: { type: integer, description: complexity times file_commits }
+    FileImpact:
+      type: object
+      required: [path, nodes]
+      properties:
+        path: { type: string }
+        nodes: { type: integer }
+    TestCase:
+      type: object
+      required: [key, name, file, kind]
+      properties:
+        key: { type: string }
+        name: { type: string }
+        file: { type: string }
+        kind: { type: string }
+        framework: { type: string }
+        id: { type: string }
+        depth: { type: integer }
+    TestRun:
+      type: object
+      required: [framework, tests, command]
+      properties:
+        framework: { type: string }
+        tests: { type: integer }
+        command: { type: string }
+    ChangePartner:
+      type: object
+      required: [file, partner, provenance, confidence]
+      properties:
+        file: { type: string }
+        partner: { type: string }
+        provenance: { type: string }
+        confidence: { type: integer }
+    Monitor:
+      allOf:
+        - $ref: "#/components/schemas/NodeView"
+        - type: object
+          required: [metrics]
+          properties:
+            metrics:
+              type: array
+              nullable: true
+              items: { type: string }
+    Impact:
+      type: object
+      x-go-type: codegraph.Impact
+      x-go-type-import: { path: github.com/hyperspike/hagane/internal/codeboard/codegraph }
+      required: [node, dependents, files, tests, test_runs, changes_with, groups, monitors]
+      properties:
+        node: { $ref: "#/components/schemas/NodeView" }
+        dependents:
+          type: array
+          nullable: true
+          items: { $ref: "#/components/schemas/NodeView" }
+        files:
+          type: array
+          nullable: true
+          items: { $ref: "#/components/schemas/FileImpact" }
+        tests:
+          type: array
+          nullable: true
+          items: { $ref: "#/components/schemas/TestCase" }
+        test_runs:
+          type: array
+          nullable: true
+          items: { $ref: "#/components/schemas/TestRun" }
+        changes_with:
+          type: array
+          nullable: true
+          items: { $ref: "#/components/schemas/ChangePartner" }
+        groups:
+          type: array
+          nullable: true
+          items: { $ref: "#/components/schemas/Group" }
+        metric_sources:
+          type: array
+          items: { $ref: "#/components/schemas/NodeView" }
+        monitors:
+          type: array
+          nullable: true
+          items: { $ref: "#/components/schemas/Monitor" }
+        capped: { type: boolean }
+        tests_capped: { type: boolean }
+    SourceText:
+      type: object
+      x-go-type: codegraph.SourceText
+      x-go-type-import: { path: github.com/hyperspike/hagane/internal/codeboard/codegraph }
+      required: [key, kind, file, start_line, end_line, text]
+      properties:
+        key: { type: string }
+        kind: { type: string }
+        title: { type: string }
+        file: { type: string }
+        start_line: { type: integer }
+        end_line: { type: integer }
+        text: { type: string }
+        truncated: { type: boolean }
+        note: { type: string }
+    GrepResult:
+      type: object
+      x-go-type: codegraph.GrepResult
+      x-go-type-import: { path: github.com/hyperspike/hagane/internal/codeboard/codegraph }
+      required: [matches, files]
+      properties:
+        matches:
+          type: array
+          items: { $ref: "#/components/schemas/GrepMatch" }
+        files: { type: integer }
+        capped: { type: boolean, description: "more lines or files matched than were returned" }
+    GrepMatch:
+      type: object
+      x-go-type: codegraph.GrepMatch
+      x-go-type-import: { path: github.com/hyperspike/hagane/internal/codeboard/codegraph }
+      required: [file, line, text]
+      properties:
+        file: { type: string }
+        line: { type: integer }
+        text: { type: string }
+        node: { type: string, description: "the smallest declaration containing the line; absent at file level" }
+        node_kind: { type: string }
+    DiffCounts:
+      type: object
+      required: [added, removed, changed]
+      properties:
+        added: { type: integer, format: int64 }
+        removed: { type: integer, format: int64 }
+        changed: { type: integer, format: int64 }
+    EdgeCounts:
+      type: object
+      required: [added, removed, rewired_added, rewired_removed]
+      properties:
+        added: { type: integer, format: int64 }
+        removed: { type: integer, format: int64 }
+        rewired_added: { type: integer, format: int64 }
+        rewired_removed: { type: integer, format: int64 }
+    FileDiff:
+      type: object
+      required: [file, added, removed, changed]
+      properties:
+        file: { type: string }
+        added: { type: integer, format: int64 }
+        removed: { type: integer, format: int64 }
+        changed: { type: integer, format: int64 }
+    NodeChange:
+      type: object
+      required: [change, key, kind, file]
+      properties:
+        change: { type: string }
+        key: { type: string }
+        kind: { type: string }
+        file: { type: string }
+        old_signature: { type: string }
+        new_signature: { type: string }
+        fields:
+          type: array
+          items: { type: string }
+    EdgeChange:
+      type: object
+      required: [change, src, edge_kind, dst, provenance, file, rewired]
+      properties:
+        change: { type: string }
+        src: { type: string }
+        edge_kind: { type: string }
+        dst: { type: string }
+        provenance: { type: string }
+        file: { type: string }
+        line: { type: integer }
+        rewired: { type: boolean }
+    GraphDiff:
+      type: object
+      x-go-type: codegraph.GraphDiff
+      x-go-type-import: { path: github.com/hyperspike/hagane/internal/codeboard/codegraph }
+      required: [base, head, nodes, edges, files, node_changes, edge_changes]
+      properties:
+        base: { $ref: "#/components/schemas/Graph" }
+        head: { $ref: "#/components/schemas/Graph" }
+        warning: { type: string }
+        nodes: { $ref: "#/components/schemas/DiffCounts" }
+        edges: { $ref: "#/components/schemas/EdgeCounts" }
+        files:
+          type: array
+          nullable: true
+          items: { $ref: "#/components/schemas/FileDiff" }
+        node_changes:
+          type: array
+          nullable: true
+          items: { $ref: "#/components/schemas/NodeChange" }
+        edge_changes:
+          type: array
+          nullable: true
+          items: { $ref: "#/components/schemas/EdgeChange" }
+        capped: { type: boolean }
+        ingests: { type: integer }
+        incomplete: { type: boolean }
+    CommunityImpact:
+      type: object
+      required: [id, label, changed, dependents]
+      properties:
+        id: { type: integer }
+        label: { type: string }
+        changed: { type: integer }
+        dependents: { type: integer }
+    ChangeImpact:
+      type: object
+      x-go-type: codegraph.ChangeImpact
+      x-go-type-import: { path: github.com/hyperspike/hagane/internal/codeboard/codegraph }
+      required: [base, mode, files, changed, changed_top, dependents, dependent_files, test_files, tests, test_runs, communities, changes_with, groups, monitors, summary]
+      properties:
+        base: { $ref: "#/components/schemas/Graph" }
+        head: { $ref: "#/components/schemas/Graph" }
+        mode: { type: string, enum: [graph, files] }
+        files:
+          type: array
+          nullable: true
+          items: { type: string }
+        unmatched_files: { type: integer }
+        changed: { type: integer }
+        changed_top:
+          type: array
+          nullable: true
+          items: { $ref: "#/components/schemas/NodeView" }
+        dependents: { type: integer }
+        dependent_files:
+          type: array
+          nullable: true
+          items: { $ref: "#/components/schemas/FileImpact" }
+        test_files:
+          type: array
+          nullable: true
+          items: { type: string }
+        tests:
+          type: array
+          nullable: true
+          items: { $ref: "#/components/schemas/TestCase" }
+        test_runs:
+          type: array
+          nullable: true
+          items: { $ref: "#/components/schemas/TestRun" }
+        communities:
+          type: array
+          nullable: true
+          items: { $ref: "#/components/schemas/CommunityImpact" }
+        changes_with:
+          type: array
+          nullable: true
+          items: { $ref: "#/components/schemas/ChangePartner" }
+        groups:
+          type: array
+          nullable: true
+          items: { $ref: "#/components/schemas/Group" }
+        monitors:
+          type: array
+          nullable: true
+          items: { $ref: "#/components/schemas/Monitor" }
+        capped: { type: boolean }
+        tests_capped: { type: boolean }
+        summary: { type: string }
