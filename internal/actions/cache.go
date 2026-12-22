@@ -226,6 +226,8 @@ func (s *Service) cacheUpload(w http.ResponseWriter, r *http.Request, t runtimeT
 		s.cacheInternal(w, r, "recording a chunk", err)
 	case problem == "range":
 		cacheError(w, http.StatusRequestedRangeNotSatisfiable, "the chunk is past the entry's size")
+	case problem == "quota":
+		cacheError(w, http.StatusRequestEntityTooLarge, "the repository's uploads in progress are at its cache quota")
 	case problem != "":
 		cacheError(w, http.StatusNotFound, "no cache entry being uploaded by this task")
 	default:
@@ -247,15 +249,21 @@ func (s *Service) cacheCommit(w http.ResponseWriter, r *http.Request, t runtimeT
 		cacheError(w, http.StatusBadRequest, "the entry's size is needed")
 		return
 	}
-	problem, err := s.q().ActionsCacheCommit(r.Context(), db.ActionsCacheCommitParams{Task: t.TaskID, Cache: id, Size: req.Size, Now: s.now()})
+	// Committing evicts the repo's least recently used entries until
+	// this one fits its quota.
+	res, err := s.q().ActionsCacheCommit(r.Context(), db.ActionsCacheCommitParams{Task: t.TaskID, Cache: id, Size: req.Size,
+		Quota: s.cacheQuota, Now: s.now()})
 	switch {
 	case err != nil:
 		s.cacheInternal(w, r, "a commit", err)
-	case problem == "gaps":
+	case res.Problem == "gaps":
 		cacheError(w, http.StatusBadRequest, "the uploaded chunks don't cover the entry's size")
-	case problem != "":
+	case res.Problem != "":
 		cacheError(w, http.StatusNotFound, "no cache entry being uploaded by this task")
 	default:
+		if res.Evicted > 0 {
+			slog.InfoContext(r.Context(), "actions: cache: evicted for a commit", "repo", t.RepoID, "cache", id, "evicted", res.Evicted)
+		}
 		w.WriteHeader(http.StatusNoContent)
 	}
 }

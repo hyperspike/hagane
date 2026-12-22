@@ -12,8 +12,10 @@ good while its task runs.
 Entries are kept in the blob store, as artifacts are: set
 `HAGANE_BLOB_URL` ([the artifacts guide](actions-artifacts.md) has the
 values). Each repo may keep `HAGANE_ACTIONS_CACHE_QUOTA` bytes of cache
-(default 10 GiB). Past that, housekeeping drops the entries used least
-recently, and it drops entries no run has restored for 7 days.
+(default 10 GiB). Saving an entry drops the repo's least recently used
+ones until it fits, and uploads in progress can't take the repo past the
+quota either (they're refused with 413, which `actions/cache` reports as
+a warning). Entries no run has restored for 7 days are dropped too.
 
 Then point each runner at Hagane, with its own cache off. The same
 configuration works for forgejo-runner and gitea-runner:

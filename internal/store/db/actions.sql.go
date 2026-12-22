@@ -199,26 +199,35 @@ func (q *Queries) ActionsCacheChunks(ctx context.Context, arg ActionsCacheChunks
 }
 
 const actionsCacheCommit = `-- name: ActionsCacheCommit :one
-SELECT hagane_actions_cache_commit($1::bigint, $2::bigint, $3::bigint, $4::timestamptz)::text AS problem
+SELECT problem::text AS problem, evicted::int AS evicted
+FROM hagane_actions_cache_commit_within($1::bigint, $2::bigint, $3::bigint,
+  $4::bigint, $5::timestamptz)
 `
 
 type ActionsCacheCommitParams struct {
 	Task  int64
 	Cache int64
 	Size  int64
+	Quota int64
 	Now   time.Time
 }
 
-func (q *Queries) ActionsCacheCommit(ctx context.Context, arg ActionsCacheCommitParams) (string, error) {
+type ActionsCacheCommitRow struct {
+	Problem string
+	Evicted int32
+}
+
+func (q *Queries) ActionsCacheCommit(ctx context.Context, arg ActionsCacheCommitParams) (ActionsCacheCommitRow, error) {
 	row := q.db.QueryRow(ctx, actionsCacheCommit,
 		arg.Task,
 		arg.Cache,
 		arg.Size,
+		arg.Quota,
 		arg.Now,
 	)
-	var problem string
-	err := row.Scan(&problem)
-	return problem, err
+	var i ActionsCacheCommitRow
+	err := row.Scan(&i.Problem, &i.Evicted)
+	return i, err
 }
 
 const actionsCacheFind = `-- name: ActionsCacheFind :many

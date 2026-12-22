@@ -347,7 +347,9 @@ SELECT hagane_actions_cache_chunk(sqlc.arg(task)::bigint, sqlc.arg(cache)::bigin
   sqlc.arg(blob_key)::text, sqlc.arg(quota)::bigint)::text AS problem;
 
 -- name: ActionsCacheCommit :one
-SELECT hagane_actions_cache_commit(sqlc.arg(task)::bigint, sqlc.arg(cache)::bigint, sqlc.arg(size)::bigint, sqlc.arg(now)::timestamptz)::text AS problem;
+SELECT problem::text AS problem, evicted::int AS evicted
+FROM hagane_actions_cache_commit_within(sqlc.arg(task)::bigint, sqlc.arg(cache)::bigint, sqlc.arg(size)::bigint,
+  sqlc.arg(quota)::bigint, sqlc.arg(now)::timestamptz);
 
 -- name: ActionsCacheChunks :many
 SELECT size::bigint AS size, starts::bigint[] AS starts, sizes::bigint[] AS sizes, keys::text[] AS keys

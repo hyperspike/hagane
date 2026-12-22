@@ -353,25 +353,31 @@ func TestActionsCache(t *testing.T) {
 		t.Errorf("the taken-over entry: %q", b)
 	}
 
-	// Housekeeping: past the quota (100 bytes), the least recently used
-	// go; a pending entry whose task has ended goes.
-	if _, c := main3.reserve("pending", v, 3); c != 200 {
-		t.Fatalf("a pending reservation: %d", c)
-	}
+	// The quota (100 bytes) holds at each commit: the repo's least
+	// recently used entries go until the new one fits.
 	big := strings.Repeat("x", 60)
 	if c := main3.save("big-1", v, big); c != 200 {
 		t.Fatalf("big-1: %d", c)
 	}
+	main3.restore(v, "deps-1") // used: kept over big-1
 	if c := main3.save("big-2", v, big); c != 200 {
 		t.Fatalf("big-2: %d", c)
 	}
-	main3.restore(v, "deps-1") // used: kept over big-1
+	// Uploads in progress are held to it too, across the repo's pending
+	// entries.
+	p1, _ := main3.reserve("p1", v, 0)
+	bad("a pending chunk", 204, main3.chunk(p1, 0, strings.Repeat("y", 80)))
+	p2, _ := main3.reserve("p2", v, 0)
+	bad("pending chunks past the quota", 413, main3.chunk(p2, 0, strings.Repeat("y", 30)))
+	bad("a pending chunk replaced", 204, main3.chunk(p1, 0, strings.Repeat("y", 50)))
+	bad("pending chunks within it", 204, main3.chunk(p2, 0, strings.Repeat("y", 30)))
+	// Housekeeping drops the pending entries whose task has ended.
 	main3.finish()
 	n, err := e.svc.Housekeep(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n.Cache.Abandoned != 1 || n.Cache.Evicted == 0 {
+	if n.Cache.Abandoned != 2 || n.Cache.Evicted != 0 {
 		t.Errorf("housekept %+v", n.Cache)
 	}
 	var keys []string
