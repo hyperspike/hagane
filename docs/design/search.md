@@ -41,7 +41,7 @@ The text configuration is `simple`: no stemming and no stop words, because issue
 
 ### 3.1 Code search
 
-`searchCode` (`GET /search/code`) finds lines of code. `searchCodeSemantic` (`GET /search/code/semantic`) finds declarations by what they do, in plain words. Both take `repo:`, `org:` and `branch:`. `searchCode` also takes `path:`, `case:sensitive` and `/regex/`, and `searchCodeSemantic` takes `kind:`. Postgres lists the repos whose code the caller may read (`repo.contents.read`), in owner/name order (`hagane_code_search_repos`, migration 00083: the permission set once, not RLS's check per row).
+`searchCode` (`GET /search/code`) finds lines of code. `searchCodeSemantic` (`GET /search/code/semantic`) finds declarations by what they do, in plain words. Both take `repo:`, `org:` and `branch:`. `searchCode` also takes `path:`, `case:sensitive` and `/regex/`, and `searchCodeSemantic` takes `kind:`. Postgres lists the repos whose code the caller may read (`repo.contents.read`), in owner/name order (`hagane_code_search_repos`, migration 00085: the permission set once, not RLS's check per row).
 
 **By text**, one query reads them all. A graph build indexes the text of the tree it extracted (`codegraph.IndexText`, Codeboard migration 00062), after ingesting the graph, so the text is the graph's commit:
 
@@ -74,7 +74,7 @@ A repo whose branch has no graph is counted in `repositories.without_graph`, not
    | 200 repos, 20k issues, 40k comments | 30–95 ms | 25–70 ms |
    | 2,000 repos, 200k issues, 400k comments, at first | 265–665 ms | 225–605 ms |
    | 2,000 repos, with `hagane_effective_repos_perms` (00079) | 22–298 ms | 84–221 ms |
-   | 2,000 repos, with `hagane_search_repos` (00081) | 22–298 ms | 17–37 ms |
+   | 2,000 repos, with `hagane_search_repos` (00083) | 22–298 ms | 17–37 ms |
 
    The set-based permission function (00079) works out the readable repos for a request in one pass, so neither search calls it once per repo any more. Repo search went through RLS until `hagane_search_repos`, which does what `hagane_search_issues` does: the readable repos once, then matching only those. The cost now is `total_count` for issues, which counts every match (`is:open` matches 96k), and phrases (`"the importer" -leak`, about 300 ms), which `ts_rank` reads each matching issue's text for.
 2. **Users.** GitHub also searches users. Hagane's principals are scoped to an enterprise. Decide whether `searchUsers` belongs with these operations.

@@ -2,7 +2,7 @@
 -- The repos a code search covers (searchCode, searchCodeSemantic): those
 -- whose code the request may read (repo.contents.read), of the repos and
 -- orgs named (any, when none is), by owner and name. As hagane_search_repos
--- (00081): the permission set once, where RLS on repos would check every
+-- (00083): the permission set once, where RLS on repos would check every
 -- row. A text search covers every such repo, so this may list thousands.
 -- +goose StatementBegin
 CREATE FUNCTION hagane_code_search_repos(repos_ text[], orgs_ text[], lim_ integer) RETURNS SETOF repos
