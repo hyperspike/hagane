@@ -13,9 +13,10 @@ import Loading from "@/components/Loading.vue";
 import RefSelector from "@/components/RefSelector.vue";
 import RelTime from "@/components/RelTime.vue";
 import { plural, shortSha } from "@/lib/format";
-import { commitLink, compareLink, pullLink } from "@/lib/links";
+import { commitLink, compareLink, graphCompareLink, pullLink } from "@/lib/links";
 import { callSettled, failure } from "@/lib/mutate";
 import { ApiError, call, useLoad } from "@/lib/load";
+import { useGraphBranches } from "@/lib/graphref";
 import { useRepo } from "@/lib/repo";
 
 const route = useRoute();
@@ -70,6 +71,15 @@ watch(
   },
   { immediate: true },
 );
+// When both sides have code graphs, what head would do to base's graph.
+const graphs = useGraphBranches();
+const bothGraphs = computed(() => {
+  const refs = new Set((graphs.data?.branches ?? []).map((b) => b.ref));
+  return head.value !== base.value && refs.has(base.value) && refs.has(head.value);
+});
+const graphCompare = computed(() =>
+  graphCompareLink(repoRef.value, "", { base: base.value === repo.data!.default_branch ? undefined : base.value, head: head.value }),
+);
 const bothBranches = computed(() => branchNames.value.has(base.value) && branchNames.value.has(head.value));
 const pr = reactive({ open: false, title: "", body: "", draft: false, busy: false, error: "" });
 function startPR() {
@@ -105,6 +115,10 @@ async function openPR() {
       <Icon name="arrow-left" class="secondary" />
       <span class="secondary">compare:</span>
       <RefSelector :repo="repoRef" :current="head" :to="(r) => compareLink(repoRef, base, r)" />
+      <span class="spacer" />
+      <RouterLink v-if="bothGraphs" :to="graphCompare" class="btn btn-small" title="What these changes do to the code graph: impact, dependents, rules">
+        <Icon name="graph" />Compare graphs
+      </RouterLink>
     </div>
     <ErrorState v-if="view.error" :error="view.error" />
     <Loading v-else-if="!view.data" />

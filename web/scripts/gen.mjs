@@ -73,7 +73,7 @@ const ICONS = [
   // The audit log's export.
   "download",
   // Actions.
-  "workflow", "play", "stop", "circle", "circle-slash", "check-circle-fill", "x-circle-fill", "skip-fill", "package", "file-zip",
+  "workflow", "play", "stop", "circle", "circle-slash", "check-circle-fill", "x-circle-fill", "skip-fill", "package", "file-zip", "list-unordered",
   // The code graph (S5).
   "graph", "info", "arrow-right", "iterations", "zap", "package-dependents", "arrow-switch", "beaker", "light-bulb", "telescope", "diff",
 ];

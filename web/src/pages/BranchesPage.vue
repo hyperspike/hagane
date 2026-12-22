@@ -11,10 +11,11 @@ import LoadMore from "@/components/LoadMore.vue";
 import Loading from "@/components/Loading.vue";
 import RelTime from "@/components/RelTime.vue";
 import { shortSha } from "@/lib/format";
-import { commitLink, compareLink, treeLink } from "@/lib/links";
+import { commitLink, compareLink, graphCompareLink, treeLink } from "@/lib/links";
 import { call } from "@/lib/load";
 import { callSettled, failure } from "@/lib/mutate";
 import { usePaged } from "@/lib/paged";
+import { useGraphBranches } from "@/lib/graphref";
 import { useRepo } from "@/lib/repo";
 
 const { ref: repoRef, repo } = useRepo();
@@ -52,6 +53,11 @@ async function ok(p: Promise<{ response: Response; error?: unknown }>) {
   const r = await p;
   if (!r.response.ok) await call(Promise.resolve({ ...r, data: undefined }));
 }
+
+// Branches with a code graph, as is the default: compare their graphs.
+const graphs = useGraphBranches();
+const graphRefs = computed(() => new Set((graphs.data?.branches ?? []).map((b) => b.ref)));
+const graphCompare = (b: Branch) => graphRefs.value.has(def.value) && graphRefs.value.has(b.name) && b.name !== def.value;
 
 const creating = reactive({ open: false, name: "", from: "" });
 function startCreate() {
@@ -126,6 +132,15 @@ const restore = (b: Branch) =>
               <span class="spacer" />
               <RouterLink :to="commitLink(repoRef, b.commit)" class="sha">{{ shortSha(b.commit) }}</RouterLink>
               <RouterLink v-if="b.name !== def" :to="compareLink(repoRef, def, b.name)" class="btn btn-small"><Icon name="git-compare" />Compare</RouterLink>
+              <RouterLink
+                v-if="graphCompare(b)"
+                :to="graphCompareLink(repoRef, '', { head: b.name })"
+                class="btn btn-small icon-btn"
+                :aria-label="`Compare ${b.name}'s code graph with ${def}'s`"
+                title="Compare code graphs"
+              >
+                <Icon name="graph" />
+              </RouterLink>
               <button v-if="canWrite" type="button" class="btn btn-small icon-btn" :aria-label="`Rename ${b.name}`" title="Rename" @click="Object.assign(renaming, { from: b.name, to: b.name })">
                 <Icon name="pencil" />
               </button>
