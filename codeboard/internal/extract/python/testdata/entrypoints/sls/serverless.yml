@@ -1,0 +1,23 @@
+service: shop
+provider:
+  name: aws
+  runtime: python3.12
+functions:
+  hello:
+    handler: handler.hello
+    events:
+      - httpApi:
+          path: /hello
+          method: get
+  tick:
+    handler: src/cron/tick.main
+    events:
+      - schedule: rate(10 minutes)
+      - schedule:
+          rate:
+            - cron(0 12 * * ? *)
+  node:
+    handler: handler.hello
+    runtime: nodejs20.x
+  templated:
+    handler: ${self:custom.handler}

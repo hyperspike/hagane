@@ -1,0 +1,21 @@
+// The photo app.
+namespace App {
+  type Context = { ip: ipaddr, mfa?: Bool };
+
+  // A person.
+  entity User in [Group] = {
+    name: String,
+    @doc("The user's manager")
+    manager?: User,
+    address: { city: String },
+  };
+  entity Group;
+  entity Document = { owner: User, public: Bool } tags String;
+
+  action read;
+  action view, edit in [read] appliesTo {
+    principal: [User],
+    resource: Document,
+    context: Context,
+  };
+}

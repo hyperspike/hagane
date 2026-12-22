@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Order",
+  "description": "An order.",
+  "type": "object",
+  "properties": {
+    "address": { "$ref": "#/$defs/Address" },
+    "customer": { "$ref": "customer.json#/$defs/Customer" }
+  },
+  "$defs": {
+    "Address": {
+      "description": "A postal address.",
+      "type": "object",
+      "properties": { "country": { "$ref": "#/$defs/Country" } }
+    },
+    "Country": { "type": "string" }
+  }
+}

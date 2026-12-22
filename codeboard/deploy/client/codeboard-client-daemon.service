@@ -1,0 +1,28 @@
+# Codeboard client daemon as a systemd user service (docs/clients/codeboard-client.md,
+# "One daemon for every session"). Install:
+#
+#   install -Dm644 deploy/client/codeboard-client-daemon.service \
+#     ~/.config/systemd/user/codeboard-client-daemon.service
+#   systemctl --user daemon-reload
+#   systemctl --user enable --now codeboard-client-daemon
+#
+# Logs go to the journal: journalctl --user -u codeboard-client-daemon.
+# Defaults (server, token) come from ~/.config/codeboard/client.json (mode
+# 0600) or from the optional environment file below.
+
+[Unit]
+Description=Codeboard client daemon
+
+[Service]
+Type=simple
+# Adjust the path to where codeboard is installed.
+ExecStart=%h/.local/bin/codeboard client daemon --linger 0 --supervised
+EnvironmentFile=-%h/.config/codeboard/client.env
+# After an upgrade a newer shim asks the daemon to drain; it exits and
+# systemd starts the new binary.
+Restart=always
+RestartSec=2
+NoNewPrivileges=true
+
+[Install]
+WantedBy=default.target

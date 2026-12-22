@@ -1,0 +1,14 @@
+{"directed":true,"multigraph":true,"graph":{"repo":"codeboard","ref":"main","head_commit":"abc123","extractor":"test/1"},"nodes":[
+{"id":"go:a.go","key":"go:a.go","kind":"file","name":"a.go","file":"a.go","language":"go","degree":2,"community":1,"position":{"x":-3,"y":0}},
+{"id":"go:a.go#A","key":"go:a.go#A","kind":"function","name":"A","qualified_name":"pkg.A","file":"a.go","language":"go","start_line":3,"end_line":9,"signature":"func A() error","degree":2,"hub_score":1.5,"community":1,"position":{"x":-2,"y":0.5}},
+{"id":"go:a_test.go#TestA","key":"go:a_test.go#TestA","kind":"function","name":"TestA","file":"a_test.go","language":"go","start_line":5,"end_line":7,"signature":"func TestA(t *testing.T)","degree":1,"community":1,"test":{"kind":"unit","framework":"go"},"position":{"x":-2.5,"y":-1}},
+{"id":"go:b/b.go","key":"go:b/b.go","kind":"file","name":"b.go","file":"b/b.go","language":"go","degree":1,"community":2,"position":{"x":3,"y":0}},
+{"id":"go:b/b.go#T.M","key":"go:b/b.go#T.M","kind":"method","name":"M","qualified_name":"b.T.M","file":"b/b.go","language":"go","start_line":10,"signature":"func (T) M(x int) string","degree":1,"hub_score":0.8,"community":2,"position":{"x":2.25,"y":0.75}},
+{"id":"go:fmt","key":"go:fmt","kind":"package","name":"fmt","file":"","degree":1}
+],"links":[
+{"source":"go:a.go","target":"go:a.go#A","key":"contains","kind":"contains","provenance":"extracted","confidence":100,"file":"a.go"},
+{"source":"go:a.go#A","target":"go:b/b.go#T.M","key":"calls","kind":"calls","provenance":"extracted","confidence":90,"file":"a.go","line":4},
+{"source":"go:a.go#A","target":"go:fmt","key":"imports","kind":"imports","provenance":"extracted","confidence":100,"file":"a.go","line":1},
+{"source":"go:a_test.go#TestA","target":"go:a.go#A","key":"tests","kind":"tests","provenance":"inferred","confidence":70,"file":"a_test.go","line":6},
+{"source":"go:b/b.go","target":"go:b/b.go#T.M","key":"contains","kind":"contains","provenance":"extracted","confidence":100,"file":"b/b.go"}
+],"truncated":false}

@@ -1,0 +1,30 @@
+resources:
+- ../../base
+- policy.yaml
+- route.yaml
+- webhook.yaml
+components:
+- ../../components/tls
+patches:
+- path: replicas.yaml
+- target:
+    kind: Service
+    name: web
+  patch: |-
+    - op: add
+      path: /metadata/annotations
+      value: {}
+replacements:
+- source:
+    kind: Service
+    name: web
+    fieldPath: metadata.name
+  targets:
+  - select:
+      kind: Deployment
+      name: web
+    fieldPaths:
+    - metadata.labels.svc
+helmCharts:
+- name: redis
+  releaseName: cache

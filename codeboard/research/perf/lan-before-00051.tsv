@@ -1,0 +1,10 @@
+# graph bd25e520-5b09-4a73-8151-946103cd856e at 334413a8cb7c0e4540a80a984c3fb290a22b96aa, timeout 60000 ms, settings default, pgGraph 1.2.1
+case	mode	cold_ms	warm_ms	rows	error
+traverse_small	owner	5168	78913		Another graph maintenance operation or registered source transaction is active
+traverse_small	app	78756	4908		Another graph maintenance operation or registered source transaction is active
+traverse_hub	owner	5017	5445		Another graph maintenance operation or registered source transaction is active
+traverse_hub	app	7938	9844		Another graph maintenance operation or registered source transaction is active
+path_pos	owner	4990	5331		Another graph maintenance operation or registered source transaction is active
+path_pos	app	5178	4920		Another graph maintenance operation or registered source transaction is active
+path_neg	owner	5176	5154		Another graph maintenance operation or registered source transaction is active
+path_neg	app	5154	5090		Another graph maintenance operation or registered source transaction is active

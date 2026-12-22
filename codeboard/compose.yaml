@@ -1,0 +1,26 @@
+name: codeboard
+# Local development only. Credentials here are throwaway defaults for a
+# loopback-bound container; never reuse them in a deployment.
+services:
+  postgres:
+    # PostgreSQL 18 + pgvector + pgGraph; see deploy/postgres/Dockerfile.
+    image: codeboard-postgres:18
+    build: deploy/postgres
+    environment:
+      POSTGRES_USER: codeboard
+      POSTGRES_PASSWORD: codeboard-dev
+      POSTGRES_DB: codeboard
+    ports:
+      - "127.0.0.1:55432:5432"
+    volumes:
+      # PostgreSQL 18 images keep PGDATA in /var/lib/postgresql/18/docker and
+      # refuse to start with a mount at the old /var/lib/postgresql/data path.
+      # The volume is new so it never holds a PostgreSQL 17 cluster.
+      - pgdata18:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U codeboard -d codeboard"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+volumes:
+  pgdata18:

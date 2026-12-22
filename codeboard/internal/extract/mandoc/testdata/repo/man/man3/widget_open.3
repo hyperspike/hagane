@@ -1,0 +1,26 @@
+.Dd $Mdocdate$
+.Dt WIDGET_OPEN 3
+.Os
+.Sh NAME
+.Nm widget_open ,
+.Nm widget_close
+.Nd open and close widgets
+.Sh SYNOPSIS
+.In widget.h
+.Ft int
+.Fn widget_open "const char *path"
+.Ft void
+.Fo widget_close
+.Fa "int fd"
+.Fc
+.Sh DESCRIPTION
+.Fn widget_open
+opens the widget at
+.Fa path .
+.Ss Errors
+Fails when
+.Fa path
+is
+.Dv NULL .
+.Sh SEE ALSO
+.Xr widget 1

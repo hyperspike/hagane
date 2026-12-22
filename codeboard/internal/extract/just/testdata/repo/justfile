@@ -1,0 +1,36 @@
+set export
+VERSION := "1.0"
+export TOKEN := env("API_TOKEN", "x")
+image_tag := "app"
+
+import 'common.just'
+mod sub
+
+# Build everything.
+build: lint (test "unit") && cleanup
+    go build ./cmd/app
+
+[doc("Run the tests")]
+test kind="all" *flags:
+    ./scripts/prep.sh {{kind}}
+    echo $HOME_DIR
+
+lint:
+    @{{just_executable()}} fmt
+
+_helper:
+    echo hi
+
+[private]
+cleanup:
+    rm -rf out
+
+fmt:
+    gofmt -w .
+
+image:
+    docker build -t {{image_tag}} -f deploy/Dockerfile .
+
+shebang:
+    #!/usr/bin/env bash
+    ./scripts/prep.sh

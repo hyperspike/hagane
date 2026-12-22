@@ -1,0 +1,15 @@
+# oapi-codegen configuration for the portal API (make generate).
+package: apigen
+output: internal/portal/apigen/api.gen.go
+generate:
+  std-http-server: true
+  strict-server: true
+  models: true
+  embedded-spec: false
+output-options:
+  skip-prune: true
+  # Optional fields are plain values with omitzero, not pointers; a field
+  # that needs to tell zero from absent sets x-go-type-skip-optional-pointer: false.
+  prefer-skip-optional-pointer: true
+  prefer-skip-optional-pointer-with-omitzero: true
+  prefer-skip-optional-pointer-on-container-types: true

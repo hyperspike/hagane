@@ -1,0 +1,3 @@
+# Not ASN.1: a RADIUS dictionary.
+VENDOR		ASN				23782
+ATTRIBUTE	ASN-IP-Pool-Name			1	string

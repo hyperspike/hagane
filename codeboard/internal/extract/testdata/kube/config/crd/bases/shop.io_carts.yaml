@@ -1,0 +1,45 @@
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: carts.shop.io
+spec:
+  group: shop.io
+  names:
+    kind: Cart
+    plural: carts
+  scope: Namespaced
+  versions:
+  - name: v1
+    served: true
+    storage: true
+    schema:
+      openAPIV3Schema:
+        description: Cart is a shopping cart.
+        type: object
+        properties:
+          spec:
+            description: CartSpec is the desired state of a Cart.
+            type: object
+            x-kubernetes-validations:
+            - rule: self.items.size() < 100
+              message: at most 99 items
+            properties:
+              items:
+                description: Items are the cart's line items.
+                type: array
+                x-kubernetes-list-type: set
+                items:
+                  type: string
+              owner:
+                type: object
+                properties:
+                  name:
+                    type: string
+              quantity:
+                x-kubernetes-int-or-string: true
+  - name: v2beta1
+    served: true
+    storage: false
+    schema:
+      openAPIV3Schema:
+        type: object

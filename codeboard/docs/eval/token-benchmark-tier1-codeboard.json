@@ -1,0 +1,196 @@
+{
+  "corpus": "codeboard",
+  "commit": "a5a18c04d3b0995d6e1394232206dc0f9123b333",
+  "model": "claude-opus-5-5",
+  "counting": "estimate (4 bytes a token)",
+  "sequence": "graph_query {query: question} (default budget), then graph_source on its first node that is not a package or module",
+  "semantic": false,
+  "corpus_tokens_estimate": 2980638,
+  "results": [
+    {
+      "id": "cb-01",
+      "category": "locate",
+      "split": "dev",
+      "codeboard_tokens": 3046,
+      "baseline_tokens": 7866,
+      "anchors_hit": 0,
+      "anchors": 2,
+      "missed": [
+        "internal/codegraph/rules.go:350-374",
+        "internal/codegraph/rules.go:345-345"
+      ],
+      "top_hit": ".codeboard/rules",
+      "calls": [
+        "graph_query",
+        "graph_source .codeboard/rules"
+      ]
+    },
+    {
+      "id": "cb-02",
+      "category": "locate",
+      "split": "heldout",
+      "codeboard_tokens": 2984,
+      "baseline_tokens": 3079,
+      "anchors_hit": 0,
+      "anchors": 1,
+      "missed": [
+        "internal/codegraph/validate.go:26-35"
+      ],
+      "top_hit": "api/openapi.yaml::/components/schemas/AdvisoryReach/properties/node",
+      "calls": [
+        "graph_query",
+        "graph_source api/openapi.yaml::/components/schemas/AdvisoryReach/properties/node"
+      ]
+    },
+    {
+      "id": "cb-03",
+      "category": "callers-impact",
+      "split": "dev",
+      "codeboard_tokens": 3053,
+      "baseline_tokens": 15291,
+      "anchors_hit": 0,
+      "anchors": 7,
+      "missed": [
+        "internal/codegraph/rules_read.go:99-168",
+        "internal/codegraph/rules_read.go:37-80",
+        "internal/codegraph/modulediff.go:265-280",
+        "internal/codegraph/modulediff.go:410-466",
+        "internal/codegraph/report.go:499-537",
+        "internal/codegraph/rules_read.go:185-195",
+        "internal/codegraph/problems.go:70-152"
+      ],
+      "top_hit": ".codeboard/rules",
+      "calls": [
+        "graph_query",
+        "graph_source .codeboard/rules"
+      ]
+    },
+    {
+      "id": "cb-04",
+      "category": "callers-impact",
+      "split": "heldout",
+      "codeboard_tokens": 3390,
+      "baseline_tokens": 896,
+      "anchors_hit": 0,
+      "anchors": 1,
+      "missed": [
+        "internal/client/graphindex/graphindex_test.go:22-65"
+      ],
+      "top_hit": ".github/workflows/ci.yml::jobs.test",
+      "calls": [
+        "graph_query",
+        "graph_source .github/workflows/ci.yml::jobs.test"
+      ]
+    },
+    {
+      "id": "cb-05",
+      "category": "cross-system",
+      "split": "dev",
+      "codeboard_tokens": 2962,
+      "baseline_tokens": 7236,
+      "anchors_hit": 0,
+      "anchors": 4,
+      "missed": [
+        "cmd/codeboard/client_check.go:48-114",
+        "internal/rpc/check.go:31-78",
+        "internal/rpc/check.go:116-182",
+        "internal/rpc/rpc.go:169-171"
+      ],
+      "top_hit": "api/openapi.yaml::/components/schemas/AdvisoryReach/properties/line",
+      "calls": [
+        "graph_query",
+        "graph_source api/openapi.yaml::/components/schemas/AdvisoryReach/properties/line"
+      ]
+    },
+    {
+      "id": "cb-06",
+      "category": "cross-system",
+      "split": "heldout",
+      "codeboard_tokens": 2937,
+      "baseline_tokens": 4591,
+      "anchors_hit": 0,
+      "anchors": 2,
+      "missed": [
+        "internal/client/localgraph.go:38-45",
+        "internal/client/localgraph.go:54-56"
+      ],
+      "top_hit": "api/openapi.yaml::/components/schemas/AuditRow/properties/client",
+      "calls": [
+        "graph_query",
+        "graph_source api/openapi.yaml::/components/schemas/AuditRow/properties/client"
+      ]
+    },
+    {
+      "id": "cb-07",
+      "category": "architecture",
+      "split": "dev",
+      "codeboard_tokens": 3072,
+      "baseline_tokens": 7866,
+      "anchors_hit": 0,
+      "anchors": 2,
+      "missed": [
+        "internal/codegraph/rules.go:103-212",
+        "internal/codegraph/rules.go:626-700"
+      ],
+      "top_hit": ".codeboard/rules",
+      "calls": [
+        "graph_query",
+        "graph_source .codeboard/rules"
+      ]
+    },
+    {
+      "id": "cb-08",
+      "category": "change-planning",
+      "split": "heldout",
+      "codeboard_tokens": 2984,
+      "baseline_tokens": 15964,
+      "anchors_hit": 1,
+      "anchors": 4,
+      "missed": [
+        "internal/codegraph/rules.go:761-761",
+        "internal/client/stdpatterns.go:18-24",
+        "internal/extract/golang/emit.go:328-344"
+      ],
+      "top_hit": "api/openapi.yaml::/components/schemas/Finding/properties/rule",
+      "calls": [
+        "graph_query",
+        "graph_source api/openapi.yaml::/components/schemas/Finding/properties/rule"
+      ]
+    },
+    {
+      "id": "cb-09",
+      "category": "negative",
+      "split": "dev",
+      "codeboard_tokens": 2980,
+      "baseline_tokens": 2842,
+      "anchors_hit": 0,
+      "anchors": 2,
+      "missed": [
+        "internal/mirror/noexec_test.go:38-93",
+        "internal/client/history.go:99-143"
+      ],
+      "top_hit": "Makefile::run",
+      "calls": [
+        "graph_query",
+        "graph_source Makefile::run"
+      ]
+    },
+    {
+      "id": "cb-10",
+      "category": "negative",
+      "split": "heldout",
+      "codeboard_tokens": 2876,
+      "baseline_tokens": 3503,
+      "anchors_hit": 0,
+      "anchors": 1,
+      "missed": [
+        "internal/extract/cochange.go:226-241"
+      ],
+      "top_hit": "api/openapi.yaml::/components/schemas/AdvisoryReach/properties/line",
+      "calls": [
+        "graph_query",
+        "graph_source api/openapi.yaml::/components/schemas/AdvisoryReach/properties/line"
+      ]
+    }
+  ]
+}

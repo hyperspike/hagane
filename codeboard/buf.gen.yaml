@@ -1,0 +1,11 @@
+version: v2
+clean: true
+plugins:
+  # Both plugins are pinned in go.mod's tool block, at the versions of the
+  # runtimes the generated code links against.
+  - local: ["go", "tool", "protoc-gen-go"]
+    out: internal/rpc/gen
+    opt: paths=source_relative
+  - local: ["go", "tool", "protoc-gen-connect-go"]
+    out: internal/rpc/gen
+    opt: paths=source_relative

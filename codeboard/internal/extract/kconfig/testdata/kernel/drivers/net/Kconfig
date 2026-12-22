@@ -1,0 +1,34 @@
+menu "Network device support"
+	depends on NET
+
+config NET_FOO
+	tristate "Foo ethernet driver"
+	depends on PCI && !NET_LEGACY
+	select CRC32
+	imply PTP_CLOCK if NET
+	default m if NET_VENDOR
+	help
+	  This driver supports Foo cards. It is long.
+
+	  Second paragraph.
+
+if NET_FOO
+
+config NET_FOO_DEBUG
+	bool
+	prompt "Debugging for Foo" if EXPERT
+	range 0 10
+
+endif
+
+choice NET_FOO_MODE
+	prompt "Foo mode"
+
+config NET_FOO_FAST
+	bool "Fast"
+
+endchoice
+
+endmenu
+
+rsource "Kconfig.extra"

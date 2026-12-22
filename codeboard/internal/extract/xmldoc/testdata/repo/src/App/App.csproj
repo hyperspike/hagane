@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="..\Shared\common.props" />
+  <Import Project="$(MSBuildSDKs)\x.targets" />
+  <ItemGroup><ProjectReference Include="..\Lib\Lib.csproj" /></ItemGroup>
+</Project>

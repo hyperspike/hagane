@@ -1,0 +1,26 @@
+openapi: 3.0.3
+info:
+  title: Pets
+  version: "1"
+servers:
+  - url: /api
+paths:
+  /pets:
+    get:
+      operationId: app.handlers.list_pets
+      responses:
+        "200":
+          description: ok
+  /pets/{petId}:
+    x-openapi-router-controller: app.handlers
+    get:
+      operationId: get_pet
+      responses:
+        "200":
+          description: ok
+components:
+  schemas:
+    Pet:
+      type: object
+    NewPet:
+      type: object

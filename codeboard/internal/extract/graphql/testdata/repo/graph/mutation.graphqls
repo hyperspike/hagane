@@ -1,0 +1,7 @@
+type Mutation {
+  addItem(cartID: ID!, sku: String!): Cart
+}
+
+extend type Cart {
+  couponCode: String
+}

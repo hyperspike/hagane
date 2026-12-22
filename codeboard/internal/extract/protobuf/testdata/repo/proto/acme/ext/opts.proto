@@ -1,0 +1,22 @@
+syntax = "proto2";
+
+package acme.ext;
+
+import "acme/v1/orders.proto";
+
+message Legacy {
+  optional group Result = 1 {
+    required string url = 2;
+  }
+  extensions 100 to 199;
+}
+
+extend Legacy {
+  optional acme.v1.Order order = 100;
+}
+
+message Holder {
+  extend Legacy {
+    optional int32 rank = 101;
+  }
+}

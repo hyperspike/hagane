@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 990.4 338" width="990.4" height="338" font-family="sans-serif" font-size="12">
+<title>codeboard main...feature/x (0123456789ab..fedcba987654)</title>
+<desc>2 modules added, 1 removed, 1 changed; 3 dependencies added, 1 removed; 1 rule violations introduced, 1 fixed; 2 other files changed</desc>
+<rect width="990.4" height="338" fill="#ffffff"/>
+<text x="20" y="38" font-size="14" font-weight="bold" fill="#24292f">codeboard main...feature/x (0123456789ab..fedcba987654)</text>
+<text x="20" y="56" fill="#57606a">2 modules added, 1 removed, 1 changed; 3 dependencies added, 1 removed; 1 rule violations introduced, 1 fixed; 2 other files changed</text>
+<path d="M80 144C239.5 144 239.5 80 399 80" fill="none" stroke="#CC0000" stroke-width="3"><title>api imports db (added)</title></path>
+<path d="M408 80L399 85L399 75Z" fill="#CC0000"/>
+<path d="M72.8 201C230.5 201 230.5 137 388.2 137" fill="none" stroke="#009E73" stroke-width="2"><title>svc imports cache (added)</title></path>
+<path d="M397.2 137L388.2 142L388.2 132Z" fill="#009E73"/>
+<path d="M72.8 201C203.5 201 203.5 194 334.2 194" fill="none" stroke="#009E73" stroke-width="2"><title>svc imports dep:go:example.com/redis (added)</title></path>
+<path d="M343.2 194L334.2 199L334.2 189Z" fill="#009E73"/>
+<path d="M72.8 201C234.1 201 234.1 251 395.4 251" fill="none" stroke="#D55E00" stroke-width="2" stroke-dasharray="6 4"><title>svc imports old (removed)</title></path>
+<path d="M404.4 251L395.4 256L395.4 246Z" fill="#D55E00"/>
+<g><title>api (changed) +2 ~1</title><rect x="20" y="121" width="60" height="46" rx="4" fill="#fdf0d5" stroke="#E69F00" stroke-width="2"/>
+<text x="50" y="141" text-anchor="middle" fill="#3d2a00">api</text>
+<text x="50" y="156" text-anchor="middle" font-size="11" fill="#3d2a00">+2 ~1</text>
+</g>
+<g><title>cache (added) +3</title><rect x="397.2" y="114" width="60" height="46" rx="4" fill="#d9f2e6" stroke="#009E73" stroke-width="2"/>
+<text x="427.2" y="134" text-anchor="middle" fill="#0b3d2a">cache</text>
+<text x="427.2" y="149" text-anchor="middle" font-size="11" fill="#0b3d2a">+3</text>
+</g>
+<g><title>db (unchanged)</title><rect x="408" y="64" width="38.4" height="32" rx="4" fill="#f3f4f6" stroke="#8c959f" stroke-width="2"/>
+<text x="427.2" y="84" text-anchor="middle" fill="#24292f">db</text>
+</g>
+<g><title>dep:go:example.com/redis (added)</title><rect x="343.2" y="178" width="168" height="32" rx="16" fill="#d9f2e6" stroke="#009E73" stroke-width="2"/>
+<text x="427.2" y="198" text-anchor="middle" fill="#0b3d2a">go:example.com/redis</text>
+</g>
+<g><title>old (removed) -4</title><rect x="404.4" y="228" width="45.6" height="46" rx="4" fill="#fbe3d6" stroke="#D55E00" stroke-width="2" stroke-dasharray="5 3"/>
+<text x="427.2" y="248" text-anchor="middle" fill="#4d1f00">old</text>
+<text x="427.2" y="263" text-anchor="middle" font-size="11" fill="#4d1f00">-4</text>
+</g>
+<g><title>svc (unchanged)</title><rect x="27.2" y="185" width="45.6" height="32" rx="4" fill="#f3f4f6" stroke="#8c959f" stroke-width="2"/>
+<text x="50" y="205" text-anchor="middle" fill="#24292f">svc</text>
+</g>
+<rect x="123.9" y="101" width="231.2" height="16" rx="3" fill="#ffffff" fill-opacity="0.9" stroke="#CC0000" stroke-width="0.8"/>
+<text x="239.5" y="113" text-anchor="middle" font-size="11" fill="#24292f">breaks: forbid direct api -&gt; db</text>
+<rect x="143.7" y="215" width="180.8" height="16" rx="3" fill="#ffffff" fill-opacity="0.9" stroke="#D55E00" stroke-width="0.8"/>
+<text x="234.1" y="227" text-anchor="middle" font-size="11" fill="#24292f">fixes: forbid svc -&gt; old</text>
+<rect x="20" y="298" width="14" height="14" rx="2" fill="#d9f2e6" stroke="#009E73" stroke-width="2"/><text x="40" y="309" fill="#57606a">added</text>
+<rect x="86" y="298" width="14" height="14" rx="2" fill="#fbe3d6" stroke="#D55E00" stroke-width="2" stroke-dasharray="5 3"/><text x="106" y="309" fill="#57606a">removed</text>
+<rect x="166.4" y="298" width="14" height="14" rx="2" fill="#fdf0d5" stroke="#E69F00" stroke-width="2"/><text x="186.4" y="309" fill="#57606a">changed</text>
+<rect x="246.8" y="298" width="14" height="14" rx="2" fill="#f3f4f6" stroke="#8c959f" stroke-width="2"/><text x="266.8" y="309" fill="#57606a">unchanged</text>
+<path d="M341.6 305h24" stroke="#009E73" stroke-width="2"/><text x="371.6" y="309" fill="#57606a">new import</text>
+<path d="M453.6 305h24" stroke="#D55E00" stroke-width="2" stroke-dasharray="6 4"/><text x="483.6" y="309" fill="#57606a">dropped import</text>
+<path d="M594.4 305h24" stroke="#CC0000" stroke-width="3"/><text x="624.4" y="309" fill="#57606a">breaks a rule</text>
+</svg>

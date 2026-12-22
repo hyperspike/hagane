@@ -1,0 +1,2 @@
+:root { --accent: #fff; }
+@keyframes spin { from { color: red; } }

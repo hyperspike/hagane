@@ -1,0 +1,14 @@
+resources:
+- deployment.yaml
+- service.yaml
+configMapGenerator:
+- name: app-config
+  files:
+  - app.ini
+  - extra.ini=conf/x.ini
+  envs:
+  - app.env
+secretGenerator:
+- name: creds
+  envs:
+  - creds.env

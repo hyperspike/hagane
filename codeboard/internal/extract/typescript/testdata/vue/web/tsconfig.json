@@ -1,0 +1,4 @@
+{
+  // create-vue's alias
+  "compilerOptions": { "baseUrl": ".", "paths": { "@/*": ["src/*"] } }
+}

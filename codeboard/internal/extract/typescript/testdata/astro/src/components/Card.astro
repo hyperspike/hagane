@@ -1,0 +1,13 @@
+---
+import { formatDate } from '../lib/posts';
+const { post, date } = Astro.props;
+---
+<article class:list={['card', { featured: post.featured }]}>
+  <h2>{post.title}</h2>
+  <time>{formatDate(date)}</time>
+</article>
+
+<style>
+  .card { padding: 1rem; }
+  .featured { border: 1px solid gold; }
+</style>

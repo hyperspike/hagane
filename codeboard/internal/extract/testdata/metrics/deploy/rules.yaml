@@ -1,0 +1,14 @@
+groups:
+  - name: shop
+    rules:
+      - record: shop:requests:rate5m
+        expr: sum by (code) (rate(shop_http_requests_total[5m]))
+      - alert: HighErrorRate
+        expr: shop:requests:rate5m{code=~"5.."} > 1 and up == 1
+        for: 10m
+        annotations:
+          summary: Too many errors.
+      - alert: SlowRequests
+        expr: histogram_quantile(0.99, sum(rate(shop_request_seconds_bucket[5m])) by (le)) > 2
+      - alert: OTelSeries
+        expr: rate(shop_conns_total[5m]) > 0 or histogram_quantile(0.9, rate(shop_rpc_duration_seconds_bucket[5m])) > 1 or shop_job_retries_total > 3 or shop_job_lag_milliseconds_count > 0 or web_clicks_total > 0 or shop_not_otel > 0

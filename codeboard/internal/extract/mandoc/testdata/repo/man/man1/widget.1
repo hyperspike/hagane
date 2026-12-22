@@ -1,0 +1,39 @@
+.\" Copyright (c) 2026 The Widget Authors
+.Dd November 27, 2026
+.Dt WIDGET 1
+.Os
+.Sh NAME
+.Nm widget
+.Nd manage \fBwidgets\fP
+.Sh SYNOPSIS
+.Nm
+.Cm sync
+.Op Fl v
+.Op Ar dir
+.Sh DESCRIPTION
+The
+.Nm
+utility keeps widgets in step\(em see
+.Xr widget_open 3
+and
+.Sx ENVIRONMENT .
+.Pp
+A second paragraph, never a summary.
+.Bl -tag -width Ds
+.It Fl v
+Be verbose, as with
+.Xr ls 1 .
+.El
+.Sh ENVIRONMENT
+.Bl -tag -width Ds
+.It Ev WIDGET_HOME
+Where widgets live.
+.El
+.Sh EXAMPLES
+.Dl $ widget sync -v
+.Bd -literal -offset indent
+# widget sync /srv
+.Ed
+.Sh SEE ALSO
+.Xr widget.conf 5 ,
+.Xr widget_close 3

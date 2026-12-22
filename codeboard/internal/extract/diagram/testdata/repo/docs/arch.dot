@@ -1,0 +1,14 @@
+// The system.
+digraph System {
+  label="System overview";
+  node [shape=box];
+  api [label="API\nserver", URL="../README.md"];
+  subgraph cluster_store {
+    label = "Storage";
+    db [label=<<b>Postgres</b>>];
+    cache;
+  }
+  api -> db -> cache;
+  worker -> { db cache };
+  "internal/store" -> db;
+}

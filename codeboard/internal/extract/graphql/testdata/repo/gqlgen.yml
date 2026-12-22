@@ -1,0 +1,12 @@
+schema:
+  - graph/*.graphqls
+exec:
+  filename: graph/generated.go
+model:
+  filename: graph/model/models_gen.go
+resolver:
+  layout: follow-schema
+  dir: graph
+models:
+  Money:
+    model: example.com/shop/graph/model.Amount

@@ -1,0 +1,22 @@
+<!doctype html>
+<html>
+<head>
+  <title>Shop &amp; {{.Name}}</title>
+  <link rel="stylesheet" href="css/app.css">
+  <link rel="icon" href="img/logo.png">
+  <script src="js/app.js"></script>
+  <style>
+    .hero { color: var(--accent); }
+  </style>
+</head>
+<body>
+  <main id="main" class="btn hero {{if .On}}active{{end}}">
+    <div class="card dup missing">
+      <a href="docs.html#install">Install</a>
+      <img src="img/logo.png">
+    </div>
+  </main>
+  <a href="https://example.com/x.html">out</a> <a href="{{.URL}}">tmpl</a> <a href="#main">top</a>
+  <script>function inline() {}</script>
+</body>
+</html>

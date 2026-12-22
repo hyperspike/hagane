@@ -1,0 +1,20 @@
+%% codeboard module diff: codeboard main...feature/x (0123456789ab..fedcba987654)
+flowchart LR
+  classDef added fill:#d9f2e6,stroke:#009E73,stroke-width:2px,color:#0b3d2a
+  classDef removed fill:#fbe3d6,stroke:#D55E00,stroke-width:2px,stroke-dasharray:5 3,color:#4d1f00
+  classDef changed fill:#fdf0d5,stroke:#E69F00,stroke-width:2px,color:#3d2a00
+  classDef unchanged fill:#f3f4f6,stroke:#8c959f,color:#24292f
+  m0["api<br/>+2 ~1"]:::changed
+  m1["cache<br/>+3"]:::added
+  m2["db"]:::unchanged
+  m3(["go:example.com/redis"]):::added
+  m4["old<br/>-4"]:::removed
+  m5["svc"]:::unchanged
+  m0 ==>|"breaks: forbid direct api -#62; db"| m2
+  m5 ==> m1
+  m5 ==> m3
+  m5 -.->|"fixes: forbid svc -#62; old"| m4
+  linkStyle 0 stroke:#CC0000,stroke-width:3px
+  linkStyle 1 stroke:#009E73,stroke-width:2px
+  linkStyle 2 stroke:#009E73,stroke-width:2px
+  linkStyle 3 stroke:#D55E00,stroke-width:2px

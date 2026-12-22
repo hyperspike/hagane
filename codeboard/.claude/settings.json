@@ -1,0 +1,28 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "hooks": [
+          {
+            "command": "/home/dan/.bin/codeboard-shim hook-guard",
+            "timeout": 10,
+            "type": "command"
+          }
+        ],
+        "matcher": "Read|Glob|Grep|Bash"
+      }
+    ],
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "command": "/home/dan/.bin/codeboard-shim hook-guard",
+            "timeout": 10,
+            "type": "command"
+          }
+        ],
+        "matcher": "compact"
+      }
+    ]
+  }
+}

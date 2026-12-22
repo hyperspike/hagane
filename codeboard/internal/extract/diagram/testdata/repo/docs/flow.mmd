@@ -1,0 +1,13 @@
+---
+title: Checkout flow
+---
+flowchart LR
+  %% comment
+  A[Cart] -->|pays| B(Payment) --> C{OK?}
+  C -- yes --> D[[Ship]]
+  C -.-> E[Retry] & F[Cancel]
+  subgraph Fulfilment [Warehouse work]
+    D --> G>Pack]
+  end
+  click A href "../README.md"
+  classDef hot fill:#f00;

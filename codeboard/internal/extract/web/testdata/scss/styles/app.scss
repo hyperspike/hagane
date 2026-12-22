@@ -1,0 +1,21 @@
+@use 'tokens' as t;
+@use 'base';
+@use 'sass:math';
+
+/* A block with BEM elements. */
+.card {
+  @include t.card;
+  color: $brand;
+  background: url("../img/bg.png");
+
+  &__title { font-weight: bold; }
+  &--wide, .grid & { width: math.div(100%, 2); }
+
+  @media (min-width: 600px) {
+    .icon { display: none; }
+  }
+
+  #{$prop}-x: 1px; // an interpolated property
+}
+
+#main > .card:hover { --accent: #{$brand}; color: var(--accent); }

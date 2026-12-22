@@ -1,0 +1,9 @@
+{
+  "name": "web",
+  "main": "./dist/index.js",
+  "types": "dist/index.d.ts",
+  "bin": { "webctl": "bin/webctl.js" },
+  "exports": { ".": { "import": "./dist/index.mjs", "require": "./dist/index.js" } },
+  "scripts": { "build": "node scripts/build.js && ./scripts/post.sh", "dep": "react" },
+  "dependencies": { "react": "^18" }
+}

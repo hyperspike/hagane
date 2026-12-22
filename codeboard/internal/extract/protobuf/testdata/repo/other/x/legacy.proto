@@ -1,0 +1,14 @@
+syntax = "proto3";
+
+package x;
+
+// Imported relative to other/, which no buf root names.
+import "x/util.proto";
+
+message UsesUtil {
+  Util util = 1;
+  // Not imported: found elsewhere in the corpus.
+  acme.v1.Money money = 2;
+  // Defined twice, imported never.
+  dup.Thing thing = 3;
+}

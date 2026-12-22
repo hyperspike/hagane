@@ -1,0 +1,63 @@
+{{- if .Values.ingress.enabled }}
+{{- $svc := include "codeboard.fullname" . }}
+{{- $port := .Values.service.port }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ $svc }}
+  labels:
+    {{- include "codeboard.labels" . | nindent 4 }}
+  {{- /* Long-lived responses: MCP, the client signal stream (/rpc) and the
+         portal's Server-Sent Events (<base>/api/v1/signals/stream) must not
+         be buffered or cut off by a read timeout. ingress-nginx needs
+         annotations for that; Traefik streams and flushes event streams by
+         default. Annotations set in ingress.annotations win. */}}
+  {{- $annotations := dict }}
+  {{- if and .Values.ingress.streaming (contains "nginx" (.Values.ingress.className | default "")) }}
+  {{- $annotations = dict "nginx.ingress.kubernetes.io/proxy-buffering" "off" "nginx.ingress.kubernetes.io/proxy-request-buffering" "off" "nginx.ingress.kubernetes.io/proxy-read-timeout" "3600" "nginx.ingress.kubernetes.io/proxy-send-timeout" "3600" }}
+  {{- end }}
+  {{- $annotations = merge (deepCopy (.Values.ingress.annotations | default dict)) $annotations }}
+  {{- with $annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  {{- with .Values.ingress.className }}
+  ingressClassName: {{ . }}
+  {{- end }}
+  {{- if .Values.ingress.tls.enabled }}
+  tls:
+    - hosts: [{{ .Values.ingress.host | quote }}]
+      secretName: {{ .Values.ingress.tls.secretName }}
+  {{- end }}
+  rules:
+    # One hostname serves MCP, the client RPCs (/rpc), the OAuth facade
+    # (including the IdP callback /oauth/callback/<id>), discovery and the
+    # portal: the portal's cookies,
+    # Origin check and SSO callback are bound to publicURL. /healthz,
+    # /readyz and metrics are deliberately not routed.
+    - host: {{ .Values.ingress.host | quote }}
+      http:
+        paths:
+          {{- /* Exact root exposes onboarding without exposing operational endpoints. */}}
+          {{- if not (and .Values.portal.enabled (eq .Values.portal.basePath "/")) }}
+          - path: /
+            pathType: Exact
+            backend:
+              service:
+                name: {{ $svc }}
+                port: {number: {{ $port }}}
+          {{- end }}
+          {{- $paths := list "/welcome" "/mcp" "/rpc" "/oauth" "/.well-known" }}
+          {{- if .Values.portal.enabled }}
+          {{- $paths = append $paths .Values.portal.basePath }}
+          {{- end }}
+          {{- range $paths }}
+          - path: {{ . }}
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ $svc }}
+                port: {number: {{ $port }}}
+          {{- end }}
+{{- end }}

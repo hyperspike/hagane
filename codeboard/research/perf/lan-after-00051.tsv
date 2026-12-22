@@ -1,0 +1,6 @@
+# graph bd25e520-5b09-4a73-8151-946103cd856e at 13531f192a997c9632ff1db4ef2549eb3ebabd61, timeout 60000 ms, settings default, pgGraph 1.2.1
+case	mode	cold_ms	warm_ms	rows	error
+fn_traverse_small	app	2709	12	5	
+fn_traverse_hub	app	2707	19	101	
+fn_path_pos	app	2693	2949		Graph resource limit exceeded in query.paths: memory bytes would be 97683760 with 0 already used; limit is 67108864
+fn_path_neg	app	2805	2724		Graph resource limit exceeded in query.paths: memory bytes would be 97683760 with 0 already used; limit is 67108864

@@ -1,0 +1,32 @@
+"""A shopping cart."""
+type Cart implements Node {
+  id: ID!
+  "The items, newest first."
+  items(first: Int = 10): [Item!]! @auth(role: USER)
+  total: Money
+}
+
+interface Node {
+  id: ID!
+}
+
+type Item {
+  sku: String!
+  price: Money
+}
+
+scalar Money
+
+enum Role {
+  USER
+  ADMIN
+}
+
+directive @auth(role: Role!) on FIELD_DEFINITION
+
+union SearchResult = Cart | Item
+
+type Query {
+  cart(id: ID!): Cart
+  search(text: String!): [SearchResult!]!
+}

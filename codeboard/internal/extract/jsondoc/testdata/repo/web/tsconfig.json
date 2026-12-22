@@ -1,0 +1,6 @@
+{
+  // Comments are allowed.
+  "extends": "../tsconfig.base",
+  "compilerOptions": { "strict": true, },
+  "references": [{ "path": "../lib" }],
+}

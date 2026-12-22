@@ -1,0 +1,4 @@
+# Not a Compose file: a near miss of the name.
+services:
+  ghost:
+    image: busybox:1.37

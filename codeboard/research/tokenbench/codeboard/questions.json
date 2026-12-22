@@ -1,0 +1,152 @@
+{
+  "corpus": "codeboard",
+  "commit": "a5a18c04d3b0995d6e1394232206dc0f9123b333",
+  "note": "Pilot set (docs/decisions/token-benchmark.md, build order step 1). Frozen before any arm ran. Anchors are path:start-end at the commit; facts are atomic and graded independently. Every question here was written by the agent that built much of the code it asks about, so the set is biased toward Codeboard: see author.",
+  "questions": [
+    {
+      "id": "cb-01",
+      "category": "locate",
+      "split": "dev",
+      "author": "claude-opus-5-5 (agent, 2026-12-21); also wrote the code",
+      "question": "In architecture rules, how does Codeboard decide which Rust crate a .rs file belongs to when matching a crate: pattern?",
+      "facts": [
+        "A file belongs to the crate whose Cargo manifest directory is the deepest one containing the file.",
+        "The crate names come from the package nodes of Cargo.toml files.",
+        "Hyphens in crate names are treated as underscores.",
+        "Only module keys ending in .rs are mapped."
+      ],
+      "anchors": ["internal/codegraph/rules.go:350-374", "internal/codegraph/rules.go:345-345"]
+    },
+    {
+      "id": "cb-02",
+      "category": "locate",
+      "split": "heldout",
+      "author": "claude-opus-5-5 (agent, 2026-12-21); also wrote the code",
+      "question": "What is the maximum size of a single node's attributes that the server accepts at ingest, and what happens when a node exceeds it?",
+      "facts": [
+        "The limit is 16384 bytes (16 KiB) of JSON-encoded attributes.",
+        "A node over the limit makes the ingest invalid: the whole ingest is rejected, not just the node."
+      ],
+      "anchors": ["internal/codegraph/validate.go:26-35"]
+    },
+    {
+      "id": "cb-03",
+      "category": "callers-impact",
+      "split": "dev",
+      "author": "claude-opus-5-5 (agent, 2026-12-21); also wrote the code",
+      "question": "If the server-side construction of the module graph used by architecture rules changed, which features would be affected? Name the functions that build it on top of it.",
+      "facts": [
+        "moduleGraph in internal/codegraph/rules_read.go builds it.",
+        "graph_rules (Service.Rules), including its baseline comparison, uses it.",
+        "graph_diff's rule changes (rulesDiff) use it.",
+        "The module diff behind diagrams (Service.ModuleDiff) uses it.",
+        "graph_report's rules section (reportRules) uses it.",
+        "graph_node's rules for a package or file (nodeRules) use it.",
+        "The problems view (Service.Problems) uses it."
+      ],
+      "anchors": ["internal/codegraph/rules_read.go:99-168", "internal/codegraph/rules_read.go:37-80", "internal/codegraph/modulediff.go:265-280",
+        "internal/codegraph/modulediff.go:410-466", "internal/codegraph/report.go:499-537", "internal/codegraph/rules_read.go:185-195",
+        "internal/codegraph/problems.go:70-152"]
+    },
+    {
+      "id": "cb-04",
+      "category": "callers-impact",
+      "split": "heldout",
+      "author": "claude-opus-5-5 (agent, 2026-12-21); also wrote the code",
+      "question": "Which test checks that the client's local graph index file survives a write and read unchanged, and what does it check about file nodes?",
+      "facts": [
+        "TestRoundTrip in internal/client/graphindex/graphindex_test.go.",
+        "It writes a snapshot, opens it, and compares the header, node order and node contents.",
+        "A file node's unresolved import count comes back unchanged (it is stored in the node's measures word)."
+      ],
+      "anchors": ["internal/client/graphindex/graphindex_test.go:22-65"]
+    },
+    {
+      "id": "cb-05",
+      "category": "cross-system",
+      "split": "dev",
+      "author": "claude-opus-5-5 (agent, 2026-12-21); also wrote the code",
+      "question": "Trace the CI gate `codeboard client check` from the command line to the server: which RPC does it call, which server function answers it, and under which tool name and limits is the procedure registered?",
+      "facts": [
+        "The command is implemented by clientCheckCmd in cmd/codeboard/client_check.go.",
+        "It calls the GraphService Check RPC.",
+        "graphService.Check in internal/rpc/check.go answers it, comparing the branch with its base through the graph diff and the findings comparison.",
+        "checkProblems decides which problems block.",
+        "The procedure is registered as tool graph_check with a small body limit and the stage limiter."
+      ],
+      "anchors": ["cmd/codeboard/client_check.go:48-114", "internal/rpc/check.go:31-78", "internal/rpc/check.go:116-182", "internal/rpc/rpc.go:169-171"]
+    },
+    {
+      "id": "cb-06",
+      "category": "cross-system",
+      "split": "heldout",
+      "author": "claude-opus-5-5 (agent, 2026-12-21); also wrote the code",
+      "question": "Which environment variable turns on the client's local graph index, what value turns it on, and where is it read?",
+      "facts": [
+        "CODEBOARD_CLIENT_LOCAL_GRAPH.",
+        "The value on, case-insensitive and trimmed.",
+        "localGraphOn in internal/client/localgraph.go reads it."
+      ],
+      "anchors": ["internal/client/localgraph.go:38-45", "internal/client/localgraph.go:54-56"]
+    },
+    {
+      "id": "cb-07",
+      "category": "architecture",
+      "split": "dev",
+      "author": "claude-opus-5-5 (agent, 2026-12-21); also wrote the code",
+      "question": "What kinds of rule can .codeboard/rules contain, and where are rules parsed and evaluated?",
+      "facts": [
+        "forbid (transitive), with forbid direct for direct imports only.",
+        "forbid can take except to exempt modules.",
+        "allow B <- A: only the listed modules may import B directly.",
+        "acyclic: no import cycle among the matched modules.",
+        "component and depends declare components and the components each may import.",
+        "ParseRule in internal/codegraph/rules.go parses a line; ruleEval.check evaluates a rule."
+      ],
+      "anchors": ["internal/codegraph/rules.go:103-212", "internal/codegraph/rules.go:626-700"]
+    },
+    {
+      "id": "cb-08",
+      "category": "change-planning",
+      "split": "heldout",
+      "author": "claude-opus-5-5 (agent, 2026-12-21); also wrote the code",
+      "question": "To let std: rule patterns cover one more language's standard library, which places in the code must change?",
+      "facts": [
+        "That language's extractor records the imports on the file node as codegraph.AttrStdImports, using extract.StdImports for the bounds.",
+        "codegraph.StdEcosystems maps the language to the key's ecosystem, for both client and server.",
+        "The client's stdCatalog in internal/client/stdpatterns.go needs the language's names, for misspelt-pattern warnings.",
+        "The extractor version must be bumped so clients send a full extraction."
+      ],
+      "anchors": ["internal/extract/stdimports.go:17-20", "internal/codegraph/rules.go:761-761", "internal/client/stdpatterns.go:18-24",
+        "internal/extract/golang/emit.go:328-344"]
+    },
+    {
+      "id": "cb-09",
+      "category": "negative",
+      "split": "dev",
+      "author": "claude-opus-5-5 (agent, 2026-12-21); also wrote the code",
+      "question": "Where does the Codeboard client run the git binary to read a repository's commit history?",
+      "facts": [
+        "It does not run git: it reads history with the go-git library.",
+        "Running programs is forbidden outside the client shim, enforced by TestNoProcessExecution and an architecture rule.",
+        "History is read by Repo.History in internal/client/history.go."
+      ],
+      "anchors": ["internal/mirror/noexec_test.go:38-93", "internal/client/history.go:99-143"],
+      "negative": true
+    },
+    {
+      "id": "cb-10",
+      "category": "negative",
+      "split": "heldout",
+      "author": "claude-opus-5-5 (agent, 2026-12-21); also wrote the code",
+      "question": "Which function counts how many commits changed each function, from line diffs, for hotspots?",
+      "facts": [
+        "No such function exists: change frequency is counted per file, not per function.",
+        "Churn nodes (churn:<path>) carry a file's commit count rounded down to a power of two, built by churnNodes.",
+        "Per-function counts would need a line diff of every commit."
+      ],
+      "anchors": ["internal/extract/cochange.go:226-241"],
+      "negative": true
+    }
+  ]
+}

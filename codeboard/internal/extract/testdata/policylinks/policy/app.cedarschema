@@ -1,0 +1,4 @@
+namespace App {
+  entity User;
+  action view appliesTo { principal: [User], resource: [User] };
+}

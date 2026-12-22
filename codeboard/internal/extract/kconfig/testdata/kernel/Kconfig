@@ -1,0 +1,13 @@
+mainmenu "Test kernel"
+
+source "drivers/net/Kconfig"
+source "arch/$(SRCARCH)/Kconfig"
+source "arch/x86/Kconfig"
+
+config NET
+	bool "Networking support"
+	help
+	  Networking. Say Y.
+
+config PCI
+	def_bool y

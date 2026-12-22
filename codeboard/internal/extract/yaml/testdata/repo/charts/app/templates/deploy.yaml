@@ -1,0 +1,7 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "app.fullname" . }}
+{{- with .Values.x }}
+  labels: {{ toYaml . | nindent 4 }}
+{{- end }}

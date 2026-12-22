@@ -1,0 +1,53 @@
+{
+	"nodes": [
+		{
+			"id": "g0",
+			"type": "group",
+			"x": -200,
+			"y": -85,
+			"width": 400,
+			"height": 170,
+			"label": ".: A, TestA",
+			"color": "#E69F00"
+		},
+		{
+			"id": "f0",
+			"type": "text",
+			"x": -160,
+			"y": -45,
+			"width": 320,
+			"height": 90,
+			"text": "`a.go`\n\n1 symbols · go",
+			"color": "#E69F00"
+		},
+		{
+			"id": "g1",
+			"type": "group",
+			"x": 660,
+			"y": -85,
+			"width": 400,
+			"height": 170,
+			"label": "b: M",
+			"color": "#009E73"
+		},
+		{
+			"id": "f1",
+			"type": "text",
+			"x": 700,
+			"y": -45,
+			"width": 320,
+			"height": 90,
+			"text": "`b/b.go`\n\n1 symbols · go",
+			"color": "#009E73"
+		}
+	],
+	"edges": [
+		{
+			"id": "e0",
+			"fromNode": "f0",
+			"toNode": "f1",
+			"toEnd": "arrow",
+			"label": "1"
+		}
+	]
+}

@@ -1,0 +1,14 @@
+{
+	"swagger": "2.0",
+	"info": {"title": "Legacy"},
+	"paths": {
+		"/items": {
+			"get": {
+				"responses": {"200": {"schema": {"$ref": "#/definitions/Item"}}}
+			}
+		}
+	},
+	"definitions": {
+		"Item": {"type": "object", "properties": {"sku": {"type": "string"}}}
+	}
+}

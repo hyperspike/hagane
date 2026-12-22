@@ -1,0 +1,10 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: worker
+spec:
+  groups:
+    - name: worker
+      rules:
+        - alert: JobsStuck
+          expr: shop_worker_inflight > 10 and rate(shop_jobs_processed_total[10m]) == 0

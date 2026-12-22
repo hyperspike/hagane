@@ -1,0 +1,16 @@
+syntax = "proto3";
+
+package broken;
+
+message Fine {
+  string a = 1;
+}
+
+message Bad {
+  string = 2;
+  int32 ok = 3;
+}
+
+message AlsoFine {
+  Fine fine = 1;
+}

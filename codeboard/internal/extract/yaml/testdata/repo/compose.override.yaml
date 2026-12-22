@@ -1,0 +1,8 @@
+services:
+  extra:
+    image: busybox
+    depends_on: [web, nowhere]
+    extends: db
+  db:
+    environment:
+      X: y

@@ -1,0 +1,94 @@
+# promtool unit tests for the example alerts:
+#   make check-alerts
+rule_files:
+  - ../helm/codeboard/files/prometheus-rules.yaml
+evaluation_interval: 1m
+tests:
+  - interval: 1m
+    input_series:
+      - series: 'codeboard_ready{pod="api-1"}'
+        values: '1 1 0 0 0 0 0'
+      - series: 'codeboard_jobs{kind="embed",status="dead",pod="worker-1"}'
+        values: '0 0 2 2 2 2 2 2 2 2'
+      - series: 'codeboard_jobs_oldest_pending_age_seconds{kind="embed",pod="worker-1"}'
+        values: '100+300x20'
+      - series: 'codeboard_mirror_secret_detected_total{repository="r1",pod="mirror-1"}'
+        values: '0 0 0 1 1 1'
+      - series: 'codeboard_worker_last_poll_timestamp_seconds{kind="git_mirror",pod="mirror-1"}'
+        values: '0x20'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: CodeboardNotReady
+        exp_alerts:
+          - exp_labels: {severity: critical, pod: api-1}
+            exp_annotations:
+              summary: "Codeboard api-1 reports not ready"
+              description: "Readiness has failed for 2 minutes (database unreachable, or SSO configured but unusable). See docs/operations/incident.md."
+      - eval_time: 3m
+        alertname: CodeboardNotReady
+        exp_alerts: []
+      - eval_time: 9m
+        alertname: CodeboardDeadLetters
+        exp_alerts:
+          - exp_labels: {severity: warning, kind: embed}
+            exp_annotations:
+              summary: "2 dead-lettered embed jobs"
+              description: "Inspect and replay with docs/operations/dead-letters.md."
+      - eval_time: 15m
+        alertname: CodeboardJobBacklog
+        exp_alerts:
+          - exp_labels: {severity: warning, kind: embed, pod: worker-1}
+            exp_annotations:
+              summary: "embed jobs have waited more than 15 minutes"
+              description: "The oldest ready embed job is 1h 16m 40s old. Is the worker running, and is its dependency (Ollama or the git remote) up?"
+      - eval_time: 4m
+        alertname: CodeboardMirrorSecretDetected
+        exp_alerts:
+          - exp_labels: {severity: critical, repository: r1, pod: mirror-1}
+            exp_annotations:
+              summary: "A memory event was not exported because it contains a credential"
+              description: "Repository r1. Rotate the credential and follow docs/operations/secret-purge.md."
+      - eval_time: 16m
+        alertname: CodeboardWorkerStalled
+        exp_alerts:
+          - exp_labels: {severity: critical, kind: git_mirror, pod: mirror-1}
+            exp_annotations:
+              summary: "The git_mirror worker mirror-1 has not polled for 10 minutes"
+              description: "Its liveness probe should restart it; if this persists, check the pod and the database."
+  - interval: 1m
+    input_series:
+      # A pass completed at t=60s, then none; the backlog grows from 10m.
+      - series: 'codeboard_graph_last_pass_timestamp_seconds{pod="graph-1"}'
+        values: '0 60x30'
+      - series: 'codeboard_graph_oldest_due_age_seconds{pod="graph-1"}'
+        values: '0x10 600+60x20'
+      - series: 'codeboard_build_info{component="serve",version="t",pod="api-1"}'
+        values: '1x30'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: CodeboardGraphWorkerStalled
+        exp_alerts: []
+      - eval_time: 17m
+        alertname: CodeboardGraphWorkerStalled
+        exp_alerts:
+          - exp_labels: {severity: critical, pod: graph-1}
+            exp_annotations:
+              summary: "The graph worker graph-1 has not completed a pass for 10 minutes"
+              description: "Its liveness probe should restart it; if this persists, check its logs (a pass failing on one graph) and the database."
+      - eval_time: 20m
+        alertname: CodeboardGraphAnalyticsBacklog
+        exp_alerts: []
+      - eval_time: 30m
+        alertname: CodeboardGraphAnalyticsBacklog
+        exp_alerts:
+          - exp_labels: {severity: warning, pod: graph-1}
+            exp_annotations:
+              summary: "A code graph has waited 29m 0s for analytics"
+              description: "graph-1 is running but not keeping up, or a pass keeps failing on one graph. Check the graph worker's logs and resources."
+      - eval_time: 16m
+        alertname: CodeboardGraphWorkerAbsent
+        exp_alerts:
+          - exp_labels: {severity: warning, component: graph}
+            exp_annotations:
+              summary: "No code graph worker is running"
+              description: "Without it, degrees, communities and similarity edges are never computed and traversals after large ingests stay slow. Deploy it (Helm graph.enabled) or remove this alert if you run without code graphs."

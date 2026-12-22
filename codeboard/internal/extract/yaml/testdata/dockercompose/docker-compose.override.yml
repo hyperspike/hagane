@@ -1,0 +1,5 @@
+# Merged over docker-compose.yml by docker compose.
+services:
+  extra:
+    image: busybox:1.37
+    depends_on: [db]
