@@ -3281,7 +3281,7 @@ type CreateFork struct {
 	// Name The fork's name; the source's by default.
 	Name *string `json:"name,omitempty"`
 
-	// Organization Fork into this org, where you need org.repos.create. Required while repos are an org's.
+	// Organization Fork into this org, where you need org.repos.create. Without it, the fork is yours, a personal repository, as createUserRepository makes (which needs user.repos.create).
 	Organization *string `json:"organization,omitempty"`
 }
 
@@ -8166,6 +8166,13 @@ type GetUserAvatarParams struct {
 	IfNoneMatch *IfNoneMatchParam `json:"If-None-Match,omitempty"`
 }
 
+// ListUserRepositoriesParams defines parameters for ListUserRepositories.
+type ListUserRepositoriesParams struct {
+	// Cursor Opaque cursor from a previous page's `next_cursor`.
+	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
 // ApproveApprovalJSONRequestBody defines body for ApproveApproval for application/json ContentType.
 type ApproveApprovalJSONRequestBody = ApprovalDecision
 
@@ -12017,12 +12024,24 @@ type ClientInterface interface {
 
 	// CreateUserRepositoryWithBody Create a repository owned by the caller
 	//
+	// A personal repository, at /{your login}/{name}: you administer it, and
+	// grant others roles on it as collaborators (anyone in your enterprise,
+	// no org membership needed). It is in your enterprise as any org's
+	// repository is, under its rulesets, legal holds and audit. Only users
+	// have personal repositories.
+	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with POST /user/repos (the `CreateUserRepository` operationId).
 	CreateUserRepositoryWithBody(ctx context.Context, params *CreateUserRepositoryParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CreateUserRepository Create a repository owned by the caller
+	//
+	// A personal repository, at /{your login}/{name}: you administer it, and
+	// grant others roles on it as collaborators (anyone in your enterprise,
+	// no org membership needed). It is in your enterprise as any org's
+	// repository is, under its rulesets, legal holds and audit. Only users
+	// have personal repositories.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -12086,6 +12105,16 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /users/{login}/avatar (the `GetUserAvatar` operationId).
 	GetUserAvatar(ctx context.Context, login LoginParam, params *GetUserAvatarParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListUserRepositories List a user's repositories visible to the caller
+	//
+	// The repositories a user owns (made with createUserRepository), by name,
+	// that the caller can see. A user with none, or a bot or agent, lists
+	// none; a login no one in the caller's enterprise has is 404, as for
+	// getUser.
+	//
+	// Corresponds with GET /users/{login}/repos (the `ListUserRepositories` operationId).
+	ListUserRepositories(ctx context.Context, login LoginParam, params *ListUserRepositoriesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 }
 
 // GetApproval Get an approval request
@@ -19331,6 +19360,12 @@ func (c *Client) ListAuthenticatedUserOrgs(ctx context.Context, params *ListAuth
 
 // CreateUserRepositoryWithBody Create a repository owned by the caller
 //
+// A personal repository, at /{your login}/{name}: you administer it, and
+// grant others roles on it as collaborators (anyone in your enterprise,
+// no org membership needed). It is in your enterprise as any org's
+// repository is, under its rulesets, legal holds and audit. Only users
+// have personal repositories.
+//
 // Takes any type of body and a specified content type.
 //
 // Corresponds with POST /user/repos (the `CreateUserRepository` operationId).
@@ -19347,6 +19382,12 @@ func (c *Client) CreateUserRepositoryWithBody(ctx context.Context, params *Creat
 }
 
 // CreateUserRepository Create a repository owned by the caller
+//
+// A personal repository, at /{your login}/{name}: you administer it, and
+// grant others roles on it as collaborators (anyone in your enterprise,
+// no org membership needed). It is in your enterprise as any org's
+// repository is, under its rulesets, legal holds and audit. Only users
+// have personal repositories.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -19471,6 +19512,26 @@ func (c *Client) GetUser(ctx context.Context, login LoginParam, reqEditors ...Re
 // Corresponds with GET /users/{login}/avatar (the `GetUserAvatar` operationId).
 func (c *Client) GetUserAvatar(ctx context.Context, login LoginParam, params *GetUserAvatarParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetUserAvatarRequest(c.Server, login, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListUserRepositories List a user's repositories visible to the caller
+//
+// The repositories a user owns (made with createUserRepository), by name,
+// that the caller can see. A user with none, or a bot or agent, lists
+// none; a login no one in the caller's enterprise has is 404, as for
+// getUser.
+//
+// Corresponds with GET /users/{login}/repos (the `ListUserRepositories` operationId).
+func (c *Client) ListUserRepositories(ctx context.Context, login LoginParam, params *ListUserRepositoriesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListUserRepositoriesRequest(c.Server, login, params)
 	if err != nil {
 		return nil, err
 	}
@@ -38515,6 +38576,79 @@ func NewGetUserAvatarRequest(server string, login LoginParam, params *GetUserAva
 	return req, nil
 }
 
+// NewListUserRepositoriesRequest constructs an http.Request for the ListUserRepositories method
+func NewListUserRepositoriesRequest(server string, login LoginParam, params *ListUserRepositoriesParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "login", login, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/users/" + pathParam0 + "/repos"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 func (c *Client) applyEditors(ctx context.Context, req *http.Request, additionalEditors []RequestEditorFn) error {
 	for _, r := range c.RequestEditors {
 		if err := r(ctx, req); err != nil {
@@ -42294,12 +42428,24 @@ type ClientWithResponsesInterface interface {
 
 	// CreateUserRepositoryWithBodyWithResponse Create a repository owned by the caller
 	//
+	// A personal repository, at /{your login}/{name}: you administer it, and
+	// grant others roles on it as collaborators (anyone in your enterprise,
+	// no org membership needed). It is in your enterprise as any org's
+	// repository is, under its rulesets, legal holds and audit. Only users
+	// have personal repositories.
+	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /user/repos (the `CreateUserRepository` operationId).
 	CreateUserRepositoryWithBodyWithResponse(ctx context.Context, params *CreateUserRepositoryParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateUserRepositoryResponse, error)
 
 	// CreateUserRepositoryWithResponse Create a repository owned by the caller
+	//
+	// A personal repository, at /{your login}/{name}: you administer it, and
+	// grant others roles on it as collaborators (anyone in your enterprise,
+	// no org membership needed). It is in your enterprise as any org's
+	// repository is, under its rulesets, legal holds and audit. Only users
+	// have personal repositories.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -42371,6 +42517,18 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /users/{login}/avatar (the `GetUserAvatar` operationId).
 	GetUserAvatarWithResponse(ctx context.Context, login LoginParam, params *GetUserAvatarParams, reqEditors ...RequestEditorFn) (*GetUserAvatarResponse, error)
+
+	// ListUserRepositoriesWithResponse List a user's repositories visible to the caller
+	//
+	// The repositories a user owns (made with createUserRepository), by name,
+	// that the caller can see. A user with none, or a bot or agent, lists
+	// none; a login no one in the caller's enterprise has is 404, as for
+	// getUser.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /users/{login}/repos (the `ListUserRepositories` operationId).
+	ListUserRepositoriesWithResponse(ctx context.Context, login LoginParam, params *ListUserRepositoriesParams, reqEditors ...RequestEditorFn) (*ListUserRepositoriesResponse, error)
 }
 
 type GetApprovalResponse struct {
@@ -60856,6 +61014,68 @@ func (r GetUserAvatarResponse) ContentType() string {
 	return ""
 }
 
+type ListUserRepositoriesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *RepositoryPage
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListUserRepositoriesResponse) GetJSON200() *RepositoryPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ListUserRepositoriesResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListUserRepositoriesResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListUserRepositoriesResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListUserRepositoriesResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListUserRepositoriesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListUserRepositoriesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListUserRepositoriesResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 // GetApprovalWithResponse Get an approval request
 //
 // Visible to the agent that made it and the human it acts for.
@@ -66937,6 +67157,12 @@ func (c *ClientWithResponses) ListAuthenticatedUserOrgsWithResponse(ctx context.
 
 // CreateUserRepositoryWithBodyWithResponse Create a repository owned by the caller
 //
+// A personal repository, at /{your login}/{name}: you administer it, and
+// grant others roles on it as collaborators (anyone in your enterprise,
+// no org membership needed). It is in your enterprise as any org's
+// repository is, under its rulesets, legal holds and audit. Only users
+// have personal repositories.
+//
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
 // Corresponds with POST /user/repos (the `CreateUserRepository` operationId).
@@ -66949,6 +67175,12 @@ func (c *ClientWithResponses) CreateUserRepositoryWithBodyWithResponse(ctx conte
 }
 
 // CreateUserRepositoryWithResponse Create a repository owned by the caller
+//
+// A personal repository, at /{your login}/{name}: you administer it, and
+// grant others roles on it as collaborators (anyone in your enterprise,
+// no org membership needed). It is in your enterprise as any org's
+// repository is, under its rulesets, legal holds and audit. Only users
+// have personal repositories.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -67061,6 +67293,24 @@ func (c *ClientWithResponses) GetUserAvatarWithResponse(ctx context.Context, log
 		return nil, err
 	}
 	return ParseGetUserAvatarResponse(rsp)
+}
+
+// ListUserRepositoriesWithResponse List a user's repositories visible to the caller
+//
+// The repositories a user owns (made with createUserRepository), by name,
+// that the caller can see. A user with none, or a bot or agent, lists
+// none; a login no one in the caller's enterprise has is 404, as for
+// getUser.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /users/{login}/repos (the `ListUserRepositories` operationId).
+func (c *ClientWithResponses) ListUserRepositoriesWithResponse(ctx context.Context, login LoginParam, params *ListUserRepositoriesParams, reqEditors ...RequestEditorFn) (*ListUserRepositoriesResponse, error) {
+	rsp, err := c.ListUserRepositories(ctx, login, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListUserRepositoriesResponse(rsp)
 }
 
 // ParseGetApprovalResponse parses an HTTP response from a GetApprovalWithResponse call
@@ -81851,6 +82101,53 @@ func ParseGetUserAvatarResponse(rsp *http.Response) (*GetUserAvatarResponse, err
 			headers.ETag = &value
 		}
 		response.Headers304 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseListUserRepositoriesResponse parses an HTTP response from a ListUserRepositoriesWithResponse call
+func ParseListUserRepositoriesResponse(rsp *http.Response) (*ListUserRepositoriesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListUserRepositoriesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest RepositoryPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
 	}
 
 	return response, nil

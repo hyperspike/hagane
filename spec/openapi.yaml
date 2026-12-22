@@ -408,6 +408,8 @@ paths:
     $ref: paths/user-orgs.yaml
   /users/{login}:
     $ref: paths/users-login.yaml
+  /users/{login}/repos:
+    $ref: paths/users-login-repos.yaml
   /users/{login}/avatar:
     $ref: paths/users-avatar.yaml
   /identity-providers:

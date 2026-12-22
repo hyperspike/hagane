@@ -7065,6 +7065,38 @@ paths:
           $ref: '#/components/responses/NotFoundResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /users/{login}/repos:
+    parameters:
+      - $ref: '#/components/parameters/LoginParam'
+    get:
+      operationId: listUserRepositories
+      summary: List a user's repositories visible to the caller
+      description: |
+        The repositories a user owns (made with createUserRepository), by name,
+        that the caller can see. A user with none, or a bot or agent, lists
+        none; a login no one in the caller's enterprise has is 404, as for
+        getUser.
+      tags:
+        - repos
+      x-permission: users.read
+      x-surface: both
+      x-agent: allow
+      parameters:
+        - $ref: '#/components/parameters/CursorParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: A page of repositories.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RepositoryPage'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /users/{login}/avatar:
     parameters:
       - $ref: '#/components/parameters/LoginParam'
@@ -7132,6 +7164,12 @@ paths:
     post:
       operationId: createUserRepository
       summary: Create a repository owned by the caller
+      description: |
+        A personal repository, at /{your login}/{name}: you administer it, and
+        grant others roles on it as collaborators (anyone in your enterprise,
+        no org membership needed). It is in your enterprise as any org's
+        repository is, under its rulesets, legal holds and audit. Only users
+        have personal repositories.
       tags:
         - repos
       x-permission: user.repos.create
@@ -13902,7 +13940,7 @@ components:
       properties:
         organization:
           type: string
-          description: Fork into this org, where you need org.repos.create. Required while repos are an org's.
+          description: Fork into this org, where you need org.repos.create. Without it, the fork is yours, a personal repository, as createUserRepository makes (which needs user.repos.create).
         name:
           type: string
           description: The fork's name; the source's by default.

@@ -516,16 +516,17 @@ type Namespace struct {
 }
 
 type Org struct {
-	ID                uuid.UUID
-	EnterpriseID      uuid.UUID
-	Login             string
-	Name              string
-	CreatedAt         time.Time
-	DeletedAt         *time.Time
-	GitdbOrg          string
-	PurgedAt          *time.Time
-	SsoProviderID     *uuid.UUID
-	ActionsPolicyRepo *uuid.UUID
+	ID                  uuid.UUID
+	EnterpriseID        uuid.UUID
+	Login               string
+	Name                string
+	CreatedAt           time.Time
+	DeletedAt           *time.Time
+	GitdbOrg            string
+	PurgedAt            *time.Time
+	SsoProviderID       *uuid.UUID
+	ActionsPolicyRepo   *uuid.UUID
+	PersonalPrincipalID *uuid.UUID
 }
 
 type OrgMember struct {

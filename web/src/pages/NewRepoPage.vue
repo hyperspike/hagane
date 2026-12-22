@@ -1,6 +1,7 @@
 <script setup lang="ts">
-// A new repository in one of the caller's orgs where it holds
-// org.repos.create. ?org= picks one, as the org page's button does.
+// A new repository: the caller's own (createUserRepository), or in one of
+// their orgs where they hold org.repos.create. ?org= picks the owner, as the
+// org page's and the profile's buttons do; the caller's own by default.
 import { computed, reactive, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { api } from "@/api/client";
@@ -19,13 +20,14 @@ const orgs = useLoad(
   () => session.user?.login,
   () => myOrgs().then((all) => all.filter((o) => o.viewer_permissions.includes("org.repos.create"))),
 );
+const me = computed(() => session.user?.login ?? "");
 const form = reactive({ org: "", name: "", description: "", visibility: "private" as Visibility, auto_init: true, default_branch: "main" });
 watch(
   () => orgs.data,
   (list) => {
-    if (!list?.length || form.org) return;
+    if (!list || form.org) return;
     const want = typeof route.query.org === "string" ? route.query.org.toLowerCase() : "";
-    form.org = (list.find((o) => o.login.toLowerCase() === want) ?? list[0]!).login;
+    form.org = list.find((o) => o.login.toLowerCase() === want)?.login ?? me.value;
   },
   { immediate: true },
 );
@@ -44,18 +46,16 @@ async function create() {
   busy.value = true;
   error.value = "";
   try {
+    const body = {
+      name: form.name.trim(),
+      visibility: form.visibility,
+      auto_init: form.auto_init,
+      ...(form.description.trim() ? { description: form.description.trim() } : {}),
+      default_branch: form.default_branch.trim() || "main",
+      object_format: "sha1" as const,
+    };
     const r = await callSettled(
-      api.POST("/orgs/{org}/repos", {
-        params: { path: { org: form.org } },
-        body: {
-          name: form.name.trim(),
-          visibility: form.visibility,
-          auto_init: form.auto_init,
-          ...(form.description.trim() ? { description: form.description.trim() } : {}),
-          default_branch: form.default_branch.trim() || "main",
-          object_format: "sha1",
-        },
-      }),
+      form.org === me.value ? api.POST("/user/repos", { body }) : api.POST("/orgs/{org}/repos", { params: { path: { org: form.org } }, body }),
     );
     await router.push(repoLink({ owner: r.owner.login, repo: r.name }));
   } catch (e) {
@@ -71,13 +71,15 @@ async function create() {
     <h1 class="h">New repository</h1>
     <ErrorState v-if="orgs.error" :error="orgs.error" />
     <Loading v-else-if="orgs.loading || session.user === undefined" />
-    <p v-else-if="!orgs.data?.length" class="box box-empty">You can't create repositories in any organization.</p>
     <form v-else class="form box" @submit.prevent="create">
       <div class="field-row">
         <div class="field">
-          <label for="nr-org">Organization</label>
-          <select id="nr-org" v-model="form.org" class="input">
-            <option v-for="o in orgs.data" :key="o.id" :value="o.login">{{ o.login }}</option>
+          <label for="nr-org">Owner</label>
+          <select id="nr-org" v-model="form.org" class="input" aria-describedby="nr-org-help">
+            <option :value="me">{{ me }} (you)</option>
+            <optgroup v-if="orgs.data?.length" label="Organizations">
+              <option v-for="o in orgs.data" :key="o.id" :value="o.login">{{ o.login }}</option>
+            </optgroup>
           </select>
         </div>
         <span class="slash" aria-hidden="true">/</span>
@@ -88,6 +90,10 @@ async function create() {
       </div>
       <span id="nr-name-help" class="help" :class="{ 'text-danger': form.name && !nameOk }">
         Letters, digits, dots, dashes and underscores; up to 100, starting with a letter or digit.
+      </span>
+      <span id="nr-org-help" class="help">
+        <template v-if="form.org === me">Yours: you administer it, and give others a role on it as collaborators.</template>
+        <template v-else>{{ form.org }}'s: its teams and owners have access as the organization says.</template>
       </span>
       <div class="field">
         <label for="nr-desc">Description <span class="muted">(optional)</span></label>

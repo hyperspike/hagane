@@ -13,7 +13,7 @@ RETURNING id;
 
 -- name: GetTransfer :one
 SELECT x.id, x.repo_id, x.repo_name AS name, coalesce(x.gitdb_id, 0)::bigint AS gitdb_id, x.from_org, fo.login AS from_login, x.to_org, t.login AS to_login, t.gitdb_org AS to_gitdb_org,
-  fo.gitdb_org AS from_gitdb_org,
+  fo.gitdb_org AS from_gitdb_org, fo.personal_principal_id AS from_user,
   CASE WHEN x.state = 'pending' AND x.expires_at <= sqlc.arg(now)::timestamptz THEN 'expired' ELSE x.state END::text AS state,
   x.teams, x.created_at, x.expires_at, x.decided_at
 FROM repo_transfers x
@@ -45,7 +45,9 @@ UPDATE repo_transfers SET expires_at = sqlc.arg(expires_at) WHERE id = sqlc.arg(
 
 -- name: TransferTarget :one
 -- An org by login, with its enterprise (orgs are visible to all).
-SELECT id, enterprise_id, login, gitdb_org FROM orgs WHERE lower(login) = lower(sqlc.arg(login)) AND deleted_at IS NULL;
+-- A user's personal org is no target: repositories move between orgs.
+SELECT id, enterprise_id, login, gitdb_org FROM orgs WHERE lower(login) = lower(sqlc.arg(login)) AND deleted_at IS NULL
+  AND personal_principal_id IS NULL;
 
 -- name: OrgHasRepoNamed :one
 -- Whether the org has a live repo by the name; past RLS, since the new org

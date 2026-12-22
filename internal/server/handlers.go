@@ -31,11 +31,14 @@ type repoRow struct {
 	Topics                                                    []string
 	Created, Updated, DeletedAt                               time.Time
 	ForkOf, ForkRoot                                          *uuid.UUID
+	// OwnerUser is the user a personal repo is owned by: its org is their
+	// personal org (see 00074). Nil for an org's repo.
+	OwnerUser *uuid.UUID
 }
 
-func fromRepo(r db.Repo, owner, gitdbOrg string) *repoRow {
+func fromRepo(r db.Repo, owner, gitdbOrg string, ownerUser *uuid.UUID) *repoRow {
 	out := &repoRow{
-		ID: r.ID.String(), Enterprise: r.EnterpriseID.String(), OrgID: r.OrgID.String(), Owner: owner, GitdbOrg: gitdbOrg,
+		ID: r.ID.String(), Enterprise: r.EnterpriseID.String(), OrgID: r.OrgID.String(), Owner: owner, GitdbOrg: gitdbOrg, OwnerUser: ownerUser,
 		Name: r.Name, Description: r.Description, Visibility: r.Visibility, DefaultBranch: r.DefaultBranch,
 		ObjectFormat: r.ObjectFormat, Archived: r.Archived, Version: r.Version, Created: r.CreatedAt, Updated: r.UpdatedAt,
 		Topics: r.Topics, ForkOf: r.ForkOf, ForkRoot: r.ForkRoot,
@@ -47,6 +50,14 @@ func fromRepo(r db.Repo, owner, gitdbOrg string) *repoRow {
 		out.GitdbID = *r.GitdbID
 	}
 	return out
+}
+
+// ownerRef is the repo's owner: its org, or for a personal repo its user.
+func (r *repoRow) ownerRef() api.OwnerRef {
+	if r.OwnerUser != nil {
+		return api.OwnerRef{Id: *r.OwnerUser, Login: r.Owner, Kind: api.OwnerRefKindUser}
+	}
+	return api.OwnerRef{Id: uuid.MustParse(r.OrgID), Login: r.Owner, Kind: api.OwnerRefKindOrg}
 }
 
 func (r *repoRow) key() RepoKey { return RepoKey{ID: r.ID, GitdbID: r.GitdbID} }
@@ -67,7 +78,7 @@ func fromGetRepo(r db.GetRepoRow) *repoRow {
 		Visibility: r.Visibility, DefaultBranch: r.DefaultBranch, ObjectFormat: r.ObjectFormat, Archived: r.Archived,
 		Version: r.Version, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, DeletedAt: r.DeletedAt, GitdbID: r.GitdbID, Topics: r.Topics,
 		ForkOf: r.ForkOf, ForkRoot: r.ForkRoot},
-		r.OwnerLogin, r.GitdbOrg)
+		r.OwnerLogin, r.GitdbOrg, r.OwnerUser)
 }
 
 func (s *Server) repoFrom(ctx context.Context) *repoRow {
@@ -84,7 +95,7 @@ func (s *Server) toAPI(r *repoRow) api.Repository {
 		CloneUrl:      clone,
 		Id:            uuid.MustParse(r.ID),
 		EnterpriseId:  uuid.MustParse(r.Enterprise),
-		Owner:         api.OwnerRef{Id: uuid.MustParse(r.OrgID), Login: r.Owner, Kind: api.OwnerRefKind("org")},
+		Owner:         r.ownerRef(),
 		Name:          r.Name,
 		FullName:      r.Owner + "/" + r.Name,
 		Description:   r.Description,
@@ -188,13 +199,25 @@ func (s *Server) ListOrgRepositories(ctx context.Context, req api.ListOrgReposit
 const createRepoOp = "createOrgRepository"
 
 func (s *Server) CreateOrgRepository(ctx context.Context, req api.CreateOrgRepositoryRequestObject) (api.CreateOrgRepositoryResponseObject, error) {
-	p := principalFrom(ctx)
-	reply := func(r *repoRow) api.CreateOrgRepositoryResponseObject {
-		return api.CreateOrgRepository201JSONResponse{Body: s.toAPI(r), Headers: api.CreateOrgRepository201ResponseHeaders{ETag: etag(r)}}
+	r, err := s.createRepo(ctx, createRepoOp, string(req.Params.IdempotencyKey), *req.Body, func() (uuid.UUID, error) {
+		org, err := q(ctx).AuthorizeOrg(ctx, req.Org)
+		if err != nil {
+			return uuid.Nil, internalError(err)
+		}
+		return org.OrgID, nil
+	})
+	if err != nil {
+		return nil, err
 	}
-	key := string(req.Params.IdempotencyKey)
+	return api.CreateOrgRepository201JSONResponse{Body: s.toAPI(r), Headers: api.CreateOrgRepository201ResponseHeaders{ETag: etag(r)}}, nil
+}
+
+// createRepo makes a repo in the org owner names, once per idempotency key
+// (a replay answers with the repo made the first time).
+func (s *Server) createRepo(ctx context.Context, op, key string, b api.CreateRepository, owner func() (uuid.UUID, error)) (*repoRow, error) {
+	p := principalFrom(ctx)
 	if key != "" {
-		id, err := q(ctx).GetIdempotencyKey(ctx, db.GetIdempotencyKeyParams{PrincipalID: uuid.MustParse(p.ID), Key: key, Operation: createRepoOp})
+		id, err := q(ctx).GetIdempotencyKey(ctx, db.GetIdempotencyKeyParams{PrincipalID: uuid.MustParse(p.ID), Key: key, Operation: op})
 		switch {
 		case err == nil:
 			row, err := q(ctx).GetRepo(ctx, id)
@@ -202,16 +225,11 @@ func (s *Server) CreateOrgRepository(ctx context.Context, req api.CreateOrgRepos
 				return nil, internalError(err)
 			}
 			stateFrom(ctx).replayed = true
-			return reply(fromGetRepo(row)), nil
+			return fromGetRepo(row), nil
 		case !store.NotFound(err):
 			return nil, internalError(err)
 		}
 	}
-	org, err := q(ctx).AuthorizeOrg(ctx, req.Org)
-	if err != nil {
-		return nil, internalError(err)
-	}
-	b := req.Body
 	// Spec defaults (visibility, default_branch, object_format) are filled in
 	// by the request validator before the body reaches the handler.
 	if b.ObjectFormat != "sha1" {
@@ -221,9 +239,13 @@ func (s *Server) CreateOrgRepository(ctx context.Context, req api.CreateOrgRepos
 	if err := checkRepoName(b.Name); err != nil {
 		return nil, err
 	}
+	orgID, err := owner()
+	if err != nil {
+		return nil, err
+	}
 	id := uuid.New()
 	err = q(ctx).CreateRepo(ctx, db.CreateRepoParams{
-		ID: id, OrgID: org.OrgID, Name: b.Name, Description: b.Description, Visibility: string(b.Visibility),
+		ID: id, OrgID: orgID, Name: b.Name, Description: b.Description, Visibility: string(b.Visibility),
 		DefaultBranch: b.DefaultBranch, ObjectFormat: string(b.ObjectFormat), Now: s.now(),
 	})
 	if store.IsUniqueViolation(err, "repos_live_name") {
@@ -239,7 +261,7 @@ func (s *Server) CreateOrgRepository(ctx context.Context, req api.CreateOrgRepos
 	created := fromGetRepo(row)
 	if key != "" {
 		if err := q(ctx).PutIdempotencyKey(ctx, db.PutIdempotencyKeyParams{PrincipalID: uuid.MustParse(p.ID), Key: key,
-			Operation: createRepoOp, ResourceID: id}); err != nil {
+			Operation: op, ResourceID: id}); err != nil {
 			return nil, internalError(err)
 		}
 	}
@@ -247,6 +269,13 @@ func (s *Server) CreateOrgRepository(ctx context.Context, req api.CreateOrgRepos
 	// commit fails after this, gitdb holds a repo with no row: a reconciler
 	// sweep will remove those (not built yet). As the service account: see
 	// AsService.
+	if created.OwnerUser != nil {
+		// A user's personal org in gitdb, which gitdb makes with the user:
+		// this only makes sure of it (an existing one is no error).
+		if err := s.git.CreateOrg(AsService(ctx), created.GitdbOrg); err != nil {
+			return nil, gitError(err)
+		}
+	}
 	gid, err := s.git.CreateRepo(AsService(ctx), NewRepo{ID: created.ID, Org: created.GitdbOrg, Name: GitdbName(created.Name),
 		ObjectFormat: created.ObjectFormat, DefaultBranch: created.DefaultBranch, AutoInit: b.AutoInit, Author: authorOf(p, s.now())})
 	if err != nil {
@@ -257,7 +286,7 @@ func (s *Server) CreateOrgRepository(ctx context.Context, req api.CreateOrgRepos
 	}
 	created.GitdbID = gid
 	stateFrom(ctx).resource = "repo:" + created.ID
-	return reply(created), nil
+	return created, nil
 }
 
 func (s *Server) UpdateRepository(ctx context.Context, req api.UpdateRepositoryRequestObject) (api.UpdateRepositoryResponseObject, error) {
@@ -307,7 +336,7 @@ func (s *Server) UpdateRepository(ctx context.Context, req api.UpdateRepositoryR
 			return nil, gitError(err)
 		}
 	}
-	out := fromRepo(updated, r.Owner, r.GitdbOrg)
+	out := fromRepo(updated, r.Owner, r.GitdbOrg, r.OwnerUser)
 	return api.UpdateRepository200JSONResponse{Body: s.toAPI(out), Headers: api.UpdateRepository200ResponseHeaders{ETag: etag(out)}}, nil
 }
 
@@ -340,7 +369,7 @@ func (s *Server) RestoreRepository(ctx context.Context, _ api.RestoreRepositoryR
 	if err := s.git.RenameRepo(ctx, r.key(), GitdbName(r.Name), 0); err != nil {
 		return nil, gitError(err)
 	}
-	return api.RestoreRepository200JSONResponse(s.toAPI(fromRepo(restored, r.Owner, r.GitdbOrg))), nil
+	return api.RestoreRepository200JSONResponse(s.toAPI(fromRepo(restored, r.Owner, r.GitdbOrg, r.OwnerUser))), nil
 }
 
 // --- branches ---
@@ -589,9 +618,6 @@ func notImplemented() error {
 	return problem(http.StatusNotImplemented, "not_implemented", "Not built yet.")
 }
 
-func (s *Server) CreateUserRepository(context.Context, api.CreateUserRepositoryRequestObject) (api.CreateUserRepositoryResponseObject, error) {
-	return nil, notImplemented()
-}
 
 // checkRepoName refuses what gitdb would, beyond the spec's pattern.
 func checkRepoName(n string) error {

@@ -84,7 +84,7 @@ func (q *Queries) DecideTransfer(ctx context.Context, arg DecideTransferParams) 
 
 const getTransfer = `-- name: GetTransfer :one
 SELECT x.id, x.repo_id, x.repo_name AS name, coalesce(x.gitdb_id, 0)::bigint AS gitdb_id, x.from_org, fo.login AS from_login, x.to_org, t.login AS to_login, t.gitdb_org AS to_gitdb_org,
-  fo.gitdb_org AS from_gitdb_org,
+  fo.gitdb_org AS from_gitdb_org, fo.personal_principal_id AS from_user,
   CASE WHEN x.state = 'pending' AND x.expires_at <= $1::timestamptz THEN 'expired' ELSE x.state END::text AS state,
   x.teams, x.created_at, x.expires_at, x.decided_at
 FROM repo_transfers x
@@ -108,6 +108,7 @@ type GetTransferRow struct {
 	ToLogin      string
 	ToGitdbOrg   string
 	FromGitdbOrg string
+	FromUser     *uuid.UUID
 	State        string
 	Teams        []byte
 	CreatedAt    time.Time
@@ -129,6 +130,7 @@ func (q *Queries) GetTransfer(ctx context.Context, arg GetTransferParams) (GetTr
 		&i.ToLogin,
 		&i.ToGitdbOrg,
 		&i.FromGitdbOrg,
+		&i.FromUser,
 		&i.State,
 		&i.Teams,
 		&i.CreatedAt,
@@ -249,6 +251,7 @@ func (q *Queries) SetTransferExpiry(ctx context.Context, arg SetTransferExpiryPa
 
 const transferTarget = `-- name: TransferTarget :one
 SELECT id, enterprise_id, login, gitdb_org FROM orgs WHERE lower(login) = lower($1) AND deleted_at IS NULL
+  AND personal_principal_id IS NULL
 `
 
 type TransferTargetRow struct {
@@ -259,6 +262,7 @@ type TransferTargetRow struct {
 }
 
 // An org by login, with its enterprise (orgs are visible to all).
+// A user's personal org is no target: repositories move between orgs.
 func (q *Queries) TransferTarget(ctx context.Context, login string) (TransferTargetRow, error) {
 	row := q.db.QueryRow(ctx, transferTarget, login)
 	var i TransferTargetRow

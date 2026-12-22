@@ -8,6 +8,7 @@ SELECT o.id, o.login, o.name, o.created_at,
 FROM orgs o
 WHERE o.enterprise_id = hagane_current_enterprise()
   AND o.deleted_at IS NULL
+  AND o.personal_principal_id IS NULL
   AND hagane_is_org_member(hagane_current_principal(), o.id)
   AND o.login COLLATE "C" > sqlc.arg(after)::text
 ORDER BY o.login COLLATE "C"

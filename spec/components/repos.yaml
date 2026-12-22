@@ -138,7 +138,7 @@ AcceptTransfer:
 CreateFork:
   type: object
   properties:
-    organization: {type: string, description: 'Fork into this org, where you need org.repos.create. Required while repos are an org''s.'}
+    organization: {type: string, description: 'Fork into this org, where you need org.repos.create. Without it, the fork is yours, a personal repository, as createUserRepository makes (which needs user.repos.create).'}
     name: {type: string, description: The fork's name; the source's by default.}
     default_branch_only: {type: boolean, default: true, description: Keep only the default branch in the fork.}
 Topics:

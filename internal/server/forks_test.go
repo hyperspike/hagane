@@ -26,9 +26,8 @@ func TestForks(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	bad, err := bob.CreateForkWithResponse(ctx, "acme", "widgets", nil, client.CreateFork{})
-	want(t, "no org", bad, err, 400)
-	bad, err = bob.CreateForkWithResponse(ctx, "acme", "widgets", nil, client.CreateFork{Organization: ptr("nope")})
+	// With no org, a fork is the caller's own: TestPersonalForksAndTransfers.
+	bad, err := bob.CreateForkWithResponse(ctx, "acme", "widgets", nil, client.CreateFork{Organization: ptr("nope")})
 	want(t, "no such org", bad, err, 404)
 	bad, err = dave.CreateForkWithResponse(ctx, "acme", "widgets", nil, client.CreateFork{Organization: ptr("bobs")})
 	want(t, "dave can't see widgets", bad, err, 404)

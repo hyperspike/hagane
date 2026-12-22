@@ -33,6 +33,9 @@ func transferAPI(t db.GetTransferRow) (api.Transfer, error) {
 		From:      api.OwnerRef{Id: t.FromOrg, Login: t.FromLogin, Kind: api.OwnerRefKindOrg},
 		To:        api.OwnerRef{Id: t.ToOrg, Login: t.ToLogin, Kind: api.OwnerRefKindOrg},
 		CreatedAt: t.CreatedAt, ExpiresAt: t.ExpiresAt, Teams: []api.TransferTeam{}}
+	if t.FromUser != nil { // a personal repository, offered by its user
+		out.From = api.OwnerRef{Id: *t.FromUser, Login: t.FromLogin, Kind: api.OwnerRefKindUser}
+	}
 	if t.DecidedAt != nil {
 		out.DecidedAt = *t.DecidedAt
 	}

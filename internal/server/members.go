@@ -201,9 +201,13 @@ func (s *Server) SetCollaborator(ctx context.Context, req api.SetCollaboratorReq
 	if err != nil {
 		return nil, err
 	}
-	member, err := q(ctx).IsOrgMember(ctx, db.IsOrgMemberParams{PrincipalID: pid, OrgID: oid})
-	if err != nil {
-		return nil, internalError(err)
+	// A personal repo's org has no members but its owner: anyone of the
+	// enterprise may be a collaborator (00074).
+	member := r.OwnerUser != nil
+	if !member {
+		if member, err = q(ctx).IsOrgMember(ctx, db.IsOrgMemberParams{PrincipalID: pid, OrgID: oid}); err != nil {
+			return nil, internalError(err)
+		}
 	}
 	if !member {
 		return nil, problem(http.StatusConflict, "not_org_member",

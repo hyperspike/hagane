@@ -11,10 +11,10 @@ import ErrorState from "@/components/ErrorState.vue";
 import Icon from "@/components/Icon.vue";
 import LoadMore from "@/components/LoadMore.vue";
 import ProfileView from "@/components/ProfileView.vue";
+import RepoList from "@/components/RepoList.vue";
 import Loading from "@/components/Loading.vue";
-import RelTime from "@/components/RelTime.vue";
 import { plural } from "@/lib/format";
-import { orgSettingsLink, param, repoLink } from "@/lib/links";
+import { orgSettingsLink, param } from "@/lib/links";
 import { ORG_SETTINGS_PERMS } from "@/lib/org";
 import { call, useLoad } from "@/lib/load";
 import { usePaged } from "@/lib/paged";
@@ -100,25 +100,7 @@ const teams = usePaged(
         <RouterLink :to="orgSettingsLink(org, 'transfers')" class="btn btn-small">Review</RouterLink>
       </p>
       <template v-if="tab === 'repos'">
-        <ErrorState v-if="repos.error" :error="repos.error" />
-        <Loading v-else-if="repos.loading || !info.data" />
-        <p v-else-if="repos.items.length === 0" class="box box-empty">This organization has no repositories you can see.</p>
-        <ul v-else class="box list">
-          <li v-for="r in repos.items" :key="r.id" class="item">
-            <div class="row">
-              <Icon :name="r.visibility === 'private' ? 'lock' : 'repo'" class="secondary" />
-              <RouterLink :to="repoLink({ owner: r.owner.login, repo: r.name })" class="repo-name">{{ r.name }}</RouterLink>
-              <span v-if="r.visibility !== 'public'" class="tag tag-outline">{{ r.visibility === "private" ? "Private" : "Internal" }}</span>
-              <span v-if="r.archived" class="tag tag-outline">Archived</span>
-            </div>
-            <p v-if="r.description" class="secondary">{{ r.description }}</p>
-            <div v-if="r.topics?.length" class="row">
-              <span v-for="t in r.topics" :key="t" class="tag">{{ t }}</span>
-            </div>
-            <p class="muted small">Updated <RelTime :at="r.updated_at" /></p>
-          </li>
-          <LoadMore v-if="repos.next" :loading="repos.loadingMore" @more="repos.more" />
-        </ul>
+        <RepoList :repos="repos" :waiting="!info.data" empty="This organization has no repositories you can see." />
       </template>
       <template v-else>
         <ErrorState v-if="teams.error" :error="teams.error" />
@@ -212,6 +194,7 @@ const teams = usePaged(
   font-size: var(--font-size-lg);
   font-weight: var(--font-weight-semibold);
 }
+
 .login {
   font-size: var(--font-size-lg);
   font-weight: var(--font-weight-regular);

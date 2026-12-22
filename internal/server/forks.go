@@ -45,19 +45,33 @@ func (s *Server) CreateFork(ctx context.Context, req api.CreateForkRequestObject
 			return nil, internalError(err)
 		}
 	}
-	if b.Organization == "" {
-		return nil, invalid("organization", "repositories are an org's: name the org to fork into")
-	}
-	org, err := q(ctx).AuthorizeOrg(ctx, b.Organization)
-	if store.NotFound(err) {
-		return nil, problem(http.StatusNotFound, "not_found", "No org "+b.Organization+".")
-	}
-	if err != nil {
-		return nil, internalError(err)
-	}
-	if !slices.Contains(org.Effective, "org.repos.create") {
-		return nil, &Problem{Status: http.StatusForbidden, Code: "forbidden", Title: "Forbidden",
-			Detail: "Forking into " + b.Organization + " needs org.repos.create there."}
+	// Into the org named, or with none the caller's own namespace.
+	var orgID uuid.UUID
+	into := b.Organization
+	if into == "" {
+		into = p.Login
+		if cred := credentialFrom(ctx); cred != nil && cred.Perms != nil && !slices.Contains(cred.Perms, "user.repos.create") {
+			return nil, &Problem{Status: http.StatusForbidden, Code: "forbidden", Title: "Forbidden",
+				Detail: "Forking into your own namespace needs user.repos.create; or name an organization."}
+		}
+		id, err := s.personalOrg(ctx)
+		if err != nil {
+			return nil, err
+		}
+		orgID = id
+	} else {
+		org, err := q(ctx).AuthorizeOrg(ctx, b.Organization)
+		if store.NotFound(err) {
+			return nil, problem(http.StatusNotFound, "not_found", "No org "+b.Organization+".")
+		}
+		if err != nil {
+			return nil, internalError(err)
+		}
+		if !slices.Contains(org.Effective, "org.repos.create") {
+			return nil, &Problem{Status: http.StatusForbidden, Code: "forbidden", Title: "Forbidden",
+				Detail: "Forking into " + b.Organization + " needs org.repos.create there."}
+		}
+		orgID = org.OrgID
 	}
 	name := b.Name
 	if name == "" {
@@ -71,11 +85,11 @@ func (s *Server) CreateFork(ctx context.Context, req api.CreateForkRequestObject
 		root = *src.ForkRoot
 	}
 	id := uuid.New()
-	if err := q(ctx).CreateFork(ctx, db.CreateForkParams{ID: id, OrgID: org.OrgID, Name: name, Description: src.Description,
+	if err := q(ctx).CreateFork(ctx, db.CreateForkParams{ID: id, OrgID: orgID, Name: name, Description: src.Description,
 		Visibility: src.Visibility, DefaultBranch: src.DefaultBranch, ObjectFormat: src.ObjectFormat, Now: s.now(),
 		Src: uuid.MustParse(src.ID), Root: root}); err != nil {
 		if store.IsUniqueViolation(err, "repos_live_name") {
-			return nil, problem(http.StatusConflict, "name_taken", "A repository with that name exists in "+b.Organization+".")
+			return nil, problem(http.StatusConflict, "name_taken", "A repository with that name exists in "+into+".")
 		}
 		return nil, internalError(err)
 	}
@@ -96,8 +110,13 @@ func (s *Server) CreateFork(ctx context.Context, req api.CreateForkRequestObject
 			return nil, internalError(err)
 		}
 	}
-	// gitdb last, as the service account: see CreateOrgRepository.
+	// gitdb last, as the service account: see createRepo.
 	gctx := AsService(ctx)
+	if fork.OwnerUser != nil {
+		if err := s.git.CreateOrg(gctx, fork.GitdbOrg); err != nil {
+			return nil, gitError(err)
+		}
+	}
 	gid, err := s.git.Fork(gctx, src.key(), fork.ID, fork.GitdbOrg, GitdbName(fork.Name))
 	if err != nil {
 		return nil, gitError(err)
@@ -123,7 +142,7 @@ func (s *Server) setVisibility(ctx context.Context, r *repoRow, v string) (*repo
 	if err != nil {
 		return nil, internalError(err)
 	}
-	return fromRepo(updated, r.Owner, r.GitdbOrg), nil
+	return fromRepo(updated, r.Owner, r.GitdbOrg, r.OwnerUser), nil
 }
 
 // onlyDefault deletes a new fork's branches but its default.

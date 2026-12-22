@@ -49,7 +49,9 @@ SELECT hagane_is_org_member(sqlc.arg(principal_id)::uuid, sqlc.arg(org_id)::uuid
 
 -- name: ListCollaborators :many
 SELECT p.id, p.login, p.kind, p.display_name, rl.name AS role,
-  hagane_is_org_member(p.id, r.org_id)::boolean AS active
+  -- A personal repo's role counts with no membership (00074).
+  (hagane_is_org_member(p.id, r.org_id)
+   OR EXISTS (SELECT 1 FROM orgs o WHERE o.id = r.org_id AND o.personal_principal_id IS NOT NULL))::boolean AS active
 FROM repo_grants g JOIN repos r ON r.id = g.repo_id
 JOIN principals p ON p.id = g.principal_id AND p.deleted_at IS NULL
 JOIN roles rl ON rl.id = g.role_id

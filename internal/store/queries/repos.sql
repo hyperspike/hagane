@@ -11,7 +11,7 @@ SELECT org_id::uuid AS org_id, effective::text[] AS effective, held::text[] AS h
 FROM hagane_authorize_org(sqlc.arg(login)::text);
 
 -- name: GetRepo :one
-SELECT r.*, o.login AS owner_login, o.gitdb_org
+SELECT r.*, o.login AS owner_login, o.gitdb_org, o.personal_principal_id AS owner_user
 FROM repos r JOIN orgs o ON o.id = r.org_id
 WHERE r.id = $1;
 
@@ -19,7 +19,7 @@ WHERE r.id = $1;
 -- One page of an org's repos by name, live or deleted, holding the
 -- permission need. RLS and the permission filter both run in the query, so
 -- a page is never short.
-SELECT r.*, o.login AS owner_login, o.gitdb_org
+SELECT r.*, o.login AS owner_login, o.gitdb_org, o.personal_principal_id AS owner_user
 FROM repos r JOIN orgs o ON o.id = r.org_id
 WHERE r.org_id = sqlc.arg(org_id)
   AND (r.deleted_at IS NOT NULL) = sqlc.arg(deleted)::boolean
@@ -110,7 +110,7 @@ SELECT sqlc.arg(id), o.enterprise_id, o.id, sqlc.arg(name), sqlc.arg(description
 FROM orgs o WHERE o.id = sqlc.arg(org_id);
 
 -- name: ListForks :many
-SELECT r.*, o.login AS owner_login, o.gitdb_org
+SELECT r.*, o.login AS owner_login, o.gitdb_org, o.personal_principal_id AS owner_user
 FROM repos r JOIN orgs o ON o.id = r.org_id
 WHERE r.fork_of = sqlc.arg(src) AND r.deleted_at IS NULL
   AND (o.login, r.name) > (sqlc.arg(after_owner)::text, sqlc.arg(after_name)::text)
@@ -120,9 +120,18 @@ LIMIT sqlc.arg(lim);
 
 -- name: RepoByName :one
 -- A repo by owner and name, as the caller sees it.
-SELECT r.*, o.login AS owner_login, o.gitdb_org
+SELECT r.*, o.login AS owner_login, o.gitdb_org, o.personal_principal_id AS owner_user
 FROM repos r JOIN orgs o ON o.id = r.org_id
 WHERE lower(o.login) = lower(sqlc.arg(owner)::text) AND lower(r.name) = lower(sqlc.arg(name)::text) AND r.deleted_at IS NULL;
 
 -- name: RequestRepoPerms :one
 SELECT hagane_request_repo_perms(sqlc.arg(repo_id)::uuid)::text[] AS perms;
+
+-- name: PersonalOrg :one
+-- The caller's personal org, made the first time: see 00074.
+SELECT hagane_personal_org(sqlc.arg(at)::timestamptz)::uuid AS id;
+
+-- name: PersonalOrgOf :one
+-- A user's personal org by their login, if they have one.
+SELECT o.id FROM orgs o JOIN principals p ON p.id = o.personal_principal_id
+WHERE lower(p.login) = lower(sqlc.arg(login)::text) AND p.deleted_at IS NULL AND o.deleted_at IS NULL;

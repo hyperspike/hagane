@@ -870,7 +870,7 @@
               "type": "string"
             },
             "organization": {
-              "description": "Fork into this org, where you need org.repos.create. Required while repos are an org's.",
+              "description": "Fork into this org, where you need org.repos.create. Without it, the fork is yours, a personal repository, as createUserRepository makes (which needs user.repos.create).",
               "type": "string"
             }
           },
@@ -8888,6 +8888,61 @@
       "id": "listTeams",
       "method": "GET",
       "path": "/orgs/{org}/teams"
+    }
+  },
+  {
+    "name": "list_user_repositories",
+    "title": "List a user's repositories visible to the caller",
+    "description": "List a user's repositories visible to the caller. The repositories a user owns (made with createUserRepository), by name,\nthat the caller can see. A user with none, or a bot or agent, lists\nnone; a login no one in the caller's enterprise has is 404, as for\ngetUser.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "cursor": {
+          "description": "Opaque cursor from a previous page's `next_cursor`.",
+          "maxLength": 512,
+          "type": "string"
+        },
+        "limit": {
+          "default": 30,
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "login": {
+          "description": "A user or bot login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "login"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "cursor": {
+          "in": "query",
+          "name": "cursor"
+        },
+        "limit": {
+          "in": "query",
+          "name": "limit"
+        },
+        "login": {
+          "in": "path",
+          "name": "login"
+        }
+      },
+      "id": "listUserRepositories",
+      "method": "GET",
+      "path": "/users/{login}/repos"
     }
   },
   {

@@ -1,16 +1,20 @@
 <script setup lang="ts">
 // A user's, bot's or agent's profile (getUser): only those signed in to the
-// same enterprise see one; anyone else gets the same 404 as for no one.
+// same enterprise see one; anyone else gets the same 404 as for no one. A
+// user's lists their personal repositories the viewer can see.
 import { computed } from "vue";
 import { api } from "@/api/client";
 import { call, useLoad } from "@/lib/load";
+import { usePaged } from "@/lib/paged";
 import { withAvatar } from "@/lib/avatars";
 import { session } from "@/lib/session";
 import Avatar from "./Avatar.vue";
 import AvatarEditor from "./AvatarEditor.vue";
 import ErrorState from "./ErrorState.vue";
 import Loading from "./Loading.vue";
+import Icon from "./Icon.vue";
 import RelTime from "./RelTime.vue";
+import RepoList from "./RepoList.vue";
 
 const props = defineProps<{ login: string }>();
 const user = useLoad(
@@ -22,11 +26,20 @@ function changed(url: string | undefined) {
   if (user.data) user.data = withAvatar(user.data, url);
   if (session.user && mine.value) session.user = withAvatar(session.user, url);
 }
+// Only users have repositories of their own.
+const isUser = computed(() => user.data?.kind === "user");
+const repos = usePaged(
+  () => (isUser.value ? props.login : ""),
+  (cursor) =>
+    isUser.value
+      ? call(api.GET("/users/{login}/repos", { params: { path: { login: props.login }, query: { limit: 50, ...(cursor ? { cursor } : {}) } } }))
+      : Promise.resolve({ items: [] }),
+);
 const kind = computed(() => ({ user: "", bot: "Bot", agent: "Agent" })[user.data?.kind ?? "user"]);
 </script>
 
 <template>
-  <div class="container page">
+  <div class="container page stack">
     <ErrorState v-if="user.error" :error="user.error" />
     <Loading v-else-if="!user.data" />
     <section v-else class="profile" :aria-label="`Profile of ${user.data.login}`">
@@ -43,6 +56,15 @@ const kind = computed(() => ({ user: "", bot: "Bot", agent: "Agent" })[user.data
         <p class="muted small">Joined <RelTime :at="user.data.created_at" /></p>
         <AvatarEditor v-if="mine" :target="{ kind: 'user' }" :has="!!user.data.avatar_url" @changed="changed" />
       </div>
+    </section>
+    <section v-if="isUser" class="stack" aria-labelledby="pr-repos">
+      <div class="repos-head">
+        <h2 id="pr-repos" class="h">Repositories</h2>
+        <RouterLink v-if="mine" :to="{ name: 'new-repo', query: { org: user.data!.login } }" class="btn btn-primary btn-small">
+          <Icon name="plus" />New repository
+        </RouterLink>
+      </div>
+      <RepoList :repos="repos" :empty="mine ? 'You have no repositories of your own yet.' : `${user.data!.login} has no repositories of their own you can see.`" />
     </section>
   </div>
 </template>
@@ -71,5 +93,18 @@ const kind = computed(() => ({ user: "", bot: "Bot", agent: "Agent" })[user.data
 
 .login {
   font-size: var(--font-size-lg);
+}
+
+.h {
+  margin: 0;
+  font-size: var(--font-size-base);
+}
+
+.repos-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding-top: var(--space-4);
 }
 </style>

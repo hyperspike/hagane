@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // People, bots and agents with a role on this repo, besides their teams.
-// A role counts only while they are a member of the org.
-import { ref } from "vue";
+// A role counts only while they are a member of the org; on a personal
+// repository, which has no org to speak of, for anyone of the enterprise.
+import { computed, ref } from "vue";
 import { api } from "@/api/client";
 import Avatar from "@/components/Avatar.vue";
 import ErrorState from "@/components/ErrorState.vue";
@@ -15,7 +16,8 @@ import { useRepo } from "@/lib/repo";
 import { useRoleNames } from "@/lib/roles";
 
 defineProps<{ canWrite: boolean }>();
-const { ref: repoRef } = useRepo();
+const { ref: repoRef, repo } = useRepo();
+const personal = computed(() => repo.data?.owner.kind === "user");
 const list = usePaged(repoRef, (cursor) =>
   call(api.GET("/repos/{owner}/{repo}/collaborators", { params: { path: repoRef.value, query: { limit: 50, ...(cursor ? { cursor } : {}) } } })),
 );
@@ -64,7 +66,7 @@ async function remove(who: string) {
     <form v-if="canWrite" class="form add" @submit.prevent="add">
       <div class="field-row">
         <label for="c-login" class="sr-only">Login</label>
-        <input id="c-login" v-model="login" class="input grow" placeholder="Login of a member of the org" required autocomplete="off" spellcheck="false" />
+        <input id="c-login" v-model="login" class="input grow" :placeholder="personal ? 'Login of someone in the enterprise' : 'Login of a member of the org'" required autocomplete="off" spellcheck="false" />
         <label for="c-role" class="sr-only">Role</label>
         <select id="c-role" v-model="role" class="input">
           <option v-for="r in roles" :key="r" :value="r">{{ r }}</option>
@@ -75,7 +77,9 @@ async function remove(who: string) {
     <p v-if="error" class="box-row text-danger" role="alert">{{ error }}</p>
     <ErrorState v-if="list.error" :error="list.error" />
     <Loading v-else-if="list.loading" />
-    <p v-else-if="list.items.length === 0" class="box-empty">No collaborators: access comes from the org's teams and roles.</p>
+    <p v-else-if="list.items.length === 0" class="box-empty">
+      {{ personal ? `No collaborators: only ${repoRef.owner} has a role on it.` : "No collaborators: access comes from the org's teams and roles." }}
+    </p>
     <ul v-else class="rows">
       <li v-for="c in list.items" :key="c.login" class="box-row">
         <Avatar :name="c.login" :size="20" :square="c.kind !== 'user'" />

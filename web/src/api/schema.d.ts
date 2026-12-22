@@ -3844,6 +3844,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/users/{login}/repos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List a user's repositories visible to the caller
+         * @description The repositories a user owns (made with createUserRepository), by name,
+         *     that the caller can see. A user with none, or a bot or agent, lists
+         *     none; a login no one in the caller's enterprise has is 404, as for
+         *     getUser.
+         */
+        get: operations["listUserRepositories"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/users/{login}/avatar": {
         parameters: {
             query?: never;
@@ -3899,7 +3925,14 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Create a repository owned by the caller */
+        /**
+         * Create a repository owned by the caller
+         * @description A personal repository, at /{your login}/{name}: you administer it, and
+         *     grant others roles on it as collaborators (anyone in your enterprise,
+         *     no org membership needed). It is in your enterprise as any org's
+         *     repository is, under its rulesets, legal holds and audit. Only users
+         *     have personal repositories.
+         */
         post: operations["createUserRepository"];
         delete?: never;
         options?: never;
@@ -6769,7 +6802,7 @@ export interface components {
             next_cursor?: string | null;
         };
         CreateFork: {
-            /** @description Fork into this org, where you need org.repos.create. Required while repos are an org's. */
+            /** @description Fork into this org, where you need org.repos.create. Without it, the fork is yours, a personal repository, as createUserRepository makes (which needs user.repos.create). */
             organization?: string;
             /** @description The fork's name; the source's by default. */
             name?: string;
@@ -15891,6 +15924,36 @@ export interface operations {
                     "application/json": components["schemas"]["UserProfile"];
                 };
             };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listUserRepositories: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["CursorParam"];
+                limit?: components["parameters"]["LimitParam"];
+            };
+            header?: never;
+            path: {
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of repositories. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepositoryPage"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
             404: components["responses"]["NotFoundResponse"];
             default: components["responses"]["ErrorResponse"];
         };
