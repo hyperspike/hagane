@@ -252,6 +252,7 @@ These are new operations in the spec, each with `x-permission` and `x-audit` as 
   - repo.runners.write, org.runners.write, enterprise.runners.write
   - **Agents are denied** the secret and runner writes, and approval.
 - **Events and webhooks:** `workflow_run` and `workflow_job` events in the outbox, with Gitea- and GitHub-shaped webhook payloads (Woodpecker and Argo CD read them).
+  - *As built (A8, 00065):* triggers on the runs' and jobs' status write the events, so every path that changes one is covered. The types are GitHub's actions (`workflow_run.requested`, `workflow_job.in_progress` and so on) and the payloads use GitHub's fields, status and conclusion, but they arrive in Hagane's own envelope (`api.Event`), as every event does. A GitHub- or Gitea-shaped envelope, with `X-GitHub-Event` and the like, would be a per-hook format option for all events, not these alone; it isn't built.
 
 ## 10. forge-operator
 
