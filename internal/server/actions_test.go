@@ -339,6 +339,9 @@ jobs:
 	}
 	g, err := reader.GetRepositoryWithResponse(ctx, "acme", "widgets")
 	want(t, "the reader reads", g, err, 200)
+	if g.JSON200.CloneUrl != nil {
+		t.Errorf("a clone_url without git: %s", *g.JSON200.CloneUrl)
+	}
 	status(reader, "the reader writes a status", 403)
 	status(writer, "the writer writes a status", 201)
 	br, err := writer.CreateBranchWithResponse(ctx, "acme", "widgets", client.CreateBranch{Name: "x", From: "main"})

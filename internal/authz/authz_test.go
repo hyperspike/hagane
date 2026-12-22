@@ -156,7 +156,7 @@ func newStackOpts(t *testing.T, o stackOptions) *stack {
 		t.Fatal(err)
 	}
 	is.Register(mux)
-	srv := server.NewServer(&store.Store{Pool: d.App}, git, server.Options{Issuer: is})
+	srv := server.NewServer(&store.Store{Pool: d.App}, git, server.Options{Issuer: is, GitURL: ts.URL})
 	mux.Handle("/api/", server.New(srv))
 	runs := actions.NewService(&store.Store{Pool: d.App}, actions.Options{URL: ts.URL})
 	mux.Handle(actions.Prefix+"/", runs.Handler())

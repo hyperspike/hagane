@@ -3823,7 +3823,12 @@ type RenderedFile struct {
 
 // Repository defines model for Repository.
 type Repository struct {
-	Archived      bool      `json:"archived"`
+	Archived bool `json:"archived"`
+
+	// CloneUrl Where to clone it over HTTPS, with a git token (createGitToken) or an Actions job's token as the password. Absent when this Hagane doesn't serve git.
+	//
+	// Example: https://hagane.example/acme/widgets.git
+	CloneUrl      *string   `json:"clone_url,omitempty"`
 	CreatedAt     time.Time `json:"created_at"`
 	DefaultBranch string    `json:"default_branch"`
 

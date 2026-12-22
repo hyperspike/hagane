@@ -41,6 +41,7 @@ type Server struct {
 	clock  func() time.Time
 	skew   atomic.Int64 // Advance, for expiry tests
 	issuer *issuer.Issuer
+	gitURL string
 	spiffe *spiffe.Verifier
 	seal   secrets.Sealer
 }
@@ -56,11 +57,15 @@ type Options struct {
 	// Secrets seals the secrets the API is given (client secrets, stream
 	// secrets); without one, setting any is 503.
 	Secrets secrets.Sealer
+	// GitURL is where Hagane serves git over HTTPS (its base URL, when it
+	// proxies git to gitdb): repositories' clone_url is under it. Empty
+	// gives none.
+	GitURL string
 }
 
 // NewServer returns a server on a store (connected as hagane_app) and gitdb.
 func NewServer(st *store.Store, git Git, opts Options) *Server {
-	s := &Server{store: st, git: git, clock: opts.Now, issuer: opts.Issuer, spiffe: opts.SPIFFE, seal: opts.Secrets}
+	s := &Server{store: st, git: git, clock: opts.Now, issuer: opts.Issuer, spiffe: opts.SPIFFE, seal: opts.Secrets, gitURL: strings.TrimSuffix(opts.GitURL, "/")}
 	if s.clock == nil {
 		s.clock = time.Now
 	}

@@ -76,7 +76,12 @@ func (s *Server) repoFrom(ctx context.Context) *repoRow {
 }
 
 func (s *Server) toAPI(r *repoRow) api.Repository {
+	var clone string
+	if s.gitURL != "" {
+		clone = s.gitURL + "/" + r.Owner + "/" + r.Name + ".git"
+	}
 	return api.Repository{
+		CloneUrl:      clone,
 		Id:            uuid.MustParse(r.ID),
 		EnterpriseId:  uuid.MustParse(r.Enterprise),
 		Owner:         api.OwnerRef{Id: uuid.MustParse(r.OrgID), Login: r.Owner, Kind: api.OwnerRefKind("org")},

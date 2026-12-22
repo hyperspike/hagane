@@ -98,11 +98,16 @@ func TestActionsGit(t *testing.T) {
 		tasks[res.Msg.Task.Context.Fields["job"].GetStringValue()] = res.Msg.Task
 	}
 	token := func(job string) string { return tasks[job].Context.Fields["token"].GetStringValue() }
-	// As actions/checkout does: the server URL, the repository, the token.
+	// The repository's clone_url, with the token.
 	remote := func(job, repo string) string {
-		u, _ := url.Parse(tasks[job].Context.Fields["server_url"].GetStringValue())
+		t.Helper()
+		g, err := alice.GetRepositoryWithResponse(ctx, "acme", repo)
+		if err != nil || g.JSON200 == nil || g.JSON200.CloneUrl == nil || *g.JSON200.CloneUrl != st.ts.URL+"/acme/"+repo+".git" {
+			t.Fatalf("clone_url: %v %+v", err, g.JSON200)
+		}
+		u, _ := url.Parse(*g.JSON200.CloneUrl)
 		u.User = url.UserPassword("x-access-token", token(job))
-		return u.String() + "/acme/" + repo + ".git"
+		return u.String()
 	}
 	git := func(dir string, args ...string) (string, error) {
 		cmd := exec.Command("git", args...)

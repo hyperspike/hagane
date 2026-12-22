@@ -264,7 +264,11 @@ func serve(ctx context.Context, args []string) error {
 	sv := spiffe.New(pool, spiffe.Options{Audience: aud,
 		HTTP: egress.Client(os.Getenv("HAGANE_SPIFFE_ALLOW_PRIVATE") == "1", 15*time.Second)})
 	go refreshBundles(ctx, sv)
-	srv := server.NewServer(&store.Store{Pool: pool}, git, server.Options{Issuer: is, SPIFFE: sv, Secrets: seal})
+	var gitURL string // Hagane's, when it serves git (below)
+	if os.Getenv("HAGANE_GITDB_GIT_URL") != "" {
+		gitURL = base
+	}
+	srv := server.NewServer(&store.Store{Pool: pool}, git, server.Options{Issuer: is, SPIFFE: sv, Secrets: seal, GitURL: gitURL})
 	mux := http.NewServeMux()
 	mux.Handle("/api/", server.New(srv))
 	// The Actions runner protocol (S4), for forgejo-runner and gitea-runner.
