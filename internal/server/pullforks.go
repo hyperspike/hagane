@@ -91,7 +91,11 @@ func (s *Server) mirrorRef(ctx context.Context, base RepoKey, number int64, head
 	if cur == tip {
 		return nil
 	}
-	err = s.git.UpdateRefs(gctx, base, RefUpdate{Name: ref, Old: cur, New: tip, Full: true, Source: &head})
+	u := RefUpdate{Name: ref, Old: cur, New: tip, Full: true}
+	if head != base {
+		u.Source = &head // a fork's: copy in what the base lacks
+	}
+	err = s.git.UpdateRefs(gctx, base, u)
 	if errors.Is(err, ErrRefConflict) {
 		return nil // another request mirrored it meanwhile
 	}

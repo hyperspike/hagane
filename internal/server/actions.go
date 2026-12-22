@@ -180,8 +180,16 @@ func (s *Server) triggerEvent(ctx context.Context, svc *actions.Service, ev db.A
 	}
 	if ts[0].number != 0 {
 		t := &ts[0]
-		if t.fork = a.Fork; t.fork {
-			t.ref = pullRef(t.number) // the head's mirror in the base
+		t.fork = a.Fork
+		// Every pull request runs at its head's mirror in the base, as on
+		// Forgejo and GitHub: forgejo-runner write-isolates the cache of a
+		// pull_request job by that ref (and fails one with any other). A
+		// fork's head is mirrored when it's read; a same-repo head here.
+		t.ref = pullRef(t.number)
+		if !t.fork {
+			if err := s.mirrorRef(ctx, key, t.number, key, t.sha); err != nil {
+				return err
+			}
 		}
 		target := *t
 		target.event = "pull_request_target"
@@ -272,7 +280,7 @@ func (s *Server) triggerRuns(ctx context.Context, svc *actions.Service, ev db.Ac
 	case strings.HasPrefix(ref, "refs/tags/"):
 		gh.RefName, gh.RefType = strings.TrimPrefix(ref, "refs/tags/"), "tag"
 	case strings.HasPrefix(ref, "refs/pull/"):
-		gh.RefName = strings.TrimPrefix(ref, "refs/") // as GitHub has it: pull/N/merge
+		gh.RefName = strings.TrimPrefix(ref, "refs/pull/") // as GitHub has it: N/merge
 	}
 	if t.number != 0 {
 		pr := map[string]any{"number": t.number, "head": map[string]any{"ref": t.headRef, "sha": t.sha},

@@ -110,8 +110,12 @@ func TestActionsTrigger(t *testing.T) {
 	cr, err := bob.CreatePullWithResponse(ctx, "acme", "widgets", client.CreatePull{Title: "CI", Head: "feature/x", Base: "main"})
 	want(t, "open", cr, err, 201)
 	drain()
-	if r := runs(); len(r) != 3 || r[2] != "pull_request refs/heads/feature/x queued" {
+	if r := runs(); len(r) != 3 || r[2] != "pull_request refs/pull/1/head queued" {
 		t.Fatalf("the pull request: %v", r)
+	}
+	// A same-repo pull request runs at its head's mirror, as a fork's does.
+	if m, _, _ := git.Ref(ctx, server.RepoKey{ID: W}, "refs/pull/1/head"); m != head {
+		t.Fatalf("refs/pull/1/head is %q, not the head %q", m, head)
 	}
 	// A broken workflow makes a failed run, saying why.
 	git.PushAs(W, "main", "Broken", map[string]string{".gitea/workflows/bad.yml": "on: push\njobs: [\n"}, 42)
@@ -236,7 +240,7 @@ func TestActionsTrigger(t *testing.T) {
 		t.Fatalf("after the runs: %v", st)
 	}
 	if r := runs(); !slices.Equal(r[:3], []string{"push refs/heads/feature/x success", "push refs/heads/feature/x success",
-		"pull_request refs/heads/feature/x failure"}) {
+		"pull_request refs/pull/1/head failure"}) {
 		t.Fatalf("runs %v", r)
 	}
 	// The required test passed: the pull request may merge.

@@ -307,6 +307,8 @@ func (s *Service) task(ctx context.Context, r runner, id int64) (*runnerv1.Task,
 	refName, refType := strings.TrimPrefix(t.Ref, "refs/heads/"), "branch"
 	if strings.HasPrefix(t.Ref, "refs/tags/") {
 		refName, refType = strings.TrimPrefix(t.Ref, "refs/tags/"), "tag"
+	} else if n, ok := strings.CutPrefix(t.Ref, "refs/pull/"); ok {
+		refName, refType = n, "" // N/head, as GitHub's N/merge
 	}
 	workflow := t.RunName
 	if workflow == "" {

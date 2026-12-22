@@ -74,49 +74,65 @@ func TestRealRunners(t *testing.T) {
 			}
 			t.Cleanup(func() { stop(); _ = d.Wait() })
 
-			marker := "hello from " + c.name
-			run, _, err := e.svc.Enqueue(ctx, actions.Run{Repo: widgets, Workflow: ".github/workflows/hello.yml", Name: "hello",
-				Event: "push", Ref: "refs/heads/main", Sha: strings.Repeat("a", 40), Source: strings.Repeat("a", 40), Trust: "trusted",
-				Jobs: []actions.Job{{Key: "hello", Name: "hello", Class: "standard", RunsOn: []string{"hagane-test"}, Payload: []byte(
-					"name: hello\non: push\njobs:\n  hello:\n    name: hello\n    runs-on: hagane-test\n    steps:\n      - run: echo \"" + marker + "\"\n")}}})
-			if err != nil {
-				t.Fatal(err)
-			}
-			deadline := time.Now().Add(90 * time.Second)
-			for e.runStatus(run) == "queued" || e.runStatus(run) == "running" {
-				if time.Now().After(deadline) {
-					t.Fatalf("the run is still %s\n%s", e.runStatus(run), out.String())
+			// A push, then a pull request: forgejo-runner's cache (on by
+			// default) write-isolates a pull_request job by its ref, and
+			// fails one whose ref isn't refs/pull/N/head before it starts.
+			for _, ev := range []struct{ event, ref string }{{"push", "refs/heads/main"}, {"pull_request", "refs/pull/1/head"}} {
+				marker := "hello from " + c.name + " on " + ev.event
+				r := actions.Run{Repo: widgets, Workflow: ".github/workflows/hello.yml", Name: "hello",
+					Event: ev.event, Ref: ev.ref, Sha: strings.Repeat("a", 40), Source: strings.Repeat("a", 40), Trust: "trusted",
+					Jobs: []actions.Job{{Key: "hello", Name: "hello", Class: "standard", RunsOn: []string{"hagane-test"}, Payload: []byte(
+						"name: hello\non: [push, pull_request]\njobs:\n  hello:\n    name: hello\n    runs-on: hagane-test\n    steps:\n      - run: echo \"" + marker + "\"\n")}}}
+				if ev.event == "pull_request" {
+					r.Payload = map[string]any{"action": "opened", "number": 1, "pull_request": map[string]any{"number": 1,
+						"head": map[string]any{"ref": "feature/x", "sha": strings.Repeat("a", 40)}, "base": map[string]any{"ref": "main"}}}
 				}
-				time.Sleep(200 * time.Millisecond)
-			}
-			if s := e.runStatus(run); s != "success" {
-				t.Fatalf("the run is %s\n%s", s, out.String())
-			}
-			var task int64
-			if err := e.d.Super.QueryRow(ctx, `SELECT t.id FROM job_tasks t JOIN workflow_jobs j ON j.id = t.job_id WHERE j.run_id = $1`,
-				run).Scan(&task); err != nil {
-				t.Fatal(err)
-			}
-			// The log's last lines may arrive just after the result.
-			var text string
-			for time.Now().Before(deadline) {
-				lines, err := e.svc.Log(ctx, task, 0, 10000)
+				run, _, err := e.svc.Enqueue(ctx, r)
 				if err != nil {
 					t.Fatal(err)
 				}
-				var b strings.Builder
-				for _, l := range lines {
-					b.WriteString(l.Content + "\n")
-				}
-				if text = b.String(); strings.Contains(text, marker) {
-					break
-				}
-				time.Sleep(200 * time.Millisecond)
-			}
-			t.Logf("log:\n%s", text)
-			if !strings.Contains(text, marker) {
-				t.Fatalf("the log has no %q:\n%s\n--- runner:\n%s", marker, text, out.String())
+				text := e.awaitLog(t, run, marker, &out)
+				t.Logf("%s log:\n%s", ev.event, text)
 			}
 		})
 	}
+}
+
+// awaitLog waits for run to succeed and its log to hold marker, and
+// returns the log.
+func (e *env) awaitLog(t *testing.T, run int64, marker string, out *syncBuffer) string {
+	t.Helper()
+	deadline := time.Now().Add(90 * time.Second)
+	for e.runStatus(run) == "queued" || e.runStatus(run) == "running" {
+		if time.Now().After(deadline) {
+			t.Fatalf("the run is still %s\n%s", e.runStatus(run), out.String())
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	if s := e.runStatus(run); s != "success" {
+		t.Fatalf("the run is %s\n%s", s, out.String())
+	}
+	var task int64
+	if err := e.d.Super.QueryRow(ctx, `SELECT t.id FROM job_tasks t JOIN workflow_jobs j ON j.id = t.job_id WHERE j.run_id = $1`,
+		run).Scan(&task); err != nil {
+		t.Fatal(err)
+	}
+	// The log's last lines may arrive just after the result.
+	var text string
+	for time.Now().Before(deadline) {
+		lines, err := e.svc.Log(ctx, task, 0, 10000)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var b strings.Builder
+		for _, l := range lines {
+			b.WriteString(l.Content + "\n")
+		}
+		if text = b.String(); strings.Contains(text, marker) {
+			return text
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	t.Fatalf("the log has no %q:\n%s\n--- runner:\n%s", marker, text, out.String())
+	return ""
 }
