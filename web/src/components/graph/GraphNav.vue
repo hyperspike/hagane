@@ -9,9 +9,20 @@ import RefSelector from "@/components/RefSelector.vue";
 import RelTime from "@/components/RelTime.vue";
 import { shortSha } from "@/lib/format";
 import { useGraphBranches } from "@/lib/graphref";
-import { commitLink, graphAskLink, graphLink, graphPathLink, graphSearchLink, type RepoRef } from "@/lib/links";
+import {
+  commitLink,
+  graphAskLink,
+  graphCompareLink,
+  graphFindingsLink,
+  graphLink,
+  graphPathLink,
+  graphRulesLink,
+  graphSearchLink,
+  type RepoRef,
+} from "@/lib/links";
+import { useRepo } from "@/lib/repo";
 
-export type GraphPage = "overview" | "search" | "path" | "ask" | "node" | "community";
+export type GraphPage = "overview" | "search" | "path" | "ask" | "compare" | "rules" | "findings" | "node" | "community";
 
 const props = defineProps<{
   repo: RepoRef;
@@ -23,16 +34,31 @@ const props = defineProps<{
 }>();
 
 const branches = useGraphBranches();
+const { repo: repoData } = useRepo();
+// Findings can name weaknesses not yet fixed: for the repo's writers.
+const canFindings = computed(() => !!repoData.data?.viewer_permissions?.includes("repo.findings.read"));
+const PAGE_LINKS = {
+  overview: graphLink,
+  search: graphSearchLink,
+  path: graphPathLink,
+  ask: graphAskLink,
+  compare: graphCompareLink,
+  rules: graphRulesLink,
+  findings: graphFindingsLink,
+} as const;
 const graph = computed(() => branches.data?.branches.find((b) => b.ref === props.gitRef));
 const pages = computed<{ id: GraphPage; label: string; icon: IconName; to: RouteLocationRaw }[]>(() => [
   { id: "overview", label: "Overview", icon: "graph", to: graphLink(props.repo, props.gitRef) },
   { id: "search", label: "Search", icon: "search", to: graphSearchLink(props.repo, props.gitRef) },
   { id: "path", label: "Path", icon: "arrow-right", to: graphPathLink(props.repo, props.gitRef) },
   { id: "ask", label: "Ask", icon: "comment-discussion", to: graphAskLink(props.repo, props.gitRef) },
+  { id: "compare", label: "Compare", icon: "git-compare", to: graphCompareLink(props.repo, "", { head: props.gitRef === props.defaultBranch ? undefined : props.gitRef }) },
+  { id: "rules", label: "Rules", icon: "law", to: graphRulesLink(props.repo, props.gitRef) },
+  ...(canFindings.value ? [{ id: "findings" as const, label: "Findings", icon: "shield" as const, to: graphFindingsLink(props.repo, props.gitRef) }] : []),
 ]);
 const link = (ref: string): RouteLocationRaw => {
   if (props.to) return props.to(ref);
-  const p = props.page === "search" ? graphSearchLink : props.page === "path" ? graphPathLink : props.page === "ask" ? graphAskLink : graphLink;
+  const p = props.page in PAGE_LINKS ? PAGE_LINKS[props.page as keyof typeof PAGE_LINKS] : graphLink;
   return p(props.repo, ref);
 };
 </script>

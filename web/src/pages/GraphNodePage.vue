@@ -8,6 +8,7 @@ import { computed, ref, watch } from "vue";
 import { api } from "@/api/client";
 import type { GraphNeighbor } from "@/api/types";
 import ErrorState from "@/components/ErrorState.vue";
+import FindingList from "@/components/graph/FindingList.vue";
 import GraphEmpty from "@/components/graph/GraphEmpty.vue";
 import GraphNav from "@/components/graph/GraphNav.vue";
 import NeighborGroup from "@/components/graph/NeighborGroup.vue";
@@ -19,7 +20,7 @@ import Icon from "@/components/Icon.vue";
 import Loading from "@/components/Loading.vue";
 import { groupNeighbors, isNoGraph, kindLabel } from "@/lib/graph";
 import { queryParam, useGraphRef } from "@/lib/graphref";
-import { graphLink, graphNodeLink, graphPathLink, param } from "@/lib/links";
+import { graphFindingsLink, graphLink, graphNodeLink, graphPathLink, param } from "@/lib/links";
 import { call, useLoad } from "@/lib/load";
 
 const MORE = 200;
@@ -73,6 +74,18 @@ const kinds = computed(() => [...new Set((detail.data?.neighbors ?? []).map((n) 
 const neighbors = computed(() => (filtered.value ? narrowed.data?.neighbors : detail.data?.neighbors) ?? []);
 const groups = computed(() => groupNeighbors<GraphNeighbor>(neighbors.value));
 const more = computed(() => !filtered.value && !!detail.data && (detail.data.more_incoming || detail.data.more_outgoing) && limit.value !== MORE);
+// CI's findings inside the node, for those who may read findings.
+const canFindings = computed(() => !!repo.data?.viewer_permissions?.includes("repo.findings.read"));
+const findings = useLoad(
+  () => [repoRef.value, key.value, gitRef.value, canFindings.value],
+  () =>
+    canFindings.value
+      ? call(api.GET("/repos/{owner}/{repo}/graph/findings", { params: { path: repoRef.value, query: { ref: gitRef.value, node: key.value, limit: 20 } } })).catch(
+          () => undefined,
+        )
+      : Promise.resolve(undefined),
+);
+const findingCount = computed(() => findings.data?.findings.length ?? 0);
 const viewLink = (v: View) => graphNodeLink(repoRef.value, key.value, gitRef.value, v);
 const pathFrom = computed(() => graphPathLink(repoRef.value, gitRef.value, { from: key.value }));
 </script>
@@ -86,6 +99,15 @@ const pathFrom = computed(() => graphPathLink(repoRef.value, gitRef.value, { fro
     <Loading v-else-if="detail.loading && !detail.data" />
     <template v-else-if="detail.data">
       <NodeHeader :repo="repoRef" :git-ref="gitRef" :detail="detail.data" />
+      <section v-if="findings.data?.findings.length" class="box" aria-labelledby="node-findings-h">
+        <header class="box-header">
+          <Icon name="shield" class="attention" />
+          <h2 id="node-findings-h" class="h">{{ findingCount === 1 ? "A finding" : `${findingCount === 20 ? "20+" : findingCount} findings` }} in {{ detail.data.node.name }}</h2>
+          <span class="spacer" />
+          <RouterLink :to="graphFindingsLink(repoRef, gitRef, { path: detail.data.node.file })" class="small">All in {{ detail.data.node.file }}</RouterLink>
+        </header>
+        <FindingList :repo="repoRef" :git-ref="gitRef" :findings="findings.data.findings" hide-node />
+      </section>
       <div class="views">
         <nav class="tabs" aria-label="Symbol views">
           <RouterLink v-for="v in VIEWS" :key="v.id" :to="viewLink(v.id)" class="tab" :aria-current="view === v.id ? 'page' : undefined">
@@ -132,6 +154,15 @@ const pathFrom = computed(() => graphPathLink(repoRef.value, gitRef.value, { fro
 </template>
 
 <style scoped>
+.h {
+  margin: 0;
+  font-size: var(--font-size-base);
+}
+
+.attention {
+  color: var(--color-attention-text);
+}
+
 .views {
   display: flex;
   align-items: center;

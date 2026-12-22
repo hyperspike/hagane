@@ -3,8 +3,9 @@
 // the import that makes each hop.
 import type { GraphCycle } from "@/api/types";
 import Icon from "@/components/Icon.vue";
+import ImportChain from "@/components/graph/ImportChain.vue";
 import { plural } from "@/lib/format";
-import { blobLink, type RepoRef } from "@/lib/links";
+import type { RepoRef } from "@/lib/links";
 
 defineProps<{ repo: RepoRef; gitRef: string; cycles: GraphCycle[]; total: number }>();
 </script>
@@ -20,16 +21,7 @@ defineProps<{ repo: RepoRef; gitRef: string; cycles: GraphCycle[]; total: number
     <ul class="list">
       <li v-for="(c, i) in cycles" :key="i" class="box-row cycle">
         <span class="muted small">{{ plural(c.members.length, "module") }}</span>
-        <ol class="hops">
-          <li v-for="(h, j) in c.path" :key="j" class="hop">
-            <span class="mono small">{{ h.from }}</span>
-            <span class="muted small via">
-              <Icon name="arrow-right" :size="12" />imports
-              <RouterLink :to="blobLink(repo, gitRef, h.file, h.line)" class="mono">{{ h.file }}<template v-if="h.line">:{{ h.line }}</template></RouterLink>
-            </span>
-            <span class="mono small">{{ h.to }}</span>
-          </li>
-        </ol>
+        <ImportChain :repo="repo" :git-ref="gitRef" :hops="c.path" />
       </li>
     </ul>
   </section>
@@ -53,26 +45,4 @@ defineProps<{ repo: RepoRef; gitRef: string; cycles: GraphCycle[]; total: number
   gap: 4px;
 }
 
-.hops {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  max-width: 100%;
-}
-
-.hop {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.via {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
 </style>
