@@ -3,8 +3,8 @@
 // community and its hub score (PageRank, against the average node's 1).
 import { computed } from "vue";
 import type { GraphCommunity, GraphNode } from "@/api/types";
-import { communitiesById, communityAnchor, formatCount, hubScore, kindLabel } from "@/lib/graph";
-import { blobLink, graphNodeLink, type RepoRef } from "@/lib/links";
+import { communitiesById, formatCount, hubScore, kindLabel } from "@/lib/graph";
+import { blobLink, graphCommunityLink, graphNodeLink, type RepoRef } from "@/lib/links";
 
 const props = defineProps<{ repo: RepoRef; gitRef: string; hubs: GraphNode[]; communities: GraphCommunity[]; pending: boolean }>();
 const byId = computed(() => communitiesById(props.communities));
@@ -39,7 +39,7 @@ const byId = computed(() => communitiesById(props.communities));
             </div>
           </td>
           <td class="community hide-mobile">
-            <a v-if="n.community !== undefined && byId.get(n.community)" :href="`#${communityAnchor(n.community)}`" class="muted small ellipsis">{{ byId.get(n.community)!.directory }}</a>
+            <RouterLink v-if="n.community !== undefined && byId.get(n.community)" :to="graphCommunityLink(repo, n.community, gitRef)" class="muted small ellipsis">{{ byId.get(n.community)!.directory }}</RouterLink>
           </td>
           <td class="num">{{ hubScore(n.hub_score) }}</td>
           <td class="num muted hide-mobile">{{ formatCount(n.degree) }}</td>

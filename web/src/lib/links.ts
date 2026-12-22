@@ -51,9 +51,28 @@ export const graphLink = (r: RepoRef, ref = ""): RouteLocationRaw => ({ name: "g
 
 // A symbol page: a node of the branch's graph. Keys belong to one branch's
 // graph, so the ref goes with them.
-export const graphNodeLink = (r: RepoRef, key: string, ref = ""): RouteLocationRaw => ({
+export const graphNodeLink = (r: RepoRef, key: string, ref = "", view = ""): RouteLocationRaw => ({
   name: "graph-node",
   params: { owner: r.owner, repo: r.repo, key },
+  query: { ...(ref ? { ref } : {}), ...(view ? { view } : {}) },
+});
+
+// The Graph tab's other pages, each on one branch's graph; query carries
+// what was asked, so a result can be linked to.
+type GraphQuery = Record<string, string | string[] | undefined>;
+const graphPage =
+  (name: string) =>
+  (r: RepoRef, ref = "", query: GraphQuery = {}): RouteLocationRaw => ({
+    name,
+    params: { owner: r.owner, repo: r.repo },
+    query: Object.fromEntries(Object.entries({ ref: ref || undefined, ...query }).filter(([, v]) => v !== undefined && v !== "")) as Record<string, string | string[]>,
+  });
+export const graphSearchLink = graphPage("graph-search");
+export const graphPathLink = graphPage("graph-path");
+export const graphAskLink = graphPage("graph-ask");
+export const graphCommunityLink = (r: RepoRef, id: number, ref = ""): RouteLocationRaw => ({
+  name: "graph-community",
+  params: { owner: r.owner, repo: r.repo, id: String(id) },
   query: ref ? { ref } : {},
 });
 

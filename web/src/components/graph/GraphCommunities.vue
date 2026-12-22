@@ -5,7 +5,7 @@ import { computed } from "vue";
 import type { GraphCommunity } from "@/api/types";
 import { communityAnchor, formatCount, share } from "@/lib/graph";
 import { plural } from "@/lib/format";
-import { treeLink, type RepoRef } from "@/lib/links";
+import { graphCommunityLink, treeLink, type RepoRef } from "@/lib/links";
 
 const props = defineProps<{ repo: RepoRef; gitRef: string; communities: GraphCommunity[]; pending: boolean }>();
 const largest = computed(() => Math.max(0, ...props.communities.map((c) => c.size)));
@@ -21,7 +21,7 @@ const largest = computed(() => Math.max(0, ...props.communities.map((c) => c.siz
     <ul v-else class="list">
       <li v-for="c in communities" :id="communityAnchor(c.id)" :key="c.id" class="box-row community">
         <div class="what">
-          <span class="label ellipsis" :title="c.label">{{ c.label }}</span>
+          <RouterLink :to="graphCommunityLink(repo, c.id, gitRef)" class="label ellipsis" :title="c.label">{{ c.label }}</RouterLink>
           <RouterLink :to="treeLink(repo, gitRef, c.directory)" class="muted small mono ellipsis">{{ c.directory || "/" }}</RouterLink>
         </div>
         <div class="size">

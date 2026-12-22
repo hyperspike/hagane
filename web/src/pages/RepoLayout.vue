@@ -29,7 +29,7 @@ const pullsActive = computed(() => ["pulls", "pull", "pull-commits", "pull-files
 const canActions = computed(() => !!repo.data?.viewer_permissions?.includes("repo.actions.read"));
 const actionsActive = computed(() => ["actions", "run", "actions-trusted"].includes(String(route.name)));
 const canCode = computed(() => !!repo.data?.viewer_permissions?.includes("repo.contents.read"));
-const graphActive = computed(() => ["graph", "graph-node"].includes(String(route.name)));
+const graphActive = computed(() => String(route.name).startsWith("graph"));
 const branchesActive = computed(() => ["branches", "compare"].includes(String(route.name)));
 </script>
 

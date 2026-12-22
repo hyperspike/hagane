@@ -12,7 +12,7 @@ import Icon from "@/components/Icon.vue";
 import Loading from "@/components/Loading.vue";
 import { plural } from "@/lib/format";
 import { formatCount, isNoGraph, kindLabel, share } from "@/lib/graph";
-import { blobLink, graphNodeLink, type RepoRef } from "@/lib/links";
+import { blobLink, graphCommunityLink, graphNodeLink, type RepoRef } from "@/lib/links";
 import { call, useLoad } from "@/lib/load";
 
 const props = defineProps<{ repo: RepoRef; pull: Pull }>();
@@ -164,7 +164,7 @@ async function copy(command: string) {
       </header>
       <ul class="list">
         <li v-for="c in impact.data.communities" :key="c.id" class="box-row">
-          <span class="ellipsis">{{ c.label }}</span>
+          <RouterLink :to="graphCommunityLink(repo, c.id, base)" class="ellipsis">{{ c.label }}</RouterLink>
           <span class="spacer" />
           <span class="muted small nowrap">{{ c.changed }} changed · {{ c.dependents }} depend</span>
         </li>

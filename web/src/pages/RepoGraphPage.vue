@@ -2,29 +2,30 @@
 // The repo's Graph tab: a branch's code graph report (getGraphReport),
 // with its size, hubs, communities, surprising connections and import
 // cycles. A branch with no graph yet gets an empty state, not an error.
-import { computed } from "vue";
-import { useRoute } from "vue-router";
+import { computed, ref } from "vue";
+import { useRouter } from "vue-router";
 import { api } from "@/api/client";
 import ErrorState from "@/components/ErrorState.vue";
 import GraphCommunities from "@/components/graph/GraphCommunities.vue";
 import GraphCycles from "@/components/graph/GraphCycles.vue";
 import GraphEmpty from "@/components/graph/GraphEmpty.vue";
 import GraphHubs from "@/components/graph/GraphHubs.vue";
+import GraphNav from "@/components/graph/GraphNav.vue";
 import GraphSummary from "@/components/graph/GraphSummary.vue";
 import GraphSurprises from "@/components/graph/GraphSurprises.vue";
 import Icon from "@/components/Icon.vue";
 import Loading from "@/components/Loading.vue";
-import RefSelector from "@/components/RefSelector.vue";
-import RelTime from "@/components/RelTime.vue";
-import { shortSha } from "@/lib/format";
 import { isNoGraph, reportState } from "@/lib/graph";
-import { commitLink, graphLink, param } from "@/lib/links";
+import { useGraphRef } from "@/lib/graphref";
+import { graphSearchLink } from "@/lib/links";
 import { call, useLoad } from "@/lib/load";
-import { useRepo } from "@/lib/repo";
 
-const route = useRoute();
-const { ref: repoRef, repo } = useRepo();
-const gitRef = computed(() => param(route.query.ref as string | string[] | undefined) || repo.data!.default_branch);
+const router = useRouter();
+const { repoRef, repo, gitRef } = useGraphRef();
+const q = ref("");
+const search = () => {
+  if (q.value.trim()) void router.push(graphSearchLink(repoRef.value, gitRef.value, { q: q.value.trim() }));
+};
 const report = useLoad(
   () => [repoRef.value, gitRef.value],
   () => call(api.GET("/repos/{owner}/{repo}/graph/report", { params: { path: repoRef.value, query: { ref: gitRef.value } } })),
@@ -35,13 +36,11 @@ const state = computed(() => (report.data ? reportState(report.data) : "ready"))
 
 <template>
   <div class="container page stack">
-    <div class="toolbar">
-      <RefSelector :repo="repoRef" :current="gitRef" :default-branch="repo.data?.default_branch" :to="(r) => graphLink(repoRef, r)" />
-      <span v-if="report.data" class="muted small">
-        Graph of <RouterLink :to="commitLink(repoRef, report.data.commit_id)" class="sha">{{ shortSha(report.data.commit_id) }}</RouterLink>, built
-        <RelTime :at="report.data.updated_at" />
-      </span>
-    </div>
+    <GraphNav :repo="repoRef" :git-ref="gitRef" :default-branch="repo.data?.default_branch" page="overview" />
+    <form v-if="!noGraph" class="find" role="search" @submit.prevent="search">
+      <Icon name="search" class="find-icon muted" />
+      <input v-model="q" class="input find-input" type="search" placeholder="Find a function, type, file or route by name" aria-label="Find in the graph" />
+    </form>
 
     <GraphEmpty v-if="noGraph" :branch="gitRef" />
     <ErrorState v-else-if="report.error" :error="report.error" />
@@ -64,11 +63,21 @@ const state = computed(() => (report.data ? reportState(report.data) : "ready"))
 </template>
 
 <style scoped>
-.toolbar {
+.find {
+  position: relative;
   display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--space-3);
+}
+
+.find-icon {
+  position: absolute;
+  left: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.find-input {
+  width: 100%;
+  padding-left: 32px;
 }
 
 .notice {

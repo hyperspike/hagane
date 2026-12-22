@@ -53,6 +53,21 @@ func (g *FakeGraph) Put(repo, branch string, d FakeGraphData) {
 	g.graphs[fakeGraphKey(repo, branch)] = d
 }
 
+// Branches lists the branches of repo it has graphs for, by name.
+func (g *FakeGraph) Branches(_ context.Context, repo GraphRepo) (api.GraphBranchList, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	out := api.GraphBranchList{Branches: []api.GraphBranch{}}
+	for k, d := range g.graphs {
+		if branch, ok := strings.CutPrefix(k, fakeGraphKey(repo.ID, "")); ok {
+			out.Branches = append(out.Branches, api.GraphBranch{Ref: branch, CommitId: d.Report.CommitId, UpdatedAt: d.Report.UpdatedAt,
+				AnalyticsPending: d.Report.AnalyticsPending})
+		}
+	}
+	slices.SortFunc(out.Branches, func(a, b api.GraphBranch) int { return strings.Compare(a.Ref, b.Ref) })
+	return out, nil
+}
+
 func (g *FakeGraph) get(repo GraphRepo, branch string) (FakeGraphData, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()

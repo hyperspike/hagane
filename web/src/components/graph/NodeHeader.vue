@@ -5,9 +5,9 @@
 import { computed } from "vue";
 import type { GraphNodeDetail } from "@/api/types";
 import Icon from "@/components/Icon.vue";
-import { communityAnchor, formatCount, hubScore, kindLabel } from "@/lib/graph";
+import { formatCount, hubScore, kindLabel } from "@/lib/graph";
 import { plural } from "@/lib/format";
-import { blobLink, graphLink, type RepoRef } from "@/lib/links";
+import { blobLink, graphCommunityLink, type RepoRef } from "@/lib/links";
 
 const props = defineProps<{ repo: RepoRef; gitRef: string; detail: GraphNodeDetail }>();
 const n = computed(() => props.detail.node);
@@ -36,7 +36,7 @@ const community = computed(() => (props.detail.community?.label ? props.detail.c
         <div v-if="community">
           <dt class="muted">Community</dt>
           <dd>
-            <RouterLink :to="{ ...(graphLink(repo, gitRef) as object), hash: `#${communityAnchor(community.id)}` }">{{ community.label }}</RouterLink>
+            <RouterLink :to="graphCommunityLink(repo, community.id, gitRef)">{{ community.label }}</RouterLink>
           </dd>
         </div>
         <div v-if="n.hub_score !== undefined">

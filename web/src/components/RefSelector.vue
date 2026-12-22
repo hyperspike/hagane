@@ -1,28 +1,40 @@
 <script setup lang="ts">
 // The ref picker: a button that opens a filterable list of branches or
 // tags (newest first, with their dates), each a link to the same page at
-// that ref.
+// that ref. Given the branches that have code graphs, it opens on those,
+// with the commit each graph reflects and when it was built.
 import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import type { RouteLocationRaw } from "vue-router";
 import { api } from "@/api/client";
-import type { Branch, Tag } from "@/api/types";
+import type { Branch, GraphBranch, Tag } from "@/api/types";
+import { shortSha } from "@/lib/format";
 import type { RepoRef } from "@/lib/links";
 import { call } from "@/lib/load";
 import { refLabel } from "@/lib/repo";
 import Icon from "./Icon.vue";
 import RelTime from "./RelTime.vue";
 
-const props = defineProps<{ repo: RepoRef; current: string; to: (ref: string) => RouteLocationRaw; defaultBranch?: string | undefined }>();
+const props = defineProps<{
+  repo: RepoRef;
+  current: string;
+  to: (ref: string) => RouteLocationRaw;
+  defaultBranch?: string | undefined;
+  graphs?: GraphBranch[] | undefined;
+}>();
 
-type Kind = "branches" | "tags";
+type Kind = "graphs" | "branches" | "tags";
 interface Item {
   name: string;
   protected?: boolean;
   created?: string;
+  commit?: string;
+  pending?: boolean;
 }
 
 const open = ref(false);
-const kind = ref<Kind>("branches");
+const kinds = computed<Kind[]>(() => (props.graphs ? ["graphs", "branches", "tags"] : ["branches", "tags"]));
+const kind = ref<Kind>(props.graphs ? "graphs" : "branches");
+const KIND_LABEL: Record<Kind, string> = { graphs: "Graphs", branches: "Branches", tags: "Tags" };
 const filter = ref("");
 const lists = ref<Partial<Record<Kind, Item[]>>>({});
 const failed = ref<Partial<Record<Kind, boolean>>>({});
@@ -30,7 +42,11 @@ const root = ref<HTMLElement>();
 const input = ref<HTMLInputElement>();
 const listId = `refs-${Math.random().toString(36).slice(2)}`;
 
-const items = computed(() => lists.value[kind.value]);
+const items = computed<Item[] | undefined>(() =>
+  kind.value === "graphs"
+    ? props.graphs?.map((g) => ({ name: g.ref, created: g.updated_at, commit: g.commit_id, pending: g.analytics_pending }))
+    : lists.value[kind.value],
+);
 const shown = computed(() => {
   const f = filter.value.trim().toLowerCase();
   return (items.value ?? []).filter((b) => b.name.toLowerCase().includes(f));
@@ -38,7 +54,7 @@ const shown = computed(() => {
 const isTag = computed(() => !!lists.value.tags?.some((t) => t.name === props.current));
 
 async function load(k: Kind) {
-  if (lists.value[k] || failed.value[k]) return;
+  if (k === "graphs" || lists.value[k] || failed.value[k]) return;
   const path = { owner: props.repo.owner, repo: props.repo.repo };
   try {
     const page =
@@ -86,6 +102,13 @@ watch(open, async (o) => {
     document.removeEventListener("keydown", onKey);
   }
 });
+// The graph branches can arrive after the selector: open on them still.
+watch(
+  () => !!props.graphs,
+  (has) => {
+    if (!open.value) kind.value = has ? "graphs" : "branches";
+  },
+);
 watch(() => props.repo, () => {
   lists.value = {};
   failed.value = {};
@@ -116,13 +139,13 @@ onBeforeUnmount(() => (open.value = false));
           v-model="filter"
           class="input filter"
           type="search"
-          :placeholder="kind === 'branches' ? 'Filter branches' : 'Filter tags'"
-          :aria-label="kind === 'branches' ? 'Filter branches' : 'Filter tags'"
+          :placeholder="kind === 'tags' ? 'Filter tags' : 'Filter branches'"
+          :aria-label="kind === 'tags' ? 'Filter tags' : 'Filter branches'"
         />
       </div>
       <div class="kinds" role="tablist" aria-label="Ref kind">
         <button
-          v-for="k in (['branches', 'tags'] as const)"
+          v-for="k in kinds"
           :key="k"
           type="button"
           role="tab"
@@ -130,19 +153,24 @@ onBeforeUnmount(() => (open.value = false));
           :aria-selected="kind === k"
           @click="pick(k)"
         >
-          {{ k === "branches" ? "Branches" : "Tags" }}
+          {{ KIND_LABEL[k] }}
         </button>
       </div>
       <div v-if="failed[kind]" class="note">Couldn't load the {{ kind }}.</div>
       <div v-else-if="!items" class="note">Loading…</div>
-      <div v-else-if="shown.length === 0" class="note">Nothing to show</div>
+      <div v-else-if="shown.length === 0" class="note">{{ kind === "graphs" && !filter ? "No branch has a code graph yet." : "Nothing to show" }}</div>
       <ul v-else class="items" role="tabpanel">
         <li v-for="b in shown" :key="b.name">
           <RouterLink :to="to(b.name)" class="item" :aria-current="b.name === current ? 'true' : undefined" @click="open = false">
             <Icon name="check" :class="{ hidden: b.name !== current }" />
             <span class="ellipsis">{{ b.name }}</span>
             <Icon v-if="b.protected" name="shield-lock" label="Protected" class="muted" />
-            <RelTime v-if="b.created" :at="b.created" class="muted small when" />
+            <span v-if="b.commit" class="when muted small graph-meta">
+              <Icon v-if="b.pending" name="clock" :size="12" label="Analytics pending" />
+              <span class="sha">{{ shortSha(b.commit) }}</span>
+              <RelTime v-if="b.created" :at="b.created" />
+            </span>
+            <RelTime v-else-if="b.created" :at="b.created" class="muted small when" />
           </RouterLink>
         </li>
       </ul>
@@ -239,5 +267,11 @@ onBeforeUnmount(() => (open.value = false));
 .when {
   margin-left: auto;
   flex-shrink: 0;
+}
+
+.graph-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 </style>

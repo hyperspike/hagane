@@ -224,3 +224,31 @@ func TestPullImpact(t *testing.T) {
 		t.Fatalf("carol: %d %s", r.StatusCode(), r.Body)
 	}
 }
+
+// The fake graph lists the branches it has graphs for, for the SPA's
+// branch picker when serve has no graph database.
+func TestFakeGraphBranches(t *testing.T) {
+	h := newHarness(t)
+	bob := h.as(fixture.TokenBob)
+	list := func() []client.GraphBranch {
+		t.Helper()
+		r, err := bob.ListGraphBranchesWithResponse(ctx, "acme", "widgets", nil)
+		if err != nil || r.StatusCode() != 200 {
+			t.Fatalf("list: %v %d %s", err, r.StatusCode(), r.Body)
+		}
+		return r.JSON200.Branches
+	}
+	if b := list(); len(b) != 0 {
+		t.Fatalf("before a graph: %+v", b)
+	}
+	tip := h.srv.Git.Tip(fixture.RepoWidgets, "main")
+	h.srv.Graph.Put(fixture.RepoWidgets, "main", server.SampleGraph("main", tip, fixture.Now))
+	pending := server.SampleGraph("dev", tip, fixture.Now)
+	pending.Report.AnalyticsPending = true
+	h.srv.Graph.Put(fixture.RepoWidgets, "dev", pending)
+	h.srv.Graph.Put(fixture.RepoSite, "main", server.SampleGraph("main", tip, fixture.Now))
+	b := list()
+	if len(b) != 2 || b[0].Ref != "dev" || !b[0].AnalyticsPending || b[1].Ref != "main" || b[1].AnalyticsPending || b[1].CommitId != tip || !b[1].UpdatedAt.Equal(fixture.Now) {
+		t.Fatalf("branches = %+v", b)
+	}
+}
