@@ -264,3 +264,9 @@ SELECT key::text AS key FROM hagane_blob_garbage(sqlc.arg(lim)::int);
 
 -- name: BlobGarbageDone :exec
 SELECT hagane_blob_garbage_done(sqlc.arg(keys)::text[]);
+
+-- name: ActionsRunConcurrency :exec
+SELECT hagane_actions_run_concurrency(sqlc.arg(run)::bigint, sqlc.arg(grp)::text, sqlc.arg(cancel)::boolean, sqlc.arg(now)::timestamptz);
+
+-- name: ActionsJobConcurrency :exec
+SELECT hagane_actions_job_concurrency(sqlc.arg(job)::bigint, sqlc.arg(grp)::text, sqlc.arg(cancel)::boolean, sqlc.arg(now)::timestamptz);

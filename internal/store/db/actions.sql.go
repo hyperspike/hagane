@@ -402,6 +402,27 @@ func (q *Queries) ActionsHousekeep(ctx context.Context, arg ActionsHousekeepPara
 	return items, nil
 }
 
+const actionsJobConcurrency = `-- name: ActionsJobConcurrency :exec
+SELECT hagane_actions_job_concurrency($1::bigint, $2::text, $3::boolean, $4::timestamptz)
+`
+
+type ActionsJobConcurrencyParams struct {
+	Job    int64
+	Grp    string
+	Cancel bool
+	Now    time.Time
+}
+
+func (q *Queries) ActionsJobConcurrency(ctx context.Context, arg ActionsJobConcurrencyParams) error {
+	_, err := q.db.Exec(ctx, actionsJobConcurrency,
+		arg.Job,
+		arg.Grp,
+		arg.Cancel,
+		arg.Now,
+	)
+	return err
+}
+
 const actionsJobTimeout = `-- name: ActionsJobTimeout :exec
 SELECT hagane_actions_job_timeout($1::bigint, $2::int)
 `
@@ -576,6 +597,27 @@ func (q *Queries) ActionsRerun(ctx context.Context, arg ActionsRerunParams) (str
 	var result string
 	err := row.Scan(&result)
 	return result, err
+}
+
+const actionsRunConcurrency = `-- name: ActionsRunConcurrency :exec
+SELECT hagane_actions_run_concurrency($1::bigint, $2::text, $3::boolean, $4::timestamptz)
+`
+
+type ActionsRunConcurrencyParams struct {
+	Run    int64
+	Grp    string
+	Cancel bool
+	Now    time.Time
+}
+
+func (q *Queries) ActionsRunConcurrency(ctx context.Context, arg ActionsRunConcurrencyParams) error {
+	_, err := q.db.Exec(ctx, actionsRunConcurrency,
+		arg.Run,
+		arg.Grp,
+		arg.Cancel,
+		arg.Now,
+	)
+	return err
 }
 
 const actionsRuntime = `-- name: ActionsRuntime :many

@@ -54,8 +54,10 @@ type Event struct {
 type Planned struct {
 	Workflow string
 	Name     string
-	Jobs     []Job
-	Err      error
+	// Concurrency is the workflow's concurrency: group, if any.
+	Concurrency Concurrency
+	Jobs        []Job
+	Err         error
 }
 
 // Plan matches each workflow against ev, and splits each that matches into
@@ -89,7 +91,16 @@ func Plan(wfs []Workflow, ev Event, class, trust string) ([]Planned, error) {
 			continue
 		}
 		p := Planned{Workflow: wf.Path, Name: workflowName(w.Name, wf.Path)}
-		p.Jobs, p.Err = jobsOf(wf.Content, ev.Git, class, trust)
+		// github.workflow is this workflow's name.
+		var git *model.GithubContext
+		if ev.Git != nil {
+			g := *ev.Git
+			g.Workflow = p.Name
+			git = &g
+		}
+		if p.Concurrency, p.Err = concurrencyOf(w.RawConcurrency, "", nil, git); p.Err == nil {
+			p.Jobs, p.Err = jobsOf(wf.Content, git, class, trust)
+		}
 		out = append(out, p)
 	}
 	return out, nil
@@ -136,13 +147,18 @@ func jobsOf(content []byte, git *model.GithubContext, class, trust string) ([]Jo
 			return nil, fmt.Errorf("job %s: two jobs are named %q", id, name)
 		}
 		seen[key+"\x00"+name] = true
+		cc, err := concurrencyOf(job.RawConcurrency, id, job, git)
+		if err != nil {
+			return nil, fmt.Errorf("job %s: %w", id, err)
+		}
 		perms, err := JobPermissions(&swf.RawPermissions, &job.RawPermissions, trust)
 		if err != nil {
 			return nil, fmt.Errorf("job %s: %w", id, err)
 		}
 		jobs = append(jobs, Job{Key: key, Name: name, Payload: payload, RunsOn: job.RunsOn(), Class: class,
 			Needs: job.Needs(), If: strings.TrimSpace(job.If.Value), Permissions: perms,
-			IDToken: JobIDToken(&swf.RawPermissions, &job.RawPermissions, trust), Timeout: timeoutOf(job.TimeoutMinutes)})
+			IDToken: JobIDToken(&swf.RawPermissions, &job.RawPermissions, trust), Timeout: timeoutOf(job.TimeoutMinutes),
+			Concurrency: cc})
 	}
 	if len(jobs) == 0 {
 		return nil, fmt.Errorf("no jobs")
@@ -302,4 +318,54 @@ func timeoutOf(v string) int {
 		return MaxTimeout
 	}
 	return n
+}
+
+// Concurrency is a workflow's or job's concurrency: (§7): at most one run
+// or job of a repo's group runs, and one waits; a newer one cancels the
+// one waiting, and with CancelInProgress the one running too.
+type Concurrency struct {
+	Group            string
+	CancelInProgress bool
+}
+
+// MaxGroup is the longest concurrency group, as on GitHub.
+const MaxGroup = 400
+
+// concurrencyOf evaluates rc (nil: none) with the github context, and the
+// job's matrix when it's a job's. It's evaluated when the run is planned,
+// so needs' outputs (and vars) read as empty.
+func concurrencyOf(rc *model.RawConcurrency, id string, job *jobparser.Job, git *model.GithubContext) (Concurrency, error) {
+	if rc == nil || (rc.Group == "" && rc.RawExpression == "") {
+		return Concurrency{}, nil
+	}
+	// The interpreter looks the job up among the results; a workflow's
+	// concurrency is evaluated as a job of no needs.
+	var needs []string
+	if job != nil {
+		needs = job.Needs()
+	}
+	if id == "" {
+		id = "__workflow"
+	}
+	results := map[string]*jobparser.JobResult{id: {Needs: needs}}
+	group, cancel, err := jobparser.EvaluateConcurrency(rc, id, job, gitMap(git), results, nil, nil)
+	if err != nil {
+		return Concurrency{}, fmt.Errorf("concurrency: %w", err)
+	}
+	group = strings.TrimSpace(group)
+	if len(group) > MaxGroup {
+		return Concurrency{}, fmt.Errorf("concurrency: the group is longer than %d bytes", MaxGroup)
+	}
+	return Concurrency{Group: group, CancelInProgress: cancel && group != ""}, nil
+}
+
+// gitMap is the github context as EvaluateConcurrency takes it.
+func gitMap(g *model.GithubContext) map[string]any {
+	if g == nil {
+		return map[string]any{}
+	}
+	return map[string]any{"workflow": g.Workflow, "run_id": g.RunID, "run_number": g.RunNumber, "actor": g.Actor,
+		"repository": g.Repository, "event_name": g.EventName, "sha": g.Sha, "ref": g.Ref, "ref_name": g.RefName,
+		"ref_type": g.RefType, "head_ref": g.HeadRef, "base_ref": g.BaseRef, "job": g.Job,
+		"repository_owner": g.RepositoryOwner, "event": g.Event}
 }

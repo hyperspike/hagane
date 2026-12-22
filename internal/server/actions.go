@@ -194,6 +194,14 @@ func (s *Server) triggerRuns(ctx context.Context, svc *actions.Service, ev db.Ac
 		matchRef = "refs/heads/" + t.baseRef
 	}
 	gh := &model.GithubContext{Event: map[string]any{}, EventName: t.event, Ref: ref, Sha: sha, HeadRef: t.headRef, BaseRef: t.baseRef}
+	switch {
+	case strings.HasPrefix(ref, "refs/heads/"):
+		gh.RefName, gh.RefType = strings.TrimPrefix(ref, "refs/heads/"), "branch"
+	case strings.HasPrefix(ref, "refs/tags/"):
+		gh.RefName, gh.RefType = strings.TrimPrefix(ref, "refs/tags/"), "tag"
+	case strings.HasPrefix(ref, "refs/pull/"):
+		gh.RefName = strings.TrimPrefix(ref, "refs/") // as GitHub has it: pull/N/merge
+	}
 	if t.number != 0 {
 		pr := map[string]any{"number": t.number, "head": map[string]any{"ref": t.headRef, "sha": t.sha},
 			"base": map[string]any{"ref": t.baseRef, "sha": t.before}}
@@ -206,7 +214,7 @@ func (s *Server) triggerRuns(ctx context.Context, svc *actions.Service, ev db.Ac
 	}
 	for _, p := range planned {
 		run := actions.Run{Repo: ev.RepoID, Workflow: p.Workflow, Name: p.Name, Event: t.event, Ref: ref, Sha: sha,
-			Source: source, Actor: &ev.ActorID, Trust: d.Trust, Jobs: p.Jobs,
+			Source: source, Actor: &ev.ActorID, Trust: d.Trust, Jobs: p.Jobs, Concurrency: p.Concurrency,
 			TriggerKey: strings.Join([]string{t.event, t.action, strconv.FormatInt(t.number, 10), t.ref, t.sha, p.Workflow}, ":")}
 		if p.Err != nil {
 			run.Err = p.Err.Error()

@@ -210,6 +210,8 @@ Two new rule types join the rulesets, next to required_status_checks and the com
 
 **Concurrency** (`concurrency:` on the workflow or job) supports both queue-behind and `cancel-in-progress`.
 
+- *As built (A7, concurrency):* 00063. Groups are evaluated when the run is planned, with the github context (`github.workflow` is the workflow's name) and the job's matrix, so `needs` and `vars` read as empty. A run or job entering its repo's group cancels the one waiting there, and with `cancel-in-progress` the one running. A job enters when it's queued (a trigger), so a rerun enters again. `hagane_runner_take` skips a job whose run's group or own group has another one running. A run or job leaving its group moves the tasks version, so runners ask again.
+
 ## 8. Secrets, variables, artifacts, cache, logs
 
 - **Secrets:**

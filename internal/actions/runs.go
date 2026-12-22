@@ -29,8 +29,10 @@ type Run struct {
 	TriggerKey string
 	// Err is why the workflow can't run: the run is made failed, with no
 	// jobs.
-	Err  string
-	Jobs []Job
+	Err string
+	// Concurrency is the workflow's concurrency: group, if any.
+	Concurrency Concurrency
+	Jobs        []Job
 }
 
 // Job is one job of a run, as the single-job workflow a runner is given.
@@ -51,6 +53,8 @@ type Job struct {
 	IDToken bool
 	// Timeout is its timeout-minutes: MaxTimeout when 0.
 	Timeout int
+	// Concurrency is the job's concurrency: group, if any.
+	Concurrency Concurrency
 }
 
 // MaxTimeout is the most minutes a job runs (and its default), as on
@@ -77,6 +81,14 @@ func (s *Service) Enqueue(ctx context.Context, r Run) (id, number int64, err err
 		return 0, 0, nil
 	}
 	run := runs[0]
+	if r.Err == "" && r.Concurrency.Group != "" {
+		// Before its jobs, so the runs it cancels are gone when they're
+		// queued.
+		if err := q.ActionsRunConcurrency(ctx, db.ActionsRunConcurrencyParams{Run: run.ID, Grp: r.Concurrency.Group,
+			Cancel: r.Concurrency.CancelInProgress, Now: now}); err != nil {
+			return 0, 0, fmt.Errorf("actions: a run's concurrency: %w", err)
+		}
+	}
 	if r.Err == "" {
 		for _, j := range r.Jobs {
 			jid, err := q.ActionsAddJob(ctx, db.ActionsAddJobParams{Run: run.ID, Key: j.Key, Name: j.Name, Payload: j.Payload,
@@ -84,6 +96,12 @@ func (s *Service) Enqueue(ctx context.Context, r Run) (id, number int64, err err
 				Permissions: permsOr(j.Permissions), IDToken: j.IDToken, Now: now})
 			if err != nil {
 				return 0, 0, fmt.Errorf("actions: job %s: %w", j.Key, err)
+			}
+			if j.Concurrency.Group != "" {
+				if err := q.ActionsJobConcurrency(ctx, db.ActionsJobConcurrencyParams{Job: jid, Grp: j.Concurrency.Group,
+					Cancel: j.Concurrency.CancelInProgress, Now: now}); err != nil {
+					return 0, 0, fmt.Errorf("actions: job %s: %w", j.Key, err)
+				}
 			}
 			if j.Timeout > 0 && j.Timeout < MaxTimeout {
 				if err := q.ActionsJobTimeout(ctx, db.ActionsJobTimeoutParams{Job: jid, Minutes: int32(j.Timeout)}); err != nil {
