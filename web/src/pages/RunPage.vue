@@ -8,6 +8,7 @@ import { useRoute, useRouter } from "vue-router";
 import { api } from "@/api/client";
 import type { WorkflowJob, WorkflowRun } from "@/api/types";
 import JobLog from "@/components/actions/JobLog.vue";
+import RunArtifacts from "@/components/actions/RunArtifacts.vue";
 import Avatar from "@/components/Avatar.vue";
 import ErrorState from "@/components/ErrorState.vue";
 import Icon from "@/components/Icon.vue";
@@ -222,6 +223,7 @@ async function decide(what: "approve" | "always" | "deny") {
           <JobLog :repo="repoRef" :job="job" :attempt="attempt" />
         </div>
       </div>
+      <RunArtifacts :repo="repoRef" :run="run.number" :jobs="jobs" :can-delete="can" />
     </template>
   </div>
 </template>
