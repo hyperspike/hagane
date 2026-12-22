@@ -21,6 +21,7 @@ import IssueHeader from "@/components/issues/IssueHeader.vue";
 import StateBadge from "@/components/issues/StateBadge.vue";
 import MergeBox from "@/components/pulls/MergeBox.vue";
 import PullFiles, { type Draft } from "@/components/pulls/PullFiles.vue";
+import PullImpact from "@/components/graph/PullImpact.vue";
 import ReviewThread from "@/components/pulls/ReviewThread.vue";
 import { plural, shortSha } from "@/lib/format";
 import { commitLink, param, pullLink, pullsLink, treeLink } from "@/lib/links";
@@ -37,7 +38,10 @@ const { ref: repoRef, repo } = useRepo();
 const number = computed(() => Number(param(route.params.number)));
 const at = computed(() => ({ ...repoRef.value, number: number.value }));
 const key = computed(() => `${repoRef.value.owner}/${repoRef.value.repo}!${number.value}`);
-const tab = computed(() => (route.name === "pull-files" ? "files" : route.name === "pull-commits" ? "commits" : ""));
+const TABS: Record<string, string> = { "pull-files": "files", "pull-commits": "commits", "pull-impact": "impact" };
+const tab = computed(() => TABS[String(route.name)] ?? "");
+// The Impact tab shows the code's structure, so it needs code read access.
+const canImpact = computed(() => !!repo.data?.viewer_permissions?.includes("repo.contents.read"));
 
 const getPull = () => call(api.GET("/repos/{owner}/{repo}/pulls/{number}", { params: { path: at.value } }));
 const getReviews = () => call(api.GET("/repos/{owner}/{repo}/pulls/{number}/reviews", { params: { path: at.value, query: { render: "html" } } })).then((p) => p.items);
@@ -256,6 +260,9 @@ const review_ = (item: TimelineItem) => reviewById.value.get(str(item, "review_i
           <RouterLink :to="pullLink(repoRef, p.number, 'files')" :class="{ on: tab === 'files' }" :aria-current="tab === 'files' ? 'page' : undefined">
             <Icon name="file" />Files changed <span class="count">{{ p.changed_files }}</span>
           </RouterLink>
+          <RouterLink v-if="canImpact" :to="pullLink(repoRef, p.number, 'impact')" :class="{ on: tab === 'impact' }" :aria-current="tab === 'impact' ? 'page' : undefined">
+            <Icon name="graph" />Impact
+          </RouterLink>
           <span class="spacer" />
           <span class="small"><span class="add">+{{ p.additions }}</span> <span class="del">−{{ p.deletions }}</span></span>
         </nav>
@@ -447,6 +454,8 @@ const review_ = (item: TimelineItem) => reviewById.value.get(str(item, "review_i
         </ul>
       </section>
 
+      <PullImpact v-else-if="tab === 'impact'" :repo="repoRef" :pull="p" />
+
       <template v-else>
         <p v-if="t.error" class="text-danger" role="alert">{{ t.error }}</p>
         <PullFiles
@@ -490,10 +499,14 @@ const review_ = (item: TimelineItem) => reviewById.value.get(str(item, "review_i
   gap: var(--space-4);
   margin-top: var(--space-4);
   border-bottom: var(--border-width) solid var(--color-border-default);
+  overflow-x: auto;
+  scrollbar-width: none;
 }
 
 .pull-tabs a {
   display: inline-flex;
+  flex: none;
+  white-space: nowrap;
   align-items: center;
   gap: var(--space-1);
   padding: var(--space-2) var(--space-1);

@@ -4636,6 +4636,35 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/repos/{owner}/{repo}/pulls/{number}/impact": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Get a pull request's impact on the code graph
+         * @description The pull request's Impact panel: what it changes in the base branch's
+         *     code graph, what depends on that, which tests to run and which
+         *     communities it touches. Needs `repo.pulls.read` as well as the
+         *     permission below, since it shows the code's structure. 404
+         *     `graph_not_built` when the base branch has no graph.
+         */
+        get: operations["getPullImpact"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/user/approvals": {
         parameters: {
             query?: never;
@@ -6606,6 +6635,88 @@ export interface components {
             more_outgoing: boolean;
             /** @description A complex function in a file that changes often: the riskiest code to change. */
             hotspot: boolean;
+        };
+        GraphFileImpact: {
+            path: string;
+            /** @description Its declarations that depend on the change. */
+            nodes: number;
+        };
+        GraphCommunityImpact: {
+            id: number;
+            label: string;
+            /** @description Its changed declarations. */
+            changed: number;
+            /** @description Its declarations that depend on a changed one. */
+            dependents: number;
+        };
+        /** @description A test that depends on the change. */
+        GraphTestCase: {
+            key: string;
+            name: string;
+            file: string;
+            kind: string;
+            framework?: string;
+            /** @description Dependency hops from the change, when known. */
+            depth?: number;
+        };
+        /** @description A command that runs a group of the affected tests. */
+        GraphTestRun: {
+            framework: string;
+            tests: number;
+            command: string;
+        };
+        /** @description A file that usually changes with a changed one, which the change leaves alone. */
+        GraphChangePartner: {
+            /** @description The changed file. */
+            file: string;
+            /** @description The file it usually changes with. */
+            partner: string;
+            /** @description The share of the rarer file's commits that touched both, in steps of 10. */
+            confidence: number;
+        };
+        /**
+         * @description What a pull request changes in its base branch's code graph and what
+         *     depends on it: the blast radius, the tests to run, the communities it
+         *     touches, and files that usually change with it but don't here.
+         */
+        GraphImpact: {
+            base_ref: string;
+            /** @description The commit the base graph reflects. */
+            base_commit_id: string;
+            /** @description The head branch, when its graph was compared with the base's. */
+            head_ref?: string;
+            /**
+             * @description graph: the head branch's graph was compared with the base's, so only
+             *     changed declarations count. files: every declaration in a changed
+             *     file counts, because the head has no graph (a fork's branch, or one
+             *     not built yet).
+             * @enum {string}
+             */
+            mode: "graph" | "files";
+            /** @description Changed files the base graph has nodes for. */
+            files: number;
+            /** @description Changed paths it has none for: new, deleted or not extracted. */
+            unmatched_files: number;
+            /** @description Changed declarations. */
+            changed: number;
+            /** @description The most connected changed declarations. */
+            changed_top: components["schemas"]["GraphNode"][];
+            /** @description Declarations outside the changed files that depend on a changed one. */
+            dependents: number;
+            /** @description Most dependents first. */
+            dependent_files: components["schemas"]["GraphFileImpact"][];
+            communities: components["schemas"]["GraphCommunityImpact"][];
+            /** @description The tests that depend on the change, nearest first (at most 200). */
+            tests: components["schemas"]["GraphTestCase"][];
+            /** @description The commands that run them. */
+            test_runs: components["schemas"]["GraphTestRun"][];
+            /** @description The search for tests stopped early. */
+            tests_capped: boolean;
+            changes_with: components["schemas"]["GraphChangePartner"][];
+            /** @description The search for dependents stopped early: there are more. */
+            capped: boolean;
+            /** @description The impact in a sentence or two. */
+            summary: string;
         };
         Team: {
             /** Format: uuid */
@@ -15899,6 +16010,39 @@ export interface operations {
             };
             304: components["responses"]["NotModifiedResponse"];
             400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getPullImpact: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description An `ETag` from an earlier read; 304 when it still holds. */
+                "If-None-Match"?: components["parameters"]["IfNoneMatchParam"];
+            };
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The impact. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GraphImpact"];
+                };
+            };
+            304: components["responses"]["NotModifiedResponse"];
             404: components["responses"]["NotFoundResponse"];
             default: components["responses"]["ErrorResponse"];
         };

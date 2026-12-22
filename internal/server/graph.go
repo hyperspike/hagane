@@ -24,6 +24,17 @@ type Graph interface {
 	// Node is one node by key and up to limit edges each way
 	// (codegraph.Service.Node), or ErrNoNode.
 	Node(ctx context.Context, repo RepoKey, branch, key string, limit int) (api.GraphNodeDetail, error)
+	// Impact is what a change does to the base branch's graph
+	// (codegraph.Service.Impact): ErrNoGraph when the base has none.
+	Impact(ctx context.Context, repo RepoKey, in GraphImpactInput) (api.GraphImpact, error)
+}
+
+// GraphImpactInput names a change: the branch it merges into, its own
+// branch when that is in the same repo (its graph is compared with the
+// base's when it has one), and the paths it changes.
+type GraphImpactInput struct {
+	Base, Head string
+	Files      []string
 }
 
 var (
@@ -129,4 +140,76 @@ func (s *Server) GetGraphNode(ctx context.Context, req api.GetGraphNodeRequestOb
 		return api.GetGraphNode304Response{Headers: api.NotModifiedResponseResponseHeaders{ETag: etag}}, err
 	}
 	return api.GetGraphNode200JSONResponse{Body: d, Headers: api.GetGraphNode200ResponseHeaders{ETag: etag, CacheControl: cacheRevalidate}}, nil
+}
+
+// maxImpactFiles bounds the paths a pull request's impact is asked about,
+// as codegraph.MaxImpactFiles does; compareFilesPage is how many a
+// CompareFiles call reads at once.
+const (
+	maxImpactFiles   = 3000
+	compareFilesPage = 300
+)
+
+// GetPullImpact answers a pull request's Impact panel. It shows the code's
+// structure, so the operation needs repo.contents.read, and being about a
+// pull request, this needs repo.pulls.read too.
+func (s *Server) GetPullImpact(ctx context.Context, req api.GetPullImpactRequestObject) (api.GetPullImpactResponseObject, error) {
+	sc := s.issueScope(ctx)
+	if !sc.has("repo.pulls.read") {
+		return nil, noPull(req.Number)
+	}
+	pr, err := s.reread(ctx, sc, req.Number)
+	if err != nil {
+		return nil, err
+	}
+	in := GraphImpactInput{Base: pr.Base.Ref}
+	if !pr.Head.CrossRepo && pr.Head.Sha != "" {
+		in.Head = pr.Head.Ref
+	}
+	if s.graph == nil {
+		return nil, noGraph(in.Base)
+	}
+	if in.Files, err = s.pullPaths(ctx, sc.repo.key(), pr); err != nil {
+		return nil, err
+	}
+	im, err := s.graph.Impact(ctx, sc.repo.key(), in)
+	if err != nil {
+		return nil, graphError(err, in.Base)
+	}
+	etag, same, err := graphETag("pull-impact", im, req.Params.IfNoneMatch)
+	if err != nil || same {
+		return api.GetPullImpact304Response{Headers: api.NotModifiedResponseResponseHeaders{ETag: etag}}, err
+	}
+	return api.GetPullImpact200JSONResponse{Body: im, Headers: api.GetPullImpact200ResponseHeaders{ETag: etag, CacheControl: cacheRevalidate}}, nil
+}
+
+// pullPaths are the paths a pull request changes, from its merge base
+// to its head (or the commit that merged it), with the old side of a
+// rename: the base graph knows a file by its old name.
+func (s *Server) pullPaths(ctx context.Context, repo RepoKey, pr api.Pull) ([]string, error) {
+	head := pr.Head.Sha
+	if head == "" {
+		head = pr.MergeCommitSha
+	}
+	if head == "" || pr.MergeBaseSha == "" {
+		return nil, nil
+	}
+	var paths []string
+	for offset := 0; len(paths) < maxImpactFiles; {
+		files, total, _, err := s.git.CompareFiles(ctx, repo, pr.MergeBaseSha, head, offset, compareFilesPage)
+		if err != nil {
+			return nil, gitError(err)
+		}
+		for _, f := range files {
+			paths = append(paths, f.Path)
+			if f.OldPath != "" && f.OldPath != f.Path {
+				paths = append(paths, f.OldPath)
+			}
+		}
+		offset += len(files)
+		if len(files) == 0 || offset >= total {
+			break
+		}
+	}
+	return paths[:min(len(paths), maxImpactFiles)], nil
 }

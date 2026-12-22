@@ -3809,6 +3809,69 @@
     }
   },
   {
+    "name": "get_pull_impact",
+    "title": "Get a pull request's impact on the code graph",
+    "description": "Get a pull request's impact on the code graph. The pull request's Impact panel: what it changes in the base branch's\ncode graph, what depends on that, which tests to run and which\ncommunities it touches. Needs `repo.pulls.read` as well as the\npermission below, since it shows the code's structure. 404\n`graph_not_built` when the base branch has no graph.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "if_none_match": {
+          "description": "An `ETag` from an earlier read; 304 when it still holds.",
+          "type": "string"
+        },
+        "number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "number",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "if_none_match": {
+          "in": "header",
+          "name": "If-None-Match"
+        },
+        "number": {
+          "in": "path",
+          "name": "number"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "getPullImpact",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/pulls/{number}/impact"
+    }
+  },
+  {
     "name": "get_raw_blob",
     "title": "Get a file's bytes",
     "description": "Get a file's bytes. Streams the file (gitdb `BlobService.GetBlob`), for downloads and files\nover getBlob's cap. Served with `Content-Disposition: attachment` and a\nsandboxing CSP until the user-content domain exists (README §4.7).",

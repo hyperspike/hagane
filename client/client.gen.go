@@ -429,6 +429,24 @@ func (e FileStatStatus) Valid() bool {
 	}
 }
 
+// Defines values for GraphImpactMode.
+const (
+	Files GraphImpactMode = "files"
+	Graph GraphImpactMode = "graph"
+)
+
+// Valid indicates whether the value is a known member of the GraphImpactMode enum.
+func (e GraphImpactMode) Valid() bool {
+	switch e {
+	case Files:
+		return true
+	case Graph:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for GraphNeighborDirection.
 const (
 	In  GraphNeighborDirection = "in"
@@ -3377,6 +3395,18 @@ type GitToken struct {
 	Username string `json:"username"`
 }
 
+// GraphChangePartner A file that usually changes with a changed one, which the change leaves alone.
+type GraphChangePartner struct {
+	// Confidence The share of the rarer file's commits that touched both, in steps of 10.
+	Confidence int `json:"confidence"`
+
+	// File The changed file.
+	File string `json:"file"`
+
+	// Partner The file it usually changes with.
+	Partner string `json:"partner"`
+}
+
 // GraphCommunity A cluster of densely connected nodes (Leiden).
 type GraphCommunity struct {
 	// Directory Where most of its nodes live.
@@ -3389,6 +3419,17 @@ type GraphCommunity struct {
 
 	// Size Its nodes.
 	Size int64 `json:"size"`
+}
+
+// GraphCommunityImpact defines model for GraphCommunityImpact.
+type GraphCommunityImpact struct {
+	// Changed Its changed declarations.
+	Changed int `json:"changed"`
+
+	// Dependents Its declarations that depend on a changed one.
+	Dependents int    `json:"dependents"`
+	Id         int    `json:"id"`
+	Label      string `json:"label"`
 }
 
 // GraphCycle Modules that import each other in a loop. Imports from test code are left out.
@@ -3417,6 +3458,72 @@ type GraphEndpoint struct {
 	Key            string `json:"key"`
 	Kind           string `json:"kind"`
 }
+
+// GraphFileImpact defines model for GraphFileImpact.
+type GraphFileImpact struct {
+	// Nodes Its declarations that depend on the change.
+	Nodes int    `json:"nodes"`
+	Path  string `json:"path"`
+}
+
+// GraphImpact What a pull request changes in its base branch's code graph and what
+// depends on it: the blast radius, the tests to run, the communities it
+// touches, and files that usually change with it but don't here.
+type GraphImpact struct {
+	// BaseCommitId The commit the base graph reflects.
+	BaseCommitId string `json:"base_commit_id"`
+	BaseRef      string `json:"base_ref"`
+
+	// Capped The search for dependents stopped early: there are more.
+	Capped bool `json:"capped"`
+
+	// Changed Changed declarations.
+	Changed int `json:"changed"`
+
+	// ChangedTop The most connected changed declarations.
+	ChangedTop  []GraphNode            `json:"changed_top"`
+	ChangesWith []GraphChangePartner   `json:"changes_with"`
+	Communities []GraphCommunityImpact `json:"communities"`
+
+	// DependentFiles Most dependents first.
+	DependentFiles []GraphFileImpact `json:"dependent_files"`
+
+	// Dependents Declarations outside the changed files that depend on a changed one.
+	Dependents int `json:"dependents"`
+
+	// Files Changed files the base graph has nodes for.
+	Files int `json:"files"`
+
+	// HeadRef The head branch, when its graph was compared with the base's.
+	HeadRef *string `json:"head_ref,omitempty"`
+
+	// Mode graph: the head branch's graph was compared with the base's, so only
+	// changed declarations count. files: every declaration in a changed
+	// file counts, because the head has no graph (a fork's branch, or one
+	// not built yet).
+	Mode GraphImpactMode `json:"mode"`
+
+	// Summary The impact in a sentence or two.
+	Summary string `json:"summary"`
+
+	// TestRuns The commands that run them.
+	TestRuns []GraphTestRun `json:"test_runs"`
+
+	// Tests The tests that depend on the change, nearest first (at most 200).
+	Tests []GraphTestCase `json:"tests"`
+
+	// TestsCapped The search for tests stopped early.
+	TestsCapped bool `json:"tests_capped"`
+
+	// UnmatchedFiles Changed paths it has none for: new, deleted or not extracted.
+	UnmatchedFiles int `json:"unmatched_files"`
+}
+
+// GraphImpactMode graph: the head branch's graph was compared with the base's, so only
+// changed declarations count. files: every declaration in a changed
+// file counts, because the head has no graph (a fork's branch, or one
+// not built yet).
+type GraphImpactMode string
 
 // GraphNeighbor One edge to or from a node, with the node at the other end.
 type GraphNeighbor struct {
@@ -3564,12 +3671,30 @@ type GraphSurprise struct {
 	Why string `json:"why"`
 }
 
+// GraphTestCase A test that depends on the change.
+type GraphTestCase struct {
+	// Depth Dependency hops from the change, when known.
+	Depth     *int    `json:"depth,omitempty"`
+	File      string  `json:"file"`
+	Framework *string `json:"framework,omitempty"`
+	Key       string  `json:"key"`
+	Kind      string  `json:"kind"`
+	Name      string  `json:"name"`
+}
+
 // GraphTestInfo Set on test declarations.
 type GraphTestInfo struct {
 	Framework *string `json:"framework,omitempty"`
 
 	// Kind test, benchmark, fuzz, example and so on.
 	Kind string `json:"kind"`
+}
+
+// GraphTestRun A command that runs a group of the affected tests.
+type GraphTestRun struct {
+	Command   string `json:"command"`
+	Framework string `json:"framework"`
+	Tests     int    `json:"tests"`
 }
 
 // HighlightRun [class, text]
@@ -6394,6 +6519,12 @@ type ListPullReviewCommentsParams struct {
 
 // ListPullReviewCommentsParamsRender defines parameters for ListPullReviewComments.
 type ListPullReviewCommentsParamsRender string
+
+// GetPullImpactParams defines parameters for GetPullImpact.
+type GetPullImpactParams struct {
+	// IfNoneMatch An `ETag` from an earlier read; 304 when it still holds.
+	IfNoneMatch *IfNoneMatchParam `json:"If-None-Match,omitempty"`
+}
 
 // MergePullParams defines parameters for MergePull.
 type MergePullParams struct {
@@ -9639,6 +9770,17 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /repos/{owner}/{repo}/pulls/{number}/conflicts (the `ResolvePullConflicts` operationId).
 	ResolvePullConflicts(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, body ResolvePullConflictsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetPullImpact Get a pull request's impact on the code graph
+	//
+	// The pull request's Impact panel: what it changes in the base branch's
+	// code graph, what depends on that, which tests to run and which
+	// communities it touches. Needs `repo.pulls.read` as well as the
+	// permission below, since it shows the code's structure. 404
+	// `graph_not_built` when the base branch has no graph.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/pulls/{number}/impact (the `GetPullImpact` operationId).
+	GetPullImpact(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, params *GetPullImpactParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// MergePullWithBody Merge a pull request
 	//
@@ -15925,6 +16067,27 @@ func (c *Client) ResolvePullConflictsWithBody(ctx context.Context, owner OwnerPa
 // Corresponds with POST /repos/{owner}/{repo}/pulls/{number}/conflicts (the `ResolvePullConflicts` operationId).
 func (c *Client) ResolvePullConflicts(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, body ResolvePullConflictsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewResolvePullConflictsRequest(c.Server, owner, repo, number, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetPullImpact Get a pull request's impact on the code graph
+//
+// The pull request's Impact panel: what it changes in the base branch's
+// code graph, what depends on that, which tests to run and which
+// communities it touches. Needs `repo.pulls.read` as well as the
+// permission below, since it shows the code's structure. 404
+// `graph_not_built` when the base branch has no graph.
+//
+// Corresponds with GET /repos/{owner}/{repo}/pulls/{number}/impact (the `GetPullImpact` operationId).
+func (c *Client) GetPullImpact(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, params *GetPullImpactParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetPullImpactRequest(c.Server, owner, repo, number, params)
 	if err != nil {
 		return nil, err
 	}
@@ -31087,6 +31250,69 @@ func NewResolvePullConflictsRequestWithBody(server string, owner OwnerParam, rep
 	return req, nil
 }
 
+// NewGetPullImpactRequest constructs an http.Request for the GetPullImpact method
+func NewGetPullImpactRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, params *GetPullImpactParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "number", number, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/pulls/" + pathParam2 + "/impact"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.IfNoneMatch != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "If-None-Match", *params.IfNoneMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("If-None-Match", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
 // NewMergePullRequest calls the generic MergePull builder with application/json body
 func NewMergePullRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, params *MergePullParams, body MergePullJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -36484,6 +36710,19 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /repos/{owner}/{repo}/pulls/{number}/conflicts (the `ResolvePullConflicts` operationId).
 	ResolvePullConflictsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, body ResolvePullConflictsJSONRequestBody, reqEditors ...RequestEditorFn) (*ResolvePullConflictsResponse, error)
+
+	// GetPullImpactWithResponse Get a pull request's impact on the code graph
+	//
+	// The pull request's Impact panel: what it changes in the base branch's
+	// code graph, what depends on that, which tests to run and which
+	// communities it touches. Needs `repo.pulls.read` as well as the
+	// permission below, since it shows the code's structure. 404
+	// `graph_not_built` when the base branch has no graph.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/pulls/{number}/impact (the `GetPullImpact` operationId).
+	GetPullImpactWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, params *GetPullImpactParams, reqEditors ...RequestEditorFn) (*GetPullImpactResponse, error)
 
 	// MergePullWithBodyWithResponse Merge a pull request
 	//
@@ -51305,6 +51544,76 @@ func (r ResolvePullConflictsResponse) ContentType() string {
 	return ""
 }
 
+// GetPullImpactResponse200Headers the declared response headers of an HTTP 200 response for GetPullImpact
+type GetPullImpactResponse200Headers struct {
+	CacheControl *string
+	ETag         *string
+}
+
+// GetPullImpactResponse304Headers the declared response headers of an HTTP 304 response for GetPullImpact
+type GetPullImpactResponse304Headers struct {
+	ETag *string
+}
+
+type GetPullImpactResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *GraphImpact
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *GetPullImpactResponse200Headers
+	// Headers304 the parsed response headers for an HTTP 304 response
+	Headers304 *GetPullImpactResponse304Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetPullImpactResponse) GetJSON200() *GraphImpact {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetPullImpactResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetPullImpactResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetPullImpactResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetPullImpactResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetPullImpactResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetPullImpactResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 // MergePullResponse202Headers the declared response headers of an HTTP 202 response for MergePull
 type MergePullResponse202Headers struct {
 	Location *string
@@ -58696,6 +59005,25 @@ func (c *ClientWithResponses) ResolvePullConflictsWithResponse(ctx context.Conte
 		return nil, err
 	}
 	return ParseResolvePullConflictsResponse(rsp)
+}
+
+// GetPullImpactWithResponse Get a pull request's impact on the code graph
+//
+// The pull request's Impact panel: what it changes in the base branch's
+// code graph, what depends on that, which tests to run and which
+// communities it touches. Needs `repo.pulls.read` as well as the
+// permission below, since it shows the code's structure. 404
+// `graph_not_built` when the base branch has no graph.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/pulls/{number}/impact (the `GetPullImpact` operationId).
+func (c *ClientWithResponses) GetPullImpactWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, params *GetPullImpactParams, reqEditors ...RequestEditorFn) (*GetPullImpactResponse, error) {
+	rsp, err := c.GetPullImpact(ctx, owner, repo, number, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetPullImpactResponse(rsp)
 }
 
 // MergePullWithBodyWithResponse Merge a pull request
@@ -70650,6 +70978,79 @@ func ParseResolvePullConflictsResponse(rsp *http.Response) (*ResolvePullConflict
 		}
 		response.ApplicationproblemJSONDefault = &dest
 
+	}
+
+	return response, nil
+}
+
+// ParseGetPullImpactResponse parses an HTTP response from a GetPullImpactWithResponse call
+func ParseGetPullImpactResponse(rsp *http.Response) (*GetPullImpactResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetPullImpactResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest GraphImpact
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case rsp.StatusCode == 304:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers GetPullImpactResponse200Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 304:
+		var headers GetPullImpactResponse304Headers
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		response.Headers304 = &headers
 	}
 
 	return response, nil

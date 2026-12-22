@@ -263,6 +263,11 @@ func serve(ctx context.Context, args []string) error {
 		fake.UserIDs = map[string]int64{"alice": fixtureAliceGitdb}
 		fake.SeedWorkflows(fixture.RepoWidgets, fixtureAliceGitdb)
 		git = fake
+		// A branch whose change the sample graph knows, for a pull
+		// request's Impact tab.
+		fake.MoveAs(fixture.RepoWidgets, "store-pool", fake.Tip(fixture.RepoWidgets, "main"), 0)
+		fake.Push(fixture.RepoWidgets, "store-pool", "Pool the store's connections", map[string]string{
+			"internal/store/store.go": "package store\n", "docs/pooling.md": "# Pooling\n"})
 		fg := server.NewFakeGraph()
 		fg.Put(fixture.RepoWidgets, "main", server.SampleGraph("main", fake.Tip(fixture.RepoWidgets, "main"), fixture.Now))
 		graph = fg

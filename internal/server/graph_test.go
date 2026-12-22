@@ -154,3 +154,73 @@ func TestGraphNode(t *testing.T) {
 		t.Fatalf("carol: %d %s", r.StatusCode(), r.Body)
 	}
 }
+
+// A pull request's Impact panel: its changed paths against the base
+// branch's graph, by file when the head has no graph and by graph when it
+// has.
+func TestPullImpact(t *testing.T) {
+	h := newHarness(t)
+	bob := h.as(fixture.TokenBob)
+	br, err := bob.CreateBranchWithResponse(ctx, "acme", "widgets", client.CreateBranch{Name: "impact", From: "main"})
+	if err != nil || br.StatusCode() != 201 {
+		t.Fatalf("branch: %v %s", err, br.Body)
+	}
+	h.srv.Git.Push(fixture.RepoWidgets, "impact", "Pool the store's connections", map[string]string{
+		"internal/store/store.go": "package store\n",
+		"docs/pooling.md":         "# Pooling\n",
+	})
+	cr, err := bob.CreatePullWithResponse(ctx, "acme", "widgets", client.CreatePull{Title: "Pool connections", Head: "impact", Base: "main"})
+	if err != nil || cr.StatusCode() != 201 {
+		t.Fatalf("open: %v %s", err, cr.Body)
+	}
+	n := cr.JSON201.Number
+
+	if r, _ := bob.GetPullImpactWithResponse(ctx, "acme", "widgets", n, nil); r.StatusCode() != 404 || code(t, r.Body) != "graph_not_built" {
+		t.Fatalf("no graph: %d %s", r.StatusCode(), r.Body)
+	}
+	g := server.SampleGraph("main", h.srv.Git.Tip(fixture.RepoWidgets, "main"), fixture.Now)
+	h.srv.Graph.Put(fixture.RepoWidgets, "main", g)
+
+	r, err := bob.GetPullImpactWithResponse(ctx, "acme", "widgets", n, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.StatusCode() != 200 {
+		t.Fatalf("impact: %d %s", r.StatusCode(), r.Body)
+	}
+	im := r.JSON200
+	var changed, tests []string
+	for _, c := range im.ChangedTop {
+		changed = append(changed, c.Name)
+	}
+	for _, c := range im.Tests {
+		tests = append(tests, c.Name)
+	}
+	// store.go is in the graph, the new doc isn't; Open and Store change,
+	// and eight declarations elsewhere depend on them within two hops.
+	if im.Mode != "files" || val(im.HeadRef) != "" || im.BaseRef != "main" || im.Files != 1 || im.UnmatchedFiles != 1 ||
+		strings.Join(changed, ",") != "Open,Store" || im.Dependents != 8 || strings.Join(tests, ",") != "TestOpen,TestValidate" {
+		t.Fatalf("impact = %+v", im)
+	}
+	if len(im.ChangesWith) != 1 || im.ChangesWith[0].Partner != "internal/store/migrations.sql" {
+		t.Fatalf("changes with = %+v", im.ChangesWith)
+	}
+
+	// With a graph of its own, the head is compared with the base.
+	h.srv.Graph.Put(fixture.RepoWidgets, "impact", g)
+	r, _ = bob.GetPullImpactWithResponse(ctx, "acme", "widgets", n, nil)
+	if r.StatusCode() != 200 || r.JSON200.Mode != "graph" || val(r.JSON200.HeadRef) != "impact" {
+		t.Fatalf("graph mode: %d %s", r.StatusCode(), r.Body)
+	}
+	etag := r.HTTPResponse.Header.Get("ETag")
+	if again, _ := bob.GetPullImpactWithResponse(ctx, "acme", "widgets", n, &client.GetPullImpactParams{IfNoneMatch: &etag}); again.StatusCode() != 304 {
+		t.Fatalf("revalidate: %d", again.StatusCode())
+	}
+
+	if r, _ := bob.GetPullImpactWithResponse(ctx, "acme", "widgets", 999, nil); r.StatusCode() != 404 {
+		t.Fatalf("no such pull: %d", r.StatusCode())
+	}
+	if r, _ := h.as(fixture.TokenCarol).GetPullImpactWithResponse(ctx, "acme", "widgets", n, nil); r.StatusCode() != 404 || code(t, r.Body) != "not_found" {
+		t.Fatalf("carol: %d %s", r.StatusCode(), r.Body)
+	}
+}

@@ -470,6 +470,8 @@ paths:
     $ref: paths/graph-report.yaml
   /repos/{owner}/{repo}/graph/nodes/{key}:
     $ref: paths/graph-node.yaml
+  /repos/{owner}/{repo}/pulls/{number}/impact:
+    $ref: paths/repo-pull-impact.yaml
   /user/approvals:
     $ref: paths/user-approvals.yaml
   /user/git-tokens:
@@ -1269,6 +1271,18 @@ components:
       $ref: components/graph.yaml#/GraphNeighbor
     GraphNodeDetail:
       $ref: components/graph.yaml#/GraphNodeDetail
+    GraphFileImpact:
+      $ref: components/graph.yaml#/GraphFileImpact
+    GraphCommunityImpact:
+      $ref: components/graph.yaml#/GraphCommunityImpact
+    GraphTestCase:
+      $ref: components/graph.yaml#/GraphTestCase
+    GraphTestRun:
+      $ref: components/graph.yaml#/GraphTestRun
+    GraphChangePartner:
+      $ref: components/graph.yaml#/GraphChangePartner
+    GraphImpact:
+      $ref: components/graph.yaml#/GraphImpact
     Team:
       $ref: components/teams.yaml#/Team
     TeamPage:

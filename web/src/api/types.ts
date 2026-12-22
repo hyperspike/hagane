@@ -73,3 +73,4 @@ export type GraphSurprise = S["GraphSurprise"];
 export type GraphCycle = S["GraphCycle"];
 export type GraphNodeDetail = S["GraphNodeDetail"];
 export type GraphNeighbor = S["GraphNeighbor"];
+export type GraphImpact = S["GraphImpact"];

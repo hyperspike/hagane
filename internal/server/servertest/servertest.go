@@ -29,7 +29,7 @@ type Fixture struct {
 	// Graph is the fake code graph: no branch has a graph until a test
 	// puts one.
 	Graph *server.FakeGraph
-	DB  *pgtest.DB
+	DB    *pgtest.DB
 	// SPIFFEClient fetches SPIFFE bundles: set its Transport to reach a
 	// test's bundle endpoint.
 	SPIFFEClient *http.Client

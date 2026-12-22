@@ -177,3 +177,100 @@ GraphReport:
     cycles:
       type: array
       items: {$ref: '#/GraphCycle'}
+GraphFileImpact:
+  type: object
+  required: [path, nodes]
+  properties:
+    path: {type: string}
+    nodes: {type: integer, description: 'Its declarations that depend on the change.'}
+GraphCommunityImpact:
+  type: object
+  required: [id, label, changed, dependents]
+  properties:
+    id: {type: integer}
+    label: {type: string}
+    changed: {type: integer, description: Its changed declarations.}
+    dependents: {type: integer, description: Its declarations that depend on a changed one.}
+GraphTestCase:
+  type: object
+  description: A test that depends on the change.
+  required: [key, name, file, kind]
+  properties:
+    key: {type: string}
+    name: {type: string}
+    file: {type: string}
+    kind: {type: string}
+    framework: {type: string}
+    depth:
+      type: integer
+      minimum: 0
+      description: 'Dependency hops from the change, when known.'
+      x-go-type-skip-optional-pointer: false
+GraphTestRun:
+  type: object
+  description: A command that runs a group of the affected tests.
+  required: [framework, tests, command]
+  properties:
+    framework: {type: string}
+    tests: {type: integer}
+    command: {type: string}
+GraphChangePartner:
+  type: object
+  description: 'A file that usually changes with a changed one, which the change leaves alone.'
+  required: [file, partner, confidence]
+  properties:
+    file: {type: string, description: The changed file.}
+    partner: {type: string, description: The file it usually changes with.}
+    confidence:
+      type: integer
+      minimum: 0
+      maximum: 100
+      description: 'The share of the rarer file''s commits that touched both, in steps of 10.'
+GraphImpact:
+  type: object
+  description: |
+    What a pull request changes in its base branch's code graph and what
+    depends on it: the blast radius, the tests to run, the communities it
+    touches, and files that usually change with it but don't here.
+  required: [base_ref, base_commit_id, mode, files, unmatched_files, changed, changed_top, dependents, dependent_files, communities, tests, test_runs, tests_capped, changes_with, capped, summary]
+  properties:
+    base_ref: {type: string}
+    base_commit_id: {type: string, description: 'The commit the base graph reflects.'}
+    head_ref: {type: string, description: 'The head branch, when its graph was compared with the base''s.'}
+    mode:
+      type: string
+      enum: [graph, files]
+      description: |
+        graph: the head branch's graph was compared with the base's, so only
+        changed declarations count. files: every declaration in a changed
+        file counts, because the head has no graph (a fork's branch, or one
+        not built yet).
+    files: {type: integer, description: 'Changed files the base graph has nodes for.'}
+    unmatched_files: {type: integer, description: 'Changed paths it has none for: new, deleted or not extracted.'}
+    changed: {type: integer, description: Changed declarations.}
+    changed_top:
+      type: array
+      description: The most connected changed declarations.
+      items: {$ref: '#/GraphNode'}
+    dependents: {type: integer, description: 'Declarations outside the changed files that depend on a changed one.'}
+    dependent_files:
+      type: array
+      description: Most dependents first.
+      items: {$ref: '#/GraphFileImpact'}
+    communities:
+      type: array
+      items: {$ref: '#/GraphCommunityImpact'}
+    tests:
+      type: array
+      description: 'The tests that depend on the change, nearest first (at most 200).'
+      items: {$ref: '#/GraphTestCase'}
+    test_runs:
+      type: array
+      description: The commands that run them.
+      items: {$ref: '#/GraphTestRun'}
+    tests_capped: {type: boolean, description: The search for tests stopped early.}
+    changes_with:
+      type: array
+      items: {$ref: '#/GraphChangePartner'}
+    capped: {type: boolean, description: 'The search for dependents stopped early: there are more.'}
+    summary: {type: string, description: 'The impact in a sentence or two.'}

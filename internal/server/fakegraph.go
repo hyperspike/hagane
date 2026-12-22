@@ -3,7 +3,9 @@ package server
 import (
 	"cmp"
 	"context"
+	"fmt"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -26,6 +28,8 @@ type FakeGraphData struct {
 	Nodes    []api.GraphNode
 	Edges    []FakeEdge
 	Hotspots []string // keys
+	// ChangesWith are pairs of files that usually change together.
+	ChangesWith []api.GraphChangePartner
 }
 
 // FakeEdge is an edge between two nodes, by key.
@@ -111,6 +115,141 @@ func (g *FakeGraph) Node(_ context.Context, repo RepoKey, branch, key string, li
 		}
 	}
 	return det, nil
+}
+
+// fakeImpactDepth is how far Impact follows dependents, as
+// codegraph.Service.Impact's default depth.
+const fakeImpactDepth = 2
+
+// Impact answers as codegraph.Service.Impact does, simply: every node in a
+// changed file is changed (files mode; graph mode, when the head has a
+// graph, counts the same here), its dependents are the nodes with edges
+// into it within fakeImpactDepth hops, outside the changed files, and the
+// tests are the test nodes among them.
+func (g *FakeGraph) Impact(_ context.Context, repo RepoKey, in GraphImpactInput) (api.GraphImpact, error) {
+	d, err := g.get(repo, in.Base)
+	if err != nil {
+		return api.GraphImpact{}, err
+	}
+	im := api.GraphImpact{BaseRef: in.Base, BaseCommitId: d.Report.CommitId, Mode: api.Files,
+		ChangedTop: []api.GraphNode{}, DependentFiles: []api.GraphFileImpact{}, Communities: []api.GraphCommunityImpact{},
+		Tests: []api.GraphTestCase{}, TestRuns: []api.GraphTestRun{}, ChangesWith: []api.GraphChangePartner{}}
+	if in.Head != "" {
+		if _, err := g.get(repo, in.Head); err == nil {
+			im.Mode, im.HeadRef = api.Graph, in.Head
+		}
+	}
+	changedFile := map[string]bool{}
+	for _, f := range in.Files {
+		changedFile[f] = true
+	}
+	nodes := map[string]api.GraphNode{}
+	known := map[string]bool{}
+	for _, n := range d.Nodes {
+		nodes[n.Key] = n
+		known[n.File] = true
+	}
+	for f := range changedFile {
+		if known[f] {
+			im.Files++
+		} else {
+			im.UnmatchedFiles++
+		}
+	}
+	depth := map[string]int{}
+	var frontier []string
+	for _, n := range d.Nodes {
+		if changedFile[n.File] {
+			depth[n.Key] = 0
+			frontier = append(frontier, n.Key)
+			im.ChangedTop = append(im.ChangedTop, n)
+		}
+	}
+	im.Changed = len(im.ChangedTop)
+	slices.SortFunc(im.ChangedTop, func(a, b api.GraphNode) int {
+		return cmp.Or(cmp.Compare(b.Degree, a.Degree), cmp.Compare(a.Name, b.Name))
+	})
+	for hop := 1; hop <= fakeImpactDepth && len(frontier) > 0; hop++ {
+		var next []string
+		for _, e := range d.Edges {
+			if e.Kind == "contains" || !slices.Contains(frontier, e.Dst) {
+				continue
+			}
+			if _, seen := depth[e.Src]; !seen {
+				depth[e.Src] = hop
+				next = append(next, e.Src)
+			}
+		}
+		frontier = next
+	}
+	perFile := map[string]int{}
+	type counts struct{ changed, dependents int }
+	perCommunity := map[int]*counts{}
+	bump := func(n api.GraphNode) *counts {
+		if n.Community == nil {
+			return &counts{}
+		}
+		c := perCommunity[*n.Community]
+		if c == nil {
+			c = &counts{}
+			perCommunity[*n.Community] = c
+		}
+		return c
+	}
+	runs := map[string]int{}
+	for key, hops := range depth {
+		n := nodes[key]
+		if hops == 0 {
+			bump(n).changed++
+		} else if !changedFile[n.File] {
+			im.Dependents++
+			perFile[n.File]++
+			bump(n).dependents++
+		}
+		if n.Test.Kind != "" {
+			im.Tests = append(im.Tests, api.GraphTestCase{Key: n.Key, Name: n.Name, File: n.File, Kind: n.Test.Kind, Framework: n.Test.Framework, Depth: &hops})
+			runs[n.Test.Framework]++
+		}
+	}
+	for f, c := range perFile {
+		im.DependentFiles = append(im.DependentFiles, api.GraphFileImpact{Path: f, Nodes: c})
+	}
+	slices.SortFunc(im.DependentFiles, func(a, b api.GraphFileImpact) int {
+		return cmp.Or(cmp.Compare(b.Nodes, a.Nodes), cmp.Compare(a.Path, b.Path))
+	})
+	slices.SortFunc(im.Tests, func(a, b api.GraphTestCase) int {
+		return cmp.Or(cmp.Compare(*a.Depth, *b.Depth), cmp.Compare(a.Name, b.Name))
+	})
+	for fw, n := range runs {
+		im.TestRuns = append(im.TestRuns, api.GraphTestRun{Framework: fw, Tests: n, Command: "go test -run '^(" + testNames(im.Tests) + ")$' ./..."})
+	}
+	for _, c := range d.Report.Communities {
+		if k := perCommunity[c.Id]; k != nil {
+			im.Communities = append(im.Communities, api.GraphCommunityImpact{Id: c.Id, Label: c.Label, Changed: k.changed, Dependents: k.dependents})
+		}
+	}
+	for _, p := range d.ChangesWith {
+		if changedFile[p.File] && !changedFile[p.Partner] {
+			im.ChangesWith = append(im.ChangesWith, p)
+		}
+	}
+	n := func(c int, what string) string {
+		if c == 1 {
+			return "1 " + what
+		}
+		return fmt.Sprintf("%d %ss", c, what)
+	}
+	im.Summary = fmt.Sprintf("Changes %s in %s; %s in %s depend on them, and %s.",
+		n(im.Changed, "declaration"), n(im.Files, "file"), n(im.Dependents, "declaration"), n(len(im.DependentFiles), "other file"), n(len(im.Tests), "test"))
+	return im, nil
+}
+
+func testNames(ts []api.GraphTestCase) string {
+	names := make([]string, len(ts))
+	for i, t := range ts {
+		names[i] = t.Name
+	}
+	return strings.Join(names, "|")
 }
 
 // sampleKey is a sample node's key: stable, so links survive a restart.
@@ -220,5 +359,9 @@ func SampleGraph(branch, commit string, at time.Time) FakeGraphData {
 		Nodes:    []api.GraphNode{widget, validate, kind, open, store, pg, get, handle, server, route, mainFn, testValidate, testOpen},
 		Edges:    edges,
 		Hotspots: []string{validate.Key},
+		ChangesWith: []api.GraphChangePartner{
+			{File: "internal/store/store.go", Partner: "internal/store/migrations.sql", Confidence: 80},
+			{File: "internal/widget/widget.go", Partner: "internal/api/openapi.yaml", Confidence: 60},
+		},
 	}
 }

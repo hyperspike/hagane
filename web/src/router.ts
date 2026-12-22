@@ -86,6 +86,7 @@ export const router = createRouter({
         { path: "pulls/:number(\\d+)/commits", name: "pull-commits", component: () => import("@/pages/PullPage.vue") },
         { path: "pulls/:number(\\d+)/conflicts", name: "pull-conflicts", component: () => import("@/pages/ConflictsPage.vue") },
         { path: "pulls/:number(\\d+)/files", name: "pull-files", component: () => import("@/pages/PullPage.vue") },
+        { path: "pulls/:number(\\d+)/impact", name: "pull-impact", component: () => import("@/pages/PullPage.vue") },
         { path: "labels", name: "labels", component: () => import("@/pages/LabelsPage.vue") },
         { path: "milestones", name: "milestones", component: () => import("@/pages/MilestonesPage.vue") },
         { path: "actions", name: "actions", component: () => import("@/pages/ActionsPage.vue") },
