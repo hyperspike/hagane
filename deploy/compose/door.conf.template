@@ -1,0 +1,23 @@
+# The demo's door (docker-compose.yml): proxies localhost to Hagane with
+# the fixture session ${HAGANE_DEMO_SESSION}, as `make web-dev`'s Vite
+# proxy does. A request with its own Authorization keeps it; the cookie is
+# for the browser.
+map $http_authorization $demo_cookie {
+    ""      "__Host-session=${HAGANE_DEMO_SESSION}";
+    default "";
+}
+
+server {
+    listen 8090;
+    client_max_body_size 0;
+
+    location / {
+        proxy_pass http://127.0.0.1:8080;
+        proxy_http_version 1.1;
+        proxy_set_header Host $http_host;
+        proxy_set_header Cookie $demo_cookie;
+        proxy_request_buffering off;
+        proxy_buffering off;
+        proxy_read_timeout 1h;
+    }
+}

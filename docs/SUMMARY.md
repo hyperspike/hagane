@@ -7,6 +7,7 @@
 - [Actions: OIDC federation](guides/actions-oidc.md)
 - [Actions: artifacts](guides/actions-artifacts.md)
 - [Actions: the cache](guides/actions-cache.md)
+- [The demo stack](guides/demo.md)
 
 # Design
 

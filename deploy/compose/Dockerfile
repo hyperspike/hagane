@@ -1,0 +1,40 @@
+# syntax=docker/dockerfile:1
+# The demo stack's one image (docker-compose.yml): hagane, gitdb's node,
+# router, admin and CLI, and forgejo-runner, with git, psql, curl and jq
+# for the setup steps. For testing and demos only, never production: every
+# service runs as root and the stack's keys are development keys.
+#
+# The build context is this repo; gitdb comes from the named context
+# "gitdb" (../gitdb), as go.mod's replace directives expect beside it.
+
+FROM node:24-alpine AS web
+WORKDIR /src
+COPY package.json package-lock.json .npmrc ./
+RUN --mount=type=cache,target=/root/.npm npm ci --ignore-scripts
+COPY web web
+RUN node_modules/.bin/vite build --config web/vite.config.ts
+
+FROM golang:1.27.5-alpine AS build
+WORKDIR /src/hagane
+COPY --from=gitdb . /src/gitdb
+COPY go.mod go.sum ./
+COPY third_party third_party
+RUN --mount=type=cache,target=/go/pkg/mod go mod download
+COPY . .
+COPY --from=web /src/web/dist web/dist
+ENV CGO_ENABLED=0
+RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
+	go build -trimpath -o /out/ ./cmd/hagane
+RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
+	cd /src/gitdb && go build -trimpath -o /out/ ./cmd/gitdb ./cmd/gitdb-node ./cmd/gitdb-router ./cmd/gitdb-admin
+# The stock runner the Actions tests use (Makefile FORGEJO_RUNNER_VERSION).
+ARG FORGEJO_RUNNER_VERSION=v13.3.0
+RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
+	GOBIN=/out go install code.forgejo.org/forgejo/runner/v13@${FORGEJO_RUNNER_VERSION} \
+	&& mv /out/runner /out/forgejo-runner
+
+FROM alpine:3.24
+RUN apk add --no-cache ca-certificates 'git>=2.45' postgresql17-client curl jq openssl
+COPY --from=build /out/ /usr/local/bin/
+COPY deploy/compose/setup.sh deploy/compose/seed.sh /usr/local/bin/
+WORKDIR /state

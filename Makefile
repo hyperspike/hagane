@@ -64,6 +64,17 @@ runners: ## Build forgejo-runner and gitea-runner into bin/runners, for the Acti
 	mv $(RUNNERS)/gitea/runner $(RUNNERS)/gitea-runner
 	rmdir $(RUNNERS)/forgejo $(RUNNERS)/gitea
 
+DEMO := docker compose -f deploy/compose/docker-compose.yml
+
+.PHONY: demo
+demo: ## The demo stack (Hagane, gitdb, a runner) on http://localhost:8090; needs ../gitdb.
+	$(DEMO) up -d --build
+	@echo "Hagane is on http://localhost:$${HAGANE_DEMO_PORT:-8090}, as alice (docs/guides/demo.md)."
+
+.PHONY: demo-down
+demo-down: ## Stop the demo stack (V=1 also drops its data).
+	$(DEMO) down $(if $(V),-v)
+
 .PHONY: web-check
 web-check: node_modules ## Type-check the SPA, run its unit tests, and insert HTML only in SafeHtml.vue.
 	$(BIN)/vue-tsc -p web --noEmit

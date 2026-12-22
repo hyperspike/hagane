@@ -1,0 +1,212 @@
+# Hagane for testing and demos, with real git: Postgres, a single-node
+# gitdb (node and router), Hagane, a forgejo-runner, and a door that signs
+# the browser in. Development keys and passwords only; never production.
+#
+#   make demo          build and start it, then open http://localhost:8090
+#   make demo-down     stop it (V=1 also drops its data)
+#
+# Hagane's base URL is http://localhost:8090, the door: gitdb trusts an
+# http issuer only on localhost. So everything that dials the base URL
+# runs in the hagane service's network namespace, where localhost is
+# Hagane: the door, gitdb's router (it fetches the issuer's keys), the
+# runner, and the runner's job containers. The port is published there
+# too, so the browser's URL is the same one. The door sends the fixture's
+# session cookie (HAGANE_DEMO_SESSION, alice's by default) with any request
+# that has no Authorization, so no IdP is needed.
+name: hagane-demo
+
+x-image: &image
+  image: hagane-demo:dev
+  build:
+    context: ../..
+    dockerfile: deploy/compose/Dockerfile
+    additional_contexts:
+      gitdb: ../../../gitdb
+
+x-gitdb-env: &gitdb-env
+  GITDB_PROFILE: single-node
+  GITDB_LOG_FORMAT: text
+
+services:
+  # Both databases, hagane and gitdb, on one server.
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_PASSWORD: dev
+      POSTGRES_DB: hagane
+    volumes: ["pg-data:/var/lib/postgresql/data"]
+    ports: ["127.0.0.1:${HAGANE_DEMO_PG_PORT:-55439}:5432"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+
+  # Migrations, roles and keys.
+  setup-db:
+    <<: *image
+    command: ["setup.sh", "db"]
+    volumes: ["state:/state"]
+    depends_on:
+      postgres: {condition: service_healthy}
+
+  gitdb-node:
+    <<: *image
+    command: ["gitdb-node"]
+    environment:
+      <<: *gitdb-env
+      GITDB_INSTANCE: node1
+      GITDB_NODE_ID: node1
+      GITDB_DATA_DIR: /data
+      GITDB_PG_DSN: postgres://node_node1:dev@postgres:5432/gitdb?sslmode=disable
+      GITDB_TELEMETRY_METRICS_ADDR: ":9090"
+      GITDB_CONTROL_ADVERTISE: gitdb-node:7001
+      GITDB_BULK_ADVERTISE: gitdb-node:7002
+      GITDB_READ_ADVERTISE: gitdb-node:7003
+    volumes: ["gitdb-data:/data"]
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:9090/readyz"]
+      interval: 2s
+      timeout: 2s
+      retries: 60
+    restart: unless-stopped
+    depends_on:
+      setup-db: {condition: service_completed_successfully}
+
+  # Hagane serves once setup-gitdb has made its gitdb service account; its
+  # container starts first, since the router lives in its namespace. The
+  # fixture (orgs, users, tokens) is seeded into the empty database the
+  # first time.
+  hagane:
+    <<: *image
+    entrypoint: ["sh", "-c"]
+    command:
+      - |
+        set -e
+        until [ -f /state/forge-token ]; do sleep 1; done
+        export HAGANE_GITDB_FORGE_ID=$$(cat /state/forge-id) HAGANE_GITDB_TOKEN=$$(cat /state/forge-token)
+        if [ "$$(psql -tAq "$$HAGANE_MIGRATE_DATABASE_URL" -c 'SELECT count(*) FROM orgs')" = 0 ]; then
+          exec hagane serve -fixture
+        fi
+        exec hagane serve
+    environment:
+      HAGANE_ADDR: 0.0.0.0:8080
+      HAGANE_BASE_URL: http://localhost:8090
+      HAGANE_DATABASE_URL: postgres://hagane_app:dev@postgres:5432/hagane?sslmode=disable
+      HAGANE_MIGRATE_DATABASE_URL: postgres://postgres:dev@postgres:5432/hagane?sslmode=disable
+      HAGANE_GITDB_ADDR: localhost:9443
+      HAGANE_GITDB_INSECURE: "1"
+      HAGANE_GITDB_GIT_URL: http://localhost:8443
+      HAGANE_GITDB_POLICY_HOOK: "1"
+      HAGANE_AUTHZ_LISTEN: unix:///run/hagane/authz.sock
+      HAGANE_SECRETS_KEY_FILE: /state/secrets.key
+      HAGANE_BLOB_URL: file:///blobs
+      HAGANE_WEBHOOK_ALLOW_PRIVATE: "1"
+    volumes: ["state:/state:ro", "authz:/run/hagane", "blobs:/blobs"]
+    ports: ["127.0.0.1:${HAGANE_DEMO_PORT:-8090}:8090"]
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8080/"]
+      interval: 2s
+      timeout: 2s
+      retries: 150
+    restart: unless-stopped
+    depends_on:
+      setup-db: {condition: service_completed_successfully}
+
+  # The door, on :8090 in Hagane's namespace.
+  door:
+    image: nginx:1.29-alpine
+    network_mode: service:hagane
+    environment:
+      HAGANE_DEMO_SESSION: ${HAGANE_DEMO_SESSION:-sess-alice}
+    volumes: ["./door.conf.template:/etc/nginx/templates/default.conf.template:ro"]
+    restart: unless-stopped
+    depends_on:
+      hagane: {condition: service_started}
+
+  # git over HTTP on :8443 (plain HTTP: no certificate here) and the API on
+  # :9443, both at hagane:… from other services. It asks Hagane about every
+  # repo decision, over a unix socket.
+  gitdb-router:
+    <<: *image
+    command: ["gitdb-router"]
+    network_mode: service:hagane
+    environment:
+      <<: *gitdb-env
+      GITDB_INSTANCE: router1
+      GITDB_PG_DSN: postgres://gitdb_router:dev@postgres:5432/gitdb?sslmode=disable
+      GITDB_TELEMETRY_METRICS_ADDR: ":9091"
+      GITDB_PLATFORM_KEK_FILE: /state/platform.kek
+      GITDB_AUTHZ_PROVIDER_ADDR: unix:///run/hagane/authz.sock
+      GITDB_POLICY_HOOK_ADDR: unix:///run/hagane/authz.sock
+      GITDB_DRAIN_DELAY: 1s
+    volumes: ["state:/state:ro", "authz:/run/hagane"]
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:9091/readyz"]
+      interval: 2s
+      timeout: 2s
+      retries: 60
+    restart: unless-stopped
+    depends_on:
+      hagane: {condition: service_started}
+      gitdb-node: {condition: service_healthy}
+
+  # gitdb's root, Hagane's service account and issuer, the acme org.
+  setup-gitdb:
+    <<: *image
+    command: ["setup.sh", "gitdb"]
+    volumes: ["state:/state"]
+    depends_on:
+      gitdb-router: {condition: service_healthy}
+
+  # Users and repos into gitdb, alice's first pushes, a runner token.
+  seed:
+    <<: *image
+    command: ["seed.sh"]
+    volumes: ["state:/state"]
+    depends_on:
+      hagane: {condition: service_healthy}
+      door: {condition: service_started}
+
+  # Jobs run in containers on the host's Docker, in Hagane's namespace too,
+  # so the base URL reaches Hagane from them. The cache is Hagane's (§8.1
+  # of the Actions design), so the runner's own is off.
+  runner:
+    <<: *image
+    network_mode: service:hagane
+    entrypoint: ["sh", "-c"]
+    command:
+      - |
+        set -e
+        cd /runner
+        cat > config.yaml <<'EOF'
+        log: {level: info}
+        runner:
+          file: /runner/.runner
+          capacity: 2
+          envs:
+            ACTIONS_CACHE_URL: http://localhost:8090/api/actions/
+        cache:
+          enabled: false
+        container:
+          network: container:hagane-demo-hagane-1
+          docker_host: "-"
+        EOF
+        if [ ! -f .runner ]; then
+          forgejo-runner --config config.yaml register --no-interactive --instance http://localhost:8090 \
+            --token "$$(cat /state/runner-token)" --name demo-runner \
+            --labels ubuntu-latest:docker://node:24-bookworm,linux:docker://node:24-bookworm
+        fi
+        exec forgejo-runner --config config.yaml daemon
+    volumes: ["state:/state:ro", "runner:/runner", "/var/run/docker.sock:/var/run/docker.sock"]
+    restart: unless-stopped
+    depends_on:
+      seed: {condition: service_completed_successfully}
+
+volumes:
+  pg-data:
+  gitdb-data:
+  state:
+  authz:
+  blobs:
+  runner:

@@ -221,9 +221,10 @@ func serve(ctx context.Context, args []string) error {
 			return err
 		}
 		err = fixture.Seed(ctx, pool, specmeta.Scopes)
-		if err == nil {
+		if err == nil && os.Getenv("HAGANE_GITDB_ADDR") == "" {
 			// alice pushes the fake git's fixture workflows (below), so she
-			// needs a gitdb id for their runs and schedules to be hers.
+			// needs a gitdb id for their runs and schedules to be hers. A
+			// real gitdb's ids come from sync-gitdb-users instead.
 			_, err = pool.Exec(ctx, `UPDATE principals SET gitdb_id = $1 WHERE id = $2 AND gitdb_id IS NULL`, fixtureAliceGitdb, fixture.Alice)
 		}
 		pool.Close()
