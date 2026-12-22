@@ -27,7 +27,7 @@ A backend returns only ids, scores and the total. The Postgres backend's issue s
 
 The Postgres backend (`pgSearch`, internal/server/search.go) runs in the request's transaction:
 
-| Search | Matches | Index (migration 00074, and 00036) |
+| Search | Matches | Index (migration 00080, and 00036) |
 |---|---|---|
 | Issues and pull requests | words in the title and body (title weighted higher), or in a comment | `issues_search`, `issue_comments_search` |
 | Repos | words in the name (also split at `-` `_` `.`), topics or description; or a fragment of the name | `repos_search`, `repos_name_trgm`, `repos_topics` |

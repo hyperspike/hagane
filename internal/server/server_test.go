@@ -36,9 +36,21 @@ type harness struct {
 func newHarness(t *testing.T) *harness {
 	t.Helper()
 	s := servertest.New(t)
-	ts := httptest.NewServer(newConformance(t).wrap(server.New(s.Server)))
+	ts := httptest.NewServer(checkPerms(t, s.DB, newConformance(t).wrap(server.New(s.Server))))
 	t.Cleanup(ts.Close)
 	return &harness{t: t, srv: s, ts: ts}
+}
+
+// checkPerms checks the set form of the permission function against the
+// per-repo one after every write, so each state a test passes through is
+// a case (pgtest.DB.CheckRepoPermsSet).
+func checkPerms(t *testing.T, db *pgtest.DB, h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h.ServeHTTP(w, r)
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			db.CheckRepoPermsSet(t)
+		}
+	})
 }
 
 func (h *harness) as(token string) *client.ClientWithResponses {

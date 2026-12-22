@@ -209,6 +209,9 @@ func (s *Server) NewDB(t testing.TB) *DB {
 	db.Super = db.pool(t, "")
 	db.App = db.pool(t, "hagane_app")
 	t.Cleanup(func() {
+		if !t.Failed() {
+			db.CheckRepoPermsSet(t)
+		}
 		db.App.Close()
 		db.Super.Close()
 		_, _ = s.admin.Exec(ctx, fmt.Sprintf("DROP DATABASE IF EXISTS %s WITH (FORCE)", name))
@@ -241,4 +244,92 @@ func sanitize(name string) string {
 		return s
 	}
 	return b.String()[:40]
+}
+
+// CheckRepoPermsSet checks, as each test ends (and whenever a test calls
+// it: the server's harness does after every write), that the set form of the
+// permission function (hagane_effective_repos_perms, migration 00079) agrees with
+// hagane_effective_repo_perms on every repo, for every caller the test
+// made: each credential, each principal without one, anonymous, and a
+// credential that doesn't exist. It checks again with every job task
+// running (job tokens) and with every principal deleted, each in a
+// transaction it rolls back. Every test's state is a case, so the two
+// can't drift apart.
+func (db *DB) CheckRepoPermsSet(t testing.TB) {
+	t.Helper()
+	ctx := context.Background()
+	const check = `
+WITH callers AS (
+  SELECT row_number() OVER () AS k, x.p, x.c FROM (
+    SELECT principal_id AS p, id AS c FROM credentials
+    UNION ALL SELECT id, NULL FROM principals
+    UNION ALL SELECT NULL, NULL
+    UNION ALL SELECT (SELECT min(id::text)::uuid FROM principals), '00000000-0000-4000-8000-00000000dead'::uuid
+  ) x
+),
+half AS (SELECT coalesce(array_agg(id) FILTER (WHERE n % 2 = 0), '{}')::uuid[] AS ids
+         FROM (SELECT id, row_number() OVER (ORDER BY id) AS n FROM repos) x),
+one AS (SELECT cl.k, r.id AS repo_id, hagane_effective_repo_perms(cl.p, cl.c, r.id) AS perms, r.id = ANY((SELECT ids FROM half)::uuid[]) AS in_half
+        FROM callers cl CROSS JOIN repos r),
+every AS (SELECT cl.k, x.repo_id, x.perms FROM callers cl CROSS JOIN LATERAL hagane_effective_repos_perms(cl.p, cl.c, NULL) x),
+halved AS (SELECT cl.k, x.repo_id, x.perms FROM callers cl CROSS JOIN LATERAL hagane_effective_repos_perms(cl.p, cl.c, (SELECT ids FROM half)) x),
+dup AS (SELECT 'all' AS rids, k, repo_id FROM every GROUP BY k, repo_id HAVING count(*) > 1
+        UNION ALL SELECT 'half', k, repo_id FROM halved GROUP BY k, repo_id HAVING count(*) > 1)
+SELECT cl.p::text, cl.c::text, 'all', coalesce(one.repo_id, every.repo_id)::text, one.perms::text, every.perms::text
+FROM one FULL JOIN every ON every.k = one.k AND every.repo_id = one.repo_id
+JOIN callers cl ON cl.k = coalesce(one.k, every.k)
+WHERE one.perms IS DISTINCT FROM every.perms OR one.k IS NULL OR every.k IS NULL
+UNION ALL
+SELECT cl.p::text, cl.c::text, 'half', coalesce(one.repo_id, halved.repo_id)::text, one.perms::text, halved.perms::text
+FROM (SELECT * FROM one WHERE in_half) one FULL JOIN halved ON halved.k = one.k AND halved.repo_id = one.repo_id
+JOIN callers cl ON cl.k = coalesce(one.k, halved.k)
+WHERE one.perms IS DISTINCT FROM halved.perms OR one.k IS NULL OR halved.k IS NULL
+UNION ALL
+SELECT cl.p::text, cl.c::text, dup.rids || ' (twice)', dup.repo_id::text, NULL, NULL FROM dup JOIN callers cl ON cl.k = dup.k
+LIMIT 20`
+	for _, pass := range []struct{ name, setup string }{
+		{"as the test left it", ""},
+		{"with every job task running", `UPDATE job_tasks SET status = 'running' WHERE true`},
+		{"with every principal deleted", `UPDATE principals SET deleted_at = now() WHERE deleted_at IS NULL`},
+	} {
+		tx, err := db.Super.Begin(ctx)
+		if err != nil {
+			t.Errorf("pgtest: repo perms check: %v", err)
+			return
+		}
+		if pass.setup != "" {
+			if _, err := tx.Exec(ctx, pass.setup); err != nil {
+				_ = tx.Rollback(ctx)
+				t.Errorf("pgtest: repo perms check, %s: %v", pass.name, err)
+				return
+			}
+		}
+		rows, err := tx.Query(ctx, check)
+		if err != nil {
+			_ = tx.Rollback(ctx)
+			t.Errorf("pgtest: repo perms check, %s: %v", pass.name, err)
+			return
+		}
+		for rows.Next() {
+			var p, c, rids, repo, one, many *string
+			if err := rows.Scan(&p, &c, &rids, &repo, &one, &many); err != nil {
+				t.Errorf("pgtest: repo perms check: %v", err)
+				break
+			}
+			t.Errorf("pgtest: hagane_effective_repos_perms disagrees, %s: principal %s, credential %s, repo %s (rids %s): one %s, many %s",
+				pass.name, deref(p), deref(c), deref(repo), deref(rids), deref(one), deref(many))
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			t.Errorf("pgtest: repo perms check, %s: %v", pass.name, err)
+		}
+		_ = tx.Rollback(ctx)
+	}
+}
+
+func deref(s *string) string {
+	if s == nil {
+		return "NULL"
+	}
+	return *s
 }

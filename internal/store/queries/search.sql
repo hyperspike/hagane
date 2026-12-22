@@ -28,8 +28,9 @@ SELECT r.id,
                   + ts_rank(hagane_repo_search(r.name, r.topics, r.description), websearch_to_tsquery('simple', sqlc.arg(text)::text)) END)::float8 AS score,
        count(*) OVER ()::integer AS total
 FROM repos r JOIN orgs o ON o.id = r.org_id AND o.deleted_at IS NULL
+JOIN hagane_request_repos_perms(NULL) rp ON rp.repo_id = r.id
 WHERE r.deleted_at IS NULL
-  AND 'repo.metadata.read' = ANY(hagane_request_repo_perms(r.id))
+  AND 'repo.metadata.read' = ANY(rp.perms)
   AND (sqlc.arg(text)::text = ''
     OR hagane_repo_search(r.name, r.topics, r.description) @@ websearch_to_tsquery('simple', sqlc.arg(text)::text)
     OR lower(r.name) LIKE '%' || sqlc.arg(fragment)::text || '%')
