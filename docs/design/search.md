@@ -53,7 +53,7 @@ A repo whose branch has no graph is counted in `repositories.without_graph`, not
 | # | What | Done when |
 |---|---|---|
 | P1 | **Postgres search.** Issues, pull requests, repos and orgs, with qualifiers. | Built: `TestSearch` checks each caller sees only what they can read. |
-| P2 | **The SPA.** A search box, a results page per kind, and in-repo search going through `repo:`. | Searching from the header finds issues across repos. |
+| P2 | **The SPA.** A search box, a results page per kind, and in-repo search going through `repo:`. | Built: the header's box (`/` focuses it) opens `/search`, with a tab per kind, the filters each takes, and code by text or meaning, each line linked to the file at that line. In-repo search still uses each list's own filter, not `repo:`. |
 | P3 | **Forge-wide code search.** `searchCode` and `searchCodeSemantic` fan out to the graph's grep and semantic search over the repos whose code the caller can read (§3.1). Next: an index of trigrams, so a search needn't read every repo. | Fan-out built: `TestSearchCode` finds lines across repos, each caller only in what they can read. |
 | P4 | **Semantic search for issues and pull requests.** Embeddings in pgvector, as for code, fused with the text ranking. | A paraphrase finds the issue. |
 | P5 | **The distributed index.** Bleve shards indexed from the outbox, placement in Postgres, fan-out over gRPC, behind `search.Backend`. | The same tests pass with the Bleve backend on three nodes, one of them killed. |

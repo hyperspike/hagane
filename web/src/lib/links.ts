@@ -143,3 +143,11 @@ export const runLink = (r: RepoRef, number: number, job?: number): RouteLocation
   params: { owner: r.owner, repo: r.repo, number: String(number) },
   ...(job ? { query: { job: String(job) } } : {}),
 });
+
+// Forge-wide search: what to find, and which tab of results. Issues and
+// pull requests are the default tab; code may search by meaning.
+export type SearchType = "issues" | "repositories" | "orgs" | "code";
+export const searchLink = (q: string, type: SearchType = "issues", meaning = false): RouteLocationRaw => ({
+  name: "search",
+  query: { ...(q ? { q } : {}), ...(type !== "issues" ? { type } : {}), ...(type === "code" && meaning ? { mode: "meaning" } : {}) },
+});
