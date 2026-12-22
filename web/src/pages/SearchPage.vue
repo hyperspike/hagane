@@ -61,14 +61,17 @@ onMounted(() => {
 const go = (to: { q?: string; type?: SearchType; meaning?: boolean }) =>
   router.push(searchLink(to.q ?? q.value, to.type ?? type.value, to.meaning ?? meaning.value));
 
-/** Add a filter to what's typed; one that needs a name waits for it. */
+/** Add a filter to what's typed; one that needs a name waits for it,
+ * and a regular expression waits with the caret between its slashes. */
 async function addFilter(f: string) {
+  const regex = f === "/regex/";
   const text = field.value.trimEnd();
-  field.value = `${text ? `${text} ` : ""}${f}${f.endsWith(":") ? "" : " "}`;
+  const before = `${text ? `${text} ` : ""}${regex ? "/" : f}`;
+  field.value = `${before}${regex ? "/" : f.endsWith(":") ? "" : " "}`;
   await nextTick();
   input.value?.focus();
-  input.value?.setSelectionRange(field.value.length, field.value.length);
-  if (!f.endsWith(":") && f !== "/regex/") void go({ q: field.value.trim() });
+  input.value?.setSelectionRange(before.length, before.length);
+  if (!f.endsWith(":") && !regex) void go({ q: field.value.trim() });
 }
 
 // A search runs only on the tab shown and only with something to find;
