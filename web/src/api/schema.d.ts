@@ -4580,6 +4580,91 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/repos/{owner}/{repo}/graph/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Get a branch's code graph report
+         * @description The repo's Graph tab: the size of the branch's code graph, its hubs,
+         *     communities, surprising connections and import cycles. 404 when the
+         *     branch has no graph yet: graphs are built after a push, so a new
+         *     branch has none for a while.
+         */
+        get: operations["getGraphReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/graph/nodes/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                /** @description A node's key, from a report or another node. Keys are opaque and belong to one branch's graph. */
+                key: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Get a code graph node and its neighbours
+         * @description A symbol page: the node (a function, type, file, route and so on), what
+         *     it calls, references and imports, and what calls, references, imports
+         *     and tests it. 404 `graph_not_built` when the branch has no graph, and
+         *     `not_found` when its graph has no such node.
+         */
+        get: operations["getGraphNode"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/pulls/{number}/impact": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Get a pull request's impact on the code graph
+         * @description The pull request's Impact panel: what it changes in the base branch's
+         *     code graph, what depends on that, which tests to run and which
+         *     communities it touches. Needs `repo.pulls.read` as well as the
+         *     permission below, since it shows the code's structure. 404
+         *     `graph_not_built` when the base branch has no graph.
+         */
+        get: operations["getPullImpact"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/user/approvals": {
         parameters: {
             query?: never;
@@ -6393,6 +6478,245 @@ export interface components {
             commits: components["schemas"]["GitCommit"][];
             /** @description The file has lines past `to_line` or the 5000-line cap. */
             truncated: boolean;
+        };
+        /** @description A file, symbol or other node of a code graph. */
+        GraphNode: {
+            /** @description The node's opaque key. */
+            key: string;
+            /** @description function, method, type, file, route, table and so on. */
+            kind: string;
+            name: string;
+            qualified_name?: string;
+            /** @description Its file, relative to the root. */
+            file: string;
+            language?: string;
+            start_line?: number;
+            end_line?: number;
+            /** @description Its edges, both ways. */
+            degree: number;
+            /**
+             * Format: float
+             * @description PageRank over dependency edges, 1 for the average node. Absent until the graph's analytics have run.
+             */
+            hub_score?: number;
+            /** @description The community it belongs to, once communities are found. 0 is a community. */
+            community?: number;
+            /** @description Its declaration line, for functions, methods and types. */
+            signature?: string;
+            /** @description Its doc comment's first sentence. */
+            summary?: string;
+            /** @description Cyclomatic complexity, on functions and methods whose code is not straight-line. */
+            complexity?: number;
+            /** @description Calls naming it that could not be linked to one target: its callers may be more than the graph shows. */
+            unlinked_calls?: number;
+            test?: components["schemas"]["GraphTestInfo"];
+        };
+        /** @description A cluster of densely connected nodes (Leiden). */
+        GraphCommunity: {
+            id: number;
+            /** @description Generated without a model, from where its best-connected members live and their names. */
+            label: string;
+            /** @description Where most of its nodes live. */
+            directory: string;
+            /**
+             * Format: int64
+             * @description Its nodes.
+             */
+            size: number;
+            /** Format: int64 */
+            files: number;
+        };
+        /** @description One end of an edge in a report, with its community. */
+        GraphEndpoint: {
+            key: string;
+            kind: string;
+            file: string;
+            community: number;
+            community_label: string;
+        };
+        /** @description An edge between two communities that rarely connect, worth a look. */
+        GraphSurprise: {
+            src: components["schemas"]["GraphEndpoint"];
+            dst: components["schemas"]["GraphEndpoint"];
+            edge_kind: string;
+            /** @description Where the edge is made. */
+            file: string;
+            line?: number;
+            /** @description What makes it surprising, in a sentence. */
+            why: string;
+        };
+        GraphCycleHop: {
+            from: string;
+            to: string;
+            /** @description The file whose import makes the hop. */
+            file: string;
+            line?: number;
+        };
+        /** @description Modules that import each other in a loop. Imports from test code are left out. */
+        GraphCycle: {
+            /** @description Packages where the language has them, files otherwise. Sorted. */
+            members: string[];
+            /** @description One shortest loop through the cycle, from its first member back to it. */
+            path: components["schemas"]["GraphCycleHop"][];
+        };
+        GraphStats: {
+            /** Format: int64 */
+            files: number;
+            /** Format: int64 */
+            nodes: number;
+            /** Format: int64 */
+            edges: number;
+            nodes_by_kind: {
+                [key: string]: number;
+            };
+        };
+        /**
+         * @description A branch's code graph at a glance: its size, the code most else depends
+         *     on, its communities, surprising connections and import cycles. Hubs,
+         *     communities and surprises are empty while `analytics_pending`.
+         */
+        GraphReport: {
+            /** @description The branch. */
+            ref: string;
+            /** @description The commit the graph reflects, which can trail the branch. */
+            commit_id: string;
+            /** Format: date-time */
+            updated_at: string;
+            /** @description The latest build's analytics (degrees, hubs, communities) have not run yet. */
+            analytics_pending: boolean;
+            /** @description Analytics are running again on an unchanged graph; hubs and communities may still change. */
+            refreshing: boolean;
+            stats: components["schemas"]["GraphStats"];
+            /** @description The most depended-on code, test and generated code left out. Best first. */
+            hubs: components["schemas"]["GraphNode"][];
+            /** @description Largest first. */
+            communities: components["schemas"]["GraphCommunity"][];
+            /** @description Most surprising first. */
+            surprises: components["schemas"]["GraphSurprise"][];
+            /** @description Import cycles in all; `cycles` shows the largest few. */
+            import_cycles: number;
+            cycles: components["schemas"]["GraphCycle"][];
+        };
+        /** @description Set on test declarations. */
+        GraphTestInfo: {
+            /** @description test, benchmark, fuzz, example and so on. */
+            kind: string;
+            framework?: string;
+        };
+        /** @description One edge to or from a node, with the node at the other end. */
+        GraphNeighbor: {
+            /**
+             * @description `out`: the node is the edge's source; `in`: its target.
+             * @enum {string}
+             */
+            direction: "out" | "in";
+            /** @description calls, references, imports, contains, implements, tests and so on. */
+            edge_kind: string;
+            /**
+             * @description extracted: stated in the code; inferred: deduced, such as a call through an interface; ambiguous: one of several possible targets.
+             * @enum {string}
+             */
+            provenance: "extracted" | "inferred" | "ambiguous";
+            /** @description Where the edge is made, in the source node's file. */
+            line?: number;
+            node: components["schemas"]["GraphNode"];
+        };
+        /** @description A node of a branch's code graph with its neighbours. */
+        GraphNodeDetail: {
+            ref: string;
+            commit_id: string;
+            node: components["schemas"]["GraphNode"];
+            community?: components["schemas"]["GraphCommunity"];
+            /** @description Up to `limit` edges each way, extracted before inferred, and the busiest neighbours first. */
+            neighbors: components["schemas"]["GraphNeighbor"][];
+            /** @description It has more incoming edges than were returned. */
+            more_incoming: boolean;
+            /** @description It has more outgoing edges than were returned. */
+            more_outgoing: boolean;
+            /** @description A complex function in a file that changes often: the riskiest code to change. */
+            hotspot: boolean;
+        };
+        GraphFileImpact: {
+            path: string;
+            /** @description Its declarations that depend on the change. */
+            nodes: number;
+        };
+        GraphCommunityImpact: {
+            id: number;
+            label: string;
+            /** @description Its changed declarations. */
+            changed: number;
+            /** @description Its declarations that depend on a changed one. */
+            dependents: number;
+        };
+        /** @description A test that depends on the change. */
+        GraphTestCase: {
+            key: string;
+            name: string;
+            file: string;
+            kind: string;
+            framework?: string;
+            /** @description Dependency hops from the change, when known. */
+            depth?: number;
+        };
+        /** @description A command that runs a group of the affected tests. */
+        GraphTestRun: {
+            framework: string;
+            tests: number;
+            command: string;
+        };
+        /** @description A file that usually changes with a changed one, which the change leaves alone. */
+        GraphChangePartner: {
+            /** @description The changed file. */
+            file: string;
+            /** @description The file it usually changes with. */
+            partner: string;
+            /** @description The share of the rarer file's commits that touched both, in steps of 10. */
+            confidence: number;
+        };
+        /**
+         * @description What a pull request changes in its base branch's code graph and what
+         *     depends on it: the blast radius, the tests to run, the communities it
+         *     touches, and files that usually change with it but don't here.
+         */
+        GraphImpact: {
+            base_ref: string;
+            /** @description The commit the base graph reflects. */
+            base_commit_id: string;
+            /** @description The head branch, when its graph was compared with the base's. */
+            head_ref?: string;
+            /**
+             * @description graph: the head branch's graph was compared with the base's, so only
+             *     changed declarations count. files: every declaration in a changed
+             *     file counts, because the head has no graph (a fork's branch, or one
+             *     not built yet).
+             * @enum {string}
+             */
+            mode: "graph" | "files";
+            /** @description Changed files the base graph has nodes for. */
+            files: number;
+            /** @description Changed paths it has none for: new, deleted or not extracted. */
+            unmatched_files: number;
+            /** @description Changed declarations. */
+            changed: number;
+            /** @description The most connected changed declarations. */
+            changed_top: components["schemas"]["GraphNode"][];
+            /** @description Declarations outside the changed files that depend on a changed one. */
+            dependents: number;
+            /** @description Most dependents first. */
+            dependent_files: components["schemas"]["GraphFileImpact"][];
+            communities: components["schemas"]["GraphCommunityImpact"][];
+            /** @description The tests that depend on the change, nearest first (at most 200). */
+            tests: components["schemas"]["GraphTestCase"][];
+            /** @description The commands that run them. */
+            test_runs: components["schemas"]["GraphTestRun"][];
+            /** @description The search for tests stopped early. */
+            tests_capped: boolean;
+            changes_with: components["schemas"]["GraphChangePartner"][];
+            /** @description The search for dependents stopped early: there are more. */
+            capped: boolean;
+            /** @description The impact in a sentence or two. */
+            summary: string;
         };
         Team: {
             /** Format: uuid */
@@ -15610,6 +15934,115 @@ export interface operations {
             };
             304: components["responses"]["NotModifiedResponse"];
             400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getGraphReport: {
+        parameters: {
+            query?: {
+                /** @description A branch name; empty is the default branch. Graphs are kept for branch heads only. */
+                ref?: string;
+            };
+            header?: {
+                /** @description An `ETag` from an earlier read; 304 when it still holds. */
+                "If-None-Match"?: components["parameters"]["IfNoneMatchParam"];
+            };
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The report. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GraphReport"];
+                };
+            };
+            304: components["responses"]["NotModifiedResponse"];
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getGraphNode: {
+        parameters: {
+            query?: {
+                /** @description A branch name; empty is the default branch. */
+                ref?: string;
+                /** @description The most edges to return each way. */
+                limit?: number;
+            };
+            header?: {
+                /** @description An `ETag` from an earlier read; 304 when it still holds. */
+                "If-None-Match"?: components["parameters"]["IfNoneMatchParam"];
+            };
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                /** @description A node's key, from a report or another node. Keys are opaque and belong to one branch's graph. */
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The node. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GraphNodeDetail"];
+                };
+            };
+            304: components["responses"]["NotModifiedResponse"];
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getPullImpact: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description An `ETag` from an earlier read; 304 when it still holds. */
+                "If-None-Match"?: components["parameters"]["IfNoneMatchParam"];
+            };
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The impact. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GraphImpact"];
+                };
+            };
+            304: components["responses"]["NotModifiedResponse"];
             404: components["responses"]["NotFoundResponse"];
             default: components["responses"]["ErrorResponse"];
         };

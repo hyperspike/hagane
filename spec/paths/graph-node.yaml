@@ -1,0 +1,43 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/OwnerParam'
+  - $ref: '../openapi.yaml#/components/parameters/RepoParam'
+  - name: key
+    in: path
+    required: true
+    description: 'A node''s key, from a report or another node. Keys are opaque and belong to one branch''s graph.'
+    schema: {type: string, minLength: 1, maxLength: 255}
+get:
+  operationId: getGraphNode
+  summary: Get a code graph node and its neighbours
+  description: |
+    A symbol page: the node (a function, type, file, route and so on), what
+    it calls, references and imports, and what calls, references, imports
+    and tests it. 404 `graph_not_built` when the branch has no graph, and
+    `not_found` when its graph has no such node.
+  tags: [graph]
+  x-permission: repo.contents.read
+  x-surface: both
+  x-agent: allow
+  parameters:
+    - name: ref
+      in: query
+      description: A branch name; empty is the default branch.
+      schema: {type: string, maxLength: 255}
+    - name: limit
+      in: query
+      description: The most edges to return each way.
+      schema: {type: integer, minimum: 1, maximum: 200, default: 50}
+    - $ref: '../openapi.yaml#/components/parameters/IfNoneMatchParam'
+  responses:
+    '200':
+      description: The node.
+      headers:
+        ETag: {$ref: '../openapi.yaml#/components/headers/ETag'}
+        Cache-Control: {$ref: '../openapi.yaml#/components/headers/CacheControl'}
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/GraphNodeDetail'}
+    '304': {$ref: '../openapi.yaml#/components/responses/NotModifiedResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

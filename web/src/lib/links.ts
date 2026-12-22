@@ -46,6 +46,17 @@ export const compareLink = (r: RepoRef, base: string, head: string): RouteLocati
   query: { base, head },
 });
 
+// The Graph tab; no ref is the default branch.
+export const graphLink = (r: RepoRef, ref = ""): RouteLocationRaw => ({ name: "graph", params: { owner: r.owner, repo: r.repo }, query: ref ? { ref } : {} });
+
+// A symbol page: a node of the branch's graph. Keys belong to one branch's
+// graph, so the ref goes with them.
+export const graphNodeLink = (r: RepoRef, key: string, ref = ""): RouteLocationRaw => ({
+  name: "graph-node",
+  params: { owner: r.owner, repo: r.repo, key },
+  query: ref ? { ref } : {},
+});
+
 export const settingsLink = (r: RepoRef): RouteLocationRaw => ({ name: "settings", params: { owner: r.owner, repo: r.repo } });
 export const queueLink = (r: RepoRef, branch: string): RouteLocationRaw => ({ name: "merge-queue", params: { owner: r.owner, repo: r.repo }, query: { branch } });
 export const newOrgLink: RouteLocationRaw = { name: "new-org" };
@@ -93,7 +104,7 @@ export const pullsLink = (r: RepoRef, query: Record<string, string> = {}): Route
   query,
 });
 
-export const pullLink = (r: RepoRef, number: number, tab: "" | "commits" | "files" = "", hash = ""): RouteLocationRaw => ({
+export const pullLink = (r: RepoRef, number: number, tab: "" | "commits" | "files" | "impact" = "", hash = ""): RouteLocationRaw => ({
   name: tab ? `pull-${tab}` : "pull",
   params: { owner: r.owner, repo: r.repo, number: String(number) },
   ...(hash ? { hash } : {}),

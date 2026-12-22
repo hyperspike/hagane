@@ -429,6 +429,63 @@ func (e FileStatStatus) Valid() bool {
 	}
 }
 
+// Defines values for GraphImpactMode.
+const (
+	Files GraphImpactMode = "files"
+	Graph GraphImpactMode = "graph"
+)
+
+// Valid indicates whether the value is a known member of the GraphImpactMode enum.
+func (e GraphImpactMode) Valid() bool {
+	switch e {
+	case Files:
+		return true
+	case Graph:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GraphNeighborDirection.
+const (
+	In  GraphNeighborDirection = "in"
+	Out GraphNeighborDirection = "out"
+)
+
+// Valid indicates whether the value is a known member of the GraphNeighborDirection enum.
+func (e GraphNeighborDirection) Valid() bool {
+	switch e {
+	case In:
+		return true
+	case Out:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GraphNeighborProvenance.
+const (
+	Ambiguous GraphNeighborProvenance = "ambiguous"
+	Extracted GraphNeighborProvenance = "extracted"
+	Inferred  GraphNeighborProvenance = "inferred"
+)
+
+// Valid indicates whether the value is a known member of the GraphNeighborProvenance enum.
+func (e GraphNeighborProvenance) Valid() bool {
+	switch e {
+	case Ambiguous:
+		return true
+	case Extracted:
+		return true
+	case Inferred:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for IdpKind.
 const (
 	IdpKindEntra IdpKind = "entra"
@@ -3338,6 +3395,308 @@ type GitToken struct {
 	Username string `json:"username"`
 }
 
+// GraphChangePartner A file that usually changes with a changed one, which the change leaves alone.
+type GraphChangePartner struct {
+	// Confidence The share of the rarer file's commits that touched both, in steps of 10.
+	Confidence int `json:"confidence"`
+
+	// File The changed file.
+	File string `json:"file"`
+
+	// Partner The file it usually changes with.
+	Partner string `json:"partner"`
+}
+
+// GraphCommunity A cluster of densely connected nodes (Leiden).
+type GraphCommunity struct {
+	// Directory Where most of its nodes live.
+	Directory string `json:"directory"`
+	Files     int64  `json:"files"`
+	Id        int    `json:"id"`
+
+	// Label Generated without a model, from where its best-connected members live and their names.
+	Label string `json:"label"`
+
+	// Size Its nodes.
+	Size int64 `json:"size"`
+}
+
+// GraphCommunityImpact defines model for GraphCommunityImpact.
+type GraphCommunityImpact struct {
+	// Changed Its changed declarations.
+	Changed int `json:"changed"`
+
+	// Dependents Its declarations that depend on a changed one.
+	Dependents int    `json:"dependents"`
+	Id         int    `json:"id"`
+	Label      string `json:"label"`
+}
+
+// GraphCycle Modules that import each other in a loop. Imports from test code are left out.
+type GraphCycle struct {
+	// Members Packages where the language has them, files otherwise. Sorted.
+	Members []string `json:"members"`
+
+	// Path One shortest loop through the cycle, from its first member back to it.
+	Path []GraphCycleHop `json:"path"`
+}
+
+// GraphCycleHop defines model for GraphCycleHop.
+type GraphCycleHop struct {
+	// File The file whose import makes the hop.
+	File string `json:"file"`
+	From string `json:"from"`
+	Line *int   `json:"line,omitempty"`
+	To   string `json:"to"`
+}
+
+// GraphEndpoint One end of an edge in a report, with its community.
+type GraphEndpoint struct {
+	Community      int    `json:"community"`
+	CommunityLabel string `json:"community_label"`
+	File           string `json:"file"`
+	Key            string `json:"key"`
+	Kind           string `json:"kind"`
+}
+
+// GraphFileImpact defines model for GraphFileImpact.
+type GraphFileImpact struct {
+	// Nodes Its declarations that depend on the change.
+	Nodes int    `json:"nodes"`
+	Path  string `json:"path"`
+}
+
+// GraphImpact What a pull request changes in its base branch's code graph and what
+// depends on it: the blast radius, the tests to run, the communities it
+// touches, and files that usually change with it but don't here.
+type GraphImpact struct {
+	// BaseCommitId The commit the base graph reflects.
+	BaseCommitId string `json:"base_commit_id"`
+	BaseRef      string `json:"base_ref"`
+
+	// Capped The search for dependents stopped early: there are more.
+	Capped bool `json:"capped"`
+
+	// Changed Changed declarations.
+	Changed int `json:"changed"`
+
+	// ChangedTop The most connected changed declarations.
+	ChangedTop  []GraphNode            `json:"changed_top"`
+	ChangesWith []GraphChangePartner   `json:"changes_with"`
+	Communities []GraphCommunityImpact `json:"communities"`
+
+	// DependentFiles Most dependents first.
+	DependentFiles []GraphFileImpact `json:"dependent_files"`
+
+	// Dependents Declarations outside the changed files that depend on a changed one.
+	Dependents int `json:"dependents"`
+
+	// Files Changed files the base graph has nodes for.
+	Files int `json:"files"`
+
+	// HeadRef The head branch, when its graph was compared with the base's.
+	HeadRef *string `json:"head_ref,omitempty"`
+
+	// Mode graph: the head branch's graph was compared with the base's, so only
+	// changed declarations count. files: every declaration in a changed
+	// file counts, because the head has no graph (a fork's branch, or one
+	// not built yet).
+	Mode GraphImpactMode `json:"mode"`
+
+	// Summary The impact in a sentence or two.
+	Summary string `json:"summary"`
+
+	// TestRuns The commands that run them.
+	TestRuns []GraphTestRun `json:"test_runs"`
+
+	// Tests The tests that depend on the change, nearest first (at most 200).
+	Tests []GraphTestCase `json:"tests"`
+
+	// TestsCapped The search for tests stopped early.
+	TestsCapped bool `json:"tests_capped"`
+
+	// UnmatchedFiles Changed paths it has none for: new, deleted or not extracted.
+	UnmatchedFiles int `json:"unmatched_files"`
+}
+
+// GraphImpactMode graph: the head branch's graph was compared with the base's, so only
+// changed declarations count. files: every declaration in a changed
+// file counts, because the head has no graph (a fork's branch, or one
+// not built yet).
+type GraphImpactMode string
+
+// GraphNeighbor One edge to or from a node, with the node at the other end.
+type GraphNeighbor struct {
+	// Direction `out`: the node is the edge's source; `in`: its target.
+	Direction GraphNeighborDirection `json:"direction"`
+
+	// EdgeKind calls, references, imports, contains, implements, tests and so on.
+	EdgeKind string `json:"edge_kind"`
+
+	// Line Where the edge is made, in the source node's file.
+	Line *int `json:"line,omitempty"`
+
+	// Node A file, symbol or other node of a code graph.
+	Node GraphNode `json:"node"`
+
+	// Provenance extracted: stated in the code; inferred: deduced, such as a call through an interface; ambiguous: one of several possible targets.
+	Provenance GraphNeighborProvenance `json:"provenance"`
+}
+
+// GraphNeighborDirection `out`: the node is the edge's source; `in`: its target.
+type GraphNeighborDirection string
+
+// GraphNeighborProvenance extracted: stated in the code; inferred: deduced, such as a call through an interface; ambiguous: one of several possible targets.
+type GraphNeighborProvenance string
+
+// GraphNode A file, symbol or other node of a code graph.
+type GraphNode struct {
+	// Community The community it belongs to, once communities are found. 0 is a community.
+	Community *int `json:"community,omitempty"`
+
+	// Complexity Cyclomatic complexity, on functions and methods whose code is not straight-line.
+	Complexity *int `json:"complexity,omitempty"`
+
+	// Degree Its edges, both ways.
+	Degree  int  `json:"degree"`
+	EndLine *int `json:"end_line,omitempty"`
+
+	// File Its file, relative to the root.
+	File string `json:"file"`
+
+	// HubScore PageRank over dependency edges, 1 for the average node. Absent until the graph's analytics have run.
+	HubScore *float32 `json:"hub_score,omitempty"`
+
+	// Key The node's opaque key.
+	Key string `json:"key"`
+
+	// Kind function, method, type, file, route, table and so on.
+	Kind          string  `json:"kind"`
+	Language      *string `json:"language,omitempty"`
+	Name          string  `json:"name"`
+	QualifiedName *string `json:"qualified_name,omitempty"`
+
+	// Signature Its declaration line, for functions, methods and types.
+	Signature *string `json:"signature,omitempty"`
+	StartLine *int    `json:"start_line,omitempty"`
+
+	// Summary Its doc comment's first sentence.
+	Summary *string `json:"summary,omitempty"`
+
+	// Test Set on test declarations.
+	Test *GraphTestInfo `json:"test,omitempty"`
+
+	// UnlinkedCalls Calls naming it that could not be linked to one target: its callers may be more than the graph shows.
+	UnlinkedCalls *int `json:"unlinked_calls,omitempty"`
+}
+
+// GraphNodeDetail A node of a branch's code graph with its neighbours.
+type GraphNodeDetail struct {
+	CommitId string `json:"commit_id"`
+
+	// Community A cluster of densely connected nodes (Leiden).
+	Community *GraphCommunity `json:"community,omitempty"`
+
+	// Hotspot A complex function in a file that changes often: the riskiest code to change.
+	Hotspot bool `json:"hotspot"`
+
+	// MoreIncoming It has more incoming edges than were returned.
+	MoreIncoming bool `json:"more_incoming"`
+
+	// MoreOutgoing It has more outgoing edges than were returned.
+	MoreOutgoing bool `json:"more_outgoing"`
+
+	// Neighbors Up to `limit` edges each way, extracted before inferred, and the busiest neighbours first.
+	Neighbors []GraphNeighbor `json:"neighbors"`
+
+	// Node A file, symbol or other node of a code graph.
+	Node GraphNode `json:"node"`
+	Ref  string    `json:"ref"`
+}
+
+// GraphReport A branch's code graph at a glance: its size, the code most else depends
+// on, its communities, surprising connections and import cycles. Hubs,
+// communities and surprises are empty while `analytics_pending`.
+type GraphReport struct {
+	// AnalyticsPending The latest build's analytics (degrees, hubs, communities) have not run yet.
+	AnalyticsPending bool `json:"analytics_pending"`
+
+	// CommitId The commit the graph reflects, which can trail the branch.
+	CommitId string `json:"commit_id"`
+
+	// Communities Largest first.
+	Communities []GraphCommunity `json:"communities"`
+	Cycles      []GraphCycle     `json:"cycles"`
+
+	// Hubs The most depended-on code, test and generated code left out. Best first.
+	Hubs []GraphNode `json:"hubs"`
+
+	// ImportCycles Import cycles in all; `cycles` shows the largest few.
+	ImportCycles int `json:"import_cycles"`
+
+	// Ref The branch.
+	Ref string `json:"ref"`
+
+	// Refreshing Analytics are running again on an unchanged graph; hubs and communities may still change.
+	Refreshing bool       `json:"refreshing"`
+	Stats      GraphStats `json:"stats"`
+
+	// Surprises Most surprising first.
+	Surprises []GraphSurprise `json:"surprises"`
+	UpdatedAt time.Time       `json:"updated_at"`
+}
+
+// GraphStats defines model for GraphStats.
+type GraphStats struct {
+	Edges       int64            `json:"edges"`
+	Files       int64            `json:"files"`
+	Nodes       int64            `json:"nodes"`
+	NodesByKind map[string]int64 `json:"nodes_by_kind"`
+}
+
+// GraphSurprise An edge between two communities that rarely connect, worth a look.
+type GraphSurprise struct {
+	// Dst One end of an edge in a report, with its community.
+	Dst      GraphEndpoint `json:"dst"`
+	EdgeKind string        `json:"edge_kind"`
+
+	// File Where the edge is made.
+	File string `json:"file"`
+	Line *int   `json:"line,omitempty"`
+
+	// Src One end of an edge in a report, with its community.
+	Src GraphEndpoint `json:"src"`
+
+	// Why What makes it surprising, in a sentence.
+	Why string `json:"why"`
+}
+
+// GraphTestCase A test that depends on the change.
+type GraphTestCase struct {
+	// Depth Dependency hops from the change, when known.
+	Depth     *int    `json:"depth,omitempty"`
+	File      string  `json:"file"`
+	Framework *string `json:"framework,omitempty"`
+	Key       string  `json:"key"`
+	Kind      string  `json:"kind"`
+	Name      string  `json:"name"`
+}
+
+// GraphTestInfo Set on test declarations.
+type GraphTestInfo struct {
+	Framework *string `json:"framework,omitempty"`
+
+	// Kind test, benchmark, fuzz, example and so on.
+	Kind string `json:"kind"`
+}
+
+// GraphTestRun A command that runs a group of the affected tests.
+type GraphTestRun struct {
+	Command   string `json:"command"`
+	Framework string `json:"framework"`
+	Tests     int    `json:"tests"`
+}
+
 // HighlightRun [class, text]
 type HighlightRun = []string
 
@@ -5972,6 +6331,27 @@ type CreateForkParams struct {
 	IdempotencyKey *IdempotencyKeyParam `json:"Idempotency-Key,omitempty"`
 }
 
+// GetGraphNodeParams defines parameters for GetGraphNode.
+type GetGraphNodeParams struct {
+	// Ref A branch name; empty is the default branch.
+	Ref *string `form:"ref,omitempty" json:"ref,omitempty"`
+
+	// Limit The most edges to return each way.
+	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// IfNoneMatch An `ETag` from an earlier read; 304 when it still holds.
+	IfNoneMatch *IfNoneMatchParam `json:"If-None-Match,omitempty"`
+}
+
+// GetGraphReportParams defines parameters for GetGraphReport.
+type GetGraphReportParams struct {
+	// Ref A branch name; empty is the default branch. Graphs are kept for branch heads only.
+	Ref *string `form:"ref,omitempty" json:"ref,omitempty"`
+
+	// IfNoneMatch An `ETag` from an earlier read; 304 when it still holds.
+	IfNoneMatch *IfNoneMatchParam `json:"If-None-Match,omitempty"`
+}
+
 // ListRepoWebhooksParams defines parameters for ListRepoWebhooks.
 type ListRepoWebhooksParams struct {
 	// Cursor Opaque cursor from a previous page's `next_cursor`.
@@ -6139,6 +6519,12 @@ type ListPullReviewCommentsParams struct {
 
 // ListPullReviewCommentsParamsRender defines parameters for ListPullReviewComments.
 type ListPullReviewCommentsParamsRender string
+
+// GetPullImpactParams defines parameters for GetPullImpact.
+type GetPullImpactParams struct {
+	// IfNoneMatch An `ETag` from an earlier read; 304 when it still holds.
+	IfNoneMatch *IfNoneMatchParam `json:"If-None-Match,omitempty"`
+}
 
 // MergePullParams defines parameters for MergePull.
 type MergePullParams struct {
@@ -8735,6 +9121,26 @@ type ClientInterface interface {
 	// Corresponds with POST /repos/{owner}/{repo}/forks (the `CreateFork` operationId).
 	CreateFork(ctx context.Context, owner OwnerParam, repo RepoParam, params *CreateForkParams, body CreateForkJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetGraphNode Get a code graph node and its neighbours
+	//
+	// A symbol page: the node (a function, type, file, route and so on), what
+	// it calls, references and imports, and what calls, references, imports
+	// and tests it. 404 `graph_not_built` when the branch has no graph, and
+	// `not_found` when its graph has no such node.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/graph/nodes/{key} (the `GetGraphNode` operationId).
+	GetGraphNode(ctx context.Context, owner OwnerParam, repo RepoParam, key string, params *GetGraphNodeParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetGraphReport Get a branch's code graph report
+	//
+	// The repo's Graph tab: the size of the branch's code graph, its hubs,
+	// communities, surprising connections and import cycles. 404 when the
+	// branch has no graph yet: graphs are built after a push, so a new
+	// branch has none for a while.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/graph/report (the `GetGraphReport` operationId).
+	GetGraphReport(ctx context.Context, owner OwnerParam, repo RepoParam, params *GetGraphReportParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListRepoWebhooks List the repo's webhooks
 	//
 	// Corresponds with GET /repos/{owner}/{repo}/hooks (the `ListRepoWebhooks` operationId).
@@ -9364,6 +9770,17 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /repos/{owner}/{repo}/pulls/{number}/conflicts (the `ResolvePullConflicts` operationId).
 	ResolvePullConflicts(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, body ResolvePullConflictsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetPullImpact Get a pull request's impact on the code graph
+	//
+	// The pull request's Impact panel: what it changes in the base branch's
+	// code graph, what depends on that, which tests to run and which
+	// communities it touches. Needs `repo.pulls.read` as well as the
+	// permission below, since it shows the code's structure. 404
+	// `graph_not_built` when the base branch has no graph.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/pulls/{number}/impact (the `GetPullImpact` operationId).
+	GetPullImpact(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, params *GetPullImpactParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// MergePullWithBody Merge a pull request
 	//
@@ -14230,6 +14647,46 @@ func (c *Client) CreateFork(ctx context.Context, owner OwnerParam, repo RepoPara
 	return c.Client.Do(req)
 }
 
+// GetGraphNode Get a code graph node and its neighbours
+//
+// A symbol page: the node (a function, type, file, route and so on), what
+// it calls, references and imports, and what calls, references, imports
+// and tests it. 404 `graph_not_built` when the branch has no graph, and
+// `not_found` when its graph has no such node.
+//
+// Corresponds with GET /repos/{owner}/{repo}/graph/nodes/{key} (the `GetGraphNode` operationId).
+func (c *Client) GetGraphNode(ctx context.Context, owner OwnerParam, repo RepoParam, key string, params *GetGraphNodeParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetGraphNodeRequest(c.Server, owner, repo, key, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetGraphReport Get a branch's code graph report
+//
+// The repo's Graph tab: the size of the branch's code graph, its hubs,
+// communities, surprising connections and import cycles. 404 when the
+// branch has no graph yet: graphs are built after a push, so a new
+// branch has none for a while.
+//
+// Corresponds with GET /repos/{owner}/{repo}/graph/report (the `GetGraphReport` operationId).
+func (c *Client) GetGraphReport(ctx context.Context, owner OwnerParam, repo RepoParam, params *GetGraphReportParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetGraphReportRequest(c.Server, owner, repo, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // ListRepoWebhooks List the repo's webhooks
 //
 // Corresponds with GET /repos/{owner}/{repo}/hooks (the `ListRepoWebhooks` operationId).
@@ -15610,6 +16067,27 @@ func (c *Client) ResolvePullConflictsWithBody(ctx context.Context, owner OwnerPa
 // Corresponds with POST /repos/{owner}/{repo}/pulls/{number}/conflicts (the `ResolvePullConflicts` operationId).
 func (c *Client) ResolvePullConflicts(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, body ResolvePullConflictsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewResolvePullConflictsRequest(c.Server, owner, repo, number, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetPullImpact Get a pull request's impact on the code graph
+//
+// The pull request's Impact panel: what it changes in the base branch's
+// code graph, what depends on that, which tests to run and which
+// communities it touches. Needs `repo.pulls.read` as well as the
+// permission below, since it shows the code's structure. 404
+// `graph_not_built` when the base branch has no graph.
+//
+// Corresponds with GET /repos/{owner}/{repo}/pulls/{number}/impact (the `GetPullImpact` operationId).
+func (c *Client) GetPullImpact(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, params *GetPullImpactParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetPullImpactRequest(c.Server, owner, repo, number, params)
 	if err != nil {
 		return nil, err
 	}
@@ -27123,6 +27601,191 @@ func NewCreateForkRequestWithBody(server string, owner OwnerParam, repo RepoPara
 	return req, nil
 }
 
+// NewGetGraphNodeRequest constructs an http.Request for the GetGraphNode method
+func NewGetGraphNodeRequest(server string, owner OwnerParam, repo RepoParam, key string, params *GetGraphNodeParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "key", key, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/graph/nodes/" + pathParam2
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Ref != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "ref", *params.Ref, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.IfNoneMatch != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "If-None-Match", *params.IfNoneMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("If-None-Match", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewGetGraphReportRequest constructs an http.Request for the GetGraphReport method
+func NewGetGraphReportRequest(server string, owner OwnerParam, repo RepoParam, params *GetGraphReportParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/graph/report"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Ref != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "ref", *params.Ref, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.IfNoneMatch != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "If-None-Match", *params.IfNoneMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("If-None-Match", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
 // NewListRepoWebhooksRequest constructs an http.Request for the ListRepoWebhooks method
 func NewListRepoWebhooksRequest(server string, owner OwnerParam, repo RepoParam, params *ListRepoWebhooksParams) (*http.Request, error) {
 	var err error
@@ -30583,6 +31246,69 @@ func NewResolvePullConflictsRequestWithBody(server string, owner OwnerParam, rep
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewGetPullImpactRequest constructs an http.Request for the GetPullImpact method
+func NewGetPullImpactRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, params *GetPullImpactParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "number", number, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/pulls/" + pathParam2 + "/impact"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.IfNoneMatch != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "If-None-Match", *params.IfNoneMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("If-None-Match", headerParam0)
+		}
+
+	}
 
 	return req, nil
 }
@@ -35271,6 +35997,30 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /repos/{owner}/{repo}/forks (the `CreateFork` operationId).
 	CreateForkWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *CreateForkParams, body CreateForkJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateForkResponse, error)
 
+	// GetGraphNodeWithResponse Get a code graph node and its neighbours
+	//
+	// A symbol page: the node (a function, type, file, route and so on), what
+	// it calls, references and imports, and what calls, references, imports
+	// and tests it. 404 `graph_not_built` when the branch has no graph, and
+	// `not_found` when its graph has no such node.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/graph/nodes/{key} (the `GetGraphNode` operationId).
+	GetGraphNodeWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, key string, params *GetGraphNodeParams, reqEditors ...RequestEditorFn) (*GetGraphNodeResponse, error)
+
+	// GetGraphReportWithResponse Get a branch's code graph report
+	//
+	// The repo's Graph tab: the size of the branch's code graph, its hubs,
+	// communities, surprising connections and import cycles. 404 when the
+	// branch has no graph yet: graphs are built after a push, so a new
+	// branch has none for a while.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/graph/report (the `GetGraphReport` operationId).
+	GetGraphReportWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *GetGraphReportParams, reqEditors ...RequestEditorFn) (*GetGraphReportResponse, error)
+
 	// ListRepoWebhooksWithResponse List the repo's webhooks
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -35960,6 +36710,19 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /repos/{owner}/{repo}/pulls/{number}/conflicts (the `ResolvePullConflicts` operationId).
 	ResolvePullConflictsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, body ResolvePullConflictsJSONRequestBody, reqEditors ...RequestEditorFn) (*ResolvePullConflictsResponse, error)
+
+	// GetPullImpactWithResponse Get a pull request's impact on the code graph
+	//
+	// The pull request's Impact panel: what it changes in the base branch's
+	// code graph, what depends on that, which tests to run and which
+	// communities it touches. Needs `repo.pulls.read` as well as the
+	// permission below, since it shows the code's structure. 404
+	// `graph_not_built` when the base branch has no graph.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/pulls/{number}/impact (the `GetPullImpact` operationId).
+	GetPullImpactWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, params *GetPullImpactParams, reqEditors ...RequestEditorFn) (*GetPullImpactResponse, error)
 
 	// MergePullWithBodyWithResponse Merge a pull request
 	//
@@ -47376,6 +48139,160 @@ func (r CreateForkResponse) ContentType() string {
 	return ""
 }
 
+// GetGraphNodeResponse200Headers the declared response headers of an HTTP 200 response for GetGraphNode
+type GetGraphNodeResponse200Headers struct {
+	CacheControl *string
+	ETag         *string
+}
+
+// GetGraphNodeResponse304Headers the declared response headers of an HTTP 304 response for GetGraphNode
+type GetGraphNodeResponse304Headers struct {
+	ETag *string
+}
+
+type GetGraphNodeResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *GraphNodeDetail
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *GetGraphNodeResponse200Headers
+	// Headers304 the parsed response headers for an HTTP 304 response
+	Headers304 *GetGraphNodeResponse304Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetGraphNodeResponse) GetJSON200() *GraphNodeDetail {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r GetGraphNodeResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetGraphNodeResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetGraphNodeResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetGraphNodeResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetGraphNodeResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetGraphNodeResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetGraphNodeResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// GetGraphReportResponse200Headers the declared response headers of an HTTP 200 response for GetGraphReport
+type GetGraphReportResponse200Headers struct {
+	CacheControl *string
+	ETag         *string
+}
+
+// GetGraphReportResponse304Headers the declared response headers of an HTTP 304 response for GetGraphReport
+type GetGraphReportResponse304Headers struct {
+	ETag *string
+}
+
+type GetGraphReportResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *GraphReport
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *GetGraphReportResponse200Headers
+	// Headers304 the parsed response headers for an HTTP 304 response
+	Headers304 *GetGraphReportResponse304Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetGraphReportResponse) GetJSON200() *GraphReport {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r GetGraphReportResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetGraphReportResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetGraphReportResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetGraphReportResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetGraphReportResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetGraphReportResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetGraphReportResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListRepoWebhooksResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -50621,6 +51538,76 @@ func (r ResolvePullConflictsResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r ResolvePullConflictsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// GetPullImpactResponse200Headers the declared response headers of an HTTP 200 response for GetPullImpact
+type GetPullImpactResponse200Headers struct {
+	CacheControl *string
+	ETag         *string
+}
+
+// GetPullImpactResponse304Headers the declared response headers of an HTTP 304 response for GetPullImpact
+type GetPullImpactResponse304Headers struct {
+	ETag *string
+}
+
+type GetPullImpactResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *GraphImpact
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *GetPullImpactResponse200Headers
+	// Headers304 the parsed response headers for an HTTP 304 response
+	Headers304 *GetPullImpactResponse304Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetPullImpactResponse) GetJSON200() *GraphImpact {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetPullImpactResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetPullImpactResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetPullImpactResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetPullImpactResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetPullImpactResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetPullImpactResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -56838,6 +57825,42 @@ func (c *ClientWithResponses) CreateForkWithResponse(ctx context.Context, owner 
 	return ParseCreateForkResponse(rsp)
 }
 
+// GetGraphNodeWithResponse Get a code graph node and its neighbours
+//
+// A symbol page: the node (a function, type, file, route and so on), what
+// it calls, references and imports, and what calls, references, imports
+// and tests it. 404 `graph_not_built` when the branch has no graph, and
+// `not_found` when its graph has no such node.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/graph/nodes/{key} (the `GetGraphNode` operationId).
+func (c *ClientWithResponses) GetGraphNodeWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, key string, params *GetGraphNodeParams, reqEditors ...RequestEditorFn) (*GetGraphNodeResponse, error) {
+	rsp, err := c.GetGraphNode(ctx, owner, repo, key, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetGraphNodeResponse(rsp)
+}
+
+// GetGraphReportWithResponse Get a branch's code graph report
+//
+// The repo's Graph tab: the size of the branch's code graph, its hubs,
+// communities, surprising connections and import cycles. 404 when the
+// branch has no graph yet: graphs are built after a push, so a new
+// branch has none for a while.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/graph/report (the `GetGraphReport` operationId).
+func (c *ClientWithResponses) GetGraphReportWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *GetGraphReportParams, reqEditors ...RequestEditorFn) (*GetGraphReportResponse, error) {
+	rsp, err := c.GetGraphReport(ctx, owner, repo, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetGraphReportResponse(rsp)
+}
+
 // ListRepoWebhooksWithResponse List the repo's webhooks
 //
 // Returns a wrapper object for the known response body format(s).
@@ -57982,6 +59005,25 @@ func (c *ClientWithResponses) ResolvePullConflictsWithResponse(ctx context.Conte
 		return nil, err
 	}
 	return ParseResolvePullConflictsResponse(rsp)
+}
+
+// GetPullImpactWithResponse Get a pull request's impact on the code graph
+//
+// The pull request's Impact panel: what it changes in the base branch's
+// code graph, what depends on that, which tests to run and which
+// communities it touches. Needs `repo.pulls.read` as well as the
+// permission below, since it shows the code's structure. 404
+// `graph_not_built` when the base branch has no graph.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/pulls/{number}/impact (the `GetPullImpact` operationId).
+func (c *ClientWithResponses) GetPullImpactWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, params *GetPullImpactParams, reqEditors ...RequestEditorFn) (*GetPullImpactResponse, error) {
+	rsp, err := c.GetPullImpact(ctx, owner, repo, number, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetPullImpactResponse(rsp)
 }
 
 // MergePullWithBodyWithResponse Merge a pull request
@@ -67307,6 +68349,166 @@ func ParseCreateForkResponse(rsp *http.Response) (*CreateForkResponse, error) {
 	return response, nil
 }
 
+// ParseGetGraphNodeResponse parses an HTTP response from a GetGraphNodeWithResponse call
+func ParseGetGraphNodeResponse(rsp *http.Response) (*GetGraphNodeResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetGraphNodeResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest GraphNodeDetail
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case rsp.StatusCode == 304:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers GetGraphNodeResponse200Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 304:
+		var headers GetGraphNodeResponse304Headers
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		response.Headers304 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseGetGraphReportResponse parses an HTTP response from a GetGraphReportWithResponse call
+func ParseGetGraphReportResponse(rsp *http.Response) (*GetGraphReportResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetGraphReportResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest GraphReport
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case rsp.StatusCode == 304:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers GetGraphReportResponse200Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 304:
+		var headers GetGraphReportResponse304Headers
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		response.Headers304 = &headers
+	}
+
+	return response, nil
+}
+
 // ParseListRepoWebhooksResponse parses an HTTP response from a ListRepoWebhooksWithResponse call
 func ParseListRepoWebhooksResponse(rsp *http.Response) (*ListRepoWebhooksResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -69776,6 +70978,79 @@ func ParseResolvePullConflictsResponse(rsp *http.Response) (*ResolvePullConflict
 		}
 		response.ApplicationproblemJSONDefault = &dest
 
+	}
+
+	return response, nil
+}
+
+// ParseGetPullImpactResponse parses an HTTP response from a GetPullImpactWithResponse call
+func ParseGetPullImpactResponse(rsp *http.Response) (*GetPullImpactResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetPullImpactResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest GraphImpact
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case rsp.StatusCode == 304:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers GetPullImpactResponse200Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 304:
+		var headers GetPullImpactResponse304Headers
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		response.Headers304 = &headers
 	}
 
 	return response, nil

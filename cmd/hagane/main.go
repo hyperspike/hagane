@@ -247,6 +247,9 @@ func serve(ctx context.Context, args []string) error {
 	addr := listenAddr()
 
 	var git server.Git
+	// The code graph is served from G4 (docs/design/s5-graph.md); until
+	// then only the fake gitdb's widgets has one, for the Graph tab.
+	var graph server.Graph
 	gitdbName := "fake (in memory)"
 	if a := os.Getenv("HAGANE_GITDB_ADDR"); a != "" {
 		g, err := dialGitdb()
@@ -260,6 +263,14 @@ func serve(ctx context.Context, args []string) error {
 		fake.UserIDs = map[string]int64{"alice": fixtureAliceGitdb}
 		fake.SeedWorkflows(fixture.RepoWidgets, fixtureAliceGitdb)
 		git = fake
+		// A branch whose change the sample graph knows, for a pull
+		// request's Impact tab.
+		fake.MoveAs(fixture.RepoWidgets, "store-pool", fake.Tip(fixture.RepoWidgets, "main"), 0)
+		fake.Push(fixture.RepoWidgets, "store-pool", "Pool the store's connections", map[string]string{
+			"internal/store/store.go": "package store\n", "docs/pooling.md": "# Pooling\n"})
+		fg := server.NewFakeGraph()
+		fg.Put(fixture.RepoWidgets, "main", server.SampleGraph("main", fake.Tip(fixture.RepoWidgets, "main"), fixture.Now))
+		graph = fg
 	}
 	base := baseURL(addr)
 	if g, ok := git.(*gitdb.Git); ok {
@@ -315,7 +326,7 @@ func serve(ctx context.Context, args []string) error {
 		}
 	}
 	srv := server.NewServer(&store.Store{Pool: pool}, git, server.Options{Issuer: is, SPIFFE: sv, Secrets: seal, GitURL: gitURL,
-		Blobs: blobs})
+		Blobs: blobs, Graph: graph})
 	mux := http.NewServeMux()
 	mux.Handle("/api/", server.New(srv))
 	// The Actions runner protocol (S4), for forgejo-runner and gitea-runner.

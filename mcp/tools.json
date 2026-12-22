@@ -3116,6 +3116,152 @@
     }
   },
   {
+    "name": "get_graph_node",
+    "title": "Get a code graph node and its neighbours",
+    "description": "Get a code graph node and its neighbours. A symbol page: the node (a function, type, file, route and so on), what\nit calls, references and imports, and what calls, references, imports\nand tests it. 404 `graph_not_built` when the branch has no graph, and\n`not_found` when its graph has no such node.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "if_none_match": {
+          "description": "An `ETag` from an earlier read; 304 when it still holds.",
+          "type": "string"
+        },
+        "key": {
+          "description": "A node's key, from a report or another node. Keys are opaque and belong to one branch's graph.",
+          "maxLength": 255,
+          "minLength": 1,
+          "type": "string"
+        },
+        "limit": {
+          "default": 50,
+          "description": "The most edges to return each way.",
+          "maximum": 200,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "ref": {
+          "description": "A branch name; empty is the default branch.",
+          "maxLength": 255,
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "key",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "if_none_match": {
+          "in": "header",
+          "name": "If-None-Match"
+        },
+        "key": {
+          "in": "path",
+          "name": "key"
+        },
+        "limit": {
+          "in": "query",
+          "name": "limit"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "ref": {
+          "in": "query",
+          "name": "ref"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "getGraphNode",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/graph/nodes/{key}"
+    }
+  },
+  {
+    "name": "get_graph_report",
+    "title": "Get a branch's code graph report",
+    "description": "Get a branch's code graph report. The repo's Graph tab: the size of the branch's code graph, its hubs,\ncommunities, surprising connections and import cycles. 404 when the\nbranch has no graph yet: graphs are built after a push, so a new\nbranch has none for a while.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "if_none_match": {
+          "description": "An `ETag` from an earlier read; 304 when it still holds.",
+          "type": "string"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "ref": {
+          "description": "A branch name; empty is the default branch. Graphs are kept for branch heads only.",
+          "maxLength": 255,
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "if_none_match": {
+          "in": "header",
+          "name": "If-None-Match"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "ref": {
+          "in": "query",
+          "name": "ref"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "getGraphReport",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/graph/report"
+    }
+  },
+  {
     "name": "get_issue",
     "title": "Get an issue",
     "description": "Get an issue.",
@@ -3660,6 +3806,69 @@
       "id": "getPull",
       "method": "GET",
       "path": "/repos/{owner}/{repo}/pulls/{number}"
+    }
+  },
+  {
+    "name": "get_pull_impact",
+    "title": "Get a pull request's impact on the code graph",
+    "description": "Get a pull request's impact on the code graph. The pull request's Impact panel: what it changes in the base branch's\ncode graph, what depends on that, which tests to run and which\ncommunities it touches. Needs `repo.pulls.read` as well as the\npermission below, since it shows the code's structure. 404\n`graph_not_built` when the base branch has no graph.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "if_none_match": {
+          "description": "An `ETag` from an earlier read; 304 when it still holds.",
+          "type": "string"
+        },
+        "number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "number",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "if_none_match": {
+          "in": "header",
+          "name": "If-None-Match"
+        },
+        "number": {
+          "in": "path",
+          "name": "number"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "getPullImpact",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/pulls/{number}/impact"
     }
   },
   {

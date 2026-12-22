@@ -1,0 +1,276 @@
+# The code graph (docs/design/s5-graph.md): one graph per branch head,
+# built by Hagane from gitdb. Node keys are opaque: pass them back, don't
+# parse them.
+GraphNode:
+  type: object
+  description: A file, symbol or other node of a code graph.
+  required: [key, kind, name, file, degree]
+  properties:
+    key: {type: string, description: The node's opaque key.}
+    kind: {type: string, description: 'function, method, type, file, route, table and so on.'}
+    name: {type: string}
+    qualified_name: {type: string}
+    file: {type: string, description: 'Its file, relative to the root.'}
+    language: {type: string}
+    start_line: {type: integer, minimum: 1}
+    end_line: {type: integer, minimum: 1}
+    degree: {type: integer, minimum: 0, description: 'Its edges, both ways.'}
+    hub_score:
+      type: number
+      format: float
+      x-go-type-skip-optional-pointer: false
+      description: PageRank over dependency edges, 1 for the average node. Absent until the graph's analytics have run.
+    community:
+      type: integer
+      description: 'The community it belongs to, once communities are found. 0 is a community.'
+      x-go-type-skip-optional-pointer: false
+    signature: {type: string, description: 'Its declaration line, for functions, methods and types.'}
+    summary: {type: string, description: Its doc comment's first sentence.}
+    complexity:
+      type: integer
+      minimum: 0
+      description: 'Cyclomatic complexity, on functions and methods whose code is not straight-line.'
+    unlinked_calls:
+      type: integer
+      minimum: 0
+      description: 'Calls naming it that could not be linked to one target: its callers may be more than the graph shows.'
+    test: {$ref: '#/GraphTestInfo'}
+GraphTestInfo:
+  type: object
+  description: Set on test declarations.
+  required: [kind]
+  properties:
+    kind: {type: string, description: 'test, benchmark, fuzz, example and so on.'}
+    framework: {type: string}
+GraphNeighbor:
+  type: object
+  description: One edge to or from a node, with the node at the other end.
+  required: [direction, edge_kind, provenance, node]
+  properties:
+    direction:
+      type: string
+      enum: [out, in]
+      description: '`out`: the node is the edge''s source; `in`: its target.'
+    edge_kind: {type: string, description: 'calls, references, imports, contains, implements, tests and so on.'}
+    provenance:
+      type: string
+      enum: [extracted, inferred, ambiguous]
+      description: 'extracted: stated in the code; inferred: deduced, such as a call through an interface; ambiguous: one of several possible targets.'
+    line:
+      type: integer
+      minimum: 1
+      description: 'Where the edge is made, in the source node''s file.'
+    node: {$ref: '#/GraphNode'}
+GraphNodeDetail:
+  type: object
+  description: A node of a branch's code graph with its neighbours.
+  required: [ref, commit_id, node, neighbors, more_incoming, more_outgoing, hotspot]
+  properties:
+    ref: {type: string}
+    commit_id: {type: string}
+    node: {$ref: '#/GraphNode'}
+    community: {$ref: '#/GraphCommunity'}
+    neighbors:
+      type: array
+      description: 'Up to `limit` edges each way, extracted before inferred, and the busiest neighbours first.'
+      items: {$ref: '#/GraphNeighbor'}
+    more_incoming: {type: boolean, description: 'It has more incoming edges than were returned.'}
+    more_outgoing: {type: boolean, description: 'It has more outgoing edges than were returned.'}
+    hotspot:
+      type: boolean
+      description: 'A complex function in a file that changes often: the riskiest code to change.'
+GraphCommunity:
+  type: object
+  description: A cluster of densely connected nodes (Leiden).
+  required: [id, label, directory, size, files]
+  properties:
+    id: {type: integer}
+    label:
+      type: string
+      description: Generated without a model, from where its best-connected members live and their names.
+    directory: {type: string, description: Where most of its nodes live.}
+    size: {type: integer, format: int64, description: Its nodes.}
+    files: {type: integer, format: int64}
+GraphEndpoint:
+  type: object
+  description: One end of an edge in a report, with its community.
+  required: [key, kind, file, community, community_label]
+  properties:
+    key: {type: string}
+    kind: {type: string}
+    file: {type: string}
+    community: {type: integer}
+    community_label: {type: string}
+GraphSurprise:
+  type: object
+  description: An edge between two communities that rarely connect, worth a look.
+  required: [src, dst, edge_kind, file, why]
+  properties:
+    src: {$ref: '#/GraphEndpoint'}
+    dst: {$ref: '#/GraphEndpoint'}
+    edge_kind: {type: string}
+    file: {type: string, description: Where the edge is made.}
+    line: {type: integer, minimum: 1}
+    why: {type: string, description: 'What makes it surprising, in a sentence.'}
+GraphCycleHop:
+  type: object
+  required: [from, to, file]
+  properties:
+    from: {type: string}
+    to: {type: string}
+    file: {type: string, description: The file whose import makes the hop.}
+    line: {type: integer, minimum: 1}
+GraphCycle:
+  type: object
+  description: Modules that import each other in a loop. Imports from test code are left out.
+  required: [members, path]
+  properties:
+    members:
+      type: array
+      description: Packages where the language has them, files otherwise. Sorted.
+      items: {type: string}
+    path:
+      type: array
+      description: One shortest loop through the cycle, from its first member back to it.
+      items: {$ref: '#/GraphCycleHop'}
+GraphStats:
+  type: object
+  required: [files, nodes, edges, nodes_by_kind]
+  properties:
+    files: {type: integer, format: int64}
+    nodes: {type: integer, format: int64}
+    edges: {type: integer, format: int64}
+    nodes_by_kind:
+      type: object
+      additionalProperties: {type: integer, format: int64}
+GraphReport:
+  type: object
+  description: |
+    A branch's code graph at a glance: its size, the code most else depends
+    on, its communities, surprising connections and import cycles. Hubs,
+    communities and surprises are empty while `analytics_pending`.
+  required: [ref, commit_id, updated_at, analytics_pending, refreshing, stats, hubs, communities, surprises, import_cycles, cycles]
+  properties:
+    ref: {type: string, description: The branch.}
+    commit_id: {type: string, description: 'The commit the graph reflects, which can trail the branch.'}
+    updated_at: {type: string, format: date-time}
+    analytics_pending:
+      type: boolean
+      description: The latest build's analytics (degrees, hubs, communities) have not run yet.
+    refreshing:
+      type: boolean
+      description: Analytics are running again on an unchanged graph; hubs and communities may still change.
+    stats: {$ref: '#/GraphStats'}
+    hubs:
+      type: array
+      description: The most depended-on code, test and generated code left out. Best first.
+      items: {$ref: '#/GraphNode'}
+    communities:
+      type: array
+      description: Largest first.
+      items: {$ref: '#/GraphCommunity'}
+    surprises:
+      type: array
+      description: Most surprising first.
+      items: {$ref: '#/GraphSurprise'}
+    import_cycles: {type: integer, minimum: 0, description: 'Import cycles in all; `cycles` shows the largest few.'}
+    cycles:
+      type: array
+      items: {$ref: '#/GraphCycle'}
+GraphFileImpact:
+  type: object
+  required: [path, nodes]
+  properties:
+    path: {type: string}
+    nodes: {type: integer, description: 'Its declarations that depend on the change.'}
+GraphCommunityImpact:
+  type: object
+  required: [id, label, changed, dependents]
+  properties:
+    id: {type: integer}
+    label: {type: string}
+    changed: {type: integer, description: Its changed declarations.}
+    dependents: {type: integer, description: Its declarations that depend on a changed one.}
+GraphTestCase:
+  type: object
+  description: A test that depends on the change.
+  required: [key, name, file, kind]
+  properties:
+    key: {type: string}
+    name: {type: string}
+    file: {type: string}
+    kind: {type: string}
+    framework: {type: string}
+    depth:
+      type: integer
+      minimum: 0
+      description: 'Dependency hops from the change, when known.'
+      x-go-type-skip-optional-pointer: false
+GraphTestRun:
+  type: object
+  description: A command that runs a group of the affected tests.
+  required: [framework, tests, command]
+  properties:
+    framework: {type: string}
+    tests: {type: integer}
+    command: {type: string}
+GraphChangePartner:
+  type: object
+  description: 'A file that usually changes with a changed one, which the change leaves alone.'
+  required: [file, partner, confidence]
+  properties:
+    file: {type: string, description: The changed file.}
+    partner: {type: string, description: The file it usually changes with.}
+    confidence:
+      type: integer
+      minimum: 0
+      maximum: 100
+      description: 'The share of the rarer file''s commits that touched both, in steps of 10.'
+GraphImpact:
+  type: object
+  description: |
+    What a pull request changes in its base branch's code graph and what
+    depends on it: the blast radius, the tests to run, the communities it
+    touches, and files that usually change with it but don't here.
+  required: [base_ref, base_commit_id, mode, files, unmatched_files, changed, changed_top, dependents, dependent_files, communities, tests, test_runs, tests_capped, changes_with, capped, summary]
+  properties:
+    base_ref: {type: string}
+    base_commit_id: {type: string, description: 'The commit the base graph reflects.'}
+    head_ref: {type: string, description: 'The head branch, when its graph was compared with the base''s.'}
+    mode:
+      type: string
+      enum: [graph, files]
+      description: |
+        graph: the head branch's graph was compared with the base's, so only
+        changed declarations count. files: every declaration in a changed
+        file counts, because the head has no graph (a fork's branch, or one
+        not built yet).
+    files: {type: integer, description: 'Changed files the base graph has nodes for.'}
+    unmatched_files: {type: integer, description: 'Changed paths it has none for: new, deleted or not extracted.'}
+    changed: {type: integer, description: Changed declarations.}
+    changed_top:
+      type: array
+      description: The most connected changed declarations.
+      items: {$ref: '#/GraphNode'}
+    dependents: {type: integer, description: 'Declarations outside the changed files that depend on a changed one.'}
+    dependent_files:
+      type: array
+      description: Most dependents first.
+      items: {$ref: '#/GraphFileImpact'}
+    communities:
+      type: array
+      items: {$ref: '#/GraphCommunityImpact'}
+    tests:
+      type: array
+      description: 'The tests that depend on the change, nearest first (at most 200).'
+      items: {$ref: '#/GraphTestCase'}
+    test_runs:
+      type: array
+      description: The commands that run them.
+      items: {$ref: '#/GraphTestRun'}
+    tests_capped: {type: boolean, description: The search for tests stopped early.}
+    changes_with:
+      type: array
+      items: {$ref: '#/GraphChangePartner'}
+    capped: {type: boolean, description: 'The search for dependents stopped early: there are more.'}
+    summary: {type: string, description: 'The impact in a sentence or two.'}

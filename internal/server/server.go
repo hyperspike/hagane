@@ -46,6 +46,7 @@ type Server struct {
 	blobs  blobstore.Store
 	spiffe *spiffe.Verifier
 	seal   secrets.Sealer
+	graph  Graph
 	// policies caches policy files read, by policy repo and commit.
 	policies policyCache
 }
@@ -67,12 +68,14 @@ type Options struct {
 	GitURL string
 	// Blobs keeps Actions artifacts; without it, downloading one is 503.
 	Blobs blobstore.Store
+	// Graph reads code graphs; without it, no branch has one.
+	Graph Graph
 }
 
 // NewServer returns a server on a store (connected as hagane_app) and gitdb.
 func NewServer(st *store.Store, git Git, opts Options) *Server {
 	s := &Server{store: st, git: git, clock: opts.Now, issuer: opts.Issuer, spiffe: opts.SPIFFE, seal: opts.Secrets, gitURL: strings.TrimSuffix(opts.GitURL, "/"),
-		blobs: opts.Blobs}
+		blobs: opts.Blobs, graph: opts.Graph}
 	if s.clock == nil {
 		s.clock = time.Now
 	}
