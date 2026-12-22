@@ -45,7 +45,7 @@ const levelWords: Record<string, string> = { repo: "this repository", org: "the 
       </header>
       <p class="intro small secondary">
         Rules for branches and tags: what it takes to merge, and what nobody may do to them.<template v-if="scope.org">
-          They apply to the organization's repositories you choose.</template
+          They apply to the {{ scope.noun ?? "organization" }}'s repositories you choose.</template
         >
       </p>
       <ErrorState v-if="sets.error" :error="sets.error" />

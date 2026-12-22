@@ -2,6 +2,7 @@
 // The header's right side: Sign in, or the signed-in user's menu.
 import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import { useRoute } from "vue-router";
+import { myEnterprise } from "@/lib/enterprise";
 import { session, signOut } from "@/lib/session";
 import Avatar from "./Avatar.vue";
 import Icon from "./Icon.vue";
@@ -53,6 +54,7 @@ async function out() {
       <RouterLink :to="{ name: 'approvals' }" role="menuitem" class="item">Approvals</RouterLink>
       <RouterLink v-if="session.user.kind === 'user'" :to="{ name: 'user-keys' }" role="menuitem" class="item">Signing keys</RouterLink>
       <RouterLink v-if="session.user.kind === 'user'" :to="{ name: 'user-git' }" role="menuitem" class="item">Git over HTTPS</RouterLink>
+      <RouterLink v-if="myEnterprise" :to="{ name: 'enterprise', params: { enterprise: myEnterprise } }" role="menuitem" class="item">Enterprise settings</RouterLink>
       <button type="button" role="menuitem" class="item" :disabled="signingOut" @click="out">
         {{ signingOut ? "Signing out…" : "Sign out" }}
       </button>

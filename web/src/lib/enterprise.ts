@@ -1,0 +1,40 @@
+// The enterprise whose settings are open. Your permissions come with your
+// session; you only ever administer your own enterprise.
+import { computed, inject, provide, type ComputedRef, type InjectionKey } from "vue";
+import type { IconName } from "@/icons.gen";
+import { session } from "@/lib/session";
+
+export interface EnterpriseContext {
+  slug: ComputedRef<string>;
+  can: (permission: string) => boolean;
+}
+const KEY: InjectionKey<EnterpriseContext> = Symbol("enterprise");
+export const provideEnterprise = (c: EnterpriseContext) => provide(KEY, c);
+export function useEnterprise(): EnterpriseContext {
+  const c = inject(KEY);
+  if (!c) throw new Error("useEnterprise outside the enterprise settings");
+  return c;
+}
+
+export interface Section {
+  key: string;
+  label: string;
+  icon: IconName;
+  /** Any of these shows it. */
+  perms: string[];
+}
+/** The sections, in menu order. */
+export const SECTIONS: Section[] = [
+  { key: "orgs", label: "Organizations", icon: "organization", perms: ["enterprise.orgs.create", "enterprise.orgs.restore"] },
+  { key: "rules", label: "Rulesets", icon: "shield-lock", perms: ["enterprise.rulesets.read"] },
+  { key: "audit", label: "Audit log", icon: "log", perms: ["enterprise.audit.read"] },
+  { key: "audit-storage", label: "Audit storage", icon: "archive", perms: ["enterprise.audit.read"] },
+];
+
+/** Whether you may open your enterprise's settings at all, and where. */
+export const myEnterprise = computed(() => {
+  const u = session.user;
+  if (!u?.enterprise || u.kind !== "user") return null;
+  const has = (p: string) => u.enterprise_permissions.includes(p);
+  return SECTIONS.some((s) => s.perms.some(has)) ? u.enterprise : null;
+});

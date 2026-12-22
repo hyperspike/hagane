@@ -60,7 +60,7 @@ async function remove() {
   }
 }
 const addBypass = () => form.bypass.push({ kind: "team", name: "" });
-const bypassHelp = { user: "A user or bot, by login", team: "A team of the organization, by slug", role: "Anyone holding a repo role, by name" };
+const bypassHelp = { user: "A user or bot, by login", team: "A team of the repository's organization, by slug", role: "Anyone holding a repo role, by name" };
 </script>
 
 <template>

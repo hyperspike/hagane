@@ -65,3 +65,4 @@ export type Approval = S["Approval"];
 export type AuditEvent = S["AuditEvent"];
 export type WorkflowRun = S["WorkflowRun"];
 export type WorkflowJob = S["WorkflowJob"];
+export type AuditStream = S["AuditStream"];

@@ -11,7 +11,10 @@ type Page<T> = { items: T[]; next_cursor?: string | null };
 const q = (cursor?: string) => ({ limit: 50, ...(cursor ? { cursor } : {}) });
 
 export interface RulesetScope {
+  /** An org's or the enterprise's: its rulesets pick repositories. */
   org: boolean;
+  /** Whose repositories: "organization" or "enterprise". */
+  noun?: string;
   /** A repo's, to check a branch's rules from every level. */
   repo?: RepoRef;
   list: (cursor?: string) => Promise<Page<Ruleset>>;
@@ -49,5 +52,20 @@ export function orgRulesets(org: string): RulesetScope {
     remove: (id) => done(api.DELETE("/orgs/{org}/rulesets/{ruleset_id}", { params: { path: p(id) } })),
     listLink: { name: "org-rules", params: { org } },
     link: (id) => (id ? { name: "org-rule", params: { org, id } } : { name: "org-rule-new", params: { org } }),
+  };
+}
+
+export function enterpriseRulesets(enterprise: string): RulesetScope {
+  const p = (ruleset_id: string) => ({ enterprise, ruleset_id });
+  return {
+    org: true,
+    noun: "enterprise",
+    list: (c) => call(api.GET("/enterprises/{enterprise}/rulesets", { params: { path: { enterprise }, query: q(c) } })),
+    get: (id) => call(api.GET("/enterprises/{enterprise}/rulesets/{ruleset_id}", { params: { path: p(id) } })),
+    create: (body) => call(api.POST("/enterprises/{enterprise}/rulesets", { params: { path: { enterprise } }, body })),
+    update: (id, body) => call(api.PATCH("/enterprises/{enterprise}/rulesets/{ruleset_id}", { params: { path: p(id) }, body })),
+    remove: (id) => done(api.DELETE("/enterprises/{enterprise}/rulesets/{ruleset_id}", { params: { path: p(id) } })),
+    listLink: { name: "enterprise-rules", params: { enterprise } },
+    link: (id) => (id ? { name: "enterprise-rule", params: { enterprise, id } } : { name: "enterprise-rule-new", params: { enterprise } }),
   };
 }

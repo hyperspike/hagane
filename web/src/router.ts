@@ -16,6 +16,19 @@ export const router = createRouter({
     { path: "/settings/keys", name: "user-keys", component: () => import("@/pages/SigningKeysPage.vue") },
     { path: "/organizations/new", name: "new-org", component: () => import("@/pages/NewOrgPage.vue") },
     {
+      path: "/enterprises/:enterprise/settings",
+      component: () => import("@/pages/enterprise/EnterpriseLayout.vue"),
+      children: [
+        { path: "", name: "enterprise", component: { render: () => null } },
+        { path: "orgs", name: "enterprise-orgs", meta: { section: "orgs" }, component: () => import("@/pages/enterprise/EnterpriseOrgs.vue") },
+        { path: "rules", name: "enterprise-rules", meta: { section: "rules" }, component: () => import("@/pages/enterprise/EnterpriseRules.vue") },
+        { path: "rules/new", name: "enterprise-rule-new", meta: { section: "rules" }, component: () => import("@/pages/enterprise/EnterpriseRule.vue") },
+        { path: "rules/:id", name: "enterprise-rule", meta: { section: "rules" }, component: () => import("@/pages/enterprise/EnterpriseRule.vue") },
+        { path: "audit", name: "enterprise-audit", meta: { section: "audit" }, component: () => import("@/pages/enterprise/EnterpriseAudit.vue") },
+        { path: "audit/storage", name: "enterprise-audit-storage", meta: { section: "audit-storage" }, component: () => import("@/pages/enterprise/EnterpriseAuditStorage.vue") },
+      ],
+    },
+    {
       path: "/organizations/:org/settings",
       component: () => import("@/pages/org/OrgSettingsLayout.vue"),
       children: [

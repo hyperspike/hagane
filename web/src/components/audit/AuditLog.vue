@@ -13,10 +13,10 @@ import Loading from "@/components/Loading.vue";
 import { resourceParts, type AuditFilter, type AuditScope } from "@/lib/auditScope";
 import { usePaged } from "@/lib/paged";
 
-const props = defineProps<{ scope: AuditScope }>();
+const props = defineProps<{ scope: AuditScope; withOrg?: boolean }>();
 const route = useRoute();
 const router = useRouter();
-const KEYS = ["actor", "event", "resource", "run", "since", "until"] as const;
+const KEYS = ["org", "actor", "event", "resource", "run", "since", "until"] as const;
 const filter = computed<AuditFilter>(() => {
   const f: AuditFilter = {};
   for (const k of KEYS) if (typeof route.query[k] === "string" && route.query[k]) f[k] = route.query[k] as string;
@@ -28,11 +28,11 @@ const toLocal = (iso?: string) => {
   const d = new Date(iso);
   return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 };
-const form = reactive({ actor: "", event: "", resource: "", run: "", since: "", until: "" });
-watch(filter, (f) => Object.assign(form, { actor: f.actor ?? "", event: f.event ?? "", resource: f.resource ?? "", run: f.run ?? "", since: toLocal(f.since), until: toLocal(f.until) }), { immediate: true });
+const form = reactive({ org: "", actor: "", event: "", resource: "", run: "", since: "", until: "" });
+watch(filter, (f) => Object.assign(form, { org: f.org ?? "", actor: f.actor ?? "", event: f.event ?? "", resource: f.resource ?? "", run: f.run ?? "", since: toLocal(f.since), until: toLocal(f.until) }), { immediate: true });
 function apply() {
   const q: Record<string, string> = {};
-  for (const k of ["actor", "event", "resource", "run"] as const) if (form[k].trim()) q[k] = form[k].trim();
+  for (const k of ["org", "actor", "event", "resource", "run"] as const) if (form[k].trim()) q[k] = form[k].trim();
   if (form.since) q.since = new Date(form.since).toISOString();
   if (form.until) q.until = new Date(form.until).toISOString();
   void router.replace({ query: q });
@@ -77,6 +77,10 @@ async function download(format: "jsonl" | "csv") {
   <div class="stack">
     <form class="box" aria-label="Filter the audit log" @submit.prevent="apply">
       <div class="pad grid">
+        <div v-if="withOrg" class="field">
+          <label for="au-org">Organization</label>
+          <input id="au-org" v-model="form.org" class="input mono" placeholder="login" autocomplete="off" spellcheck="false" />
+        </div>
         <div class="field">
           <label for="au-actor">Actor</label>
           <input id="au-actor" v-model="form.actor" class="input mono" placeholder="login" autocomplete="off" spellcheck="false" />
@@ -136,7 +140,10 @@ async function download(format: "jsonl" | "csv") {
             <dl class="small">
               <dt>Operation</dt>
               <dd class="mono">{{ e.operation }}</dd>
-              <template v-if="e.org"><dt>Organization</dt><dd>{{ e.org }}</dd></template>
+              <template v-if="e.org"
+                ><dt>Organization</dt>
+                <dd>{{ e.org }} <button v-if="withOrg" type="button" class="link-button" @click="narrow('org', e.org)">only this</button></dd></template
+              >
               <template v-if="e.resource">
                 <dt>Resource</dt>
                 <dd>

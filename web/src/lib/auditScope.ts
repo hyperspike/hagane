@@ -10,6 +10,8 @@ export interface AuditFilter {
   run?: string;
   since?: string;
   until?: string;
+  /** The enterprise's log only. */
+  org?: string;
 }
 type Page = { items: AuditEvent[]; next_cursor?: string | null };
 
@@ -26,10 +28,13 @@ async function blob<T extends { data?: unknown; error?: unknown; response: Respo
   return r.data;
 }
 
+/** An org's log takes no org filter. */
+const noOrg = ({ org: _, ...f }: AuditFilter) => f;
+
 export const orgAudit = (org: string): AuditScope => ({
   name: org,
-  list: (f, c) => call(api.GET("/orgs/{org}/audit-log", { params: { path: { org }, query: { ...f, limit: 50, ...(c ? { cursor: c } : {}) } } })),
-  export: (f, format) => blob(api.GET("/orgs/{org}/audit-log/export", { params: { path: { org }, query: { ...f, format } }, parseAs: "blob" })),
+  list: (f, c) => call(api.GET("/orgs/{org}/audit-log", { params: { path: { org }, query: { ...noOrg(f), limit: 50, ...(c ? { cursor: c } : {}) } } })),
+  export: (f, format) => blob(api.GET("/orgs/{org}/audit-log/export", { params: { path: { org }, query: { ...noOrg(f), format } }, parseAs: "blob" })),
 });
 
 export const enterpriseAudit = (enterprise: string): AuditScope => ({
