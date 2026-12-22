@@ -225,7 +225,7 @@ func (w *Worker) RunOnce(ctx context.Context) (Pass, error) {
 	if w.Fetcher == nil {
 		goBudget = 0 // fetching is off: resolve against graphs already fetched
 	}
-	graphs := codegraph.NewService(w.Pool, nil)
+	graphs := codegraph.NewService(w.Pool)
 	for _, v := range wanted {
 		if err := ctx.Err(); err != nil {
 			return pass, err
@@ -328,7 +328,7 @@ func (w *Worker) version(ctx context.Context, graphs *codegraph.Service, tier Ti
 		case !errors.Is(err, pgx.ErrNoRows):
 			return err
 		}
-		graph, err = tx.Q.ReferenceGraph(ctx, db.ReferenceGraphParams{ScopeID: tier.OrgID, Repo: repo, Ref: v.Version})
+		graph, err = tx.Q.ReferenceGraph(ctx, db.ReferenceGraphParams{OrgID: tier.OrgID, Repo: repo, Ref: v.Version})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
 		}
@@ -416,13 +416,13 @@ func (w *Worker) fetchAndIngest(ctx context.Context, graphs *codegraph.Service, 
 	if err != nil {
 		return uuid.Nil, err
 	}
-	if err := w.storeSource(ctx, tier, m); err != nil {
+	if err := w.storeSource(ctx, tier, repo, m); err != nil {
 		return uuid.Nil, err
 	}
 	// A commit id for the graph's log: the archive and what was taken
 	// from it, so a fetch of more packages is a new commit.
 	sum := sha256.Sum256([]byte(m.Hash + "\x00" + extract.Version + "\x00" + strings.Join(m.Packages, ",")))
-	in := codegraph.IngestInput{Scope: tier.OrgID.String(), Repo: repo, Ref: v.Version,
+	in := codegraph.IngestInput{Repo: repo, Ref: v.Version,
 		Commit: hex.EncodeToString(sum[:20]), BaseCommit: head, Full: true, Extractor: extract.Version, Files: m.Files}
 	res, err := graphs.IngestReference(ctx, tier.PrincipalID, tier.OrgID, in)
 	if err != nil {
@@ -461,8 +461,13 @@ func (w *Worker) fetchAndIngest(ctx context.Context, graphs *codegraph.Service, 
 // names it on each file node (attrs.blob), as clients do in full mode.
 // A file that is not text, too large, or still scans as holding a
 // credential after redaction is not stored.
-func (w *Worker) storeSource(ctx context.Context, tier Tier, m *GoModule) error {
+func (w *Worker) storeSource(ctx context.Context, tier Tier, repo string, m *GoModule) error {
+	id := codegraph.ReferenceRepoID(tier.OrgID, repo)
 	return postgres.WithTx(ctx, w.Pool, tier.PrincipalID, func(tx postgres.Tx) error {
+		// The blobs are the repo's (migration 00061), so it exists first.
+		if err := tx.Q.EnsureCodeRepo(ctx, db.EnsureCodeRepoParams{ID: id, OrgID: tier.OrgID, Name: repo, CreatedBy: tier.PrincipalID}); err != nil {
+			return err
+		}
 		for i := range m.Files {
 			f := &m.Files[i]
 			b, ok := m.Source[f.Path]
@@ -474,7 +479,7 @@ func (w *Worker) storeSource(ctx context.Context, tier Tier, m *GoModule) error 
 				continue
 			}
 			content := []byte(red)
-			if _, err := tx.Q.InsertCodeBlob(ctx, db.InsertCodeBlobParams{ScopeID: tier.OrgID, OrgID: tier.OrgID,
+			if _, err := tx.Q.InsertCodeBlob(ctx, db.InsertCodeBlobParams{RepoID: id, OrgID: tier.OrgID,
 				Content: content, CreatedBy: tier.PrincipalID}); err != nil {
 				return err
 			}

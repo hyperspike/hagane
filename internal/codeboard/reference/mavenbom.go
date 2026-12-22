@@ -27,7 +27,7 @@ import (
 const EcosystemMavenBOM = "mavenbom"
 
 const (
-	maxBOMPOMs  = 128 // POMs read for one BOM, parents and imports included
+	maxBOMPOMs = 128 // POMs read for one BOM, parents and imports included
 	// maxPOMCache bounds the POMs a fetcher keeps between BOMs, which share
 	// parents and imports (Spring Boot's reads 57).
 	maxPOMCache = 1024

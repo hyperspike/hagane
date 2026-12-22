@@ -13,7 +13,6 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/hyperspike/hagane/internal/codeboard/codegraph"
-	"github.com/hyperspike/hagane/internal/codeboard/memory"
 	"github.com/hyperspike/hagane/internal/codeboard/postgres"
 	"github.com/hyperspike/hagane/internal/codeboard/reference"
 	"github.com/hyperspike/hagane/internal/codeboard/testdb"
@@ -66,11 +65,11 @@ func writeModule(t *testing.T, files map[string]string) string {
 func TestReferenceWorker(t *testing.T) {
 	ctx := context.Background()
 	f := newGraphFixture(t)
-	tier, _, err := reference.InitTier(ctx, f.db.Operator, "public-deps", "Public dependencies")
+	tier, _, err := reference.InitTier(ctx, f.db.Operator)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := reference.NewPrivateModulesSettings(f.db.Operator).Set(ctx, nil, "acme", "github.com/acme/*"); err != nil {
+	if _, err := reference.NewPrivateModulesSettings(f.db.Operator).Set(ctx, nil, testdb.OrgID("acme"), "github.com/acme/*"); err != nil {
 		t.Fatal(err)
 	}
 
@@ -141,16 +140,12 @@ JOIN code_nodes n ON n.id = x.resolved_node WHERE x.graph_id = $1`, r.GraphID)
 	}
 
 	// Another organization reads the public graph and its source, redacted.
-	globexOwner := newPrincipal(t, f.db.Admin, "Globex owner")
-	if _, err := f.admin.CreateOrganization(ctx, globexOwner.ID, "globex", "Globex"); err != nil {
-		t.Fatal(err)
-	}
-	outsider := f.member(t, "Globex reader", "globex", memory.RoleReader, false)
+	outsider := f.member(t, "Globex reader", "globex", testdb.Reader, false)
 	var source string
 	if err := postgres.WithActorReadTx(ctx, f.pool, outsider.Actor(), func(tx postgres.Tx) error {
 		return tx.QueryRow(ctx, `
 SELECT convert_from(b.content, 'UTF8') FROM code_nodes n
-JOIN code_blobs b ON b.scope_id = n.scope_id AND encode(b.sha256, 'hex') = n.attrs->>'blob'
+JOIN code_blobs b ON b.repo_id = n.repo_id AND encode(b.sha256, 'hex') = n.attrs->>'blob'
 WHERE n.org_id = $1 AND n.key = 'cobra.go'`, tier.OrgID).Scan(&source)
 	}); err != nil {
 		t.Fatalf("public source as another organization: %v", err)

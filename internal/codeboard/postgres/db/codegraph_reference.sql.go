@@ -13,7 +13,7 @@ import (
 )
 
 const codeNodesByIDs = `-- name: CodeNodesByIDs :many
-SELECT id, org_id, scope_id, graph_id, key, kind, name, qualified_name, file_path, language, start_line, end_line, signature, summary, attrs, community, degree, hub_score, updated_at, reference FROM code_nodes WHERE id = ANY($1::uuid[])
+SELECT id, org_id, repo_id, graph_id, key, kind, name, qualified_name, file_path, language, start_line, end_line, signature, summary, attrs, community, degree, hub_score, updated_at, reference FROM code_nodes WHERE id = ANY($1::uuid[])
 `
 
 func (q *Queries) CodeNodesByIDs(ctx context.Context, ids []uuid.UUID) ([]CodeNode, error) {
@@ -28,7 +28,7 @@ func (q *Queries) CodeNodesByIDs(ctx context.Context, ids []uuid.UUID) ([]CodeNo
 		if err := rows.Scan(
 			&i.ID,
 			&i.OrgID,
-			&i.ScopeID,
+			&i.RepoID,
 			&i.GraphID,
 			&i.Key,
 			&i.Kind,
@@ -120,7 +120,7 @@ func (q *Queries) DependencyAPIDiff(ctx context.Context, arg DependencyAPIDiffPa
 
 const dependencyGraph = `-- name: DependencyGraph :one
 
-SELECT g.id, r.name AS repo, g.ref, g.head_commit, g.extractor, g.state_version, g.analytics_due, g.updated_at, g.org_id
+SELECT g.id, r.name AS repo, g.ref, g.head_commit, g.extractor, g.state_version, g.analytics_due, g.updated_at, g.org_id, g.repo_id
 FROM code_graphs g JOIN code_repos r ON r.id = g.repo_id
 WHERE g.org_id = cb_reference_org() AND r.name = $1 AND g.ref = $2 AND g.head_commit IS NOT NULL
 `
@@ -140,6 +140,7 @@ type DependencyGraphRow struct {
 	AnalyticsDue bool
 	UpdatedAt    time.Time
 	OrgID        uuid.UUID
+	RepoID       uuid.UUID
 }
 
 // Reading the reference tier and external references from the graph
@@ -159,6 +160,7 @@ func (q *Queries) DependencyGraph(ctx context.Context, arg DependencyGraphParams
 		&i.AnalyticsDue,
 		&i.UpdatedAt,
 		&i.OrgID,
+		&i.RepoID,
 	)
 	return i, err
 }
@@ -194,14 +196,13 @@ func (q *Queries) DependencyGraphVersions(ctx context.Context, repo string) ([]s
 
 const externalUsersOf = `-- name: ExternalUsersOf :many
 SELECT x.kind, coalesce(x.line, 0)::integer AS line, s.key, s.kind AS node_kind, s.name, s.qualified_name, s.file_path,
-       s.start_line, r.name AS repo, g.ref, sc.path AS scope
+       s.start_line, x.repo_id, r.name AS repo, g.ref
 FROM code_external_refs x
 JOIN code_nodes s ON s.id = x.src
 JOIN code_graphs g ON g.id = x.graph_id
 JOIN code_repos r ON r.id = g.repo_id
-JOIN scopes sc ON sc.id = x.scope_id
 WHERE x.resolved_node = $1
-ORDER BY sc.path, r.name, g.ref, s.key
+ORDER BY r.name, x.repo_id, g.ref, s.key
 LIMIT $2
 `
 
@@ -219,12 +220,12 @@ type ExternalUsersOfRow struct {
 	QualifiedName *string
 	FilePath      string
 	StartLine     *int32
+	RepoID        uuid.UUID
 	Repo          string
 	Ref           string
-	Scope         string
 }
 
-// The caller's code that uses a tier node, in the scopes the caller reads.
+// The caller's code that uses a tier node, in the repos the caller reads.
 func (q *Queries) ExternalUsersOf(ctx context.Context, arg ExternalUsersOfParams) ([]ExternalUsersOfRow, error) {
 	rows, err := q.db.Query(ctx, externalUsersOf, arg.Node, arg.MaxRows)
 	if err != nil {
@@ -243,9 +244,9 @@ func (q *Queries) ExternalUsersOf(ctx context.Context, arg ExternalUsersOfParams
 			&i.QualifiedName,
 			&i.FilePath,
 			&i.StartLine,
+			&i.RepoID,
 			&i.Repo,
 			&i.Ref,
-			&i.Scope,
 		); err != nil {
 			return nil, err
 		}

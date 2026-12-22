@@ -14,6 +14,7 @@ import (
 	"github.com/hyperspike/hagane/internal/codeboard/extract"
 	"github.com/hyperspike/hagane/internal/codeboard/extract/languages"
 	"github.com/hyperspike/hagane/internal/codeboard/reference"
+	"github.com/hyperspike/hagane/internal/codeboard/testdb"
 )
 
 // pypiRegistry serves a PyPI JSON API stand-in for one wheel.
@@ -50,7 +51,7 @@ func pypiRegistry(t *testing.T, name, version string, files map[string]string) s
 func TestPyPIDependencies(t *testing.T) {
 	ctx := context.Background()
 	f := newGraphFixture(t)
-	if _, _, err := reference.InitTier(ctx, f.db.Operator, "public-deps", "Public dependencies"); err != nil {
+	if _, _, err := reference.InitTier(ctx, f.db.Operator); err != nil {
 		t.Fatal(err)
 	}
 	url := pypiRegistry(t, "tinyhttp", "1.4.0", map[string]string{
@@ -85,7 +86,7 @@ def fetch(url):
 	if err != nil || pass.Fetched != 1 {
 		t.Fatalf("worker: %+v %v", pass, err)
 	}
-	_, d, err := f.graphs.Node(ctx, f.writer, codegraph.GraphRef{Scope: "acme/platform/payments", Repo: "app"}, "app/main.py::fetch", 50)
+	_, d, err := f.graphs.Node(ctx, f.writer, codegraph.GraphRef{RepoID: testdb.RepoID("acme/platform/payments")}, "app/main.py::fetch", 50)
 	if err != nil {
 		t.Fatal(err)
 	}

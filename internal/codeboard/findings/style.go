@@ -2,110 +2,80 @@ package findings
 
 import (
 	"context"
-	"errors"
 
 	"github.com/google/uuid"
 
 	"github.com/hyperspike/hagane/internal/codeboard/access"
-	"github.com/hyperspike/hagane/internal/codeboard/memory"
 	"github.com/hyperspike/hagane/internal/codeboard/postgres"
 	"github.com/hyperspike/hagane/internal/codeboard/postgres/db"
 )
 
-// Style findings are stored only in scopes that opt in (migration 00060):
-// lint is noisy. The setting is the scope's own, not inherited, and is
-// changed by people, not agents: a maintainer with a role on the scope
-// itself, or the operator.
+// Style findings are stored only in repos that opt in (migrations 00060
+// and 00061): lint is noisy. The repo's admins, or the operator, change
+// the setting.
 
-// StyleSetting is whether a scope stores style findings.
+// StyleSetting is whether a repo stores style findings.
 type StyleSetting struct {
-	Scope string `json:"scope"`
-	Style bool   `json:"style"`
+	RepoID uuid.UUID `json:"repo_id"`
+	Style  bool      `json:"style"`
 }
 
-// Style reports whether scope stores style findings, as p, a member of it,
-// sees it.
-func (s *Service) Style(ctx context.Context, p access.Caller, scope string) (StyleSetting, error) {
-	var out StyleSetting
-	err := postgres.WithActorTx(ctx, s.pool, p.Actor(), func(tx postgres.Tx) error {
-		sc, err := memory.ResolveScopeTx(ctx, tx.Q, scope)
-		if err != nil {
-			return err
-		}
-		out.Scope = sc.Path
-		out.Style, err = tx.Q.FindingStyleEnabled(ctx, sc.ID)
+// Style reports whether repo stores style findings, as p, who may read
+// it, sees it.
+func (s *Service) Style(ctx context.Context, p access.Caller, repo uuid.UUID) (StyleSetting, error) {
+	if !p.CanRead(repo) {
+		return StyleSetting{}, access.ErrNotFound
+	}
+	return s.style(ctx, p.Actor(), repo)
+}
+
+// StyleOperator is Style for the operator CLI.
+func (s *Service) StyleOperator(ctx context.Context, repo uuid.UUID) (StyleSetting, error) {
+	return s.style(ctx, postgres.Actor{}, repo)
+}
+
+func (s *Service) style(ctx context.Context, a postgres.Actor, repo uuid.UUID) (StyleSetting, error) {
+	out := StyleSetting{RepoID: repo}
+	err := postgres.WithActorTx(ctx, s.pool, a, func(tx postgres.Tx) error {
+		var err error
+		out.Style, err = tx.Q.FindingStyleEnabled(ctx, repo)
 		return err
 	})
 	return out, err
 }
 
-// SetStyle turns storing style findings on or off for scope, as p, who
-// must maintain the scope itself (an inherited role is not enough).
-// Turning it off deletes the scope's stored style findings.
-func (s *Service) SetStyle(ctx context.Context, p access.Caller, scope string, on bool) (StyleSetting, error) {
-	return s.setStyle(ctx, &p, scope, on)
+// SetStyle turns storing style findings on or off for repo, as p, who
+// must administer it. Turning it off deletes the repo's stored style
+// findings.
+func (s *Service) SetStyle(ctx context.Context, p access.Caller, repo, org uuid.UUID, on bool) (StyleSetting, error) {
+	switch {
+	case p.CanAdmin(repo):
+	case p.CanRead(repo):
+		return StyleSetting{}, access.ErrForbidden
+	default:
+		return StyleSetting{}, access.ErrNotFound
+	}
+	by := p.ID
+	return s.setStyle(ctx, p.Actor(), &by, repo, org, on)
 }
 
 // SetStyleOperator is SetStyle for the operator CLI, which has no
 // principal.
-func (s *Service) SetStyleOperator(ctx context.Context, scope string, on bool) (StyleSetting, error) {
-	return s.setStyle(ctx, nil, scope, on)
+func (s *Service) SetStyleOperator(ctx context.Context, repo, org uuid.UUID, on bool) (StyleSetting, error) {
+	return s.setStyle(ctx, postgres.Actor{}, nil, repo, org, on)
 }
 
-// StyleOperator is Style for the operator CLI.
-func (s *Service) StyleOperator(ctx context.Context, scope string) (StyleSetting, error) {
-	var out StyleSetting
-	err := postgres.WithActorTx(ctx, s.pool, postgres.Actor{}, func(tx postgres.Tx) error {
-		sc, err := memory.ResolveScopeTx(ctx, tx.Q, scope)
-		if err != nil {
-			return err
-		}
-		out.Scope = sc.Path
-		out.Style, err = tx.Q.FindingStyleEnabled(ctx, sc.ID)
-		return err
-	})
-	return out, err
-}
-
-func (s *Service) setStyle(ctx context.Context, p *access.Caller, scope string, on bool) (StyleSetting, error) {
-	out := StyleSetting{Style: on}
-	actor, actorID := postgres.Actor{}, uuid.Nil
-	var by *uuid.UUID
-	if p != nil {
-		actor, actorID = p.Actor(), p.ID
-		by = &actorID
-	}
-	err := postgres.WithActorTx(ctx, s.pool, actor, func(tx postgres.Tx) error {
-		sc, err := memory.ResolveScopeTx(ctx, tx.Q, scope)
-		if err != nil {
-			return err
-		}
-		out.Scope = sc.Path
-		if p != nil {
-			if err := memory.RequireRoleTx(ctx, tx.Q, *p, sc.ID, memory.RoleMaintainer); err != nil {
-				if errors.Is(err, memory.ErrInherited) {
-					return access.ErrForbidden
-				}
-				return err
-			}
-		}
-		details := map[string]any{"style": on}
+func (s *Service) setStyle(ctx context.Context, a postgres.Actor, by *uuid.UUID, repo, org uuid.UUID, on bool) (StyleSetting, error) {
+	out := StyleSetting{RepoID: repo, Style: on}
+	err := postgres.WithActorTx(ctx, s.pool, a, func(tx postgres.Tx) error {
 		if on {
-			if err := tx.Q.EnableFindingStyle(ctx, db.EnableFindingStyleParams{ScopeID: sc.ID, OrgID: sc.OrgID, EnabledBy: by}); err != nil {
-				return access.MapDBError(err)
-			}
-		} else {
-			if _, err := tx.Q.DisableFindingStyle(ctx, sc.ID); err != nil {
-				return access.MapDBError(err)
-			}
-			n, err := tx.Q.DeleteScopeStyleFindings(ctx, sc.ID)
-			if err != nil {
-				return access.MapDBError(err)
-			}
-			details["style_findings_deleted"] = n
+			return access.MapDBError(tx.Q.EnableFindingStyle(ctx, db.EnableFindingStyleParams{RepoID: repo, OrgID: org, EnabledBy: by}))
 		}
-		scopeID := sc.ID
-		return memory.AuditTx(ctx, tx, sc.OrgID, actorID, "code_findings.style", "scope", sc.ID.String(), &scopeID, details)
+		if _, err := tx.Q.DisableFindingStyle(ctx, repo); err != nil {
+			return access.MapDBError(err)
+		}
+		_, err := tx.Q.DeleteRepoStyleFindings(ctx, repo)
+		return access.MapDBError(err)
 	})
 	return out, err
 }

@@ -29,7 +29,7 @@ const (
 // ImpactInput describes a change: a head branch whose graph is compared
 // with base, or the paths it touches.
 type ImpactInput struct {
-	Scope, Repo string
+	RepoID uuid.UUID
 	// Base is the branch the change merges into (default main or master).
 	Base string
 	// Head is the change's branch. When its graph exists, the changed
@@ -116,12 +116,12 @@ func (s *Service) Impact(ctx context.Context, p access.Caller, in ImpactInput) (
 	err := postgres.WithActorReadTx(ctx, s.pool, p.Actor(), func(tx postgres.Tx) error {
 		q := tx.Q
 		var err error
-		if out.Base, err = resolveGraph(ctx, q, GraphRef{Scope: in.Scope, Repo: in.Repo, Ref: strings.TrimSpace(in.Base)}); err != nil {
+		if out.Base, err = resolveGraph(ctx, q, GraphRef{RepoID: in.RepoID, Ref: strings.TrimSpace(in.Base)}); err != nil {
 			return err
 		}
 		var seeds []db.CodeNode
 		if head := strings.TrimSpace(in.Head); head != "" && head != out.Base.Ref {
-			h, err := resolveGraph(ctx, q, GraphRef{Scope: in.Scope, Repo: out.Base.Repo, Ref: head})
+			h, err := resolveGraph(ctx, q, GraphRef{RepoID: in.RepoID, Ref: head})
 			switch {
 			case err == nil:
 				out.Head, out.Mode = &h, "graph"

@@ -10,9 +10,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/hyperspike/hagane/internal/codeboard/access"
 	"github.com/hyperspike/hagane/internal/codeboard/codegraph"
 	"github.com/hyperspike/hagane/internal/codeboard/extract/rules"
-	"github.com/hyperspike/hagane/internal/codeboard/memory"
+	"github.com/hyperspike/hagane/internal/codeboard/testdb"
 )
 
 // TestCodeGraphRules: graph_rules checks the rules a graph's own
@@ -34,7 +35,7 @@ func TestCodeGraphRules(t *testing.T) {
 	feature := append([]codegraph.File{goPkg("api", "api/api.go", "db")}, main...)
 	f.ingest(t, f.writer, codegraph.IngestInput{Repo: "payments-api", Ref: "feature", Extractor: "codeboard/1", Commit: c2, Full: true, Files: feature})
 
-	rep, err := f.graphs.Rules(ctx, f.writer, codegraph.GraphRef{Scope: scope, Ref: "feature"}, nil, 0)
+	rep, err := f.graphs.Rules(ctx, f.writer, codegraph.GraphRef{RepoID: testdb.RepoID(scope), Ref: "feature"}, nil, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -48,7 +49,7 @@ func TestCodeGraphRules(t *testing.T) {
 	}
 
 	base := ""
-	rep, err = f.graphs.Rules(ctx, f.writer, codegraph.GraphRef{Scope: scope, Ref: "feature"}, &base, 0)
+	rep, err = f.graphs.Rules(ctx, f.writer, codegraph.GraphRef{RepoID: testdb.RepoID(scope), Ref: "feature"}, &base, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -59,7 +60,7 @@ func TestCodeGraphRules(t *testing.T) {
 		t.Fatalf("against main, api -> db is new and cmd -> db existing: %+v", v)
 	}
 
-	_, r, err := f.graphs.GraphReport(ctx, f.writer, codegraph.GraphRef{Scope: scope, Ref: "feature"})
+	_, r, err := f.graphs.GraphReport(ctx, f.writer, codegraph.GraphRef{RepoID: testdb.RepoID(scope), Ref: "feature"})
 	if err != nil || r.Rules == nil || r.Rules.Violated != 1 || len(r.Broken) != 2 {
 		t.Fatalf("report rules: %+v %+v, %v", r.Rules, r.Broken, err)
 	}
@@ -74,7 +75,7 @@ func TestCodeGraphRules(t *testing.T) {
 	layered := []codegraph.File{goPkg("api", "api/api.go", "db"), goPkg("db", "db/db.go"), goPkg("svc", "svc/svc.go", "db"),
 		goPkg("cmd", "cmd/main.go", "db"), rules.File(compText)}
 	f.ingest(t, f.writer, codegraph.IngestInput{Repo: "payments-api", Ref: "layered", Extractor: "codeboard/1", Commit: c2, Full: true, Files: layered})
-	rep, err = f.graphs.Rules(ctx, f.writer, codegraph.GraphRef{Scope: scope, Ref: "layered"}, nil, 0)
+	rep, err = f.graphs.Rules(ctx, f.writer, codegraph.GraphRef{RepoID: testdb.RepoID(scope), Ref: "layered"}, nil, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -84,13 +85,13 @@ func TestCodeGraphRules(t *testing.T) {
 	if v := rep.Rules[2].Violations; len(v) != 1 || v[0].From != "api" || v[0].To != "db" || !strings.Contains(v[0].Why, "component store") {
 		t.Fatalf("edge drift: %+v", rep.Rules[2])
 	}
-	if _, r, err := f.graphs.GraphReport(ctx, f.writer, codegraph.GraphRef{Scope: scope, Ref: "layered"}); err != nil || r.Unmapped != 1 ||
+	if _, r, err := f.graphs.GraphReport(ctx, f.writer, codegraph.GraphRef{RepoID: testdb.RepoID(scope), Ref: "layered"}); err != nil || r.Unmapped != 1 ||
 		!strings.Contains(r.Markdown(codegraph.Graph{Repo: "r", Ref: "layered"}), "1 module belongs to no declared component") {
 		t.Fatalf("report: %+v, %v", r.Rules, err)
 	}
 
-	outsider := f.member(t, "Billing writer", "acme/platform/billing", memory.RoleWriter, false)
-	if _, err := f.graphs.Rules(ctx, outsider, codegraph.GraphRef{Scope: scope}, nil, 0); !errors.Is(err, memory.ErrNotFound) {
+	outsider := f.member(t, "Billing writer", "acme/platform/billing", testdb.Writer, false)
+	if _, err := f.graphs.Rules(ctx, outsider, codegraph.GraphRef{RepoID: testdb.RepoID(scope)}, nil, 0); !errors.Is(err, access.ErrNotFound) {
 		t.Fatalf("sibling project: %v", err)
 	}
 }
@@ -115,7 +116,7 @@ func TestCodeGraphModuleDiff(t *testing.T) {
 	feature := []codegraph.File{goPkg("api", "api/api.go", "db"), goPkg("db", "db/db.go"), goPkg("svc", "svc/svc.go", "db"), rules.File(ruleText)}
 	f.ingest(t, f.writer, codegraph.IngestInput{Repo: "payments-api", Ref: "feature", Extractor: "codeboard/1", Commit: c2, Full: true, Files: feature})
 
-	d, err := f.graphs.ModuleDiff(ctx, f.writer, scope, "", "", "feature", []string{"svc/svc.go"}, 0)
+	d, err := f.graphs.ModuleDiff(ctx, f.writer, testdb.RepoID(scope), "", "feature", []string{"svc/svc.go"}, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -148,33 +149,33 @@ func TestCodeGraphModuleDiff(t *testing.T) {
 	}
 
 	// Plain graph_diff and graph_impact report the same rule changes.
-	gd, err := f.graphs.Diff(ctx, f.writer, scope, "", "", "feature", 0)
+	gd, err := f.graphs.Diff(ctx, f.writer, testdb.RepoID(scope), "", "feature", 0)
 	if err != nil || gd.Rules == nil || len(gd.Rules.Introduced) != 1 || gd.Rules.Introduced[0].From != "api" || len(gd.Rules.Fixed) != 0 {
 		t.Fatalf("diff rules %+v, %v", gd.Rules, err)
 	}
-	im, err := f.graphs.Impact(ctx, f.writer, codegraph.ImpactInput{Scope: scope, Head: "feature"})
+	im, err := f.graphs.Impact(ctx, f.writer, codegraph.ImpactInput{RepoID: testdb.RepoID(scope), Head: "feature"})
 	if err != nil || im.Rules == nil || len(im.Rules.Introduced) != 1 || !strings.Contains(im.Summary, "1 violations introduced, 0 fixed") {
 		t.Fatalf("impact rules %+v, %q, %v", im.Rules, im.Summary, err)
 	}
 	// graph_node on a package names the rules about it and its violations.
-	_, nd, err := f.graphs.Node(ctx, f.writer, codegraph.GraphRef{Scope: scope, Repo: "payments-api", Ref: "feature"}, "api", 0)
+	_, nd, err := f.graphs.Node(ctx, f.writer, codegraph.GraphRef{RepoID: testdb.RepoID(scope), Ref: "feature"}, "api", 0)
 	if err != nil || len(nd.Rules) != 1 || nd.Rules[0].Status != codegraph.RuleViolated || nd.Rules[0].Involving != 1 {
 		t.Fatalf("node rules %+v, %v", nd.Rules, err)
 	}
-	if _, nd, err := f.graphs.Node(ctx, f.writer, codegraph.GraphRef{Scope: scope}, "old", 0); err != nil || len(nd.Rules) != 0 {
+	if _, nd, err := f.graphs.Node(ctx, f.writer, codegraph.GraphRef{RepoID: testdb.RepoID(scope)}, "old", 0); err != nil || len(nd.Rules) != 0 {
 		t.Fatalf("a module no rule names: %+v, %v", nd.Rules, err)
 	}
 	// Reversed, the violation is fixed.
-	if gd, err := f.graphs.Diff(ctx, f.writer, scope, "", "feature", "main", 0); err != nil || gd.Rules == nil || len(gd.Rules.Fixed) != 1 || len(gd.Rules.Introduced) != 0 {
+	if gd, err := f.graphs.Diff(ctx, f.writer, testdb.RepoID(scope), "feature", "main", 0); err != nil || gd.Rules == nil || len(gd.Rules.Fixed) != 1 || len(gd.Rules.Introduced) != 0 {
 		t.Fatalf("reversed diff rules %+v, %v", gd.Rules, err)
 	}
 
-	var invalid *memory.ValidationError
-	if _, err := f.graphs.ModuleDiff(ctx, f.writer, scope, "", "main", "main", nil, 0); !errors.As(err, &invalid) {
+	var invalid *access.ValidationError
+	if _, err := f.graphs.ModuleDiff(ctx, f.writer, testdb.RepoID(scope), "main", "main", nil, 0); !errors.As(err, &invalid) {
 		t.Errorf("same graph: %v", err)
 	}
-	outsider := f.member(t, "Billing writer", "acme/platform/billing", memory.RoleWriter, false)
-	if _, err := f.graphs.ModuleDiff(ctx, outsider, scope, "", "main", "feature", nil, 0); !errors.Is(err, memory.ErrNotFound) {
+	outsider := f.member(t, "Billing writer", "acme/platform/billing", testdb.Writer, false)
+	if _, err := f.graphs.ModuleDiff(ctx, outsider, testdb.RepoID(scope), "main", "feature", nil, 0); !errors.Is(err, access.ErrNotFound) {
 		t.Fatalf("sibling project: %v", err)
 	}
 }
@@ -243,7 +244,7 @@ func TestCodeGraphReportComponentsAgainstCommunities(t *testing.T) {
 	if _, err := codegraph.NewMaintainer(f.db.Graph).RunOnce(ctx); err != nil {
 		t.Fatal(err)
 	}
-	g, r, err := f.graphs.GraphReport(ctx, f.writer, codegraph.GraphRef{Scope: "acme/platform/payments"})
+	g, r, err := f.graphs.GraphReport(ctx, f.writer, codegraph.GraphRef{RepoID: testdb.RepoID("acme/platform/payments")})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -287,7 +288,7 @@ func TestCodeGraphHotspotDiff(t *testing.T) {
 		churn("a.go")}})
 	f.ingest(t, f.writer, codegraph.IngestInput{Repo: "payments-api", Ref: "feature", Extractor: "codeboard/1", Commit: c2, Full: true,
 		Files: []codegraph.File{file("a.go", 8, map[string]int{"Grow": 18, "Simplify": 3, "Keep": 11, "Born": 14}), churn("a.go")}})
-	d, err := f.graphs.Diff(ctx, f.writer, scope, "", "", "feature", 0)
+	d, err := f.graphs.Diff(ctx, f.writer, testdb.RepoID(scope), "", "feature", 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -315,7 +316,7 @@ func TestCodeGraphRustCrateRules(t *testing.T) {
 		rs("crates/api/src/lib.rs", "crates/api/src/routes.rs"), rs("crates/api/src/routes.rs", "crates/db-store/src/lib.rs"),
 		rs("crates/db-store/src/lib.rs"),
 		rules.File("forbid crate:api -> crate:db_store\nforbid crate:db-store -> crate:api\n")}})
-	rep, err := f.graphs.Rules(ctx, f.writer, codegraph.GraphRef{Scope: "acme/platform/payments"}, nil, 0)
+	rep, err := f.graphs.Rules(ctx, f.writer, codegraph.GraphRef{RepoID: testdb.RepoID("acme/platform/payments")}, nil, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -350,7 +351,7 @@ func TestCodeGraphStdRules(t *testing.T) {
 		rules.File("allow std:go:os/exec <- internal/shim\nforbid internal/** -> std:go:unsafe\n" +
 			"forbid tools/** -> std:python:**\nforbid app/** -> std:rust:std/process\n" +
 			"forbid internal/** -> std:go:os/exec except internal/mirror internal/shim\n")}})
-	rep, err := f.graphs.Rules(ctx, f.writer, codegraph.GraphRef{Scope: "acme/platform/payments"}, nil, 0)
+	rep, err := f.graphs.Rules(ctx, f.writer, codegraph.GraphRef{RepoID: testdb.RepoID("acme/platform/payments")}, nil, 0)
 	if err != nil {
 		t.Fatal(err)
 	}

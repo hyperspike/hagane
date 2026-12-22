@@ -197,12 +197,7 @@ func (s *Service) Query(ctx context.Context, p access.Caller, ref GraphRef, in Q
 		in.nodeShare = queryNodeShare
 		var note string
 		if in.Snippets {
-			if note, err = s.snippetsAvailable(ctx, q, g); err != nil {
-				return err
-			}
-			if note == "" {
-				in.nodeShare = querySnippetShare
-			}
+			in.nodeShare = querySnippetShare
 		}
 		expand := expandQuery
 		if in.Mode == QueryDFS {

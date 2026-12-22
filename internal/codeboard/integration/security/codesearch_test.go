@@ -8,13 +8,13 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/hyperspike/hagane/internal/codeboard/memory"
+	"github.com/hyperspike/hagane/internal/codeboard/access"
 	"github.com/hyperspike/hagane/internal/codeboard/postgres/db"
 )
 
 // fuzzyFind runs the generated FuzzyFindCodeNodes as p, with no similarity
 // floor, so any node the policy admits is returned.
-func (w *world) fuzzyFind(p memory.Principal, g codeGraph, query string) []string {
+func (w *world) fuzzyFind(p access.Caller, g codeGraph, query string) []string {
 	w.t.Helper()
 	var out []string
 	err := w.asApp(p, func(tx pgx.Tx) error {
@@ -42,7 +42,7 @@ func TestFuzzyFindStaysInScope(t *testing.T) {
 		t.Fatalf("billing writer = %v, want chargeCard first of 2", got)
 	}
 	for _, c := range []struct {
-		who memory.Principal
+		who access.Caller
 		why string
 	}{
 		{w.globexOwner, "another tenant"},

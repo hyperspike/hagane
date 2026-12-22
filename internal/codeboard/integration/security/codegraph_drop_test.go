@@ -7,7 +7,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
-	"github.com/hyperspike/hagane/internal/codeboard/memory"
+	"github.com/hyperspike/hagane/internal/codeboard/access"
 	"github.com/hyperspike/hagane/internal/codeboard/postgres/db"
 )
 
@@ -27,7 +27,7 @@ func TestCodeGraphDropLayoutBoundaries(t *testing.T) {
 		NodeIds: []uuid.UUID{g.nodes["a"], g.nodes["b"]}, Xs: []float32{1, 2}, Ys: []float32{3, 4}, GraphID: g.graph}); err != nil || n != 1 {
 		t.Fatalf("graph role stores a layout: %d %v", n, err)
 	}
-	drop := func(p memory.Principal) int64 {
+	drop := func(p access.Caller) int64 {
 		t.Helper()
 		var n int64
 		if err := w.asAppCommit(p, func(tx pgx.Tx) error {
@@ -54,7 +54,7 @@ func TestCodeGraphDropLayoutBoundaries(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Emptied, but the caller is not a writer on the graph's own scope.
-	for name, p := range map[string]memory.Principal{
+	for name, p := range map[string]access.Caller{
 		"sibling project writer": w.paymentsWriter,
 		"other tenant":           w.globexOwner,
 		"team reader":            w.teamReader,

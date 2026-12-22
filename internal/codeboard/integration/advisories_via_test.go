@@ -20,6 +20,7 @@ import (
 	"github.com/hyperspike/hagane/internal/codeboard/extract"
 	"github.com/hyperspike/hagane/internal/codeboard/extract/languages"
 	"github.com/hyperspike/hagane/internal/codeboard/reference"
+	"github.com/hyperspike/hagane/internal/codeboard/testdb"
 )
 
 // importAdvisory imports one OSV record for ecosystem eco.
@@ -82,7 +83,7 @@ func npmRegistryOf(t *testing.T, pkgs map[string]map[string]string) string {
 func TestAdvisoriesThroughCrates(t *testing.T) {
 	ctx := context.Background()
 	f := newGraphFixture(t)
-	tier, _, err := reference.InitTier(ctx, f.db.Operator, "public-deps", "Public dependencies")
+	tier, _, err := reference.InitTier(ctx, f.db.Operator)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -121,7 +122,7 @@ func TestAdvisoriesThroughCrates(t *testing.T) {
 			t.Fatalf("worker pass %d: %v", i, err)
 		}
 	}
-	_, rep, err := f.graphs.Advisories(ctx, f.writer, codegraph.GraphRef{Scope: "acme/platform/payments", Repo: "app"}, codegraph.AdvisoryInput{})
+	_, rep, err := f.graphs.Advisories(ctx, f.writer, codegraph.GraphRef{RepoID: testdb.RepoID("acme/platform/payments")}, codegraph.AdvisoryInput{})
 	if err != nil || len(rep.Matches) != 1 {
 		t.Fatalf("matches: %+v %v", rep.Matches, err)
 	}
@@ -145,7 +146,7 @@ func TestAdvisoriesThroughCrates(t *testing.T) {
 func TestAdvisoriesThroughPackages(t *testing.T) {
 	ctx := context.Background()
 	f := newGraphFixture(t)
-	tier, _, err := reference.InitTier(ctx, f.db.Operator, "public-deps", "Public dependencies")
+	tier, _, err := reference.InitTier(ctx, f.db.Operator)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -189,7 +190,7 @@ func TestAdvisoriesThroughPackages(t *testing.T) {
 			t.Fatalf("worker pass %d: %v", i, err)
 		}
 	}
-	_, rep, err := f.graphs.Advisories(ctx, f.writer, codegraph.GraphRef{Scope: "acme/platform/payments", Repo: "app"}, codegraph.AdvisoryInput{})
+	_, rep, err := f.graphs.Advisories(ctx, f.writer, codegraph.GraphRef{RepoID: testdb.RepoID("acme/platform/payments")}, codegraph.AdvisoryInput{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -244,7 +245,7 @@ func zipOf(files map[string]string) []byte {
 func TestAdvisoriesThroughDistributions(t *testing.T) {
 	ctx := context.Background()
 	f := newGraphFixture(t)
-	tier, _, err := reference.InitTier(ctx, f.db.Operator, "public-deps", "Public dependencies")
+	tier, _, err := reference.InitTier(ctx, f.db.Operator)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -291,7 +292,7 @@ func TestAdvisoriesThroughDistributions(t *testing.T) {
 			t.Fatalf("worker pass %d: %v", i, err)
 		}
 	}
-	_, rep, err := f.graphs.Advisories(ctx, f.writer, codegraph.GraphRef{Scope: "acme/platform/payments", Repo: "app"}, codegraph.AdvisoryInput{})
+	_, rep, err := f.graphs.Advisories(ctx, f.writer, codegraph.GraphRef{RepoID: testdb.RepoID("acme/platform/payments")}, codegraph.AdvisoryInput{})
 	if err != nil || len(rep.Matches) != 1 {
 		t.Fatalf("matches: %+v %v", rep.Matches, err)
 	}
@@ -308,7 +309,7 @@ func TestAdvisoriesThroughDistributions(t *testing.T) {
 func TestAdvisoriesThroughArtifacts(t *testing.T) {
 	ctx := context.Background()
 	f := newGraphFixture(t)
-	tier, _, err := reference.InitTier(ctx, f.db.Operator, "public-deps", "Public dependencies")
+	tier, _, err := reference.InitTier(ctx, f.db.Operator)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -348,7 +349,7 @@ func TestAdvisoriesThroughArtifacts(t *testing.T) {
 			t.Fatalf("worker pass %d: %v", i, err)
 		}
 	}
-	_, rep, err := f.graphs.Advisories(ctx, f.writer, codegraph.GraphRef{Scope: "acme/platform/payments", Repo: "app"}, codegraph.AdvisoryInput{})
+	_, rep, err := f.graphs.Advisories(ctx, f.writer, codegraph.GraphRef{RepoID: testdb.RepoID("acme/platform/payments")}, codegraph.AdvisoryInput{})
 	if err != nil || len(rep.Matches) != 1 {
 		t.Fatalf("matches: %+v %v", rep.Matches, err)
 	}
@@ -369,7 +370,7 @@ func sha512Hex(b []byte) string { s := sha512.Sum512(b); return hex.EncodeToStri
 func TestAdvisoriesThroughNuGet(t *testing.T) {
 	ctx := context.Background()
 	f := newGraphFixture(t)
-	tier, _, err := reference.InitTier(ctx, f.db.Operator, "public-deps", "Public dependencies")
+	tier, _, err := reference.InitTier(ctx, f.db.Operator)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -422,7 +423,7 @@ func TestAdvisoriesThroughNuGet(t *testing.T) {
 			t.Fatalf("worker pass %d: %v", i, err)
 		}
 	}
-	_, rep, err := f.graphs.Advisories(ctx, f.writer, codegraph.GraphRef{Scope: "acme/platform/payments", Repo: "app"}, codegraph.AdvisoryInput{})
+	_, rep, err := f.graphs.Advisories(ctx, f.writer, codegraph.GraphRef{RepoID: testdb.RepoID("acme/platform/payments")}, codegraph.AdvisoryInput{})
 	if err != nil || len(rep.Matches) != 1 {
 		t.Fatalf("matches: %+v %v", rep.Matches, err)
 	}

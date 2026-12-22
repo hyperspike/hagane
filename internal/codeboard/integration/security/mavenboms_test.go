@@ -6,7 +6,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/hyperspike/hagane/internal/codeboard/memory"
+	"github.com/hyperspike/hagane/internal/codeboard/access"
 )
 
 // TestMavenBOMBoundaries: what BOMs manage (migration 00041) is public
@@ -23,7 +23,7 @@ func TestMavenBOMBoundaries(t *testing.T) {
 	if got := w.count(w.globexOwner, `SELECT count(*) FROM reference_maven_boms`); got != 1 {
 		t.Errorf("an authenticated principal reads %d BOM entries", got)
 	}
-	if got := w.count(memory.Principal{}, `SELECT count(*) FROM reference_maven_boms`); got != 0 {
+	if got := w.count(access.Caller{}, `SELECT count(*) FROM reference_maven_boms`); got != 0 {
 		t.Errorf("an unset principal reads %d BOM entries", got)
 	}
 	for _, q := range []string{

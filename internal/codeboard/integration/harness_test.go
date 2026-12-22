@@ -4,137 +4,43 @@
 package integration
 
 import (
-	"context"
 	"testing"
 
-	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/hyperspike/hagane/internal/codeboard/access"
 	"github.com/hyperspike/hagane/internal/codeboard/embeddings"
-	"github.com/hyperspike/hagane/internal/codeboard/jobs"
-	"github.com/hyperspike/hagane/internal/codeboard/memory"
-	"github.com/hyperspike/hagane/internal/codeboard/postgres/db"
 	"github.com/hyperspike/hagane/internal/codeboard/testdb"
 )
 
 func newDB(t *testing.T) *pgxpool.Pool { return testdb.New(t) }
 
-// tree is the standard fixture: acme (org) -> platform (team) -> payments,
-// with a sibling project billing under the same team.
+// tree is the standard fixture: the repos of testdb's fixture, acme
+// (org) -> platform -> payments and billing, granted as Hagane would.
 //
-// Code under test runs as the database roles production uses: svc and
-// search on the app role (RLS applies), the indexer on the worker role.
-// admin runs operator setup on the superuser pool.
+// Code under test runs as the database roles production uses: the graph on
+// the app role (RLS applies), the indexer on the worker role.
 type tree struct {
 	db       *testdb.DB
 	pool     *pgxpool.Pool // app role
-	svc      *memory.Service
-	admin    *memory.Service
 	embedder *embeddings.Fake
-	owner    memory.Principal
-	org      memory.Scope
-	team     memory.Scope
-	payments memory.Scope
-	billing  memory.Scope
+	owner    access.Caller // maintainer of acme, cascading
 }
 
 func newTree(t *testing.T) *tree {
 	t.Helper()
-	ctx := context.Background()
 	d := testdb.NewDB(t)
-	admin := memory.NewService(d.Admin)
-	owner := newPrincipal(t, d.Admin, "Owner")
-	org, err := admin.CreateOrganization(ctx, owner.ID, "acme", "Acme")
-	if err != nil {
-		t.Fatal(err)
-	}
-	team, err := admin.CreateScope(ctx, uuid.Nil, "acme", "team", "platform", "Platform")
-	if err != nil {
-		t.Fatal(err)
-	}
-	payments, err := admin.CreateScope(ctx, uuid.Nil, "acme/platform", "project", "payments", "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	billing, err := admin.CreateScope(ctx, uuid.Nil, "acme/platform", "project", "billing", "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := admin.AddMember(ctx, uuid.Nil, "acme", owner.ID, memory.RoleMaintainer, true); err != nil {
-		t.Fatal(err)
-	}
-	// Every credential acts in one organization (migration 00049).
-	owner.OrgID = org.ID
 	// The fake embedder stands in for the default model so the migration's
 	// registry row and HNSW index are exercised as in production.
 	fake := embeddings.NewFake("nomic-embed-text", 768)
-	return &tree{db: d, pool: d.App, svc: memory.NewService(d.App), admin: admin, embedder: fake, owner: owner,
-		org: org, team: team, payments: payments, billing: billing}
+	return &tree{db: d, pool: d.App, embedder: fake, owner: testdb.Member("Owner", "acme", testdb.Maintainer, true)}
 }
 
-// portal returns p as it would act in a browser review session.
-func portal(p memory.Principal) memory.Principal {
-	p.AuthMethod = memory.AuthPortal
-	return p
+// member is a principal with one grant.
+func (tr *tree) member(_ *testing.T, name, scope string, role testdb.Role, cascade bool) access.Caller {
+	return testdb.Member(name, scope, role, cascade)
 }
 
 // fakeMinSimilarity separates texts sharing words from unrelated texts for
 // the bag-of-words fake (unrelated texts score near 0 +- 0.04 at 768 dims).
 const fakeMinSimilarity = 0.15
-
-// indexer returns an embedding job handler for the tree's fake model.
-func (tr *tree) indexer(t *testing.T) *embeddings.Indexer {
-	t.Helper()
-	ix, err := embeddings.NewIndexer(context.Background(), tr.db.Worker, tr.embedder)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return ix
-}
-
-// drain runs embedding jobs until none is ready.
-func (tr *tree) drain(t *testing.T) {
-	t.Helper()
-	w := tr.indexer(t).Worker(jobs.Config{Name: "test"})
-	for {
-		n, err := w.RunOnce(context.Background())
-		if err != nil {
-			t.Fatal(err)
-		}
-		if n == 0 {
-			return
-		}
-	}
-}
-
-func newPrincipal(t *testing.T, pool *pgxpool.Pool, name string) memory.Principal {
-	t.Helper()
-	p, err := db.New(pool).CreatePrincipal(context.Background(), db.CreatePrincipalParams{Kind: "human", DisplayName: name})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return memory.Principal{ID: p.ID, Kind: p.Kind, DisplayName: p.DisplayName, AuthMethod: memory.AuthPAT}
-}
-
-// member creates a principal with one grant.
-func (tr *tree) member(t *testing.T, name, scope string, role memory.Role, cascade bool) memory.Principal {
-	t.Helper()
-	p := newPrincipal(t, tr.db.Admin, name)
-	if err := tr.admin.AddMember(context.Background(), uuid.Nil, scope, p.ID, role, cascade); err != nil {
-		t.Fatal(err)
-	}
-	// Acting in the scope's organization (migration 00049).
-	if err := tr.db.Admin.QueryRow(context.Background(), "SELECT org_id FROM scopes WHERE path = $1", scope).Scan(&p.OrgID); err != nil {
-		t.Fatal(err)
-	}
-	return p
-}
-
-func (tr *tree) create(t *testing.T, p memory.Principal, scope, kind, title, content string) memory.Memory {
-	t.Helper()
-	m, err := tr.svc.Create(context.Background(), p, memory.CreateInput{Scope: scope, Kind: kind, Title: title, Content: content})
-	if err != nil {
-		t.Fatalf("create %q in %s: %v", title, scope, err)
-	}
-	return m
-}

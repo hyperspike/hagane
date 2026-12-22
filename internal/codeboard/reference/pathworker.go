@@ -178,7 +178,7 @@ func (w *Worker) pathVersion(ctx context.Context, graphs *codegraph.Service, tie
 		case !errors.Is(err, pgx.ErrNoRows):
 			return err
 		}
-		graph, err = tx.Q.ReferenceGraph(ctx, db.ReferenceGraphParams{ScopeID: tier.OrgID, Repo: repo, Ref: v.Version})
+		graph, err = tx.Q.ReferenceGraph(ctx, db.ReferenceGraphParams{OrgID: tier.OrgID, Repo: repo, Ref: v.Version})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
 		}

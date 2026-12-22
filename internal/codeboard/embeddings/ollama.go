@@ -48,7 +48,7 @@ type ollamaEmbedResponse struct {
 }
 
 // Embed sends one batch. Inputs longer than the model's context are truncated
-// by Ollama (truncate=true), so very long memories are embedded from their
+// by Ollama (truncate=true), so very long symbols are embedded from their
 // beginning only.
 func (o *Ollama) Embed(ctx context.Context, texts []string) ([][]float32, error) {
 	if len(texts) == 0 {

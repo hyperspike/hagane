@@ -6,7 +6,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/hyperspike/hagane/internal/codeboard/memory"
+	"github.com/hyperspike/hagane/internal/codeboard/access"
 )
 
 // TestReferenceRequestBoundaries: anyone authenticated may ask the
@@ -19,7 +19,7 @@ func TestReferenceRequestBoundaries(t *testing.T) {
 	if err := w.asAppCommit(w.globexOwner, func(tx pgx.Tx) error { _, err := tx.Exec(ctx, file); return err }); err != nil {
 		t.Fatalf("an authenticated principal files a request: %v", err)
 	}
-	if err := w.asApp(memory.Principal{}, func(tx pgx.Tx) error { _, err := tx.Exec(ctx, file); return err }); err == nil {
+	if err := w.asApp(access.Caller{}, func(tx pgx.Tx) error { _, err := tx.Exec(ctx, file); return err }); err == nil {
 		t.Error("an unset principal filed a request")
 	}
 	for _, q := range []string{`SELECT count(*) FROM reference_requests`, `DELETE FROM reference_requests`,
@@ -46,7 +46,7 @@ func TestReferenceRequestBoundaries(t *testing.T) {
 	if got := w.count(w.globexOwner, `SELECT count(*) FROM reference_fetches`); got != 1 {
 		t.Errorf("an authenticated principal reads %d fetch states", got)
 	}
-	if got := w.count(memory.Principal{}, `SELECT count(*) FROM reference_fetches`); got != 0 {
+	if got := w.count(access.Caller{}, `SELECT count(*) FROM reference_fetches`); got != 0 {
 		t.Errorf("an unset principal reads %d fetch states", got)
 	}
 	if err := w.asApp(w.owner, func(tx pgx.Tx) error {

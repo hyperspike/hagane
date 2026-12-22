@@ -34,7 +34,7 @@ func TestCodeIndexName(t *testing.T) {
 	long := Model{Name: strings.Repeat("a", 90) + ":v2", Dimensions: 8}
 	for _, m := range []Model{{Name: "nomic-embed-text", Dimensions: 768}, {Name: "bge-small-en-v1.5", Dimensions: 384}, long} {
 		n := m.CodeIndexName()
-		if len(n) > 63 || !strings.HasPrefix(n, "code_embeddings_") || n == m.IndexName() {
+		if len(n) > 63 || !strings.HasPrefix(n, "code_embeddings_") {
 			t.Errorf("%s: code index name %q", m.Name, n)
 		}
 	}

@@ -32,9 +32,12 @@ const (
 
 // IngestInput reports one commit's extraction for a repository branch.
 type IngestInput struct {
-	// Scope that owns the repository (path or id). Requires writer.
-	Scope string `json:"scope"`
-	// Repo is the repository's name within the scope; created on first use.
+	// RepoID is the Hagane repo, and OrgID its org; its graph is created on
+	// first use. Requires write on the repo.
+	RepoID uuid.UUID `json:"repo_id"`
+	OrgID  uuid.UUID `json:"org_id"`
+	// Repo is the repo's name, for display (a dependency's, in the
+	// reference tier, which keys the repo by it).
 	Repo string `json:"repo"`
 	// Ref is the branch (without refs/heads/), or "HEAD" when detached.
 	Ref string `json:"ref"`

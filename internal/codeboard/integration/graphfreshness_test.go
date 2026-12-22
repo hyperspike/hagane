@@ -39,8 +39,8 @@ func TestGraphReadsLastProjection(t *testing.T) {
 	if _, err := f.db.Admin.Exec(ctx, fmt.Sprintf(`ALTER ROLE %s IN DATABASE %s SET codeboard.graph_freshness = 'off'`, testdb.AppUser, f.db.Name)); err != nil {
 		t.Fatal(err)
 	}
-	graphs := codegraph.NewService(f.db.Connect(t, testdb.AppUser, nil), f.svc)
-	ref := codegraph.GraphRef{Scope: "acme/platform/payments", Repo: "payments-api"}
+	graphs := codegraph.NewService(f.db.Connect(t, testdb.AppUser, nil))
+	ref := codegraph.GraphRef{RepoID: testdb.RepoID("acme/platform/payments")}
 	callees := func() ([]string, bool) {
 		t.Helper()
 		_, sg, err := graphs.Traverse(ctx, f.writer, ref, "main.go::main", 1, "out", []string{"calls"}, 50)

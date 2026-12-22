@@ -14,7 +14,7 @@ func clearEmbeddingEnv(t *testing.T) {
 	for _, kv := range os.Environ() {
 		k, _, _ := strings.Cut(kv, "=")
 		if strings.HasPrefix(k, "CODEBOARD_EMBEDDING_") || strings.HasPrefix(k, "CODEBOARD_ONNX") ||
-			k == "CODEBOARD_OLLAMA_URL" || k == "CODEBOARD_VECTOR_MIN_SIMILARITY" || k == "CODEBOARD_CONFLICT_SIMILARITY" {
+			k == "CODEBOARD_OLLAMA_URL" || k == "CODEBOARD_VECTOR_MIN_SIMILARITY" {
 			t.Setenv(k, "")
 			_ = os.Unsetenv(k)
 		}

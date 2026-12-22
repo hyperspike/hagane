@@ -14,7 +14,6 @@ import (
 	"github.com/hyperspike/hagane/internal/codeboard/access"
 	"github.com/hyperspike/hagane/internal/codeboard/codegraph/lookup"
 	"github.com/hyperspike/hagane/internal/codeboard/postgres/db"
-	"github.com/hyperspike/hagane/internal/codeboard/sourcepolicy"
 )
 
 // Source text limits (docs/decisions/source-on-server.md, step 4).
@@ -59,12 +58,8 @@ type SourceInput struct {
 }
 
 // Source returns a node's text, or a Markdown section's, from stored
-// source. It needs the graph's scope in full source mode and a role on
-// that scope itself: inherited reading does not reach source.
+// source.
 func (s *Service) Source(ctx context.Context, p access.Caller, ref GraphRef, in SourceInput) (Graph, SourceText, error) {
-	if s.Policy == nil {
-		return Graph{}, SourceText{}, &ErrSourceUnavailable{Msg: "this server does not store source"}
-	}
 	maxChars := clamp(in.MaxChars, DefaultSourceChars, MaxSourceChars)
 	ctxLines := min(max(in.Context, 0), MaxSourceContext)
 	ctx, sp := span(ctx, "graph.source")
@@ -72,10 +67,7 @@ func (s *Service) Source(ctx context.Context, p access.Caller, ref GraphRef, in 
 	start, tier := time.Now(), ""
 	var out SourceText
 	g, err := s.read(ctx, p, ref, func(q *db.Queries, _ pgx.Tx, g Graph) error {
-		err := s.requireFull(ctx, q, g)
-		if err != nil {
-			return err
-		}
+		var err error
 		var n db.CodeNode
 		whole := false
 		switch {
@@ -114,26 +106,6 @@ func cutTraced(ctx context.Context, content string, n db.CodeNode, whole bool, c
 	return out
 }
 
-// requireFull refuses unless the graph's scope stores source in full.
-func (s *Service) requireFull(ctx context.Context, q *db.Queries, g Graph) error {
-	if g.reference {
-		// The tier stores the source of every graph it holds, for every
-		// reader (migration 00030).
-		return nil
-	}
-	ctx, sp := span(ctx, "graph.source_mode")
-	mode, err := s.Policy.ModeTx(ctx, q, g.scope)
-	sp.End()
-	if err != nil {
-		return err
-	}
-	if mode != sourcepolicy.Full {
-		return &ErrSourceUnavailable{Msg: fmt.Sprintf("%s does not store source (source mode %s; source_policy says why). "+
-			"Read the file from a checkout, or use the client's doc_section.", g.scope.Path, mode)}
-	}
-	return nil
-}
-
 // fileContent is the stored text of a graph file, or ErrSourceUnavailable
 // saying why there is none the caller may read. Each call reads the whole
 // file from the database; it is measured as a blob fetch.
@@ -158,15 +130,11 @@ func fileContent(ctx context.Context, q *db.Queries, g Graph, path string) (stri
 	raw, _ := hex.DecodeString(sha)
 	if len(raw) != 32 {
 		return "", &ErrSourceUnavailable{Msg: fmt.Sprintf("no stored source for %s: it is not text, is excluded by the client, "+
-			"or was last synced before %s stored source", path, g.scope.Path)}
+			"or the graph predates stored source", path)}
 	}
-	content, err := q.GetCodeBlob(ctx, db.GetCodeBlobParams{ScopeID: g.scope.ID, Sha256: raw})
+	content, err := q.GetCodeBlob(ctx, db.GetCodeBlobParams{RepoID: g.repo.ID, Sha256: raw})
 	if errors.Is(err, pgx.ErrNoRows) {
-		// RLS hides the row from inherited readers; a missing upload
-		// looks the same, so say both.
-		return "", &ErrSourceUnavailable{Msg: fmt.Sprintf("the source of %s is not available to you: reading stored source "+
-			"needs a role on %s itself (inherited access does not reach it), or the file has not been uploaded yet",
-			path, g.scope.Path)}
+		return "", &ErrSourceUnavailable{Msg: fmt.Sprintf("the source of %s has not been stored yet", path)}
 	}
 	return string(content), err
 }

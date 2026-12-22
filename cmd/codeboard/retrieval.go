@@ -25,13 +25,12 @@ import (
 
 // embeddingSettings is the retrieval configuration read from the environment.
 type embeddingSettings struct {
-	kind               string // "", providerOllama or providerONNX
-	ollamaURL          string
-	local              embeddings.LocalConfig
-	model              embeddings.Model
-	minSimilarity      float64
-	conflictSimilarity float64
-	codeMinSimilarity  float64
+	kind              string // "", providerOllama or providerONNX
+	ollamaURL         string
+	local             embeddings.LocalConfig
+	model             embeddings.Model
+	minSimilarity     float64
+	codeMinSimilarity float64
 	// codeSimilar is the semantically_similar_to threshold (0: off).
 	codeSimilar float64
 }
@@ -51,7 +50,6 @@ const (
 //	CODEBOARD_EMBEDDING_QUERY_PREFIX     overrides the model's query instruction
 //	CODEBOARD_EMBEDDING_DOCUMENT_PREFIX  overrides the model's document instruction
 //	CODEBOARD_VECTOR_MIN_SIMILARITY      vector candidate floor (model default)
-//	CODEBOARD_CONFLICT_SIMILARITY        conflict-candidate threshold (model default; 0 disables)
 //	CODEBOARD_CODE_MIN_SIMILARITY        graph_search floor (model default, else the vector floor)
 //	CODEBOARD_CODE_SIMILAR_THRESHOLD     semantically_similar_to edges (model default; 0 disables)
 //
@@ -88,7 +86,7 @@ func loadEmbeddingSettings() (embeddingSettings, error) {
 	s.model = embeddings.Model{Name: name}
 	if ok {
 		s.model = known.Model
-		s.minSimilarity, s.conflictSimilarity = known.MinSimilarity, known.ConflictSimilarity
+		s.minSimilarity = known.MinSimilarity
 		s.codeMinSimilarity = known.CodeMinSimilarity
 		s.codeSimilar = known.CodeSimilarThreshold
 	}
@@ -107,7 +105,6 @@ func loadEmbeddingSettings() (embeddingSettings, error) {
 	}
 	for key, dst := range map[string]*float64{
 		"CODEBOARD_VECTOR_MIN_SIMILARITY":  &s.minSimilarity,
-		"CODEBOARD_CONFLICT_SIMILARITY":    &s.conflictSimilarity,
 		"CODEBOARD_CODE_MIN_SIMILARITY":    &s.codeMinSimilarity,
 		"CODEBOARD_CODE_SIMILAR_THRESHOLD": &s.codeSimilar,
 	} {
@@ -219,8 +216,8 @@ func envInt(key string, def int) (int, error) {
 	return n, nil
 }
 
-// worker runs embedding jobs for the configured model: memory revisions
-// (kind embed) and code graph symbols (kind embed_code).
+// worker runs embedding jobs for the configured model: code graph symbols
+// (kind embed_code).
 //
 //	CODEBOARD_WORKER_NAME           locked_by label (default hostname/pid)
 //	CODEBOARD_WORKER_BATCH          jobs per claim and per provider call (default 16)
@@ -230,7 +227,7 @@ func envInt(key string, def int) (int, error) {
 //	CODEBOARD_WORKER_BACKOFF_MAX    retry delay cap (default 10m)
 func workerCmd(ctx context.Context, args []string) error {
 	fs := flag.NewFlagSet("worker", flag.ExitOnError)
-	backfill := fs.Bool("backfill", true, "enqueue jobs for current revisions that have no embedding yet")
+	backfill := fs.Bool("backfill", true, "enqueue jobs for code graph symbols that have no embedding yet")
 	_ = fs.Parse(args)
 	logger := slog.New(slog.NewJSONHandler(os.Stderr, nil))
 	s, err := loadEmbeddingSettings()
@@ -257,25 +254,13 @@ func workerCmd(ctx context.Context, args []string) error {
 	return withRuntimePool(ctx, "CODEBOARD_WORKER_DATABASE_URL", postgres.RoleWorker, telemetry.PGXTracer{Metrics: metrics}, func(pool *pgxpool.Pool) error {
 		metrics.RegisterPool(pool, "worker")
 		registerQueue(metrics, pool)
-		ix, err := embeddings.NewIndexer(ctx, pool, p)
-		if err != nil {
-			return err
-		}
-		ix.ConflictThreshold = s.conflictSimilarity
-		ix.Logger = logger
 		cix, err := embeddings.NewCodeIndexer(ctx, pool, p)
 		if err != nil {
 			return err
 		}
 		cix.Logger = logger
-		w, cw := ix.Worker(cfg), cix.Worker(cfg)
-		memLive, codeLive := workerLiveness(w, cfg), workerLiveness(cw, cfg)
-		live := func() error {
-			if err := memLive(); err != nil {
-				return err
-			}
-			return codeLive()
-		}
+		cw := cix.Worker(cfg)
+		live := workerLiveness(cw, cfg)
 		serveOps(ctx, logger, metrics, live, func(ctx context.Context) error { return pool.Ping(ctx) })
 		// A wrong dimension count is a configuration error: stop now. An
 		// unreachable provider is not; jobs retry until it returns.
@@ -289,18 +274,14 @@ func workerCmd(ctx context.Context, args []string) error {
 			logger.Warn("embedding provider probe failed; jobs will retry", "err", err)
 		}
 		if *backfill {
-			n, err := ix.Backfill(ctx)
-			if err != nil {
-				return err
-			}
 			c, err := cix.Backfill(ctx)
 			if err != nil {
 				return err
 			}
-			logger.Info("backfill", "jobs_enqueued", n, "code_graph_jobs_enqueued", c)
+			logger.Info("backfill", "code_graph_jobs_enqueued", c)
 		}
 		logger.Info("worker started", "model", s.model.Name, "name", cfg.Name)
-		return runWorkers(ctx, w, cw)
+		return runWorkers(ctx, cw)
 	})
 }
 
@@ -364,8 +345,8 @@ func embeddingsCmd(ctx context.Context, args []string) error {
 			if err := embeddings.AddModel(ctx, pool, m, true); err != nil {
 				return err
 			}
-			fmt.Printf("registered %s (%d dimensions) and built indexes %s and %s\n", m.Name, m.Dimensions, m.IndexName(), m.CodeIndexName())
-			fmt.Println("new revisions now enqueue jobs for it; run a worker for this model to backfill existing memories")
+			fmt.Printf("registered %s (%d dimensions) and built index %s\n", m.Name, m.Dimensions, m.CodeIndexName())
+			fmt.Println("run a worker for this model to backfill existing code graphs")
 		case "list":
 			rows, err := q.ListEmbeddingModels(ctx)
 			if err != nil {
@@ -432,7 +413,7 @@ func jobsCmd(ctx context.Context, args []string) error {
 			return w.Flush()
 		case "retry-dead":
 			fs := flag.NewFlagSet("jobs retry-dead", flag.ExitOnError)
-			kind := fs.String("kind", embeddings.JobKind, "job kind: embed or git_mirror")
+			kind := fs.String("kind", embeddings.CodeJobKind, "job kind")
 			_ = fs.Parse(args[1:])
 			n, err := q.RetryDeadJobs(ctx, *kind)
 			if err != nil {

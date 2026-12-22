@@ -12,6 +12,7 @@ import (
 	"github.com/hyperspike/hagane/internal/codeboard/extract"
 	"github.com/hyperspike/hagane/internal/codeboard/extract/languages"
 	"github.com/hyperspike/hagane/internal/codeboard/reference"
+	"github.com/hyperspike/hagane/internal/codeboard/testdb"
 )
 
 // TestAdvisories: OSV records imported from a bulk zip match a Go
@@ -24,7 +25,7 @@ import (
 func TestAdvisories(t *testing.T) {
 	ctx := context.Background()
 	f := newGraphFixture(t)
-	tier, _, err := reference.InitTier(ctx, f.db.Operator, "public-deps", "Public dependencies")
+	tier, _, err := reference.InitTier(ctx, f.db.Operator)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -77,7 +78,7 @@ func TestAdvisories(t *testing.T) {
 		t.Fatalf("worker: %+v %v", pass, err)
 	}
 
-	sel := codegraph.GraphRef{Scope: "acme/platform/payments", Repo: "app"}
+	sel := codegraph.GraphRef{RepoID: testdb.RepoID("acme/platform/payments")}
 	// The tier holds the package the uses name and the module's packages
 	// it imports (parse), so GO-2026-0001 is reachable at once; unused is
 	// in neither, so GO-2026-0003's package is asked for, and the next pass
@@ -138,7 +139,7 @@ func TestAdvisories(t *testing.T) {
 func TestAdvisoriesThroughDependencies(t *testing.T) {
 	ctx := context.Background()
 	f := newGraphFixture(t)
-	tier, _, err := reference.InitTier(ctx, f.db.Operator, "public-deps", "Public dependencies")
+	tier, _, err := reference.InitTier(ctx, f.db.Operator)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -189,7 +190,7 @@ func TestAdvisoriesThroughDependencies(t *testing.T) {
 		t.Fatalf("vuln at the tenant's version, with the package mid names: %q", calls)
 	}
 
-	sel := codegraph.GraphRef{Scope: "acme/platform/payments", Repo: "app"}
+	sel := codegraph.GraphRef{RepoID: testdb.RepoID("acme/platform/payments")}
 	_, rep, err := f.graphs.Advisories(ctx, f.writer, sel, codegraph.AdvisoryInput{})
 	if err != nil || len(rep.Matches) != 1 {
 		t.Fatalf("matches: %+v %v", rep.Matches, err)

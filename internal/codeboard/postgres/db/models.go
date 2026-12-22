@@ -45,68 +45,8 @@ type AdvisorySource struct {
 	LastError  *string
 }
 
-type Agent struct {
-	ID                  uuid.UUID
-	PrincipalID         uuid.UUID
-	Name                string
-	Serial              string
-	CredentialHash      []byte
-	Ephemeral           bool
-	Repo                *string
-	Branch              *string
-	CreatedAt           time.Time
-	LastSeenAt          time.Time
-	CredentialRotatedAt *time.Time
-	RetiredAt           *time.Time
-	OrgID               *uuid.UUID
-}
-
-type AgentPresence struct {
-	AgentID     uuid.UUID
-	PrincipalID uuid.UUID
-	OrgID       uuid.UUID
-	ScopeID     uuid.UUID
-	LastSeenAt  time.Time
-}
-
-type AgentSession struct {
-	ID          uuid.UUID
-	AgentID     uuid.UUID
-	PrincipalID uuid.UUID
-	StartedAt   time.Time
-	LastSeenAt  time.Time
-	EndedAt     *time.Time
-}
-
-type Approval struct {
-	ID         uuid.UUID
-	OrgID      uuid.UUID
-	MemoryID   uuid.UUID
-	Revision   int32
-	EventID    uuid.UUID
-	Decision   string
-	ReviewerID uuid.UUID
-	Note       string
-	DecidedAt  time.Time
-	ScopeID    uuid.UUID
-}
-
-type AuditEvent struct {
-	ID         int64
-	OrgID      *uuid.UUID
-	OccurredAt time.Time
-	ActorID    *uuid.UUID
-	Action     string
-	TargetType string
-	TargetID   string
-	ScopeID    *uuid.UUID
-	Outcome    string
-	Details    []byte
-	RequestID  *string
-}
-
 type CodeBlob struct {
-	ScopeID   uuid.UUID
+	RepoID    uuid.UUID
 	OrgID     uuid.UUID
 	Sha256    []byte
 	Content   []byte
@@ -116,7 +56,7 @@ type CodeBlob struct {
 
 type CodeCallbackSummary struct {
 	OrgID    uuid.UUID
-	ScopeID  uuid.UUID
+	RepoID   uuid.UUID
 	GraphID  uuid.UUID
 	FuncNode uuid.UUID
 	SlotNode uuid.UUID
@@ -130,7 +70,7 @@ type CodeChangeLogSetting struct {
 type CodeEdge struct {
 	ID         uuid.UUID
 	OrgID      uuid.UUID
-	ScopeID    uuid.UUID
+	RepoID     uuid.UUID
 	GraphID    uuid.UUID
 	Src        uuid.UUID
 	Dst        uuid.UUID
@@ -145,7 +85,7 @@ type CodeEdge struct {
 type CodeEdgeVia struct {
 	EdgeID        uuid.UUID
 	OrgID         uuid.UUID
-	ScopeID       uuid.UUID
+	RepoID        uuid.UUID
 	GraphID       uuid.UUID
 	ViaNode       uuid.UUID
 	EdgeReference bool
@@ -154,7 +94,7 @@ type CodeEdgeVia struct {
 type CodeEdgesReference struct {
 	ID         uuid.UUID
 	OrgID      uuid.UUID
-	ScopeID    uuid.UUID
+	RepoID     uuid.UUID
 	GraphID    uuid.UUID
 	Src        uuid.UUID
 	Dst        uuid.UUID
@@ -169,7 +109,7 @@ type CodeEdgesReference struct {
 type CodeEdgesTenant struct {
 	ID         uuid.UUID
 	OrgID      uuid.UUID
-	ScopeID    uuid.UUID
+	RepoID     uuid.UUID
 	GraphID    uuid.UUID
 	Src        uuid.UUID
 	Dst        uuid.UUID
@@ -184,7 +124,7 @@ type CodeEdgesTenant struct {
 type CodeExternalRef struct {
 	ID                 uuid.UUID
 	OrgID              uuid.UUID
-	ScopeID            uuid.UUID
+	RepoID             uuid.UUID
 	GraphID            uuid.UUID
 	Src                uuid.UUID
 	Kind               string
@@ -205,8 +145,7 @@ type CodeExternalRef struct {
 type CodeFinding struct {
 	ID              uuid.UUID
 	OrgID           uuid.UUID
-	ScopeID         uuid.UUID
-	Repo            string
+	RepoID          uuid.UUID
 	Ref             string
 	FoundCommit     string
 	Tool            string
@@ -229,7 +168,7 @@ type CodeFinding struct {
 type CodeFindingChange struct {
 	UploadID    int64
 	OrgID       uuid.UUID
-	ScopeID     uuid.UUID
+	RepoID      uuid.UUID
 	Change      string
 	Fingerprint string
 	RuleID      string
@@ -242,11 +181,17 @@ type CodeFindingChange struct {
 	Suppressed  bool
 }
 
+type CodeFindingStyle struct {
+	RepoID    uuid.UUID
+	OrgID     uuid.UUID
+	EnabledBy *uuid.UUID
+	EnabledAt time.Time
+}
+
 type CodeFindingUpload struct {
 	ID         int64
 	OrgID      uuid.UUID
-	ScopeID    uuid.UUID
-	Repo       string
+	RepoID     uuid.UUID
 	Ref        string
 	Tool       string
 	CommitSha  string
@@ -261,7 +206,6 @@ type CodeFindingUpload struct {
 type CodeGraph struct {
 	ID           uuid.UUID
 	OrgID        uuid.UUID
-	ScopeID      uuid.UUID
 	RepoID       uuid.UUID
 	Ref          string
 	HeadCommit   *string
@@ -278,7 +222,7 @@ type CodeGraphChange struct {
 	CommitID   uuid.UUID
 	Seq        int32
 	OrgID      uuid.UUID
-	ScopeID    uuid.UUID
+	RepoID     uuid.UUID
 	GraphID    uuid.UUID
 	Change     string
 	Item       string
@@ -294,7 +238,7 @@ type CodeGraphChange struct {
 type CodeGraphCommit struct {
 	ID               uuid.UUID
 	OrgID            uuid.UUID
-	ScopeID          uuid.UUID
+	RepoID           uuid.UUID
 	GraphID          uuid.UUID
 	CommitSha        string
 	BaseCommit       *string
@@ -319,7 +263,7 @@ type CodeGraphCommit struct {
 type CodeGraphLayout struct {
 	GraphID   uuid.UUID
 	OrgID     uuid.UUID
-	ScopeID   uuid.UUID
+	RepoID    uuid.UUID
 	NodeIds   []uuid.UUID
 	Xs        []float32
 	Ys        []float32
@@ -335,7 +279,7 @@ type CodeGraphProjection struct {
 type CodeGraphReport struct {
 	GraphID      uuid.UUID
 	OrgID        uuid.UUID
-	ScopeID      uuid.UUID
+	RepoID       uuid.UUID
 	Format       int32
 	StateVersion int64
 	SimilarityAt *time.Time
@@ -347,14 +291,14 @@ type CodeIngestPart struct {
 	UploadID    uuid.UUID
 	N           int32
 	PrincipalID uuid.UUID
-	ScopeID     uuid.UUID
+	RepoID      uuid.UUID
 	Payload     []byte
 }
 
 type CodeIngestUpload struct {
 	ID          uuid.UUID
 	OrgID       uuid.UUID
-	ScopeID     uuid.UUID
+	RepoID      uuid.UUID
 	PrincipalID uuid.UUID
 	Repo        string
 	Ref         string
@@ -374,7 +318,7 @@ type CodeIngestUpload struct {
 type CodeNode struct {
 	ID            uuid.UUID
 	OrgID         uuid.UUID
-	ScopeID       uuid.UUID
+	RepoID        uuid.UUID
 	GraphID       uuid.UUID
 	Key           string
 	Kind          string
@@ -398,7 +342,7 @@ type CodeNodeEmbedding struct {
 	NodeID     uuid.UUID
 	GraphID    uuid.UUID
 	OrgID      uuid.UUID
-	ScopeID    uuid.UUID
+	RepoID     uuid.UUID
 	Model      string
 	Dimensions int32
 	TextHash   []byte
@@ -409,7 +353,7 @@ type CodeNodeEmbedding struct {
 type CodeNodesReference struct {
 	ID            uuid.UUID
 	OrgID         uuid.UUID
-	ScopeID       uuid.UUID
+	RepoID        uuid.UUID
 	GraphID       uuid.UUID
 	Key           string
 	Kind          string
@@ -432,7 +376,7 @@ type CodeNodesReference struct {
 type CodeNodesTenant struct {
 	ID            uuid.UUID
 	OrgID         uuid.UUID
-	ScopeID       uuid.UUID
+	RepoID        uuid.UUID
 	GraphID       uuid.UUID
 	Key           string
 	Kind          string
@@ -455,25 +399,10 @@ type CodeNodesTenant struct {
 type CodeRepo struct {
 	ID                uuid.UUID
 	OrgID             uuid.UUID
-	ScopeID           uuid.UUID
 	Name              string
 	CreatedBy         uuid.UUID
 	CreatedAt         time.Time
 	FetchDependencies bool
-}
-
-type ConflictCandidate struct {
-	OrgID             uuid.UUID
-	ScopeID           uuid.UUID
-	MemoryID          uuid.UUID
-	Revision          int32
-	CandidateScopeID  uuid.UUID
-	CandidateMemoryID uuid.UUID
-	CandidateRevision int32
-	Model             string
-	Similarity        float32
-	Status            string
-	DetectedAt        time.Time
 }
 
 type EmbeddingModel struct {
@@ -481,26 +410,6 @@ type EmbeddingModel struct {
 	Dimensions int32
 	Enabled    bool
 	CreatedAt  time.Time
-}
-
-type IdempotencyKey struct {
-	PrincipalID uuid.UUID
-	Key         string
-	Operation   string
-	RequestHash []byte
-	Response    []byte
-	CreatedAt   time.Time
-	ExpiresAt   time.Time
-}
-
-type IdpGroupMapping struct {
-	OrgID     uuid.UUID
-	Issuer    string
-	GroupName string
-	ScopeID   uuid.UUID
-	Role      string
-	Cascade   bool
-	CreatedAt time.Time
 }
 
 type Job struct {
@@ -521,252 +430,11 @@ type Job struct {
 	LeaseID     *uuid.UUID
 }
 
-type Memory struct {
-	ID                   uuid.UUID
-	OrgID                uuid.UUID
-	ScopeID              uuid.UUID
-	Kind                 string
-	Status               string
-	Trust                string
-	CurrentRevision      int32
-	StateVersion         int64
-	SupersededBy         *uuid.UUID
-	PromotedFromMemoryID *uuid.UUID
-	PromotedFromRevision *int32
-	CreatedBy            uuid.UUID
-	CreatedAt            time.Time
-	UpdatedAt            time.Time
-}
-
-type MemoryDocLink struct {
-	OrgID               uuid.UUID
-	ScopeID             uuid.UUID
-	RepoID              uuid.UUID
-	Path                string
-	MemoryID            uuid.UUID
-	Blob                string
-	Commit              string
-	PendingSupersededBy *uuid.UUID
-	UpdatedBy           *uuid.UUID
-	CreatedAt           time.Time
-	UpdatedAt           time.Time
-}
-
-type MemoryEmbedding struct {
-	MemoryID   uuid.UUID
-	Revision   int32
-	OrgID      uuid.UUID
-	ScopeID    uuid.UUID
-	Model      string
-	Dimensions int32
-	Embedding  pgvector.Vector
-	CreatedAt  time.Time
-}
-
-type MemoryEvent struct {
-	ID        uuid.UUID
-	Seq       int64
-	OrgID     uuid.UUID
-	ScopeID   uuid.UUID
-	MemoryID  uuid.UUID
-	Revision  int32
-	EventType string
-	ActorID   uuid.UUID
-	Snapshot  []byte
-	CreatedAt time.Time
-}
-
-type MemoryRevision struct {
-	MemoryID    uuid.UUID
-	Revision    int32
-	OrgID       uuid.UUID
-	ScopeID     uuid.UUID
-	Kind        string
-	Title       string
-	Content     string
-	Rationale   string
-	SourceUri   *string
-	ChangedBy   uuid.UUID
-	ChangeNote  string
-	CreatedAt   time.Time
-	Search      interface{}
-	Attribution []byte
-}
-
-type MirrorSetting struct {
-	Singleton bool
-	Enabled   bool
-	UpdatedAt time.Time
-}
-
-type MirrorState struct {
-	EventID       uuid.UUID
-	Repository    string
-	OrgID         uuid.UUID
-	DeliveryState string
-	CommitSha     *string
-	Attempts      int32
-	ExportedAt    *time.Time
-	UpdatedAt     time.Time
-	MemoryID      uuid.UUID
-	EventSeq      int64
-	LastError     *string
-}
-
-type OauthAuthRequest struct {
-	ID                  uuid.UUID
-	ClientID            string
-	RedirectUri         string
-	Scopes              []string
-	State               string
-	Nonce               string
-	ResponseType        string
-	ResponseMode        string
-	CodeChallenge       string
-	CodeChallengeMethod string
-	Resource            string
-	CreatedAt           time.Time
-	Subject             *string
-	Idp                 *string
-	AuthTime            *time.Time
-	Done                bool
-	OrgID               *uuid.UUID
-	ChooserHash         *string
-}
-
-type OauthClient struct {
-	ID           string
-	Name         string
-	ClientUri    string
-	RedirectUris []string
-	CreatedAt    time.Time
-}
-
-type OauthCode struct {
-	CodeHash  string
-	RequestID uuid.UUID
-	CreatedAt time.Time
-}
-
-type OauthPendingLogin struct {
-	StateHash     string
-	AuthRequestID uuid.UUID
-	Provider      string
-	Nonce         string
-	Verifier      string
-	BrowserHash   string
-	ExpiresAt     time.Time
-}
-
-type OauthRefreshToken struct {
-	TokenHash string
-	Family    uuid.UUID
-	ClientID  string
-	Subject   string
-	Idp       string
-	Scopes    []string
-	Resource  string
-	AuthTime  time.Time
-	ExpiresAt time.Time
-	UsedAt    *time.Time
-	CreatedAt time.Time
-	OrgID     uuid.UUID
-}
-
-type OrgMember struct {
-	OrgID       uuid.UUID
-	PrincipalID uuid.UUID
-	Status      string
-	Source      string
-	Handle      *string
-	AddedBy     *uuid.UUID
-	AddedAt     time.Time
-	UpdatedAt   time.Time
-}
-
 type OrgPrivateModule struct {
 	OrgID     uuid.UUID
 	Patterns  string
 	UpdatedBy *uuid.UUID
 	UpdatedAt time.Time
-}
-
-type OrgSetting struct {
-	OrgID            uuid.UUID
-	AllowedLevels    []string
-	MaxDepth         int32
-	OwnerPrincipalID uuid.UUID
-	CreatedAt        time.Time
-	UpdatedAt        time.Time
-}
-
-type PersonalAccessToken struct {
-	ID          uuid.UUID
-	PrincipalID uuid.UUID
-	Name        string
-	TokenPrefix string
-	TokenHash   []byte
-	CreatedAt   time.Time
-	ExpiresAt   time.Time
-	RevokedAt   *time.Time
-	LastUsedAt  *time.Time
-	OrgID       *uuid.UUID
-}
-
-type PortalLoginState struct {
-	StateHash   string
-	Provider    string
-	Purpose     string
-	Nonce       string
-	Verifier    string
-	BrowserHash string
-	SessionHash *string
-	ExpiresAt   time.Time
-}
-
-type PortalSession struct {
-	IDHash      string
-	PrincipalID uuid.UUID
-	CsrfToken   string
-	Method      string
-	CreatedAt   time.Time
-	LastSeenAt  time.Time
-	ExpiresAt   time.Time
-	RevokedAt   *time.Time
-	OrgID       *uuid.UUID
-}
-
-type Principal struct {
-	ID          uuid.UUID
-	Kind        string
-	DisplayName string
-	CreatedAt   time.Time
-	DisabledAt  *time.Time
-	Handle      *string
-}
-
-type PrincipalIdentity struct {
-	PrincipalID uuid.UUID
-	Issuer      string
-	Subject     string
-	CreatedAt   time.Time
-}
-
-type PromotionRequest struct {
-	ID                 uuid.UUID
-	OrgID              uuid.UUID
-	SourceMemoryID     uuid.UUID
-	SourceRevision     int32
-	SourceScopeID      uuid.UUID
-	DestinationScopeID uuid.UUID
-	SubmittedBy        uuid.UUID
-	Rationale          string
-	Snapshot           []byte
-	Status             string
-	DecidedBy          *uuid.UUID
-	DecidedAt          *time.Time
-	ResultMemoryID     *uuid.UUID
-	CreatedAt          time.Time
 }
 
 type ReferenceFetch struct {
@@ -810,154 +478,7 @@ type ReferenceTier struct {
 	CreatedAt   time.Time
 }
 
-type ReleasedHandle struct {
-	Handle     string
-	ReleasedAt time.Time
-	OrgID      uuid.UUID
-}
-
-type RevisionOverride struct {
-	MemoryID           uuid.UUID
-	Revision           int32
-	OrgID              uuid.UUID
-	OverriddenMemoryID uuid.UUID
-	ScopeID            uuid.UUID
-}
-
-type Scope struct {
-	ID        uuid.UUID
-	OrgID     uuid.UUID
-	ParentID  *uuid.UUID
-	Level     string
-	Slug      string
-	Name      string
-	Depth     int32
-	Path      string
-	CreatedAt time.Time
-	CreatedBy *uuid.UUID
-}
-
-type ScopeAccess struct {
-	PrincipalID uuid.UUID
-	ScopeID     uuid.UUID
-	OrgID       uuid.UUID
-	Rank        int16
-	CascadeRank int16
-}
-
-type ScopeClosure struct {
-	OrgID        uuid.UUID
-	AncestorID   uuid.UUID
-	DescendantID uuid.UUID
-	Distance     int32
-}
-
-type ScopeDocImport struct {
-	ScopeID   uuid.UUID
-	OrgID     uuid.UUID
-	EnabledBy *uuid.UUID
-	EnabledAt time.Time
-}
-
-type ScopeFindingStyle struct {
-	ScopeID   uuid.UUID
-	OrgID     uuid.UUID
-	EnabledBy *uuid.UUID
-	EnabledAt time.Time
-}
-
-type ScopeMember struct {
-	OrgID       uuid.UUID
-	ScopeID     uuid.UUID
-	PrincipalID uuid.UUID
-	Role        string
-	Cascade     bool
-	GrantedBy   *uuid.UUID
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
-	Source      string
-	IdpIssuer   *string
-}
-
-type ScopeSourceSetting struct {
-	ScopeID   uuid.UUID
-	OrgID     uuid.UUID
-	Mode      *string
-	Ceiling   *string
-	UpdatedBy *uuid.UUID
-	UpdatedAt time.Time
-}
-
-type Signal struct {
-	ID              uuid.UUID
-	Seq             int64
-	OrgID           uuid.UUID
-	ScopeID         uuid.UUID
-	SenderPrincipal uuid.UUID
-	SenderAgent     *uuid.UUID
-	SenderSession   *uuid.UUID
-	TargetKind      string
-	TargetID        *uuid.UUID
-	ReplyTo         *uuid.UUID
-	Subject         string
-	Body            string
-	Attribution     []byte
-	CreatedAt       time.Time
-	ExpiresAt       time.Time
-}
-
-type SignalDelivery struct {
-	SignalID        uuid.UUID
-	AgentID         uuid.UUID
-	PrincipalID     uuid.UUID
-	SessionID       *uuid.UUID
-	Seq             int64
-	OrgID           uuid.UUID
-	ScopeID         uuid.UUID
-	SenderPrincipal uuid.UUID
-	SenderAgent     *uuid.UUID
-	DeliveredAt     time.Time
-	AckedAt         *time.Time
-}
-
 type SingleOrg struct {
 	PrincipalID uuid.UUID
 	OrgID       uuid.UUID
-}
-
-type Todo struct {
-	ID           uuid.UUID
-	OrgID        uuid.UUID
-	ScopeID      uuid.UUID
-	Title        string
-	Body         string
-	Status       string
-	Revision     int32
-	CreatedBy    uuid.UUID
-	CreatedAgent *uuid.UUID
-	ClaimedBy    *uuid.UUID
-	ClaimedAgent *uuid.UUID
-	ClaimedAt    *time.Time
-	CompletedBy  *uuid.UUID
-	CompletedAt  *time.Time
-	Resolution   string
-	SourceKind   *string
-	SourceKey    *string
-	Repo         *string
-	Ref          *string
-	FoundCommit  *string
-	Evidence     []byte
-	Attribution  []byte
-	CreatedAt    time.Time
-	UpdatedAt    time.Time
-}
-
-type TodoCheck struct {
-	TodoID        uuid.UUID
-	OrgID         uuid.UUID
-	ScopeID       uuid.UUID
-	CheckedCommit string
-	Status        string
-	Digest        string
-	CheckedAt     time.Time
 }

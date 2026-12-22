@@ -182,7 +182,7 @@ func (s *Syncer) SyncWith(ctx context.Context, o SyncOptions) (out Outcome, err 
 	hashes := FileHashes(files)
 	s.logger().Info("extracted", "commit", head.Commit, "files", len(files), "duration", time.Since(start).String())
 
-	in := codegraph.IngestInput{Scope: s.Scope, Repo: s.RepoName, Ref: head.Ref, Commit: head.Commit, Extractor: extract.Version}
+	in := codegraph.IngestInput{Repo: s.RepoName, Ref: head.Ref, Commit: head.Commit, Extractor: extract.Version}
 	switch {
 	case o.Force:
 		in.Full, in.Files, in.BaseCommit = true, files, st.Head
@@ -215,7 +215,7 @@ func (s *Syncer) SyncWith(ctx context.Context, o SyncOptions) (out Outcome, err 
 	// had the chance to store.
 	out.SourceUploaded = s.uploadSource(ctx, plan)
 	for range 3 {
-		res, err := s.API.Ingest(ctx, in)
+		res, err := s.API.Ingest(ctx, s.Scope, in)
 		var conflict *IngestConflict
 		switch {
 		case err == nil:

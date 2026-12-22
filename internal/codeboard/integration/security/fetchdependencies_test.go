@@ -6,7 +6,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/hyperspike/hagane/internal/codeboard/memory"
+	"github.com/hyperspike/hagane/internal/codeboard/access"
 )
 
 // TestFetchDependenciesBoundaries: through the app role, only a maintainer
@@ -30,7 +30,7 @@ func TestFetchDependenciesBoundaries(t *testing.T) {
 		}
 		return on
 	}
-	set := func(p memory.Principal, on bool) (int64, error) {
+	set := func(p access.Caller, on bool) (int64, error) {
 		var n int64
 		err := w.asAppCommit(p, func(tx pgx.Tx) error {
 			tag, err := tx.Exec(ctx, `UPDATE code_repos SET fetch_dependencies = $1 WHERE id = $2`, on, repo)
@@ -44,7 +44,7 @@ func TestFetchDependenciesBoundaries(t *testing.T) {
 	}
 
 	// Not a maintainer of the repository's scope: no row to update.
-	for name, p := range map[string]memory.Principal{
+	for name, p := range map[string]access.Caller{
 		"scope writer":           w.paymentsWriter,
 		"scope reader":           w.paymentsReader,
 		"team reader":            w.teamReader,
@@ -64,9 +64,9 @@ func TestFetchDependenciesBoundaries(t *testing.T) {
 		t.Fatalf("maintainer: updated %d rows (%v)", n, err)
 	}
 	for col, val := range map[string]any{
-		"name":     "renamed",
-		"scope_id": g.scope,
-		"org_id":   g.scope,
+		"name":    "renamed",
+		"repo_id": g.scope,
+		"org_id":  g.scope,
 	} {
 		err := w.asAppCommit(w.paymentsMaint, func(tx pgx.Tx) error {
 			_, err := tx.Exec(ctx, `UPDATE code_repos SET `+col+` = $1 WHERE id = $2`, val, repo)

@@ -11,10 +11,11 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/pgvector/pgvector-go"
 
+	"github.com/hyperspike/hagane/internal/codeboard/access"
 	"github.com/hyperspike/hagane/internal/codeboard/codegraph"
 	"github.com/hyperspike/hagane/internal/codeboard/embeddings"
-	"github.com/hyperspike/hagane/internal/codeboard/memory"
 	"github.com/hyperspike/hagane/internal/codeboard/postgres/db"
+	"github.com/hyperspike/hagane/internal/codeboard/testdb"
 )
 
 const codeModel = "nomic-embed-text"
@@ -39,7 +40,7 @@ func (w *world) embedAsWorker(g codeGraph) {
 
 // nearest runs the semantic search query shape as p against g's id directly,
 // with no similarity floor: only RLS decides what comes back.
-func (w *world) nearest(p memory.Principal, g codeGraph) []string {
+func (w *world) nearest(p access.Caller, g codeGraph) []string {
 	w.t.Helper()
 	m := embeddings.Model{Name: codeModel, Dimensions: 768}
 	var out []string
@@ -80,7 +81,7 @@ func TestCodeEmbeddingsStayInScope(t *testing.T) {
 		t.Errorf("cascading org maintainer sees %v, want both nodes", got)
 	}
 	for _, c := range []struct {
-		who memory.Principal
+		who access.Caller
 		why string
 	}{
 		{w.globexOwner, "another tenant"},
@@ -95,11 +96,11 @@ func TestCodeEmbeddingsStayInScope(t *testing.T) {
 			t.Errorf("%s (%s) reads %d embedding rows", c.who.DisplayName, c.why, n)
 		}
 		// Through the service, the graph itself is not visible.
-		svc := codegraph.NewService(w.db.App, nil)
+		svc := codegraph.NewService(w.db.App)
 		svc.Semantic = codegraph.Semantic{Provider: embeddings.NewFake(codeModel, 768)}
 		_, got, _, err := svc.SearchNodes(context.Background(), c.who,
-			codegraph.GraphRef{Scope: "acme/platform/billing", Repo: "billing-svc", Ref: "main"}, "charge a card", nil, 10)
-		if len(got) != 0 || !errors.Is(err, memory.ErrNotFound) {
+			codegraph.GraphRef{RepoID: testdb.RepoID("acme/platform/billing"), Ref: "main"}, "charge a card", nil, 10)
+		if len(got) != 0 || !errors.Is(err, access.ErrNotFound) {
 			t.Errorf("%s (%s): SearchNodes = %v, %v; want not found", c.who.DisplayName, c.why, got, err)
 		}
 	}
@@ -117,8 +118,8 @@ func TestCodeEmbeddingWriteBoundaries(t *testing.T) {
 	node := billing.nodes["chargeCard"]
 
 	for _, stmt := range []string{
-		`INSERT INTO code_node_embeddings (node_id, graph_id, org_id, scope_id, model, dimensions, text_hash, embedding)
-		 SELECT id, graph_id, org_id, scope_id, 'nomic-embed-text', 768, sha256('x'), $1 FROM code_nodes LIMIT 1`,
+		`INSERT INTO code_node_embeddings (node_id, graph_id, org_id, repo_id, model, dimensions, text_hash, embedding)
+		 SELECT id, graph_id, org_id, repo_id, 'nomic-embed-text', 768, sha256('x'), $1 FROM code_nodes LIMIT 1`,
 		`UPDATE code_node_embeddings SET embedding = $1`,
 		`DELETE FROM code_node_embeddings`,
 	} {
@@ -143,16 +144,16 @@ func TestCodeEmbeddingWriteBoundaries(t *testing.T) {
 		"other scope": {node, billing.graph, org, payments.scope},
 		"other graph": {node, payments.graph, org, billing.scope},
 	} {
-		_, err := w.db.Worker.Exec(ctx, `INSERT INTO code_node_embeddings (node_id, graph_id, org_id, scope_id, model, dimensions, text_hash, embedding)
+		_, err := w.db.Worker.Exec(ctx, `INSERT INTO code_node_embeddings (node_id, graph_id, org_id, repo_id, model, dimensions, text_hash, embedding)
 			VALUES ($1, $2, $3, $4, 'nomic-embed-text', 768, sha256('x'), $5)
-			ON CONFLICT (node_id, model) DO UPDATE SET graph_id = EXCLUDED.graph_id, scope_id = EXCLUDED.scope_id`,
+			ON CONFLICT (node_id, model) DO UPDATE SET graph_id = EXCLUDED.graph_id, repo_id = EXCLUDED.repo_id`,
 			append(args, vec768())...)
 		if err == nil {
 			t.Errorf("worker filed a billing vector under %s", name)
 		}
 	}
 
-	enqueue := func(p memory.Principal, g codeGraph) error {
+	enqueue := func(p access.Caller, g codeGraph) error {
 		payload, _ := json.Marshal(map[string]any{"graph_id": g.graph, "state_version": 99, "model": codeModel})
 		return w.asApp(p, func(tx pgx.Tx) error {
 			_, err := tx.Exec(ctx, `INSERT INTO jobs (org_id, kind, dedupe_key, payload) VALUES ($1, 'embed_code', $2, $3)`,
@@ -164,7 +165,7 @@ func TestCodeEmbeddingWriteBoundaries(t *testing.T) {
 		t.Errorf("billing writer cannot enqueue for its own graph: %v", err)
 	}
 	for _, c := range []struct {
-		who memory.Principal
+		who access.Caller
 		why string
 	}{
 		{w.paymentsWriter, "writer of a sibling project"},

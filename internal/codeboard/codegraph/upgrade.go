@@ -135,7 +135,7 @@ func (s *Service) UpgradeImpact(ctx context.Context, p access.Caller, ref GraphR
 		if g.reference {
 			return invalidf("upgrade impact is about a repository's graph; name its scope, repo and ref, not a dependency")
 		}
-		if globs, err := q.OrgPrivatePatterns(ctx, g.scope.OrgID); err == nil && module.MatchPrefixPatterns(globs, name) {
+		if globs, err := q.OrgPrivatePatterns(ctx, g.repo.OrgID); err == nil && module.MatchPrefixPatterns(globs, name) {
 			return invalidf("%s is listed as private for this organization, so the reference tier never fetches it", name)
 		} else if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return err

@@ -9,8 +9,8 @@ import (
 
 	"github.com/hyperspike/hagane/internal/codeboard/codegraph"
 	"github.com/hyperspike/hagane/internal/codeboard/extract"
-	"github.com/hyperspike/hagane/internal/codeboard/memory"
 	"github.com/hyperspike/hagane/internal/codeboard/reference"
+	"github.com/hyperspike/hagane/internal/codeboard/testdb"
 )
 
 // TestCodeGraphReportStored: the graph worker stores the report once a
@@ -23,7 +23,7 @@ func TestCodeGraphReportStored(t *testing.T) {
 	f := newGraphFixture(t)
 	ctx := context.Background()
 	scope := "acme/platform/payments"
-	ref := codegraph.GraphRef{Scope: scope}
+	ref := codegraph.GraphRef{RepoID: testdb.RepoID(scope)}
 	f.ingest(t, f.writer, codegraph.IngestInput{Commit: c1, Full: true, Files: communityRepo()})
 	m := codegraph.NewMaintainer(f.db.Graph)
 
@@ -116,8 +116,8 @@ func TestCodeGraphReportStored(t *testing.T) {
 	}
 
 	// Dropping the graph deletes its report: it names the graph's code.
-	maintainer := f.member(t, "Payments maintainer", scope, memory.RoleMaintainer, false)
-	if _, err := f.graphs.DropGraphs(ctx, maintainer, scope, "payments-api", "main"); err != nil {
+	maintainer := f.member(t, "Payments maintainer", scope, testdb.Maintainer, false)
+	if _, err := f.graphs.DropGraphs(ctx, maintainer, testdb.RepoID(scope), "main"); err != nil {
 		t.Fatal(err)
 	}
 	var n int
@@ -135,14 +135,14 @@ func TestCodeGraphReportStored(t *testing.T) {
 func TestCodeGraphReportRepositoriesFirst(t *testing.T) {
 	f := newGraphFixture(t)
 	ctx := context.Background()
-	tier, _, err := reference.InitTier(ctx, f.db.Operator, "public-deps", "Public dependencies")
+	tier, _, err := reference.InitTier(ctx, f.db.Operator)
 	if err != nil {
 		t.Fatal(err)
 	}
 	f.ingest(t, f.writer, codegraph.IngestInput{Commit: c1, Full: true, Files: communityRepo()})
-	deps := codegraph.NewService(f.db.Reference, nil)
+	deps := codegraph.NewService(f.db.Reference)
 	for i := range 12 { // more than a pass stores
-		if _, err := deps.IngestReference(ctx, tier.PrincipalID, tier.OrgID, codegraph.IngestInput{Scope: tier.OrgID.String(),
+		if _, err := deps.IngestReference(ctx, tier.PrincipalID, tier.OrgID, codegraph.IngestInput{
 			Repo: fmt.Sprintf("go:example.com/m%d", i), Ref: "v1.0.0", Commit: strings.Repeat(fmt.Sprintf("%x", i%16), 40),
 			Full: true, Extractor: extract.Version, Files: communityRepo()}); err != nil {
 			t.Fatal(err)
@@ -151,7 +151,7 @@ func TestCodeGraphReportRepositoriesFirst(t *testing.T) {
 	if _, err := codegraph.NewMaintainer(f.db.Graph).RunOnce(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if _, r, err := f.graphs.GraphReport(ctx, f.writer, codegraph.GraphRef{Scope: "acme/platform/payments"}); err != nil || r.Tag() == "" {
+	if _, r, err := f.graphs.GraphReport(ctx, f.writer, codegraph.GraphRef{RepoID: testdb.RepoID("acme/platform/payments")}); err != nil || r.Tag() == "" {
 		t.Errorf("the repository's report was not stored in the first pass: tag %q, %v", r.Tag(), err)
 	}
 }

@@ -11,10 +11,11 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/hyperspike/hagane/internal/codeboard/access"
 	"github.com/hyperspike/hagane/internal/codeboard/codegraph"
 	"github.com/hyperspike/hagane/internal/codeboard/embeddings"
 	"github.com/hyperspike/hagane/internal/codeboard/jobs"
-	"github.com/hyperspike/hagane/internal/codeboard/memory"
+	"github.com/hyperspike/hagane/internal/codeboard/testdb"
 )
 
 // countingProvider records how many texts were embedded.
@@ -116,7 +117,7 @@ func TestCodeEmbeddingsFollowIngests(t *testing.T) {
 	counter := &countingProvider{EmbeddingProvider: f.embedder}
 	f.graphs.Semantic = codegraph.Semantic{Provider: f.embedder, MinSimilarity: fakeMinSimilarity}
 	ix := f.codeIndexer(t, counter)
-	ref := codegraph.GraphRef{Scope: "acme/platform/payments", Repo: "payments-api", Ref: "main"}
+	ref := codegraph.GraphRef{RepoID: testdb.RepoID("acme/platform/payments"), Ref: "main"}
 
 	res := f.ingest(t, f.writer, codegraph.IngestInput{Commit: c1, Full: true, Files: semanticRepo()})
 	// Before the worker runs, nothing matches and the gap is reported.
@@ -261,7 +262,7 @@ func TestSemanticSearchUnavailable(t *testing.T) {
 	ctx := context.Background()
 	f := newGraphFixture(t)
 	f.ingest(t, f.writer, codegraph.IngestInput{Commit: c1, Full: true, Files: semanticRepo()})
-	ref := codegraph.GraphRef{Scope: "acme/platform/payments", Repo: "payments-api", Ref: "main"}
+	ref := codegraph.GraphRef{RepoID: testdb.RepoID("acme/platform/payments"), Ref: "main"}
 	if _, _, _, err := f.graphs.SearchNodes(ctx, f.writer, ref, "rate limit", nil, 5); !errors.Is(err, codegraph.ErrSemanticUnavailable) {
 		t.Fatalf("without a provider: %v", err)
 	}
@@ -342,7 +343,7 @@ func TestCodeGraphSimilarityEdges(t *testing.T) {
 		t.Fatalf("degree %d, %v", degree, err)
 	}
 	// ...and the change log does not record the worker's edges.
-	if d, err := f.graphs.History(ctx, f.writer, codegraph.GraphRef{Scope: "acme/platform/payments"}, c1, 0); err != nil ||
+	if d, err := f.graphs.History(ctx, f.writer, codegraph.GraphRef{RepoID: testdb.RepoID("acme/platform/payments")}, c1, 0); err != nil ||
 		d.Edges != (codegraph.EdgeCounts{}) {
 		t.Fatalf("history: %+v, %v", d.Edges, err)
 	}
@@ -355,8 +356,8 @@ func TestCodeGraphSimilarityEdges(t *testing.T) {
 	bad := documented("y.go", "Y", "y")
 	bad.Edges = []codegraph.Edge{{Src: "y.go::Y", Dst: "a.go::ParseLedger", Kind: codegraph.SimilarKind,
 		Provenance: codegraph.ProvenanceInferred, Confidence: 90}}
-	var invalid *memory.ValidationError
-	if _, err := f.graphs.Ingest(ctx, f.writer, codegraph.IngestInput{Scope: "acme/platform/payments", Repo: "payments-api",
+	var invalid *access.ValidationError
+	if _, err := f.graphs.Ingest(ctx, f.writer, codegraph.IngestInput{RepoID: testdb.RepoID("acme/platform/payments"), OrgID: testdb.OrgID("acme/platform/payments"), Repo: "payments-api",
 		Ref: "main", Extractor: "codeboard/1", Commit: c4, BaseCommit: c3, Files: []codegraph.File{bad}}); !errors.As(err, &invalid) {
 		t.Fatalf("client similarity edge: %v", err)
 	}
@@ -376,7 +377,7 @@ func TestCodeSearchRanksDocumentsBelowCode(t *testing.T) {
 	}}
 	f.ingest(t, f.writer, codegraph.IngestInput{Commit: c1, Full: true, Files: append(semanticRepo(), doc)})
 	f.drainCode(t, f.codeIndexer(t, f.embedder))
-	ref := codegraph.GraphRef{Scope: "acme/platform/payments", Repo: "payments-api", Ref: "main"}
+	ref := codegraph.GraphRef{RepoID: testdb.RepoID("acme/platform/payments"), Ref: "main"}
 	search := func(includeDocs bool) []codegraph.NodeView {
 		_, got, _, err := f.graphs.SearchNodesOpts(ctx, f.writer, ref, codegraph.SearchOptions{
 			Query: "whether a request fits the token bucket rate limit of its principal", Limit: 2, IncludeDocs: includeDocs})

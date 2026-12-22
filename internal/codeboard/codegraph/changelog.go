@@ -235,12 +235,12 @@ func (c *changeLog) add(change, item, kind, key, dst, file, prov string, line in
 }
 
 // write stores the log under the ingest's commit row.
-func (c *changeLog) write(ctx context.Context, q *db.Queries, commit, org, scope, graph uuid.UUID) error {
+func (c *changeLog) write(ctx context.Context, q *db.Queries, commit, org, repo, graph uuid.UUID) error {
 	all := c.rows
 	for lo := 0; lo < len(all.Seqs); lo += batchSize {
 		hi := min(lo+batchSize, len(all.Seqs))
 		if err := q.InsertCodeGraphChanges(ctx, db.InsertCodeGraphChangesParams{
-			CommitID: commit, OrgID: org, ScopeID: scope, GraphID: graph,
+			CommitID: commit, OrgID: org, RepoID: repo, GraphID: graph,
 			Seqs: all.Seqs[lo:hi], Changes: all.Changes[lo:hi], Items: all.Items[lo:hi], Kinds: all.Kinds[lo:hi],
 			Keys: all.Keys[lo:hi], DstKeys: all.DstKeys[lo:hi], FilePaths: all.FilePaths[lo:hi],
 			Provenances: all.Provenances[lo:hi], Lines: all.Lines[lo:hi], Fields: all.Fields[lo:hi],

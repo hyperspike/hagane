@@ -59,7 +59,7 @@ func (w *Worker) repointMaven(ctx context.Context, tier Tier, pe pathEcosystem, 
 			}
 			var targets []string
 			for _, s := range sibs {
-				g, err := tx.Q.ReferenceGraph(ctx, db.ReferenceGraphParams{ScopeID: tier.OrgID, Repo: pe.Eco + ":" + s.pkg, Ref: s.version})
+				g, err := tx.Q.ReferenceGraph(ctx, db.ReferenceGraphParams{OrgID: tier.OrgID, Repo: pe.Eco + ":" + s.pkg, Ref: s.version})
 				if errors.Is(err, pgx.ErrNoRows) || err == nil && g.HeadCommit == "" {
 					continue // not fetched (yet)
 				}

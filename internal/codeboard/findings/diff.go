@@ -122,12 +122,12 @@ func diffFinding(r db.CodeFinding) DiffFinding {
 
 // branchTools is the tools that uploaded to a branch: those with findings
 // there, and those whose logged uploads found none.
-func branchTools(ctx context.Context, q *db.Queries, sc db.Scope, b Branch, rows []db.CodeFinding) (map[string]bool, error) {
+func branchTools(ctx context.Context, q *db.Queries, sc access.Repo, b Branch, rows []db.CodeFinding) (map[string]bool, error) {
 	tools := map[string]bool{}
 	for _, r := range rows {
 		tools[r.Tool] = true
 	}
-	ups, err := q.BranchFindingUploads(ctx, db.BranchFindingUploadsParams{ScopeID: sc.ID, Repo: b.Repo, Ref: b.Ref})
+	ups, err := q.BranchFindingUploads(ctx, db.BranchFindingUploadsParams{RepoID: sc.ID, Ref: b.Ref})
 	for _, u := range ups {
 		tools[u.Tool] = true
 	}
@@ -149,9 +149,9 @@ func (s *Service) BranchesAll(ctx context.Context, p access.Caller, base, head B
 
 func (s *Service) branches(ctx context.Context, p access.Caller, base, head Branch, limit int) (*Diff, error) {
 	d := &Diff{Introduced: []DiffFinding{}, Fixed: []DiffFinding{}, Tools: []string{}}
-	ok, err := s.readable(ctx, p, head, func(q *db.Queries, sc db.Scope) error {
+	ok, err := s.readable(ctx, p, head, func(q *db.Queries, sc access.Repo) error {
 		read := func(b Branch) ([]db.CodeFinding, map[string]bool, error) {
-			rows, err := q.BranchFindings(ctx, db.BranchFindingsParams{ScopeID: sc.ID, Repo: b.Repo, Ref: b.Ref, MaxRows: maxDiffRows})
+			rows, err := q.BranchFindings(ctx, db.BranchFindingsParams{RepoID: sc.ID, Ref: b.Ref, MaxRows: maxDiffRows})
 			if err != nil {
 				return nil, nil, err
 			}
@@ -216,7 +216,7 @@ func (s *Service) branches(ctx context.Context, p access.Caller, base, head Bran
 // It returns nil when p may not read findings or the branch has none.
 func (s *Service) Since(ctx context.Context, p access.Caller, b Branch, graph uuid.UUID, sinceVersion int64, since string) (*Diff, error) {
 	d := &Diff{Introduced: []DiffFinding{}, Fixed: []DiffFinding{}, Tools: []string{}}
-	ok, err := s.readable(ctx, p, b, func(q *db.Queries, sc db.Scope) error {
+	ok, err := s.readable(ctx, p, b, func(q *db.Queries, sc access.Repo) error {
 		ingests, err := q.CodeGraphCommitsAfter(ctx, db.CodeGraphCommitsAfterParams{GraphID: graph, After: 0})
 		if err != nil {
 			return err
@@ -227,11 +227,11 @@ func (s *Service) Since(ctx context.Context, p access.Caller, b Branch, graph uu
 				before[in.CommitSha] = true
 			}
 		}
-		ups, err := q.BranchFindingUploads(ctx, db.BranchFindingUploadsParams{ScopeID: sc.ID, Repo: b.Repo, Ref: b.Ref})
+		ups, err := q.BranchFindingUploads(ctx, db.BranchFindingUploadsParams{RepoID: sc.ID, Ref: b.Ref})
 		if err != nil {
 			return err
 		}
-		rows, err := q.BranchFindings(ctx, db.BranchFindingsParams{ScopeID: sc.ID, Repo: b.Repo, Ref: b.Ref, MaxRows: maxDiffRows})
+		rows, err := q.BranchFindings(ctx, db.BranchFindingsParams{RepoID: sc.ID, Ref: b.Ref, MaxRows: maxDiffRows})
 		if err != nil {
 			return err
 		}
@@ -254,7 +254,7 @@ func (s *Service) Since(ctx context.Context, p access.Caller, b Branch, graph uu
 				continue
 			}
 			d.Tools = append(d.Tools, tool)
-			changes, err := q.FindingChangesAfter(ctx, db.FindingChangesAfterParams{ScopeID: sc.ID, Repo: b.Repo, Ref: b.Ref,
+			changes, err := q.FindingChangesAfter(ctx, db.FindingChangesAfterParams{RepoID: sc.ID, Ref: b.Ref,
 				Tool: tool, After: id, MaxRows: maxDiffRows})
 			if err != nil {
 				return err

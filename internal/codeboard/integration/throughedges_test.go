@@ -9,6 +9,7 @@ import (
 	"github.com/hyperspike/hagane/internal/codeboard/extract"
 	"github.com/hyperspike/hagane/internal/codeboard/extract/languages"
 	"github.com/hyperspike/hagane/internal/codeboard/reference"
+	"github.com/hyperspike/hagane/internal/codeboard/testdb"
 )
 
 // TestThroughEdges: a tenant's callbacks handed to a dependency (an
@@ -19,7 +20,7 @@ import (
 func TestThroughEdges(t *testing.T) {
 	ctx := context.Background()
 	f := newGraphFixture(t)
-	if _, _, err := reference.InitTier(ctx, f.db.Operator, "public-deps", "Public dependencies"); err != nil {
+	if _, _, err := reference.InitTier(ctx, f.db.Operator); err != nil {
 		t.Fatal(err)
 	}
 	rpc := writeModule(t, map[string]string{
@@ -136,7 +137,7 @@ WHERE e.graph_id = $1 AND e.origin_path = '.codeboard/through' AND e.kind = 'cal
 	// A calls-only path now runs from the caller into the callback. (Its
 	// tests were already found: the binding site references the callback,
 	// and graph_affected follows references.)
-	ref := codegraph.GraphRef{Scope: "acme/platform/payments", Repo: "app"}
+	ref := codegraph.GraphRef{RepoID: testdb.RepoID("acme/platform/payments")}
 	callsPath := func() bool {
 		t.Helper()
 		_, p, err := f.graphs.ShortestPath(ctx, f.writer, ref, "server::Main", "server::serve", 0, []string{"calls"}, true)
@@ -186,7 +187,7 @@ WHERE e.graph_id = $1 AND e.origin_path = '.codeboard/through' AND e.kind = 'cal
 func TestResolvedUsesWithoutCallbacks(t *testing.T) {
 	ctx := context.Background()
 	f := newGraphFixture(t)
-	if _, _, err := reference.InitTier(ctx, f.db.Operator, "public-deps", "Public dependencies"); err != nil {
+	if _, _, err := reference.InitTier(ctx, f.db.Operator); err != nil {
 		t.Fatal(err)
 	}
 	lib := writeModule(t, map[string]string{

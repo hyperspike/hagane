@@ -8,12 +8,13 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/hyperspike/hagane/internal/codeboard/access"
 	"github.com/hyperspike/hagane/internal/codeboard/codegraph"
-	"github.com/hyperspike/hagane/internal/codeboard/memory"
+	"github.com/hyperspike/hagane/internal/codeboard/testdb"
 )
 
 func stagedPart(scope string, files ...string) codegraph.IngestInput {
-	in := codegraph.IngestInput{Scope: scope, Repo: "api", Ref: "main", Commit: "cccccccccccccccccccccccccccccccccccccccc",
+	in := codegraph.IngestInput{RepoID: testdb.RepoID(scope), OrgID: testdb.OrgID(scope), Repo: "api", Ref: "main", Commit: "cccccccccccccccccccccccccccccccccccccccc",
 		Full: true, Extractor: "codeboard/1"}
 	for _, f := range files {
 		in.Files = append(in.Files, codegraph.File{Path: f, Language: "go",
@@ -28,11 +29,11 @@ func stagedPart(scope string, files ...string) codegraph.IngestInput {
 func TestStagedIngestIsolation(t *testing.T) {
 	w := newWorld(t)
 	ctx := context.Background()
-	svc := codegraph.NewService(w.db.App, w.svc)
+	svc := codegraph.NewService(w.db.App)
 	const payments, billing = "acme/platform/payments", "acme/platform/billing"
-	both := w.member("Writer on both", payments, memory.RoleWriter, false)
-	w.grant(billing, both, memory.RoleWriter, false)
-	peer := w.member("Other payments writer", payments, memory.RoleWriter, false)
+	both := w.member("Writer on both", payments, testdb.Writer, false)
+	both = testdb.Grant(both, billing, testdb.Writer, false)
+	peer := w.member("Other payments writer", payments, testdb.Writer, false)
 
 	up, n, err := svc.Stage(ctx, both, uuid.Nil, stagedPart(payments, "a.go"))
 	if err != nil || n != 1 {
@@ -50,19 +51,19 @@ func TestStagedIngestIsolation(t *testing.T) {
 		t.Errorf("peer sees %d of the upload's parts", n)
 	}
 	// The uploader cannot move it to another scope it can also write.
-	var ve *memory.ValidationError
+	var ve *access.ValidationError
 	if _, _, err := svc.Stage(ctx, both, up, stagedPart(billing, "b.go")); !errors.As(err, &ve) {
 		t.Errorf("staging into another scope: %v", err)
 	}
 	if _, err := svc.IngestUpload(ctx, both, up, stagedPart(billing, "b.go")); err == nil {
 		t.Error("committing the upload to another scope succeeded")
 	}
-	if n := w.count(w.owner, "SELECT count(*) FROM code_graphs g JOIN scopes s ON s.id = g.scope_id WHERE s.path = $1", billing); n != 0 {
+	if n := w.count(w.owner, "SELECT count(*) FROM code_graphs WHERE repo_id = $1", testdb.RepoID(billing)); n != 0 {
 		t.Errorf("a billing graph exists after a cross-scope commit: %d", n)
 	}
 
 	// Readers cannot stage.
-	if _, _, err := svc.Stage(ctx, w.paymentsReader, uuid.Nil, stagedPart(payments, "a.go")); !errors.Is(err, memory.ErrForbidden) {
+	if _, _, err := svc.Stage(ctx, w.paymentsReader, uuid.Nil, stagedPart(payments, "a.go")); !errors.Is(err, access.ErrForbidden) {
 		t.Errorf("reader staging: %v", err)
 	}
 	// Losing write access hides the upload.
@@ -70,9 +71,7 @@ func TestStagedIngestIsolation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := w.db.Admin.Exec(ctx, "UPDATE scope_members SET role = 'reader' WHERE principal_id = $1", peer.ID); err != nil {
-		t.Fatal(err)
-	}
+	peer.Grants = testdb.Member("", payments, testdb.Reader, false).Grants
 	if _, _, err := svc.Stage(ctx, peer, up2, stagedPart(payments, "b.go")); !errors.Is(err, codegraph.ErrUploadNotFound) {
 		t.Errorf("staging after losing write access: %v", err)
 	}
@@ -80,14 +79,14 @@ func TestStagedIngestIsolation(t *testing.T) {
 	// Raw SQL: no forged parts or uploads for someone else.
 	sc := w.scopes[payments]
 	if err := w.asApp(peer, func(tx pgx.Tx) error {
-		_, err := tx.Exec(ctx, "INSERT INTO code_ingest_parts (upload_id, n, principal_id, scope_id, payload) VALUES ($1, 9, $2, $3, '{}')",
+		_, err := tx.Exec(ctx, "INSERT INTO code_ingest_parts (upload_id, n, principal_id, repo_id, payload) VALUES ($1, 9, $2, $3, '{}')",
 			up, both.ID, sc.ID)
 		return err
 	}); err == nil {
 		t.Error("forged a part for another principal's upload")
 	}
 	if err := w.asApp(w.paymentsWriter, func(tx pgx.Tx) error {
-		_, err := tx.Exec(ctx, `INSERT INTO code_ingest_uploads (org_id, scope_id, principal_id, repo, ref, commit_sha, full_extract, extractor)
+		_, err := tx.Exec(ctx, `INSERT INTO code_ingest_uploads (org_id, repo_id, principal_id, repo, ref, commit_sha, full_extract, extractor)
 			VALUES ($1, $2, $3, 'api', 'main', 'cccccccccccccccccccccccccccccccccccccccc', true, 'x')`, sc.OrgID, sc.ID, both.ID)
 		return err
 	}); err == nil {
@@ -101,10 +100,10 @@ func TestStagedIngestIsolation(t *testing.T) {
 func TestStagedIngestRules(t *testing.T) {
 	w := newWorld(t)
 	ctx := context.Background()
-	svc := codegraph.NewService(w.db.App, w.svc)
+	svc := codegraph.NewService(w.db.App)
 	const payments = "acme/platform/payments"
 	p := w.paymentsWriter
-	var ve *memory.ValidationError
+	var ve *access.ValidationError
 
 	up, _, err := svc.Stage(ctx, p, uuid.Nil, stagedPart(payments, "a.go", "b.go"))
 	if err != nil {

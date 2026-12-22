@@ -48,7 +48,7 @@ func (s *Service) Rules(ctx context.Context, p access.Caller, ref GraphRef, base
 		}
 		var keys map[string]bool
 		if baseline != nil {
-			bg, err := resolveGraph(ctx, q, GraphRef{Scope: ref.Scope, Repo: g.Repo, Ref: strings.TrimSpace(*baseline)})
+			bg, err := resolveGraph(ctx, q, GraphRef{RepoID: ref.RepoID, Ref: strings.TrimSpace(*baseline)})
 			if err != nil {
 				return err
 			}

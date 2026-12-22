@@ -7,9 +7,12 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/google/uuid"
+
+	"github.com/hyperspike/hagane/internal/codeboard/access"
 	"github.com/hyperspike/hagane/internal/codeboard/codegraph"
-	"github.com/hyperspike/hagane/internal/codeboard/memory"
 	"github.com/hyperspike/hagane/internal/codeboard/postgres/db"
+	"github.com/hyperspike/hagane/internal/codeboard/testdb"
 )
 
 // TestCodeGraphDrop: a maintainer drops one branch graph, then every branch
@@ -19,14 +22,14 @@ func TestCodeGraphDrop(t *testing.T) {
 	f := newGraphFixture(t)
 	ctx := context.Background()
 	const scope = "acme/platform/payments"
-	maintainer := f.member(t, "Payments maintainer", scope, memory.RoleMaintainer, false)
+	maintainer := f.member(t, "Payments maintainer", scope, testdb.Maintainer, false)
 	for _, ref := range []string{"main", "feature"} {
 		f.ingest(t, f.writer, codegraph.IngestInput{Repo: "payments-api", Ref: ref, Extractor: "codeboard/1",
 			Commit: c1, Full: true, Files: repoV1()})
 	}
 	graphOf := func(ref string) codegraph.Graph {
 		t.Helper()
-		gs, err := f.graphs.ListGraphs(ctx, f.owner, scope)
+		gs, err := f.graphs.ListGraphs(ctx, f.owner, testdb.RepoID(scope))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -46,28 +49,28 @@ func TestCodeGraphDrop(t *testing.T) {
 	}
 
 	// Only a maintainer of the owning scope may drop.
-	reader := f.member(t, "Payments reader", scope, memory.RoleReader, false)
-	billing := f.member(t, "Billing maintainer", "acme/platform/billing", memory.RoleMaintainer, false)
+	reader := f.member(t, "Payments reader", scope, testdb.Reader, false)
+	billing := f.member(t, "Billing maintainer", "acme/platform/billing", testdb.Maintainer, false)
 	for _, c := range []struct {
-		who  memory.Principal
+		who  access.Caller
 		want error
 	}{
-		{reader, memory.ErrForbidden},
-		{f.writer, memory.ErrForbidden},
-		{billing, memory.ErrNotFound}, // sibling project: hidden, not forbidden
+		{reader, access.ErrForbidden},
+		{f.writer, access.ErrForbidden},
+		{billing, access.ErrNotFound}, // sibling project: hidden, not forbidden
 	} {
-		if _, err := f.graphs.DropGraphs(ctx, c.who, scope, "payments-api", "main"); !errors.Is(err, c.want) {
+		if _, err := f.graphs.DropGraphs(ctx, c.who, testdb.RepoID(scope), "main"); !errors.Is(err, c.want) {
 			t.Errorf("%s: got %v, want %v", c.who.DisplayName, err, c.want)
 		}
 	}
-	if _, err := f.graphs.DropGraphs(ctx, maintainer, scope, "payments-api", "nope"); !errors.Is(err, memory.ErrNotFound) {
+	if _, err := f.graphs.DropGraphs(ctx, maintainer, testdb.RepoID(scope), "nope"); !errors.Is(err, access.ErrNotFound) {
 		t.Errorf("unknown branch: got %v, want not found", err)
 	}
-	if _, err := f.graphs.DropGraphs(ctx, maintainer, scope, "", ""); err == nil {
+	if _, err := f.graphs.DropGraphs(ctx, maintainer, uuid.Nil, ""); err == nil {
 		t.Error("drop without a repo accepted")
 	}
 
-	res, err := f.graphs.DropGraphs(ctx, maintainer, scope, "payments-api", "main")
+	res, err := f.graphs.DropGraphs(ctx, maintainer, testdb.RepoID(scope), "main")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,22 +96,21 @@ func TestCodeGraphDrop(t *testing.T) {
 		`SELECT count(*) FROM code_edges WHERE graph_id = $1`:         0,
 		`SELECT count(*) FROM code_graph_layouts WHERE graph_id = $1`: 0,
 		// Append-only history stays.
-		`SELECT count(*) FROM code_graph_commits WHERE graph_id = $1`:                                                         1,
-		`SELECT count(*) FROM audit_events WHERE action = 'code_graph.drop' AND outcome = 'success' AND target_id = $1::text`: 1,
+		`SELECT count(*) FROM code_graph_commits WHERE graph_id = $1`: 1,
 	} {
 		if n := count(q); n != want {
 			t.Errorf("%s: %d, want %d", q, n, want)
 		}
 	}
 	// Reading the dropped branch finds nothing.
-	if _, _, err := f.graphs.FindNodes(ctx, f.owner, codegraph.GraphRef{Scope: scope, Repo: "payments-api", Ref: "main"},
-		"Run", nil, "", 5); !errors.Is(err, memory.ErrNotFound) {
+	if _, _, err := f.graphs.FindNodes(ctx, f.owner, codegraph.GraphRef{RepoID: testdb.RepoID(scope), Ref: "main"},
+		"Run", nil, "", 5); !errors.Is(err, access.ErrNotFound) {
 		t.Errorf("read dropped graph: %v", err)
 	}
 
 	// The client's next sync: its incremental ingest conflicts on an empty
 	// head, so it sends a full extraction, which restores the graph.
-	_, err = f.graphs.Ingest(ctx, f.writer, codegraph.IngestInput{Scope: scope, Repo: "payments-api", Ref: "main",
+	_, err = f.graphs.Ingest(ctx, f.writer, codegraph.IngestInput{RepoID: testdb.RepoID(scope), OrgID: testdb.OrgID(scope), Repo: "payments-api", Ref: "main",
 		Extractor: "codeboard/1", BaseCommit: c1, Commit: c2, Files: repoV1()[:1]})
 	var conflict *codegraph.ConflictError
 	if !errors.As(err, &conflict) || conflict.CurrentHead != "" {
@@ -121,17 +123,17 @@ func TestCodeGraphDrop(t *testing.T) {
 	}
 
 	// Every branch at once.
-	res, err = f.graphs.DropGraphs(ctx, maintainer, scope, "payments-api", "")
+	res, err = f.graphs.DropGraphs(ctx, maintainer, testdb.RepoID(scope), "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !slices.Equal(res.Refs, []string{"feature", "main"}) || res.NodesDeleted != 14 {
 		t.Fatalf("drop all: %+v", res)
 	}
-	if gs, err := f.graphs.ListGraphs(ctx, f.owner, scope); err != nil || len(gs) != 0 {
+	if gs, err := f.graphs.ListGraphs(ctx, f.owner, testdb.RepoID(scope)); err != nil || len(gs) != 0 {
 		t.Fatalf("graphs left: %v %v", gs, err)
 	}
-	if _, err := f.graphs.DropGraphs(ctx, maintainer, scope, "payments-api", ""); !errors.Is(err, memory.ErrNotFound) {
+	if _, err := f.graphs.DropGraphs(ctx, maintainer, testdb.RepoID(scope), ""); !errors.Is(err, access.ErrNotFound) {
 		t.Errorf("second drop: got %v, want not found", err)
 	}
 }

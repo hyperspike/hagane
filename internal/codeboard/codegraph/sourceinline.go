@@ -40,9 +40,6 @@ func (s *Service) NodeSources(ctx context.Context, p access.Caller, ref GraphRef
 	if len(keys) == 0 {
 		return nil, "", nil
 	}
-	if s.Policy == nil {
-		return nil, "this server does not store source", nil
-	}
 	budget := clamp(maxChars, DefaultSourceChars, MaxSourceChars)
 	out := map[string]SourceText{}
 	var note string
@@ -61,9 +58,6 @@ func (s *Service) NodeSources(ctx context.Context, p access.Caller, ref GraphRef
 		if g.ID != graph {
 			note = "the branch's graph changed while answering; call again for source"
 			return nil
-		}
-		if err := s.requireFull(ctx, q, g); err != nil {
-			return err
 		}
 		rows, err := q.CodeNodesByKeysFull(ctx, db.CodeNodesByKeysFullParams{GraphID: g.ID, Keys: keys})
 		if err != nil {

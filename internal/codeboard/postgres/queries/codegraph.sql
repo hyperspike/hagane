@@ -1,17 +1,19 @@
 -- Code graph ingest. Every statement runs as the app role under RLS; see
 -- migrations/00010_code_graph.sql and docs/decisions/code-graph-schema.md.
 
+-- A tenant repo's id is its Hagane repo id (migration 00061); the name is
+-- for display, as Hagane named the repo at its first ingest.
 -- name: EnsureCodeRepo :exec
-INSERT INTO code_repos (org_id, scope_id, name, created_by)
-VALUES (@org_id, @scope_id, @name, @created_by)
-ON CONFLICT (scope_id, name) DO NOTHING;
+INSERT INTO code_repos (id, org_id, name, created_by)
+VALUES (@id, @org_id, @name, @created_by)
+ON CONFLICT (id) DO NOTHING;
 
 -- name: GetCodeRepo :one
-SELECT * FROM code_repos WHERE scope_id = @scope_id AND name = @name;
+SELECT * FROM code_repos WHERE id = @id;
 
 -- name: EnsureCodeGraph :exec
-INSERT INTO code_graphs (org_id, scope_id, repo_id, ref, created_by)
-VALUES (@org_id, @scope_id, @repo_id, @ref, @created_by)
+INSERT INTO code_graphs (org_id, repo_id, ref, created_by)
+VALUES (@org_id, @repo_id, @ref, @created_by)
 ON CONFLICT (repo_id, ref) DO NOTHING;
 
 -- name: LockCodeGraph :one
@@ -32,9 +34,9 @@ DELETE FROM code_edges WHERE graph_id = @graph_id AND kind <> 'semantically_simi
 -- Unchanged nodes are left alone so pgGraph's sync log only sees real
 -- changes; ids stay stable across commits.
 -- name: UpsertCodeNodes :exec
-INSERT INTO code_nodes (org_id, scope_id, graph_id, key, kind, name, qualified_name, file_path,
+INSERT INTO code_nodes (org_id, repo_id, graph_id, key, kind, name, qualified_name, file_path,
                         language, start_line, end_line, signature, summary, attrs, reference)
-SELECT @org_id, @scope_id, @graph_id, u.key, u.kind, u.name, NULLIF(u.qualified_name, ''), u.file_path,
+SELECT @org_id, @repo_id, @graph_id, u.key, u.kind, u.name, NULLIF(u.qualified_name, ''), u.file_path,
        NULLIF(u.language, ''), NULLIF(u.start_line, 0), NULLIF(u.end_line, 0),
        NULLIF(u.signature, ''), NULLIF(u.summary, ''), u.attrs::jsonb, (@org_id::uuid IS NOT DISTINCT FROM cb_reference_org())
 FROM (SELECT unnest(@keys::text[]) AS key, unnest(@kinds::text[]) AS kind, unnest(@names::text[]) AS name,
@@ -66,8 +68,8 @@ DELETE FROM code_nodes WHERE graph_id = @graph_id AND NOT (key = ANY(@keep::text
 SELECT id, key FROM code_nodes WHERE graph_id = @graph_id AND key = ANY(@keys::text[]);
 
 -- name: InsertCodeEdges :many
-INSERT INTO code_edges (org_id, scope_id, graph_id, src, dst, kind, provenance, confidence, origin_path, line, reference)
-SELECT @org_id, @scope_id, @graph_id, u.src, u.dst, u.kind, u.provenance, u.confidence, u.origin_path,
+INSERT INTO code_edges (org_id, repo_id, graph_id, src, dst, kind, provenance, confidence, origin_path, line, reference)
+SELECT @org_id, @repo_id, @graph_id, u.src, u.dst, u.kind, u.provenance, u.confidence, u.origin_path,
        NULLIF(u.line, 0), (@org_id::uuid IS NOT DISTINCT FROM cb_reference_org())
 FROM (SELECT unnest(@srcs::uuid[]) AS src, unnest(@dsts::uuid[]) AS dst, unnest(@kinds::text[]) AS kind,
              unnest(@provenances::text[]) AS provenance, unnest(@confidences::smallint[]) AS confidence,
@@ -85,11 +87,11 @@ RETURNING state_version;
 -- The change counts are NULL when the ingest has no change log (a graph's
 -- first ingest).
 -- name: InsertCodeGraphCommit :one
-INSERT INTO code_graph_commits (org_id, scope_id, graph_id, commit_sha, base_commit, full_extract, files_changed,
+INSERT INTO code_graph_commits (org_id, repo_id, graph_id, commit_sha, base_commit, full_extract, files_changed,
                                 files_removed, nodes_written, edges_written, extractor, attribution, ingested_by,
                                 state_version, nodes_added, nodes_removed, nodes_changed, edges_added, edges_removed,
                                 changes_truncated)
-VALUES (@org_id, @scope_id, @graph_id, @commit_sha, @base_commit, @full_extract, @files_changed, @files_removed,
+VALUES (@org_id, @repo_id, @graph_id, @commit_sha, @base_commit, @full_extract, @files_changed, @files_removed,
         @nodes_written, @edges_written, @extractor, @attribution, @ingested_by,
         @state_version, sqlc.narg('nodes_added'), sqlc.narg('nodes_removed'), sqlc.narg('nodes_changed'),
         sqlc.narg('edges_added'), sqlc.narg('edges_removed'), @changes_truncated)
@@ -108,9 +110,9 @@ SELECT key, kind, file_path, signature FROM code_nodes WHERE graph_id = @graph_i
 
 -- Parallel arrays as for UpsertCodeNodes. @fields are comma-separated.
 -- name: InsertCodeGraphChanges :exec
-INSERT INTO code_graph_changes (commit_id, seq, org_id, scope_id, graph_id, change, item, kind, key, dst_key,
+INSERT INTO code_graph_changes (commit_id, seq, org_id, repo_id, graph_id, change, item, kind, key, dst_key,
                                 file_path, provenance, line, fields)
-SELECT @commit_id, u.seq, @org_id, @scope_id, @graph_id, u.change, u.item, u.kind, u.key, NULLIF(u.dst_key, ''),
+SELECT @commit_id, u.seq, @org_id, @repo_id, @graph_id, u.change, u.item, u.kind, u.key, NULLIF(u.dst_key, ''),
        u.file_path, NULLIF(u.provenance, ''), NULLIF(u.line, 0),
        CASE WHEN u.change = 'changed' THEN string_to_array(u.fields, ',') END
 FROM (SELECT unnest(@seqs::integer[]) AS seq, unnest(@changes::text[]) AS change, unnest(@items::text[]) AS item,
@@ -187,8 +189,8 @@ WHERE graph_id = @graph_id::uuid AND community IS NOT NULL AND NOT (id = ANY(@ke
 -- Stored layout (layout.go): one row per graph, written only when it
 -- changed. The graph's org and scope are copied from the graph itself.
 -- name: UpsertCodeGraphLayout :execrows
-INSERT INTO code_graph_layouts (graph_id, org_id, scope_id, node_ids, xs, ys)
-SELECT g.id, g.org_id, g.scope_id, @node_ids::uuid[], @xs::real[], @ys::real[]
+INSERT INTO code_graph_layouts (graph_id, org_id, repo_id, node_ids, xs, ys)
+SELECT g.id, g.org_id, g.repo_id, @node_ids::uuid[], @xs::real[], @ys::real[]
 FROM code_graphs g WHERE g.id = @graph_id::uuid
 ON CONFLICT (graph_id) DO UPDATE SET node_ids = EXCLUDED.node_ids, xs = EXCLUDED.xs, ys = EXCLUDED.ys, updated_at = now()
 WHERE (code_graph_layouts.node_ids, code_graph_layouts.xs, code_graph_layouts.ys)
@@ -201,18 +203,18 @@ UPDATE code_graphs SET analytics_due = false WHERE id = ANY(@ids::uuid[]);
 
 -- A graph with no head commit has nothing in it: it was dropped (or its
 -- first ingest is still running), so it is not listed.
--- name: ListCodeGraphsInScope :many
+-- name: ListCodeGraphsInRepo :many
 SELECT g.id, r.name AS repo, g.ref, g.head_commit, g.extractor, g.state_version, g.analytics_due, g.updated_at,
        r.fetch_dependencies
 FROM code_graphs g JOIN code_repos r ON r.id = g.repo_id
-WHERE g.scope_id = @scope_id AND g.head_commit IS NOT NULL
+WHERE g.repo_id = @repo_id AND g.head_commit IS NOT NULL
 ORDER BY r.name, g.ref;
 
 -- Whether the reference worker fetches the repository's dependencies
 -- (migration 00047; repo.go). Maintainers only, by RLS and the service.
 -- name: SetCodeRepoFetchDependencies :one
 UPDATE code_repos SET fetch_dependencies = @fetch_dependencies::boolean
-WHERE scope_id = @scope_id AND name = @repo
+WHERE id = @repo_id
 RETURNING id;
 
 -- Dropping graphs (drop.go). Locks the repository's listed graphs, or the
@@ -220,8 +222,8 @@ RETURNING id;
 -- same graph run one after the other.
 -- name: LockCodeGraphsToDrop :many
 SELECT g.id, g.ref, g.state_version
-FROM code_graphs g JOIN code_repos r ON r.id = g.repo_id
-WHERE g.scope_id = @scope_id AND r.name = @repo AND (@ref::text = '' OR g.ref = @ref::text)
+FROM code_graphs g
+WHERE g.repo_id = @repo_id AND (@ref::text = '' OR g.ref = @ref::text)
   AND g.head_commit IS NOT NULL
 ORDER BY g.ref
 FOR UPDATE OF g;
@@ -438,17 +440,17 @@ FROM code_nodes WHERE graph_id = @graph_id;
 -- Staged ingests (migration 00018).
 
 -- name: InsertIngestUpload :one
-INSERT INTO code_ingest_uploads (org_id, scope_id, principal_id, repo, ref, commit_sha, base_commit, full_extract, extractor)
-VALUES (@org_id, @scope_id, @principal_id, @repo, @ref, @commit_sha, sqlc.narg('base_commit'), @full_extract, @extractor)
+INSERT INTO code_ingest_uploads (org_id, repo_id, principal_id, repo, ref, commit_sha, base_commit, full_extract, extractor)
+VALUES (@org_id, @repo_id, @principal_id, @repo, @ref, @commit_sha, sqlc.narg('base_commit'), @full_extract, @extractor)
 RETURNING id;
 
 -- name: LockIngestUpload :one
-SELECT id, org_id, scope_id, repo, ref, commit_sha, base_commit, full_extract, extractor, parts, files, nodes, edges, bytes, expires_at
+SELECT id, org_id, repo_id, repo, ref, commit_sha, base_commit, full_extract, extractor, parts, files, nodes, edges, bytes, expires_at
 FROM code_ingest_uploads WHERE id = @id FOR UPDATE;
 
 -- name: InsertIngestPart :exec
-INSERT INTO code_ingest_parts (upload_id, n, principal_id, scope_id, payload)
-VALUES (@upload_id, @n, @principal_id, @scope_id, @payload);
+INSERT INTO code_ingest_parts (upload_id, n, principal_id, repo_id, payload)
+VALUES (@upload_id, @n, @principal_id, @repo_id, @payload);
 
 -- name: AddIngestUploadTotals :exec
 UPDATE code_ingest_uploads SET parts = parts + 1, files = files + @files, nodes = nodes + @nodes,
@@ -593,7 +595,7 @@ SELECT id FROM code_graphs WHERE id = @id FOR UPDATE SKIP LOCKED;
 -- Declarations with an embedding for @model, tests and generated code
 -- left out, in key order.
 -- name: SimilarityCandidates :many
-SELECT n.id, n.key, n.file_path, n.org_id, n.scope_id, e.embedding
+SELECT n.id, n.key, n.file_path, n.org_id, n.repo_id, e.embedding
 FROM code_nodes n JOIN code_node_embeddings e ON e.node_id = n.id AND e.model = @model
 WHERE n.graph_id = @graph_id AND n.kind = ANY(@kinds::text[])
   AND NOT coalesce((n.attrs->>'test')::boolean, false) AND NOT coalesce((n.attrs->>'generated')::boolean, false)
@@ -611,8 +613,8 @@ SELECT id, src, dst, confidence FROM code_edges WHERE graph_id = @graph_id AND k
 DELETE FROM code_edges WHERE id = ANY(@ids::uuid[]) AND kind = 'semantically_similar_to';
 
 -- name: InsertSimilarityEdges :execrows
-INSERT INTO code_edges (org_id, scope_id, graph_id, src, dst, kind, provenance, confidence, origin_path, reference)
-SELECT @org_id, @scope_id, @graph_id, u.src, u.dst, 'semantically_similar_to', 'inferred', u.confidence, u.origin_path,
+INSERT INTO code_edges (org_id, repo_id, graph_id, src, dst, kind, provenance, confidence, origin_path, reference)
+SELECT @org_id, @repo_id, @graph_id, u.src, u.dst, 'semantically_similar_to', 'inferred', u.confidence, u.origin_path,
        (@org_id::uuid IS NOT DISTINCT FROM cb_reference_org())
 FROM (SELECT unnest(@srcs::uuid[]) AS src, unnest(@dsts::uuid[]) AS dst, unnest(@confidences::smallint[]) AS confidence,
              unnest(@origin_paths::text[]) AS origin_path) u
@@ -766,9 +768,9 @@ DELETE FROM code_external_refs WHERE graph_id = @graph_id;
 
 -- Parallel arrays, one element per row, as InsertCodeEdges.
 -- name: InsertCodeExternalRefs :execrows
-INSERT INTO code_external_refs (org_id, scope_id, graph_id, src, kind, ecosystem, package, version,
+INSERT INTO code_external_refs (org_id, repo_id, graph_id, src, kind, ecosystem, package, version,
                                 target_key, origin_path, line, bound_node, src_reference)
-SELECT @org_id, @scope_id, @graph_id, u.src, u.kind, u.ecosystem, u.package, u.version, u.target_key,
+SELECT @org_id, @repo_id, @graph_id, u.src, u.kind, u.ecosystem, u.package, u.version, u.target_key,
        u.origin_path, NULLIF(u.line, 0), NULLIF(u.bound, '00000000-0000-0000-0000-000000000000'::uuid),
        (@org_id::uuid IS NOT DISTINCT FROM cb_reference_org())
 FROM (SELECT unnest(@srcs::uuid[]) AS src, unnest(@kinds::text[]) AS kind,

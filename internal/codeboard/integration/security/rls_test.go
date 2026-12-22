@@ -6,24 +6,21 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/pgvector/pgvector-go"
 
-	"github.com/hyperspike/hagane/internal/codeboard/embeddings"
-	"github.com/hyperspike/hagane/internal/codeboard/jobs"
-	"github.com/hyperspike/hagane/internal/codeboard/memory"
+	"github.com/hyperspike/hagane/internal/codeboard/access"
 	"github.com/hyperspike/hagane/internal/codeboard/postgres"
+	"github.com/hyperspike/hagane/internal/codeboard/reference"
 )
 
-// nonTenantTables are global identity and infrastructure tables. Every
-// other table must have RLS enabled and forced. A new table fails this test
-// until it is classified.
+// nonTenantTables are global infrastructure tables. Every other table must
+// have RLS enabled and forced. A new table fails this test until it is
+// classified.
 var nonTenantTables = []string{
-	"goose_db_version", "principals", "principal_identities", "personal_access_tokens", "embedding_models",
-	"oauth_clients", "oauth_auth_requests", "oauth_codes", "oauth_refresh_tokens", "oauth_pending_logins",
-	"portal_sessions", "portal_login_states", "mirror_settings",
-	// One deployment-wide row (00021), like mirror_settings.
+	"goose_db_version", "embedding_models",
+	// One deployment-wide row (00021).
 	"code_change_log_settings",
 	// One row per pgGraph projection (00053, 00056): how far each reaches.
 	"code_graph_projections",
@@ -34,7 +31,7 @@ func TestEveryTenantTableHasForcedRLS(t *testing.T) {
 	w := newWorld(t)
 	rows, err := w.db.Admin.Query(context.Background(), `
 SELECT c.relname, c.relrowsecurity, c.relforcerowsecurity,
-       EXISTS (SELECT 1 FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attname IN ('org_id', 'scope_id', 'principal_id') AND NOT a.attisdropped)
+       EXISTS (SELECT 1 FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attname IN ('org_id', 'repo_id', 'principal_id') AND NOT a.attisdropped)
 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
 WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p')
 ORDER BY c.relname`)
@@ -51,10 +48,7 @@ ORDER BY c.relname`)
 		}
 		seen++
 		if slices.Contains(nonTenantTables, name) {
-			// Credentials carry the organization they act in (00049); the
-			// column binds the credential, it does not make it tenant data.
-			if tenantCols && !slices.Contains([]string{"principal_identities", "personal_access_tokens", "portal_sessions",
-				"oauth_auth_requests", "oauth_refresh_tokens"}, name) {
+			if tenantCols {
 				t.Errorf("%s is listed as non-tenant but has tenant columns", name)
 			}
 			continue
@@ -64,6 +58,41 @@ ORDER BY c.relname`)
 		}
 	}
 	if seen < 25 {
+		t.Fatalf("only %d tables enumerated", seen)
+	}
+}
+
+// TestRowsAreInTheirReposOrg: every table carrying both keys ties org_id to
+// the repo's (migration 00061), but for the two written before the repo's
+// row exists. A new table fails this test until it is classified.
+func TestRowsAreInTheirReposOrg(t *testing.T) {
+	w := newWorld(t)
+	rows, err := w.db.Admin.Query(context.Background(), `
+SELECT c.relname,
+       EXISTS (SELECT 1 FROM pg_constraint k WHERE k.conrelid = c.oid AND k.contype = 'f'
+               AND k.confrelid = 'code_repos'::regclass AND cardinality(k.conkey) = 2)
+FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') AND NOT c.relispartition AND c.relname <> 'code_repos'
+  AND EXISTS (SELECT 1 FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attname = 'repo_id' AND NOT a.attisdropped)
+  AND EXISTS (SELECT 1 FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attname = 'org_id' AND NOT a.attisdropped)
+ORDER BY c.relname`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	seen := 0
+	for rows.Next() {
+		var name string
+		var keyed bool
+		if err := rows.Scan(&name, &keyed); err != nil {
+			t.Fatal(err)
+		}
+		seen++
+		if before := slices.Contains([]string{"code_ingest_uploads", "code_finding_style"}, name); keyed == before {
+			t.Errorf("%s: (repo_id, org_id) keyed to code_repos = %v", name, keyed)
+		}
+	}
+	if seen < 15 {
 		t.Fatalf("only %d tables enumerated", seen)
 	}
 }
@@ -89,30 +118,43 @@ func TestRuntimeRolesAreNotPrivileged(t *testing.T) {
 	}
 }
 
+// seed gives payments and billing a graph each, and acme private module
+// patterns.
+func (w *world) seed() (payments, billing codeGraph) {
+	w.t.Helper()
+	payments = w.newCodeGraph(w.owner, "acme/platform/payments", "payments", "main", "p1", "p2")
+	billing = w.newCodeGraph(w.owner, "acme/platform/billing", "billing", "main", "b1", "b2")
+	if _, err := reference.NewPrivateModulesSettings(w.db.App).Set(context.Background(), &w.owner, w.scopes["acme"].OrgID, "github.com/acme/*"); err != nil {
+		w.t.Fatal(err)
+	}
+	return payments, billing
+}
+
+var seededTables = []string{"code_repos", "code_graphs", "code_nodes", "code_edges", "org_private_modules"}
+
 // TestMissingIdentitySeesNothing: with app.principal_id unset (or empty, or
 // the nil UUID), every tenant table is empty to the app role, inside and
-// outside a transaction.
+// outside a transaction, whatever grants the transaction claims.
 func TestMissingIdentitySeesNothing(t *testing.T) {
 	w := newWorld(t)
 	ctx := context.Background()
-	tables := []string{"scopes", "scope_closure", "org_settings", "scope_members", "scope_access", "memories",
-		"memory_revisions", "revision_overrides", "memory_events", "approvals", "promotion_requests",
-		"memory_embeddings", "conflict_candidates", "audit_events", "idempotency_keys"}
+	payments, _ := w.seed()
 	for _, id := range []string{"", "00000000-0000-0000-0000-000000000000"} {
 		tx, err := w.db.App.Begin(ctx)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if id != "" {
-			if _, err := tx.Exec(ctx, "SELECT set_config('app.principal_id', $1, true)", id); err != nil {
-				t.Fatal(err)
-			}
+		if _, err := tx.Exec(ctx, `SELECT set_config('app.principal_id', $1, true),
+			set_config('app.read_repos', $2, true), set_config('app.admin_repos', $2, true),
+			set_config('app.read_orgs', $3, true), set_config('app.admin_orgs', $3, true)`,
+			id, "{"+payments.scope.String()+"}", "{"+w.scopes["acme"].OrgID.String()+"}"); err != nil {
+			t.Fatal(err)
 		}
 		var none bool
 		if err := tx.QueryRow(ctx, "SELECT cb_principal() IS NULL").Scan(&none); err != nil || !none {
 			t.Errorf("principal %q: cb_principal() is not NULL (%v)", id, err)
 		}
-		for _, table := range tables {
+		for _, table := range seededTables {
 			var n int
 			if err := tx.QueryRow(ctx, "SELECT count(*) FROM "+table).Scan(&n); err != nil {
 				t.Fatalf("%s: %v", table, err)
@@ -123,137 +165,133 @@ func TestMissingIdentitySeesNothing(t *testing.T) {
 		}
 		_ = tx.Rollback(ctx)
 	}
+	// A principal with no grants sees nothing either; the owner, all.
+	for _, table := range seededTables {
+		if n := w.count(w.nobody, "SELECT count(*) FROM "+table); n != 0 {
+			t.Errorf("a principal with no grants sees %d rows of %s", n, table)
+		}
+		if n := w.count(w.owner, "SELECT count(*) FROM "+table); n == 0 {
+			t.Errorf("control: the owner sees no rows of %s", table)
+		}
+	}
 	// Outside a transaction (the TxGuard counts this; reset it after).
 	var n int
-	if err := w.db.App.QueryRow(ctx, "SELECT count(*) FROM memories").Scan(&n); err != nil || n != 0 {
-		t.Fatalf("memories outside a transaction: %d %v", n, err)
+	if err := w.db.App.QueryRow(ctx, "SELECT count(*) FROM code_nodes").Scan(&n); err != nil || n != 0 {
+		t.Fatalf("code_nodes outside a transaction: %d %v", n, err)
 	}
 	w.db.Guard.Reset()
 }
 
 // TestCrossTenantRawSQL: an attacker running arbitrary SQL as the app role
-// under a fixed identity cannot read another scope's rows (including
-// embeddings, audit, history and revisions), cannot widen its access, and
-// cannot alter history, audit or trust.
+// under a fixed identity cannot read another repo's rows, cannot write
+// into a repo it may only read, cannot administer a repo it may only
+// write, and cannot move rows into another org or the reference tier.
 func TestCrossTenantRawSQL(t *testing.T) {
 	w := newWorld(t)
 	ctx := context.Background()
-	// Give payments embeddings and audit rows.
-	ix, err := embeddings.NewIndexer(ctx, w.db.Worker, embeddings.NewFake("nomic-embed-text", 768))
+	payments, billing := w.seed()
+	tier, _, err := reference.InitTier(ctx, w.db.Operator)
 	if err != nil {
 		t.Fatal(err)
 	}
-	wk := ix.Worker(jobs.Config{Name: "t"})
-	for {
-		n, err := wk.RunOnce(ctx)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if n == 0 {
-			break
-		}
-	}
-	pay := w.mem["acme/platform/payments"]
+
 	attacker := w.billingWriter
 	for _, q := range []string{
-		"SELECT count(*) FROM memories WHERE id = $1",
-		"SELECT count(*) FROM memory_revisions WHERE memory_id = $1",
-		"SELECT count(*) FROM memory_events WHERE memory_id = $1",
-		"SELECT count(*) FROM memory_embeddings WHERE memory_id = $1",
-		"SELECT count(*) FROM audit_events WHERE target_id = $1::text",
-		"SELECT count(*) FROM jobs WHERE dedupe_key LIKE '%' || $1::text || '%'",
+		"SELECT count(*) FROM code_repos WHERE id = $1",
+		"SELECT count(*) FROM code_graphs WHERE repo_id = $1",
+		"SELECT count(*) FROM code_nodes WHERE repo_id = $1",
+		"SELECT count(*) FROM code_edges WHERE repo_id = $1",
 	} {
-		if n := w.count(attacker, q, pay.ID); n != 0 {
+		if n := w.count(attacker, q, payments.scope); n != 0 {
 			t.Errorf("%q: billing writer sees %d payments rows", q, n)
 		}
-		if n := w.count(w.paymentsMaint, q, pay.ID); n == 0 && !strings.Contains(q, "audit") {
-			t.Errorf("%q: control: payments maintainer sees nothing", q)
+		if n := w.count(w.paymentsReader, q, payments.scope); n == 0 {
+			t.Errorf("%q: control: payments reader sees nothing", q)
 		}
 	}
-	// Vector search through raw SQL, ordered by distance, returns only
-	// visible rows.
-	vec := pgvector.NewVector(embeddings.FakeVector("zebracorn", 768))
-	n := w.count(attacker, `SELECT count(*) FROM (SELECT memory_id FROM memory_embeddings
-		ORDER BY embedding::vector(768) <=> $1::vector(768) LIMIT 100) v
-		WHERE memory_id NOT IN (SELECT id FROM memories)`, vec)
-	if n != 0 {
-		t.Errorf("vector scan returned %d rows outside the attacker's visible memories", n)
-	}
-	if visible := w.count(attacker, "SELECT count(DISTINCT scope_id) FROM memory_embeddings"); visible > 3 {
-		t.Errorf("attacker sees embeddings of %d scopes; at most its chain of 3", visible)
-	}
-	// Other organizations do not exist for it.
-	if n := w.count(attacker, "SELECT count(*) FROM scopes WHERE path LIKE 'globex%'"); n != 0 {
-		t.Errorf("another organization's scopes are visible: %d", n)
+	if n := w.count(w.globexOwner, "SELECT count(*) FROM org_private_modules"); n != 0 {
+		t.Errorf("another organization reads acme's private modules: %d", n)
 	}
 
-	writes := map[string]string{
-		"rewrite revision":        "UPDATE memory_revisions SET content = 'x' WHERE memory_id = $1",
-		"delete revision":         "DELETE FROM memory_revisions WHERE memory_id = $1",
-		"rewrite event":           "UPDATE memory_events SET event_type = 'approved' WHERE memory_id = $1",
-		"delete audit":            "DELETE FROM audit_events WHERE target_id = $1::text",
-		"rewrite audit":           "UPDATE audit_events SET outcome = 'success' WHERE target_id = $1::text",
-		"truncate audit":          "TRUNCATE audit_events",
-		"self-grant":              "INSERT INTO scope_members (org_id, scope_id, principal_id, role, cascade, granted_by) SELECT org_id, id, cb_principal(), 'maintainer', true, cb_principal() FROM scopes WHERE id = (SELECT scope_id FROM memories WHERE id = $1)",
-		"forge access":            "INSERT INTO scope_access (principal_id, scope_id, org_id, rank) SELECT cb_principal(), scope_id, org_id, 3 FROM memories WHERE id = $1",
-		"refresh access":          "SELECT cb_refresh_scope_access(cb_principal()) WHERE $1::uuid IS NOT NULL",
-		"memory in other scope":   "INSERT INTO memories (org_id, scope_id, kind, trust, current_revision, created_by) SELECT s.org_id, s.id, 'fact', 'unverified', 1, cb_principal() FROM scopes s WHERE s.path = 'acme/platform/payments' AND $1::uuid IS NOT NULL",
-		"approve directly":        "UPDATE memories SET trust = 'approved', state_version = state_version + 1 WHERE id = $1",
-		"delete memory":           "DELETE FROM memories WHERE id = $1",
-		"insert embedding":        "INSERT INTO memory_embeddings (memory_id, revision, org_id, scope_id, model, dimensions, embedding) SELECT id, 1, org_id, scope_id, 'nomic-embed-text', 768, array_fill(0.1, ARRAY[768])::vector FROM memories WHERE id = $1",
-		"set org owner":           "UPDATE org_settings SET owner_principal_id = cb_principal() WHERE $1::uuid IS NOT NULL",
-		"drive promotion definer": "SELECT cb_promotion_finalize_source($1, $1)",
-	}
-	for name, sql := range writes {
+	refused := func(who string, p access.Caller, name, sql string, args ...any) {
+		t.Helper()
 		var n int64 = -1
-		err := w.asApp(attacker, func(tx pgx.Tx) error {
-			tag, err := tx.Exec(ctx, sql, pay.ID)
+		err := w.asApp(p, func(tx pgx.Tx) error {
+			tag, err := tx.Exec(ctx, sql, args...)
 			n = tag.RowsAffected()
 			return err
 		})
 		if err == nil && n > 0 {
-			t.Errorf("%s: succeeded on %d rows", name, n)
+			t.Errorf("%s: %s succeeded on %d rows", who, name, n)
 		}
 	}
-	// Even in its own scope the app role cannot rewrite history or approve
-	// without a browser review, and every memory change must go through the
-	// lifecycle guard.
-	own := w.mem["acme/platform/billing"]
-	for name, sql := range map[string]string{
-		"own revision rewrite": "UPDATE memory_revisions SET content = 'x' WHERE memory_id = $1",
-		"own approve directly": "UPDATE memories SET trust = 'approved', state_version = state_version + 1 WHERE id = $1",
-		"own move":             "UPDATE memories SET scope_id = (SELECT id FROM scopes WHERE path = 'acme'), state_version = state_version + 1 WHERE id = $1",
-		"own approval record":  "INSERT INTO approvals (org_id, scope_id, memory_id, revision, event_id, decision, reviewer_id) SELECT m.org_id, m.scope_id, m.id, 1, e.id, 'approved', cb_principal() FROM memories m JOIN memory_events e ON e.memory_id = m.id WHERE m.id = $1 LIMIT 1",
-	} {
-		err := w.asApp(w.billingWriter, func(tx pgx.Tx) error {
-			_, err := tx.Exec(ctx, sql, own.ID)
-			return err
-		})
-		if err == nil {
-			t.Errorf("%s: succeeded", name)
-		}
+	acme, globex := w.scopes["acme"].OrgID, w.scopes["globex"].OrgID
+	// Another repo, read or not.
+	for _, p := range []access.Caller{attacker, w.paymentsReader} {
+		refused(p.DisplayName, p, "a graph in payments", `
+INSERT INTO code_graphs (org_id, repo_id, ref, created_by) VALUES ($1, $2, 'evil', cb_principal())`, acme, payments.scope)
+		refused(p.DisplayName, p, "a node in payments' graph", `
+INSERT INTO code_nodes (org_id, repo_id, graph_id, key, kind, name, file_path, language)
+VALUES ($1, $2, $3, 'evil', 'function', 'evil', 'x.go', 'go')`, acme, payments.scope, payments.graph)
+		refused(p.DisplayName, p, "rewriting payments' nodes", "UPDATE code_nodes SET name = 'x' WHERE repo_id = $1", payments.scope)
+		refused(p.DisplayName, p, "deleting payments' nodes", "DELETE FROM code_nodes WHERE repo_id = $1", payments.scope)
+		refused(p.DisplayName, p, "moving payments' graph", "UPDATE code_graphs SET repo_id = $2 WHERE repo_id = $1", payments.scope, billing.scope)
+	}
+	// A repo it writes but does not administer.
+	refused("payments writer", w.paymentsWriter, "fetching dependencies", "UPDATE code_repos SET fetch_dependencies = true WHERE id = $1", payments.scope)
+	refused("payments writer", w.paymentsWriter, "turning on style findings", `
+INSERT INTO code_finding_style (repo_id, org_id, enabled_by) VALUES ($1, $2, cb_principal())`, payments.scope, acme)
+	refused("payments maintainer", w.paymentsMaint, "setting acme's private modules", `
+UPDATE org_private_modules SET patterns = '*', updated_by = cb_principal() WHERE org_id = $1`, acme)
+	// Rows labelled with another org, or the reference tier's: the tier is
+	// read by every principal and resolved into by every graph.
+	for org, name := range map[uuid.UUID]string{globex: "globex", tier.OrgID: "the reference tier"} {
+		refused("billing writer", attacker, "a node of its own graph in "+name, `
+INSERT INTO code_nodes (org_id, repo_id, graph_id, key, kind, name, file_path, language, reference)
+VALUES ($1, $2, $3, 'evil', 'function', 'evil', 'x.go', 'go', $1::uuid IS NOT DISTINCT FROM cb_reference_org())`,
+			org, billing.scope, billing.graph)
+		refused("billing writer", attacker, "a graph of its own repo in "+name, `
+INSERT INTO code_graphs (org_id, repo_id, ref, created_by) VALUES ($1, $2, 'evil', cb_principal())`, org, billing.scope)
+	}
+	fresh := withNewRepo(attacker)
+	refused("billing writer", fresh, "a new repo in the reference tier", `
+INSERT INTO code_repos (id, org_id, name, created_by) VALUES ($1, $2, 'evil', cb_principal())`, fresh.Grants.WriteRepos[len(fresh.Grants.WriteRepos)-1], tier.OrgID)
+	refused("billing writer", fresh, "a new repo in an org it does not read", `
+INSERT INTO code_repos (id, org_id, name, created_by) VALUES ($1, $2, 'evil', cb_principal())`, fresh.Grants.WriteRepos[len(fresh.Grants.WriteRepos)-1], globex)
+	refused("payments maintainer", w.paymentsMaint, "moving its repo to the reference tier",
+		"UPDATE code_repos SET org_id = $2 WHERE id = $1", payments.scope, tier.OrgID)
+	if n := w.count(w.globexOwner, "SELECT count(*) FROM code_nodes WHERE key = 'evil'"); n != 0 {
+		t.Errorf("a planted node is public: %d", n)
 	}
 }
 
+// withNewRepo is p granted write on one more repo, which has no row yet.
+func withNewRepo(p access.Caller) access.Caller {
+	p.Grants.WriteRepos = append(slices.Clone(p.Grants.WriteRepos), uuid.New())
+	return p
+}
+
 // TestIdentityVariableIsTheTrustBoundary documents the residual risk: the
-// app role sets the request identity itself, so SQL injected into the app
-// process could impersonate another principal. RLS does not defend against
-// that; parameterized queries and the Go layer do (see threat model).
+// app role sets the request's identity and grants itself, so SQL injected
+// into the app process could claim another repo. RLS does not defend
+// against that; parameterized queries and the Go layer do (see threat
+// model).
 func TestIdentityVariableIsTheTrustBoundary(t *testing.T) {
 	w := newWorld(t)
-	pay := w.mem["acme/platform/payments"]
-	if n := w.count(w.billingWriter, "SELECT count(*) FROM memories WHERE id = $1", pay.ID); n != 0 {
+	payments, _ := w.seed()
+	q := "SELECT count(*) FROM code_graphs WHERE repo_id = $1"
+	if n := w.count(w.billingWriter, q, payments.scope); n != 0 {
 		t.Fatal("billing writer reads payments")
 	}
 	n := 0
 	_ = w.asApp(w.billingWriter, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(context.Background(), "SELECT set_config('app.principal_id', $1, true)", w.paymentsReader.ID.String()); err != nil {
+		if _, err := tx.Exec(context.Background(), "SELECT set_config('app.read_repos', $1, true)", "{"+payments.scope.String()+"}"); err != nil {
 			return err
 		}
-		return tx.QueryRow(context.Background(), "SELECT count(*) FROM memories WHERE id = $1", pay.ID).Scan(&n)
+		return tx.QueryRow(context.Background(), q, payments.scope).Scan(&n)
 	})
 	if n != 1 {
-		t.Fatal("expected impersonation by resetting app.principal_id to work; update the threat model if this changed")
+		t.Fatal("expected claiming a repo by resetting app.read_repos to work; update the threat model if this changed")
 	}
 }
 
@@ -261,14 +299,13 @@ func TestIdentityVariableIsTheTrustBoundary(t *testing.T) {
 func TestWorkerRoleIsNarrow(t *testing.T) {
 	w := newWorld(t)
 	ctx := context.Background()
+	w.seed()
 	for _, sql := range []string{
-		"SELECT count(*) FROM audit_events",
-		"SELECT count(*) FROM scope_members",
-		"SELECT count(*) FROM approvals",
-		"SELECT count(*) FROM personal_access_tokens",
-		"SELECT count(*) FROM oauth_refresh_tokens",
-		"SELECT count(source_uri) FROM memory_revisions",
-		"SELECT count(created_by) FROM memories",
+		"SELECT count(*) FROM code_repos",
+		"SELECT count(*) FROM code_blobs",
+		"SELECT count(*) FROM code_findings",
+		"SELECT count(*) FROM org_private_modules",
+		"SELECT count(*) FROM code_ingest_uploads",
 	} {
 		var n int
 		if err := w.db.Worker.QueryRow(ctx, sql).Scan(&n); err == nil {
@@ -280,82 +317,67 @@ func TestWorkerRoleIsNarrow(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	if _, err := tx.Exec(ctx, "UPDATE memories SET updated_at = now()"); err == nil {
-		t.Error("worker updated memories")
+	if _, err := tx.Exec(ctx, "UPDATE code_nodes SET name = 'x'"); err == nil {
+		t.Error("worker updated code nodes")
 	}
 }
 
-// TestFunctionsIgnoreTempTables: PostgreSQL searches pg_temp first for
+// TestDefinerFunctionsPinSearchPath: PostgreSQL searches pg_temp first for
 // tables unless search_path names it, and every role may create temporary
-// tables by default. A definer function or guard trigger whose search_path
-// omits pg_temp would read the caller's temporary shadow of a table it
-// trusts. Raw SQL under the app role's own identity must not forge grants,
-// access rows or approvals that way.
+// tables by default. A definer function whose search_path omits pg_temp,
+// or does not put it last, would read the caller's temporary shadow of a
+// table it trusts.
+func TestDefinerFunctionsPinSearchPath(t *testing.T) {
+	w := newWorld(t)
+	rows, err := w.db.Admin.Query(context.Background(), `
+SELECT p.proname, coalesce(array_to_string(p.proconfig, ';'), '')
+FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+WHERE n.nspname = 'public' AND p.prosecdef ORDER BY 1`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	seen := 0
+	for rows.Next() {
+		var name, config string
+		if err := rows.Scan(&name, &config); err != nil {
+			t.Fatal(err)
+		}
+		seen++
+		if !strings.Contains(config, "search_path=pg_catalog, public, pg_temp") {
+			t.Errorf("%s: definer function with %q", name, config)
+		}
+	}
+	if seen < 20 {
+		t.Fatalf("only %d definer functions enumerated", seen)
+	}
+}
+
+// TestFunctionsIgnoreTempTables: raw SQL under the app role's own identity
+// cannot shadow the tables the graph readers trust to reach another repo.
 func TestFunctionsIgnoreTempTables(t *testing.T) {
 	w := newWorld(t)
 	ctx := context.Background()
-	globex := w.scopes["globex"].ID
-	own := w.mem["acme/platform/billing"].ID
-	accessInGlobex := "SELECT count(*) FROM public.scope_access WHERE principal_id = cb_principal() AND org_id = $1"
-	for _, a := range []struct {
-		name     string
-		attacker memory.Principal
-		arg      any
-		stmts    []string
-		check    string // must count 0
-	}{
-		{
-			// cb_sync_idp_grants trusts operator-managed mappings.
-			name: "shadow idp_group_mappings", attacker: w.paymentsMaint, arg: globex,
-			stmts: []string{
-				"CREATE TEMP TABLE idp_group_mappings (org_id uuid, issuer text, group_name text, scope_id uuid, role text, cascade boolean)",
-				"INSERT INTO idp_group_mappings VALUES ($1, 'https://evil.example', 'g', $1, 'maintainer', true)",
-				"SELECT cb_sync_idp_grants(cb_principal(), 'https://evil.example', ARRAY['g'])",
-			},
-			check: accessInGlobex,
-		},
-		{
-			// cb_refresh_scope_access (run by the membership trigger)
-			// trusts the closure table.
-			name: "shadow scope_closure", attacker: w.paymentsMaint, arg: globex,
-			stmts: []string{
-				"CREATE TEMP TABLE scope_closure (LIKE public.scope_closure)",
-				"INSERT INTO scope_closure SELECT $1, s.id, $1, 0 FROM public.scopes s WHERE s.path = 'acme/platform/payments'",
-				"UPDATE scope_members SET updated_at = now(), granted_by = cb_principal() WHERE principal_id = cb_principal()",
-			},
-			check: accessInGlobex,
-		},
-		{
-			// The memories guard trusts approvals when trust becomes
-			// approved; a writer must not approve its own memory.
-			name: "shadow approvals", attacker: w.billingWriter, arg: own,
-			stmts: []string{
-				"CREATE TEMP TABLE approvals (memory_id uuid, revision integer, decision text, decided_at timestamptz, id bigint)",
-				"INSERT INTO approvals VALUES ($1, 1, 'approved', now(), 1)",
-				"UPDATE public.memories SET trust = 'approved', state_version = state_version + 1 WHERE id = $1",
-			},
-			check: "SELECT count(*) FROM public.memories WHERE id = $1 AND trust = 'approved'",
-		},
-	} {
-		forged := -1
-		err := w.asApp(a.attacker, func(tx pgx.Tx) error {
-			for _, sql := range a.stmts {
-				var args []any
-				if strings.Contains(sql, "$1") {
-					args = append(args, a.arg)
-				}
-				if _, err := tx.Exec(ctx, sql, args...); err != nil {
-					forged = 0 // refused
-					return nil
-				}
+	payments, _ := w.seed()
+	forged := -1
+	err := w.asApp(w.billingWriter, func(tx pgx.Tx) error {
+		for _, sql := range []string{
+			"CREATE TEMP TABLE code_graphs (LIKE public.code_graphs)",
+			"INSERT INTO code_graphs SELECT * FROM public.code_graphs",
+			"CREATE TEMP TABLE code_repos (LIKE public.code_repos)",
+		} {
+			if _, err := tx.Exec(ctx, sql); err != nil {
+				forged = 0 // refused
+				return nil
 			}
-			return tx.QueryRow(ctx, a.check, a.arg).Scan(&forged)
-		})
-		if err != nil {
-			t.Fatalf("%s: %v", a.name, err)
 		}
-		if forged != 0 {
-			t.Errorf("%s: forged %d rows", a.name, forged)
-		}
+		return tx.QueryRow(ctx, "SELECT count(*) FROM cb_graph_traverse($1, $2, 10, NULL, 'any', 1000)",
+			payments.graph, payments.nodes["p1"]).Scan(&forged)
+	})
+	if err != nil && forged != 0 {
+		forged = 0 // the traverse refused the graph
+	}
+	if forged > 0 {
+		t.Errorf("a temporary shadow reached payments' graph: %d rows", forged)
 	}
 }

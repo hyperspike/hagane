@@ -8,6 +8,7 @@ import (
 
 	"github.com/hyperspike/hagane/internal/codeboard/codegraph"
 	"github.com/hyperspike/hagane/internal/codeboard/postgres"
+	"github.com/hyperspike/hagane/internal/codeboard/testdb"
 )
 
 // TestStatementIDsMatchPgStatStatements: the query identifier EXPLAIN
@@ -30,7 +31,7 @@ func TestStatementIDsMatchPgStatStatements(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.ingest(t, f.writer, codegraph.IngestInput{Commit: c1, Full: true, Files: repoV1()})
-	ref := codegraph.GraphRef{Scope: "acme/platform/payments", Repo: "payments-api"}
+	ref := codegraph.GraphRef{RepoID: testdb.RepoID("acme/platform/payments")}
 	if _, _, err := f.graphs.FindNodes(ctx, f.writer, ref, "run", nil, "", 10); err != nil {
 		t.Fatal(err)
 	}

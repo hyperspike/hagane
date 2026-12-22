@@ -12,7 +12,7 @@ import (
 )
 
 const fuzzyFindCodeNodes = `-- name: FuzzyFindCodeNodes :many
-SELECT code_nodes.id, code_nodes.org_id, code_nodes.scope_id, code_nodes.graph_id, code_nodes.key, code_nodes.kind, code_nodes.name, code_nodes.qualified_name, code_nodes.file_path, code_nodes.language, code_nodes.start_line, code_nodes.end_line, code_nodes.signature, code_nodes.summary, code_nodes.attrs, code_nodes.community, code_nodes.degree, code_nodes.hub_score, code_nodes.updated_at, code_nodes.reference, m.similarity::real AS similarity
+SELECT code_nodes.id, code_nodes.org_id, code_nodes.repo_id, code_nodes.graph_id, code_nodes.key, code_nodes.kind, code_nodes.name, code_nodes.qualified_name, code_nodes.file_path, code_nodes.language, code_nodes.start_line, code_nodes.end_line, code_nodes.signature, code_nodes.summary, code_nodes.attrs, code_nodes.community, code_nodes.degree, code_nodes.hub_score, code_nodes.updated_at, code_nodes.reference, m.similarity::real AS similarity
 FROM code_nodes
 CROSS JOIN LATERAL (
     SELECT greatest(word_similarity($1::text, code_nodes.name),
@@ -70,7 +70,7 @@ func (q *Queries) FuzzyFindCodeNodes(ctx context.Context, arg FuzzyFindCodeNodes
 		if err := rows.Scan(
 			&i.CodeNode.ID,
 			&i.CodeNode.OrgID,
-			&i.CodeNode.ScopeID,
+			&i.CodeNode.RepoID,
 			&i.CodeNode.GraphID,
 			&i.CodeNode.Key,
 			&i.CodeNode.Kind,

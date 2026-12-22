@@ -1,12 +1,9 @@
 package codegraph
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"strings"
-
-	"github.com/hyperspike/hagane/internal/codeboard/postgres/db"
 )
 
 // snippet is one node's source in a graph_query result: a header line,
@@ -14,21 +11,6 @@ import (
 type snippet struct {
 	key  string
 	text string
-}
-
-// snippetsAvailable says why the graph's source cannot be quoted, or ""
-// when it can be (as far as the scope's mode goes; reading each file is
-// checked as it is read).
-func (s *Service) snippetsAvailable(ctx context.Context, q *db.Queries, g Graph) (string, error) {
-	if s.Policy == nil {
-		return "this server does not store source", nil
-	}
-	err := s.requireFull(ctx, q, g)
-	var un *ErrSourceUnavailable
-	if errors.As(err, &un) {
-		return un.Msg, nil
-	}
-	return "", err
 }
 
 // querySnippets quotes the stored source of the result's declarations, in

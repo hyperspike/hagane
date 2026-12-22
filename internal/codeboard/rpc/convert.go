@@ -16,11 +16,12 @@ import (
 	codeboardv1 "github.com/hyperspike/hagane/internal/codeboard/rpc/gen/codeboard/v1"
 )
 
-// IngestRequest converts an ingest to its wire form. It fails only when a
-// node's attributes hold a value protobuf's Struct cannot represent.
-func IngestRequest(in codegraph.IngestInput) (*codeboardv1.IngestRequest, error) {
+// IngestRequest converts an ingest to its wire form, for Codeboard's scope
+// (the client's until G4). It fails only when a node's attributes hold a
+// value protobuf's Struct cannot represent.
+func IngestRequest(scope string, in codegraph.IngestInput) (*codeboardv1.IngestRequest, error) {
 	req := &codeboardv1.IngestRequest{
-		Scope: in.Scope, Repo: in.Repo, Ref: in.Ref, Commit: in.Commit, BaseCommit: in.BaseCommit,
+		Scope: scope, Repo: in.Repo, Ref: in.Ref, Commit: in.Commit, BaseCommit: in.BaseCommit,
 		Full: in.Full, Extractor: in.Extractor, Removed: in.Removed,
 		Files: make([]*codeboardv1.File, 0, len(in.Files)),
 	}
@@ -53,11 +54,11 @@ func IngestRequest(in codegraph.IngestInput) (*codeboardv1.IngestRequest, error)
 	return req, nil
 }
 
-// IngestInput converts a received ingest to the service's input. Validation
-// is the service's job.
+// IngestInput converts a received ingest to the service's input, less its
+// scope, which names no Hagane repo. Validation is the service's job.
 func IngestInput(req *codeboardv1.IngestRequest) codegraph.IngestInput {
 	in := codegraph.IngestInput{
-		Scope: req.GetScope(), Repo: req.GetRepo(), Ref: req.GetRef(), Commit: req.GetCommit(),
+		Repo: req.GetRepo(), Ref: req.GetRef(), Commit: req.GetCommit(),
 		BaseCommit: req.GetBaseCommit(), Full: req.GetFull(), Extractor: req.GetExtractor(), Removed: req.GetRemoved(),
 	}
 	if len(req.GetFiles()) > 0 {

@@ -12,7 +12,7 @@ const sha = "0123456789abcdef0123456789abcdef01234567"
 
 func validInput() IngestInput {
 	return IngestInput{
-		Scope: "acme/app", Repo: "app", Ref: "main", Commit: sha, Full: true, Extractor: "codeboard/1",
+		Repo: "app", Ref: "main", Commit: sha, Full: true, Extractor: "codeboard/1",
 		Files: []File{{
 			Path: "cmd/main.go", Language: "go",
 			Nodes: []Node{

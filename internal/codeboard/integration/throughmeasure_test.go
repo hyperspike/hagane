@@ -16,6 +16,7 @@ import (
 	"github.com/hyperspike/hagane/internal/codeboard/extract"
 	"github.com/hyperspike/hagane/internal/codeboard/extract/languages"
 	"github.com/hyperspike/hagane/internal/codeboard/reference"
+	"github.com/hyperspike/hagane/internal/codeboard/testdb"
 )
 
 // modCacheFetcher serves module versions from the local module cache, as
@@ -57,7 +58,7 @@ func TestMeasureThroughEdges(t *testing.T) {
 		t.Fatal(err)
 	}
 	f := newGraphFixture(t)
-	if _, _, err := reference.InitTier(ctx, f.db.Operator, "public-deps", "Public dependencies"); err != nil {
+	if _, _, err := reference.InitTier(ctx, f.db.Operator); err != nil {
 		t.Fatal(err)
 	}
 	r := f.ingest(t, f.writer, codegraph.IngestInput{Repo: "codeboard", Ref: "main", Extractor: extract.Version, Commit: c1, Full: true, Files: res.Files})
@@ -103,7 +104,7 @@ WHERE e.graph_id = $1 AND e.origin_path = '.codeboard/through'`, r.GraphID)
 	rows.Close()
 	t.Logf("through edges: %d to %d declarations; by via: %v", total, len(dsts), vias)
 
-	ref := codegraph.GraphRef{Scope: "acme/platform/payments", Repo: "codeboard"}
+	ref := codegraph.GraphRef{RepoID: testdb.RepoID("acme/platform/payments")}
 	testsOf := func(key string) map[string]bool {
 		_, im, err := f.graphs.Affected(ctx, f.writer, ref, key, 3, 200)
 		if err != nil {
@@ -170,7 +171,7 @@ func TestMeasureUpgradeImpact(t *testing.T) {
 		t.Fatal(err)
 	}
 	f := newGraphFixture(t)
-	if _, _, err := reference.InitTier(ctx, f.db.Operator, "public-deps", "Public dependencies"); err != nil {
+	if _, _, err := reference.InitTier(ctx, f.db.Operator); err != nil {
 		t.Fatal(err)
 	}
 	f.ingest(t, f.writer, codegraph.IngestInput{Repo: "codeboard", Ref: "main", Extractor: extract.Version, Commit: c1, Full: true, Files: res.Files})
@@ -179,7 +180,7 @@ func TestMeasureUpgradeImpact(t *testing.T) {
 	if _, err := w.RunOnce(ctx); err != nil {
 		t.Fatal(err)
 	}
-	ref := codegraph.GraphRef{Scope: "acme/platform/payments", Repo: "codeboard"}
+	ref := codegraph.GraphRef{RepoID: testdb.RepoID("acme/platform/payments")}
 	for _, pair := range strings.Split(spec, ",") {
 		mod, to, _ := strings.Cut(pair, "@")
 		in := codegraph.UpgradeInput{Dependency: "go:" + mod, To: to}

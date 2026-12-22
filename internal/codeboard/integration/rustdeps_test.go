@@ -16,7 +16,7 @@ import (
 	"github.com/hyperspike/hagane/internal/codeboard/extract"
 	"github.com/hyperspike/hagane/internal/codeboard/extract/languages"
 	"github.com/hyperspike/hagane/internal/codeboard/reference"
-	"github.com/hyperspike/hagane/internal/codeboard/sourcepolicy"
+	"github.com/hyperspike/hagane/internal/codeboard/testdb"
 )
 
 // registryServer serves a crates.io stand-in: the sparse index and .crate
@@ -67,7 +67,7 @@ func registryServer(t *testing.T, crates map[string]map[string]string) string {
 func TestRustDependencies(t *testing.T) {
 	ctx := context.Background()
 	f := newGraphFixture(t)
-	if _, _, err := reference.InitTier(ctx, f.db.Operator, "public-deps", "Public dependencies"); err != nil {
+	if _, _, err := reference.InitTier(ctx, f.db.Operator); err != nil {
 		t.Fatal(err)
 	}
 	url := registryServer(t, map[string]map[string]string{
@@ -97,7 +97,7 @@ func TestRustDependencies(t *testing.T) {
 	if err != nil || pass.Fetched != 1 || pass.Resolved != 3 || pass.Missed != 1 {
 		t.Fatalf("worker: %+v %v (want 3 resolved: the import of Value, Value::from, to_string; missing() missed)", pass, err)
 	}
-	_, d, err := f.graphs.Node(ctx, f.writer, codegraph.GraphRef{Scope: "acme/platform/payments", Repo: "app"}, "src/main.rs::main", 50)
+	_, d, err := f.graphs.Node(ctx, f.writer, codegraph.GraphRef{RepoID: testdb.RepoID("acme/platform/payments")}, "src/main.rs::main", 50)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -119,12 +119,7 @@ func TestRustDependencies(t *testing.T) {
 			t.Errorf("%s resolved to %q, want %q (all %v)", target, got[target], key, got)
 		}
 	}
-	graphs := codegraph.NewService(f.pool, f.svc)
-	dep, err := sourcepolicy.ParseDeployment("full", "full")
-	if err != nil {
-		t.Fatal(err)
-	}
-	graphs.Policy = sourcepolicy.New(f.pool, dep)
+	graphs := codegraph.NewService(f.pool)
 	_, src, err := graphs.Source(ctx, f.writer, codegraph.GraphRef{Dependency: "cargo:tinyjson@1.0.3"},
 		codegraph.SourceInput{Node: "src/ser.rs::to_string"})
 	if err != nil || src.Text == "" {

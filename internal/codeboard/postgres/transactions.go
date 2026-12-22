@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -18,18 +19,12 @@ type Tx struct {
 }
 
 // Actor is the request identity a transaction runs as. RLS policies read
-// both settings (cb_principal() and cb_auth_method()). AuthMethod is "pat",
-// "oauth" or "portal"; review completion requires "portal".
+// the principal (cb_principal()) and the sets Hagane granted
+// (cb_read_repos() and the rest, migration 00061).
 type Actor struct {
-	ID         uuid.UUID
-	AuthMethod string
-	// AgentID is the acting agent, verified from an agent credential
-	// (cb_agent()); uuid.Nil for a principal-only call.
-	AgentID uuid.UUID
-	// OrgID is the organization the request acts in (cb_org()). A request
-	// with an AuthMethod reaches only this organization, and nothing when
-	// it is uuid.Nil; internal work without an AuthMethod is not bound.
-	OrgID uuid.UUID
+	ID                                uuid.UUID
+	ReadRepos, WriteRepos, AdminRepos []uuid.UUID
+	ReadOrgs, AdminOrgs               []uuid.UUID
 }
 
 // WithTx runs fn in a transaction as the given principal with no auth
@@ -48,8 +43,8 @@ func WithReadTx(ctx context.Context, pool *pgxpool.Pool, principal uuid.UUID, fn
 	return WithActorReadTx(ctx, pool, Actor{ID: principal}, fn)
 }
 
-// WithActorTx runs fn in a read-write transaction whose app.principal_id and
-// app.auth_method settings identify the actor. Both are transaction-local
+// WithActorTx runs fn in a read-write transaction whose app.* settings
+// identify the actor and its grants. They are transaction-local
 // (set_config(..., true), equivalent to SET LOCAL but with bind parameters),
 // so they end with the transaction and a pooled connection never carries
 // one request's identity into the next.
@@ -77,16 +72,12 @@ func withTx(ctx context.Context, pool *pgxpool.Pool, opts pgx.TxOptions, a Actor
 	if a.ID != uuid.Nil {
 		principal = a.ID.String()
 	}
-	agent := ""
-	if a.AgentID != uuid.Nil {
-		agent = a.AgentID.String()
-	}
-	org := ""
-	if a.OrgID != uuid.Nil {
-		org = a.OrgID.String()
-	}
-	if _, err = tx.Exec(ctx, "SELECT set_config('app.principal_id', $1, true), set_config('app.auth_method', $2, true), set_config('app.agent_id', $3, true), set_config('app.org_id', $4, true)",
-		principal, a.AuthMethod, agent, org); err != nil {
+	if _, err = tx.Exec(ctx, `SELECT set_config('app.principal_id', $1, true),
+		set_config('app.read_repos', $2, true), set_config('app.write_repos', $3, true),
+		set_config('app.admin_repos', $4, true), set_config('app.read_orgs', $5, true),
+		set_config('app.admin_orgs', $6, true)`,
+		principal, uuidSet(a.ReadRepos), uuidSet(a.WriteRepos), uuidSet(a.AdminRepos),
+		uuidSet(a.ReadOrgs), uuidSet(a.AdminOrgs)); err != nil {
 		return fmt.Errorf("set principal: %w", err)
 	}
 	if err = fn(Tx{Tx: tx, Q: db.New(tx)}); err != nil {
@@ -96,4 +87,19 @@ func withTx(ctx context.Context, pool *pgxpool.Pool, opts pgx.TxOptions, a Actor
 		return fmt.Errorf("commit: %w", err)
 	}
 	return nil
+}
+
+// uuidSet is ids as a uuid[] literal, the form the cb_*_repos() functions
+// cast.
+func uuidSet(ids []uuid.UUID) string {
+	var b strings.Builder
+	b.WriteByte('{')
+	for i, id := range ids {
+		if i > 0 {
+			b.WriteByte(',')
+		}
+		b.WriteString(id.String())
+	}
+	b.WriteByte('}')
+	return b.String()
 }

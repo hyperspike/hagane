@@ -8,9 +8,10 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/hyperspike/hagane/internal/codeboard/access"
 	"github.com/hyperspike/hagane/internal/codeboard/codegraph"
 	"github.com/hyperspike/hagane/internal/codeboard/findings"
-	"github.com/hyperspike/hagane/internal/codeboard/memory"
+	"github.com/hyperspike/hagane/internal/codeboard/testdb"
 )
 
 // findingsWorld is the graph and findings services on the app role.
@@ -20,7 +21,7 @@ type findingsWorld struct {
 }
 
 func newFindingsWorld(w *world) findingsWorld {
-	tw := findingsWorld{graphs: codegraph.NewService(w.db.App, w.svc)}
+	tw := findingsWorld{graphs: codegraph.NewService(w.db.App)}
 	tw.findings = findings.New(w.db.App, tw.graphs)
 	return tw
 }
@@ -60,12 +61,12 @@ func TestFindings(t *testing.T) {
 	ctx := context.Background()
 	tw := newFindingsWorld(w)
 	const scope = "acme/platform/payments"
-	if _, err := tw.graphs.Ingest(ctx, w.paymentsWriter, codegraph.IngestInput{Scope: scope, Repo: "api", Ref: "main",
+	if _, err := tw.graphs.Ingest(ctx, w.paymentsWriter, codegraph.IngestInput{RepoID: testdb.RepoID(scope), OrgID: testdb.OrgID(scope), Repo: "api", Ref: "main",
 		Extractor: "codeboard/1", Commit: fc1, Full: true, Files: findingsGraph(20)}); err != nil {
 		t.Fatal(err)
 	}
-	upload := func(p memory.Principal, runs []findings.Run) (findings.UploadResult, error) {
-		return tw.findings.Upload(ctx, p, findings.UploadInput{Scope: scope, Ref: "main", Commit: fc1, Runs: runs})
+	upload := func(p access.Caller, runs []findings.Run) (findings.UploadResult, error) {
+		return tw.findings.Upload(ctx, p, findings.UploadInput{RepoID: testdb.RepoID(scope), Ref: "main", Commit: fc1, Runs: runs})
 	}
 	semgrep := findings.Run{Tool: "semgrep", Findings: []findings.Finding{{RuleID: "sql-concat", Level: findings.LevelError,
 		Category: findings.Security, Path: "a.go", StartLine: 40, Message: "SQL built by concatenation"}}}
@@ -73,7 +74,7 @@ func TestFindings(t *testing.T) {
 		len(res.Tools) != 2 || res.Tools[0].Stored != 1 || res.Graph.Repo != "api" {
 		t.Fatalf("upload: %+v, %v", res, err)
 	}
-	list, err := tw.findings.List(ctx, w.paymentsWriter, findings.ListInput{Scope: scope})
+	list, err := tw.findings.List(ctx, w.paymentsWriter, findings.ListInput{RepoID: testdb.RepoID(scope)})
 	if err != nil || len(list.Findings) != 2 || len(list.Counts) != 2 {
 		t.Fatalf("list: %+v, %v", list, err)
 	}
@@ -86,23 +87,23 @@ func TestFindings(t *testing.T) {
 			t.Errorf("line 40 is outside every declaration: %+v", f)
 		}
 	}
-	if _, err := tw.findings.List(ctx, w.paymentsReader, findings.ListInput{Scope: scope}); !errors.Is(err, memory.ErrForbidden) {
+	if _, err := tw.findings.List(ctx, w.paymentsReader, findings.ListInput{RepoID: testdb.RepoID(scope)}); !errors.Is(err, access.ErrForbidden) {
 		t.Errorf("a reader lists findings: %v", err)
 	}
-	if _, err := tw.findings.List(ctx, w.billingWriter, findings.ListInput{Scope: scope}); err == nil {
+	if _, err := tw.findings.List(ctx, w.billingWriter, findings.ListInput{RepoID: testdb.RepoID(scope)}); err == nil {
 		t.Error("another scope's writer lists findings")
 	}
 	// graph_report, graph_node and graph_affected add findings through
 	// Overview and Within: a writer gets them, a reader and another
 	// scope's writer get nothing, and no error that says they exist.
-	branch := findings.Branch{Scope: scope, Repo: "api", Ref: "main"}
+	branch := findings.Branch{RepoID: testdb.RepoID(scope), Ref: "main"}
 	if o, err := tw.findings.Overview(ctx, w.paymentsWriter, branch, nil); err != nil || o == nil || o.Total == 0 {
 		t.Fatalf("a writer's overview: %+v, %v", o, err)
 	}
 	if in, err := tw.findings.Within(ctx, w.paymentsWriter, branch, []string{"a::F"}, nil); err != nil || in == nil {
 		t.Fatalf("a writer's findings within a::F: %+v, %v", in, err)
 	}
-	for name, p := range map[string]memory.Principal{"a reader": w.paymentsReader, "another scope's writer": w.billingWriter} {
+	for name, p := range map[string]access.Caller{"a reader": w.paymentsReader, "another scope's writer": w.billingWriter} {
 		if o, err := tw.findings.Overview(ctx, p, branch, nil); err != nil || o != nil {
 			t.Errorf("%s's overview: %+v, %v", name, o, err)
 		}
@@ -110,7 +111,7 @@ func TestFindings(t *testing.T) {
 			t.Errorf("%s's findings within: %+v, %v", name, in, err)
 		}
 	}
-	if _, err := upload(w.paymentsReader, gosec(g104(12, findings.LevelWarn))); !errors.Is(err, memory.ErrForbidden) {
+	if _, err := upload(w.paymentsReader, gosec(g104(12, findings.LevelWarn))); !errors.Is(err, access.ErrForbidden) {
 		t.Errorf("a reader uploads: %v", err)
 	}
 
@@ -119,7 +120,7 @@ func TestFindings(t *testing.T) {
 	if _, err := upload(w.paymentsWriter, gosec()); err != nil {
 		t.Fatal(err)
 	}
-	if list, _ := tw.findings.List(ctx, w.paymentsWriter, findings.ListInput{Scope: scope}); len(list.Findings) != 1 ||
+	if list, _ := tw.findings.List(ctx, w.paymentsWriter, findings.ListInput{RepoID: testdb.RepoID(scope)}); len(list.Findings) != 1 ||
 		list.Findings[0].Tool != "semgrep" {
 		t.Fatalf("semgrep's findings were replaced too: %+v", list.Findings)
 	}
@@ -132,16 +133,16 @@ func TestFindingForgeryUnderRawSQL(t *testing.T) {
 	ctx := context.Background()
 	tw := newFindingsWorld(w)
 	const scope = "acme/platform/payments"
-	if _, err := tw.graphs.Ingest(ctx, w.paymentsWriter, codegraph.IngestInput{Scope: scope, Repo: "api", Ref: "main",
+	if _, err := tw.graphs.Ingest(ctx, w.paymentsWriter, codegraph.IngestInput{RepoID: testdb.RepoID(scope), OrgID: testdb.OrgID(scope), Repo: "api", Ref: "main",
 		Extractor: "codeboard/1", Commit: fc1, Full: true, Files: findingsGraph(20)}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := tw.findings.Upload(ctx, w.paymentsWriter, findings.UploadInput{Scope: scope, Ref: "main", Commit: fc1,
+	if _, err := tw.findings.Upload(ctx, w.paymentsWriter, findings.UploadInput{RepoID: testdb.RepoID(scope), Ref: "main", Commit: fc1,
 		Runs: gosec(g104(12, findings.LevelWarn))}); err != nil {
 		t.Fatal(err)
 	}
 	sc := w.scopes[scope]
-	exec := func(p memory.Principal, sql string, args ...any) error {
+	exec := func(p access.Caller, sql string, args ...any) error {
 		return w.asApp(p, func(tx pgx.Tx) error {
 			tag, err := tx.Exec(ctx, sql, args...)
 			if err == nil && tag.RowsAffected() == 0 {
@@ -150,13 +151,13 @@ func TestFindingForgeryUnderRawSQL(t *testing.T) {
 			return err
 		})
 	}
-	count := func(p memory.Principal) int {
+	count := func(p access.Caller) int {
 		var n int
 		_ = w.asApp(p, func(tx pgx.Tx) error { return tx.QueryRow(ctx, "SELECT count(*) FROM code_findings").Scan(&n) })
 		return n
 	}
-	insert := "INSERT INTO code_findings (org_id, scope_id, repo, ref, found_commit, tool, rule_id, severity, category, path, " +
-		"fingerprint, uploaded_by) VALUES ($1, $2, 'api', 'main', 'abcdef0', 't', 'r', 'error', 'security', 'a.go', $3, $4)"
+	insert := "INSERT INTO code_findings (org_id, repo_id, ref, found_commit, tool, rule_id, severity, category, path, " +
+		"fingerprint, uploaded_by) VALUES ($1, $2, 'main', 'abcdef0', 't', 'r', 'error', 'security', 'a.go', $3, $4)"
 	fp := strings.Repeat("0", 32)
 	for name, err := range map[string]error{
 		"a reader inserting":         exec(w.paymentsReader, insert, sc.OrgID, sc.ID, fp, w.paymentsReader.ID),
@@ -176,13 +177,13 @@ func TestFindingForgeryUnderRawSQL(t *testing.T) {
 	if n := count(w.paymentsWriter); n != 1 {
 		t.Errorf("the writer sees %d findings", n)
 	}
-	for name, p := range map[string]memory.Principal{"reader": w.paymentsReader, "billing writer": w.billingWriter, "globex": w.globexOwner} {
+	for name, p := range map[string]access.Caller{"reader": w.paymentsReader, "billing writer": w.billingWriter, "globex": w.globexOwner} {
 		if n := count(p); n != 0 {
 			t.Errorf("%s sees %d findings", name, n)
 		}
 	}
 	// Dropping the branch's graph drops its findings.
-	if _, err := tw.graphs.DropGraphs(ctx, w.paymentsMaint, scope, "api", "main"); err != nil {
+	if _, err := tw.graphs.DropGraphs(ctx, w.paymentsMaint, testdb.RepoID(scope), "main"); err != nil {
 		t.Fatal(err)
 	}
 	if n := count(w.paymentsWriter); n != 0 {
@@ -199,18 +200,18 @@ func TestFindingHistoryForgeryUnderRawSQL(t *testing.T) {
 	ctx := context.Background()
 	tw := newFindingsWorld(w)
 	const scope = "acme/platform/payments"
-	if _, err := tw.graphs.Ingest(ctx, w.paymentsWriter, codegraph.IngestInput{Scope: scope, Repo: "api", Ref: "main",
+	if _, err := tw.graphs.Ingest(ctx, w.paymentsWriter, codegraph.IngestInput{RepoID: testdb.RepoID(scope), OrgID: testdb.OrgID(scope), Repo: "api", Ref: "main",
 		Extractor: "codeboard/1", Commit: fc1, Full: true, Files: findingsGraph(20)}); err != nil {
 		t.Fatal(err)
 	}
 	for _, line := range []int{12, 40} { // the second upload fixes one, introduces another
-		if _, err := tw.findings.Upload(ctx, w.paymentsWriter, findings.UploadInput{Scope: scope, Ref: "main", Commit: fc1,
+		if _, err := tw.findings.Upload(ctx, w.paymentsWriter, findings.UploadInput{RepoID: testdb.RepoID(scope), Ref: "main", Commit: fc1,
 			Runs: gosec(g104(line, findings.LevelWarn))}); err != nil {
 			t.Fatal(err)
 		}
 	}
 	sc := w.scopes[scope]
-	exec := func(p memory.Principal, sql string, args ...any) error {
+	exec := func(p access.Caller, sql string, args ...any) error {
 		return w.asApp(p, func(tx pgx.Tx) error {
 			tag, err := tx.Exec(ctx, sql, args...)
 			if err == nil && tag.RowsAffected() == 0 {
@@ -219,7 +220,7 @@ func TestFindingHistoryForgeryUnderRawSQL(t *testing.T) {
 			return err
 		})
 	}
-	count := func(p memory.Principal, table string) int {
+	count := func(p access.Caller, table string) int {
 		var n int
 		_ = w.asApp(p, func(tx pgx.Tx) error { return tx.QueryRow(ctx, "SELECT count(*) FROM "+table).Scan(&n) })
 		return n
@@ -230,9 +231,9 @@ func TestFindingHistoryForgeryUnderRawSQL(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	logUpload := "INSERT INTO code_finding_uploads (org_id, scope_id, repo, ref, tool, commit_sha, findings, introduced, fixed, " +
-		"baseline, uploaded_by) VALUES ($1, $2, 'api', 'main', 't', 'abcdef0', 0, 0, 0, false, $3)"
-	logChange := "INSERT INTO code_finding_changes (upload_id, org_id, scope_id, change, fingerprint, rule_id, severity, category, path) " +
+	logUpload := "INSERT INTO code_finding_uploads (org_id, repo_id, ref, tool, commit_sha, findings, introduced, fixed, " +
+		"baseline, uploaded_by) VALUES ($1, $2, 'main', 't', 'abcdef0', 0, 0, 0, false, $3)"
+	logChange := "INSERT INTO code_finding_changes (upload_id, org_id, repo_id, change, fingerprint, rule_id, severity, category, path) " +
 		"VALUES ($1, $2, $3, 'fixed', $4, 'r', 'error', 'security', 'a.go')"
 	fp := strings.Repeat("1", 32)
 	for name, err := range map[string]error{
@@ -256,14 +257,14 @@ func TestFindingHistoryForgeryUnderRawSQL(t *testing.T) {
 	if n, m := count(w.paymentsWriter, "code_finding_uploads"), count(w.paymentsWriter, "code_finding_changes"); n != 2 || m != 2 {
 		t.Errorf("the writer sees %d uploads and %d changes, want 2 and 2", n, m)
 	}
-	for name, p := range map[string]memory.Principal{"reader": w.paymentsReader, "billing writer": w.billingWriter, "globex": w.globexOwner} {
+	for name, p := range map[string]access.Caller{"reader": w.paymentsReader, "billing writer": w.billingWriter, "globex": w.globexOwner} {
 		if n, m := count(p, "code_finding_uploads"), count(p, "code_finding_changes"); n+m != 0 {
 			t.Errorf("%s sees %d uploads and %d changes", name, n, m)
 		}
 	}
 	// The history keeps a tool's last 100 uploads on the branch.
 	for i := range 100 {
-		if _, err := tw.findings.Upload(ctx, w.paymentsWriter, findings.UploadInput{Scope: scope, Ref: "main", Commit: fc1,
+		if _, err := tw.findings.Upload(ctx, w.paymentsWriter, findings.UploadInput{RepoID: testdb.RepoID(scope), Ref: "main", Commit: fc1,
 			Runs: gosec(g104([]int{12, 40}[i%2], findings.LevelWarn))}); err != nil {
 			t.Fatal(err)
 		}
@@ -275,7 +276,7 @@ func TestFindingHistoryForgeryUnderRawSQL(t *testing.T) {
 	if m := count(w.paymentsWriter, "code_finding_changes"); m != 100*2 {
 		t.Errorf("%d changes kept, want the kept uploads' 200", m)
 	}
-	if _, err := tw.graphs.DropGraphs(ctx, w.paymentsMaint, scope, "api", "main"); err != nil {
+	if _, err := tw.graphs.DropGraphs(ctx, w.paymentsMaint, testdb.RepoID(scope), "main"); err != nil {
 		t.Fatal(err)
 	}
 	if n, m := count(w.paymentsWriter, "code_finding_uploads"), count(w.paymentsWriter, "code_finding_changes"); n+m != 0 {

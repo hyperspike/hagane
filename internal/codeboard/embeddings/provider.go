@@ -1,4 +1,4 @@
-// Package embeddings turns memory text into vectors. Providers are pluggable:
+// Package embeddings turns code graph text into vectors. Providers are pluggable:
 // Ollama over HTTP, or an in-process ONNX model (Local, build tag onnx).
 // Each provider serves exactly one
 // model, and a model's dimensions are part of its identity: vectors from
@@ -52,11 +52,9 @@ type Defaults struct {
 	Model
 	// MinSimilarity is the vector-candidate floor for search.
 	MinSimilarity float64
-	// ConflictSimilarity is the conflict-candidate threshold.
-	ConflictSimilarity float64
 	// CodeMinSimilarity is the floor for semantic code graph search, whose
 	// texts (names, signatures, doc comments) score differently from
-	// memories. Zero falls back to MinSimilarity.
+	// prose. Zero falls back to MinSimilarity.
 	CodeMinSimilarity float64
 	// CodeSimilarThreshold is the least similarity between two symbols for
 	// a semantically_similar_to edge (docs/decisions/code-graph-similarity.md).
@@ -71,18 +69,18 @@ var knownModels = map[string]Defaults{
 	"nomic-embed-text": {
 		Model: Model{Name: "nomic-embed-text", Dimensions: 768,
 			DocumentPrefix: "search_document: ", QueryPrefix: "search_query: "},
-		MinSimilarity: 0.60, ConflictSimilarity: 0.75, CodeMinSimilarity: 0.60, CodeSimilarThreshold: 0.90,
+		MinSimilarity: 0.60, CodeMinSimilarity: 0.60, CodeSimilarThreshold: 0.90,
 	},
 	"qwen3-embedding:0.6b": {
 		Model: Model{Name: "qwen3-embedding:0.6b", Dimensions: 1024,
 			QueryPrefix: "Instruct: Given a question about a software team's decisions and conventions, retrieve the relevant knowledge record\nQuery: "},
-		MinSimilarity: 0.50, ConflictSimilarity: 0.70,
+		MinSimilarity: 0.50,
 	},
 	// Runs in-process through the onnx provider (KnownLocal), not Ollama.
 	"bge-small-en-v1.5": {
 		Model: Model{Name: "bge-small-en-v1.5", Dimensions: 384,
 			QueryPrefix: "Represent this sentence for searching relevant passages: "},
-		MinSimilarity: 0.60, ConflictSimilarity: 0.75, CodeMinSimilarity: 0.65, CodeSimilarThreshold: 0.90,
+		MinSimilarity: 0.60, CodeMinSimilarity: 0.65, CodeSimilarThreshold: 0.90,
 	},
 }
 
@@ -114,7 +112,7 @@ func checkVectors(m Model, want int, got [][]float32) error {
 	return nil
 }
 
-// EmbedDocuments embeds memory texts with the model's document prefix.
+// EmbedDocuments embeds texts with the model's document prefix.
 func EmbedDocuments(ctx context.Context, p EmbeddingProvider, texts []string) ([][]float32, error) {
 	return p.Embed(ctx, withPrefix(p.Model().DocumentPrefix, texts))
 }
@@ -137,13 +135,4 @@ func withPrefix(prefix string, texts []string) []string {
 		out[i] = prefix + t
 	}
 	return out
-}
-
-// DocumentText is the text embedded for a memory revision.
-func DocumentText(title, content, rationale string) string {
-	s := title + "\n\n" + content
-	if rationale != "" {
-		s += "\n\nRationale: " + rationale
-	}
-	return s
 }

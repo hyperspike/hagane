@@ -12,7 +12,6 @@ import (
 	"golang.org/x/mod/module"
 
 	"github.com/hyperspike/hagane/internal/codeboard/access"
-	"github.com/hyperspike/hagane/internal/codeboard/memory"
 	"github.com/hyperspike/hagane/internal/codeboard/postgres"
 	"github.com/hyperspike/hagane/internal/codeboard/postgres/db"
 )
@@ -75,7 +74,7 @@ func LoadPrivateModules(ctx context.Context, pool *pgxpool.Pool) (PrivateModules
 }
 
 // PrivateModulesSettings reads and changes one organization's patterns:
-// as a maintainer of the organization root (p), or as the operator (nil).
+// as an admin of the Hagane org (p), or as the operator (nil).
 type PrivateModulesSettings struct{ pool *pgxpool.Pool }
 
 // NewPrivateModulesSettings serves the app's pool, or the operator's.
@@ -84,14 +83,11 @@ func NewPrivateModulesSettings(pool *pgxpool.Pool) *PrivateModulesSettings {
 }
 
 // Get returns org's patterns ("" when unset), read as p (nil: operator).
-func (s *PrivateModulesSettings) Get(ctx context.Context, p *access.Caller, org string) (string, error) {
+func (s *PrivateModulesSettings) Get(ctx context.Context, p *access.Caller, org uuid.UUID) (string, error) {
 	var out string
 	err := postgres.WithActorTx(ctx, s.pool, actorOf(p), func(tx postgres.Tx) error {
-		sc, err := rootScope(ctx, tx.Q, org)
-		if err != nil {
-			return err
-		}
-		out, err = tx.Q.GetPrivateModules(ctx, sc.ID)
+		var err error
+		out, err = tx.Q.GetPrivateModules(ctx, org)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
 		}
@@ -101,43 +97,26 @@ func (s *PrivateModulesSettings) Get(ctx context.Context, p *access.Caller, org 
 }
 
 // Set replaces org's patterns; an empty list removes them. p (nil: the
-// operator) must maintain the organization root itself. Audited.
-func (s *PrivateModulesSettings) Set(ctx context.Context, p *access.Caller, org, patterns string) (string, error) {
+// operator) must administer the org.
+func (s *PrivateModulesSettings) Set(ctx context.Context, p *access.Caller, org uuid.UUID, patterns string) (string, error) {
 	norm, err := NormalizePatterns(patterns)
 	if err != nil {
 		return "", err
 	}
+	var by *uuid.UUID
+	if p != nil {
+		if !p.CanAdminOrg(org) {
+			return "", access.ErrForbidden
+		}
+		id := p.ID
+		by = &id
+	}
 	err = postgres.WithActorTx(ctx, s.pool, actorOf(p), func(tx postgres.Tx) error {
-		sc, err := rootScope(ctx, tx.Q, org)
-		if err != nil {
-			return err
-		}
-		var by *uuid.UUID
-		actor := uuid.Nil
-		if p != nil {
-			if err := memory.RequireRoleTx(ctx, tx.Q, *p, sc.ID, memory.RoleMaintainer); err != nil {
-				if errors.Is(err, memory.ErrInherited) {
-					return access.ErrForbidden
-				}
-				return err
-			}
-			id := p.ID
-			by, actor = &id, p.ID
-		}
-		before, err := tx.Q.GetPrivateModules(ctx, sc.ID)
-		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-			return access.MapDBError(err)
-		}
 		if norm == "" {
-			if _, err := tx.Q.DeletePrivateModules(ctx, sc.ID); err != nil {
-				return access.MapDBError(err)
-			}
-		} else if err := tx.Q.UpsertPrivateModules(ctx, db.UpsertPrivateModulesParams{OrgID: sc.ID, Patterns: norm, UpdatedBy: by}); err != nil {
+			_, err := tx.Q.DeletePrivateModules(ctx, org)
 			return access.MapDBError(err)
 		}
-		scopeID := sc.ID
-		return memory.AuditTx(ctx, tx, sc.OrgID, actor, "reference.private_modules", "scope", sc.ID.String(), &scopeID,
-			map[string]any{"before": before, "after": norm})
+		return access.MapDBError(tx.Q.UpsertPrivateModules(ctx, db.UpsertPrivateModulesParams{OrgID: org, Patterns: norm, UpdatedBy: by}))
 	})
 	return norm, err
 }
@@ -147,16 +126,4 @@ func actorOf(p *access.Caller) postgres.Actor {
 		return postgres.Actor{}
 	}
 	return p.Actor()
-}
-
-// rootScope resolves org and requires an organization root.
-func rootScope(ctx context.Context, q *db.Queries, org string) (db.Scope, error) {
-	sc, err := memory.ResolveScopeTx(ctx, q, org)
-	if err != nil {
-		return db.Scope{}, err
-	}
-	if sc.Depth != 0 {
-		return db.Scope{}, &access.ValidationError{Msg: "private module patterns belong to an organization root"}
-	}
-	return sc, nil
 }

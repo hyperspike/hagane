@@ -35,19 +35,20 @@ A graph that review tiers read (architecture §5, row 11) can't come from a clie
 
 Hagane is the single authorization model (architecture §4.4). There is no copy of its grants in the graph database, and nothing syncs.
 
-- **Each graph transaction carries its grants.** Hagane authorizes the request as for any other API call, then opens the graph transaction with the repo ids the caller may read (`app.read_repos`) and, for the builder only, write (`app.write_repos`).
+- **Each graph transaction carries its grants.** Hagane authorizes the request as for any other API call, then opens the graph transaction with the caller's repo ids by strength (`app.read_repos`, `app.write_repos`, `app.admin_repos`) and org ids (`app.read_orgs`, `app.admin_orgs`). A wider grant implies the narrower one. Without `app.principal_id` every set is empty, whatever the others say.
 - **Row-level security stays forced on every graph table,** keyed by repo id against those settings. It checks the same thing Hagane did, so a query bug in the graph code can't reach another repo's rows. Codeboard's `app.principal_id` was a setting the app chose too, so this is the same threat model: a guard against bugs, not against a compromised process.
-- **Hagane's repo id is the graph's tenant key.** `code_repos.id` is the Hagane repo id, and every table's `scope_id` becomes a `repo_id`. The enterprise and org ids are kept beside it for retention, quotas and the enterprise's private-module rules.
+- **Hagane's repo id is the graph's tenant key.** `code_repos.id` is the Hagane repo id, and every table's `scope_id` becomes a `repo_id`. The org id is kept beside it for the org's private-module rules and the reference tier.
+- **A row's org is its repo's.** `(repo_id, org_id)` references `code_repos (id, org_id)` on every graph table. The keys that did this went with `scopes`; without them a writer could label its own rows with the reference tier's org, which every principal reads and every graph resolves into. A repo is created only in an org its caller reads, never in the tier's. Two tables are written before the repo's row exists and are left out: ingest uploads (checked when the graph is written from them) and the style setting (no policy reads its org).
 - **The web-facing role can't write graphs.** Writes need `app.write_repos`, which only the builder's role is granted. API calls read.
-- **The reference tier** (public dependency graphs) is readable by everyone. It is no longer a special root scope: its rows are marked, as its partitions already are.
+- **The reference tier** (public dependency graphs) is readable by every principal. It is no longer a special root scope: it is an org id with no Hagane org behind it, and its repos are `ReferenceRepoID(org, name)`, named by what they are, never by the caller.
 
 ### 1.4 Forward migrations, not a new baseline
 
 The graph schema has 62 migrations: pgGraph's registration, partitions, projections, and 102 `SECURITY DEFINER` reader functions that repeat the access check. Writing a fresh baseline by hand risks losing pgGraph state that a schema dump does not carry.
 
 - **The change is new forward migrations** on the same chain. They drop the dropped features' tables, re-key the rest to repo ids, and re-create the policies and reader functions against the new settings.
-- **The access check gets one definition.** `cb_can_read(repo_id)` and `cb_can_write(repo_id)` replace the `scope_access` subqueries, so a later change touches two functions.
-- **No data is migrated.** Graphs are rebuilt from git, so the new migrations may truncate what they re-key. Codeboard's own deployments are not upgraded in place.
+- **The access check gets one definition.** `cb_read_repos()`, `cb_write_repos()` and `cb_admin_repos()` (and their org pair) replace the `scope_access` subqueries, so a later change touches a few functions. Policies compare `repo_id = ANY ((SELECT cb_read_repos())::uuid[])`, which the planner runs once per query.
+- **No data is migrated.** Graphs are rebuilt from git, so migration 00061 truncates what it re-keys: graphs, uploads, findings and the reference worker's state. The tier's marking, advisories, embedding models and the projections' rows stay. On a database with graph rows, pgGraph logs the truncate and the graph worker folds it; on an empty one the truncate goes unlogged. Codeboard's own deployments are not upgraded in place.
 - A squashed baseline can come later, from the migrated schema, once it's stable.
 
 ### 1.5 One database cluster, two databases
@@ -56,19 +57,36 @@ As decided in §8: the graph keeps its own database, because pgGraph is an untru
 
 ## 2. The seam
 
-Codeboard's graph code took a `memory.Principal` and resolved a scope path. It now takes an `access.Caller`, which until G3 is Codeboard's principal under a new name. After G3 it is:
+Codeboard's graph code took a `memory.Principal` and resolved a scope path. It now takes an `access.Caller`:
 
 ```go
 type Caller struct {
-	Principal  uuid.UUID   // Hagane's principal (audit and attribution only)
-	ReadRepos  []uuid.UUID // repos the caller may read in this call
-	WriteRepos []uuid.UUID // the builder only
+	ID          uuid.UUID // Hagane's principal (attribution only)
+	Kind        string
+	DisplayName string
+	Attribution Attribution
+	Grants      Grants
+}
+
+type Grants struct {
+	ReadRepos, WriteRepos, AdminRepos []uuid.UUID // a wider grant implies the narrower
+	ReadOrgs, AdminOrgs               []uuid.UUID
 }
 ```
 
 - A graph is named by repo id and ref, not by scope path and repo name. Hagane resolves `owner/repo` itself.
-- The domain errors (`ErrNotFound`, `ErrForbidden`, validation) and the client attribution move from `memory` to `access`. The scope calls that remain (`ResolveScopeTx`, `RequireRoleTx`, `AuditTx`) go in G3, after which `codegraph`, `findings` and `reference` no longer import `memory`.
+- The domain errors (`ErrNotFound`, `ErrForbidden`, validation) and the client attribution moved from `memory` to `access` in G1; `memory` went in G3.
 - A repo the caller can't read is `ErrNotFound`, never `ErrForbidden`, as in Hagane's API (404, not 403).
+
+### 2.1 What G3 decided
+
+- **Source is always shown.** Codeboard's source settings (none, snippets, full) are gone: Hagane holds the source, and a caller who reads the repo reads its files there.
+- **No audit log in the graph database.** Writes are audited by the API operation that makes them (`x-audit`, G4).
+- **Admin, not write, for repo settings.** Dropping graphs, fetching dependencies and storing style findings need admin on the repo. An org's private-module patterns need admin on the org.
+- **Findings are keyed by repo and ref.** The repo name column is gone. Style findings are stored only for repos whose admins turn them on (`code_finding_style`).
+- **Private modules are an org setting** (open question 2): `org_private_modules` is keyed by Hagane org id.
+- **The decision-record graph goes** with memories, and so do the ingest and upload hooks that fed todos.
+- **The client keeps its scope until G4.** It still names a scope on the wire; the server it talks to is gone until G4 redoes it on Hagane.
 
 ## 3. API and MCP
 
@@ -90,5 +108,5 @@ type Caller struct {
 ## 5. Open questions
 
 1. **Findings (SARIF).** Uploaded by CI today through the client. With the client no longer uploading, Actions could upload them through the API (write on the repo). Decide in G4.
-2. **The enterprise's private modules.** `org_private_modules` decides which dependency paths are fetched as private. It becomes an enterprise or org setting in Hagane; which one is decided in G3.
+2. ~~**The enterprise's private modules.**~~ An org setting (G3, §2.1). An enterprise-wide list can come later, on top.
 3. **Graph history.** One graph per branch head, as in Codeboard, or per commit for review tiers on old pull requests. Decide in G5.

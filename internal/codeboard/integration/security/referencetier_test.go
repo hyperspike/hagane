@@ -10,7 +10,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/hyperspike/hagane/internal/codeboard/memory"
+	"github.com/hyperspike/hagane/internal/codeboard/access"
+	"github.com/hyperspike/hagane/internal/codeboard/codegraph"
 	"github.com/hyperspike/hagane/internal/codeboard/postgres"
 	"github.com/hyperspike/hagane/internal/codeboard/reference"
 )
@@ -19,6 +20,7 @@ import (
 // written as codeboard_reference.
 type publicGraph struct {
 	tier  reference.Tier
+	repo  uuid.UUID
 	graph uuid.UUID
 	nodes map[string]uuid.UUID
 }
@@ -26,35 +28,35 @@ type publicGraph struct {
 func (w *world) newPublicGraph() publicGraph {
 	w.t.Helper()
 	ctx := context.Background()
-	tier, created, err := reference.InitTier(ctx, w.db.Operator, "public-deps", "Public dependencies")
+	tier, created, err := reference.InitTier(ctx, w.db.Operator)
 	if err != nil || !created {
 		w.t.Fatalf("init the reference tier: created %v, %v", created, err)
 	}
 	g := publicGraph{tier: tier, nodes: map[string]uuid.UUID{}}
 	err = w.asReference(func(tx pgx.Tx) error {
-		var repo uuid.UUID
-		if err := tx.QueryRow(ctx, `INSERT INTO code_repos (org_id, scope_id, name, created_by) VALUES ($1, $1, 'go:github.com/spf13/cobra', $2) RETURNING id`,
-			tier.OrgID, tier.PrincipalID).Scan(&repo); err != nil {
+		g.repo = codegraph.ReferenceRepoID(tier.OrgID, "go:github.com/spf13/cobra")
+		if _, err := tx.Exec(ctx, `INSERT INTO code_repos (id, org_id, name, created_by) VALUES ($1, $2, 'go:github.com/spf13/cobra', $3)`,
+			g.repo, tier.OrgID, tier.PrincipalID); err != nil {
 			return err
 		}
-		if err := tx.QueryRow(ctx, `INSERT INTO code_graphs (org_id, scope_id, repo_id, ref, created_by) VALUES ($1, $1, $2, 'v1.8.1', $3) RETURNING id`,
-			tier.OrgID, repo, tier.PrincipalID).Scan(&g.graph); err != nil {
+		if err := tx.QueryRow(ctx, `INSERT INTO code_graphs (org_id, repo_id, ref, created_by) VALUES ($1, $2, 'v1.8.1', $3) RETURNING id`,
+			tier.OrgID, g.repo, tier.PrincipalID).Scan(&g.graph); err != nil {
 			return err
 		}
 		for _, k := range []string{".::Command", ".::Command.Execute"} {
-			id, err := insertCodeNode(tx, tier.OrgID, tier.OrgID, g.graph, k)
+			id, err := insertCodeNode(tx, tier.OrgID, g.repo, g.graph, k)
 			if err != nil {
 				return err
 			}
 			g.nodes[k] = id
 		}
-		if err := insertCodeEdge(tx, tier.OrgID, tier.OrgID, g.graph, g.nodes[".::Command.Execute"], g.nodes[".::Command"]); err != nil {
+		if err := insertCodeEdge(tx, tier.OrgID, g.repo, g.graph, g.nodes[".::Command.Execute"], g.nodes[".::Command"]); err != nil {
 			return err
 		}
 		content := []byte("package cobra\n")
 		sum := sha256.Sum256(content)
-		_, err := tx.Exec(ctx, `INSERT INTO code_blobs (scope_id, org_id, sha256, content, created_by) VALUES ($1, $1, $2, $3, $4)`,
-			tier.OrgID, sum[:], content, tier.PrincipalID)
+		_, err := tx.Exec(ctx, `INSERT INTO code_blobs (repo_id, org_id, sha256, content, created_by) VALUES ($1, $2, $3, $4, $5)`,
+			g.repo, tier.OrgID, sum[:], content, tier.PrincipalID)
 		return err
 	})
 	if err != nil {
@@ -103,7 +105,7 @@ func TestReferenceTierBoundaries(t *testing.T) {
 	}
 
 	// Reads: everyone authenticated, in any organization or none.
-	for _, p := range []memory.Principal{w.billingWriter, w.globexOwner, w.nobody} {
+	for _, p := range []access.Caller{w.billingWriter, w.globexOwner, w.nobody} {
 		for table, want := range map[string]int{"code_repos": 1, "code_graphs": 1, "code_nodes": 2, "code_edges": 1, "code_blobs": 1} {
 			got := w.count(p, `SELECT count(*) FROM `+table+` WHERE org_id = $1`, pub.tier.OrgID)
 			if got != want {
@@ -114,7 +116,7 @@ func TestReferenceTierBoundaries(t *testing.T) {
 	if got := w.count(w.globexOwner, `SELECT count(*) FROM code_nodes WHERE org_id <> $1`, pub.tier.OrgID); got != 0 {
 		t.Errorf("globex sees %d of acme's nodes through the public tier's policies", got)
 	}
-	if got := w.count(memory.Principal{}, `SELECT count(*) FROM code_nodes`); got != 0 {
+	if got := w.count(access.Caller{}, `SELECT count(*) FROM code_nodes`); got != 0 {
 		t.Errorf("an unset principal sees %d nodes", got)
 	}
 
@@ -146,41 +148,34 @@ func TestReferenceTierBoundaries(t *testing.T) {
 
 	// Tenants cannot write the tier.
 	refused("a tenant inserting a node into a public graph", asBilling, `
-INSERT INTO code_nodes (org_id, scope_id, graph_id, key, kind, name, file_path) VALUES ($1, $1, $2, 'x', 'function', 'x', 'x.go')`,
-		pub.tier.OrgID, pub.graph)
+INSERT INTO code_nodes (org_id, repo_id, graph_id, key, kind, name, file_path, reference) VALUES ($1, $3, $2, 'x', 'function', 'x', 'x.go', true)`,
+		pub.tier.OrgID, pub.graph, pub.repo)
 	refused("a tenant renaming a public node", asBilling, `UPDATE code_nodes SET name = 'pwned' WHERE org_id = $1`, pub.tier.OrgID)
 	refused("a tenant deleting public nodes", asOwner, `DELETE FROM code_nodes WHERE org_id = $1`, pub.tier.OrgID)
 	refused("a tenant deleting public source", asOwner, `DELETE FROM code_blobs WHERE org_id = $1`, pub.tier.OrgID)
 	refused("a tenant creating a public repository", asBilling, `
-INSERT INTO code_repos (org_id, scope_id, name, created_by) VALUES ($1, $1, 'go:example.com/evil', cb_principal())`, pub.tier.OrgID)
+INSERT INTO code_repos (id, org_id, name, created_by) VALUES ($2, $1, 'go:example.com/evil', cb_principal())`, pub.tier.OrgID, tenant.scope)
 	refused("a tenant naming its own repository like a dependency", asBilling, `
-INSERT INTO code_repos (org_id, scope_id, name, created_by) VALUES ($1, $2, 'go:example.com/evil', cb_principal())`,
-		w.scopes["acme"].OrgID, tenant.scope)
+INSERT INTO code_repos (id, org_id, name, created_by) VALUES ($2, $1, 'go:example.com/evil', cb_principal())`,
+		w.scopes["acme"].OrgID, w.scopes["acme/platform/billing"].ID)
 	refused("a tenant resolving its own reference", asBilling, `UPDATE code_external_refs SET resolved_node = $1, resolved_provenance = 'extracted'`,
 		pub.nodes[".::Command.Execute"])
 
 	// Edges never cross tiers.
 	refused("a tenant edge into a public node", asBilling, `
-INSERT INTO code_edges (org_id, scope_id, graph_id, src, dst, kind, provenance, confidence, origin_path)
+INSERT INTO code_edges (org_id, repo_id, graph_id, src, dst, kind, provenance, confidence, origin_path)
 VALUES ($1, $2, $3, $4, $5, 'calls', 'extracted', 100, 'main.go')`,
 		w.scopes["acme"].OrgID, tenant.scope, tenant.graph, tenant.nodes["a"], pub.nodes[".::Command"])
 	refused("a public edge into a tenant node", asRef, `
-INSERT INTO code_edges (org_id, scope_id, graph_id, src, dst, kind, provenance, confidence, origin_path)
-VALUES ($1, $1, $2, $3, $4, 'calls', 'extracted', 100, 'x.go')`,
-		pub.tier.OrgID, pub.graph, pub.nodes[".::Command"], tenant.nodes["a"])
+INSERT INTO code_edges (org_id, repo_id, graph_id, src, dst, kind, provenance, confidence, origin_path)
+VALUES ($1, $5, $2, $3, $4, 'calls', 'extracted', 100, 'x.go')`,
+		pub.tier.OrgID, pub.graph, pub.nodes[".::Command"], tenant.nodes["a"], pub.repo)
 
-	// Nobody joins the tier: no members, no group mappings, no second tier,
-	// and marking cannot be undone.
-	if err := w.admin.AddMember(ctx, uuid.Nil, pub.tier.Path, w.billingWriter.ID, memory.RoleWriter, false); err == nil {
-		t.Error("an operator made a tenant a member of the reference tier")
-	}
-	refused("a group mapping onto the tier", asOperator, `
-INSERT INTO idp_group_mappings (org_id, issuer, group_name, scope_id, role) VALUES ($1, 'https://idp.example', 'everyone', $1, 'writer')`,
-		pub.tier.OrgID)
+	// No second tier, and marking cannot be undone.
 	refused("unmarking the tier", asOperator, `DELETE FROM reference_tier`)
 	refused("marking a tenant organization as a second tier", asOperator,
 		`INSERT INTO reference_tier (org_id, principal_id) VALUES ($1, $2)`, w.scopes["globex"].OrgID, pub.tier.PrincipalID)
-	if _, created, err := reference.InitTier(ctx, w.db.Operator, "other", "Other"); err != nil || created {
+	if _, created, err := reference.InitTier(ctx, w.db.Operator); err != nil || created {
 		t.Errorf("a second init: created %v, %v", created, err)
 	}
 
@@ -190,13 +185,12 @@ INSERT INTO idp_group_mappings (org_id, issuer, group_name, scope_id, role) VALU
 	var n int
 	for _, q := range []string{`SELECT count(*) FROM code_nodes WHERE org_id <> cb_reference_org()`,
 		`SELECT count(*) FROM code_repos WHERE org_id <> cb_reference_org()`,
-		`SELECT count(*) FROM scopes WHERE org_id <> cb_reference_org()`,
 		`SELECT count(*) FROM code_external_refs WHERE org_id <> cb_reference_org()`} {
 		if err := w.db.Reference.QueryRow(ctx, q).Scan(&n); err != nil || n != 0 {
 			t.Errorf("reference role: %s = %d, %v", q, n, err)
 		}
 	}
-	for _, q := range []string{`SELECT count(*) FROM memories`, `SELECT count(*) FROM scope_members`, `SELECT count(*) FROM principals`} {
+	for _, q := range []string{`SELECT count(*) FROM code_findings`, `SELECT count(*) FROM code_ingest_uploads`, `SELECT count(*) FROM code_finding_style`} {
 		if _, err := w.db.Reference.Exec(ctx, q); err == nil {
 			t.Errorf("reference role ran %s", q)
 		}
@@ -232,7 +226,7 @@ INSERT INTO idp_group_mappings (org_id, issuer, group_name, scope_id, role) VALU
 		}
 	}
 	refused("the reference role writing a tenant graph", asRef, `
-INSERT INTO code_nodes (org_id, scope_id, graph_id, key, kind, name, file_path) VALUES ($1, $2, $3, 'x', 'function', 'x', 'x.go')`,
+INSERT INTO code_nodes (org_id, repo_id, graph_id, key, kind, name, file_path) VALUES ($1, $2, $3, 'x', 'function', 'x', 'x.go')`,
 		w.scopes["acme"].OrgID, tenant.scope, tenant.graph)
 	refused("the reference role deleting tenant references", asRef, `DELETE FROM code_external_refs WHERE org_id <> cb_reference_org()`)
 	refused("the reference role updating tenant references directly", asRef,
@@ -268,7 +262,7 @@ WHERE n.key = '.::Command.Execute' AND x.resolved_provenance = 'extracted'`); go
 	}
 
 	// The other runtime roles cannot write the tier either.
-	for name, pool := range map[string]*pgxpool.Pool{"worker": w.db.Worker, "mirror": w.db.Mirror, "graph": w.db.Graph} {
+	for name, pool := range map[string]*pgxpool.Pool{"worker": w.db.Worker, "graph": w.db.Graph} {
 		if _, err := pool.Exec(ctx, `DELETE FROM code_blobs`); err == nil {
 			t.Errorf("%s role deletes source", name)
 		}

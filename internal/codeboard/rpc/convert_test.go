@@ -9,11 +9,11 @@ import (
 // Extractors put ordinary Go values in attributes; they must survive the
 // trip to protobuf and back.
 func TestIngestRequestAttrs(t *testing.T) {
-	in := codegraph.IngestInput{Scope: "s", Repo: "r", Ref: "main", Commit: "c", Extractor: "x", Files: []codegraph.File{{
+	in := codegraph.IngestInput{Repo: "r", Ref: "main", Commit: "c", Extractor: "x", Files: []codegraph.File{{
 		Path: "openapi.json", Nodes: []codegraph.Node{{Key: "op", Kind: "operation", Name: "op",
 			Attrs: map[string]any{"tags": []string{"a", "b"}, "n": 3, "nested": map[string]string{"k": "v"}}}},
 	}}}
-	req, err := IngestRequest(in)
+	req, err := IngestRequest("s", in)
 	if err != nil {
 		t.Fatal(err)
 	}

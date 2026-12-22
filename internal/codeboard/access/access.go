@@ -1,15 +1,17 @@
-// Package access is who is calling the code graph, and the errors that
-// tell a caller what it may not do (docs/design/s5-graph.md, §2).
+// Package access is who is calling the code graph, what Hagane lets them
+// reach, and the errors that tell a caller what it may not do
+// (docs/design/s5-graph.md, §2).
 //
-// It came out of Codeboard's memory package, whose Principal it is, so the
-// graph no longer depends on memories. Until G3 a Caller still carries
-// Codeboard's identity (principal, authentication method, agent,
-// organization), which the graph database's row-level security reads;
-// G3 replaces that with the Hagane repos the caller may read and write.
+// Hagane decides access. A Caller carries its answer, the repos the caller
+// may read, write and administer and the orgs it may read and administer,
+// and each graph transaction hands those sets to the graph database, whose
+// row-level security reads them (migration 00061). The graph never
+// authenticates, and never widens a grant.
 package access
 
 import (
 	"errors"
+	"slices"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -18,43 +20,53 @@ import (
 	"github.com/hyperspike/hagane/internal/codeboard/postgres"
 )
 
-// Authentication methods recorded on a Caller.
-const (
-	// AuthPAT is a personal access token (CLI, CI, agents).
-	AuthPAT = "pat"
-	// AuthOAuth is a Codeboard OAuth access token (MCP clients).
-	AuthOAuth = "oauth"
-	// AuthPortal is an authenticated browser session with CSRF protection.
-	// Only it may complete memory reviews and promotions.
-	AuthPortal = "portal"
-)
-
 // Caller is an authenticated actor. Adapters construct it from a verified
-// credential; the graph never authenticates by itself.
+// Hagane credential.
 type Caller struct {
-	ID          uuid.UUID `json:"id"`
-	Kind        string    `json:"kind"` // human | service
-	DisplayName string    `json:"display_name"`
-	// AuthMethod records how the caller authenticated: AuthPAT, AuthOAuth
-	// or AuthPortal. Review completion requires AuthPortal, so MCP and API
-	// bearer calls can never approve or promote, even for a human
-	// maintainer's token.
-	AuthMethod  string      `json:"auth_method"`
+	// ID is the Hagane principal: a user, bot or agent.
+	ID          uuid.UUID   `json:"id"`
+	Kind        string      `json:"kind"`
+	DisplayName string      `json:"display_name"`
 	Attribution Attribution `json:"-"`
-	// AgentID and SessionID identify the calling agent and session when the
-	// call carried a verified agent credential (docs/codeboard/decisions/
-	// client-identity.md). They never add permissions; RLS uses the agent
-	// only to isolate agent-private data.
-	AgentID   uuid.UUID `json:"-"`
-	SessionID uuid.UUID `json:"-"`
-	// OrgID is the organization the credential acts in; uuid.Nil when the
-	// caller is not bound to one.
-	OrgID uuid.UUID `json:"-"`
+	Grants      Grants      `json:"-"`
 }
+
+// Grants are the repos and orgs a caller may reach. A wider grant implies
+// the narrower ones: an admin repo is writable and readable.
+type Grants struct {
+	ReadRepos, WriteRepos, AdminRepos []uuid.UUID
+	ReadOrgs, AdminOrgs               []uuid.UUID
+}
+
+// CanRead says whether the caller may read the repo.
+func (c Caller) CanRead(repo uuid.UUID) bool {
+	return slices.Contains(c.Grants.ReadRepos, repo) || c.CanWrite(repo)
+}
+
+// CanWrite says whether the caller may write the repo's graph.
+func (c Caller) CanWrite(repo uuid.UUID) bool {
+	return slices.Contains(c.Grants.WriteRepos, repo) || c.CanAdmin(repo)
+}
+
+// CanAdmin says whether the caller administers the repo.
+func (c Caller) CanAdmin(repo uuid.UUID) bool { return slices.Contains(c.Grants.AdminRepos, repo) }
+
+// CanAdminOrg says whether the caller administers the org.
+func (c Caller) CanAdminOrg(org uuid.UUID) bool { return slices.Contains(c.Grants.AdminOrgs, org) }
 
 // Actor is the transaction identity for c.
 func (c Caller) Actor() postgres.Actor {
-	return postgres.Actor{ID: c.ID, AuthMethod: c.AuthMethod, AgentID: c.AgentID, OrgID: c.OrgID}
+	g := c.Grants
+	return postgres.Actor{ID: c.ID, ReadRepos: g.ReadRepos, WriteRepos: g.WriteRepos, AdminRepos: g.AdminRepos,
+		ReadOrgs: g.ReadOrgs, AdminOrgs: g.AdminOrgs}
+}
+
+// Repo is a Hagane repo as the graph keys it: its id, its org's, and its
+// name for display.
+type Repo struct {
+	ID    uuid.UUID
+	OrgID uuid.UUID
+	Name  string
 }
 
 var (

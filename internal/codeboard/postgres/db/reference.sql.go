@@ -7,7 +7,6 @@ package db
 
 import (
 	"context"
-	"time"
 
 	"github.com/google/uuid"
 )
@@ -121,26 +120,13 @@ func (q *Queries) GetReferenceFetch(ctx context.Context, arg GetReferenceFetchPa
 }
 
 const getReferenceTier = `-- name: GetReferenceTier :one
-SELECT t.org_id, t.principal_id, s.path, t.created_at
-FROM reference_tier t JOIN scopes s ON s.id = t.org_id
+SELECT t.org_id, t.principal_id, t.created_at FROM reference_tier t
 `
 
-type GetReferenceTierRow struct {
-	OrgID       uuid.UUID
-	PrincipalID uuid.UUID
-	Path        string
-	CreatedAt   time.Time
-}
-
-func (q *Queries) GetReferenceTier(ctx context.Context) (GetReferenceTierRow, error) {
+func (q *Queries) GetReferenceTier(ctx context.Context) (ReferenceTier, error) {
 	row := q.db.QueryRow(ctx, getReferenceTier)
-	var i GetReferenceTierRow
-	err := row.Scan(
-		&i.OrgID,
-		&i.PrincipalID,
-		&i.Path,
-		&i.CreatedAt,
-	)
+	var i ReferenceTier
+	err := row.Scan(&i.OrgID, &i.PrincipalID, &i.CreatedAt)
 	return i, err
 }
 
@@ -152,8 +138,8 @@ WITH RECURSIVE reach(f, n) AS (
     SELECT r.f, e.dst FROM reach r
     JOIN code_edges e ON e.src = r.n AND e.graph_id = $1 AND e.kind IN ('calls', 'indirect_call')
 )
-INSERT INTO code_callback_summaries (org_id, scope_id, graph_id, func_node, slot_node)
-SELECT DISTINCT g.org_id, g.scope_id, g.id, r.f, e.dst
+INSERT INTO code_callback_summaries (org_id, repo_id, graph_id, func_node, slot_node)
+SELECT DISTINCT g.org_id, g.repo_id, g.id, r.f, e.dst
 FROM reach r
 JOIN code_edges e ON e.src = r.n AND e.graph_id = $1 AND e.kind = 'invokes'
 JOIN code_graphs g ON g.id = $1
@@ -292,13 +278,13 @@ func (q *Queries) RecordReferenceFetchOK(ctx context.Context, arg RecordReferenc
 const referenceGraph = `-- name: ReferenceGraph :one
 SELECT g.id, coalesce(g.head_commit, '')::text AS head_commit, coalesce(g.extractor, '')::text AS extractor
 FROM code_graphs g JOIN code_repos r ON r.id = g.repo_id
-WHERE r.scope_id = $1 AND r.name = $2 AND g.ref = $3
+WHERE r.org_id = $1 AND r.name = $2 AND g.ref = $3
 `
 
 type ReferenceGraphParams struct {
-	ScopeID uuid.UUID
-	Repo    string
-	Ref     string
+	OrgID uuid.UUID
+	Repo  string
+	Ref   string
 }
 
 type ReferenceGraphRow struct {
@@ -308,7 +294,7 @@ type ReferenceGraphRow struct {
 }
 
 func (q *Queries) ReferenceGraph(ctx context.Context, arg ReferenceGraphParams) (ReferenceGraphRow, error) {
-	row := q.db.QueryRow(ctx, referenceGraph, arg.ScopeID, arg.Repo, arg.Ref)
+	row := q.db.QueryRow(ctx, referenceGraph, arg.OrgID, arg.Repo, arg.Ref)
 	var i ReferenceGraphRow
 	err := row.Scan(&i.ID, &i.HeadCommit, &i.Extractor)
 	return i, err

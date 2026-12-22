@@ -6,8 +6,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/hyperspike/hagane/internal/codeboard/access"
 	"github.com/hyperspike/hagane/internal/codeboard/codegraph"
-	"github.com/hyperspike/hagane/internal/codeboard/memory"
+	"github.com/hyperspike/hagane/internal/codeboard/testdb"
 )
 
 // searchRepo has identifiers that full-text and LIKE handle badly: camelCase,
@@ -36,7 +37,7 @@ func searchRepo() []codegraph.File {
 func TestFuzzyFindNodes(t *testing.T) {
 	f := newGraphFixture(t)
 	f.ingest(t, f.writer, codegraph.IngestInput{Commit: c1, Full: true, Files: searchRepo()})
-	ref := codegraph.GraphRef{Scope: "acme/platform/payments", Repo: "payments-api", Ref: "main"}
+	ref := codegraph.GraphRef{RepoID: testdb.RepoID("acme/platform/payments"), Ref: "main"}
 	ctx := context.Background()
 
 	for _, c := range []struct {
@@ -71,14 +72,14 @@ func TestFuzzyFindNodes(t *testing.T) {
 	if _, got, err := f.graphs.FuzzyFindNodes(ctx, f.writer, ref, "zzqxwv", nil, "", 5); err != nil || len(got) != 0 {
 		t.Errorf("unrelated query: got %v, %v; want no matches", matchKeys(got), err)
 	}
-	var ve *memory.ValidationError
+	var ve *access.ValidationError
 	if _, _, err := f.graphs.FuzzyFindNodes(ctx, f.writer, ref, " ab ", nil, "", 5); !errors.As(err, &ve) {
 		t.Errorf("two-character query: err = %v, want a validation error", err)
 	}
 
 	// A principal who cannot read the scope gets no results, not someone
 	// else's nodes.
-	outsider := f.member(t, "Billing reader", "acme/platform/billing", memory.RoleReader, false)
+	outsider := f.member(t, "Billing reader", "acme/platform/billing", testdb.Reader, false)
 	if _, got, err := f.graphs.FuzzyFindNodes(ctx, outsider, ref, "parseConfigFile", nil, "", 5); err == nil || len(got) != 0 {
 		t.Errorf("outsider: got %v, err %v; want an error and no nodes", matchKeys(got), err)
 	}
@@ -98,7 +99,7 @@ func matchKeys(ns []codegraph.NodeView) []string {
 func TestFindNodesFallsBackToFuzzy(t *testing.T) {
 	f := newGraphFixture(t)
 	f.ingest(t, f.writer, codegraph.IngestInput{Commit: c1, Full: true, Files: searchRepo()})
-	ref := codegraph.GraphRef{Scope: "acme/platform/payments", Repo: "payments-api", Ref: "main"}
+	ref := codegraph.GraphRef{RepoID: testdb.RepoID("acme/platform/payments"), Ref: "main"}
 	ctx := context.Background()
 	find := func(query string, kinds ...string) []codegraph.NodeView {
 		t.Helper()
@@ -136,7 +137,7 @@ func TestFindNodesFallsBackToFuzzy(t *testing.T) {
 func TestFindNodesWithinAPath(t *testing.T) {
 	f := newGraphFixture(t)
 	f.ingest(t, f.writer, codegraph.IngestInput{Commit: c1, Full: true, Files: searchRepo()})
-	ref := codegraph.GraphRef{Scope: "acme/platform/payments", Repo: "payments-api", Ref: "main"}
+	ref := codegraph.GraphRef{RepoID: testdb.RepoID("acme/platform/payments"), Ref: "main"}
 	ctx := context.Background()
 	find := func(query, prefix string) []string {
 		t.Helper()

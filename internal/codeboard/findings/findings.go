@@ -22,11 +22,11 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/hyperspike/hagane/internal/codeboard/access"
 	"github.com/hyperspike/hagane/internal/codeboard/codegraph"
-	"github.com/hyperspike/hagane/internal/codeboard/memory"
 	"github.com/hyperspike/hagane/internal/codeboard/postgres"
 	"github.com/hyperspike/hagane/internal/codeboard/postgres/db"
 	"github.com/hyperspike/hagane/internal/codeboard/secrets"
@@ -48,9 +48,6 @@ const (
 type Service struct {
 	pool   *pgxpool.Pool
 	graphs *codegraph.Service
-	// AfterUpload, when set, runs after an upload commits (todos re-check
-	// the findings they cite). It must not fail the upload.
-	AfterUpload func(ctx context.Context, p access.Caller, scope, repo, ref string)
 }
 
 // New returns the service.
@@ -61,8 +58,9 @@ func New(pool *pgxpool.Pool, graphs *codegraph.Service) *Service {
 // UploadInput is one upload: the runs of a SARIF log for a branch at a
 // commit.
 type UploadInput struct {
-	Scope, Repo, Ref, Commit string
-	Runs                     []Run
+	RepoID      uuid.UUID
+	Ref, Commit string
+	Runs        []Run
 }
 
 // ToolResult says what an upload did for one tool.
@@ -132,19 +130,16 @@ func (s *Service) Upload(ctx context.Context, p access.Caller, in UploadInput) (
 	if total > MaxFindings {
 		return out, &access.ValidationError{Msg: fmt.Sprintf("an upload has at most %d findings; this has %d", MaxFindings, total)}
 	}
-	g, locate, err := s.graphs.Locate(ctx, p, codegraph.GraphRef{Scope: in.Scope, Repo: in.Repo, Ref: in.Ref}, keys(paths))
+	g, locate, err := s.graphs.Locate(ctx, p, codegraph.GraphRef{RepoID: in.RepoID, Ref: in.Ref}, keys(paths))
 	if err != nil {
 		return out, err
 	}
 	out.Graph = g
+	if !p.CanWrite(in.RepoID) {
+		return out, access.ErrForbidden
+	}
+	sc := g.Owner()
 	err = postgres.WithActorTx(ctx, s.pool, p.Actor(), func(tx postgres.Tx) error {
-		sc, err := memory.ResolveScopeTx(ctx, tx.Q, in.Scope)
-		if err != nil {
-			return err
-		}
-		if err := memory.RequireRoleTx(ctx, tx.Q, p, sc.ID, memory.RoleWriter); err != nil {
-			return err
-		}
 		styleOn, err := tx.Q.FindingStyleEnabled(ctx, sc.ID)
 		if err != nil {
 			return err
@@ -153,13 +148,13 @@ func (s *Service) Upload(ctx context.Context, p access.Caller, in UploadInput) (
 		for _, tool := range tools {
 			run := byTool[tool]
 			res := ToolResult{Tool: tool, Skipped: run.Skipped}
-			params := db.InsertFindingsParams{OrgID: sc.OrgID, ScopeID: sc.ID, Repo: g.Repo, Ref: g.Ref, FoundCommit: in.Commit,
+			params := db.InsertFindingsParams{OrgID: sc.OrgID, RepoID: sc.ID, Ref: g.Ref, FoundCommit: in.Commit,
 				Tool: tool, ToolVersion: truncate(run.Version, maxTool), UploadedBy: p.ID}
-			prev, err := tx.Q.ToolFindings(ctx, db.ToolFindingsParams{ScopeID: sc.ID, Repo: g.Repo, Ref: g.Ref, Tool: tool})
+			prev, err := tx.Q.ToolFindings(ctx, db.ToolFindingsParams{RepoID: sc.ID, Ref: g.Ref, Tool: tool})
 			if err != nil {
 				return err
 			}
-			uploaded, err := tx.Q.ToolUploaded(ctx, db.ToolUploadedParams{ScopeID: sc.ID, Repo: g.Repo, Ref: g.Ref, Tool: tool})
+			uploaded, err := tx.Q.ToolUploaded(ctx, db.ToolUploadedParams{RepoID: sc.ID, Ref: g.Ref, Tool: tool})
 			if err != nil {
 				return err
 			}
@@ -216,7 +211,7 @@ func (s *Service) Upload(ctx context.Context, p access.Caller, in UploadInput) (
 						r.Path, int(r.StartLine), node, r.Message, r.Suppressed}})
 				}
 			}
-			if res.Replaced, err = tx.Q.DeleteToolFindings(ctx, db.DeleteToolFindingsParams{ScopeID: sc.ID, Repo: g.Repo,
+			if res.Replaced, err = tx.Q.DeleteToolFindings(ctx, db.DeleteToolFindingsParams{RepoID: sc.ID,
 				Ref: g.Ref, Tool: tool}); err != nil {
 				return err
 			}
@@ -230,12 +225,8 @@ func (s *Service) Upload(ctx context.Context, p access.Caller, in UploadInput) (
 			}
 			out.Tools = append(out.Tools, res)
 		}
-		return memory.AuditTx(ctx, tx, sc.OrgID, p.ID, "code_findings.upload", "scope", sc.ID.String(), &sc.ID,
-			map[string]any{"repo": g.Repo, "ref": g.Ref, "tools": len(tools), "findings": total})
+		return nil
 	})
-	if err == nil && s.AfterUpload != nil {
-		s.AfterUpload(context.WithoutCancel(ctx), p, in.Scope, g.Repo, g.Ref)
-	}
 	return out, err
 }
 
@@ -293,7 +284,8 @@ func cleanPath(p string) (string, bool) {
 
 // ListInput selects findings of a branch.
 type ListInput struct {
-	Scope, Repo, Ref string
+	RepoID uuid.UUID
+	Ref    string
 	// Path is a file, or a directory (every file under it).
 	Path, Node, Rule, Tool, Severity, Category string
 	IncludeSuppressed                          bool
@@ -371,28 +363,25 @@ func (s *Service) List(ctx context.Context, p access.Caller, in ListInput) (List
 		limit = DefaultLimit
 	}
 	limit = min(limit, MaxLimit)
-	g, _, err := s.graphs.Locate(ctx, p, codegraph.GraphRef{Scope: in.Scope, Repo: in.Repo, Ref: in.Ref}, nil)
+	g, _, err := s.graphs.Locate(ctx, p, codegraph.GraphRef{RepoID: in.RepoID, Ref: in.Ref}, nil)
 	if err != nil {
 		return out, err
 	}
 	out.Graph = g
 	var base codegraph.Graph
 	if in.Baseline != nil {
-		if base, _, err = s.graphs.Locate(ctx, p, codegraph.GraphRef{Scope: in.Scope, Repo: g.Repo, Ref: strings.TrimSpace(*in.Baseline)}, nil); err != nil {
+		if base, _, err = s.graphs.Locate(ctx, p, codegraph.GraphRef{RepoID: in.RepoID, Ref: strings.TrimSpace(*in.Baseline)}, nil); err != nil {
 			return out, err
 		}
 		out.Baseline = &base
 	}
+	if !p.CanWrite(in.RepoID) {
+		return out, access.ErrForbidden
+	}
+	sc := g.Owner()
 	err = postgres.WithActorTx(ctx, s.pool, p.Actor(), func(tx postgres.Tx) error {
-		sc, err := memory.ResolveScopeTx(ctx, tx.Q, in.Scope)
-		if err != nil {
-			return err
-		}
-		if err := memory.RequireRoleTx(ctx, tx.Q, p, sc.ID, memory.RoleWriter); err != nil {
-			return err
-		}
 		dir := strings.TrimSuffix(in.Path, "/")
-		rows, err := tx.Q.ListFindings(ctx, db.ListFindingsParams{ScopeID: sc.ID, Repo: g.Repo, Ref: g.Ref, Path: dir,
+		rows, err := tx.Q.ListFindings(ctx, db.ListFindingsParams{RepoID: sc.ID, Ref: g.Ref, Path: dir,
 			PathPrefix: likePrefix(dir), NodeKey: in.Node, RuleID: in.Rule, Tool: in.Tool, Severity: in.Severity,
 			Category: in.Category, IncludeSuppressed: in.IncludeSuppressed, MaxRows: int32(limit)})
 		if err != nil {
@@ -402,11 +391,11 @@ func (s *Service) List(ctx context.Context, p access.Caller, in ListInput) (List
 			out.Findings = append(out.Findings, stored(r))
 		}
 		if out.Baseline != nil {
-			if err := markBaseline(ctx, tx.Q, sc, Branch{Repo: g.Repo, Ref: g.Ref}, Branch{Repo: base.Repo, Ref: base.Ref}, &out); err != nil {
+			if err := markBaseline(ctx, tx.Q, sc, Branch{RepoID: sc.ID, Ref: g.Ref}, Branch{RepoID: sc.ID, Ref: base.Ref}, &out); err != nil {
 				return err
 			}
 		}
-		counts, err := tx.Q.FindingCounts(ctx, db.FindingCountsParams{ScopeID: sc.ID, Repo: g.Repo, Ref: g.Ref})
+		counts, err := tx.Q.FindingCounts(ctx, db.FindingCountsParams{RepoID: sc.ID, Ref: g.Ref})
 		for _, c := range counts {
 			out.Counts = append(out.Counts, Count{Tool: c.Tool, RuleID: c.RuleID, Category: c.Category, N: int(c.N)})
 		}
@@ -418,9 +407,9 @@ func (s *Service) List(ctx context.Context, p access.Caller, in ListInput) (List
 // markBaseline compares the branch's findings with the baseline's by key,
 // for the tools that uploaded to both: it marks the listed findings the
 // baseline has and counts the unsuppressed ones it lacks.
-func markBaseline(ctx context.Context, q *db.Queries, sc db.Scope, head, base Branch, out *Listed) error {
+func markBaseline(ctx context.Context, q *db.Queries, sc access.Repo, head, base Branch, out *Listed) error {
 	read := func(b Branch) ([]db.CodeFinding, map[string]bool, error) {
-		rows, err := q.BranchFindings(ctx, db.BranchFindingsParams{ScopeID: sc.ID, Repo: b.Repo, Ref: b.Ref, MaxRows: maxDiffRows})
+		rows, err := q.BranchFindings(ctx, db.BranchFindingsParams{RepoID: sc.ID, Ref: b.Ref, MaxRows: maxDiffRows})
 		if err != nil {
 			return nil, nil, err
 		}
@@ -529,7 +518,7 @@ type change struct {
 
 // logUpload records one tool's upload and what it introduced and fixed,
 // and drops the branch's oldest uploads of the tool past keepUploads.
-func logUpload(ctx context.Context, q *db.Queries, sc db.Scope, g codegraph.Graph, tool, commit string, p access.Caller,
+func logUpload(ctx context.Context, q *db.Queries, sc access.Repo, g codegraph.Graph, tool, commit string, p access.Caller,
 	res *ToolResult, changes []change) error {
 	for _, c := range changes {
 		if c.kind == Introduced {
@@ -538,14 +527,14 @@ func logUpload(ctx context.Context, q *db.Queries, sc db.Scope, g codegraph.Grap
 			res.Fixed++
 		}
 	}
-	id, err := q.InsertFindingUpload(ctx, db.InsertFindingUploadParams{OrgID: sc.OrgID, ScopeID: sc.ID, Repo: g.Repo, Ref: g.Ref,
+	id, err := q.InsertFindingUpload(ctx, db.InsertFindingUploadParams{OrgID: sc.OrgID, RepoID: sc.ID, Ref: g.Ref,
 		Tool: tool, CommitSha: commit, Findings: int32(res.Stored), Introduced: int32(res.Introduced), Fixed: int32(res.Fixed),
 		Baseline: res.Baseline, UploadedBy: p.ID})
 	if err != nil {
 		return access.MapDBError(err)
 	}
 	if len(changes) > 0 {
-		args := db.InsertFindingChangesParams{UploadID: id, OrgID: sc.OrgID, ScopeID: sc.ID}
+		args := db.InsertFindingChangesParams{UploadID: id, OrgID: sc.OrgID, RepoID: sc.ID}
 		for _, c := range changes {
 			r := c.row
 			args.Changes = append(args.Changes, c.kind)
@@ -563,7 +552,7 @@ func logUpload(ctx context.Context, q *db.Queries, sc db.Scope, g codegraph.Grap
 			return access.MapDBError(err)
 		}
 	}
-	_, err = q.PruneFindingUploads(ctx, db.PruneFindingUploadsParams{ScopeID: sc.ID, Repo: g.Repo, Ref: g.Ref, Tool: tool,
+	_, err = q.PruneFindingUploads(ctx, db.PruneFindingUploadsParams{RepoID: sc.ID, Ref: g.Ref, Tool: tool,
 		Older: keepUploads - 1})
 	return err
 }

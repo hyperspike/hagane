@@ -17,7 +17,7 @@ import (
 func TestCheckSchema(t *testing.T) {
 	d := testdb.NewDB(t)
 	ctx := context.Background()
-	runtime := map[string]*pgxpool.Pool{"app": d.App, "worker": d.Worker, "mirror": d.Mirror, "graph": d.Graph}
+	runtime := map[string]*pgxpool.Pool{"app": d.App, "worker": d.Worker, "graph": d.Graph}
 	for name, pool := range runtime {
 		if err := postgres.CheckSchema(ctx, pool); err != nil {
 			t.Errorf("%s on a migrated database: %v", name, err)

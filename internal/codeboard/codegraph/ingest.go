@@ -2,28 +2,21 @@ package codegraph
 
 import (
 	"context"
-	"errors"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/hyperspike/hagane/internal/codeboard/access"
-	"github.com/hyperspike/hagane/internal/codeboard/memory"
 	"github.com/hyperspike/hagane/internal/codeboard/postgres"
 	"github.com/hyperspike/hagane/internal/codeboard/postgres/db"
-	"github.com/hyperspike/hagane/internal/codeboard/sourcepolicy"
 )
 
 // Service reads and writes code graphs as the app role, under RLS.
 type Service struct {
 	pool *pgxpool.Pool
-	mem  *memory.Service
 	// Semantic enables SearchNodes; the zero value disables it.
 	Semantic Semantic
-	// Policy, when set, enables Source (stored source,
-	// docs/decisions/source-on-server.md).
-	Policy *sourcepolicy.Service
 	// Observer, when set, receives lookup measurements (observe.go).
 	Observer LookupObserver
 	// QueryTimeout bounds each graph read: zero is DefaultQueryTimeout,
@@ -35,37 +28,17 @@ type Service struct {
 	// app pool, every switch between them would reload one (2.1 s for the
 	// LAN stack's tier). It must connect as the app pool does.
 	DependencyPool *pgxpool.Pool
-	// AfterIngest, when set, runs after each ingest of a repository branch
-	// commits, as the ingesting principal (todos re-check the problems they
-	// cite and tell claimants, docs/decisions/todos.md). It must not fail
-	// the ingest: it logs its own errors.
-	AfterIngest func(ctx context.Context, p access.Caller, scope string, res IngestResult)
 }
 
-// afterIngest runs AfterIngest, detached from the caller's cancellation
-// and bounded, so a slow check cannot hold the ingest's caller forever.
-func (s *Service) afterIngest(ctx context.Context, p access.Caller, scope string, res IngestResult) {
-	if s.AfterIngest == nil {
-		return
-	}
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), afterIngestTimeout)
-	defer cancel()
-	s.AfterIngest(ctx, p, scope, res)
-}
-
-// afterIngestTimeout bounds AfterIngest.
-const afterIngestTimeout = 30 * time.Second
-
-// NewService returns a code graph service on the app pool. mem records
-// refused actions in the audit log, as memory operations do.
-func NewService(pool *pgxpool.Pool, mem *memory.Service) *Service {
-	return &Service{pool: pool, mem: mem}
+// NewService returns a code graph service on the app pool.
+func NewService(pool *pgxpool.Pool) *Service {
+	return &Service{pool: pool}
 }
 
 // Ingest applies one commit's extraction to the graph of in.Repo at in.Ref,
 // creating the repository and graph on first use. In one transaction it:
 //
-//  1. requires writer on the owning scope (hidden scopes are ErrNotFound);
+//  1. requires write on the repo (an unreadable repo is ErrNotFound);
 //  2. locks the graph and checks in.BaseCommit against the current head
 //     (*ConflictError if another client moved it);
 //  3. deletes edges that originate in the changed and removed files;
@@ -76,7 +49,7 @@ func NewService(pool *pgxpool.Pool, mem *memory.Service) *Service {
 //  6. inserts the files' edges, resolving target keys against the ingest
 //     and the existing graph (unknown targets are counted and dropped);
 //  7. advances the head, marks analytics due, enqueues symbol embedding
-//     for each enabled model, and logs and audits the ingest.
+//     for each enabled model, and logs the ingest.
 //
 // With in.Full, steps 3 and 5 apply to the whole graph. Every ingest after
 // the first also records which nodes and edges it added, removed or
@@ -93,12 +66,8 @@ func (s *Service) Ingest(ctx context.Context, p access.Caller, in IngestInput) (
 		return err
 	})
 	if err != nil {
-		if s.mem != nil {
-			s.mem.AuditDenial(ctx, p, "code_graph.ingest", "scope", in.Scope, err)
-		}
 		return IngestResult{}, err
 	}
-	s.afterIngest(ctx, p, in.Scope, res)
 	return res, nil
 }
 
@@ -174,18 +143,36 @@ func summarize(ctx context.Context, src parts) (partSummary, error) {
 	return s, nil
 }
 
-// writerOf authorizes an ingest by p as a writer on the scope itself.
-func writerOf(p access.Caller) func(context.Context, *db.Queries, db.Scope) error {
-	return func(ctx context.Context, q *db.Queries, sc db.Scope) error {
-		if err := memory.RequireRoleTx(ctx, q, p, sc.ID, memory.RoleWriter); err != nil {
-			if errors.Is(err, memory.ErrInherited) {
-				// Graphs, like memories, are written only in their own scope.
-				return access.ErrForbidden
-			}
-			return err
-		}
+// writerOf authorizes an ingest by p as a writer of the repo.
+func writerOf(p access.Caller) func(access.Repo) error {
+	return func(r access.Repo) error { return requireWrite(p, r.ID) }
+}
+
+// requireWrite is nil when p may write repo, ErrForbidden when it may only
+// read it, and ErrNotFound otherwise.
+func requireWrite(p access.Caller, repo uuid.UUID) error {
+	switch {
+	case repo == uuid.Nil:
+		return &access.ValidationError{Msg: "a repo is required"}
+	case p.CanWrite(repo):
 		return nil
+	case p.CanRead(repo):
+		return access.ErrForbidden
 	}
+	return access.ErrNotFound
+}
+
+// requireAdmin is requireWrite for administering repo.
+func requireAdmin(p access.Caller, repo uuid.UUID) error {
+	switch {
+	case repo == uuid.Nil:
+		return &access.ValidationError{Msg: "a repo is required"}
+	case p.CanAdmin(repo):
+		return nil
+	case p.CanRead(repo):
+		return access.ErrForbidden
+	}
+	return access.ErrNotFound
 }
 
 // IngestReference applies a dependency version's graph to the public
@@ -202,9 +189,11 @@ func (s *Service) IngestReference(ctx context.Context, p uuid.UUID, org uuid.UUI
 	var res IngestResult
 	err = postgres.WithTx(ctx, s.pool, p, func(tx postgres.Tx) error {
 		var err error
+		// A dependency's repo is named by what it is, never by the caller.
+		in.OrgID, in.RepoID = org, ReferenceRepoID(org, in.Repo)
 		res, err = ingest(ctx, tx, access.Caller{ID: p, Kind: "service"}, in, onePart(v),
-			func(_ context.Context, _ *db.Queries, sc db.Scope) error {
-				if sc.ID != org {
+			func(r access.Repo) error {
+				if r.OrgID != org {
 					return access.ErrForbidden
 				}
 				return nil
@@ -215,33 +204,36 @@ func (s *Service) IngestReference(ctx context.Context, p uuid.UUID, org uuid.UUI
 }
 
 // ingest applies hdr's commit from src's parts, once authorize accepts the
-// scope. hdr carries the scope, repository, ref, commits, extractor and
-// Full; its Files are ignored.
+// repo. hdr carries the repository, ref, commits, extractor and Full; its
+// Files are ignored.
 func ingest(ctx context.Context, tx postgres.Tx, p access.Caller, hdr IngestInput, src parts,
-	authorize func(context.Context, *db.Queries, db.Scope) error) (IngestResult, error) {
+	authorize func(access.Repo) error) (IngestResult, error) {
 	q := tx.Q
 	sum, err := summarize(ctx, src)
 	if err != nil {
 		return IngestResult{}, err
 	}
 	v := &validated{IngestInput: hdr}
-	sc, err := memory.ResolveScopeTx(ctx, q, v.Scope)
-	if err != nil {
-		return IngestResult{}, err
+	sc := access.Repo{ID: v.RepoID, OrgID: v.OrgID, Name: v.Repo}
+	if sc.ID == uuid.Nil || sc.OrgID == uuid.Nil {
+		return IngestResult{}, invalidf("repo_id and org_id are required")
 	}
-	if err := authorize(ctx, q, sc); err != nil {
+	if err := authorize(sc); err != nil {
 		return IngestResult{}, err
 	}
 
-	if err := q.EnsureCodeRepo(ctx, db.EnsureCodeRepoParams{OrgID: sc.OrgID, ScopeID: sc.ID, Name: v.Repo, CreatedBy: p.ID}); err != nil {
+	if err := q.EnsureCodeRepo(ctx, db.EnsureCodeRepoParams{ID: sc.ID, OrgID: sc.OrgID, Name: v.Repo, CreatedBy: p.ID}); err != nil {
 		return IngestResult{}, access.MapDBError(err)
 	}
-	repo, err := q.GetCodeRepo(ctx, db.GetCodeRepoParams{ScopeID: sc.ID, Name: v.Repo})
+	repo, err := q.GetCodeRepo(ctx, sc.ID)
 	if err != nil {
 		return IngestResult{}, access.MapDBError(err)
 	}
+	if repo.OrgID != sc.OrgID {
+		return IngestResult{}, invalidf("repo %s is in another organization", sc.ID)
+	}
 	if err := q.EnsureCodeGraph(ctx, db.EnsureCodeGraphParams{
-		OrgID: sc.OrgID, ScopeID: sc.ID, RepoID: repo.ID, Ref: v.Ref, CreatedBy: p.ID,
+		OrgID: sc.OrgID, RepoID: repo.ID, Ref: v.Ref, CreatedBy: p.ID,
 	}); err != nil {
 		return IngestResult{}, access.MapDBError(err)
 	}
@@ -378,7 +370,7 @@ func ingest(ctx context.Context, tx postgres.Tx, p access.Caller, hdr IngestInpu
 		base = &b
 	}
 	cp := db.InsertCodeGraphCommitParams{
-		OrgID: sc.OrgID, ScopeID: sc.ID, GraphID: g.ID, CommitSha: v.Commit, BaseCommit: base, FullExtract: v.Full,
+		OrgID: sc.OrgID, RepoID: sc.ID, GraphID: g.ID, CommitSha: v.Commit, BaseCommit: base, FullExtract: v.Full,
 		FilesChanged: int32(res.FilesChanged), FilesRemoved: int32(res.FilesRemoved),
 		NodesWritten: int32(res.NodesWritten), EdgesWritten: int32(res.EdgesWritten),
 		Extractor: v.Extractor, Attribution: access.AttributionJSON(ctx), IngestedBy: p.ID,
@@ -399,21 +391,13 @@ func ingest(ctx context.Context, tx postgres.Tx, p access.Caller, hdr IngestInpu
 			return IngestResult{}, err
 		}
 	}
-	scopeID := sc.ID
-	return res, memory.AuditTx(ctx, tx, sc.OrgID, p.ID, "code_graph.ingest", "code_graph", g.ID.String(), &scopeID,
-		map[string]any{
-			"repo": v.Repo, "ref": v.Ref, "commit": v.Commit, "full": v.Full, "state_version": res.StateVersion,
-			"files_changed": res.FilesChanged, "files_removed": res.FilesRemoved, "nodes_written": res.NodesWritten,
-			"nodes_deleted": res.NodesDeleted, "edges_written": res.EdgesWritten,
-			"edges_unresolved": res.EdgesUnresolved, "fields_redacted": res.FieldsRedacted,
-			"external_refs_written": res.ExternalRefsWritten,
-		})
+	return res, nil
 }
 
-func upsertNodes(ctx context.Context, q *db.Queries, org, scope, graph uuid.UUID, v *validated, cl *changeLog) error {
+func upsertNodes(ctx context.Context, q *db.Queries, org, repo, graph uuid.UUID, v *validated, cl *changeLog) error {
 	var b db.UpsertCodeNodesParams
 	reset := func() {
-		b = db.UpsertCodeNodesParams{OrgID: org, ScopeID: scope, GraphID: graph}
+		b = db.UpsertCodeNodesParams{OrgID: org, RepoID: repo, GraphID: graph}
 	}
 	flush := func() error {
 		if len(b.Keys) == 0 {
@@ -456,7 +440,7 @@ func upsertNodes(ctx context.Context, q *db.Queries, org, scope, graph uuid.UUID
 // telling cl (when set) each edge inserted. It returns the rows written and
 // the number of edges dropped because their target key does not exist in
 // the graph.
-func insertEdges(ctx context.Context, q *db.Queries, org, scope, graph uuid.UUID, v *validated, cl *changeLog) (written int64, unresolved int, err error) {
+func insertEdges(ctx context.Context, q *db.Queries, org, repo, graph uuid.UUID, v *validated, cl *changeLog) (written int64, unresolved int, err error) {
 	if v.edges == 0 {
 		return 0, 0, nil
 	}
@@ -502,7 +486,7 @@ func insertEdges(ctx context.Context, q *db.Queries, org, scope, graph uuid.UUID
 	}
 
 	var b db.InsertCodeEdgesParams
-	reset := func() { b = db.InsertCodeEdgesParams{OrgID: org, ScopeID: scope, GraphID: graph} }
+	reset := func() { b = db.InsertCodeEdgesParams{OrgID: org, RepoID: repo, GraphID: graph} }
 	flush := func() error {
 		if len(b.Srcs) == 0 {
 			return nil
@@ -549,7 +533,7 @@ func insertEdges(ctx context.Context, q *db.Queries, org, scope, graph uuid.UUID
 // insertExternalRefs writes v's external references, resolving their
 // sources to node ids (every source is a node of its own file, so all
 // resolve once the part's nodes are written).
-func insertExternalRefs(ctx context.Context, q *db.Queries, org, scope, graph uuid.UUID, v *validated) (int64, error) {
+func insertExternalRefs(ctx context.Context, q *db.Queries, org, repo, graph uuid.UUID, v *validated) (int64, error) {
 	if v.externals == 0 {
 		return 0, nil
 	}
@@ -596,7 +580,7 @@ func insertExternalRefs(ctx context.Context, q *db.Queries, org, scope, graph uu
 
 	var written int64
 	var b db.InsertCodeExternalRefsParams
-	reset := func() { b = db.InsertCodeExternalRefsParams{OrgID: org, ScopeID: scope, GraphID: graph} }
+	reset := func() { b = db.InsertCodeExternalRefsParams{OrgID: org, RepoID: repo, GraphID: graph} }
 	flush := func() error {
 		if len(b.Srcs) == 0 {
 			return nil

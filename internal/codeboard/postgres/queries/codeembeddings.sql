@@ -25,7 +25,7 @@ WHERE EXISTS (SELECT 1 FROM embedding_models em WHERE em.name = @model::text AND
 ON CONFLICT (dedupe_key) DO NOTHING;
 
 -- name: GetCodeGraphForEmbedding :one
-SELECT id, org_id, scope_id, state_version FROM code_graphs WHERE id = @id;
+SELECT id, org_id, repo_id, state_version FROM code_graphs WHERE id = @id;
 
 -- name: ListCodeNodesForEmbedding :many
 -- One page (by id) of a graph's embeddable nodes with the hash of the text
@@ -40,8 +40,8 @@ LIMIT @max_rows::integer;
 -- name: UpsertCodeNodeEmbedding :execrows
 -- Copies graph, org and scope from the node, so they cannot disagree; a node
 -- deleted since it was read inserts nothing.
-INSERT INTO code_node_embeddings (node_id, graph_id, org_id, scope_id, model, dimensions, text_hash, embedding)
-SELECT n.id, n.graph_id, n.org_id, n.scope_id, @model::text, @dimensions::integer, @text_hash::bytea, @embedding::vector
+INSERT INTO code_node_embeddings (node_id, graph_id, org_id, repo_id, model, dimensions, text_hash, embedding)
+SELECT n.id, n.graph_id, n.org_id, n.repo_id, @model::text, @dimensions::integer, @text_hash::bytea, @embedding::vector
 FROM code_nodes n
 WHERE n.id = @node_id
 ON CONFLICT (node_id, model) DO UPDATE

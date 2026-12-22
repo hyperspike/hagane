@@ -8,7 +8,6 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/hyperspike/hagane/internal/codeboard/access"
-	"github.com/hyperspike/hagane/internal/codeboard/memory"
 	"github.com/hyperspike/hagane/internal/codeboard/postgres/db"
 )
 
@@ -125,10 +124,10 @@ func (s *Service) Problems(ctx context.Context, p access.Caller, ref GraphRef, r
 		}
 		unavailable := ""
 		if len(findingKeys) > 0 {
-			if err := memory.RequireRoleTx(ctx, q, p, g.scope.ID, memory.RoleWriter); err != nil {
-				unavailable = "findings are visible to writers of " + g.scope.Path + " only"
+			if !p.CanWrite(g.repo.ID) {
+				unavailable = "findings are visible to writers of " + g.repo.Name + " only"
 			} else {
-				rows, err := q.FindingsByKey(ctx, db.FindingsByKeyParams{ScopeID: g.scope.ID, Repo: g.Repo, Ref: g.Ref, Keys: findingKeys})
+				rows, err := q.FindingsByKey(ctx, db.FindingsByKeyParams{RepoID: g.repo.ID, Ref: g.Ref, Keys: findingKeys})
 				if err != nil {
 					return err
 				}

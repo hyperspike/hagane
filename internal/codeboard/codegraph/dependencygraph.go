@@ -68,9 +68,9 @@ func resolveDependencyGraph(ctx context.Context, q *db.Queries, dep string) (Gra
 	g := Graph{ID: r.ID, Repo: r.Repo, Ref: r.Ref, HeadCommit: deref(r.HeadCommit), Extractor: deref(r.Extractor),
 		StateVersion: r.StateVersion, AnalyticsPending: r.AnalyticsDue, UpdatedAt: r.UpdatedAt,
 		Dependency: repo + "@" + version, ThirdParty: true}
-	// The tier's organization root holds every dependency graph; the app
-	// cannot read its scope row, so it is described here.
-	g.scope = db.Scope{ID: r.OrgID, OrgID: r.OrgID, Path: "the reference tier"}
+	// The tier's organization holds every dependency graph, a repo per
+	// package.
+	g.repo = access.Repo{ID: r.RepoID, OrgID: r.OrgID, Name: repo}
 	g.reference = true
 	return g, nil
 }
@@ -98,14 +98,14 @@ type ExternalUse struct {
 	Provenance string    `json:"provenance,omitempty"`
 }
 
-// ExternalUser is code in the caller's scopes that uses a dependency node.
+// ExternalUser is code in the caller's repos that uses a dependency node.
 type ExternalUser struct {
-	Kind  string   `json:"edge_kind"`
-	Line  int      `json:"line,omitempty"`
-	Scope string   `json:"scope"`
-	Repo  string   `json:"repo"`
-	Ref   string   `json:"ref"`
-	Node  NodeView `json:"node"`
+	Kind   string    `json:"edge_kind"`
+	Line   int       `json:"line,omitempty"`
+	RepoID uuid.UUID `json:"repo_id"`
+	Repo   string    `json:"repo"`
+	Ref    string    `json:"ref"`
+	Node   NodeView  `json:"node"`
 }
 
 // externalUses lists n's uses of dependency symbols.
@@ -153,9 +153,15 @@ func externalUsers(ctx context.Context, q *db.Queries, n uuid.UUID, limit int) (
 	}
 	out := make([]ExternalUser, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, ExternalUser{Kind: r.Kind, Line: int(r.Line), Scope: r.Scope, Repo: r.Repo, Ref: r.Ref,
+		out = append(out, ExternalUser{Kind: r.Kind, Line: int(r.Line), RepoID: r.RepoID, Repo: r.Repo, Ref: r.Ref,
 			Node: NodeView{Key: r.Key, Kind: r.NodeKind, Name: r.Name, QualifiedName: deref(r.QualifiedName), File: r.FilePath,
 				StartLine: intOf(r.StartLine)}})
 	}
 	return out, nil
+}
+
+// ReferenceRepoID is the id of a reference-tier repo: one per package name,
+// under the tier's organization, so the worker finds or creates it by name.
+func ReferenceRepoID(org uuid.UUID, name string) uuid.UUID {
+	return uuid.NewSHA1(org, []byte(name))
 }

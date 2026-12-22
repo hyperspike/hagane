@@ -80,13 +80,13 @@ func (q *Queries) EnqueueCodeEmbedJobs(ctx context.Context, arg EnqueueCodeEmbed
 }
 
 const getCodeGraphForEmbedding = `-- name: GetCodeGraphForEmbedding :one
-SELECT id, org_id, scope_id, state_version FROM code_graphs WHERE id = $1
+SELECT id, org_id, repo_id, state_version FROM code_graphs WHERE id = $1
 `
 
 type GetCodeGraphForEmbeddingRow struct {
 	ID           uuid.UUID
 	OrgID        uuid.UUID
-	ScopeID      uuid.UUID
+	RepoID       uuid.UUID
 	StateVersion int64
 }
 
@@ -96,7 +96,7 @@ func (q *Queries) GetCodeGraphForEmbedding(ctx context.Context, id uuid.UUID) (G
 	err := row.Scan(
 		&i.ID,
 		&i.OrgID,
-		&i.ScopeID,
+		&i.RepoID,
 		&i.StateVersion,
 	)
 	return i, err
@@ -184,8 +184,8 @@ func (q *Queries) ListCodeNodesForEmbedding(ctx context.Context, arg ListCodeNod
 }
 
 const upsertCodeNodeEmbedding = `-- name: UpsertCodeNodeEmbedding :execrows
-INSERT INTO code_node_embeddings (node_id, graph_id, org_id, scope_id, model, dimensions, text_hash, embedding)
-SELECT n.id, n.graph_id, n.org_id, n.scope_id, $1::text, $2::integer, $3::bytea, $4::vector
+INSERT INTO code_node_embeddings (node_id, graph_id, org_id, repo_id, model, dimensions, text_hash, embedding)
+SELECT n.id, n.graph_id, n.org_id, n.repo_id, $1::text, $2::integer, $3::bytea, $4::vector
 FROM code_nodes n
 WHERE n.id = $5
 ON CONFLICT (node_id, model) DO UPDATE

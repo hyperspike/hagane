@@ -11,7 +11,6 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/hyperspike/hagane/internal/codeboard/access"
-	"github.com/hyperspike/hagane/internal/codeboard/memory"
 	"github.com/hyperspike/hagane/internal/codeboard/postgres"
 	"github.com/hyperspike/hagane/internal/codeboard/postgres/db"
 )
@@ -43,7 +42,7 @@ type stagedPart struct {
 
 // Stage stores one part of an ingest. upload is uuid.Nil for the first
 // part, which starts an upload and returns its id; later parts must repeat
-// the first part's scope, repo, ref, commits, extractor and Full exactly.
+// the first part's repo, ref, commits, extractor and Full exactly.
 // It returns the upload id and how many parts are staged.
 func (s *Service) Stage(ctx context.Context, p access.Caller, upload uuid.UUID, part IngestInput) (uuid.UUID, int, error) {
 	v, err := validate(part)
@@ -58,18 +57,14 @@ func (s *Service) Stage(ctx context.Context, p access.Caller, upload uuid.UUID, 
 	err = postgres.WithActorTx(ctx, s.pool, p.Actor(), func(tx postgres.Tx) error {
 		q := tx.Q
 		var (
-			sc    db.Scope
 			up    db.LockIngestUploadRow
 			isNew = upload == uuid.Nil
 		)
 		if isNew {
-			if sc, err = memory.ResolveScopeTx(ctx, q, part.Scope); err != nil {
-				return err
+			if part.RepoID == uuid.Nil || part.OrgID == uuid.Nil {
+				return invalidf("repo_id and org_id are required")
 			}
-			if err := memory.RequireRoleTx(ctx, q, p, sc.ID, memory.RoleWriter); err != nil {
-				if errors.Is(err, memory.ErrInherited) {
-					return access.ErrForbidden
-				}
+			if err := requireWrite(p, part.RepoID); err != nil {
 				return err
 			}
 			var base *string
@@ -77,7 +72,7 @@ func (s *Service) Stage(ctx context.Context, p access.Caller, upload uuid.UUID, 
 				b := part.BaseCommit
 				base = &b
 			}
-			if upload, err = q.InsertIngestUpload(ctx, db.InsertIngestUploadParams{OrgID: sc.OrgID, ScopeID: sc.ID,
+			if upload, err = q.InsertIngestUpload(ctx, db.InsertIngestUploadParams{OrgID: part.OrgID, RepoID: part.RepoID,
 				PrincipalID: p.ID, Repo: part.Repo, Ref: part.Ref, CommitSha: part.Commit, BaseCommit: base,
 				FullExtract: part.Full, Extractor: part.Extractor}); err != nil {
 				return access.MapDBError(err)
@@ -102,7 +97,7 @@ func (s *Service) Stage(ctx context.Context, p access.Caller, upload uuid.UUID, 
 			return invalidf("at most %d nodes and %d edges per ingest", MaxNodes, MaxEdges)
 		}
 		if err := q.InsertIngestPart(ctx, db.InsertIngestPartParams{UploadID: upload, N: up.Parts + 1,
-			PrincipalID: p.ID, ScopeID: up.ScopeID, Payload: payload}); err != nil {
+			PrincipalID: p.ID, RepoID: up.RepoID, Payload: payload}); err != nil {
 			return access.MapDBError(err)
 		}
 		staged = int(up.Parts) + 1
@@ -157,12 +152,8 @@ func (s *Service) IngestUpload(ctx context.Context, p access.Caller, upload uuid
 		if !errors.Is(err, ErrUploadNotFound) {
 			s.dropUpload(context.WithoutCancel(ctx), p, upload)
 		}
-		if s.mem != nil {
-			s.mem.AuditDenial(ctx, p, "code_graph.ingest", "scope", last.Scope, err)
-		}
 		return IngestResult{}, err
 	}
-	s.afterIngest(ctx, p, last.Scope, res)
 	return res, nil
 }
 
@@ -198,7 +189,7 @@ func (s *Service) dropUpload(ctx context.Context, p access.Caller, upload uuid.U
 }
 
 // lockUpload returns the caller's live upload. Another principal's upload,
-// or one in a scope the caller can no longer write, is invisible under RLS
+// or one in a repo the caller can no longer write, is invisible under RLS
 // and reads as not found, like an expired one.
 func lockUpload(ctx context.Context, q *db.Queries, id uuid.UUID) (db.LockIngestUploadRow, error) {
 	up, err := q.LockIngestUpload(ctx, id)
@@ -215,20 +206,15 @@ func lockUpload(ctx context.Context, q *db.Queries, id uuid.UUID) (db.LockIngest
 }
 
 // sameHeader requires in to name the upload's ingest, including the same
-// scope (by path or id), so staged parts can never be applied to another
-// scope's graph.
-func sameHeader(ctx context.Context, q *db.Queries, up db.LockIngestUploadRow, in IngestInput) error {
-	sc, err := memory.ResolveScopeTx(ctx, q, in.Scope)
-	if err != nil {
-		return err
-	}
+// repo, so staged parts can never be applied to another repo's graph.
+func sameHeader(_ context.Context, _ *db.Queries, up db.LockIngestUploadRow, in IngestInput) error {
 	base := ""
 	if up.BaseCommit != nil {
 		base = *up.BaseCommit
 	}
-	if sc.ID != up.ScopeID || up.Repo != in.Repo || up.Ref != in.Ref || up.CommitSha != in.Commit || base != in.BaseCommit ||
+	if in.RepoID != up.RepoID || in.OrgID != up.OrgID || up.Repo != in.Repo || up.Ref != in.Ref || up.CommitSha != in.Commit || base != in.BaseCommit ||
 		up.FullExtract != in.Full || up.Extractor != in.Extractor {
-		return invalidf("every part of an upload must name the same scope, repo, ref, commit, base_commit, full and extractor")
+		return invalidf("every part of an upload must name the same repo, ref, commit, base_commit, full and extractor")
 	}
 	return nil
 }

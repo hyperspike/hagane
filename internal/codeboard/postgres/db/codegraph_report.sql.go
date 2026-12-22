@@ -140,8 +140,8 @@ func (q *Queries) StaleCodeGraphReports(ctx context.Context, arg StaleCodeGraphR
 }
 
 const upsertCodeGraphReport = `-- name: UpsertCodeGraphReport :exec
-INSERT INTO code_graph_reports (graph_id, org_id, scope_id, format, state_version, similarity_at, report)
-SELECT g.id, g.org_id, g.scope_id, $1, $2, $3::timestamptz, $4
+INSERT INTO code_graph_reports (graph_id, org_id, repo_id, format, state_version, similarity_at, report)
+SELECT g.id, g.org_id, g.repo_id, $1, $2, $3::timestamptz, $4
 FROM code_graphs g WHERE g.id = $5::uuid
 ON CONFLICT (graph_id) DO UPDATE SET format = EXCLUDED.format, state_version = EXCLUDED.state_version,
     similarity_at = EXCLUDED.similarity_at, report = EXCLUDED.report, built_at = now()

@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/hyperspike/hagane/internal/codeboard/codegraph"
+	"github.com/hyperspike/hagane/internal/codeboard/testdb"
 )
 
 // TestCodeGraphHotspots: complex functions in files the history shows
@@ -18,7 +19,7 @@ import (
 func TestCodeGraphHotspots(t *testing.T) {
 	f := newGraphFixture(t)
 	ctx := context.Background()
-	ref := codegraph.GraphRef{Scope: "acme/platform/payments"}
+	ref := codegraph.GraphRef{RepoID: testdb.RepoID("acme/platform/payments")}
 	cx := func(c, n int, extra ...any) map[string]any {
 		a := map[string]any{codegraph.AttrComplexity: c, codegraph.AttrNesting: n}
 		for i := 0; i+1 < len(extra); i += 2 {

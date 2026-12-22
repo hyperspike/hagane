@@ -43,19 +43,17 @@ func referenceCmd(ctx context.Context, args []string) error {
 }
 
 // referenceInit sets up the public reference tier (migration 00030): an
-// organization with no members, which every authenticated principal reads
-// and only codeboard_reference writes, and the service principal the
-// reference worker writes as. It needs the operator connection.
+// organization of its own, which every authenticated principal reads and
+// only codeboard_reference writes, and the service principal the reference
+// worker writes as. It needs the operator connection.
 func referenceInit(ctx context.Context, args []string) error {
 	fs := flag.NewFlagSet("reference init", flag.ExitOnError)
-	slug := fs.String("slug", "public-deps", "the new organization's slug; it must be free")
-	name := fs.String("name", "Public dependencies", "the organization's display name")
 	_ = fs.Parse(args)
 	return withPool(ctx, func(pool *pgxpool.Pool) error {
 		if err := postgres.Migrate(ctx, pool); err != nil {
 			return err
 		}
-		t, created, err := reference.InitTier(ctx, pool, *slug, *name)
+		t, created, err := reference.InitTier(ctx, pool)
 		if err != nil {
 			return err
 		}
@@ -63,7 +61,7 @@ func referenceInit(ctx context.Context, args []string) error {
 		if created {
 			verb = "created"
 		}
-		fmt.Printf("reference tier %s: organization %s (%s), writer principal %s\n", verb, t.Path, t.OrgID, t.PrincipalID)
+		fmt.Printf("reference tier %s: organization %s, writer principal %s\n", verb, t.OrgID, t.PrincipalID)
 		return nil
 	})
 }

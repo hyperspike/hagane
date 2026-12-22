@@ -32,8 +32,8 @@ FROM code_graphs WHERE id = @id;
 
 -- The graph's org and scope are copied from the graph itself.
 -- name: UpsertCodeGraphReport :exec
-INSERT INTO code_graph_reports (graph_id, org_id, scope_id, format, state_version, similarity_at, report)
-SELECT g.id, g.org_id, g.scope_id, @format, @state_version, sqlc.narg('similarity_at')::timestamptz, @report
+INSERT INTO code_graph_reports (graph_id, org_id, repo_id, format, state_version, similarity_at, report)
+SELECT g.id, g.org_id, g.repo_id, @format, @state_version, sqlc.narg('similarity_at')::timestamptz, @report
 FROM code_graphs g WHERE g.id = @graph_id::uuid
 ON CONFLICT (graph_id) DO UPDATE SET format = EXCLUDED.format, state_version = EXCLUDED.state_version,
     similarity_at = EXCLUDED.similarity_at, report = EXCLUDED.report, built_at = now();

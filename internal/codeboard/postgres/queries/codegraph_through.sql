@@ -28,11 +28,11 @@ cand AS (
     WHERE src <> dst
     ORDER BY src, dst, via),
 ins AS (
-    INSERT INTO code_edges (org_id, scope_id, graph_id, src, dst, kind, provenance, confidence, origin_path, reference)
-    SELECT g.org_id, g.scope_id, g.id, c.src, c.dst, 'calls', 'inferred', 50, '.codeboard/through',
+    INSERT INTO code_edges (org_id, repo_id, graph_id, src, dst, kind, provenance, confidence, origin_path, reference)
+    SELECT g.org_id, g.repo_id, g.id, c.src, c.dst, 'calls', 'inferred', 50, '.codeboard/through',
            g.org_id IS NOT DISTINCT FROM cb_reference_org()
     FROM cand c JOIN code_graphs g ON g.id = @graph_id
     ON CONFLICT (graph_id, src, dst, kind, reference) DO NOTHING
-    RETURNING id, org_id, scope_id, graph_id, src, dst, reference)
-INSERT INTO code_edge_vias (edge_id, org_id, scope_id, graph_id, via_node, edge_reference)
-SELECT i.id, i.org_id, i.scope_id, i.graph_id, c.via, i.reference FROM ins i JOIN cand c ON c.src = i.src AND c.dst = i.dst;
+    RETURNING id, org_id, repo_id, graph_id, src, dst, reference)
+INSERT INTO code_edge_vias (edge_id, org_id, repo_id, graph_id, via_node, edge_reference)
+SELECT i.id, i.org_id, i.repo_id, i.graph_id, c.via, i.reference FROM ins i JOIN cand c ON c.src = i.src AND c.dst = i.dst;

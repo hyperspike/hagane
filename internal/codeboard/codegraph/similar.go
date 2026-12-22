@@ -175,7 +175,7 @@ func similarityTx(ctx context.Context, tx pgx.Tx, cfg Similarity, graph uuid.UUI
 		}
 	}
 	if len(rows) > 0 {
-		ins := db.InsertSimilarityEdgesParams{OrgID: rows[0].OrgID, ScopeID: rows[0].ScopeID, GraphID: graph}
+		ins := db.InsertSimilarityEdgesParams{OrgID: rows[0].OrgID, RepoID: rows[0].RepoID, GraphID: graph}
 		keys := make([][2]uuid.UUID, 0, len(want))
 		for p := range want {
 			if !kept[p] {

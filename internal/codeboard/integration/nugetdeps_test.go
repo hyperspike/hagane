@@ -17,6 +17,7 @@ import (
 	"github.com/hyperspike/hagane/internal/codeboard/extract"
 	"github.com/hyperspike/hagane/internal/codeboard/extract/languages"
 	"github.com/hyperspike/hagane/internal/codeboard/reference"
+	"github.com/hyperspike/hagane/internal/codeboard/testdb"
 )
 
 // TestNuGetDependencies: a C# app's use of a type its project's package
@@ -26,7 +27,7 @@ import (
 func TestNuGetDependencies(t *testing.T) {
 	ctx := context.Background()
 	f := newGraphFixture(t)
-	if _, _, err := reference.InitTier(ctx, f.db.Operator, "public-deps", "Public dependencies"); err != nil {
+	if _, _, err := reference.InitTier(ctx, f.db.Operator); err != nil {
 		t.Fatal(err)
 	}
 	const commit = "89abcdef0123456789abcdef0123456789abcdef"
@@ -88,7 +89,7 @@ func TestNuGetDependencies(t *testing.T) {
 	if err != nil || pass.Fetched != 1 {
 		t.Fatalf("worker: %+v %v", pass, err)
 	}
-	_, d, err := f.graphs.Node(ctx, f.writer, codegraph.GraphRef{Scope: "acme/platform/payments", Repo: "app"}, "App/Orders.cs::Shop.Orders.Save", 50)
+	_, d, err := f.graphs.Node(ctx, f.writer, codegraph.GraphRef{RepoID: testdb.RepoID("acme/platform/payments")}, "App/Orders.cs::Shop.Orders.Save", 50)
 	if err != nil {
 		t.Fatal(err)
 	}

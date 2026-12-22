@@ -17,7 +17,6 @@ import (
 
 	"github.com/hyperspike/hagane/internal/codeboard/access"
 	"github.com/hyperspike/hagane/internal/codeboard/codegraph/lookup"
-	"github.com/hyperspike/hagane/internal/codeboard/memory"
 	"github.com/hyperspike/hagane/internal/codeboard/postgres"
 	"github.com/hyperspike/hagane/internal/codeboard/postgres/db"
 )
@@ -41,9 +40,10 @@ var DependencyKinds = []string{"calls", "invokes", "indirect_call", "imports", "
 // repository; Ref may be empty when the repository has one graph, or a
 // "main" or "master" graph.
 type GraphRef struct {
-	Scope string
-	Repo  string
-	Ref   string
+	// RepoID is the Hagane repo; Ref its branch, or empty for its only
+	// graph or its default branch.
+	RepoID uuid.UUID
+	Ref    string
 	// Dependency, instead of the others, names a dependency version's
 	// graph in the reference tier: "go:github.com/spf13/cobra@v1.8.1"
 	// (dependencygraph.go).
@@ -71,9 +71,9 @@ type Graph struct {
 	// signatures and doc comments come from the dependency's authors.
 	Dependency string `json:"dependency,omitempty"`
 	ThirdParty bool   `json:"third_party,omitempty"`
-	// scope owns the graph (unexported: not part of results); reference
+	// repo owns the graph (unexported: not part of results); reference
 	// marks a graph of the reference tier.
-	scope     db.Scope
+	repo      access.Repo
 	reference bool
 }
 
@@ -249,15 +249,14 @@ func isBusy(err error) bool {
 	return errors.As(err, &pgErr) && pgErr.Code == "55P03"
 }
 
-// ListGraphs lists the repository graphs owned by a scope.
-func (s *Service) ListGraphs(ctx context.Context, p access.Caller, scope string) ([]Graph, error) {
+// ListGraphs lists a repo's branch graphs.
+func (s *Service) ListGraphs(ctx context.Context, p access.Caller, repo uuid.UUID) ([]Graph, error) {
+	if !p.CanRead(repo) {
+		return nil, access.ErrNotFound
+	}
 	var out []Graph
 	err := postgres.WithActorReadTx(ctx, s.pool, p.Actor(), func(tx postgres.Tx) error {
-		sc, err := memory.ResolveScopeTx(ctx, tx.Q, scope)
-		if err != nil {
-			return err
-		}
-		rows, err := tx.Q.ListCodeGraphsInScope(ctx, sc.ID)
+		rows, err := tx.Q.ListCodeGraphsInRepo(ctx, repo)
 		for _, r := range rows {
 			out = append(out, graphView(r))
 		}
@@ -266,42 +265,39 @@ func (s *Service) ListGraphs(ctx context.Context, p access.Caller, scope string)
 	return out, err
 }
 
-func graphView(r db.ListCodeGraphsInScopeRow) Graph {
+func graphView(r db.ListCodeGraphsInRepoRow) Graph {
 	return Graph{ID: r.ID, Repo: r.Repo, Ref: r.Ref, HeadCommit: deref(r.HeadCommit), Extractor: deref(r.Extractor),
 		StateVersion: r.StateVersion, AnalyticsPending: r.AnalyticsDue, UpdatedAt: r.UpdatedAt,
 		FetchDependencies: r.FetchDependencies}
 }
 
+// resolveGraph finds ref's graph as the caller sees it: a repo it cannot
+// read has none (ErrNotFound).
 func resolveGraph(ctx context.Context, q *db.Queries, ref GraphRef) (Graph, error) {
 	if ref.Dependency != "" {
 		return resolveDependencyGraph(ctx, q, ref.Dependency)
 	}
-	sc, err := memory.ResolveScopeTx(ctx, q, ref.Scope)
+	r, err := q.GetCodeRepo(ctx, ref.RepoID)
+	if err != nil {
+		return Graph{}, access.MapDBError(err)
+	}
+	repo := access.Repo{ID: r.ID, OrgID: r.OrgID, Name: r.Name}
+	rows, err := q.ListCodeGraphsInRepo(ctx, repo.ID)
 	if err != nil {
 		return Graph{}, err
 	}
-	rows, err := q.ListCodeGraphsInScope(ctx, sc.ID)
-	if err != nil {
-		return Graph{}, err
-	}
-	var cands []db.ListCodeGraphsInScopeRow
+	var cands []db.ListCodeGraphsInRepoRow
 	for _, r := range rows {
-		if (ref.Repo == "" || r.Repo == ref.Repo) && (ref.Ref == "" || r.Ref == ref.Ref) {
+		if ref.Ref == "" || r.Ref == ref.Ref {
 			cands = append(cands, r)
 		}
 	}
 	if len(cands) > 1 && ref.Ref == "" {
-		// Prefer the default branch of a single repository.
-		repos := map[string]bool{}
-		for _, c := range cands {
-			repos[c.Repo] = true
-		}
-		if len(repos) == 1 {
-			for _, def := range []string{"main", "master"} {
-				for _, c := range cands {
-					if c.Ref == def {
-						return withScope(graphView(c), sc), nil
-					}
+		// Prefer the default branch.
+		for _, def := range []string{"main", "master"} {
+			for _, c := range cands {
+				if c.Ref == def {
+					return withRepo(graphView(c), repo), nil
 				}
 			}
 		}
@@ -310,17 +306,17 @@ func resolveGraph(ctx context.Context, q *db.Queries, ref GraphRef) (Graph, erro
 	case 0:
 		return Graph{}, access.ErrNotFound
 	case 1:
-		return withScope(graphView(cands[0]), sc), nil
+		return withRepo(graphView(cands[0]), repo), nil
 	}
 	names := make([]string, 0, len(cands))
 	for _, c := range cands {
-		names = append(names, c.Repo+"@"+c.Ref)
+		names = append(names, c.Ref)
 	}
-	return Graph{}, invalidf("several graphs match; name repo and ref (one of %s)", strings.Join(names, ", "))
+	return Graph{}, invalidf("several branch graphs; name a ref (one of %s)", strings.Join(names, ", "))
 }
 
-func withScope(g Graph, sc db.Scope) Graph {
-	g.scope = sc
+func withRepo(g Graph, r access.Repo) Graph {
+	g.repo = r
 	return g
 }
 
@@ -1184,3 +1180,6 @@ func fileChurn(ctx context.Context, q *db.Queries, graph uuid.UUID, p string) (i
 	c, err := q.CodeFileChurn(ctx, db.CodeFileChurnParams{GraphID: graph, Path: p})
 	return int(c), err
 }
+
+// Owner is the repo the graph belongs to, as resolved for the caller.
+func (g Graph) Owner() access.Repo { return g.repo }

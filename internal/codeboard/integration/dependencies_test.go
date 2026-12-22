@@ -9,6 +9,7 @@ import (
 	"github.com/hyperspike/hagane/internal/codeboard/codegraph"
 	"github.com/hyperspike/hagane/internal/codeboard/extract"
 	"github.com/hyperspike/hagane/internal/codeboard/extract/languages"
+	"github.com/hyperspike/hagane/internal/codeboard/testdb"
 )
 
 // TestDependencyGraph: a Cargo workspace's manifests, lockfile and code
@@ -29,7 +30,7 @@ func TestDependencyGraph(t *testing.T) {
 	if _, err := codegraph.NewMaintainer(f.db.Graph).RunOnce(ctx); err != nil {
 		t.Fatal(err)
 	}
-	ref := codegraph.GraphRef{Scope: "acme/platform/payments", Repo: "cargows"}
+	ref := codegraph.GraphRef{RepoID: testdb.RepoID("acme/platform/payments")}
 
 	// A transitive dependency, by default depth: proc-macro2 <- syn and
 	// serde_derive <- serde <- the app's manifest and code, and through

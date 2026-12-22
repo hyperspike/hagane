@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/google/uuid"
+
 	"github.com/hyperspike/hagane/internal/codeboard/access"
 	"github.com/hyperspike/hagane/internal/codeboard/postgres"
 	"github.com/hyperspike/hagane/internal/codeboard/postgres/db"
@@ -407,7 +409,7 @@ func appendOnce(s []string, v string) []string {
 // both branches' module graphs, with the files Diff finds changed plus
 // files, the paths a pull request names (body-only edits change no
 // declaration, so the graph alone cannot see them).
-func (s *Service) ModuleDiff(ctx context.Context, p access.Caller, scope, repo, base, head string, files []string, maxModules int) (ModuleDiff, error) {
+func (s *Service) ModuleDiff(ctx context.Context, p access.Caller, repo uuid.UUID, base, head string, files []string, maxModules int) (ModuleDiff, error) {
 	head = strings.TrimSpace(head)
 	if head == "" {
 		return ModuleDiff{}, invalidf("head is required (the branch to compare)")
@@ -415,11 +417,11 @@ func (s *Service) ModuleDiff(ctx context.Context, p access.Caller, scope, repo, 
 	var d ModuleDiff
 	err := postgres.WithActorReadTx(ctx, s.pool, p.Actor(), func(tx postgres.Tx) error {
 		q := tx.Q
-		hg, err := resolveGraph(ctx, q, GraphRef{Scope: scope, Repo: repo, Ref: head})
+		hg, err := resolveGraph(ctx, q, GraphRef{RepoID: repo, Ref: head})
 		if err != nil {
 			return err
 		}
-		bg, err := resolveGraph(ctx, q, GraphRef{Scope: scope, Repo: hg.Repo, Ref: strings.TrimSpace(base)})
+		bg, err := resolveGraph(ctx, q, GraphRef{RepoID: repo, Ref: strings.TrimSpace(base)})
 		if err != nil {
 			return err
 		}

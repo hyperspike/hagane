@@ -40,9 +40,9 @@ func TestForbidExcept(t *testing.T) {
 	}
 	for line, want := range map[string]string{
 		"allow internal/shim <- internal/client except internal/x": "except applies to forbid only",
-		"forbid a -> b except":                                     "except needs patterns",
-		"forbid a -> b except c except d":                          "except needs patterns",
-		"forbid a -> b except c/**x":                               "** must be a whole path segment",
+		"forbid a -> b except":            "except needs patterns",
+		"forbid a -> b except c except d": "except needs patterns",
+		"forbid a -> b except c/**x":      "** must be a whole path segment",
 	} {
 		if r, _ := ParseRule(1, line); !strings.Contains(r.Error, want) {
 			t.Errorf("%q: error %q, want %q", line, r.Error, want)

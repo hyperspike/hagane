@@ -20,7 +20,7 @@ import (
 func TestDependencyGraphProjection(t *testing.T) {
 	f := newGraphFixture(t)
 	ctx := context.Background()
-	if _, _, err := reference.InitTier(ctx, f.db.Operator, "public-deps", "Public dependencies"); err != nil {
+	if _, _, err := reference.InitTier(ctx, f.db.Operator); err != nil {
 		t.Fatal(err)
 	}
 	cobra := writeModule(t, map[string]string{
@@ -74,11 +74,11 @@ func TestDependencyGraphProjection(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(one.Close)
-	graphs := codegraph.NewService(app, f.svc)
+	graphs := codegraph.NewService(app)
 	graphs.DependencyPool = one
-	onOne := codegraph.NewService(one, f.svc)
+	onOne := codegraph.NewService(one)
 	dep := codegraph.GraphRef{Dependency: "go:github.com/spf13/cobra@v1.8.1"}
-	tenant := codegraph.GraphRef{Scope: "acme/platform/payments", Repo: "payments-api"}
+	tenant := codegraph.GraphRef{RepoID: testdb.RepoID("acme/platform/payments")}
 
 	depRead := func(svc *codegraph.Service) (int, bool) {
 		t.Helper()

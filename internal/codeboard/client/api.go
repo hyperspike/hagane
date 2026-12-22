@@ -219,8 +219,8 @@ const DefaultPartBytes = 32 << 20
 // Ingest sends one ingest, gzip-compressed. One larger than PartBytes is
 // staged in parts (GraphService.StageIngest) and applied by a final Ingest,
 // still as one transaction on the server.
-func (a *API) Ingest(ctx context.Context, in codegraph.IngestInput) (codegraph.IngestResult, error) {
-	req, err := rpc.IngestRequest(in)
+func (a *API) Ingest(ctx context.Context, scope string, in codegraph.IngestInput) (codegraph.IngestResult, error) {
+	req, err := rpc.IngestRequest(scope, in)
 	if err != nil {
 		return codegraph.IngestResult{}, err
 	}

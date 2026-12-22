@@ -14,8 +14,8 @@ import (
 var errNoRows = errors.New("no rows affected")
 
 const insertExternalRef = `
-INSERT INTO code_external_refs (org_id, scope_id, graph_id, src, kind, ecosystem, package, version, target_key, origin_path, line)
-SELECT n.org_id, n.scope_id, $2, n.id, 'calls', 'go', 'github.com/spf13/cobra', 'v1.8.1', $3, 'main.go', 3
+INSERT INTO code_external_refs (org_id, repo_id, graph_id, src, kind, ecosystem, package, version, target_key, origin_path, line)
+SELECT n.org_id, n.repo_id, $2, n.id, 'calls', 'go', 'github.com/spf13/cobra', 'v1.8.1', $3, 'main.go', 3
 FROM code_nodes n WHERE n.id = $1`
 
 // TestCodeExternalRefsBoundaries: external references (migration 00028)
@@ -51,14 +51,14 @@ func TestCodeExternalRefsBoundaries(t *testing.T) {
 		}
 	}
 
-	// Reading follows the graph: own scope and ancestors, nothing else.
+	// Reading follows the graph: the repo's readers, nothing else.
 	for _, c := range []struct {
 		name string
 		p    func() int
 		want int
 	}{
-		{"billing writer (own + inherited platform)", func() int { return w.count(w.billingWriter, `SELECT count(*) FROM code_external_refs`) }, 2},
-		{"payments reader (own + inherited platform)", func() int { return w.count(w.paymentsReader, `SELECT count(*) FROM code_external_refs`) }, 2},
+		{"billing writer (own)", func() int { return w.count(w.billingWriter, `SELECT count(*) FROM code_external_refs`) }, 1},
+		{"payments reader (own)", func() int { return w.count(w.paymentsReader, `SELECT count(*) FROM code_external_refs`) }, 1},
 		{"team reader (platform only)", func() int { return w.count(w.teamReader, `SELECT count(*) FROM code_external_refs`) }, 1},
 		{"globex owner", func() int { return w.count(w.globexOwner, `SELECT count(*) FROM code_external_refs`) }, 0},
 		{"nobody", func() int { return w.count(w.nobody, `SELECT count(*) FROM code_external_refs`) }, 0},
@@ -88,7 +88,7 @@ func TestCodeExternalRefsBoundaries(t *testing.T) {
 	// Writing into another scope's graph, inherited or not.
 	// With every id given, not read through RLS: the insert policy refuses.
 	refused("billing writer inserting into payments' graph", asBilling, `
-INSERT INTO code_external_refs (org_id, scope_id, graph_id, src, kind, ecosystem, package, target_key, origin_path)
+INSERT INTO code_external_refs (org_id, repo_id, graph_id, src, kind, ecosystem, package, target_key, origin_path)
 VALUES ($1, $2, $3, $4, 'calls', 'go', 'm', '.::X', 'main.go')`,
 		w.scopes["acme"].OrgID, payments.scope, payments.graph, payments.nodes["p"])
 	refused("billing writer inserting into the inherited platform graph", asBilling, insertExternalRef, platform.nodes["q"], platform.graph, ".::X")
@@ -97,13 +97,13 @@ VALUES ($1, $2, $3, $4, 'calls', 'go', 'm', '.::X', 'main.go')`,
 	// the trigger refuses it whatever RLS shows (the platform node is
 	// visible to billing as inherited).
 	refused("billing writer using platform's node as a source", asBilling, `
-INSERT INTO code_external_refs (org_id, scope_id, graph_id, src, kind, ecosystem, package, target_key, origin_path)
+INSERT INTO code_external_refs (org_id, repo_id, graph_id, src, kind, ecosystem, package, target_key, origin_path)
 SELECT $3::uuid, $4::uuid, $2, $1, 'calls', 'go', 'm', '.::X', 'main.go'`,
 		platform.nodes["q"], billing.graph, w.scopes["acme"].OrgID, billing.scope)
 	// Resolution is the reference worker's: no insert with it, no update.
 	refused("billing writer inserting a resolved reference", asBilling, `
-INSERT INTO code_external_refs (org_id, scope_id, graph_id, src, kind, ecosystem, package, target_key, origin_path, resolved_node, resolved_provenance)
-SELECT n.org_id, n.scope_id, n.graph_id, n.id, 'calls', 'go', 'm', '.::Y', 'main.go', $2, 'extracted'
+INSERT INTO code_external_refs (org_id, repo_id, graph_id, src, kind, ecosystem, package, target_key, origin_path, resolved_node, resolved_provenance)
+SELECT n.org_id, n.repo_id, n.graph_id, n.id, 'calls', 'go', 'm', '.::Y', 'main.go', $2, 'extracted'
 FROM code_nodes n WHERE n.id = $1`, billing.nodes["a"], payments.nodes["p"])
 	refused("billing writer resolving a reference", asBilling,
 		`UPDATE code_external_refs SET resolved_node = $1, resolved_provenance = 'extracted'`, payments.nodes["p"])
@@ -117,7 +117,7 @@ FROM code_nodes n WHERE n.id = $1`, billing.nodes["a"], payments.nodes["p"])
 
 	// The other runtime roles see nothing of them.
 	// (The graph worker reads them for through edges, migration 00034.)
-	for name, pool := range map[string]*pgxpool.Pool{"worker": w.db.Worker, "mirror": w.db.Mirror} {
+	for name, pool := range map[string]*pgxpool.Pool{"worker": w.db.Worker} {
 		if _, err := pool.Exec(ctx, `SELECT count(*) FROM code_external_refs`); err == nil {
 			t.Errorf("%s role reads code_external_refs", name)
 		}
@@ -144,8 +144,8 @@ func TestCodeCallbackBoundaries(t *testing.T) {
 	payments := w.newCodeGraph(w.paymentsWriter, "acme/platform/payments", "pay-svc", "main", "p")
 	asBilling := func(fn func(pgx.Tx) error) error { return w.asApp(w.billingWriter, fn) }
 	bind := `
-INSERT INTO code_external_refs (org_id, scope_id, graph_id, src, kind, ecosystem, package, version, target_key, origin_path, bound_node)
-SELECT n.org_id, n.scope_id, n.graph_id, n.id, 'binds', 'go', 'github.com/spf13/cobra', 'v1.8.1', '.::Command.RunE', 'main.go', $2
+INSERT INTO code_external_refs (org_id, repo_id, graph_id, src, kind, ecosystem, package, version, target_key, origin_path, bound_node)
+SELECT n.org_id, n.repo_id, n.graph_id, n.id, 'binds', 'go', 'github.com/spf13/cobra', 'v1.8.1', '.::Command.RunE', 'main.go', $2
 FROM code_nodes n WHERE n.id = $1`
 	if err := w.asAppCommit(w.billingWriter, func(tx pgx.Tx) error {
 		_, err := tx.Exec(ctx, bind, billing.nodes["a"], billing.nodes["b"])
@@ -153,13 +153,16 @@ FROM code_nodes n WHERE n.id = $1`
 	}); err != nil {
 		t.Fatalf("a binding within the graph: %v", err)
 	}
-	if err := asBilling(func(tx pgx.Tx) error { _, err := tx.Exec(ctx, bind, billing.nodes["a"], payments.nodes["p"]); return err }); err == nil {
+	if err := asBilling(func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, bind, billing.nodes["a"], payments.nodes["p"])
+		return err
+	}); err == nil {
 		t.Error("a binding to another graph's node was accepted")
 	}
 
 	edge := `
-INSERT INTO code_edges (org_id, scope_id, graph_id, src, dst, kind, provenance, confidence, origin_path)
-SELECT org_id, scope_id, graph_id, $1, $2, $3, $4, 50, $5 FROM code_nodes WHERE id = $1 RETURNING id`
+INSERT INTO code_edges (org_id, repo_id, graph_id, src, dst, kind, provenance, confidence, origin_path)
+SELECT org_id, repo_id, graph_id, $1, $2, $3, $4, 50, $5 FROM code_nodes WHERE id = $1 RETURNING id`
 	// Clients cannot write under the through origin.
 	if err := asBilling(func(tx pgx.Tx) error {
 		var id uuid.UUID
@@ -185,8 +188,8 @@ SELECT org_id, scope_id, graph_id, $1, $2, $3, $4, 50, $5 FROM code_nodes WHERE 
 		t.Error("graph role wrote a through edge into another graph")
 	}
 	// Vias: a through edge, and a node of the tier.
-	via := `INSERT INTO code_edge_vias (edge_id, org_id, scope_id, graph_id, via_node)
-SELECT e.id, e.org_id, e.scope_id, e.graph_id, $2 FROM code_edges e WHERE e.id = $1`
+	via := `INSERT INTO code_edge_vias (edge_id, org_id, repo_id, graph_id, via_node)
+SELECT e.id, e.org_id, e.repo_id, e.graph_id, $2 FROM code_edges e WHERE e.id = $1`
 	if _, err := w.db.Graph.Exec(ctx, via, through, billing.nodes["a"]); err == nil {
 		t.Error("a via to a tenant node was accepted")
 	}
@@ -209,9 +212,12 @@ SELECT e.id, e.org_id, e.scope_id, e.graph_id, $2 FROM code_edges e WHERE e.id =
 		t.Errorf("globex sees %d vias", n)
 	}
 	// Callback summaries are the reference role's to write.
-	summary := `INSERT INTO code_callback_summaries (org_id, scope_id, graph_id, func_node, slot_node)
-SELECT org_id, scope_id, graph_id, $1, $2 FROM code_nodes WHERE id = $1`
-	if err := asBilling(func(tx pgx.Tx) error { _, err := tx.Exec(ctx, summary, billing.nodes["a"], billing.nodes["b"]); return err }); err == nil {
+	summary := `INSERT INTO code_callback_summaries (org_id, repo_id, graph_id, func_node, slot_node)
+SELECT org_id, repo_id, graph_id, $1, $2 FROM code_nodes WHERE id = $1`
+	if err := asBilling(func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, summary, billing.nodes["a"], billing.nodes["b"])
+		return err
+	}); err == nil {
 		t.Error("the app wrote a callback summary")
 	}
 	if err := w.asReference(func(tx pgx.Tx) error {
@@ -221,7 +227,7 @@ SELECT org_id, scope_id, graph_id, $1, $2 FROM code_nodes WHERE id = $1`
 		t.Fatalf("reference role writes a summary: %v", err)
 	}
 	if err := w.asReference(func(tx pgx.Tx) error {
-		_, err := tx.Exec(ctx, `INSERT INTO code_callback_summaries (org_id, scope_id, graph_id, func_node, slot_node) VALUES ($1, $2, $3, $4, $5)`,
+		_, err := tx.Exec(ctx, `INSERT INTO code_callback_summaries (org_id, repo_id, graph_id, func_node, slot_node) VALUES ($1, $2, $3, $4, $5)`,
 			w.scopes["acme"].OrgID, billing.scope, billing.graph, billing.nodes["a"], billing.nodes["b"])
 		return err
 	}); err == nil {

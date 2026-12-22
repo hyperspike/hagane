@@ -12,31 +12,6 @@ import (
 	"github.com/google/uuid"
 )
 
-const backfillEmbedJobs = `-- name: BackfillEmbedJobs :execrows
-INSERT INTO jobs (org_id, kind, dedupe_key, payload)
-SELECT m.org_id, 'embed',
-       'embed:' || $1::text || '|' || m.id::text || ':' || m.current_revision::text,
-       jsonb_build_object('memory_id', m.id, 'revision', m.current_revision, 'model', $1::text)
-FROM memories m
-WHERE m.status IN ('active', 'superseded')
-  AND EXISTS (SELECT 1 FROM embedding_models em WHERE em.name = $1::text AND em.enabled)
-  AND NOT EXISTS (
-      SELECT 1 FROM memory_embeddings e
-      WHERE e.memory_id = m.id AND e.revision = m.current_revision AND e.model = $1::text)
-ON CONFLICT (dedupe_key) DO NOTHING
-`
-
-// Enqueues jobs for current revisions (active or superseded) that have no
-// embedding for the model and no job yet, if the model is enabled. Dead jobs
-// are left alone; use RetryDeadJobs to revive them.
-func (q *Queries) BackfillEmbedJobs(ctx context.Context, model string) (int64, error) {
-	result, err := q.db.Exec(ctx, backfillEmbedJobs, model)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
 const claimJobs = `-- name: ClaimJobs :many
 UPDATE jobs
 SET status = 'running', attempts = attempts + 1, locked_at = now(),
@@ -144,32 +119,6 @@ func (q *Queries) DeadLetterJob(ctx context.Context, arg DeadLetterJobParams) (i
 		return 0, err
 	}
 	return result.RowsAffected(), nil
-}
-
-const enqueueEmbedJobs = `-- name: EnqueueEmbedJobs :exec
-INSERT INTO jobs (org_id, kind, dedupe_key, payload)
-SELECT $1::uuid, 'embed',
-       'embed:' || em.name || '|' || CAST($2::uuid AS text) || ':' || CAST($3::integer AS text),
-       jsonb_build_object('memory_id', $2::uuid, 'revision', $3::integer, 'model', em.name)
-FROM embedding_models em
-WHERE em.enabled
-ON CONFLICT (dedupe_key) DO NOTHING
-`
-
-type EnqueueEmbedJobsParams struct {
-	OrgID    uuid.UUID
-	MemoryID uuid.UUID
-	Revision int32
-}
-
-// Outbox write, in the same transaction as the revision: one embed job per
-// enabled model. The dedupe key makes enqueueing idempotent per
-// (model, memory, revision). Its format is embed:<model>|<memory>:<revision>;
-// '|' cannot occur in model names, so one model's key prefix never matches
-// another's (embeddings.KeyPrefix).
-func (q *Queries) EnqueueEmbedJobs(ctx context.Context, arg EnqueueEmbedJobsParams) error {
-	_, err := q.db.Exec(ctx, enqueueEmbedJobs, arg.OrgID, arg.MemoryID, arg.Revision)
-	return err
 }
 
 const getJob = `-- name: GetJob :one

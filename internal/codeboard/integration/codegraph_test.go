@@ -12,10 +12,11 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/hyperspike/hagane/internal/codeboard/access"
 	"github.com/hyperspike/hagane/internal/codeboard/codegraph"
-	"github.com/hyperspike/hagane/internal/codeboard/memory"
 	"github.com/hyperspike/hagane/internal/codeboard/postgres"
 	"github.com/hyperspike/hagane/internal/codeboard/postgres/db"
+	"github.com/hyperspike/hagane/internal/codeboard/testdb"
 )
 
 const (
@@ -52,19 +53,25 @@ func repoV1() []codegraph.File {
 type graphFixture struct {
 	*tree
 	graphs *codegraph.Service
-	writer memory.Principal
+	writer access.Caller
 }
 
 func newGraphFixture(t *testing.T) *graphFixture {
 	tr := newTree(t)
-	return &graphFixture{tree: tr, graphs: codegraph.NewService(tr.pool, tr.svc),
-		writer: tr.member(t, "Payments writer", "acme/platform/payments", memory.RoleWriter, false)}
+	return &graphFixture{tree: tr, graphs: codegraph.NewService(tr.pool),
+		writer: tr.member(t, "Payments writer", "acme/platform/payments", testdb.Writer, false)}
 }
 
-func (f *graphFixture) ingest(t *testing.T, p memory.Principal, in codegraph.IngestInput) codegraph.IngestResult {
+func (f *graphFixture) ingest(t *testing.T, p access.Caller, in codegraph.IngestInput) codegraph.IngestResult {
 	t.Helper()
-	if in.Scope == "" {
-		in.Scope = "acme/platform/payments"
+	if in.RepoID == uuid.Nil {
+		// A scope held repos by name; the tests that put two in payments
+		// name the second, which is its own repo now (testdb's fixture).
+		path := "acme/platform/payments"
+		if slices.Contains([]string{"web", "ledger-api", "on", "off", "late"}, in.Repo) {
+			path += "#" + in.Repo
+		}
+		in.RepoID, in.OrgID = testdb.RepoID(path), testdb.OrgID(path)
 	}
 	if in.Repo == "" {
 		in.Repo, in.Ref, in.Extractor = "payments-api", "main", "codeboard/1"
@@ -77,7 +84,7 @@ func (f *graphFixture) ingest(t *testing.T, p memory.Principal, in codegraph.Ing
 }
 
 // nodeIDs maps key -> id for the graph, read as the app role.
-func (f *graphFixture) nodeIDs(t *testing.T, p memory.Principal, graph uuid.UUID) map[string]uuid.UUID {
+func (f *graphFixture) nodeIDs(t *testing.T, p access.Caller, graph uuid.UUID) map[string]uuid.UUID {
 	t.Helper()
 	out := map[string]uuid.UUID{}
 	err := postgres.WithActorReadTx(context.Background(), f.pool, p.Actor(), func(tx postgres.Tx) error {
@@ -102,7 +109,7 @@ func (f *graphFixture) nodeIDs(t *testing.T, p memory.Principal, graph uuid.UUID
 }
 
 // edges lists "src -kind-> dst" by key for the graph.
-func (f *graphFixture) edges(t *testing.T, p memory.Principal, graph uuid.UUID) []string {
+func (f *graphFixture) edges(t *testing.T, p access.Caller, graph uuid.UUID) []string {
 	t.Helper()
 	var out []string
 	err := postgres.WithActorReadTx(context.Background(), f.pool, p.Actor(), func(tx postgres.Tx) error {
@@ -124,7 +131,7 @@ JOIN code_nodes s ON s.id = e.src JOIN code_nodes d ON d.id = e.dst WHERE e.grap
 
 // reachable lists the keys pgGraph reaches from seed along outgoing edges,
 // through cb_graph_traverse (migration 00051), as codegraph does.
-func (f *graphFixture) reachable(t *testing.T, p memory.Principal, seed uuid.UUID) []string {
+func (f *graphFixture) reachable(t *testing.T, p access.Caller, seed uuid.UUID) []string {
 	t.Helper()
 	var out []string
 	err := postgres.WithActorReadTx(context.Background(), f.pool, p.Actor(), func(tx postgres.Tx) error {
@@ -203,16 +210,14 @@ func TestCodeGraphFullThenIncrementalIngest(t *testing.T) {
 		t.Fatalf("pgGraph reach from main after removal = %v", got)
 	}
 
-	// The ingest log and audit trail record all three commits.
-	var commits, audits int
+	// The ingest log records all three commits.
+	var commits int
 	if err := f.db.Admin.QueryRow(context.Background(),
-		`SELECT (SELECT count(*) FROM code_graph_commits WHERE graph_id = $1),
-		        (SELECT count(*) FROM audit_events WHERE action = 'code_graph.ingest' AND target_id = $1::text AND outcome = 'success')`,
-		r1.GraphID).Scan(&commits, &audits); err != nil {
+		`SELECT count(*) FROM code_graph_commits WHERE graph_id = $1`, r1.GraphID).Scan(&commits); err != nil {
 		t.Fatal(err)
 	}
-	if commits != 3 || audits != 3 {
-		t.Fatalf("logged %d commits and %d audit events, want 3 and 3", commits, audits)
+	if commits != 3 {
+		t.Fatalf("logged %d commits, want 3", commits)
 	}
 }
 
@@ -239,11 +244,11 @@ func TestCodeGraphIngestConcurrencyAndOrdering(t *testing.T) {
 	f := newGraphFixture(t)
 	ctx := context.Background()
 	in := func(commit, base string, full bool) codegraph.IngestInput {
-		return codegraph.IngestInput{Scope: "acme/platform/payments", Repo: "payments-api", Ref: "main", Extractor: "codeboard/1",
+		return codegraph.IngestInput{RepoID: testdb.RepoID("acme/platform/payments"), OrgID: testdb.OrgID("acme/platform/payments"), Repo: "payments-api", Ref: "main", Extractor: "codeboard/1",
 			Commit: commit, BaseCommit: base, Full: full, Files: []codegraph.File{goFile("main.go", []string{"main"}, nil)}}
 	}
 	_, err := f.graphs.Ingest(ctx, f.writer, in(c1, "", false))
-	var ve *memory.ValidationError
+	var ve *access.ValidationError
 	if !errors.As(err, &ve) || !strings.Contains(err.Error(), "full extraction") {
 		t.Fatalf("incremental first ingest: %v", err)
 	}
@@ -324,18 +329,18 @@ func TestCodeGraphIngestStoresRedactedText(t *testing.T) {
 func TestCodeGraphIngestAuthorization(t *testing.T) {
 	f := newGraphFixture(t)
 	ctx := context.Background()
-	reader := f.member(t, "Payments reader", "acme/platform/payments", memory.RoleReader, false)
-	billing := f.member(t, "Billing writer", "acme/platform/billing", memory.RoleWriter, false)
-	teamWriter := f.member(t, "Team writer", "acme/platform", memory.RoleWriter, true)
-	in := codegraph.IngestInput{Scope: "acme/platform/payments", Repo: "payments-api", Ref: "main", Extractor: "codeboard/1",
+	reader := f.member(t, "Payments reader", "acme/platform/payments", testdb.Reader, false)
+	billing := f.member(t, "Billing writer", "acme/platform/billing", testdb.Writer, false)
+	teamWriter := f.member(t, "Team writer", "acme/platform", testdb.Writer, true)
+	in := codegraph.IngestInput{RepoID: testdb.RepoID("acme/platform/payments"), OrgID: testdb.OrgID("acme/platform/payments"), Repo: "payments-api", Ref: "main", Extractor: "codeboard/1",
 		Commit: c1, Full: true, Files: repoV1()}
 
 	for _, c := range []struct {
-		who  memory.Principal
+		who  access.Caller
 		want error
 	}{
-		{reader, memory.ErrForbidden},
-		{billing, memory.ErrNotFound}, // sibling project: hidden, not forbidden
+		{reader, access.ErrForbidden},
+		{billing, access.ErrNotFound}, // sibling project: hidden, not forbidden
 	} {
 		if _, err := f.graphs.Ingest(ctx, c.who, in); !errors.Is(err, c.want) {
 			t.Errorf("%s: got %v, want %v", c.who.DisplayName, err, c.want)
@@ -344,14 +349,6 @@ func TestCodeGraphIngestAuthorization(t *testing.T) {
 	// A cascading writer on the team may ingest into the project.
 	if _, err := f.graphs.Ingest(ctx, teamWriter, in); err != nil {
 		t.Fatalf("cascading team writer: %v", err)
-	}
-	var denied int
-	if err := f.db.Admin.QueryRow(ctx,
-		`SELECT count(*) FROM audit_events WHERE action = 'code_graph.ingest' AND outcome = 'denied'`).Scan(&denied); err != nil {
-		t.Fatal(err)
-	}
-	if denied != 2 {
-		t.Fatalf("audited %d denied ingests, want 2", denied)
 	}
 	// Nothing the refused callers sent reached the graph.
 	if n := len(f.nodeIDs(t, f.owner, f.graphID(t))); n != 7 {
@@ -378,7 +375,7 @@ func TestCodeGraphConcurrentIngestsSerialize(t *testing.T) {
 	for _, commit := range []string{c2, c3} {
 		go func() {
 			_, err := f.graphs.Ingest(context.Background(), f.writer, codegraph.IngestInput{
-				Scope: "acme/platform/payments", Repo: "payments-api", Ref: "main", Extractor: "codeboard/1",
+				RepoID: testdb.RepoID("acme/platform/payments"), OrgID: testdb.OrgID("acme/platform/payments"), Repo: "payments-api", Ref: "main", Extractor: "codeboard/1",
 				Commit: commit, BaseCommit: c1, Files: []codegraph.File{goFile("util.go", []string{"Clean", "Other"}, nil)}})
 			errs <- err
 		}()
@@ -643,7 +640,7 @@ func communityRepo() []codegraph.File {
 func TestCodeGraphCommunities(t *testing.T) {
 	f := newGraphFixture(t)
 	ctx := context.Background()
-	ref := codegraph.GraphRef{Scope: "acme/platform/payments"}
+	ref := codegraph.GraphRef{RepoID: testdb.RepoID("acme/platform/payments")}
 	f.ingest(t, f.writer, codegraph.IngestInput{Commit: c1, Full: true, Files: communityRepo()})
 
 	// Before the worker runs, the graph has no communities yet.
@@ -688,16 +685,16 @@ func TestCodeGraphCommunities(t *testing.T) {
 	if _, d, err = f.graphs.Community(ctx, f.writer, ref, &id, "", 0); err != nil || len(d.Members) != 7 || d.Capped {
 		t.Fatalf("billing by number: %+v, %v", d, err)
 	}
-	var invalid *memory.ValidationError
+	var invalid *access.ValidationError
 	if _, _, err := f.graphs.Community(ctx, f.writer, ref, nil, "misc/lonely.go", 0); !errors.As(err, &invalid) {
 		t.Fatalf("isolated node: %v", err)
 	}
 	missing := 99
-	if _, _, err := f.graphs.Community(ctx, f.writer, ref, &missing, "", 0); !errors.Is(err, memory.ErrNotFound) {
+	if _, _, err := f.graphs.Community(ctx, f.writer, ref, &missing, "", 0); !errors.Is(err, access.ErrNotFound) {
 		t.Fatalf("unknown community: %v", err)
 	}
-	outsider := f.member(t, "Billing writer", "acme/platform/billing", memory.RoleWriter, false)
-	if _, _, err := f.graphs.Communities(ctx, outsider, ref, 0); !errors.Is(err, memory.ErrNotFound) {
+	outsider := f.member(t, "Billing writer", "acme/platform/billing", testdb.Writer, false)
+	if _, _, err := f.graphs.Communities(ctx, outsider, ref, 0); !errors.Is(err, access.ErrNotFound) {
 		t.Fatalf("sibling project: %v", err)
 	}
 
@@ -743,7 +740,7 @@ func TestCodeGraphCommunities(t *testing.T) {
 func TestCodeGraphReport(t *testing.T) {
 	f := newGraphFixture(t)
 	ctx := context.Background()
-	ref := codegraph.GraphRef{Scope: "acme/platform/payments"}
+	ref := codegraph.GraphRef{RepoID: testdb.RepoID("acme/platform/payments")}
 	files := communityRepo()
 	// ledger/book.go is generated: its functions are as connected as any,
 	// but they are not hubs a newcomer should start from. Extractors mark
@@ -803,8 +800,8 @@ func TestCodeGraphReport(t *testing.T) {
 	if md := r.Markdown(g); !strings.Contains(md, "## Surprising connections") || !strings.Contains(md, "`ledger/post.go::Settle` calls") {
 		t.Fatalf("markdown:\n%s", md)
 	}
-	outsider := f.member(t, "Billing writer", "acme/platform/billing", memory.RoleWriter, false)
-	if _, _, err := f.graphs.GraphReport(ctx, outsider, ref); !errors.Is(err, memory.ErrNotFound) {
+	outsider := f.member(t, "Billing writer", "acme/platform/billing", testdb.Writer, false)
+	if _, _, err := f.graphs.GraphReport(ctx, outsider, ref); !errors.Is(err, access.ErrNotFound) {
 		t.Fatalf("sibling project: %v", err)
 	}
 }
@@ -812,7 +809,7 @@ func TestCodeGraphReport(t *testing.T) {
 func TestCodeGraphQuery(t *testing.T) {
 	f := newGraphFixture(t)
 	ctx := context.Background()
-	ref := codegraph.GraphRef{Scope: "acme/platform/payments"}
+	ref := codegraph.GraphRef{RepoID: testdb.RepoID("acme/platform/payments")}
 	f.ingest(t, f.writer, codegraph.IngestInput{Commit: c1, Full: true, Files: repoV1()})
 	if _, err := codegraph.NewMaintainer(f.db.Graph).RunOnce(ctx); err != nil {
 		t.Fatal(err)
@@ -853,14 +850,14 @@ func TestCodeGraphQuery(t *testing.T) {
 		rn.Nodes != 0 || !strings.Contains(rn.Text, "graph_find") {
 		t.Fatalf("no match: %+v, %v", rn, err)
 	}
-	var invalid *memory.ValidationError
+	var invalid *access.ValidationError
 	for _, in := range []codegraph.QueryInput{{Query: "  "}, {Query: "to be or"}, {Query: "run", HubPercentile: 101}} {
 		if _, _, err := f.graphs.Query(ctx, f.writer, ref, in); !errors.As(err, &invalid) {
 			t.Errorf("%+v: %v", in, err)
 		}
 	}
-	outsider := f.member(t, "Billing writer", "acme/platform/billing", memory.RoleWriter, false)
-	if _, _, err := f.graphs.Query(ctx, outsider, ref, codegraph.QueryInput{Query: "run"}); !errors.Is(err, memory.ErrNotFound) {
+	outsider := f.member(t, "Billing writer", "acme/platform/billing", testdb.Writer, false)
+	if _, _, err := f.graphs.Query(ctx, outsider, ref, codegraph.QueryInput{Query: "run"}); !errors.Is(err, access.ErrNotFound) {
 		t.Fatalf("sibling project: %v", err)
 	}
 }
@@ -872,7 +869,7 @@ func TestCodeGraphQuery(t *testing.T) {
 func TestCodeGraphQueryDFS(t *testing.T) {
 	f := newGraphFixture(t)
 	ctx := context.Background()
-	ref := codegraph.GraphRef{Scope: "acme/platform/payments"}
+	ref := codegraph.GraphRef{RepoID: testdb.RepoID("acme/platform/payments")}
 	file := goFile("q.go", []string{"Alpha", "B1", "C1", "C2"}, nil)
 	call := func(src, dst string, conf int) codegraph.Edge {
 		return codegraph.Edge{Src: "q.go::" + src, Dst: "q.go::" + dst, Kind: "calls", Provenance: codegraph.ProvenanceInferred, Confidence: conf}
@@ -900,7 +897,7 @@ func TestCodeGraphQueryDFS(t *testing.T) {
 	if got := order(codegraph.QueryDFS); !slices.Equal(got, []string{"q.go::Alpha", "q.go::C1", "q.go::C2", "q.go::B1"}) {
 		t.Errorf("depth-first: %v", got)
 	}
-	var invalid *memory.ValidationError
+	var invalid *access.ValidationError
 	if _, _, err := f.graphs.Query(ctx, f.writer, ref, codegraph.QueryInput{Query: "alpha", Mode: "sideways"}); !errors.As(err, &invalid) {
 		t.Errorf("bad mode: %v", err)
 	}
@@ -922,7 +919,7 @@ func importer(path, lang string, test bool, imports ...string) codegraph.File {
 func TestCodeGraphImportCycles(t *testing.T) {
 	f := newGraphFixture(t)
 	ctx := context.Background()
-	ref := codegraph.GraphRef{Scope: "acme/platform/payments"}
+	ref := codegraph.GraphRef{RepoID: testdb.RepoID("acme/platform/payments")}
 	goPkg := func(pkg, file, imports string) codegraph.File {
 		g := importer(file, "go", false, imports)
 		g.Nodes = append(g.Nodes, codegraph.Node{Key: pkg, Kind: "package", Name: pkg})
@@ -966,8 +963,8 @@ func TestCodeGraphImportCycles(t *testing.T) {
 		!strings.Contains(md, "`a.py` → `b.py` → `a.py`") {
 		t.Fatalf("markdown:\n%s", md)
 	}
-	outsider := f.member(t, "Billing writer", "acme/platform/billing", memory.RoleWriter, false)
-	if _, _, _, err := f.graphs.Cycles(ctx, outsider, ref, 0); !errors.Is(err, memory.ErrNotFound) {
+	outsider := f.member(t, "Billing writer", "acme/platform/billing", testdb.Writer, false)
+	if _, _, _, err := f.graphs.Cycles(ctx, outsider, ref, 0); !errors.Is(err, access.ErrNotFound) {
 		t.Fatalf("sibling project: %v", err)
 	}
 }
@@ -988,7 +985,7 @@ func TestCodeGraphDiff(t *testing.T) {
 	}
 	f.ingest(t, f.writer, codegraph.IngestInput{Repo: "payments-api", Ref: "feature", Extractor: "codeboard/1", Commit: c2, Full: true, Files: feature})
 
-	d, err := f.graphs.Diff(ctx, f.writer, scope, "", "", "feature", 0)
+	d, err := f.graphs.Diff(ctx, f.writer, testdb.RepoID(scope), "", "feature", 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1019,26 +1016,26 @@ func TestCodeGraphDiff(t *testing.T) {
 		t.Fatalf("files %+v, capped %v", d.Files, d.Capped)
 	}
 	// A small limit caps the lists, not the counts.
-	if small, err := f.graphs.Diff(ctx, f.writer, scope, "", "main", "feature", 1); err != nil || !small.Capped ||
+	if small, err := f.graphs.Diff(ctx, f.writer, testdb.RepoID(scope), "main", "feature", 1); err != nil || !small.Capped ||
 		len(small.NodeChanges) != 1 || small.Nodes.Added != 2 {
 		t.Fatalf("limit 1: %+v, %v", small, err)
 	}
 	// Graphs from different extractors are compared with a warning.
 	f.ingest(t, f.writer, codegraph.IngestInput{Repo: "payments-api", Ref: "old", Extractor: "codeboard/0", Commit: c3, Full: true, Files: repoV1()})
-	if d, err := f.graphs.Diff(ctx, f.writer, scope, "", "old", "feature", 0); err != nil || !strings.Contains(d.Warning, "different versions") {
+	if d, err := f.graphs.Diff(ctx, f.writer, testdb.RepoID(scope), "old", "feature", 0); err != nil || !strings.Contains(d.Warning, "different versions") {
 		t.Fatalf("extractor warning: %q, %v", d.Warning, err)
 	}
-	var invalid *memory.ValidationError
+	var invalid *access.ValidationError
 	for _, c := range [][2]string{{"main", "main"}, {"main", ""}} {
-		if _, err := f.graphs.Diff(ctx, f.writer, scope, "", c[0], c[1], 0); !errors.As(err, &invalid) {
+		if _, err := f.graphs.Diff(ctx, f.writer, testdb.RepoID(scope), c[0], c[1], 0); !errors.As(err, &invalid) {
 			t.Errorf("base %q head %q: %v", c[0], c[1], err)
 		}
 	}
-	if _, err := f.graphs.Diff(ctx, f.writer, scope, "", "main", "nope", 0); !errors.Is(err, memory.ErrNotFound) {
+	if _, err := f.graphs.Diff(ctx, f.writer, testdb.RepoID(scope), "main", "nope", 0); !errors.Is(err, access.ErrNotFound) {
 		t.Errorf("unknown head: %v", err)
 	}
-	outsider := f.member(t, "Billing writer", "acme/platform/billing", memory.RoleWriter, false)
-	if _, err := f.graphs.Diff(ctx, outsider, scope, "", "main", "feature", 0); !errors.Is(err, memory.ErrNotFound) {
+	outsider := f.member(t, "Billing writer", "acme/platform/billing", testdb.Writer, false)
+	if _, err := f.graphs.Diff(ctx, outsider, testdb.RepoID(scope), "main", "feature", 0); !errors.Is(err, access.ErrNotFound) {
 		t.Fatalf("sibling project: %v", err)
 	}
 }
@@ -1050,7 +1047,7 @@ func TestCodeGraphDiff(t *testing.T) {
 func TestCodeGraphHistoryDiff(t *testing.T) {
 	f := newGraphFixture(t)
 	ctx := context.Background()
-	ref := codegraph.GraphRef{Scope: "acme/platform/payments"}
+	ref := codegraph.GraphRef{RepoID: testdb.RepoID("acme/platform/payments")}
 	f.ingest(t, f.writer, codegraph.IngestInput{Commit: c1, Full: true, Files: repoV1()})
 	lib := goFile("lib.go", []string{"Run", "Helper"}, map[string]string{"Run": "lib.go::Helper"})
 	lib.Nodes[2].Signature = "func Helper(n int)"
@@ -1136,10 +1133,10 @@ func TestCodeGraphHistoryDiff(t *testing.T) {
 	// always stamped now.)
 	for i, sha := range []string{"5555555555555555555555555555555555555555", "6666666666666666666666666666666666666666"} {
 		if _, err := f.db.Admin.Exec(ctx, `
-INSERT INTO code_graph_commits (org_id, scope_id, graph_id, commit_sha, full_extract, files_changed, files_removed,
+INSERT INTO code_graph_commits (org_id, repo_id, graph_id, commit_sha, full_extract, files_changed, files_removed,
     nodes_written, edges_written, extractor, ingested_by, ingested_at, state_version,
     nodes_added, nodes_removed, nodes_changed, edges_added, edges_removed)
-SELECT org_id, scope_id, id, $2, false, 0, 0, 0, 0, 'codeboard/1', $3, now() - interval '400 days', $4, 0, 0, 0, 0, 0
+SELECT org_id, repo_id, id, $2, false, 0, 0, 0, 0, 'codeboard/1', $3, now() - interval '400 days', $4, 0, 0, 0, 0, 0
 FROM code_graphs WHERE id = $1`, d.Head.ID, sha, f.writer.ID, 100+i); err != nil {
 			t.Fatal(err)
 		}
@@ -1148,14 +1145,14 @@ FROM code_graphs WHERE id = $1`, d.Head.ID, sha, f.writer.ID, 100+i); err != nil
 		t.Fatalf("past retention: %v", err)
 	}
 
-	var invalid *memory.ValidationError
+	var invalid *access.ValidationError
 	for _, since := range []string{"abcdef0", "1234", "not a sha", ""} {
 		if _, err := f.graphs.History(ctx, f.writer, ref, since, 0); !errors.As(err, &invalid) {
 			t.Errorf("since %q: %v", since, err)
 		}
 	}
-	outsider := f.member(t, "Billing writer", "acme/platform/billing", memory.RoleWriter, false)
-	if _, err := f.graphs.History(ctx, outsider, ref, c1, 0); !errors.Is(err, memory.ErrNotFound) {
+	outsider := f.member(t, "Billing writer", "acme/platform/billing", testdb.Writer, false)
+	if _, err := f.graphs.History(ctx, outsider, ref, c1, 0); !errors.Is(err, access.ErrNotFound) {
 		t.Fatalf("sibling project: %v", err)
 	}
 }
@@ -1198,7 +1195,7 @@ func TestCodeGraphChangePartners(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	im, err := f.graphs.Impact(ctx, f.writer, codegraph.ImpactInput{Scope: scope, Files: []string{"inspect/scan.go"}})
+	im, err := f.graphs.Impact(ctx, f.writer, codegraph.ImpactInput{RepoID: testdb.RepoID(scope), Files: []string{"inspect/scan.go"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1211,22 +1208,22 @@ func TestCodeGraphChangePartners(t *testing.T) {
 		t.Fatalf("dependents %d, want 1", im.Dependents)
 	}
 	// A change that touches both sides needs no warning.
-	if im, err := f.graphs.Impact(ctx, f.writer, codegraph.ImpactInput{Scope: scope, Files: []string{"inspect/scan.go", "desktop/scan.rs"}}); err != nil ||
+	if im, err := f.graphs.Impact(ctx, f.writer, codegraph.ImpactInput{RepoID: testdb.RepoID(scope), Files: []string{"inspect/scan.go", "desktop/scan.rs"}}); err != nil ||
 		len(im.ChangesWith) != 0 {
 		t.Fatalf("both sides: %+v, %v", im.ChangesWith, err)
 	}
 	// History alone: inferred, at its confidence.
-	if im, err := f.graphs.Impact(ctx, f.writer, codegraph.ImpactInput{Scope: scope, Files: []string{"desktop/apps.txt"}}); err != nil ||
+	if im, err := f.graphs.Impact(ctx, f.writer, codegraph.ImpactInput{RepoID: testdb.RepoID(scope), Files: []string{"desktop/apps.txt"}}); err != nil ||
 		!slices.Equal(im.ChangesWith, []codegraph.ChangePartner{{File: "desktop/apps.txt", Partner: "apps/apps.txt", Provenance: codegraph.ProvenanceInferred, Confidence: 90}}) {
 		t.Fatalf("apps.txt: %+v, %v", im.ChangesWith, err)
 	}
-	_, aff, err := f.graphs.Affected(ctx, f.writer, codegraph.GraphRef{Scope: scope}, "inspect/scan.go::Scan", 3, 100)
+	_, aff, err := f.graphs.Affected(ctx, f.writer, codegraph.GraphRef{RepoID: testdb.RepoID(scope)}, "inspect/scan.go::Scan", 3, 100)
 	if err != nil || !slices.Equal(aff.ChangesWith, want) {
 		t.Fatalf("affected Scan: %+v, %v", aff.ChangesWith, err)
 	}
 
 	// Pair nodes are never hubs, and pair edges add no degree.
-	_, hubs, err := f.graphs.Hubs(ctx, f.writer, codegraph.GraphRef{Scope: scope}, 50, true, true, false)
+	_, hubs, err := f.graphs.Hubs(ctx, f.writer, codegraph.GraphRef{RepoID: testdb.RepoID(scope)}, 50, true, true, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1289,7 +1286,7 @@ func TestCodeGraphDocLinks(t *testing.T) {
 		{File: "inspect/scan.go", Document: "docs/scan.md", Rule: "named", Provenance: codegraph.ProvenanceExtracted, Confidence: 100},
 		{File: "inspect/scan.go", Document: "docs/paths.md", Rule: "created", Provenance: codegraph.ProvenanceInferred, Confidence: 60},
 	}
-	im, err := f.graphs.Impact(ctx, f.writer, codegraph.ImpactInput{Scope: scope, Files: []string{"inspect/scan.go"}})
+	im, err := f.graphs.Impact(ctx, f.writer, codegraph.ImpactInput{RepoID: testdb.RepoID(scope), Files: []string{"inspect/scan.go"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1303,12 +1300,12 @@ func TestCodeGraphDocLinks(t *testing.T) {
 	}
 	// A change that updates a document needs no warning about it, and a
 	// changed document lists nothing it describes.
-	if im, err := f.graphs.Impact(ctx, f.writer, codegraph.ImpactInput{Scope: scope, Files: []string{"inspect/scan.go", "docs/paths.md"}}); err != nil ||
+	if im, err := f.graphs.Impact(ctx, f.writer, codegraph.ImpactInput{RepoID: testdb.RepoID(scope), Files: []string{"inspect/scan.go", "docs/paths.md"}}); err != nil ||
 		!slices.Equal(im.Documents, scanDocs[:1]) {
 		t.Fatalf("with paths.md: %+v, %v", im.Documents, err)
 	}
 
-	ref := codegraph.GraphRef{Scope: scope}
+	ref := codegraph.GraphRef{RepoID: testdb.RepoID(scope)}
 	if _, aff, err := f.graphs.Affected(ctx, f.writer, ref, "inspect/scan.go::Scan", 3, 100); err != nil || !slices.Equal(aff.Documents, scanDocs) {
 		t.Fatalf("affected Scan: %+v, %v", aff.Documents, err)
 	}
@@ -1372,7 +1369,7 @@ func TestCodeGraphImpact(t *testing.T) {
 
 	// By file: both declarations of util.go count; Run depends on Clean,
 	// and main and the test depend on Run.
-	im, err := f.graphs.Impact(ctx, f.writer, codegraph.ImpactInput{Scope: scope, Files: []string{"./util.go", "new.go"}})
+	im, err := f.graphs.Impact(ctx, f.writer, codegraph.ImpactInput{RepoID: testdb.RepoID(scope), Files: []string{"./util.go", "new.go"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1389,7 +1386,7 @@ func TestCodeGraphImpact(t *testing.T) {
 		t.Fatalf("tests %+v, runs %+v", im.Tests, im.TestRuns)
 	}
 	// graph_affected lists it too, and nodes carry their test attributes.
-	_, aff, err := f.graphs.Affected(ctx, f.writer, codegraph.GraphRef{Scope: scope}, "util.go::Clean", 3, 100)
+	_, aff, err := f.graphs.Affected(ctx, f.writer, codegraph.GraphRef{RepoID: testdb.RepoID(scope)}, "util.go::Clean", 3, 100)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1397,7 +1394,7 @@ func TestCodeGraphImpact(t *testing.T) {
 		t.Fatalf("affected tests %+v, runs %+v", aff.Tests, aff.TestRuns)
 	}
 	// One hop: only Run.
-	if im, err := f.graphs.Impact(ctx, f.writer, codegraph.ImpactInput{Scope: scope, Files: []string{"util.go"}, Depth: 1}); err != nil ||
+	if im, err := f.graphs.Impact(ctx, f.writer, codegraph.ImpactInput{RepoID: testdb.RepoID(scope), Files: []string{"util.go"}, Depth: 1}); err != nil ||
 		im.Dependents != 1 || im.DependentFiles[0].Path != "lib.go" {
 		t.Fatalf("depth 1: %+v, %v", im, err)
 	} else if len(im.Tests) != 1 || im.Tests[0].ID != "TestRun" || im.Tests[0].Depth == nil || *im.Tests[0].Depth != 2 ||
@@ -1406,7 +1403,7 @@ func TestCodeGraphImpact(t *testing.T) {
 		// out is still the one to run.
 		t.Fatalf("depth 1 tests %+v, files %v", im.Tests, im.TestFiles)
 	}
-	if _, aff, err := f.graphs.Affected(ctx, f.writer, codegraph.GraphRef{Scope: scope}, "util.go::Clean", 1, 100); err != nil ||
+	if _, aff, err := f.graphs.Affected(ctx, f.writer, codegraph.GraphRef{RepoID: testdb.RepoID(scope)}, "util.go::Clean", 1, 100); err != nil ||
 		len(aff.Dependents) != 1 || len(aff.Tests) != 1 || *aff.Tests[0].Depth != 2 {
 		t.Fatalf("affected at depth 1: dependents %v, tests %+v, %v", keys(aff.Dependents), aff.Tests, err)
 	}
@@ -1417,7 +1414,7 @@ func TestCodeGraphImpact(t *testing.T) {
 	changed.Nodes[1].Signature = "func Clean(force bool)"
 	feature[2] = changed
 	f.ingest(t, f.writer, codegraph.IngestInput{Repo: "payments-api", Ref: "feature", Extractor: "codeboard/1", Commit: c2, Full: true, Files: feature})
-	im, err = f.graphs.Impact(ctx, f.writer, codegraph.ImpactInput{Scope: scope, Head: "feature", Files: []string{"util.go"}})
+	im, err = f.graphs.Impact(ctx, f.writer, codegraph.ImpactInput{RepoID: testdb.RepoID(scope), Head: "feature", Files: []string{"util.go"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1426,18 +1423,18 @@ func TestCodeGraphImpact(t *testing.T) {
 		t.Fatalf("by graph: %+v", im)
 	}
 	// An unknown head branch falls back to the files.
-	if im, err := f.graphs.Impact(ctx, f.writer, codegraph.ImpactInput{Scope: scope, Head: "nope", Files: []string{"util.go"}}); err != nil ||
+	if im, err := f.graphs.Impact(ctx, f.writer, codegraph.ImpactInput{RepoID: testdb.RepoID(scope), Head: "nope", Files: []string{"util.go"}}); err != nil ||
 		im.Mode != "files" {
 		t.Fatalf("unknown head: %+v, %v", im, err)
 	}
-	var invalid *memory.ValidationError
-	for _, in := range []codegraph.ImpactInput{{Scope: scope}, {Scope: scope, Head: "nope"}} {
+	var invalid *access.ValidationError
+	for _, in := range []codegraph.ImpactInput{{RepoID: testdb.RepoID(scope)}, {RepoID: testdb.RepoID(scope), Head: "nope"}} {
 		if _, err := f.graphs.Impact(ctx, f.writer, in); !errors.As(err, &invalid) {
 			t.Errorf("%+v: %v", in, err)
 		}
 	}
-	outsider := f.member(t, "Billing writer", "acme/platform/billing", memory.RoleWriter, false)
-	if _, err := f.graphs.Impact(ctx, outsider, codegraph.ImpactInput{Scope: scope, Files: []string{"util.go"}}); !errors.Is(err, memory.ErrNotFound) {
+	outsider := f.member(t, "Billing writer", "acme/platform/billing", testdb.Writer, false)
+	if _, err := f.graphs.Impact(ctx, outsider, codegraph.ImpactInput{RepoID: testdb.RepoID(scope), Files: []string{"util.go"}}); !errors.Is(err, access.ErrNotFound) {
 		t.Fatalf("sibling project: %v", err)
 	}
 }
@@ -1450,7 +1447,7 @@ func TestCodeGraphGroups(t *testing.T) {
 	f := newGraphFixture(t)
 	ctx := context.Background()
 	scope := "acme/platform/payments"
-	ref := codegraph.GraphRef{Scope: scope}
+	ref := codegraph.GraphRef{RepoID: testdb.RepoID(scope)}
 	bare := func(p string) codegraph.File {
 		return codegraph.File{Path: p, Nodes: []codegraph.Node{{Key: p, Kind: "file", Name: p}}}
 	}
@@ -1481,7 +1478,7 @@ func TestCodeGraphGroups(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	im, err := f.graphs.Impact(ctx, f.writer, codegraph.ImpactInput{Scope: scope, Files: []string{"server/shop.go"}})
+	im, err := f.graphs.Impact(ctx, f.writer, codegraph.ImpactInput{RepoID: testdb.RepoID(scope), Files: []string{"server/shop.go"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1497,7 +1494,7 @@ func TestCodeGraphGroups(t *testing.T) {
 		t.Fatalf("flow in impact: %+v (%s)", g, im.Summary)
 	}
 	// A change covering the whole set needs no warning; the flow stays.
-	im, err = f.graphs.Impact(ctx, f.writer, codegraph.ImpactInput{Scope: scope, Files: []string{"server/shop.go", "web/shop.ts", "api/shop.proto"}})
+	im, err = f.graphs.Impact(ctx, f.writer, codegraph.ImpactInput{RepoID: testdb.RepoID(scope), Files: []string{"server/shop.go", "web/shop.ts", "api/shop.proto"}})
 	if err != nil || len(im.Groups) != 1 || im.Groups[0].Key != flow {
 		t.Fatalf("impact of the whole set: %+v %v", im.Groups, err)
 	}

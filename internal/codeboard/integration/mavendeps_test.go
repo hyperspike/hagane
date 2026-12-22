@@ -15,6 +15,7 @@ import (
 	"github.com/hyperspike/hagane/internal/codeboard/extract"
 	"github.com/hyperspike/hagane/internal/codeboard/extract/languages"
 	"github.com/hyperspike/hagane/internal/codeboard/reference"
+	"github.com/hyperspike/hagane/internal/codeboard/testdb"
 )
 
 // mavenRepository serves a Maven repository layout stand-in for one
@@ -50,7 +51,7 @@ func mavenRepository(t *testing.T, group, artifact, version string, files map[st
 func TestMavenDependencies(t *testing.T) {
 	ctx := context.Background()
 	f := newGraphFixture(t)
-	if _, _, err := reference.InitTier(ctx, f.db.Operator, "public-deps", "Public dependencies"); err != nil {
+	if _, _, err := reference.InitTier(ctx, f.db.Operator); err != nil {
 		t.Fatal(err)
 	}
 	url := mavenRepository(t, "org.tinylog", "tinylog-api", "2.7.0", map[string]string{
@@ -90,7 +91,7 @@ public class App {
 	}
 	got := map[string]string{}
 	for _, key := range []string{"com.shop.App.run", "src/main/java/com/shop/App.java"} {
-		_, d, err := f.graphs.Node(ctx, f.writer, codegraph.GraphRef{Scope: "acme/platform/payments", Repo: "app"}, key, 50)
+		_, d, err := f.graphs.Node(ctx, f.writer, codegraph.GraphRef{RepoID: testdb.RepoID("acme/platform/payments")}, key, 50)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -143,7 +144,7 @@ func mavenFiles(t *testing.T, files map[string][]byte) string {
 func TestMavenBOMVersions(t *testing.T) {
 	ctx := context.Background()
 	f := newGraphFixture(t)
-	if _, _, err := reference.InitTier(ctx, f.db.Operator, "public-deps", "Public dependencies"); err != nil {
+	if _, _, err := reference.InitTier(ctx, f.db.Operator); err != nil {
 		t.Fatal(err)
 	}
 	var jar bytes.Buffer
@@ -186,7 +187,7 @@ func TestMavenBOMVersions(t *testing.T) {
 	if err != nil || pass.BOMs != 1 || pass.Versioned == 0 || pass.Fetched != 1 {
 		t.Fatalf("worker: %+v %v", pass, err)
 	}
-	_, d, err := f.graphs.Node(ctx, f.writer, codegraph.GraphRef{Scope: "acme/platform/payments", Repo: "app"}, "com.shop.App.run", 50)
+	_, d, err := f.graphs.Node(ctx, f.writer, codegraph.GraphRef{RepoID: testdb.RepoID("acme/platform/payments")}, "com.shop.App.run", 50)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -225,7 +226,7 @@ func jarOf(files map[string]string) []byte {
 func TestMavenRepoint(t *testing.T) {
 	ctx := context.Background()
 	f := newGraphFixture(t)
-	if _, _, err := reference.InitTier(ctx, f.db.Operator, "public-deps", "Public dependencies"); err != nil {
+	if _, _, err := reference.InitTier(ctx, f.db.Operator); err != nil {
 		t.Fatal(err)
 	}
 	url := mavenFiles(t, map[string][]byte{
@@ -263,7 +264,7 @@ public class App {
 	if err != nil || pass.Fetched != 2 || pass.Repointed == 0 {
 		t.Fatalf("worker: %+v %v", pass, err)
 	}
-	_, d, err := f.graphs.Node(ctx, f.writer, codegraph.GraphRef{Scope: "acme/platform/payments", Repo: "app"}, "com.shop.App.run", 50)
+	_, d, err := f.graphs.Node(ctx, f.writer, codegraph.GraphRef{RepoID: testdb.RepoID("acme/platform/payments")}, "com.shop.App.run", 50)
 	if err != nil {
 		t.Fatal(err)
 	}

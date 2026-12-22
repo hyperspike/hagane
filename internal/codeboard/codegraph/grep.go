@@ -14,7 +14,6 @@ import (
 
 	"github.com/hyperspike/hagane/internal/codeboard/access"
 	"github.com/hyperspike/hagane/internal/codeboard/postgres/db"
-	"github.com/hyperspike/hagane/internal/codeboard/sourcepolicy"
 )
 
 // graph_grep limits (docs/decisions/source-on-server.md, step 5).
@@ -58,14 +57,11 @@ type GrepResult struct {
 
 // Grep searches the text of the graph's stored source, as of its head:
 // lines matching a literal or a regular expression, each with the
-// declaration it falls in. It needs what Source needs: the scope in full
-// mode and a role on the scope itself.
+// declaration it falls in.
 func (s *Service) Grep(ctx context.Context, p access.Caller, ref GraphRef, in GrepInput) (Graph, GrepResult, error) {
 	out := GrepResult{Matches: []GrepMatch{}}
 	pat := in.Pattern
 	switch {
-	case s.Policy == nil:
-		return Graph{}, out, &ErrSourceUnavailable{Msg: "this server does not store source"}
 	case len(pat) > maxGrepPattern:
 		return Graph{}, out, invalidf("pattern is longer than %d characters", maxGrepPattern)
 	case len(strings.TrimSpace(pat)) < 2:
@@ -87,14 +83,6 @@ func (s *Service) Grep(ctx context.Context, p access.Caller, ref GraphRef, in Gr
 	defer sp.End()
 	start := time.Now()
 	g, err := s.read(ctx, p, ref, func(q *db.Queries, tx pgx.Tx, g Graph) error {
-		mode, err := s.Policy.ModeTx(ctx, q, g.scope)
-		if err != nil {
-			return err
-		}
-		if mode != sourcepolicy.Full {
-			return &ErrSourceUnavailable{Msg: fmt.Sprintf("%s does not store source (source mode %s; source_policy says why). "+
-				"Search a checkout instead.", g.scope.Path, mode)}
-		}
 		// A pathological regular expression stops here rather than holding
 		// a connection.
 		if _, err := tx.Exec(ctx, "SET LOCAL statement_timeout = '5s'"); err != nil {
@@ -113,8 +101,7 @@ func (s *Service) Grep(ctx context.Context, p access.Caller, ref GraphRef, in Gr
 		var pgErr *pgconn.PgError
 		switch {
 		case errors.As(err, &pgErr) && pgErr.Code == "42501":
-			return &ErrSourceUnavailable{Msg: fmt.Sprintf("searching stored source needs a role on %s itself "+
-				"(inherited access does not reach it)", g.scope.Path)}
+			return &ErrSourceUnavailable{Msg: fmt.Sprintf("searching stored source needs read access to %s", g.repo.Name)}
 		case errors.As(err, &pgErr) && pgErr.Code == "57014":
 			return invalidf("the search took too long; use a more specific pattern or path_prefix")
 		case errors.As(err, &pgErr) && pgErr.Code == "2201B":

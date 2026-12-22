@@ -23,15 +23,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/google/uuid"
-
+	"github.com/hyperspike/hagane/internal/codeboard/access"
 	"github.com/hyperspike/hagane/internal/codeboard/codegraph"
 	"github.com/hyperspike/hagane/internal/codeboard/embeddings"
 	"github.com/hyperspike/hagane/internal/codeboard/extract"
 	"github.com/hyperspike/hagane/internal/codeboard/extract/golang"
 	"github.com/hyperspike/hagane/internal/codeboard/jobs"
-	"github.com/hyperspike/hagane/internal/codeboard/memory"
-	"github.com/hyperspike/hagane/internal/codeboard/postgres/db"
 	"github.com/hyperspike/hagane/internal/codeboard/testdb"
 )
 
@@ -189,26 +186,9 @@ func evaluateCode(t *testing.T, name string, files []codegraph.File) CodeReport 
 	if _, err := pool.Exec(ctx, "UPDATE embedding_models SET enabled = (name = $1)", name); err != nil {
 		t.Fatal(err)
 	}
-	svc := memory.NewService(pool)
-	pr, err := db.New(pool).CreatePrincipal(ctx, db.CreatePrincipalParams{Kind: "human", DisplayName: "Eval"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	owner := memory.Principal{ID: pr.ID, Kind: pr.Kind, DisplayName: pr.DisplayName}
-	if _, err := svc.CreateOrganization(ctx, owner.ID, "acme", "acme"); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := svc.CreateScope(ctx, uuid.Nil, "acme", "team", "platform", ""); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := svc.CreateScope(ctx, uuid.Nil, "acme/platform", "project", "codeboard", ""); err != nil {
-		t.Fatal(err)
-	}
-	if err := svc.AddMember(ctx, uuid.Nil, "acme", owner.ID, memory.RoleMaintainer, true); err != nil {
-		t.Fatal(err)
-	}
-	graphs := codegraph.NewService(pool, nil)
-	if _, err := graphs.Ingest(ctx, owner, codegraph.IngestInput{Scope: "acme/platform/codeboard", Repo: "codeboard", Ref: "main",
+	owner := testdb.Member("Eval", "acme", testdb.Maintainer, true)
+	graphs := codegraph.NewService(pool)
+	if _, err := graphs.Ingest(ctx, owner, codegraph.IngestInput{RepoID: testdb.RepoID("acme/platform/payments"), OrgID: testdb.OrgID("acme/platform/payments"), Repo: "codeboard", Ref: "main",
 		Commit: strings.Repeat("a", 40), Full: true, Extractor: extract.Version, Files: files}); err != nil {
 		t.Fatal(err)
 	}
@@ -240,7 +220,7 @@ func evaluateCode(t *testing.T, name string, files []codegraph.File) CodeReport 
 	_ = pool.QueryRow(ctx, "SELECT count(*) FROM code_node_embeddings").Scan(&rep.Nodes)
 
 	graphs.Semantic = codegraph.Semantic{Provider: provider, QueryTimeout: time.Minute}
-	ref := codegraph.GraphRef{Scope: "acme/platform/codeboard", Repo: "codeboard", Ref: "main"}
+	ref := codegraph.GraphRef{RepoID: testdb.RepoID("acme/platform/payments"), Ref: "main"}
 	type hit struct {
 		key string
 		sim float64
@@ -382,7 +362,7 @@ func evaluateCode(t *testing.T, name string, files []codegraph.File) CodeReport 
 	return rep
 }
 
-func searchKeys(t *testing.T, graphs *codegraph.Service, owner memory.Principal, ref codegraph.GraphRef, o codegraph.SearchOptions) []string {
+func searchKeys(t *testing.T, graphs *codegraph.Service, owner access.Caller, ref codegraph.GraphRef, o codegraph.SearchOptions) []string {
 	t.Helper()
 	_, nodes, _, err := graphs.SearchNodesOpts(context.Background(), owner, ref, o)
 	if err != nil {

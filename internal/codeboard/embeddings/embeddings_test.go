@@ -111,7 +111,7 @@ func TestIndexNameIsDistinctAndShort(t *testing.T) {
 	seen := map[string]string{}
 	long := "a-very-long-model-name-from-some-registry/with-a-namespace:and-a-tag"
 	for _, n := range []string{"nomic-embed-text", "nomic-embed-text:v1.5", "a.b", "a-b", "a_b", long, long + "2"} {
-		name := Model{Name: n}.IndexName()
+		name := Model{Name: n}.CodeIndexName()
 		if len(name) > 63 {
 			t.Fatalf("%q: index name %q exceeds 63 bytes", n, name)
 		}
@@ -119,9 +119,5 @@ func TestIndexNameIsDistinctAndShort(t *testing.T) {
 			t.Fatalf("%q and %q share index name %q", prev, n, name)
 		}
 		seen[name] = n
-	}
-	// The migration's index for the default model uses this name.
-	if got := (Model{Name: "nomic-embed-text"}).IndexName(); got != "memory_embeddings_nomic_embed_text_a4134b0e_hnsw" {
-		t.Fatalf("default model index name changed: %s", got)
 	}
 }

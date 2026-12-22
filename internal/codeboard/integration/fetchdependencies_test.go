@@ -6,12 +6,14 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/hyperspike/hagane/internal/codeboard/access"
 	"github.com/hyperspike/hagane/internal/codeboard/codegraph"
-	"github.com/hyperspike/hagane/internal/codeboard/memory"
 	"github.com/hyperspike/hagane/internal/codeboard/postgres"
 	"github.com/hyperspike/hagane/internal/codeboard/reference"
+	"github.com/hyperspike/hagane/internal/codeboard/testdb"
 )
 
 // TestFetchDependenciesSetting: fetching a repository's dependencies is off
@@ -21,14 +23,14 @@ func TestFetchDependenciesSetting(t *testing.T) {
 	f := newGraphFixture(t)
 	ctx := context.Background()
 	const scope = "acme/platform/payments"
-	maintainer := f.member(t, "Payments maintainer", scope, memory.RoleMaintainer, false)
+	maintainer := f.member(t, "Payments maintainer", scope, testdb.Maintainer, false)
 	for _, ref := range []string{"main", "feature"} {
 		f.ingest(t, f.writer, codegraph.IngestInput{Repo: "payments-api", Ref: ref, Extractor: "codeboard/1",
 			Commit: c1, Full: true, Files: repoV1()})
 	}
 	fetching := func() []bool {
 		t.Helper()
-		gs, err := f.graphs.ListGraphs(ctx, f.writer, scope)
+		gs, err := f.graphs.ListGraphs(ctx, f.writer, testdb.RepoID(scope))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -42,52 +44,42 @@ func TestFetchDependenciesSetting(t *testing.T) {
 		t.Fatalf("new repository fetches dependencies: %v", got)
 	}
 
-	reader := f.member(t, "Payments reader", scope, memory.RoleReader, false)
-	billing := f.member(t, "Billing maintainer", "acme/platform/billing", memory.RoleMaintainer, false)
+	reader := f.member(t, "Payments reader", scope, testdb.Reader, false)
+	billing := f.member(t, "Billing maintainer", "acme/platform/billing", testdb.Maintainer, false)
 	for _, c := range []struct {
-		who  memory.Principal
+		who  access.Caller
 		want error
 	}{
-		{reader, memory.ErrForbidden},
-		{f.writer, memory.ErrForbidden},
-		{billing, memory.ErrNotFound}, // sibling project: hidden, not forbidden
+		{reader, access.ErrForbidden},
+		{f.writer, access.ErrForbidden},
+		{billing, access.ErrNotFound}, // sibling project: hidden, not forbidden
 	} {
-		if _, err := f.graphs.SetFetchDependencies(ctx, c.who, scope, "payments-api", true); !errors.Is(err, c.want) {
+		if _, err := f.graphs.SetFetchDependencies(ctx, c.who, testdb.RepoID(scope), true); !errors.Is(err, c.want) {
 			t.Errorf("%s: got %v, want %v", c.who.DisplayName, err, c.want)
 		}
 	}
-	if _, err := f.graphs.SetFetchDependencies(ctx, maintainer, scope, "nope", true); !errors.Is(err, memory.ErrNotFound) {
+	if _, err := f.graphs.SetFetchDependencies(ctx, maintainer, uuid.New(), true); !errors.Is(err, access.ErrNotFound) {
 		t.Errorf("unknown repository: got %v, want not found", err)
 	}
-	if _, err := f.graphs.SetFetchDependencies(ctx, maintainer, scope, " ", true); err == nil {
+	if _, err := f.graphs.SetFetchDependencies(ctx, maintainer, uuid.Nil, true); err == nil {
 		t.Error("setting without a repo accepted")
 	}
 	if got := fetching(); !slices.Equal(got, []bool{false, false}) {
 		t.Fatalf("refused changes applied: %v", got)
 	}
 
-	res, err := f.graphs.SetFetchDependencies(ctx, maintainer, scope, "payments-api", true)
-	if err != nil || res != (codegraph.RepoSettings{Repo: "payments-api", FetchDependencies: true}) {
+	res, err := f.graphs.SetFetchDependencies(ctx, maintainer, testdb.RepoID(scope), true)
+	if err != nil || res != (codegraph.RepoSettings{RepoID: testdb.RepoID(scope), FetchDependencies: true}) {
 		t.Fatalf("turn on: %+v %v", res, err)
 	}
 	if got := fetching(); !slices.Equal(got, []bool{true, true}) {
 		t.Fatalf("after turning on: %v", got)
 	}
-	if _, err := f.graphs.SetFetchDependencies(ctx, maintainer, scope, "payments-api", false); err != nil {
+	if _, err := f.graphs.SetFetchDependencies(ctx, maintainer, testdb.RepoID(scope), false); err != nil {
 		t.Fatal(err)
 	}
 	if got := fetching(); !slices.Equal(got, []bool{false, false}) {
 		t.Fatalf("after turning off: %v", got)
-	}
-
-	var audited []bool
-	rows, err := f.db.Admin.Query(ctx, `SELECT (details->>'fetch_dependencies')::boolean FROM audit_events
-WHERE action = 'code_repo.fetch_dependencies' AND outcome = 'success' ORDER BY id`)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if audited, err = pgx.CollectRows(rows, pgx.RowTo[bool]); err != nil || !slices.Equal(audited, []bool{true, false}) {
-		t.Fatalf("audit %v %v", audited, err)
 	}
 }
 
@@ -99,8 +91,8 @@ func TestFetchDependenciesGatesTheWorker(t *testing.T) {
 	f := newGraphFixture(t)
 	ctx := context.Background()
 	const scope = "acme/platform/payments"
-	maintainer := f.member(t, "Payments maintainer", scope, memory.RoleMaintainer, false)
-	if _, _, err := reference.InitTier(ctx, f.db.Operator, "public-deps", "Public dependencies"); err != nil {
+	maintainer := f.member(t, "Payments maintainer", scope, testdb.Maintainer, false)
+	if _, _, err := reference.InitTier(ctx, f.db.Operator); err != nil {
 		t.Fatal(err)
 	}
 	module := func(name string) string {
@@ -136,7 +128,7 @@ func TestFetchDependenciesGatesTheWorker(t *testing.T) {
 		t.Fatalf("cb_reference_fetching() = %v %v", fetchingAny, err)
 	}
 
-	if _, err := f.graphs.SetFetchDependencies(ctx, maintainer, scope, "on", true); err != nil {
+	if _, err := f.graphs.SetFetchDependencies(ctx, maintainer, testdb.RepoID(scope+"#on"), true); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := w.RunOnce(ctx); err != nil {
@@ -170,7 +162,7 @@ WHERE graph_id = $1 AND resolved_node IS NOT NULL ORDER BY package`, graph.Graph
 		t.Errorf("off resolved %v", got)
 	}
 
-	if _, err := f.graphs.SetFetchDependencies(ctx, maintainer, scope, "off", true); err != nil {
+	if _, err := f.graphs.SetFetchDependencies(ctx, maintainer, testdb.RepoID(scope+"#off"), true); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := w.RunOnce(ctx); err != nil {
@@ -191,8 +183,8 @@ func TestFetchDependenciesPathEcosystems(t *testing.T) {
 	f := newGraphFixture(t)
 	ctx := context.Background()
 	const scope = "acme/platform/payments"
-	maintainer := f.member(t, "Payments maintainer", scope, memory.RoleMaintainer, false)
-	if _, _, err := reference.InitTier(ctx, f.db.Operator, "public-deps", "Public dependencies"); err != nil {
+	maintainer := f.member(t, "Payments maintainer", scope, testdb.Maintainer, false)
+	if _, _, err := reference.InitTier(ctx, f.db.Operator); err != nil {
 		t.Fatal(err)
 	}
 	main := goFile("main.go", []string{"main"}, nil)
@@ -215,7 +207,7 @@ func TestFetchDependenciesPathEcosystems(t *testing.T) {
 	if got := wanted(); len(got) != 0 {
 		t.Fatalf("wanted with fetching off: %v", got)
 	}
-	if _, err := f.graphs.SetFetchDependencies(ctx, maintainer, scope, "web", true); err != nil {
+	if _, err := f.graphs.SetFetchDependencies(ctx, maintainer, testdb.RepoID(scope+"#web"), true); err != nil {
 		t.Fatal(err)
 	}
 	if got := wanted(); !slices.Equal(got, []string{"left-pad@1.3.0"}) {
@@ -237,8 +229,8 @@ func TestFetchDependenciesOffStillResolvesLater(t *testing.T) {
 	f := newGraphFixture(t)
 	ctx := context.Background()
 	const scope = "acme/platform/payments"
-	maintainer := f.member(t, "Payments maintainer", scope, memory.RoleMaintainer, false)
-	if _, _, err := reference.InitTier(ctx, f.db.Operator, "public-deps", "Public dependencies"); err != nil {
+	maintainer := f.member(t, "Payments maintainer", scope, testdb.Maintainer, false)
+	if _, _, err := reference.InitTier(ctx, f.db.Operator); err != nil {
 		t.Fatal(err)
 	}
 	fake := &fakeModules{t: t, dirs: map[string]string{
@@ -269,7 +261,7 @@ WHERE graph_id = $1 AND resolved_node IS NOT NULL`, graph.GraphID).Scan(&n)
 
 	// One repository fetches example.com/shared@v1.0.0, then stops.
 	ingest("on", "", c1)
-	if _, err := f.graphs.SetFetchDependencies(ctx, maintainer, scope, "on", true); err != nil {
+	if _, err := f.graphs.SetFetchDependencies(ctx, maintainer, testdb.RepoID(scope+"#on"), true); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := w.RunOnce(ctx); err != nil {
@@ -278,7 +270,7 @@ WHERE graph_id = $1 AND resolved_node IS NOT NULL`, graph.GraphID).Scan(&n)
 	if len(fake.calls) != 1 {
 		t.Fatalf("fetches %v, want example.com/shared once", fake.calls)
 	}
-	if _, err := f.graphs.SetFetchDependencies(ctx, maintainer, scope, "on", false); err != nil {
+	if _, err := f.graphs.SetFetchDependencies(ctx, maintainer, testdb.RepoID(scope+"#on"), false); err != nil {
 		t.Fatal(err)
 	}
 

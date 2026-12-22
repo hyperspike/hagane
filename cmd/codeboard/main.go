@@ -1,10 +1,10 @@
-// Command codeboard runs the Codeboard server and its operator CLI.
+// Command codeboard runs the code graph's workers, its operator CLI and its
+// local client.
 //
-// Operator subcommands (init, scope, principal, member, token, memory, idp,
-// audit, embeddings, jobs) connect as the operator role (DATABASE_URL) and
-// are trusted by virtue of that access. serve connects as the app role
-// (CODEBOARD_APP_DATABASE_URL) and worker as the worker role
-// (CODEBOARD_WORKER_DATABASE_URL); both refuse to start with a role that
+// Operator subcommands (migrate, db, embeddings, jobs, graph, reference)
+// connect as the operator role (DATABASE_URL) and are trusted by virtue of
+// that access. worker connects as the worker role
+// (CODEBOARD_WORKER_DATABASE_URL) and refuses to start with a role that
 // could bypass row-level security.
 package main
 

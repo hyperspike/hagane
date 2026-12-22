@@ -13,6 +13,7 @@ import (
 	"github.com/hyperspike/hagane/internal/codeboard/codegraph/export"
 	"github.com/hyperspike/hagane/internal/codeboard/extract"
 	"github.com/hyperspike/hagane/internal/codeboard/extract/languages"
+	"github.com/hyperspike/hagane/internal/codeboard/testdb"
 )
 
 // TestExtractAndIngestThisRepository: the extractors' output for a real
@@ -59,7 +60,7 @@ func TestExtractAndIngestThisRepository(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Logf("analytics of %d nodes in %s", r.NodesWritten, time.Since(start))
-	ref := codegraph.GraphRef{Scope: "acme/platform/payments", Repo: "codeboard"}
+	ref := codegraph.GraphRef{RepoID: testdb.RepoID("acme/platform/payments")}
 
 	// The worker laid the graph out, and it draws as SVG. Set
 	// CODEBOARD_LAYOUT_SVG to a path to look at the drawing.
@@ -169,7 +170,7 @@ func TestExtractAndIngestThisRepository(t *testing.T) {
 	if err != nil || !hasAlert(onCollect.Monitors) {
 		t.Fatalf("collector monitors: %+v %v", onCollect.Monitors, err)
 	}
-	change, err := f.graphs.Impact(context.Background(), f.writer, codegraph.ImpactInput{Scope: ref.Scope, Repo: ref.Repo,
+	change, err := f.graphs.Impact(context.Background(), f.writer, codegraph.ImpactInput{RepoID: ref.RepoID,
 		Files: []string{"internal/codeboard/telemetry/metrics.go"}})
 	if err != nil || !hasAlert(change.Monitors) {
 		t.Fatalf("impact monitors: %+v %v", change.Monitors, err)

@@ -11,28 +11,6 @@ import (
 	"github.com/google/uuid"
 )
 
-const deleteBlobsBelowFull = `-- name: DeleteBlobsBelowFull :execrows
-DELETE FROM code_blobs b
-WHERE ($1::uuid IS NULL
-       OR b.scope_id IN (SELECT c.descendant_id FROM scope_closure c WHERE c.ancestor_id = $1::uuid))
-  AND cb_source_mode(b.scope_id, $2::text, $3::text) <> 'full'
-`
-
-type DeleteBlobsBelowFullParams struct {
-	Changed    *uuid.UUID
-	DepDefault string
-	DepMax     string
-}
-
-// Operator: blobs of scopes below full, under changed (or everywhere).
-func (q *Queries) DeleteBlobsBelowFull(ctx context.Context, arg DeleteBlobsBelowFullParams) (int64, error) {
-	result, err := q.db.Exec(ctx, deleteBlobsBelowFull, arg.Changed, arg.DepDefault, arg.DepMax)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
 const fileBlobOf = `-- name: FileBlobOf :one
 SELECT coalesce(attrs->>'blob', '')::text AS blob FROM code_nodes
 WHERE graph_id = $1 AND kind = 'file' AND file_path = $2
@@ -69,16 +47,16 @@ func (q *Queries) GCCodeBlobs(ctx context.Context, arg GCCodeBlobsParams) (int64
 }
 
 const getCodeBlob = `-- name: GetCodeBlob :one
-SELECT content FROM code_blobs WHERE scope_id = $1 AND sha256 = $2
+SELECT content FROM code_blobs WHERE repo_id = $1 AND sha256 = $2
 `
 
 type GetCodeBlobParams struct {
-	ScopeID uuid.UUID
-	Sha256  []byte
+	RepoID uuid.UUID
+	Sha256 []byte
 }
 
 func (q *Queries) GetCodeBlob(ctx context.Context, arg GetCodeBlobParams) ([]byte, error) {
-	row := q.db.QueryRow(ctx, getCodeBlob, arg.ScopeID, arg.Sha256)
+	row := q.db.QueryRow(ctx, getCodeBlob, arg.RepoID, arg.Sha256)
 	var content []byte
 	err := row.Scan(&content)
 	return content, err
@@ -132,13 +110,13 @@ func (q *Queries) GrepGraphSource(ctx context.Context, arg GrepGraphSourceParams
 }
 
 const insertCodeBlob = `-- name: InsertCodeBlob :execrows
-INSERT INTO code_blobs (scope_id, org_id, sha256, content, created_by)
+INSERT INTO code_blobs (repo_id, org_id, sha256, content, created_by)
 VALUES ($1, $2, sha256($3::bytea), $3::bytea, $4)
-ON CONFLICT (scope_id, sha256) DO NOTHING
+ON CONFLICT (repo_id, sha256) DO NOTHING
 `
 
 type InsertCodeBlobParams struct {
-	ScopeID   uuid.UUID
+	RepoID    uuid.UUID
 	OrgID     uuid.UUID
 	Content   []byte
 	CreatedBy uuid.UUID
@@ -146,7 +124,7 @@ type InsertCodeBlobParams struct {
 
 func (q *Queries) InsertCodeBlob(ctx context.Context, arg InsertCodeBlobParams) (int64, error) {
 	result, err := q.db.Exec(ctx, insertCodeBlob,
-		arg.ScopeID,
+		arg.RepoID,
 		arg.OrgID,
 		arg.Content,
 		arg.CreatedBy,
@@ -159,17 +137,17 @@ func (q *Queries) InsertCodeBlob(ctx context.Context, arg InsertCodeBlobParams) 
 
 const presentCodeBlobs = `-- name: PresentCodeBlobs :many
 
-SELECT sha256 FROM code_blobs WHERE scope_id = $1 AND sha256 = ANY($2::bytea[])
+SELECT sha256 FROM code_blobs WHERE repo_id = $1 AND sha256 = ANY($2::bytea[])
 `
 
 type PresentCodeBlobsParams struct {
-	ScopeID uuid.UUID
-	Hashes  [][]byte
+	RepoID uuid.UUID
+	Hashes [][]byte
 }
 
 // Stored source (migration 00023). App role under RLS unless noted.
 func (q *Queries) PresentCodeBlobs(ctx context.Context, arg PresentCodeBlobsParams) ([][]byte, error) {
-	rows, err := q.db.Query(ctx, presentCodeBlobs, arg.ScopeID, arg.Hashes)
+	rows, err := q.db.Query(ctx, presentCodeBlobs, arg.RepoID, arg.Hashes)
 	if err != nil {
 		return nil, err
 	}
@@ -186,23 +164,6 @@ func (q *Queries) PresentCodeBlobs(ctx context.Context, arg PresentCodeBlobsPara
 		return nil, err
 	}
 	return items, nil
-}
-
-const purgeScopeBlobs = `-- name: PurgeScopeBlobs :one
-SELECT cb_purge_scope_blobs($1::uuid, $2::text, $3::text)::bigint AS purged
-`
-
-type PurgeScopeBlobsParams struct {
-	Changed    uuid.UUID
-	DepDefault string
-	DepMax     string
-}
-
-func (q *Queries) PurgeScopeBlobs(ctx context.Context, arg PurgeScopeBlobsParams) (int64, error) {
-	row := q.db.QueryRow(ctx, purgeScopeBlobs, arg.Changed, arg.DepDefault, arg.DepMax)
-	var purged int64
-	err := row.Scan(&purged)
-	return purged, err
 }
 
 const sectionsByTitle = `-- name: SectionsByTitle :many
@@ -234,21 +195,4 @@ func (q *Queries) SectionsByTitle(ctx context.Context, arg SectionsByTitleParams
 		return nil, err
 	}
 	return items, nil
-}
-
-const sourceModeSQL = `-- name: SourceModeSQL :one
-SELECT cb_source_mode($1::uuid, $2::text, $3::text)::text AS mode
-`
-
-type SourceModeSQLParams struct {
-	Target     uuid.UUID
-	DepDefault string
-	DepMax     string
-}
-
-func (q *Queries) SourceModeSQL(ctx context.Context, arg SourceModeSQLParams) (string, error) {
-	row := q.db.QueryRow(ctx, sourceModeSQL, arg.Target, arg.DepDefault, arg.DepMax)
-	var mode string
-	err := row.Scan(&mode)
-	return mode, err
 }

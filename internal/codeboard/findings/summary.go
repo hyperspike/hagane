@@ -7,9 +7,10 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/google/uuid"
+
 	"github.com/hyperspike/hagane/internal/codeboard/access"
 	"github.com/hyperspike/hagane/internal/codeboard/codegraph"
-	"github.com/hyperspike/hagane/internal/codeboard/memory"
 	"github.com/hyperspike/hagane/internal/codeboard/postgres"
 	"github.com/hyperspike/hagane/internal/codeboard/postgres/db"
 )
@@ -25,13 +26,16 @@ const (
 	MaxWithin = 20
 )
 
-// Branch names a branch graph: its scope, as the caller gave it, and the
-// repository and ref the graph read resolved.
-type Branch struct{ Scope, Repo, Ref string }
+// Branch names a branch graph: its repo, and the ref the graph read
+// resolved.
+type Branch struct {
+	RepoID uuid.UUID
+	Ref    string
+}
 
 // BranchOf is the branch of a graph read through ref.
 func BranchOf(ref codegraph.GraphRef, g codegraph.Graph) Branch {
-	return Branch{Scope: ref.Scope, Repo: g.Repo, Ref: g.Ref}
+	return Branch{RepoID: ref.RepoID, Ref: g.Ref}
 }
 
 // NodeCount is how many findings a declaration holds.
@@ -60,29 +64,20 @@ type Within struct {
 	Total    int      `json:"total"`
 }
 
-// readable runs fn when p may read the branch's findings (writer on the
-// scope), and reports whether it did. A scope p cannot write is not an
+// readable runs fn when p may read the branch's findings (a writer of the
+// repo), and reports whether it did. A repo p cannot write is not an
 // error: those tools are for readers, who just see no findings.
-func (s *Service) readable(ctx context.Context, p access.Caller, b Branch, fn func(q *db.Queries, sc db.Scope) error) (bool, error) {
-	ok := false
+func (s *Service) readable(ctx context.Context, p access.Caller, b Branch, fn func(q *db.Queries, sc access.Repo) error) (bool, error) {
+	if !p.CanWrite(b.RepoID) {
+		return false, nil
+	}
 	err := postgres.WithActorTx(ctx, s.pool, p.Actor(), func(tx postgres.Tx) error {
-		sc, err := memory.ResolveScopeTx(ctx, tx.Q, b.Scope)
-		if err != nil {
-			return err
-		}
-		if err := memory.RequireRoleTx(ctx, tx.Q, p, sc.ID, memory.RoleWriter); err != nil {
-			if errors.Is(err, access.ErrForbidden) || errors.Is(err, memory.ErrInherited) || errors.Is(err, access.ErrNotFound) {
-				return nil
-			}
-			return err
-		}
-		ok = true
-		return fn(tx.Q, sc)
+		return fn(tx.Q, access.Repo{ID: b.RepoID})
 	})
 	if errors.Is(err, access.ErrNotFound) {
 		return false, nil
 	}
-	return ok, err
+	return err == nil, err
 }
 
 // Overview summarises a branch's unsuppressed findings, or returns nil
@@ -90,8 +85,8 @@ func (s *Service) readable(ctx context.Context, p access.Caller, b Branch, fn fu
 // hotspot keys.
 func (s *Service) Overview(ctx context.Context, p access.Caller, b Branch, hotspots []string) (*Overview, error) {
 	o := &Overview{BySeverity: map[string]int{}, ByCategory: map[string]int{}, Rules: []Count{}, Nodes: []NodeCount{}}
-	ok, err := s.readable(ctx, p, b, func(q *db.Queries, sc db.Scope) error {
-		totals, err := q.FindingTotals(ctx, db.FindingTotalsParams{ScopeID: sc.ID, Repo: b.Repo, Ref: b.Ref})
+	ok, err := s.readable(ctx, p, b, func(q *db.Queries, sc access.Repo) error {
+		totals, err := q.FindingTotals(ctx, db.FindingTotalsParams{RepoID: sc.ID, Ref: b.Ref})
 		if err != nil {
 			return err
 		}
@@ -103,7 +98,7 @@ func (s *Service) Overview(ctx context.Context, p access.Caller, b Branch, hotsp
 		if o.Total == 0 {
 			return nil
 		}
-		counts, err := q.FindingCounts(ctx, db.FindingCountsParams{ScopeID: sc.ID, Repo: b.Repo, Ref: b.Ref})
+		counts, err := q.FindingCounts(ctx, db.FindingCountsParams{RepoID: sc.ID, Ref: b.Ref})
 		if err != nil {
 			return err
 		}
@@ -124,8 +119,8 @@ func (s *Service) Overview(ctx context.Context, p access.Caller, b Branch, hotsp
 	return o, nil
 }
 
-func nodeCounts(ctx context.Context, q *db.Queries, sc db.Scope, b Branch, keys []string, limit int) ([]NodeCount, error) {
-	rows, err := q.FindingNodeCounts(ctx, db.FindingNodeCountsParams{ScopeID: sc.ID, Repo: b.Repo, Ref: b.Ref, Keys: keys,
+func nodeCounts(ctx context.Context, q *db.Queries, sc access.Repo, b Branch, keys []string, limit int) ([]NodeCount, error) {
+	rows, err := q.FindingNodeCounts(ctx, db.FindingNodeCountsParams{RepoID: sc.ID, Ref: b.Ref, Keys: keys,
 		MaxRows: int32(limit)})
 	out := make([]NodeCount, 0, len(rows))
 	for _, r := range rows {
@@ -152,12 +147,12 @@ func (s *Service) Within(ctx context.Context, p access.Caller, b Branch, nodes [
 		return nil, nil
 	}
 	w := &Within{Findings: []Stored{}}
-	ok, err := s.readable(ctx, p, b, func(q *db.Queries, sc db.Scope) error {
+	ok, err := s.readable(ctx, p, b, func(q *db.Queries, sc access.Repo) error {
 		paths := make([]string, 0, len(spans))
 		for _, sp := range spans {
 			paths = append(paths, sp.Path)
 		}
-		rows, err := q.FindingsWithin(ctx, db.FindingsWithinParams{ScopeID: sc.ID, Repo: b.Repo, Ref: b.Ref, NodeKeys: nodes,
+		rows, err := q.FindingsWithin(ctx, db.FindingsWithinParams{RepoID: sc.ID, Ref: b.Ref, NodeKeys: nodes,
 			Paths: paths, MaxRows: maxScan})
 		for _, r := range rows {
 			if !inside(r, nodes, spans) {

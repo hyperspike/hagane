@@ -18,7 +18,8 @@ const (
 	RoleApp      = "codeboard_app"
 	RoleWorker   = "codeboard_worker"
 	RoleOperator = "codeboard_operator"
-	// RoleMirror (migration 00007) is the git mirror export worker.
+	// RoleMirror (migration 00007) was the git mirror export worker; 00061
+	// revoked its grants. It stays known so no runtime role is a member.
 	RoleMirror = "codeboard_mirror"
 	// RoleGraph (migration 00012) is the code graph maintenance worker: a
 	// pgGraph administrator that reads code graph tables in full.

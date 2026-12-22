@@ -12,7 +12,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
-	"github.com/hyperspike/hagane/internal/codeboard/memory"
+	"github.com/hyperspike/hagane/internal/codeboard/access"
+	"github.com/hyperspike/hagane/internal/codeboard/postgres"
 	"github.com/hyperspike/hagane/internal/codeboard/testdb"
 )
 
@@ -68,7 +69,7 @@ func newReaderWorld(t *testing.T) *readerWorld {
 	// or broken code_edges_same_graph trigger would leave.
 	sc := w.scopes["acme/platform/billing"]
 	admin(`ALTER TABLE code_edges DISABLE TRIGGER code_edges_same_graph`)
-	admin(fmt.Sprintf(`INSERT INTO code_edges (org_id, scope_id, graph_id, src, dst, kind, provenance, confidence, origin_path)
+	admin(fmt.Sprintf(`INSERT INTO code_edges (org_id, repo_id, graph_id, src, dst, kind, provenance, confidence, origin_path)
 VALUES ('%s', '%s', '%s', '%s', '%s', 'calls', 'extracted', 100, 'main.go')`,
 		sc.OrgID, sc.ID, rw.billing.graph, rw.billing.nodes["c"], rw.vault.nodes["x"]))
 	admin(`ALTER TABLE code_edges ENABLE TRIGGER code_edges_same_graph`)
@@ -78,36 +79,19 @@ VALUES ('%s', '%s', '%s', '%s', '%s', 'calls', 'extracted', 100, 'main.go')`,
 
 // call runs fn as p through the app role, in a read-only transaction that
 // commits, after any extra statements (the caller's attempts to interfere).
-func (rw *readerWorld) call(p memory.Principal, extra []string, fn func(tx pgx.Tx) error) error {
-	ctx := context.Background()
-	tx, err := rw.db.App.BeginTx(ctx, pgx.TxOptions{AccessMode: pgx.ReadOnly})
-	if err != nil {
-		rw.t.Fatal(err)
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-	if p.ID != uuid.Nil {
-		org := ""
-		if p.OrgID != uuid.Nil {
-			org = p.OrgID.String()
+func (rw *readerWorld) call(p access.Caller, extra []string, fn func(tx pgx.Tx) error) error {
+	return postgres.WithActorReadTx(context.Background(), rw.db.App, p.Actor(), func(tx postgres.Tx) error {
+		for _, s := range extra {
+			if _, err := tx.Exec(context.Background(), s); err != nil {
+				return err
+			}
 		}
-		if _, err := tx.Exec(ctx, "SELECT set_config('app.principal_id', $1, true), set_config('app.auth_method', $2, true), set_config('app.org_id', $3, true)",
-			p.ID.String(), p.AuthMethod, org); err != nil {
-			rw.t.Fatal(err)
-		}
-	}
-	for _, s := range extra {
-		if _, err := tx.Exec(ctx, s); err != nil {
-			return err
-		}
-	}
-	if err := fn(tx); err != nil {
-		return err
-	}
-	return tx.Commit(ctx)
+		return fn(tx.Tx)
+	})
 }
 
 // traverse is cb_graph_traverse as p, its result as "graph:key".
-func (rw *readerWorld) traverse(p memory.Principal, graph, seed uuid.UUID, extra ...string) ([]string, error) {
+func (rw *readerWorld) traverse(p access.Caller, graph, seed uuid.UUID, extra ...string) ([]string, error) {
 	var out []string
 	err := rw.call(p, extra, func(tx pgx.Tx) error {
 		rows, err := tx.Query(context.Background(),
@@ -130,7 +114,7 @@ func (rw *readerWorld) traverse(p memory.Principal, graph, seed uuid.UUID, extra
 }
 
 // pathLen is the number of nodes on cb_graph_shortest_path as p.
-func (rw *readerWorld) pathLen(p memory.Principal, graph, src, dst uuid.UUID) (int, error) {
+func (rw *readerWorld) pathLen(p access.Caller, graph, src, dst uuid.UUID) (int, error) {
 	var n int
 	err := rw.call(p, nil, func(tx pgx.Tx) error {
 		return tx.QueryRow(context.Background(),
@@ -154,7 +138,7 @@ func refused(err error) bool {
 func TestGraphReaderConfinesTraversal(t *testing.T) {
 	rw := newReaderWorld(t)
 	want := []string{"billing:a", "billing:b", "billing:c"}
-	for _, p := range []memory.Principal{rw.billingWriter, rw.owner} {
+	for _, p := range []access.Caller{rw.billingWriter, rw.owner} {
 		got, err := rw.traverse(p, rw.billing.graph, rw.billing.nodes["a"])
 		if err != nil {
 			t.Fatalf("traverse as %s: %v", p.DisplayName, err)
@@ -182,7 +166,7 @@ func TestGraphReaderConfinesTraversal(t *testing.T) {
 func TestGraphReaderAccessMatchesRLS(t *testing.T) {
 	rw := newReaderWorld(t)
 	ctx := context.Background()
-	principals := []memory.Principal{rw.owner, rw.billingWriter, rw.paymentsWriter, rw.teamReader, rw.globexOwner, rw.nobody}
+	principals := []access.Caller{rw.owner, rw.billingWriter, rw.paymentsWriter, rw.teamReader, rw.globexOwner, rw.nobody}
 	graphs := map[string]codeGraph{"billing": rw.billing, "vault": rw.vault}
 	for _, p := range principals {
 		for name, g := range graphs {
@@ -210,7 +194,7 @@ func TestGraphReaderAccessMatchesRLS(t *testing.T) {
 		}
 	}
 	// No identity at all.
-	if _, err := rw.traverse(memory.Principal{}, rw.billing.graph, rw.billing.nodes["a"]); !refused(err) {
+	if _, err := rw.traverse(access.Caller{}, rw.billing.graph, rw.billing.nodes["a"]); !refused(err) {
 		t.Errorf("no principal: want insufficient_privilege, got %v", err)
 	}
 	// A graph id that does not exist is refused like one the caller
@@ -258,12 +242,11 @@ func TestGraphReaderResistsTheCaller(t *testing.T) {
 	}
 	// Identity is the trust boundary it already is
 	// (TestIdentityVariableIsTheTrustBoundary): an app transaction that
-	// claims to be the globex owner reads vault. The functions add no new
-	// boundary below it.
-	impersonated := []string{fmt.Sprintf(`SELECT set_config('app.principal_id', '%s', true), set_config('app.org_id', '%s', true)`,
-		rw.globexOwner.ID, rw.globexOwner.OrgID)}
+	// claims vault's repo reads it. The functions add no new boundary below
+	// it.
+	impersonated := []string{fmt.Sprintf(`SELECT set_config('app.read_repos', '{%s}', true)`, rw.vault.scope)}
 	if got, err := rw.traverse(rw.billingWriter, rw.vault.graph, rw.vault.nodes["x"], impersonated...); err != nil || len(got) == 0 {
-		t.Fatalf("expected impersonation by app.principal_id to reach vault as it does under RLS; got %v %v", got, err)
+		t.Fatalf("expected claiming a repo by app.read_repos to reach vault as it does under RLS; got %v %v", got, err)
 	}
 }
 

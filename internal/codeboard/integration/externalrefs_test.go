@@ -8,14 +8,15 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/hyperspike/hagane/internal/codeboard/access"
 	"github.com/hyperspike/hagane/internal/codeboard/codegraph"
-	"github.com/hyperspike/hagane/internal/codeboard/memory"
 	"github.com/hyperspike/hagane/internal/codeboard/postgres"
 	"github.com/hyperspike/hagane/internal/codeboard/rpc"
+	"github.com/hyperspike/hagane/internal/codeboard/testdb"
 )
 
 // externalRefs lists "src kind package@version target" for the graph.
-func (f *graphFixture) externalRefs(t *testing.T, p memory.Principal, graph uuid.UUID) []string {
+func (f *graphFixture) externalRefs(t *testing.T, p access.Caller, graph uuid.UUID) []string {
 	t.Helper()
 	var out []string
 	err := postgres.WithActorReadTx(context.Background(), f.pool, p.Actor(), func(tx postgres.Tx) error {
@@ -50,7 +51,7 @@ func TestCodeGraphExternalRefsIngest(t *testing.T) {
 	files[0] = withExternal(files[0], "main", ".::CheckErr", 4)
 	files[1] = withExternal(withExternal(files[1], "Run", ".::Command.Execute", 7), "Helper", "doc::GenMarkdownTree", 0)
 	// Through the wire form, as a client sends it.
-	pb, err := rpc.IngestRequest(codegraph.IngestInput{Commit: c1, Full: true, Files: files})
+	pb, err := rpc.IngestRequest("", codegraph.IngestInput{Commit: c1, Full: true, Files: files})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -116,7 +117,7 @@ WHERE x.graph_id = $1 AND x.kind = 'binds'`, r2.GraphID).Scan(&bound); err != ni
 	// A reference whose source is another file's node is refused.
 	bad := goFile("x.go", []string{"X"}, nil)
 	bad.ExternalRefs = []codegraph.ExternalRef{{Src: "lib.go::Run", Kind: "calls", Ecosystem: "go", Package: "m", Target: ".::X"}}
-	if _, err := f.graphs.Ingest(context.Background(), f.writer, codegraph.IngestInput{Scope: "acme/platform/payments",
+	if _, err := f.graphs.Ingest(context.Background(), f.writer, codegraph.IngestInput{RepoID: testdb.RepoID("acme/platform/payments"), OrgID: testdb.OrgID("acme/platform/payments"),
 		Repo: "payments-api", Ref: "main", Extractor: "codeboard/1", Commit: c3, BaseCommit: c2, Files: []codegraph.File{bad}}); err == nil {
 		t.Fatal("a reference from another file's node was accepted")
 	}

@@ -8,8 +8,9 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/hyperspike/hagane/internal/codeboard/access"
 	"github.com/hyperspike/hagane/internal/codeboard/codegraph"
-	"github.com/hyperspike/hagane/internal/codeboard/memory"
+	"github.com/hyperspike/hagane/internal/codeboard/testdb"
 )
 
 // TestCodeGraphReportBoundaries: stored reports are read with their graph
@@ -20,23 +21,23 @@ func TestCodeGraphReportBoundaries(t *testing.T) {
 	ctx := context.Background()
 	billing := w.scopes["acme/platform/billing"]
 	payments := w.scopes["acme/platform/payments"]
-	ingestSmallGraph(t, codegraph.NewService(w.db.App, w.svc), w.billingWriter, "acme/platform/billing", "main", strings.Repeat("a", 40), nil)
+	ingestSmallGraph(t, codegraph.NewService(w.db.App), w.billingWriter, "acme/platform/billing", "main", strings.Repeat("a", 40), nil)
 	if _, err := codegraph.NewMaintainer(w.db.Graph).RunOnce(ctx); err != nil {
 		t.Fatal(err)
 	}
 	var graph uuid.UUID
-	if err := w.db.Admin.QueryRow(ctx, `SELECT id FROM code_graphs WHERE scope_id = $1`, billing.ID).Scan(&graph); err != nil {
+	if err := w.db.Admin.QueryRow(ctx, `SELECT id FROM code_graphs WHERE repo_id = $1`, billing.ID).Scan(&graph); err != nil {
 		t.Fatal(err)
 	}
 	var n int
 	if err := w.db.Admin.QueryRow(ctx, `SELECT count(*) FROM code_graph_reports WHERE graph_id = $1`, graph).Scan(&n); err != nil || n != 1 {
 		t.Fatalf("stored reports: %d %v", n, err)
 	}
-	if _, err := w.db.Graph.Exec(ctx, `UPDATE code_graph_reports SET scope_id = '`+payments.ID.String()+`'`); err == nil {
+	if _, err := w.db.Graph.Exec(ctx, `UPDATE code_graph_reports SET repo_id = '`+payments.ID.String()+`'`); err == nil {
 		t.Error("graph role filed a report under another scope")
 	}
 
-	visible := func(p memory.Principal) int {
+	visible := func(p access.Caller) int {
 		t.Helper()
 		var c int
 		if err := w.asApp(p, func(tx pgx.Tx) error {
@@ -49,7 +50,7 @@ func TestCodeGraphReportBoundaries(t *testing.T) {
 	if c := visible(w.billingWriter); c != 1 {
 		t.Errorf("billing writer sees %d reports, want 1", c)
 	}
-	for name, p := range map[string]memory.Principal{"sibling project": w.paymentsWriter, "other tenant": w.globexOwner} {
+	for name, p := range map[string]access.Caller{"sibling project": w.paymentsWriter, "other tenant": w.globexOwner} {
 		if c := visible(p); c != 0 {
 			t.Errorf("%s sees %d reports", name, c)
 		}
@@ -58,7 +59,7 @@ func TestCodeGraphReportBoundaries(t *testing.T) {
 	for _, stmt := range []string{
 		`UPDATE code_graph_reports SET report = '{}'`,
 		`DELETE FROM code_graph_reports`,
-		`INSERT INTO code_graph_reports (graph_id, org_id, scope_id, format, state_version, report) VALUES ('` + graph.String() + `', '` +
+		`INSERT INTO code_graph_reports (graph_id, org_id, repo_id, format, state_version, report) VALUES ('` + graph.String() + `', '` +
 			billing.OrgID.String() + `', '` + billing.ID.String() + `', 1, 1, '{}')`,
 	} {
 		if err := w.asApp(w.billingWriter, func(tx pgx.Tx) error { _, err := tx.Exec(ctx, stmt); return err }); err == nil {
@@ -82,7 +83,7 @@ func TestCodeGraphReportBoundaries(t *testing.T) {
 
 // ingestSmallGraph writes a three-node graph: a file, Run and helper, with
 // Run calling helper. extra adds functions (a different branch's changes).
-func ingestSmallGraph(t *testing.T, gs *codegraph.Service, p memory.Principal, scope, ref, commit string, extra []string) {
+func ingestSmallGraph(t *testing.T, gs *codegraph.Service, p access.Caller, scope, ref, commit string, extra []string) {
 	t.Helper()
 	nodes := []codegraph.Node{{Key: "main.go", Kind: "file", Name: "main.go"},
 		{Key: "main.go::Run", Kind: "function", Name: "Run", StartLine: 3, EndLine: 5},
@@ -96,7 +97,7 @@ func ingestSmallGraph(t *testing.T, gs *codegraph.Service, p memory.Principal, s
 		edges = append(edges, codegraph.Edge{Src: "main.go", Dst: key, Kind: "contains", Provenance: "extracted", Confidence: 100},
 			codegraph.Edge{Src: key, Dst: "main.go::helper", Kind: "calls", Provenance: "extracted", Confidence: 100, Line: 20 + i})
 	}
-	if _, err := gs.Ingest(context.Background(), p, codegraph.IngestInput{Scope: scope, Repo: "api", Ref: ref, Commit: commit, Full: true,
+	if _, err := gs.Ingest(context.Background(), p, codegraph.IngestInput{RepoID: testdb.RepoID(scope), OrgID: testdb.OrgID(scope), Repo: "api", Ref: ref, Commit: commit, Full: true,
 		Extractor: "codeboard/1", Files: []codegraph.File{{Path: "main.go", Language: "go", Nodes: nodes, Edges: edges}}}); err != nil {
 		t.Fatalf("ingest %s@%s: %v", scope, ref, err)
 	}

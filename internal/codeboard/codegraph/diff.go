@@ -4,6 +4,8 @@ import (
 	"context"
 	"strings"
 
+	"github.com/google/uuid"
+
 	"github.com/hyperspike/hagane/internal/codeboard/access"
 	"github.com/hyperspike/hagane/internal/codeboard/postgres"
 	"github.com/hyperspike/hagane/internal/codeboard/postgres/db"
@@ -107,7 +109,7 @@ type EdgeChange struct {
 // between branches, not between two ingests of one branch. Both graphs
 // must be visible to p; contains and method edges are left out, since
 // they follow from node changes.
-func (s *Service) Diff(ctx context.Context, p access.Caller, scope, repo, base, head string, limit int) (GraphDiff, error) {
+func (s *Service) Diff(ctx context.Context, p access.Caller, repo uuid.UUID, base, head string, limit int) (GraphDiff, error) {
 	head = strings.TrimSpace(head)
 	if head == "" {
 		return GraphDiff{}, invalidf("head is required (the branch to compare)")
@@ -117,11 +119,11 @@ func (s *Service) Diff(ctx context.Context, p access.Caller, scope, repo, base, 
 	err := postgres.WithActorReadTx(ctx, s.pool, p.Actor(), func(tx postgres.Tx) error {
 		q := tx.Q
 		var err error
-		if d.Head, err = resolveGraph(ctx, q, GraphRef{Scope: scope, Repo: repo, Ref: head}); err != nil {
+		if d.Head, err = resolveGraph(ctx, q, GraphRef{RepoID: repo, Ref: head}); err != nil {
 			return err
 		}
-		// The base defaults to the head repository's main or master graph.
-		if d.Base, err = resolveGraph(ctx, q, GraphRef{Scope: scope, Repo: d.Head.Repo, Ref: strings.TrimSpace(base)}); err != nil {
+		// The base defaults to the repository's main or master graph.
+		if d.Base, err = resolveGraph(ctx, q, GraphRef{RepoID: repo, Ref: strings.TrimSpace(base)}); err != nil {
 			return err
 		}
 		if d.Base.ID == d.Head.ID {

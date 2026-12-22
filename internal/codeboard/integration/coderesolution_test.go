@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/hyperspike/hagane/internal/codeboard/codegraph"
+	"github.com/hyperspike/hagane/internal/codeboard/testdb"
 )
 
 // TestCodeGraphResolution: what extraction could not resolve reaches the
@@ -14,7 +15,7 @@ import (
 func TestCodeGraphResolution(t *testing.T) {
 	f := newGraphFixture(t)
 	ctx := context.Background()
-	ref := codegraph.GraphRef{Scope: "acme/platform/payments"}
+	ref := codegraph.GraphRef{RepoID: testdb.RepoID("acme/platform/payments")}
 	py := codegraph.File{Path: "cart.py", Language: "python", Nodes: []codegraph.Node{
 		{Key: "cart.py", Kind: "file", Name: "cart.py", Attrs: map[string]any{codegraph.AttrUnresolvedCalls: 3}},
 		{Key: "cart.py::Cart.add", Kind: "method", Name: "add", Attrs: map[string]any{codegraph.AttrUnlinkedCalls: 3}},

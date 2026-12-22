@@ -1,6 +1,5 @@
 -- name: GetReferenceTier :one
-SELECT t.org_id, t.principal_id, s.path, t.created_at
-FROM reference_tier t JOIN scopes s ON s.id = t.org_id;
+SELECT t.org_id, t.principal_id, t.created_at FROM reference_tier t;
 
 -- name: InsertReferenceTier :exec
 INSERT INTO reference_tier (org_id, principal_id) VALUES (@org_id, @principal_id);
@@ -49,7 +48,7 @@ SET status = 'failed', attempts = reference_fetches.attempts + 1, last_error = E
 -- name: ReferenceGraph :one
 SELECT g.id, coalesce(g.head_commit, '')::text AS head_commit, coalesce(g.extractor, '')::text AS extractor
 FROM code_graphs g JOIN code_repos r ON r.id = g.repo_id
-WHERE r.scope_id = @scope_id AND r.name = @repo AND g.ref = @ref;
+WHERE r.org_id = @org_id AND r.name = @repo AND g.ref = @ref;
 
 -- Tier graphs an older extractor built, to extract again (callback
 -- summaries need the current extractor's invokes edges).
@@ -76,8 +75,8 @@ WITH RECURSIVE reach(f, n) AS (
     SELECT r.f, e.dst FROM reach r
     JOIN code_edges e ON e.src = r.n AND e.graph_id = @graph_id AND e.kind IN ('calls', 'indirect_call')
 )
-INSERT INTO code_callback_summaries (org_id, scope_id, graph_id, func_node, slot_node)
-SELECT DISTINCT g.org_id, g.scope_id, g.id, r.f, e.dst
+INSERT INTO code_callback_summaries (org_id, repo_id, graph_id, func_node, slot_node)
+SELECT DISTINCT g.org_id, g.repo_id, g.id, r.f, e.dst
 FROM reach r
 JOIN code_edges e ON e.src = r.n AND e.graph_id = @graph_id AND e.kind = 'invokes'
 JOIN code_graphs g ON g.id = @graph_id

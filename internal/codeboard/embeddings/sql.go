@@ -44,11 +44,6 @@ func (m Model) Predicate(alias string) string {
 	return fmt.Sprintf("%smodel = '%s'", alias, m.Name)
 }
 
-// IndexName is the name of the model's HNSW index: a readable, sanitized
-// prefix of the model name plus a hash of the full name, so distinct models
-// never share a name after sanitizing or PostgreSQL's 63-byte truncation.
-func (m Model) IndexName() string { return m.indexName("memory_embeddings_") }
-
 // CodeIndexName is the name of the model's HNSW index on
 // code_node_embeddings. Migration 00014 derives the same names in SQL for
 // the models registered when it ran.
@@ -84,13 +79,6 @@ func ApplyVectorSettings(ctx context.Context, tx pgx.Tx, iterativeScan string, e
 	return nil
 }
 
-// CreateIndexSQL builds the model's HNSW index on memory_embeddings.
-// Operators run it through `codeboard embeddings add-model`; it needs
-// table-owner privileges.
-func (m Model) CreateIndexSQL(concurrently bool) string {
-	return m.createIndexSQL("memory_embeddings", m.IndexName(), concurrently)
-}
-
 // CreateCodeIndexSQL builds the model's HNSW index on code_node_embeddings.
 func (m Model) CreateCodeIndexSQL(concurrently bool) string {
 	return m.createIndexSQL("code_node_embeddings", m.CodeIndexName(), concurrently)
@@ -105,9 +93,8 @@ func (m Model) createIndexSQL(table, index string, concurrently bool) string {
 		c, index, table, m.VectorExpr(""), m.Predicate(""))
 }
 
-// AddModel registers a model and builds its HNSW indexes (memories and code
-// graph nodes). It is an operator
-// path (DDL needs table-owner privileges). An existing registration with the
+// AddModel registers a model and builds its HNSW index over code graph
+// nodes. It is an operator path (DDL needs table-owner privileges). An existing registration with the
 // same dimensions is accepted, so the call is safe to repeat; different
 // dimensions are rejected.
 func AddModel(ctx context.Context, pool *pgxpool.Pool, m Model, concurrently bool) error {
@@ -129,7 +116,6 @@ func AddModel(ctx context.Context, pool *pgxpool.Pool, m Model, concurrently boo
 		return err
 	}
 	for _, ix := range []struct{ name, sql string }{
-		{m.IndexName(), m.CreateIndexSQL(concurrently)},
 		{m.CodeIndexName(), m.CreateCodeIndexSQL(concurrently)},
 	} {
 		if _, err := pool.Exec(ctx, ix.sql); err != nil {

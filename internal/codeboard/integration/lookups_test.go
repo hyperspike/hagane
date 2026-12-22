@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/hyperspike/hagane/internal/codeboard/codegraph"
+	"github.com/hyperspike/hagane/internal/codeboard/testdb"
 )
 
 // lookupRecorder is a codegraph.LookupObserver that keeps what it saw.
@@ -43,7 +44,7 @@ func TestFindNodesReportsMatchTier(t *testing.T) {
 	}})
 	rec := &lookupRecorder{}
 	f.graphs.Observer = rec
-	ref := codegraph.GraphRef{Scope: "acme/platform/payments", Repo: "payments-api"}
+	ref := codegraph.GraphRef{RepoID: testdb.RepoID("acme/platform/payments")}
 	for query, want := range map[string]string{
 		"Run":         "find:exact",     // Run, then RunAll by prefix: the best tier counts
 		"runa":        "find:prefix",    // RunAll

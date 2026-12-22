@@ -141,7 +141,7 @@ func (l *Local) Model() Model { return l.model }
 func (l *Local) Close() error { return l.sess.Destroy() }
 
 // Embed runs one batch. Inputs longer than MaxTokens are truncated, so very
-// long memories are embedded from their beginning only (as with Ollama).
+// long symbols are embedded from their beginning only (as with Ollama).
 // Cancelling ctx terminates a running inference.
 func (l *Local) Embed(ctx context.Context, texts []string) ([][]float32, error) {
 	if len(texts) == 0 {
