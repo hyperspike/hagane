@@ -103,7 +103,9 @@ func TestClientOnHagane(t *testing.T) {
 	go func() {
 		_ = cbclient.ServeMCP(ctx, cbclient.ProxyOptions{Server: st.URL, Token: st.Token, Transport: serverT,
 			Local: x.Local, Built: &cbclient.Built{REST: rest, Settings: st, TTL: time.Nanosecond},
-			Defaults: func() map[string]string { return map[string]string{"owner": st.Owner, "repo": st.Repo, "ref": head.Ref} }})
+			Defaults: func() map[string]string {
+				return map[string]string{"owner": st.Owner, "repo": st.Repo, "ref": head.Ref}
+			}})
 	}()
 	cs, err := mcp.NewClient(&mcp.Implementation{Name: "agent", Version: "0"}, nil).Connect(ctx, clientT, nil)
 	if err != nil {
