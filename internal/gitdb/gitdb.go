@@ -710,6 +710,7 @@ func (g *Git) Merge(ctx context.Context, k server.RepoKey, m server.Merge) (stri
 	if m.SourceRepo != nil {
 		req.SourceRepositoryId = m.SourceRepo.GitdbID
 	}
+	req.Upstream = m.Upstream
 	r, err := g.c.Operation.MergeBranch(as(ctx), req)
 	if st, ok := status.FromError(err); ok && st.Code() == codes.FailedPrecondition {
 		// A conflict carries its paths; a refused fast-forward, none.

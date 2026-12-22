@@ -228,7 +228,12 @@ TimelineItem:
     (reason) and unlocked. On a pull request, line_commented is a new
     line-comment thread started outside a review: data comment_id, path,
     line (start_line for a range), side and commit_sha; read the thread
-    with listPullReviewComments.
+    with listPullReviewComments. restacked is a pull request moved off
+    the merged one it was stacked on (restackPull), or rebased onto the
+    one below it after that one was: data pull (the number it was on),
+    base_from and base_to (when its base changed), head_from and head_to
+    (when its head was rebased), and reason and conflicts when its head
+    needed rebasing but wasn't.
   required: [id, kind, at]
   properties:
     id: {type: string, format: uuid}
@@ -237,13 +242,13 @@ TimelineItem:
       enum: [comment, closed, reopened, renamed, labeled, unlabeled, assigned, unassigned, milestoned, demilestoned, locked, unlocked,
              merged, base_changed, head_updated, converted_to_draft, ready_for_review, reviewed, review_dismissed,
              review_requested, review_request_removed, auto_merge_enabled, auto_merge_disabled,
-             added_to_merge_queue, removed_from_merge_queue, line_commented]
+             added_to_merge_queue, removed_from_merge_queue, line_commented, restacked]
       x-enum-varnames: [TimelineComment, TimelineClosed, TimelineReopened, TimelineRenamed, TimelineLabeled, TimelineUnlabeled,
                         TimelineAssigned, TimelineUnassigned, TimelineMilestoned, TimelineDemilestoned, TimelineLocked, TimelineUnlocked,
                         TimelineMerged, TimelineBaseChanged, TimelineHeadUpdated, TimelineConvertedToDraft, TimelineReadyForReview,
                         TimelineReviewed, TimelineReviewDismissed, TimelineReviewRequested, TimelineReviewRequestRemoved,
                         TimelineAutoMergeEnabled, TimelineAutoMergeDisabled,
-                        TimelineAddedToMergeQueue, TimelineRemovedFromMergeQueue, TimelineLineCommented]
+                        TimelineAddedToMergeQueue, TimelineRemovedFromMergeQueue, TimelineLineCommented, TimelineRestacked]
     at: {type: string, format: date-time}
     actor: {$ref: '#/PrincipalRef'}
     comment: {$ref: '#/IssueComment'}

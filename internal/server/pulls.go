@@ -702,26 +702,48 @@ func (s *Server) MergePull(ctx context.Context, req api.MergePullRequestObject) 
 			return nil, err
 		}
 	}
+	out, _, err := s.mergeOne(ctx, sc, i, p, mergeArgs{method: method, title: b.CommitTitle, message: b.CommitMessage,
+		deleteBranch: b.DeleteBranch, head: head, base: base})
+	if err != nil {
+		return nil, err
+	}
+	return api.MergePull200JSONResponse(out), nil
+}
+
+// mergeArgs is how to merge a pull request whose checks have passed: at
+// head into base, the tips read when they were.
+type mergeArgs struct {
+	method         api.MergeMethod
+	title, message string
+	deleteBranch   bool
+	head, base     string
+}
+
+// mergeOne merges a pull request that mergePull (or mergePullStack) has
+// checked, closes it, restacks the pull requests stacked on it, and
+// deletes its head if asked: the merged pull request, and the restacks.
+func (s *Server) mergeOne(ctx context.Context, sc scope, i db.Issue, p db.Pull, a mergeArgs) (api.Pull, []api.PullRestack, error) {
+	method, head, base := a.method, a.head, a.base
 	msg := ""
 	switch method {
 	case api.MergeMethodMerge:
-		t := b.CommitTitle
+		t := a.title
 		if t == "" {
 			t = "Merge pull request #" + strconv.FormatInt(i.Number, 10) + " from " + p.HeadRef
 		}
-		body := b.CommitMessage
+		body := a.message
 		if body == "" {
 			body = i.Title
 		}
 		msg = t + "\n\n" + body + "\n"
 	case api.MergeMethodSquash:
-		t := b.CommitTitle
+		t := a.title
 		if t == "" {
 			t = i.Title + " (#" + strconv.FormatInt(i.Number, 10) + ")"
 		}
 		msg = t + "\n"
-		if b.CommitMessage != "" {
-			msg += "\n" + b.CommitMessage + "\n"
+		if a.message != "" {
+			msg += "\n" + a.message + "\n"
 		}
 	}
 	now := s.now()
@@ -732,34 +754,39 @@ func (s *Server) MergePull(ctx context.Context, req api.MergePullRequestObject) 
 	sha, err := s.git.Merge(AsService(ctx), sc.repo.key(), Merge{Target: p.BaseRef, ExpectedTarget: base, Source: head, Method: string(method),
 		Message: msg, Author: who})
 	if err != nil {
-		return nil, mergeProblem(err, p.BaseRef)
+		return api.Pull{}, nil, mergeProblem(err, p.BaseRef)
 	}
 	actor, _ := sc.actor()
 	if err := q(ctx).MarkPullMerged(ctx, db.MarkPullMergedParams{IssueID: i.ID, At: now, MergedBy: actor, Sha: sha,
 		Method: string(method), HeadSha: head, BaseSha: base}); err != nil {
-		return nil, internalError(err)
+		return api.Pull{}, nil, internalError(err)
 	}
 	f := issueFields(i)
 	reason := "completed"
 	f.At, f.State, f.StateReason, f.ClosedAt, f.ClosedBy = now, "closed", &reason, &now, actor
 	if i, err = q(ctx).UpdateIssue(ctx, f); err != nil {
-		return nil, internalError(err)
+		return api.Pull{}, nil, internalError(err)
 	}
 	if err := s.timeline(ctx, sc, i.ID, "merged", map[string]any{"sha": sha, "method": method, "base": p.BaseRef}); err != nil {
-		return nil, internalError(err)
+		return api.Pull{}, nil, internalError(err)
 	}
 	if _, err := q(ctx).DisableAutoMerge(ctx, i.ID); err != nil { // done with
-		return nil, internalError(err)
+		return api.Pull{}, nil, internalError(err)
 	}
-	if b.DeleteBranch {
+	// Those stacked on it move to its base before its head can go.
+	restacks, err := s.restackAbove(ctx, sc, p)
+	if err != nil {
+		return api.Pull{}, nil, err
+	}
+	if a.deleteBranch {
 		// The merge stands even if this fails: the branch just stays.
 		if err := s.git.UpdateRefs(ctx, sc.repo.key(), RefUpdate{Name: p.HeadRef, Old: head}); err != nil {
 			slog.Warn("pulls: delete the merged head", "repo", sc.repo.ID, "branch", p.HeadRef, "err", err)
 		}
 	}
-	out, err := s.reread(ctx, sc, req.Number)
+	out, err := s.reread(ctx, sc, i.Number)
 	if err != nil {
-		return nil, err
+		return api.Pull{}, nil, err
 	}
 	detail := map[string]any{"method": method, "sha": sha, "base": p.BaseRef, "head": p.HeadRef, "head_sha": head}
 	if autoMerging(ctx) {
@@ -769,7 +796,7 @@ func (s *Server) MergePull(ctx context.Context, req api.MergePullRequestObject) 
 	// The push the merge made, which the trigger worker runs as the
 	// merger's (gitdb records the merge as Hagane's own).
 	pullEvent(ctx, "pull.merged", out, map[string]any{"push": map[string]any{"ref": fullRef(p.BaseRef), "before": base, "after": sha}})
-	return api.MergePull200JSONResponse(out), nil
+	return out, restacks, nil
 }
 
 func (s *Server) UpdatePullBranch(ctx context.Context, req api.UpdatePullBranchRequestObject) (api.UpdatePullBranchResponseObject, error) {

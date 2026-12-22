@@ -4601,6 +4601,61 @@
     }
   },
   {
+    "name": "get_pull_stack",
+    "title": "Get a pull request's stack",
+    "description": "Get a pull request's stack. The open pull requests stacked with this one: a pull request is\nstacked on another when its base is the other's head (a branch of\nthis repo). Below it, the chain down to the one whose base is no pull\nrequest's head (the stack's base); above it, every pull request based\non its head, and theirs, depth first. A pull request on no stack has\nitself alone. One whose base is the head of a pull request that has\nmerged carries restack: restackPull moves it.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "number",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "number": {
+          "in": "path",
+          "name": "number"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "getPullStack",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/pulls/{number}/stack"
+    }
+  },
+  {
     "name": "get_raw_blob",
     "title": "Get a file's bytes",
     "description": "Get a file's bytes. Streams the file (gitdb `BlobService.GetBlob`), for downloads and files\nover getBlob's cap. Served with `Content-Disposition: attachment` and a\nsandboxing CSP until the user-content domain exists (README §4.7).",
@@ -9381,6 +9436,86 @@
     }
   },
   {
+    "name": "merge_pull_stack",
+    "title": "Merge a pull request and the ones it's stacked on",
+    "description": "Merge a pull request and the ones it's stacked on. Merges the stack up to this pull request into the stack's base, bottom\nfirst, each by method: each merge restacks the next (as restackPull),\nwhich is then merged at its new head. Before any merges, each must\nmerge into the stack's base as mergePull would have it there: open,\nnot a draft, and with nothing the base's rules still need of it (its\nreviews, and its checks on its head now). A merge that then fails\nstops the rest; those before it stay merged, and stopped says why.\nThe base merging through a queue is 409 merge_queue; not_stacked\nwhen nothing is below it (use mergePull); head_moved when sha isn't\nits head. An agent's merge waits for its human's approval. Needs a human's approval before it runs.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "approval_id": {
+          "description": "For agents, the approved Approval that unlocks this call.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "body": {
+          "properties": {
+            "delete_branches": {
+              "description": "Delete each merged head branch.",
+              "type": "boolean"
+            },
+            "method": {},
+            "sha": {
+              "description": "This pull request's head you reviewed: 409 head_moved when it has moved since.",
+              "pattern": "^[0-9a-f]{40}$",
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "body",
+        "number",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "approve",
+      "args": {
+        "approval_id": {
+          "in": "header",
+          "name": "Approval-Id"
+        },
+        "number": {
+          "in": "path",
+          "name": "number"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "mergePullStack",
+      "method": "PUT",
+      "path": "/repos/{owner}/{repo}/pulls/{number}/stack/merge"
+    }
+  },
+  {
     "name": "query_graph",
     "title": "Ask a code graph a question",
     "description": "Ask a code graph a question. Answer a question with the part of a branch's code graph that's\nrelevant to it, sized to a token budget: the nodes whose names match the\nquestion's words are expanded along their edges, best first, and returned\nas compact text with the edges among them. Use it first for how and where\nquestions, then getGraphNode or getGraphSource for details.",
@@ -10438,6 +10573,61 @@
       "id": "resolvePullReviewThread",
       "method": "PUT",
       "path": "/repos/{owner}/{repo}/pulls/{number}/comments/{comment_id}/resolution"
+    }
+  },
+  {
+    "name": "restack_pull",
+    "title": "Move a pull request off a merged one it was stacked on",
+    "description": "Move a pull request off a merged one it was stacked on. For a pull request whose base is the head of a pull request that has\nmerged (restack in getPullStack): its base becomes that one's base,\nand when that one merged by squash or rebase, its head is rebased\nonto it, replaying only its own commits (theirs are in the base\nalready, as other commits). The pull requests stacked on it are then\nrebased onto its new head, and so on up. A rebase that conflicts, or\nthat a rule or a fork's head stops, leaves that head as it was and\nsays so; the rest goes on. mergePull does this at once for the pull\nrequests stacked on the one it merges, and a merge by the queue or\nby a push is followed by it, as whoever merged. 409 not_stacked:\nits base is no merged pull request's head.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "number",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "number": {
+          "in": "path",
+          "name": "number"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "restackPull",
+      "method": "PUT",
+      "path": "/repos/{owner}/{repo}/pulls/{number}/restack"
     }
   },
   {

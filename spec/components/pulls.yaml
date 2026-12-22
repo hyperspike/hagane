@@ -459,3 +459,83 @@ ReviewTierGraph:
       maxItems: 20
       items: {type: string}
       description: Test files the change deletes, at most 20.
+PullStack:
+  type: object
+  description: A pull request's stack (getPullStack).
+  required: [base, pulls]
+  properties:
+    base: {type: string, description: 'The branch the stack merges into: the bottom pull request''s base.'}
+    pulls:
+      type: array
+      description: The bottom pull request first, up to this one, then those above it depth first.
+      items: {$ref: '#/PullStackEntry'}
+PullStackEntry:
+  type: object
+  required: [number, title, draft, head, base, depth, author, review_decision, current]
+  properties:
+    number: {type: integer, format: int64}
+    title: {type: string}
+    draft: {type: boolean}
+    head: {type: string}
+    base: {type: string}
+    below:
+      type: integer
+      format: int64
+      description: The pull request whose head is its base, when it's in the stack.
+      x-go-type-skip-optional-pointer: false
+    depth: {type: integer, description: 0 for the bottom one; one more for each pull request below.}
+    author: {$ref: '../openapi.yaml#/components/schemas/PrincipalRef'}
+    review_decision: {$ref: '#/ReviewDecision'}
+    current: {type: boolean, description: Whether it's the pull request asked about.}
+    restack:
+      type: integer
+      format: int64
+      description: 'Its base is the head of this pull request, which has merged: restackPull moves it onto that one''s base.'
+      x-go-type-skip-optional-pointer: false
+PullRestack:
+  type: object
+  description: What restackPull did.
+  required: [pull, merged, from_base, to_base, rebased, conflicts, above]
+  properties:
+    pull: {$ref: '#/Pull'}
+    merged: {type: integer, format: int64, description: The merged pull request it was stacked on.}
+    from_base: {type: string}
+    to_base: {type: string}
+    rebased: {type: boolean, description: 'Its head was rebased onto to_base, its own commits replayed: that one merged by squash or rebase.'}
+    reason: {type: string, description: 'Why its head wasn''t rebased when it needed to be: conflicts, a rule, or a head in a fork.'}
+    conflicts: {type: array, items: {type: string}, description: The paths a rebase conflicted in; its head is as it was.}
+    above:
+      type: array
+      description: The pull requests stacked on it, rebased onto its new head, nearest first.
+      items: {$ref: '#/RestackStep'}
+RestackStep:
+  type: object
+  required: [number, rebased, conflicts]
+  properties:
+    number: {type: integer, format: int64}
+    rebased: {type: boolean}
+    reason: {type: string, description: Why it wasn't rebased.}
+    conflicts: {type: array, items: {type: string}}
+MergePullStack:
+  type: object
+  properties:
+    method:
+      allOf: [{$ref: '#/MergeMethod'}]
+      x-go-type-skip-optional-pointer: false
+    sha: {type: string, pattern: '^[0-9a-f]{40}$', description: 'This pull request''s head you reviewed: 409 head_moved when it has moved since.'}
+    delete_branches: {type: boolean, description: Delete each merged head branch.}
+PullStackMerge:
+  type: object
+  description: What mergePullStack merged, bottom first.
+  required: [merged]
+  properties:
+    merged: {type: array, items: {$ref: '#/Pull'}}
+    stopped: {$ref: '#/StackStop'}
+StackStop:
+  type: object
+  description: The pull request whose merge failed, and why; it and those above it are open.
+  required: [number, code, detail]
+  properties:
+    number: {type: integer, format: int64}
+    code: {type: string, description: 'As mergePull''s 409 would say: merge_conflict, base_moved and so on.'}
+    detail: {type: string}

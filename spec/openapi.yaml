@@ -288,6 +288,12 @@ paths:
     $ref: paths/repo-pull-merge.yaml
   /repos/{owner}/{repo}/pulls/{number}/update-branch:
     $ref: paths/repo-pull-update-branch.yaml
+  /repos/{owner}/{repo}/pulls/{number}/stack:
+    $ref: paths/repo-pull-stack.yaml
+  /repos/{owner}/{repo}/pulls/{number}/stack/merge:
+    $ref: paths/repo-pull-stack-merge.yaml
+  /repos/{owner}/{repo}/pulls/{number}/restack:
+    $ref: paths/repo-pull-restack.yaml
   /repos/{owner}/{repo}/pulls/{number}/conflicts:
     $ref: paths/repo-pull-conflicts.yaml
   /repos/{owner}/{repo}/pulls/{number}/reviews:
@@ -1045,6 +1051,20 @@ components:
       $ref: components/pulls.yaml#/UpdatePull
     MergePull:
       $ref: components/pulls.yaml#/MergePull
+    PullStack:
+      $ref: components/pulls.yaml#/PullStack
+    PullStackEntry:
+      $ref: components/pulls.yaml#/PullStackEntry
+    PullRestack:
+      $ref: components/pulls.yaml#/PullRestack
+    RestackStep:
+      $ref: components/pulls.yaml#/RestackStep
+    MergePullStack:
+      $ref: components/pulls.yaml#/MergePullStack
+    PullStackMerge:
+      $ref: components/pulls.yaml#/PullStackMerge
+    StackStop:
+      $ref: components/pulls.yaml#/StackStop
     EnableAutoMerge:
       $ref: components/pulls.yaml#/EnableAutoMerge
     MergeQueueEntry:

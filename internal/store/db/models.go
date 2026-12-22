@@ -598,6 +598,15 @@ type PullAutoMerge struct {
 	LastError      string
 }
 
+type PullRestack struct {
+	IssueID       uuid.UUID
+	RepoID        uuid.UUID
+	QueuedAt      time.Time
+	NextAttemptAt time.Time
+	Attempts      int32
+	LastError     string
+}
+
 type PullReview struct {
 	ID             uuid.UUID
 	IssueID        uuid.UUID

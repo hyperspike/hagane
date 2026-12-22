@@ -589,6 +589,8 @@ func serve(ctx context.Context, args []string) error {
 	go srv.RunAutoMerge(ctx, 2*time.Second)
 	// Merge queues: batches built, tested by their statuses, and landed.
 	go srv.RunMergeQueue(ctx, 5*time.Second)
+	// Restacks: pull requests stacked on one the queue or a push merged move onto its base.
+	go srv.RunRestacks(ctx, 2*time.Second)
 	// Actions: workflows run for pushes and pull requests.
 	go srv.RunActions(ctx, runs, 2*time.Second)
 	// Actions housekeeping: zombie and timed-out tasks, abandoned jobs,

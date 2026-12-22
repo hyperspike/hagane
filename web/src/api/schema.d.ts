@@ -2289,6 +2289,106 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/repos/{owner}/{repo}/pulls/{number}/stack": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Get a pull request's stack
+         * @description The open pull requests stacked with this one: a pull request is
+         *     stacked on another when its base is the other's head (a branch of
+         *     this repo). Below it, the chain down to the one whose base is no pull
+         *     request's head (the stack's base); above it, every pull request based
+         *     on its head, and theirs, depth first. A pull request on no stack has
+         *     itself alone. One whose base is the head of a pull request that has
+         *     merged carries restack: restackPull moves it.
+         */
+        get: operations["getPullStack"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/pulls/{number}/stack/merge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Merge a pull request and the ones it's stacked on
+         * @description Merges the stack up to this pull request into the stack's base, bottom
+         *     first, each by method: each merge restacks the next (as restackPull),
+         *     which is then merged at its new head. Before any merges, each must
+         *     merge into the stack's base as mergePull would have it there: open,
+         *     not a draft, and with nothing the base's rules still need of it (its
+         *     reviews, and its checks on its head now). A merge that then fails
+         *     stops the rest; those before it stay merged, and stopped says why.
+         *     The base merging through a queue is 409 merge_queue; not_stacked
+         *     when nothing is below it (use mergePull); head_moved when sha isn't
+         *     its head. An agent's merge waits for its human's approval.
+         */
+        put: operations["mergePullStack"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/pulls/{number}/restack": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Move a pull request off a merged one it was stacked on
+         * @description For a pull request whose base is the head of a pull request that has
+         *     merged (restack in getPullStack): its base becomes that one's base,
+         *     and when that one merged by squash or rebase, its head is rebased
+         *     onto it, replaying only its own commits (theirs are in the base
+         *     already, as other commits). The pull requests stacked on it are then
+         *     rebased onto its new head, and so on up. A rebase that conflicts, or
+         *     that a rule or a fork's head stops, leaves that head as it was and
+         *     says so; the rest goes on. mergePull does this at once for the pull
+         *     requests stacked on the one it merges, and a merge by the queue or
+         *     by a push is followed by it, as whoever merged. 409 not_stacked:
+         *     its base is no merged pull request's head.
+         */
+        put: operations["restackPull"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/repos/{owner}/{repo}/pulls/{number}/conflicts": {
         parameters: {
             query?: never;
@@ -5862,6 +5962,84 @@ export interface components {
             /** @description Delete the head branch once merged. */
             delete_branch?: boolean;
         };
+        /** @description A pull request's stack (getPullStack). */
+        PullStack: {
+            /** @description The branch the stack merges into: the bottom pull request's base. */
+            base: string;
+            /** @description The bottom pull request first, up to this one, then those above it depth first. */
+            pulls: components["schemas"]["PullStackEntry"][];
+        };
+        PullStackEntry: {
+            /** Format: int64 */
+            number: number;
+            title: string;
+            draft: boolean;
+            head: string;
+            base: string;
+            /**
+             * Format: int64
+             * @description The pull request whose head is its base, when it's in the stack.
+             */
+            below?: number;
+            /** @description 0 for the bottom one; one more for each pull request below. */
+            depth: number;
+            author: components["schemas"]["PrincipalRef"];
+            review_decision: components["schemas"]["ReviewDecision"];
+            /** @description Whether it's the pull request asked about. */
+            current: boolean;
+            /**
+             * Format: int64
+             * @description Its base is the head of this pull request, which has merged: restackPull moves it onto that one's base.
+             */
+            restack?: number;
+        };
+        /** @description What restackPull did. */
+        PullRestack: {
+            pull: components["schemas"]["Pull"];
+            /**
+             * Format: int64
+             * @description The merged pull request it was stacked on.
+             */
+            merged: number;
+            from_base: string;
+            to_base: string;
+            /** @description Its head was rebased onto to_base, its own commits replayed: that one merged by squash or rebase. */
+            rebased: boolean;
+            /** @description Why its head wasn't rebased when it needed to be: conflicts, a rule, or a head in a fork. */
+            reason?: string;
+            /** @description The paths a rebase conflicted in; its head is as it was. */
+            conflicts: string[];
+            /** @description The pull requests stacked on it, rebased onto its new head, nearest first. */
+            above: components["schemas"]["RestackStep"][];
+        };
+        RestackStep: {
+            /** Format: int64 */
+            number: number;
+            rebased: boolean;
+            /** @description Why it wasn't rebased. */
+            reason?: string;
+            conflicts: string[];
+        };
+        MergePullStack: {
+            method?: components["schemas"]["MergeMethod"];
+            /** @description This pull request's head you reviewed: 409 head_moved when it has moved since. */
+            sha?: string;
+            /** @description Delete each merged head branch. */
+            delete_branches?: boolean;
+        };
+        /** @description What mergePullStack merged, bottom first. */
+        PullStackMerge: {
+            merged: components["schemas"]["Pull"][];
+            stopped?: components["schemas"]["StackStop"];
+        };
+        /** @description The pull request whose merge failed, and why; it and those above it are open. */
+        StackStop: {
+            /** Format: int64 */
+            number: number;
+            /** @description As mergePull's 409 would say: merge_conflict, base_moved and so on. */
+            code: string;
+            detail: string;
+        };
         EnableAutoMerge: {
             method?: components["schemas"]["MergeMethod"];
             /** @description As mergePull's. */
@@ -6802,13 +6980,18 @@ export interface components {
          *     (reason) and unlocked. On a pull request, line_commented is a new
          *     line-comment thread started outside a review: data comment_id, path,
          *     line (start_line for a range), side and commit_sha; read the thread
-         *     with listPullReviewComments.
+         *     with listPullReviewComments. restacked is a pull request moved off
+         *     the merged one it was stacked on (restackPull), or rebased onto the
+         *     one below it after that one was: data pull (the number it was on),
+         *     base_from and base_to (when its base changed), head_from and head_to
+         *     (when its head was rebased), and reason and conflicts when its head
+         *     needed rebasing but wasn't.
          */
         TimelineItem: {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
-            kind: "comment" | "closed" | "reopened" | "renamed" | "labeled" | "unlabeled" | "assigned" | "unassigned" | "milestoned" | "demilestoned" | "locked" | "unlocked" | "merged" | "base_changed" | "head_updated" | "converted_to_draft" | "ready_for_review" | "reviewed" | "review_dismissed" | "review_requested" | "review_request_removed" | "auto_merge_enabled" | "auto_merge_disabled" | "added_to_merge_queue" | "removed_from_merge_queue" | "line_commented";
+            kind: "comment" | "closed" | "reopened" | "renamed" | "labeled" | "unlabeled" | "assigned" | "unassigned" | "milestoned" | "demilestoned" | "locked" | "unlocked" | "merged" | "base_changed" | "head_updated" | "converted_to_draft" | "ready_for_review" | "reviewed" | "review_dismissed" | "review_requested" | "review_request_removed" | "auto_merge_enabled" | "auto_merge_disabled" | "added_to_merge_queue" | "removed_from_merge_queue" | "line_commented" | "restacked";
             /** Format: date-time */
             at: string;
             actor?: components["schemas"]["PrincipalRef"];
@@ -13874,6 +14057,98 @@ export interface operations {
                 };
             };
             400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getPullStack: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The stack. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PullStack"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    mergePullStack: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description For agents, the approved Approval that unlocks this call. */
+                "Approval-Id"?: components["parameters"]["ApprovalHeaderParam"];
+            };
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MergePullStack"];
+            };
+        };
+        responses: {
+            /** @description Merged, or merged up to stopped. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PullStackMerge"];
+                };
+            };
+            202: components["responses"]["ApprovalRequiredResponse"];
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    restackPull: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Restacked. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PullRestack"];
+                };
+            };
             404: components["responses"]["NotFoundResponse"];
             409: components["responses"]["ConflictResponse"];
             default: components["responses"]["ErrorResponse"];

@@ -1527,6 +1527,7 @@ const (
 	TimelineRemovedFromMergeQueue TimelineItemKind = "removed_from_merge_queue"
 	TimelineRenamed               TimelineItemKind = "renamed"
 	TimelineReopened              TimelineItemKind = "reopened"
+	TimelineRestacked             TimelineItemKind = "restacked"
 	TimelineReviewDismissed       TimelineItemKind = "review_dismissed"
 	TimelineReviewRequestRemoved  TimelineItemKind = "review_request_removed"
 	TimelineReviewRequested       TimelineItemKind = "review_requested"
@@ -1576,6 +1577,8 @@ func (e TimelineItemKind) Valid() bool {
 	case TimelineRenamed:
 		return true
 	case TimelineReopened:
+		return true
+	case TimelineRestacked:
 		return true
 	case TimelineReviewDismissed:
 		return true
@@ -5113,6 +5116,16 @@ type MergePull struct {
 	Sha *string `json:"sha,omitempty"`
 }
 
+// MergePullStack defines model for MergePullStack.
+type MergePullStack struct {
+	// DeleteBranches Delete each merged head branch.
+	DeleteBranches *bool        `json:"delete_branches,omitempty"`
+	Method         *MergeMethod `json:"method,omitempty"`
+
+	// Sha This pull request's head you reviewed: 409 head_moved when it has moved since.
+	Sha *string `json:"sha,omitempty"`
+}
+
 // MergeQueue defines model for MergeQueue.
 type MergeQueue struct {
 	Branch  string            `json:"branch"`
@@ -5547,6 +5560,27 @@ type PullRequestRuleParameters struct {
 // PullRequestRuleParametersAgentApproval workflow_policy's: which agent runs wait for approval (repo.actions.approve), like an untrusted fork's. never (the default); paths, those whose push or pull request changes a path matching agent_approval_paths (or whose change isn't known, such as a new branch's first push); tier, all but those of a pull request whose review tier is low (getPullReviewTier), so an agent's push with no pull request waits; always. Combined, the stricter wins: never, paths, tier, always. An agent run is approved once; a rerun of one that wasn't waits again.
 type PullRequestRuleParametersAgentApproval string
 
+// PullRestack What restackPull did.
+type PullRestack struct {
+	// Above The pull requests stacked on it, rebased onto its new head, nearest first.
+	Above []RestackStep `json:"above"`
+
+	// Conflicts The paths a rebase conflicted in; its head is as it was.
+	Conflicts []string `json:"conflicts"`
+	FromBase  string   `json:"from_base"`
+
+	// Merged The merged pull request it was stacked on.
+	Merged int64 `json:"merged"`
+	Pull   Pull  `json:"pull"`
+
+	// Reason Why its head wasn't rebased when it needed to be: conflicts, a rule, or a head in a fork.
+	Reason *string `json:"reason,omitempty"`
+
+	// Rebased Its head was rebased onto to_base, its own commits replayed: that one merged by squash or rebase.
+	Rebased bool   `json:"rebased"`
+	ToBase  string `json:"to_base"`
+}
+
 // PullReview defines model for PullReview.
 type PullReview struct {
 	// Author Who did something. Absent fields are empty, as for a principal that was purged (login "ghost").
@@ -5672,6 +5706,51 @@ type PullReviewerLogins struct {
 
 	// TeamReviewers Slugs of teams of the repo's org.
 	TeamReviewers *[]string `json:"team_reviewers,omitempty"`
+}
+
+// PullStack A pull request's stack (getPullStack).
+type PullStack struct {
+	// Base The branch the stack merges into: the bottom pull request's base.
+	Base string `json:"base"`
+
+	// Pulls The bottom pull request first, up to this one, then those above it depth first.
+	Pulls []PullStackEntry `json:"pulls"`
+}
+
+// PullStackEntry defines model for PullStackEntry.
+type PullStackEntry struct {
+	// Author Who did something. Absent fields are empty, as for a principal that was purged (login "ghost").
+	Author PrincipalRef `json:"author"`
+	Base   string       `json:"base"`
+
+	// Below The pull request whose head is its base, when it's in the stack.
+	Below *int64 `json:"below,omitempty"`
+
+	// Current Whether it's the pull request asked about.
+	Current bool `json:"current"`
+
+	// Depth 0 for the bottom one; one more for each pull request below.
+	Depth  int    `json:"depth"`
+	Draft  bool   `json:"draft"`
+	Head   string `json:"head"`
+	Number int64  `json:"number"`
+
+	// Restack Its base is the head of this pull request, which has merged: restackPull moves it onto that one's base.
+	Restack *int64 `json:"restack,omitempty"`
+
+	// ReviewDecision From each reviewer's latest review that isn't dismissed (comments don't
+	// count): changes_requested if any requests changes, else approved if any
+	// approves.
+	ReviewDecision ReviewDecision `json:"review_decision"`
+	Title          string         `json:"title"`
+}
+
+// PullStackMerge What mergePullStack merged, bottom first.
+type PullStackMerge struct {
+	Merged []Pull `json:"merged"`
+
+	// Stopped The pull request whose merge failed, and why; it and those above it are open.
+	Stopped *StackStop `json:"stopped,omitempty"`
 }
 
 // PullTeamRef defines model for PullTeamRef.
@@ -5814,6 +5893,16 @@ type ResolvePullConflicts struct {
 
 	// Sha The head listPullConflicts showed.
 	Sha string `json:"sha"`
+}
+
+// RestackStep defines model for RestackStep.
+type RestackStep struct {
+	Conflicts []string `json:"conflicts"`
+	Number    int64    `json:"number"`
+
+	// Reason Why it wasn't rebased.
+	Reason  *string `json:"reason,omitempty"`
+	Rebased bool    `json:"rebased"`
 }
 
 // Retention defines model for Retention.
@@ -6163,6 +6252,14 @@ type SigningKeyList struct {
 	Items []SigningKey `json:"items"`
 }
 
+// StackStop The pull request whose merge failed, and why; it and those above it are open.
+type StackStop struct {
+	// Code As mergePull's 409 would say: merge_conflict, base_moved and so on.
+	Code   string `json:"code"`
+	Detail string `json:"detail"`
+	Number int64  `json:"number"`
+}
+
 // StateReason Why the issue is in its state; reopened after a reopen.
 type StateReason string
 
@@ -6312,7 +6409,12 @@ type TierPathsTier string
 // (reason) and unlocked. On a pull request, line_commented is a new
 // line-comment thread started outside a review: data comment_id, path,
 // line (start_line for a range), side and commit_sha; read the thread
-// with listPullReviewComments.
+// with listPullReviewComments. restacked is a pull request moved off
+// the merged one it was stacked on (restackPull), or rebased onto the
+// one below it after that one was: data pull (the number it was on),
+// base_from and base_to (when its base changed), head_from and head_to
+// (when its head was rebased), and reason and conflicts when its head
+// needed rebasing but wasn't.
 type TimelineItem struct {
 	// Actor Who did something. Absent fields are empty, as for a principal that was purged (login "ghost").
 	Actor   *PrincipalRef      `json:"actor,omitempty"`
@@ -8204,6 +8306,12 @@ type ListPullReviewsParams struct {
 // ListPullReviewsParamsRender defines parameters for ListPullReviews.
 type ListPullReviewsParamsRender string
 
+// MergePullStackParams defines parameters for MergePullStack.
+type MergePullStackParams struct {
+	// ApprovalId For agents, the approved Approval that unlocks this call.
+	ApprovalId *ApprovalHeaderParam `json:"Approval-Id,omitempty"`
+}
+
 // GetRawBlobParams defines parameters for GetRawBlob.
 type GetRawBlobParams struct {
 	// Ref A branch or tag name, a full ref name or a full commit id; empty is the default branch.
@@ -8627,6 +8735,9 @@ type DismissPullReviewJSONRequestBody = DismissPullReview
 
 // SubmitPullReviewJSONRequestBody defines body for SubmitPullReview for application/json ContentType.
 type SubmitPullReviewJSONRequestBody = SubmitPullReview
+
+// MergePullStackJSONRequestBody defines body for MergePullStack for application/json ContentType.
+type MergePullStackJSONRequestBody = MergePullStack
 
 // ApplyPullSuggestionsJSONRequestBody defines body for ApplyPullSuggestions for application/json ContentType.
 type ApplyPullSuggestionsJSONRequestBody = ApplySuggestions
@@ -11842,6 +11953,23 @@ type ClientInterface interface {
 	// Corresponds with DELETE /repos/{owner}/{repo}/pulls/{number}/requested-teams/{team} (the `RemovePullTeamReviewRequest` operationId).
 	RemovePullTeamReviewRequest(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, team TeamParam, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// RestackPull Move a pull request off a merged one it was stacked on
+	//
+	// For a pull request whose base is the head of a pull request that has
+	// merged (restack in getPullStack): its base becomes that one's base,
+	// and when that one merged by squash or rebase, its head is rebased
+	// onto it, replaying only its own commits (theirs are in the base
+	// already, as other commits). The pull requests stacked on it are then
+	// rebased onto its new head, and so on up. A rebase that conflicts, or
+	// that a rule or a fork's head stops, leaves that head as it was and
+	// says so; the rest goes on. mergePull does this at once for the pull
+	// requests stacked on the one it merges, and a merge by the queue or
+	// by a push is followed by it, as whoever merged. 409 not_stacked:
+	// its base is no merged pull request's head.
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/pulls/{number}/restack (the `RestackPull` operationId).
+	RestackPull(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// GetPullReviewTier Get a pull request's review tier
 	//
 	// How closely the pull request needs reviewing: low, medium or high.
@@ -11931,6 +12059,55 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /repos/{owner}/{repo}/pulls/{number}/reviews/{review_id}/submission (the `SubmitPullReview` operationId).
 	SubmitPullReview(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reviewId ReviewIDParam, body SubmitPullReviewJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetPullStack Get a pull request's stack
+	//
+	// The open pull requests stacked with this one: a pull request is
+	// stacked on another when its base is the other's head (a branch of
+	// this repo). Below it, the chain down to the one whose base is no pull
+	// request's head (the stack's base); above it, every pull request based
+	// on its head, and theirs, depth first. A pull request on no stack has
+	// itself alone. One whose base is the head of a pull request that has
+	// merged carries restack: restackPull moves it.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/pulls/{number}/stack (the `GetPullStack` operationId).
+	GetPullStack(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// MergePullStackWithBody Merge a pull request and the ones it's stacked on
+	//
+	// Merges the stack up to this pull request into the stack's base, bottom
+	// first, each by method: each merge restacks the next (as restackPull),
+	// which is then merged at its new head. Before any merges, each must
+	// merge into the stack's base as mergePull would have it there: open,
+	// not a draft, and with nothing the base's rules still need of it (its
+	// reviews, and its checks on its head now). A merge that then fails
+	// stops the rest; those before it stay merged, and stopped says why.
+	// The base merging through a queue is 409 merge_queue; not_stacked
+	// when nothing is below it (use mergePull); head_moved when sha isn't
+	// its head. An agent's merge waits for its human's approval.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/pulls/{number}/stack/merge (the `MergePullStack` operationId).
+	MergePullStackWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, params *MergePullStackParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// MergePullStack Merge a pull request and the ones it's stacked on
+	//
+	// Merges the stack up to this pull request into the stack's base, bottom
+	// first, each by method: each merge restacks the next (as restackPull),
+	// which is then merged at its new head. Before any merges, each must
+	// merge into the stack's base as mergePull would have it there: open,
+	// not a draft, and with nothing the base's rules still need of it (its
+	// reviews, and its checks on its head now). A merge that then fails
+	// stops the rest; those before it stay merged, and stopped says why.
+	// The base merging through a queue is 409 merge_queue; not_stacked
+	// when nothing is below it (use mergePull); head_moved when sha isn't
+	// its head. An agent's merge waits for its human's approval.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/pulls/{number}/stack/merge (the `MergePullStack` operationId).
+	MergePullStack(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, params *MergePullStackParams, body MergePullStackJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ApplyPullSuggestionsWithBody Apply suggested changes
 	//
@@ -18828,6 +19005,33 @@ func (c *Client) RemovePullTeamReviewRequest(ctx context.Context, owner OwnerPar
 	return c.Client.Do(req)
 }
 
+// RestackPull Move a pull request off a merged one it was stacked on
+//
+// For a pull request whose base is the head of a pull request that has
+// merged (restack in getPullStack): its base becomes that one's base,
+// and when that one merged by squash or rebase, its head is rebased
+// onto it, replaying only its own commits (theirs are in the base
+// already, as other commits). The pull requests stacked on it are then
+// rebased onto its new head, and so on up. A rebase that conflicts, or
+// that a rule or a fork's head stops, leaves that head as it was and
+// says so; the rest goes on. mergePull does this at once for the pull
+// requests stacked on the one it merges, and a merge by the queue or
+// by a push is followed by it, as whoever merged. 409 not_stacked:
+// its base is no merged pull request's head.
+//
+// Corresponds with PUT /repos/{owner}/{repo}/pulls/{number}/restack (the `RestackPull` operationId).
+func (c *Client) RestackPull(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRestackPullRequest(c.Server, owner, repo, number)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // GetPullReviewTier Get a pull request's review tier
 //
 // How closely the pull request needs reviewing: low, medium or high.
@@ -18998,6 +19202,85 @@ func (c *Client) SubmitPullReviewWithBody(ctx context.Context, owner OwnerParam,
 // Corresponds with POST /repos/{owner}/{repo}/pulls/{number}/reviews/{review_id}/submission (the `SubmitPullReview` operationId).
 func (c *Client) SubmitPullReview(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reviewId ReviewIDParam, body SubmitPullReviewJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewSubmitPullReviewRequest(c.Server, owner, repo, number, reviewId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetPullStack Get a pull request's stack
+//
+// The open pull requests stacked with this one: a pull request is
+// stacked on another when its base is the other's head (a branch of
+// this repo). Below it, the chain down to the one whose base is no pull
+// request's head (the stack's base); above it, every pull request based
+// on its head, and theirs, depth first. A pull request on no stack has
+// itself alone. One whose base is the head of a pull request that has
+// merged carries restack: restackPull moves it.
+//
+// Corresponds with GET /repos/{owner}/{repo}/pulls/{number}/stack (the `GetPullStack` operationId).
+func (c *Client) GetPullStack(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetPullStackRequest(c.Server, owner, repo, number)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// MergePullStackWithBody Merge a pull request and the ones it's stacked on
+//
+// Merges the stack up to this pull request into the stack's base, bottom
+// first, each by method: each merge restacks the next (as restackPull),
+// which is then merged at its new head. Before any merges, each must
+// merge into the stack's base as mergePull would have it there: open,
+// not a draft, and with nothing the base's rules still need of it (its
+// reviews, and its checks on its head now). A merge that then fails
+// stops the rest; those before it stay merged, and stopped says why.
+// The base merging through a queue is 409 merge_queue; not_stacked
+// when nothing is below it (use mergePull); head_moved when sha isn't
+// its head. An agent's merge waits for its human's approval.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /repos/{owner}/{repo}/pulls/{number}/stack/merge (the `MergePullStack` operationId).
+func (c *Client) MergePullStackWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, params *MergePullStackParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewMergePullStackRequestWithBody(c.Server, owner, repo, number, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// MergePullStack Merge a pull request and the ones it's stacked on
+//
+// Merges the stack up to this pull request into the stack's base, bottom
+// first, each by method: each merge restacks the next (as restackPull),
+// which is then merged at its new head. Before any merges, each must
+// merge into the stack's base as mergePull would have it there: open,
+// not a draft, and with nothing the base's rules still need of it (its
+// reviews, and its checks on its head now). A merge that then fails
+// stops the rest; those before it stay merged, and stopped says why.
+// The base merging through a queue is 409 merge_queue; not_stacked
+// when nothing is below it (use mergePull); head_moved when sha isn't
+// its head. An agent's merge waits for its human's approval.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /repos/{owner}/{repo}/pulls/{number}/stack/merge (the `MergePullStack` operationId).
+func (c *Client) MergePullStack(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, params *MergePullStackParams, body MergePullStackJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewMergePullStackRequest(c.Server, owner, repo, number, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -36832,6 +37115,54 @@ func NewRemovePullTeamReviewRequestRequest(server string, owner OwnerParam, repo
 	return req, nil
 }
 
+// NewRestackPullRequest constructs an http.Request for the RestackPull method
+func NewRestackPullRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "number", number, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/pulls/" + pathParam2 + "/restack"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewGetPullReviewTierRequest constructs an http.Request for the GetPullReviewTier method
 func NewGetPullReviewTierRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam) (*http.Request, error) {
 	var err error
@@ -37203,6 +37534,130 @@ func NewSubmitPullReviewRequestWithBody(server string, owner OwnerParam, repo Re
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewGetPullStackRequest constructs an http.Request for the GetPullStack method
+func NewGetPullStackRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "number", number, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/pulls/" + pathParam2 + "/stack"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewMergePullStackRequest calls the generic MergePullStack builder with application/json body
+func NewMergePullStackRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, params *MergePullStackParams, body MergePullStackJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewMergePullStackRequestWithBody(server, owner, repo, number, params, "application/json", bodyReader)
+}
+
+// NewMergePullStackRequestWithBody constructs an http.Request for the MergePullStack method, with any body, and a specified content type
+func NewMergePullStackRequestWithBody(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, params *MergePullStackParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "number", number, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/pulls/" + pathParam2 + "/stack/merge"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		if params.ApprovalId != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Approval-Id", *params.ApprovalId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: "uuid"})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Approval-Id", headerParam0)
+		}
+
+	}
 
 	return req, nil
 }
@@ -42756,6 +43211,25 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with DELETE /repos/{owner}/{repo}/pulls/{number}/requested-teams/{team} (the `RemovePullTeamReviewRequest` operationId).
 	RemovePullTeamReviewRequestWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, team TeamParam, reqEditors ...RequestEditorFn) (*RemovePullTeamReviewRequestResponse, error)
 
+	// RestackPullWithResponse Move a pull request off a merged one it was stacked on
+	//
+	// For a pull request whose base is the head of a pull request that has
+	// merged (restack in getPullStack): its base becomes that one's base,
+	// and when that one merged by squash or rebase, its head is rebased
+	// onto it, replaying only its own commits (theirs are in the base
+	// already, as other commits). The pull requests stacked on it are then
+	// rebased onto its new head, and so on up. A rebase that conflicts, or
+	// that a rule or a fork's head stops, leaves that head as it was and
+	// says so; the rest goes on. mergePull does this at once for the pull
+	// requests stacked on the one it merges, and a merge by the queue or
+	// by a push is followed by it, as whoever merged. 409 not_stacked:
+	// its base is no merged pull request's head.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/pulls/{number}/restack (the `RestackPull` operationId).
+	RestackPullWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reqEditors ...RequestEditorFn) (*RestackPullResponse, error)
+
 	// GetPullReviewTierWithResponse Get a pull request's review tier
 	//
 	// How closely the pull request needs reviewing: low, medium or high.
@@ -42851,6 +43325,57 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /repos/{owner}/{repo}/pulls/{number}/reviews/{review_id}/submission (the `SubmitPullReview` operationId).
 	SubmitPullReviewWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reviewId ReviewIDParam, body SubmitPullReviewJSONRequestBody, reqEditors ...RequestEditorFn) (*SubmitPullReviewResponse, error)
+
+	// GetPullStackWithResponse Get a pull request's stack
+	//
+	// The open pull requests stacked with this one: a pull request is
+	// stacked on another when its base is the other's head (a branch of
+	// this repo). Below it, the chain down to the one whose base is no pull
+	// request's head (the stack's base); above it, every pull request based
+	// on its head, and theirs, depth first. A pull request on no stack has
+	// itself alone. One whose base is the head of a pull request that has
+	// merged carries restack: restackPull moves it.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/pulls/{number}/stack (the `GetPullStack` operationId).
+	GetPullStackWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reqEditors ...RequestEditorFn) (*GetPullStackResponse, error)
+
+	// MergePullStackWithBodyWithResponse Merge a pull request and the ones it's stacked on
+	//
+	// Merges the stack up to this pull request into the stack's base, bottom
+	// first, each by method: each merge restacks the next (as restackPull),
+	// which is then merged at its new head. Before any merges, each must
+	// merge into the stack's base as mergePull would have it there: open,
+	// not a draft, and with nothing the base's rules still need of it (its
+	// reviews, and its checks on its head now). A merge that then fails
+	// stops the rest; those before it stay merged, and stopped says why.
+	// The base merging through a queue is 409 merge_queue; not_stacked
+	// when nothing is below it (use mergePull); head_moved when sha isn't
+	// its head. An agent's merge waits for its human's approval.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/pulls/{number}/stack/merge (the `MergePullStack` operationId).
+	MergePullStackWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, params *MergePullStackParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*MergePullStackResponse, error)
+
+	// MergePullStackWithResponse Merge a pull request and the ones it's stacked on
+	//
+	// Merges the stack up to this pull request into the stack's base, bottom
+	// first, each by method: each merge restacks the next (as restackPull),
+	// which is then merged at its new head. Before any merges, each must
+	// merge into the stack's base as mergePull would have it there: open,
+	// not a draft, and with nothing the base's rules still need of it (its
+	// reviews, and its checks on its head now). A merge that then fails
+	// stops the rest; those before it stay merged, and stopped says why.
+	// The base merging through a queue is 409 merge_queue; not_stacked
+	// when nothing is below it (use mergePull); head_moved when sha isn't
+	// its head. An agent's merge waits for its human's approval.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/pulls/{number}/stack/merge (the `MergePullStack` operationId).
+	MergePullStackWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, params *MergePullStackParams, body MergePullStackJSONRequestBody, reqEditors ...RequestEditorFn) (*MergePullStackResponse, error)
 
 	// ApplyPullSuggestionsWithBodyWithResponse Apply suggested changes
 	//
@@ -59611,6 +60136,68 @@ func (r RemovePullTeamReviewRequestResponse) ContentType() string {
 	return ""
 }
 
+type RestackPullResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *PullRestack
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r RestackPullResponse) GetJSON200() *PullRestack {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r RestackPullResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r RestackPullResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r RestackPullResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r RestackPullResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RestackPullResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RestackPullResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RestackPullResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type GetPullReviewTierResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -59977,6 +60564,144 @@ func (r SubmitPullReviewResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r SubmitPullReviewResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetPullStackResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *PullStack
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetPullStackResponse) GetJSON200() *PullStack {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetPullStackResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetPullStackResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetPullStackResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetPullStackResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetPullStackResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetPullStackResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// MergePullStackResponse202Headers the declared response headers of an HTTP 202 response for MergePullStack
+type MergePullStackResponse202Headers struct {
+	Location *string
+}
+
+type MergePullStackResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *PullStackMerge
+	// JSON202 the response for an HTTP 202 `application/json` response
+	JSON202 *ApprovalRequiredResponse
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+	// Headers202 the parsed response headers for an HTTP 202 response
+	Headers202 *MergePullStackResponse202Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r MergePullStackResponse) GetJSON200() *PullStackMerge {
+	return r.JSON200
+}
+
+// GetJSON202 returns the response for an HTTP 202 `application/json` response
+func (r MergePullStackResponse) GetJSON202() *ApprovalRequiredResponse {
+	return r.JSON202
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r MergePullStackResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r MergePullStackResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r MergePullStackResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r MergePullStackResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r MergePullStackResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r MergePullStackResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r MergePullStackResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r MergePullStackResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -67595,6 +68320,31 @@ func (c *ClientWithResponses) RemovePullTeamReviewRequestWithResponse(ctx contex
 	return ParseRemovePullTeamReviewRequestResponse(rsp)
 }
 
+// RestackPullWithResponse Move a pull request off a merged one it was stacked on
+//
+// For a pull request whose base is the head of a pull request that has
+// merged (restack in getPullStack): its base becomes that one's base,
+// and when that one merged by squash or rebase, its head is rebased
+// onto it, replaying only its own commits (theirs are in the base
+// already, as other commits). The pull requests stacked on it are then
+// rebased onto its new head, and so on up. A rebase that conflicts, or
+// that a rule or a fork's head stops, leaves that head as it was and
+// says so; the rest goes on. mergePull does this at once for the pull
+// requests stacked on the one it merges, and a merge by the queue or
+// by a push is followed by it, as whoever merged. 409 not_stacked:
+// its base is no merged pull request's head.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /repos/{owner}/{repo}/pulls/{number}/restack (the `RestackPull` operationId).
+func (c *ClientWithResponses) RestackPullWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reqEditors ...RequestEditorFn) (*RestackPullResponse, error) {
+	rsp, err := c.RestackPull(ctx, owner, repo, number, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRestackPullResponse(rsp)
+}
+
 // GetPullReviewTierWithResponse Get a pull request's review tier
 //
 // How closely the pull request needs reviewing: low, medium or high.
@@ -67743,6 +68493,75 @@ func (c *ClientWithResponses) SubmitPullReviewWithResponse(ctx context.Context, 
 		return nil, err
 	}
 	return ParseSubmitPullReviewResponse(rsp)
+}
+
+// GetPullStackWithResponse Get a pull request's stack
+//
+// The open pull requests stacked with this one: a pull request is
+// stacked on another when its base is the other's head (a branch of
+// this repo). Below it, the chain down to the one whose base is no pull
+// request's head (the stack's base); above it, every pull request based
+// on its head, and theirs, depth first. A pull request on no stack has
+// itself alone. One whose base is the head of a pull request that has
+// merged carries restack: restackPull moves it.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/pulls/{number}/stack (the `GetPullStack` operationId).
+func (c *ClientWithResponses) GetPullStackWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reqEditors ...RequestEditorFn) (*GetPullStackResponse, error) {
+	rsp, err := c.GetPullStack(ctx, owner, repo, number, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetPullStackResponse(rsp)
+}
+
+// MergePullStackWithBodyWithResponse Merge a pull request and the ones it's stacked on
+//
+// Merges the stack up to this pull request into the stack's base, bottom
+// first, each by method: each merge restacks the next (as restackPull),
+// which is then merged at its new head. Before any merges, each must
+// merge into the stack's base as mergePull would have it there: open,
+// not a draft, and with nothing the base's rules still need of it (its
+// reviews, and its checks on its head now). A merge that then fails
+// stops the rest; those before it stay merged, and stopped says why.
+// The base merging through a queue is 409 merge_queue; not_stacked
+// when nothing is below it (use mergePull); head_moved when sha isn't
+// its head. An agent's merge waits for its human's approval.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /repos/{owner}/{repo}/pulls/{number}/stack/merge (the `MergePullStack` operationId).
+func (c *ClientWithResponses) MergePullStackWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, params *MergePullStackParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*MergePullStackResponse, error) {
+	rsp, err := c.MergePullStackWithBody(ctx, owner, repo, number, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseMergePullStackResponse(rsp)
+}
+
+// MergePullStackWithResponse Merge a pull request and the ones it's stacked on
+//
+// Merges the stack up to this pull request into the stack's base, bottom
+// first, each by method: each merge restacks the next (as restackPull),
+// which is then merged at its new head. Before any merges, each must
+// merge into the stack's base as mergePull would have it there: open,
+// not a draft, and with nothing the base's rules still need of it (its
+// reviews, and its checks on its head now). A merge that then fails
+// stops the rest; those before it stay merged, and stopped says why.
+// The base merging through a queue is 409 merge_queue; not_stacked
+// when nothing is below it (use mergePull); head_moved when sha isn't
+// its head. An agent's merge waits for its human's approval.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /repos/{owner}/{repo}/pulls/{number}/stack/merge (the `MergePullStack` operationId).
+func (c *ClientWithResponses) MergePullStackWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, params *MergePullStackParams, body MergePullStackJSONRequestBody, reqEditors ...RequestEditorFn) (*MergePullStackResponse, error) {
+	rsp, err := c.MergePullStack(ctx, owner, repo, number, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseMergePullStackResponse(rsp)
 }
 
 // ApplyPullSuggestionsWithBodyWithResponse Apply suggested changes
@@ -81551,6 +82370,53 @@ func ParseRemovePullTeamReviewRequestResponse(rsp *http.Response) (*RemovePullTe
 	return response, nil
 }
 
+// ParseRestackPullResponse parses an HTTP response from a RestackPullWithResponse call
+func ParseRestackPullResponse(rsp *http.Response) (*RestackPullResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RestackPullResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest PullRestack
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseGetPullReviewTierResponse parses an HTTP response from a GetPullReviewTierWithResponse call
 func ParseGetPullReviewTierResponse(rsp *http.Response) (*GetPullReviewTierResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -81831,6 +82697,120 @@ func ParseSubmitPullReviewResponse(rsp *http.Response) (*SubmitPullReviewRespons
 		}
 		response.ApplicationproblemJSONDefault = &dest
 
+	}
+
+	return response, nil
+}
+
+// ParseGetPullStackResponse parses an HTTP response from a GetPullStackWithResponse call
+func ParseGetPullStackResponse(rsp *http.Response) (*GetPullStackResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetPullStackResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest PullStack
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseMergePullStackResponse parses an HTTP response from a MergePullStackWithResponse call
+func ParseMergePullStackResponse(rsp *http.Response) (*MergePullStackResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &MergePullStackResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest PullStackMerge
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 202:
+		var dest ApprovalRequiredResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON202 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 202:
+		var headers MergePullStackResponse202Headers
+		if values := rsp.Header.Values("Location"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Location", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.Location = &value
+		}
+		response.Headers202 = &headers
 	}
 
 	return response, nil

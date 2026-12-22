@@ -1033,6 +1033,39 @@ func (g *FakeGit) Merge(ctx context.Context, key RepoKey, m Merge) (string, erro
 		g.record(key.ID, r, "api", g.actor(ctx), RefUpdate{Name: "refs/heads/" + m.Target, Old: tip, New: src.id})
 		return src.id, nil
 	}
+	if m.Upstream != "" {
+		// --onto: the target's commits that neither the source nor upstream
+		// reach, replayed onto the source.
+		if m.Method != "rebase_onto_source" {
+			return "", problem(http.StatusBadRequest, "invalid_request", "upstream is only for rebase_onto_source.")
+		}
+		up, err := r.resolve(m.Upstream)
+		if err != nil {
+			return "", err
+		}
+		skip := r.reach(up)
+		var cs []*fakeCommit
+		for _, c := range r.only(tgt, src) {
+			if !skip[c.id] {
+				cs = append(cs, c)
+			}
+		}
+		// Each commit picked as git would: its parent to it, onto what's
+		// been replayed so far.
+		cur := src
+		for i := len(cs) - 1; i >= 0; i-- {
+			files, conflicts := merge3(r.commits[cs[i].parent], cur, cs[i])
+			if len(conflicts) > 0 {
+				return "", &MergeConflict{Paths: conflicts}
+			}
+			cur = &fakeCommit{files: files}
+		}
+		out := r.replay(src, cs, when)
+		r.branches[m.Target] = out.id
+		r.gen++
+		g.record(key.ID, r, "api", g.actor(ctx), RefUpdate{Name: "refs/heads/" + m.Target, Old: tip, New: out.id})
+		return out.id, nil
+	}
 	files, conflicts := merge3(mb, tgt, src)
 	if len(conflicts) > 0 {
 		return "", &MergeConflict{Paths: conflicts}

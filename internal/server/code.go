@@ -183,6 +183,10 @@ type Merge struct {
 	Author                                          api.Signature
 	// SourceRepo resolves Source in another repo of the fork network.
 	SourceRepo *RepoKey
+	// Upstream, for rebase_onto_source only, is a commit whose history
+	// isn't replayed: git rebase --onto Source Upstream. A restack after
+	// the pull request below was squashed sets it to that one's old head.
+	Upstream string
 }
 
 // SpecEntry is one pull request in a speculative batch: its head commit,

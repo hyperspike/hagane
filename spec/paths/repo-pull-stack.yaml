@@ -1,0 +1,27 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/IssueNumberParam'}
+get:
+  operationId: getPullStack
+  summary: Get a pull request's stack
+  description: |
+    The open pull requests stacked with this one: a pull request is
+    stacked on another when its base is the other's head (a branch of
+    this repo). Below it, the chain down to the one whose base is no pull
+    request's head (the stack's base); above it, every pull request based
+    on its head, and theirs, depth first. A pull request on no stack has
+    itself alone. One whose base is the head of a pull request that has
+    merged carries restack: restackPull moves it.
+  tags: [pulls]
+  x-permission: repo.pulls.read
+  x-surface: both
+  x-agent: allow
+  responses:
+    '200':
+      description: The stack.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/PullStack'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

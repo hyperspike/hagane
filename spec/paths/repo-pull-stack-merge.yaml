@@ -1,0 +1,41 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/IssueNumberParam'}
+put:
+  operationId: mergePullStack
+  summary: Merge a pull request and the ones it's stacked on
+  description: |
+    Merges the stack up to this pull request into the stack's base, bottom
+    first, each by method: each merge restacks the next (as restackPull),
+    which is then merged at its new head. Before any merges, each must
+    merge into the stack's base as mergePull would have it there: open,
+    not a draft, and with nothing the base's rules still need of it (its
+    reviews, and its checks on its head now). A merge that then fails
+    stops the rest; those before it stay merged, and stopped says why.
+    The base merging through a queue is 409 merge_queue; not_stacked
+    when nothing is below it (use mergePull); head_moved when sha isn't
+    its head. An agent's merge waits for its human's approval.
+  tags: [pulls]
+  x-permission: repo.pulls.merge
+  x-surface: both
+  x-agent: approve
+  x-audit: {event: pull.stack.merged}
+  parameters:
+    - {$ref: '../openapi.yaml#/components/parameters/ApprovalHeaderParam'}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/MergePullStack'}
+  responses:
+    '202': {$ref: '../openapi.yaml#/components/responses/ApprovalRequiredResponse'}
+    '200':
+      description: Merged, or merged up to stopped.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/PullStackMerge'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

@@ -4791,6 +4791,129 @@ paths:
           $ref: '#/components/responses/ConflictResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/pulls/{number}/stack:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/IssueNumberParam'
+    get:
+      operationId: getPullStack
+      summary: Get a pull request's stack
+      description: |
+        The open pull requests stacked with this one: a pull request is
+        stacked on another when its base is the other's head (a branch of
+        this repo). Below it, the chain down to the one whose base is no pull
+        request's head (the stack's base); above it, every pull request based
+        on its head, and theirs, depth first. A pull request on no stack has
+        itself alone. One whose base is the head of a pull request that has
+        merged carries restack: restackPull moves it.
+      tags:
+        - pulls
+      x-permission: repo.pulls.read
+      x-surface: both
+      x-agent: allow
+      responses:
+        '200':
+          description: The stack.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PullStack'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/pulls/{number}/stack/merge:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/IssueNumberParam'
+    put:
+      operationId: mergePullStack
+      summary: Merge a pull request and the ones it's stacked on
+      description: |
+        Merges the stack up to this pull request into the stack's base, bottom
+        first, each by method: each merge restacks the next (as restackPull),
+        which is then merged at its new head. Before any merges, each must
+        merge into the stack's base as mergePull would have it there: open,
+        not a draft, and with nothing the base's rules still need of it (its
+        reviews, and its checks on its head now). A merge that then fails
+        stops the rest; those before it stay merged, and stopped says why.
+        The base merging through a queue is 409 merge_queue; not_stacked
+        when nothing is below it (use mergePull); head_moved when sha isn't
+        its head. An agent's merge waits for its human's approval.
+      tags:
+        - pulls
+      x-permission: repo.pulls.merge
+      x-surface: both
+      x-agent: approve
+      x-audit:
+        event: pull.stack.merged
+      parameters:
+        - $ref: '#/components/parameters/ApprovalHeaderParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MergePullStack'
+      responses:
+        '200':
+          description: Merged, or merged up to stopped.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PullStackMerge'
+        '202':
+          $ref: '#/components/responses/ApprovalRequiredResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/pulls/{number}/restack:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/IssueNumberParam'
+    put:
+      operationId: restackPull
+      summary: Move a pull request off a merged one it was stacked on
+      description: |
+        For a pull request whose base is the head of a pull request that has
+        merged (restack in getPullStack): its base becomes that one's base,
+        and when that one merged by squash or rebase, its head is rebased
+        onto it, replaying only its own commits (theirs are in the base
+        already, as other commits). The pull requests stacked on it are then
+        rebased onto its new head, and so on up. A rebase that conflicts, or
+        that a rule or a fork's head stops, leaves that head as it was and
+        says so; the rest goes on. mergePull does this at once for the pull
+        requests stacked on the one it merges, and a merge by the queue or
+        by a push is followed by it, as whoever merged. 409 not_stacked:
+        its base is no merged pull request's head.
+      tags:
+        - pulls
+      x-permission: repo.pulls.merge
+      x-surface: both
+      x-agent: allow
+      x-audit:
+        event: pull.restacked
+      responses:
+        '200':
+          description: Restacked.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PullRestack'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /repos/{owner}/{repo}/pulls/{number}/conflicts:
     parameters:
       - $ref: '#/components/parameters/OwnerParam'
@@ -11718,6 +11841,164 @@ components:
         delete_branch:
           type: boolean
           description: Delete the head branch once merged.
+    PullStack:
+      type: object
+      description: A pull request's stack (getPullStack).
+      required:
+        - base
+        - pulls
+      properties:
+        base:
+          type: string
+          description: 'The branch the stack merges into: the bottom pull request''s base.'
+        pulls:
+          type: array
+          description: The bottom pull request first, up to this one, then those above it depth first.
+          items:
+            $ref: '#/components/schemas/PullStackEntry'
+    PullStackEntry:
+      type: object
+      required:
+        - number
+        - title
+        - draft
+        - head
+        - base
+        - depth
+        - author
+        - review_decision
+        - current
+      properties:
+        number:
+          type: integer
+          format: int64
+        title:
+          type: string
+        draft:
+          type: boolean
+        head:
+          type: string
+        base:
+          type: string
+        below:
+          type: integer
+          format: int64
+          description: The pull request whose head is its base, when it's in the stack.
+          x-go-type-skip-optional-pointer: false
+        depth:
+          type: integer
+          description: 0 for the bottom one; one more for each pull request below.
+        author:
+          $ref: '#/components/schemas/PrincipalRef'
+        review_decision:
+          $ref: '#/components/schemas/ReviewDecision'
+        current:
+          type: boolean
+          description: Whether it's the pull request asked about.
+        restack:
+          type: integer
+          format: int64
+          description: 'Its base is the head of this pull request, which has merged: restackPull moves it onto that one''s base.'
+          x-go-type-skip-optional-pointer: false
+    PullRestack:
+      type: object
+      description: What restackPull did.
+      required:
+        - pull
+        - merged
+        - from_base
+        - to_base
+        - rebased
+        - conflicts
+        - above
+      properties:
+        pull:
+          $ref: '#/components/schemas/Pull'
+        merged:
+          type: integer
+          format: int64
+          description: The merged pull request it was stacked on.
+        from_base:
+          type: string
+        to_base:
+          type: string
+        rebased:
+          type: boolean
+          description: 'Its head was rebased onto to_base, its own commits replayed: that one merged by squash or rebase.'
+        reason:
+          type: string
+          description: 'Why its head wasn''t rebased when it needed to be: conflicts, a rule, or a head in a fork.'
+        conflicts:
+          type: array
+          items:
+            type: string
+          description: The paths a rebase conflicted in; its head is as it was.
+        above:
+          type: array
+          description: The pull requests stacked on it, rebased onto its new head, nearest first.
+          items:
+            $ref: '#/components/schemas/RestackStep'
+    RestackStep:
+      type: object
+      required:
+        - number
+        - rebased
+        - conflicts
+      properties:
+        number:
+          type: integer
+          format: int64
+        rebased:
+          type: boolean
+        reason:
+          type: string
+          description: Why it wasn't rebased.
+        conflicts:
+          type: array
+          items:
+            type: string
+    MergePullStack:
+      type: object
+      properties:
+        method:
+          allOf:
+            - $ref: '#/components/schemas/MergeMethod'
+          x-go-type-skip-optional-pointer: false
+        sha:
+          type: string
+          pattern: ^[0-9a-f]{40}$
+          description: 'This pull request''s head you reviewed: 409 head_moved when it has moved since.'
+        delete_branches:
+          type: boolean
+          description: Delete each merged head branch.
+    PullStackMerge:
+      type: object
+      description: What mergePullStack merged, bottom first.
+      required:
+        - merged
+      properties:
+        merged:
+          type: array
+          items:
+            $ref: '#/components/schemas/Pull'
+        stopped:
+          $ref: '#/components/schemas/StackStop'
+    StackStop:
+      type: object
+      description: The pull request whose merge failed, and why; it and those above it are open.
+      required:
+        - number
+        - code
+        - detail
+      properties:
+        number:
+          type: integer
+          format: int64
+        code:
+          type: string
+          description: 'As mergePull''s 409 would say: merge_conflict, base_moved and so on.'
+        detail:
+          type: string
     EnableAutoMerge:
       type: object
       properties:
@@ -13860,7 +14141,12 @@ components:
         (reason) and unlocked. On a pull request, line_commented is a new
         line-comment thread started outside a review: data comment_id, path,
         line (start_line for a range), side and commit_sha; read the thread
-        with listPullReviewComments.
+        with listPullReviewComments. restacked is a pull request moved off
+        the merged one it was stacked on (restackPull), or rebased onto the
+        one below it after that one was: data pull (the number it was on),
+        base_from and base_to (when its base changed), head_from and head_to
+        (when its head was rebased), and reason and conflicts when its head
+        needed rebasing but wasn't.
       required:
         - id
         - kind
@@ -13898,6 +14184,7 @@ components:
             - added_to_merge_queue
             - removed_from_merge_queue
             - line_commented
+            - restacked
           x-enum-varnames:
             - TimelineComment
             - TimelineClosed
@@ -13925,6 +14212,7 @@ components:
             - TimelineAddedToMergeQueue
             - TimelineRemovedFromMergeQueue
             - TimelineLineCommented
+            - TimelineRestacked
         at:
           type: string
           format: date-time
