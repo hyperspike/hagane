@@ -6,6 +6,7 @@ import { useRoute } from "vue-router";
 import { api } from "@/api/client";
 import type { GitCommit, TreeEntry } from "@/api/types";
 import Breadcrumb from "@/components/Breadcrumb.vue";
+import CloneUrl from "@/components/CloneUrl.vue";
 import CommitBar from "@/components/CommitBar.vue";
 import ErrorState from "@/components/ErrorState.vue";
 import Icon from "@/components/Icon.vue";
@@ -100,6 +101,7 @@ const link = (e: TreeEntry) => (e.type === "tree" ? treeLink(repoRef.value, gitR
     <div class="toolbar">
       <RefSelector :repo="repoRef" :current="gitRef" :default-branch="repo.data?.default_branch" :to="(r) => treeLink(repoRef, r, path)" />
       <Breadcrumb v-if="!isRoot" :repo="repoRef" :git-ref="gitRef" :path="path" />
+      <CloneUrl v-if="isRoot && repo.data?.clone_url" :url="repo.data.clone_url" />
     </div>
 
     <ErrorState v-if="tree.error" :error="tree.error" />
