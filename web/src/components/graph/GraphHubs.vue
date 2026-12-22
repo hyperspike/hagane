@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { RouteLocationRaw } from "vue-router";
 // The code most else depends on: each hub with its kind, where it is, its
 // community and its hub score (PageRank, against the average node's 1).
 import { computed } from "vue";
@@ -6,7 +7,7 @@ import type { GraphCommunity, GraphNode } from "@/api/types";
 import { communitiesById, formatCount, hubScore, kindLabel } from "@/lib/graph";
 import { blobLink, graphCommunityLink, graphNodeLink, type RepoRef } from "@/lib/links";
 
-const props = defineProps<{ repo: RepoRef; gitRef: string; hubs: GraphNode[]; communities: GraphCommunity[]; pending: boolean }>();
+const props = defineProps<{ repo: RepoRef; gitRef: string; more?: RouteLocationRaw | undefined; hubs: GraphNode[]; communities: GraphCommunity[]; pending: boolean }>();
 const byId = computed(() => communitiesById(props.communities));
 </script>
 
@@ -15,6 +16,7 @@ const byId = computed(() => communitiesById(props.communities));
     <header class="box-header">
       <h2 id="graph-hubs-h" class="h">Hubs</h2>
       <span class="muted small">What most of the code depends on</span>
+      <RouterLink v-if="more" :to="more" class="more small">Show all</RouterLink>
     </header>
     <p v-if="!hubs.length" class="box-empty">{{ pending ? "Hubs are found once the graph's analytics have run." : "No hubs: nothing here is depended on much." }}</p>
     <table v-else class="hubs">
@@ -50,6 +52,10 @@ const byId = computed(() => communitiesById(props.communities));
 </template>
 
 <style scoped>
+.more {
+  margin-left: auto;
+}
+
 .h {
   margin: 0;
   font-size: var(--font-size-base);

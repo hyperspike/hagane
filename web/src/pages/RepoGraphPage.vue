@@ -17,7 +17,7 @@ import Icon from "@/components/Icon.vue";
 import Loading from "@/components/Loading.vue";
 import { isNoGraph, reportState } from "@/lib/graph";
 import { useGraphRef } from "@/lib/graphref";
-import { graphSearchLink } from "@/lib/links";
+import { graphListLink, graphSearchLink } from "@/lib/links";
 import { call, useLoad } from "@/lib/load";
 
 const router = useRouter();
@@ -53,11 +53,17 @@ const state = computed(() => (report.data ? reportState(report.data) : "ready"))
       </p>
       <GraphSummary :report="report.data" />
       <div class="columns">
-        <GraphHubs :repo="repoRef" :git-ref="gitRef" :hubs="report.data.hubs" :communities="report.data.communities" :pending="state === 'pending'" />
-        <GraphCommunities :repo="repoRef" :git-ref="gitRef" :communities="report.data.communities" :pending="state === 'pending'" />
+        <GraphHubs :repo="repoRef" :git-ref="gitRef" :hubs="report.data.hubs" :communities="report.data.communities" :pending="state === 'pending'" :more="report.data.hubs.length >= 10 ? graphListLink(repoRef, 'hubs', gitRef) : undefined" />
+        <GraphCommunities
+          :repo="repoRef"
+          :git-ref="gitRef"
+          :communities="report.data.communities"
+          :pending="state === 'pending'"
+          :more="report.data.communities.length >= 10 ? graphListLink(repoRef, 'communities', gitRef) : undefined"
+        />
       </div>
       <GraphSurprises v-if="report.data.surprises.length" :repo="repoRef" :git-ref="gitRef" :surprises="report.data.surprises" />
-      <GraphCycles v-if="report.data.cycles.length" :repo="repoRef" :git-ref="gitRef" :cycles="report.data.cycles" :total="report.data.import_cycles" />
+      <GraphCycles v-if="report.data.cycles.length" :repo="repoRef" :git-ref="gitRef" :cycles="report.data.cycles" :total="report.data.import_cycles" :more="report.data.import_cycles > report.data.cycles.length ? graphListLink(repoRef, 'cycles', gitRef) : undefined" />
     </template>
   </div>
 </template>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { RouteLocationRaw } from "vue-router";
 // Import cycles, largest first: each as one loop through its modules, with
 // the import that makes each hop.
 import type { GraphCycle } from "@/api/types";
@@ -7,7 +8,7 @@ import ImportChain from "@/components/graph/ImportChain.vue";
 import { plural } from "@/lib/format";
 import type { RepoRef } from "@/lib/links";
 
-defineProps<{ repo: RepoRef; gitRef: string; cycles: GraphCycle[]; total: number }>();
+defineProps<{ repo: RepoRef; gitRef: string; more?: RouteLocationRaw | undefined; cycles: GraphCycle[]; total: number }>();
 </script>
 
 <template>
@@ -17,6 +18,7 @@ defineProps<{ repo: RepoRef; gitRef: string; cycles: GraphCycle[]; total: number
       <h2 id="graph-cycles-h" class="h">Import cycles</h2>
       <span class="counter">{{ total }}</span>
       <span v-if="total > cycles.length" class="muted small">the largest {{ cycles.length }} shown</span>
+      <RouterLink v-if="more" :to="more" class="more small">Show all</RouterLink>
     </header>
     <ul class="list">
       <li v-for="(c, i) in cycles" :key="i" class="box-row cycle">
@@ -28,6 +30,10 @@ defineProps<{ repo: RepoRef; gitRef: string; cycles: GraphCycle[]; total: number
 </template>
 
 <style scoped>
+.more {
+  margin-left: auto;
+}
+
 .h {
   margin: 0;
   font-size: var(--font-size-base);

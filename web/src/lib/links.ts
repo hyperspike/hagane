@@ -68,6 +68,11 @@ const graphPage =
     query: Object.fromEntries(Object.entries({ ref: ref || undefined, ...query }).filter(([, v]) => v !== undefined && v !== "")) as Record<string, string | string[]>,
   });
 export const graphSearchLink = graphPage("graph-search");
+/** All of a graph's hubs, communities or import cycles. */
+export const graphListLink = (r: RepoRef, list: "hubs" | "communities" | "cycles", ref = "", query: GraphQuery = {}): RouteLocationRaw => {
+  const to = graphPage("graph-list")(r, ref, query) as { name: string; params: Record<string, string>; query: Record<string, string | string[]> };
+  return { ...to, params: { ...to.params, list } };
+};
 export const graphPathLink = graphPage("graph-path");
 export const graphAskLink = graphPage("graph-ask");
 export const graphCompareLink = graphPage("graph-compare");

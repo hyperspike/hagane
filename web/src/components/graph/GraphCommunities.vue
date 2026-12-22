@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { RouteLocationRaw } from "vue-router";
 // The graph's communities, largest first: clusters of code that is densely
 // connected within and sparsely without, with a bar for their size.
 import { computed } from "vue";
@@ -7,7 +8,7 @@ import { communityAnchor, formatCount, share } from "@/lib/graph";
 import { plural } from "@/lib/format";
 import { graphCommunityLink, treeLink, type RepoRef } from "@/lib/links";
 
-const props = defineProps<{ repo: RepoRef; gitRef: string; communities: GraphCommunity[]; pending: boolean }>();
+const props = defineProps<{ repo: RepoRef; gitRef: string; more?: RouteLocationRaw | undefined; communities: GraphCommunity[]; pending: boolean }>();
 const largest = computed(() => Math.max(0, ...props.communities.map((c) => c.size)));
 </script>
 
@@ -15,7 +16,8 @@ const largest = computed(() => Math.max(0, ...props.communities.map((c) => c.siz
   <section class="box" aria-labelledby="graph-communities-h">
     <header class="box-header">
       <h2 id="graph-communities-h" class="h">Communities</h2>
-      <span v-if="communities.length" class="counter">{{ communities.length }}</span>
+      <span v-if="communities.length && !more" class="counter">{{ communities.length }}</span>
+      <RouterLink v-if="more" :to="more" class="more small">Show all</RouterLink>
     </header>
     <p v-if="!communities.length" class="box-empty">{{ pending ? "Communities are found once the graph's analytics have run." : "No communities found." }}</p>
     <ul v-else class="list">
@@ -34,6 +36,10 @@ const largest = computed(() => Math.max(0, ...props.communities.map((c) => c.siz
 </template>
 
 <style scoped>
+.more {
+  margin-left: auto;
+}
+
 .h {
   margin: 0;
   font-size: var(--font-size-base);
