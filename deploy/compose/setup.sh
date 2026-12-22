@@ -3,7 +3,7 @@
 # one-shot service. State (keys, tokens, ids) is kept in /state, so a
 # restarted stack skips what is done. Development keys and passwords only.
 #
-#   setup.sh db      databases, migrations, roles and keys, before gitdb and hagane start
+#   setup.sh db      databases (hagane, gitdb, keycloak), migrations, roles and keys
 #   setup.sh gitdb   gitdb's root, Hagane's service account and issuer, and the acme org
 set -eu
 
@@ -13,9 +13,11 @@ mkdir -p "$HOME"
 umask 077
 
 db() {
-	if ! psql -tAq "$PG/postgres" -c "SELECT 1 FROM pg_database WHERE datname = 'gitdb'" | grep -q 1; then
-		psql -q "$PG/postgres" -c 'CREATE DATABASE gitdb'
-	fi
+	for d in gitdb keycloak; do
+		if ! psql -tAq "$PG/postgres" -c "SELECT 1 FROM pg_database WHERE datname = '$d'" | grep -q 1; then
+			psql -q "$PG/postgres" -c "CREATE DATABASE $d"
+		fi
+	done
 	GITDB_ADMIN_DSN="$PG/gitdb?sslmode=disable" gitdb-admin migrate up
 	# gitdb's logins, as its own compose's bootstrap.sql makes them.
 	psql -q -v ON_ERROR_STOP=1 "$PG/gitdb" <<'SQL'
@@ -64,7 +66,7 @@ gitdb_setup() {
 	gitdb service-account act-as forge hagane on
 	gitdb service-account site-admin forge hagane on
 	# Hagane signs its users' git tokens; gitdb links each user to Hagane's id.
-	again gitdb issuer add --oidc http://localhost:8090 --audience gitdb --user-tokens
+	again gitdb issuer add --oidc "$HAGANE_BASE_URL" --audience gitdb --user-tokens
 	again gitdb org create acme
 	gitdb grant add acme --principal forge/hagane --role admin
 	psql -tAq "$PG/gitdb" -c "SELECT id FROM principals WHERE name = 'forge/hagane'" >/state/forge-id

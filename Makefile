@@ -56,6 +56,14 @@ check-generated: generate ## Fail if generated files differ from what is committ
 test: ## Run the tests. PostgreSQL comes from Docker (testcontainers) or HAGANE_TEST_DATABASE_URL; runners from make runners.
 	HAGANE_FORGEJO_RUNNER=$(wildcard $(RUNNERS)/forgejo-runner) HAGANE_GITEA_RUNNER=$(wildcard $(RUNNERS)/gitea-runner) go test ./...
 
+# The PostgreSQL majors Hagane supports; make test uses pgtest's default (the newest).
+PG_VERSIONS := 17 18
+
+.PHONY: test-pg
+test-pg: ## Run the tests on each supported PostgreSQL ($(PG_VERSIONS)).
+	@for v in $(PG_VERSIONS); do echo "== PostgreSQL $$v"; \
+		HAGANE_TEST_PG_IMAGE=postgres:$$v-alpine go test ./... || exit 1; done
+
 .PHONY: runners
 runners: ## Build forgejo-runner and gitea-runner into bin/runners, for the Actions tests.
 	GOBIN=$(RUNNERS)/forgejo go install code.forgejo.org/forgejo/runner/v13@$(FORGEJO_RUNNER_VERSION)
@@ -67,9 +75,9 @@ runners: ## Build forgejo-runner and gitea-runner into bin/runners, for the Acti
 DEMO := docker compose -f deploy/compose/docker-compose.yml
 
 .PHONY: demo
-demo: ## The demo stack (Hagane, gitdb, a runner) on http://localhost:8090; needs ../gitdb.
+demo: ## The demo stack (Hagane, gitdb, Keycloak, a runner) on http://localhost:8090; needs ../gitdb.
 	$(DEMO) up -d --build
-	@echo "Hagane is on http://localhost:$${HAGANE_DEMO_PORT:-8090}, as alice (docs/guides/demo.md)."
+	@echo "Hagane is on http://localhost:$${HAGANE_DEMO_PORT:-8090}: sign in with Keycloak as alice, bob or dave, password their login (docs/guides/demo.md)."
 
 .PHONY: demo-down
 demo-down: ## Stop the demo stack (V=1 also drops its data).
@@ -110,7 +118,7 @@ policy: bundle ## Fail if x-permission, x-agent, x-audit, a role or a scope got 
 .PHONY: dev-db
 dev-db: ## Start a development PostgreSQL in Docker on $(DEV_PG_PORT).
 	@docker inspect $(DEV_PG) >/dev/null 2>&1 || docker run -d --name $(DEV_PG) -p 127.0.0.1:$(DEV_PG_PORT):5432 \
-		-e POSTGRES_PASSWORD=dev -e POSTGRES_DB=hagane postgres:17-alpine
+		-e POSTGRES_PASSWORD=dev -e POSTGRES_DB=hagane postgres:18-alpine
 	@until docker exec $(DEV_PG) pg_isready -U postgres -d hagane >/dev/null 2>&1; do sleep 0.5; done
 	HAGANE_MIGRATE_DATABASE_URL='$(DEV_OWNER_DSN)' go run ./cmd/hagane migrate
 	@docker exec $(DEV_PG) psql -qU postgres -d hagane -c "ALTER ROLE hagane_app LOGIN PASSWORD 'dev'"

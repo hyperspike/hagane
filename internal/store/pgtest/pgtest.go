@@ -32,7 +32,7 @@ import (
 )
 
 // DefaultImage is the PostgreSQL image unless HAGANE_TEST_PG_IMAGE overrides it.
-const DefaultImage = "postgres:17-alpine"
+const DefaultImage = "postgres:18-alpine"
 
 // Password is the password of every role in a test server.
 const Password = "test"

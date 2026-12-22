@@ -1,10 +1,10 @@
 # The demo stack
 
 `make demo` starts Hagane with everything it works with, in Docker, for
-testing and demos. It runs Postgres, a single-node gitdb (a node and a
-router), Hagane, and a forgejo-runner. A door signs the browser in, so no
-IdP is needed. It needs Docker with Compose, and gitdb's source beside
-this repo, at `../gitdb`, since Hagane builds against it.
+testing and demos. It runs PostgreSQL 18, a single-node gitdb (a node and
+a router), Hagane, Keycloak to sign in with, and a forgejo-runner. It
+needs Docker with Compose, and gitdb's source beside this repo, at
+`../gitdb`, since Hagane builds against it.
 
 ```sh
 make demo        # build and start; then open http://localhost:8090
@@ -30,8 +30,20 @@ The fixture's data, with its repos in gitdb:
   registered for all of acme. Jobs run in `node:24-bookworm` containers on
   your Docker.
 
-The browser is alice. To be someone else, start the stack with the
-fixture session `HAGANE_DEMO_SESSION=sess-bob`. A request that has its own
+## Signing in
+
+Sign in at http://localhost:8090/login with Keycloak, as alice, bob or
+dave. Each one's password is their login. They are acme's people, and
+Keycloak is acme's IdP: Keycloak's user ids are the fixture's principal
+ids, which Hagane links as each one's subject. Keycloak's admin console is
+at http://localhost:8180/admin (admin / admin), in the realm `hagane`.
+
+The session cookie is `Secure`. Chrome and Firefox keep a `Secure` cookie
+on `http://localhost`; Safari may not, so use one of the others.
+
+To skip signing in, start the stack with a fixture session, such as
+`HAGANE_DEMO_SESSION=sess-alice make demo`. Then the door signs every
+request in as that user. In either mode, a request that has its own
 `Authorization` header is whoever that names.
 
 ## Trying it
@@ -57,9 +69,11 @@ curl -X POST -H 'Authorization: Bearer tok-alice' -H 'Content-Type: application/
   -d '{"ref":"main"}' localhost:8090/api/v1/repos/acme/widgets/actions/workflows/ci.yml/dispatches
 ```
 
-Postgres is on `localhost:55439` (user `postgres`, password `dev`), with
-databases `hagane` and `gitdb`. `HAGANE_DEMO_PORT` and
-`HAGANE_DEMO_PG_PORT` move the two ports.
+PostgreSQL is on `localhost:55439` (user `postgres`, password `dev`),
+with databases `hagane`, `gitdb` and `keycloak`. `HAGANE_DEMO_PORT`,
+`HAGANE_DEMO_KEYCLOAK_PORT` and `HAGANE_DEMO_PG_PORT` move the three
+ports. A data volume from before the stack moved to PostgreSQL 18 won't
+start: `make demo-down V=1` drops it.
 
 ## How it fits together
 
@@ -68,17 +82,19 @@ trusts for git tokens, and gitdb accepts a plain-http issuer only on
 localhost. So every service that dials the base URL shares the hagane
 service's network namespace, where localhost is Hagane. They are the
 door, gitdb's router (which fetches the issuer's keys), the runner, and
-the runner's job containers. The port is published from that namespace,
-so the browser uses the same URL. The router asks Hagane about every
-repo decision, over a unix socket in a shared volume.
+the runner's job containers. Keycloak is there too, so its issuer URL is
+the same for the browser and for Hagane. Both ports are published from
+that namespace as themselves, since a sign-in redirects the browser to
+those URLs. The router asks Hagane about every repo decision, over a unix
+socket in a shared volume.
 
 The first start runs one-shot services in order:
 
 1. `setup-db`: migrations, roles and keys.
 2. `setup-gitdb`: gitdb's root, Hagane's service account and issuer, and
    the acme org.
-3. `seed`: the users and repos into gitdb, the first pushes, and a runner
-   token.
+3. `seed`: the users and repos into gitdb, the first pushes, Keycloak as
+   acme's IdP, and a runner token.
 
 Hagane seeds the fixture into its empty database the first time it
 serves. What the setup made is kept in the `state` volume, so a restart

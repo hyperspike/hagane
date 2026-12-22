@@ -1,8 +1,8 @@
 #!/bin/sh
 # The demo's data, once Hagane is up (docker-compose.yml's seed service):
 # the fixture's users in gitdb, the fixture's repos in gitdb, alice's
-# first pushes (over git, through Hagane), and a token runners register
-# with. State is kept in /state, so a restarted stack skips what is done.
+# first pushes (over git, through Hagane), Keycloak as acme's IdP, and a
+# token runners register with. State is kept in /state, so a restarted stack skips what is done.
 set -eu
 
 PG=postgres://postgres:dev@postgres:5432
@@ -10,7 +10,7 @@ API=http://hagane:8080/api/v1
 export HOME=/state/home
 mkdir -p "$HOME"
 
-export HAGANE_MIGRATE_DATABASE_URL="$PG/hagane?sslmode=disable" HAGANE_BASE_URL=http://localhost:8090 \
+export HAGANE_MIGRATE_DATABASE_URL="$PG/hagane?sslmode=disable" \
 	HAGANE_GITDB_ADDR=hagane:9443 HAGANE_GITDB_INSECURE=1 HAGANE_GITDB_TOKEN="$(cat /state/forge-token)"
 hagane sync-gitdb-users
 
@@ -32,7 +32,9 @@ git_token() {
 push() {
 	t=$(git_token)
 	url="http://$(echo "$t" | jq -r .username):$(echo "$t" | jq -r .token)@hagane:8080/acme/$1.git"
-	if [ -n "$(git ls-remote "$url" refs/heads/main)" ]; then
+	# An error here stops the seed (set -e): it isn't an empty repo.
+	main=$(git ls-remote "$url" refs/heads/main)
+	if [ -n "$main" ]; then
 		return
 	fi
 	w=$(mktemp -d)
@@ -84,6 +86,23 @@ push widgets "$d/widgets" "Add CI"
 push site "$d/site" "Start the site"
 push handbook "$d/handbook" "Start the handbook"
 rm -rf "$d"
+
+# Keycloak signs acme's people in. Its users' ids are the fixture
+# principals' (keycloak/hagane-realm.json), so they are the subjects.
+if [ -z "$(psql -tAq "$PG/hagane" -c "SELECT 1 FROM identity_providers WHERE slug = 'keycloak'")" ]; then
+	printf 'hagane-demo-secret\n' >/tmp/keycloak-secret
+	HAGANE_SECRETS_KEY_FILE=/state/secrets.key hagane idp add keycloak --enterprise acme \
+		--issuer "$HAGANE_KEYCLOAK_URL/realms/hagane" --client-id hagane --client-secret-file /tmp/keycloak-secret --name Keycloak
+	rm /tmp/keycloak-secret
+	psql -q -v ON_ERROR_STOP=1 "$PG/hagane" <<'SQL'
+INSERT INTO external_identities (provider_id, subject, principal_id)
+SELECT p.id, u.id::text, u.id FROM identity_providers p,
+  (VALUES ('a11ce000-0000-4000-8000-000000000001'::uuid), ('b0b00000-0000-4000-8000-000000000002'),
+          ('da7e0000-0000-4000-8000-000000000004')) AS u(id)
+WHERE p.slug = 'keycloak';
+SQL
+	echo "Keycloak signs acme in"
+fi
 
 # A week-long token the runner registers with (for every acme repo).
 if [ ! -f /state/runner-token ]; then

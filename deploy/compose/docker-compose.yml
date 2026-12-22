@@ -1,6 +1,7 @@
-# Hagane for testing and demos, with real git: Postgres, a single-node
-# gitdb (node and router), Hagane, a forgejo-runner, and a door that signs
-# the browser in. Development keys and passwords only; never production.
+# Hagane for testing and demos, with real git: Postgres 18, a single-node
+# gitdb (node and router), Hagane, Keycloak to sign in with, a
+# forgejo-runner, and a door in front of Hagane. Development keys and
+# passwords only; never production.
 #
 #   make demo          build and start it, then open http://localhost:8090
 #   make demo-down     stop it (V=1 also drops its data)
@@ -9,10 +10,16 @@
 # http issuer only on localhost. So everything that dials the base URL
 # runs in the hagane service's network namespace, where localhost is
 # Hagane: the door, gitdb's router (it fetches the issuer's keys), the
-# runner, and the runner's job containers. The port is published there
-# too, so the browser's URL is the same one. The door sends the fixture's
-# session cookie (HAGANE_DEMO_SESSION, alice's by default) with any request
-# that has no Authorization, so no IdP is needed.
+# runner, and the runner's job containers. Keycloak is there too, on
+# :8180, so its issuer URL is the same for the browser and for Hagane.
+# Both ports are published from there as themselves, since a sign-in
+# redirects the browser to those URLs: HAGANE_DEMO_PORT and
+# HAGANE_DEMO_KEYCLOAK_PORT move them, inside and out.
+#
+# People sign in with Keycloak (alice, bob or dave; each one's password is
+# their login). With HAGANE_DEMO_SESSION set to a fixture session, such as
+# sess-alice, the door instead signs every request that has no
+# Authorization in as that user, and no sign-in is needed.
 name: hagane-demo
 
 x-image: &image
@@ -30,11 +37,12 @@ x-gitdb-env: &gitdb-env
 services:
   # Both databases, hagane and gitdb, on one server.
   postgres:
-    image: postgres:17-alpine
+    image: postgres:18-alpine
     environment:
       POSTGRES_PASSWORD: dev
       POSTGRES_DB: hagane
-    volumes: ["pg-data:/var/lib/postgresql/data"]
+    # PostgreSQL 18's image keeps its data under /var/lib/postgresql/18.
+    volumes: ["pg-data:/var/lib/postgresql"]
     ports: ["127.0.0.1:${HAGANE_DEMO_PG_PORT:-55439}:5432"]
     healthcheck:
       test: ["CMD", "pg_isready", "-U", "postgres"]
@@ -91,7 +99,7 @@ services:
         exec hagane serve
     environment:
       HAGANE_ADDR: 0.0.0.0:8080
-      HAGANE_BASE_URL: http://localhost:8090
+      HAGANE_BASE_URL: http://localhost:${HAGANE_DEMO_PORT:-8090}
       HAGANE_DATABASE_URL: postgres://hagane_app:dev@postgres:5432/hagane?sslmode=disable
       HAGANE_MIGRATE_DATABASE_URL: postgres://postgres:dev@postgres:5432/hagane?sslmode=disable
       HAGANE_GITDB_ADDR: localhost:9443
@@ -103,7 +111,9 @@ services:
       HAGANE_BLOB_URL: file:///blobs
       HAGANE_WEBHOOK_ALLOW_PRIVATE: "1"
     volumes: ["state:/state:ro", "authz:/run/hagane", "blobs:/blobs"]
-    ports: ["127.0.0.1:${HAGANE_DEMO_PORT:-8090}:8090"]
+    ports:
+      - "127.0.0.1:${HAGANE_DEMO_PORT:-8090}:${HAGANE_DEMO_PORT:-8090}"
+      - "127.0.0.1:${HAGANE_DEMO_KEYCLOAK_PORT:-8180}:${HAGANE_DEMO_KEYCLOAK_PORT:-8180}"
     healthcheck:
       test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8080/"]
       interval: 2s
@@ -113,16 +123,45 @@ services:
     depends_on:
       setup-db: {condition: service_completed_successfully}
 
-  # The door, on :8090 in Hagane's namespace.
+  # The door, on HAGANE_DEMO_PORT in Hagane's namespace.
   door:
     image: nginx:1.29-alpine
     network_mode: service:hagane
     environment:
-      HAGANE_DEMO_SESSION: ${HAGANE_DEMO_SESSION:-sess-alice}
+      HAGANE_DEMO_PORT: ${HAGANE_DEMO_PORT:-8090}
+      HAGANE_DEMO_SESSION: ${HAGANE_DEMO_SESSION:-}
     volumes: ["./door.conf.template:/etc/nginx/templates/default.conf.template:ro"]
     restart: unless-stopped
     depends_on:
       hagane: {condition: service_started}
+
+  # Keycloak, the demo's IdP, on HAGANE_DEMO_KEYCLOAK_PORT in Hagane's
+  # namespace (admin console: admin / admin). Its realm, hagane, is
+  # imported from keycloak/ on the first start; seed.sh tells Hagane of it.
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.6
+    network_mode: service:hagane
+    command: ["start-dev", "--import-realm", "--http-port=${HAGANE_DEMO_KEYCLOAK_PORT:-8180}"]
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
+      KC_DB_USERNAME: postgres
+      KC_DB_PASSWORD: dev
+      KC_HOSTNAME: http://localhost:${HAGANE_DEMO_KEYCLOAK_PORT:-8180}
+      KC_HEALTH_ENABLED: "true"
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+    volumes: ["./keycloak:/opt/keycloak/data/import:ro"]
+    healthcheck:
+      # The image has no curl: bash asks the management port.
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /health/ready HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q UP <&3"]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+    restart: unless-stopped
+    depends_on:
+      hagane: {condition: service_started}
+      setup-db: {condition: service_completed_successfully}
 
   # git over HTTP on :8443 (plain HTTP: no certificate here) and the API on
   # :9443, both at hagane:… from other services. It asks Hagane about every
@@ -155,6 +194,9 @@ services:
   setup-gitdb:
     <<: *image
     command: ["setup.sh", "gitdb"]
+    environment:
+      HAGANE_BASE_URL: http://localhost:${HAGANE_DEMO_PORT:-8090}
+      HAGANE_KEYCLOAK_URL: http://localhost:${HAGANE_DEMO_KEYCLOAK_PORT:-8180}
     volumes: ["state:/state"]
     depends_on:
       gitdb-router: {condition: service_healthy}
@@ -163,9 +205,13 @@ services:
   seed:
     <<: *image
     command: ["seed.sh"]
+    environment:
+      HAGANE_BASE_URL: http://localhost:${HAGANE_DEMO_PORT:-8090}
+      HAGANE_KEYCLOAK_URL: http://localhost:${HAGANE_DEMO_KEYCLOAK_PORT:-8180}
     volumes: ["state:/state"]
     depends_on:
       hagane: {condition: service_healthy}
+      gitdb-router: {condition: service_healthy}
       door: {condition: service_started}
 
   # Jobs run in containers on the host's Docker, in Hagane's namespace too,
@@ -185,7 +231,7 @@ services:
           file: /runner/.runner
           capacity: 2
           envs:
-            ACTIONS_CACHE_URL: http://localhost:8090/api/actions/
+            ACTIONS_CACHE_URL: http://localhost:${HAGANE_DEMO_PORT:-8090}/api/actions/
         cache:
           enabled: false
         container:
@@ -193,7 +239,7 @@ services:
           docker_host: "-"
         EOF
         if [ ! -f .runner ]; then
-          forgejo-runner --config config.yaml register --no-interactive --instance http://localhost:8090 \
+          forgejo-runner --config config.yaml register --no-interactive --instance http://localhost:${HAGANE_DEMO_PORT:-8090} \
             --token "$$(cat /state/runner-token)" --name demo-runner \
             --labels ubuntu-latest:docker://node:24-bookworm,linux:docker://node:24-bookworm
         fi
