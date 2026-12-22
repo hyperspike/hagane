@@ -65,8 +65,10 @@ A repo whose branch has no graph is counted in `repositories.without_graph`, not
    | Forge | Issue search | Repo search |
    |---|---|---|
    | 200 repos, 20k issues, 40k comments | 30–95 ms | 25–70 ms |
-   | 2,000 repos, 200k issues, 400k comments | 265–665 ms | 225–605 ms |
+   | 2,000 repos, 200k issues, 400k comments, at first | 265–665 ms | 225–605 ms |
+   | 2,000 repos, with `hagane_effective_repos_perms` (00079) | 22–298 ms | 84–221 ms |
+   | 2,000 repos, with `hagane_search_repos` (00081) | 22–298 ms | 17–37 ms |
 
-   The floor is now `hagane_request_repo_perms`, once per repo: about 300 ms at 2,000 repos, even for a search with 61 matches. Next, a set-based form of the permission function: the readable repos for a request in one query, over grants, teams and org roles, instead of one call per repo. That's a change to the permission model's core, so it needs its own review. Repo search still runs the permission function per row under RLS; it would use the same set. Past that, `total_count` counts every match, and it's the next cost (`is:open` matches 96k).
+   The set-based permission function (00079) works out the readable repos for a request in one pass, so neither search calls it once per repo any more. Repo search went through RLS until `hagane_search_repos`, which does what `hagane_search_issues` does: the readable repos once, then matching only those. The cost now is `total_count` for issues, which counts every match (`is:open` matches 96k), and phrases (`"the importer" -leak`, about 300 ms), which `ts_rank` reads each matching issue's text for.
 2. **Users.** GitHub also searches users. Hagane's principals are scoped to an enterprise. Decide whether `searchUsers` belongs with these operations.
 3. **`in:` and negated qualifiers** (`in:title`, `-label:bug`). Both are refused for now. Add them when someone asks.

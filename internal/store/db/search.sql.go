@@ -431,37 +431,9 @@ func (q *Queries) SearchOrgs(ctx context.Context, arg SearchOrgsParams) ([]Searc
 }
 
 const searchRepos = `-- name: SearchRepos :many
-SELECT r.id,
-       (CASE WHEN $1::text = '' THEN 0
-             ELSE CASE WHEN lower(r.name) = lower($1::text) THEN 3
-                       WHEN lower(r.name) LIKE $2::text || '%' THEN 2
-                       WHEN lower(r.name) LIKE '%' || $2::text || '%' THEN 1
-                       ELSE 0 END
-                  + ts_rank(hagane_repo_search(r.name, r.topics, r.description), websearch_to_tsquery('simple', $1::text)) END)::float8 AS score,
-       count(*) OVER ()::integer AS total
-FROM repos r JOIN orgs o ON o.id = r.org_id AND o.deleted_at IS NULL
-JOIN hagane_request_repos_perms(NULL) rp ON rp.repo_id = r.id
-WHERE r.deleted_at IS NULL
-  AND 'repo.metadata.read' = ANY(rp.perms)
-  AND ($1::text = ''
-    OR hagane_repo_search(r.name, r.topics, r.description) @@ websearch_to_tsquery('simple', $1::text)
-    OR lower(r.name) LIKE '%' || $2::text || '%')
-  AND (cardinality($3::text[]) = 0 OR lower(o.login) = ANY($3::text[]))
-  AND r.topics @> $4::text[]
-  AND ($5::text = '' OR r.visibility = $5::text)
-  AND ($6::boolean IS NULL OR r.archived = $6::boolean)
-ORDER BY
-  CASE WHEN $7::text = 'best-match' THEN
-    CASE WHEN lower(r.name) = lower($1::text) THEN 3
-         WHEN lower(r.name) LIKE $2::text || '%' THEN 2
-         WHEN lower(r.name) LIKE '%' || $2::text || '%' THEN 1
-         ELSE 0 END
-    + ts_rank(hagane_repo_search(r.name, r.topics, r.description), websearch_to_tsquery('simple', $1::text)) END DESC,
-  CASE WHEN $7::text = 'updated' AND $8::boolean THEN r.updated_at END DESC,
-  CASE WHEN $7::text = 'updated' AND NOT $8::boolean THEN r.updated_at END ASC,
-  CASE WHEN $7::text = 'name' AND $8::boolean THEN lower(o.login) || '/' || lower(r.name) END DESC,
-  lower(o.login) || '/' || lower(r.name)
-LIMIT $10 OFFSET $9
+SELECT s.id::uuid AS id, s.score::float8 AS score, s.total::integer AS total FROM hagane_search_repos($1::text, $2::text,
+  $3::text[], $4::text[], $5::text, $6::boolean,
+  $7::text, $8::boolean, $9::integer, $10::integer) s
 `
 
 type SearchReposParams struct {
@@ -485,7 +457,8 @@ type SearchReposRow struct {
 
 // A page of the repos that match: words in the name, topics or
 // description, or a fragment of the name. An exact name ranks first, then
-// a name the text starts.
+// a name the text starts. See hagane_search_repos for why it isn't a
+// query here.
 func (q *Queries) SearchRepos(ctx context.Context, arg SearchReposParams) ([]SearchReposRow, error) {
 	rows, err := q.db.Query(ctx, searchRepos,
 		arg.Text,

@@ -18,38 +18,11 @@ SELECT s.id::uuid AS id, s.score::float8 AS score, s.total::integer AS total FRO
 -- name: SearchRepos :many
 -- A page of the repos that match: words in the name, topics or
 -- description, or a fragment of the name. An exact name ranks first, then
--- a name the text starts.
-SELECT r.id,
-       (CASE WHEN sqlc.arg(text)::text = '' THEN 0
-             ELSE CASE WHEN lower(r.name) = lower(sqlc.arg(text)::text) THEN 3
-                       WHEN lower(r.name) LIKE sqlc.arg(fragment)::text || '%' THEN 2
-                       WHEN lower(r.name) LIKE '%' || sqlc.arg(fragment)::text || '%' THEN 1
-                       ELSE 0 END
-                  + ts_rank(hagane_repo_search(r.name, r.topics, r.description), websearch_to_tsquery('simple', sqlc.arg(text)::text)) END)::float8 AS score,
-       count(*) OVER ()::integer AS total
-FROM repos r JOIN orgs o ON o.id = r.org_id AND o.deleted_at IS NULL
-JOIN hagane_request_repos_perms(NULL) rp ON rp.repo_id = r.id
-WHERE r.deleted_at IS NULL
-  AND 'repo.metadata.read' = ANY(rp.perms)
-  AND (sqlc.arg(text)::text = ''
-    OR hagane_repo_search(r.name, r.topics, r.description) @@ websearch_to_tsquery('simple', sqlc.arg(text)::text)
-    OR lower(r.name) LIKE '%' || sqlc.arg(fragment)::text || '%')
-  AND (cardinality(sqlc.arg(orgs)::text[]) = 0 OR lower(o.login) = ANY(sqlc.arg(orgs)::text[]))
-  AND r.topics @> sqlc.arg(topics)::text[]
-  AND (sqlc.arg(visibility)::text = '' OR r.visibility = sqlc.arg(visibility)::text)
-  AND (sqlc.narg(archived)::boolean IS NULL OR r.archived = sqlc.narg(archived)::boolean)
-ORDER BY
-  CASE WHEN sqlc.arg(sort)::text = 'best-match' THEN
-    CASE WHEN lower(r.name) = lower(sqlc.arg(text)::text) THEN 3
-         WHEN lower(r.name) LIKE sqlc.arg(fragment)::text || '%' THEN 2
-         WHEN lower(r.name) LIKE '%' || sqlc.arg(fragment)::text || '%' THEN 1
-         ELSE 0 END
-    + ts_rank(hagane_repo_search(r.name, r.topics, r.description), websearch_to_tsquery('simple', sqlc.arg(text)::text)) END DESC,
-  CASE WHEN sqlc.arg(sort)::text = 'updated' AND sqlc.arg(descending)::boolean THEN r.updated_at END DESC,
-  CASE WHEN sqlc.arg(sort)::text = 'updated' AND NOT sqlc.arg(descending)::boolean THEN r.updated_at END ASC,
-  CASE WHEN sqlc.arg(sort)::text = 'name' AND sqlc.arg(descending)::boolean THEN lower(o.login) || '/' || lower(r.name) END DESC,
-  lower(o.login) || '/' || lower(r.name)
-LIMIT sqlc.arg(lim) OFFSET sqlc.arg(off);
+-- a name the text starts. See hagane_search_repos for why it isn't a
+-- query here.
+SELECT s.id::uuid AS id, s.score::float8 AS score, s.total::integer AS total FROM hagane_search_repos(sqlc.arg(text)::text, sqlc.arg(fragment)::text,
+  sqlc.arg(orgs)::text[], sqlc.arg(topics)::text[], sqlc.arg(visibility)::text, sqlc.narg(archived)::boolean,
+  sqlc.arg(sort)::text, sqlc.arg(descending)::boolean, sqlc.arg(off)::integer, sqlc.arg(lim)::integer) s;
 
 -- name: ReposByID :many
 -- The repos of a search's page, as getRepository gives them.
