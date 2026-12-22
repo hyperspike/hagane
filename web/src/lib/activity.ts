@@ -56,7 +56,8 @@ export function verb(it: ActivityItem): string {
     case "push.deleted":
       return pushVerbs[s.ref_kind ?? "branch"]![it.type] ?? "pushed to";
   }
-  return it.type;
+  // A type this page doesn't know yet (the server sends only those listed).
+  return "updated";
 }
 
 // icon is the item's Octicon.

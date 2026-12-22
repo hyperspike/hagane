@@ -27,7 +27,7 @@ test("verb and icon", () => {
   assert.equal(verb(tag), "created tag");
   assert.equal(icon(tag), "tag");
   assert.equal(icon(item("pull.merged", { kind: "pull" }, "2026-12-22T10:00:00Z")), "git-merge");
-  assert.equal(verb(item("release.published", { kind: "release" }, "2026-12-22T10:00:00Z")), "release.published");
+  assert.equal(verb(item("pull.edited", { kind: "pull" }, "2026-12-22T10:00:00Z")), "updated");
 });
 
 test("refName", () => {

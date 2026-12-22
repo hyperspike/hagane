@@ -57,8 +57,11 @@ const lines = computed(() => group(feed.items));
 const fresh = ref(false);
 async function check() {
   if (feed.loading || document.visibilityState !== "visible") return;
+  const asked = `${props.source}|${types.value}`;
   try {
     const p = await props.load(query({ limit: 1 }));
+    // The filters (or the feed) changed while it was asked: its answer is stale.
+    if (asked !== `${props.source}|${types.value}`) return;
     const top = p.items[0];
     if (!top || top.id === feed.items[0]?.id) return;
     // Nothing loaded past the first page yet: just show it.
@@ -94,6 +97,7 @@ const repoOf = (it: ActivityItem): RepoRef => {
   return { owner, repo };
 };
 const lineKey = (l: FeedLine) => l.item.id;
+const commentHash = (it: ActivityItem) => (it.subject.comment?.id ? `#comment-${it.subject.comment.id}` : "");
 </script>
 
 <template>
@@ -148,8 +152,8 @@ const lineKey = (l: FeedLine) => l.item.id;
               <RouterLink
                 :to="
                   l.item.subject.issue.is_pull
-                    ? pullLink(repoOf(l.item), l.item.subject.issue.number, '', `comment-${l.item.subject.comment?.id}`)
-                    : issueLink(repoOf(l.item), l.item.subject.issue.number, `comment-${l.item.subject.comment?.id}`)
+                    ? pullLink(repoOf(l.item), l.item.subject.issue.number, '', commentHash(l.item))
+                    : issueLink(repoOf(l.item), l.item.subject.issue.number, commentHash(l.item))
                 "
                 class="target"
                 >{{ l.item.subject.issue.title }} <span class="muted">#{{ l.item.subject.issue.number }}</span></RouterLink
@@ -185,7 +189,7 @@ const lineKey = (l: FeedLine) => l.item.id;
           </template>
         </div>
       </li>
-      <LoadMore v-if="feed.next" :loading="feed.loadingMore" @more="feed.more" />
+      <li v-if="feed.next" class="more"><LoadMore :loading="feed.loadingMore" @more="feed.more" /></li>
     </ul>
   </section>
 </template>
@@ -224,6 +228,10 @@ const lineKey = (l: FeedLine) => l.item.id;
 
 .item:first-child {
   border-top: 0;
+}
+
+.more {
+  list-style: none;
 }
 
 .kind {
