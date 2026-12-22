@@ -4867,6 +4867,43 @@ type IssuePage struct {
 	NextCursor *string `json:"next_cursor"`
 }
 
+// IssueSearchHit An issue or pull request that matched. getIssue (or getPull) at the same number has the rest.
+type IssueSearchHit struct {
+	// Author Who did something. Absent fields are empty, as for a principal that was purged (login "ghost").
+	Author    *PrincipalRef `json:"author,omitempty"`
+	ClosedAt  *time.Time    `json:"closed_at"`
+	Comments  int           `json:"comments"`
+	CreatedAt time.Time     `json:"created_at"`
+
+	// Draft Set on a pull request that is a draft.
+	Draft *bool              `json:"draft,omitempty"`
+	Id    openapi_types.UUID `json:"id"`
+
+	// Merged Set on a pull request that is merged.
+	Merged      *bool          `json:"merged,omitempty"`
+	Number      int64          `json:"number"`
+	PullRequest bool           `json:"pull_request"`
+	Repository  RepositoryName `json:"repository"`
+
+	// Score How well it matched, for sort=best-match; comparable only within one search.
+	Score float64    `json:"score"`
+	State IssueState `json:"state"`
+
+	// StateReason Why the issue is in its state; reopened after a reopen.
+	StateReason *StateReason `json:"state_reason,omitempty"`
+	Title       string       `json:"title"`
+	UpdatedAt   time.Time    `json:"updated_at"`
+}
+
+// IssueSearchPage defines model for IssueSearchPage.
+type IssueSearchPage struct {
+	Items      []IssueSearchHit `json:"items"`
+	NextCursor *string          `json:"next_cursor"`
+
+	// TotalCount How many match in all.
+	TotalCount int `json:"total_count"`
+}
+
 // IssueState defines model for IssueState.
 type IssueState string
 
@@ -5139,6 +5176,15 @@ type Organization struct {
 type OrganizationPage struct {
 	Items      []Organization `json:"items"`
 	NextCursor *string        `json:"next_cursor"`
+}
+
+// OrganizationSearchPage defines model for OrganizationSearchPage.
+type OrganizationSearchPage struct {
+	Items      []Organization `json:"items"`
+	NextCursor *string        `json:"next_cursor"`
+
+	// TotalCount How many match in all.
+	TotalCount int `json:"total_count"`
 }
 
 // OwnerRef defines model for OwnerRef.
@@ -5657,10 +5703,25 @@ type Repository struct {
 // RepositoryObjectFormat defines model for Repository.ObjectFormat.
 type RepositoryObjectFormat string
 
+// RepositoryName defines model for RepositoryName.
+type RepositoryName struct {
+	Name  string `json:"name"`
+	Owner string `json:"owner"`
+}
+
 // RepositoryPage defines model for RepositoryPage.
 type RepositoryPage struct {
 	Items      []Repository `json:"items"`
 	NextCursor *string      `json:"next_cursor"`
+}
+
+// RepositorySearchPage defines model for RepositorySearchPage.
+type RepositorySearchPage struct {
+	Items      []Repository `json:"items"`
+	NextCursor *string      `json:"next_cursor"`
+
+	// TotalCount How many match in all.
+	TotalCount int `json:"total_count"`
 }
 
 // RequiredStatusCheck defines model for RequiredStatusCheck.
@@ -6965,6 +7026,9 @@ type RunNumberParam = int64
 // RunnerIDParam defines model for RunnerIDParam.
 type RunnerIDParam = int64
 
+// SearchQueryParam defines model for SearchQueryParam.
+type SearchQueryParam = string
+
 // StreamIDParam defines model for StreamIDParam.
 type StreamIDParam = openapi_types.UUID
 
@@ -8149,6 +8213,36 @@ type GetTreeParams struct {
 
 	// IfNoneMatch An `ETag` from an earlier read; 304 when it still holds.
 	IfNoneMatch *IfNoneMatchParam `json:"If-None-Match,omitempty"`
+}
+
+// SearchIssuesParams defines parameters for SearchIssues.
+type SearchIssuesParams struct {
+	// Q Words and qualifiers, as the operation describes: `crash is:open label:bug repo:acme/widgets`.
+	Q SearchQueryParam `form:"q" json:"q"`
+
+	// Cursor Opaque cursor from a previous page's `next_cursor`.
+	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// SearchOrgsParams defines parameters for SearchOrgs.
+type SearchOrgsParams struct {
+	// Q Words and qualifiers, as the operation describes: `crash is:open label:bug repo:acme/widgets`.
+	Q SearchQueryParam `form:"q" json:"q"`
+
+	// Cursor Opaque cursor from a previous page's `next_cursor`.
+	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// SearchRepositoriesParams defines parameters for SearchRepositories.
+type SearchRepositoriesParams struct {
+	// Q Words and qualifiers, as the operation describes: `crash is:open label:bug repo:acme/widgets`.
+	Q SearchQueryParam `form:"q" json:"q"`
+
+	// Cursor Opaque cursor from a previous page's `next_cursor`.
+	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
 // ListMyApprovalsParams defines parameters for ListMyApprovals.
@@ -11982,6 +12076,45 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /repositories/{repo_id} (the `GetRepositoryById` operationId).
 	GetRepositoryById(ctx context.Context, repoId RepoIDParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SearchIssues Search issues and pull requests
+	//
+	// Issues and pull requests across every repo you can read, matching words
+	// in their title, body or comments, and qualifiers:
+	// `is:issue`, `is:pr`, `is:open`, `is:closed`, `is:merged`, `is:unmerged`,
+	// `is:draft` (`state:` and `type:` take the same values),
+	// `repo:owner/name`, `org:login`, `author:login`, `assignee:login`,
+	// `label:name` (each given must be on it; quote names with spaces) and
+	// `sort:created`, `sort:updated` or `sort:comments`, each with `-asc` or
+	// `-desc`. Words may be "quoted phrases", `-excluded`, or joined with
+	// `or`. With words it sorts by best match, without by newest.
+	// Only the first 1000 matches can be paged to: narrow the query instead.
+	//
+	// Corresponds with GET /search/issues (the `SearchIssues` operationId).
+	SearchIssues(ctx context.Context, params *SearchIssuesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SearchOrgs Search organizations
+	//
+	// Organizations you can see whose login or name contains the text. Takes
+	// `sort:login`, with `-asc` or `-desc`. With text it sorts by best match
+	// (an exact login first), without by login.
+	// Only the first 1000 matches can be paged to.
+	//
+	// Corresponds with GET /search/orgs (the `SearchOrgs` operationId).
+	SearchOrgs(ctx context.Context, params *SearchOrgsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SearchRepositories Search repositories
+	//
+	// Repositories you can see, matching words in their name, topics or
+	// description, or a fragment of the name, and qualifiers: `org:login`
+	// (`user:` too), `topic:name` (each given), `is:public`, `is:internal`,
+	// `is:limited`, `is:private`, `is:archived`, `archived:true|false` and
+	// `sort:name` or `sort:updated`, each with `-asc` or `-desc`. With words it
+	// sorts by best match (an exact name first), without by owner/name.
+	// Only the first 1000 matches can be paged to.
+	//
+	// Corresponds with GET /search/repositories (the `SearchRepositories` operationId).
+	SearchRepositories(ctx context.Context, params *SearchRepositoriesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetAuthenticatedUser Get the caller
 	//
@@ -19240,6 +19373,75 @@ func (c *Client) GetTree(ctx context.Context, owner OwnerParam, repo RepoParam, 
 // Corresponds with GET /repositories/{repo_id} (the `GetRepositoryById` operationId).
 func (c *Client) GetRepositoryById(ctx context.Context, repoId RepoIDParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetRepositoryByIdRequest(c.Server, repoId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SearchIssues Search issues and pull requests
+//
+// Issues and pull requests across every repo you can read, matching words
+// in their title, body or comments, and qualifiers:
+// `is:issue`, `is:pr`, `is:open`, `is:closed`, `is:merged`, `is:unmerged`,
+// `is:draft` (`state:` and `type:` take the same values),
+// `repo:owner/name`, `org:login`, `author:login`, `assignee:login`,
+// `label:name` (each given must be on it; quote names with spaces) and
+// `sort:created`, `sort:updated` or `sort:comments`, each with `-asc` or
+// `-desc`. Words may be "quoted phrases", `-excluded`, or joined with
+// `or`. With words it sorts by best match, without by newest.
+// Only the first 1000 matches can be paged to: narrow the query instead.
+//
+// Corresponds with GET /search/issues (the `SearchIssues` operationId).
+func (c *Client) SearchIssues(ctx context.Context, params *SearchIssuesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSearchIssuesRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SearchOrgs Search organizations
+//
+// Organizations you can see whose login or name contains the text. Takes
+// `sort:login`, with `-asc` or `-desc`. With text it sorts by best match
+// (an exact login first), without by login.
+// Only the first 1000 matches can be paged to.
+//
+// Corresponds with GET /search/orgs (the `SearchOrgs` operationId).
+func (c *Client) SearchOrgs(ctx context.Context, params *SearchOrgsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSearchOrgsRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SearchRepositories Search repositories
+//
+// Repositories you can see, matching words in their name, topics or
+// description, or a fragment of the name, and qualifiers: `org:login`
+// (`user:` too), `topic:name` (each given), `is:public`, `is:internal`,
+// `is:limited`, `is:private`, `is:archived`, `archived:true|false` and
+// `sort:name` or `sort:updated`, each with `-asc` or `-desc`. With words it
+// sorts by best match (an exact name first), without by owner/name.
+// Only the first 1000 matches can be paged to.
+//
+// Corresponds with GET /search/repositories (the `SearchRepositories` operationId).
+func (c *Client) SearchRepositories(ctx context.Context, params *SearchRepositoriesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSearchRepositoriesRequest(c.Server, params)
 	if err != nil {
 		return nil, err
 	}
@@ -38069,6 +38271,228 @@ func NewGetRepositoryByIdRequest(server string, repoId RepoIDParam) (*http.Reque
 	return req, nil
 }
 
+// NewSearchIssuesRequest constructs an http.Request for the SearchIssues method
+func NewSearchIssuesRequest(server string, params *SearchIssuesParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/search/issues"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "q", params.Q, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewSearchOrgsRequest constructs an http.Request for the SearchOrgs method
+func NewSearchOrgsRequest(server string, params *SearchOrgsParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/search/orgs"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "q", params.Q, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewSearchRepositoriesRequest constructs an http.Request for the SearchRepositories method
+func NewSearchRepositoriesRequest(server string, params *SearchRepositoriesParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/search/repositories"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "q", params.Q, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewGetAuthenticatedUserRequest constructs an http.Request for the GetAuthenticatedUser method
 func NewGetAuthenticatedUserRequest(server string) (*http.Request, error) {
 	var err error
@@ -42392,6 +42816,51 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /repositories/{repo_id} (the `GetRepositoryById` operationId).
 	GetRepositoryByIdWithResponse(ctx context.Context, repoId RepoIDParam, reqEditors ...RequestEditorFn) (*GetRepositoryByIdResponse, error)
+
+	// SearchIssuesWithResponse Search issues and pull requests
+	//
+	// Issues and pull requests across every repo you can read, matching words
+	// in their title, body or comments, and qualifiers:
+	// `is:issue`, `is:pr`, `is:open`, `is:closed`, `is:merged`, `is:unmerged`,
+	// `is:draft` (`state:` and `type:` take the same values),
+	// `repo:owner/name`, `org:login`, `author:login`, `assignee:login`,
+	// `label:name` (each given must be on it; quote names with spaces) and
+	// `sort:created`, `sort:updated` or `sort:comments`, each with `-asc` or
+	// `-desc`. Words may be "quoted phrases", `-excluded`, or joined with
+	// `or`. With words it sorts by best match, without by newest.
+	// Only the first 1000 matches can be paged to: narrow the query instead.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /search/issues (the `SearchIssues` operationId).
+	SearchIssuesWithResponse(ctx context.Context, params *SearchIssuesParams, reqEditors ...RequestEditorFn) (*SearchIssuesResponse, error)
+
+	// SearchOrgsWithResponse Search organizations
+	//
+	// Organizations you can see whose login or name contains the text. Takes
+	// `sort:login`, with `-asc` or `-desc`. With text it sorts by best match
+	// (an exact login first), without by login.
+	// Only the first 1000 matches can be paged to.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /search/orgs (the `SearchOrgs` operationId).
+	SearchOrgsWithResponse(ctx context.Context, params *SearchOrgsParams, reqEditors ...RequestEditorFn) (*SearchOrgsResponse, error)
+
+	// SearchRepositoriesWithResponse Search repositories
+	//
+	// Repositories you can see, matching words in their name, topics or
+	// description, or a fragment of the name, and qualifiers: `org:login`
+	// (`user:` too), `topic:name` (each given), `is:public`, `is:internal`,
+	// `is:limited`, `is:private`, `is:archived`, `archived:true|false` and
+	// `sort:name` or `sort:updated`, each with `-asc` or `-desc`. With words it
+	// sorts by best match (an exact name first), without by owner/name.
+	// Only the first 1000 matches can be paged to.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /search/repositories (the `SearchRepositories` operationId).
+	SearchRepositoriesWithResponse(ctx context.Context, params *SearchRepositoriesParams, reqEditors ...RequestEditorFn) (*SearchRepositoriesResponse, error)
 
 	// GetAuthenticatedUserWithResponse Get the caller
 	//
@@ -60371,6 +60840,171 @@ func (r GetRepositoryByIdResponse) ContentType() string {
 	return ""
 }
 
+type SearchIssuesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *IssueSearchPage
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SearchIssuesResponse) GetJSON200() *IssueSearchPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r SearchIssuesResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r SearchIssuesResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r SearchIssuesResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SearchIssuesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SearchIssuesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SearchIssuesResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type SearchOrgsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *OrganizationSearchPage
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SearchOrgsResponse) GetJSON200() *OrganizationSearchPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r SearchOrgsResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r SearchOrgsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r SearchOrgsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SearchOrgsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SearchOrgsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SearchOrgsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type SearchRepositoriesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *RepositorySearchPage
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SearchRepositoriesResponse) GetJSON200() *RepositorySearchPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r SearchRepositoriesResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r SearchRepositoriesResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r SearchRepositoriesResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SearchRepositoriesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SearchRepositoriesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SearchRepositoriesResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type GetAuthenticatedUserResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -67079,6 +67713,69 @@ func (c *ClientWithResponses) GetRepositoryByIdWithResponse(ctx context.Context,
 		return nil, err
 	}
 	return ParseGetRepositoryByIdResponse(rsp)
+}
+
+// SearchIssuesWithResponse Search issues and pull requests
+//
+// Issues and pull requests across every repo you can read, matching words
+// in their title, body or comments, and qualifiers:
+// `is:issue`, `is:pr`, `is:open`, `is:closed`, `is:merged`, `is:unmerged`,
+// `is:draft` (`state:` and `type:` take the same values),
+// `repo:owner/name`, `org:login`, `author:login`, `assignee:login`,
+// `label:name` (each given must be on it; quote names with spaces) and
+// `sort:created`, `sort:updated` or `sort:comments`, each with `-asc` or
+// `-desc`. Words may be "quoted phrases", `-excluded`, or joined with
+// `or`. With words it sorts by best match, without by newest.
+// Only the first 1000 matches can be paged to: narrow the query instead.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /search/issues (the `SearchIssues` operationId).
+func (c *ClientWithResponses) SearchIssuesWithResponse(ctx context.Context, params *SearchIssuesParams, reqEditors ...RequestEditorFn) (*SearchIssuesResponse, error) {
+	rsp, err := c.SearchIssues(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSearchIssuesResponse(rsp)
+}
+
+// SearchOrgsWithResponse Search organizations
+//
+// Organizations you can see whose login or name contains the text. Takes
+// `sort:login`, with `-asc` or `-desc`. With text it sorts by best match
+// (an exact login first), without by login.
+// Only the first 1000 matches can be paged to.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /search/orgs (the `SearchOrgs` operationId).
+func (c *ClientWithResponses) SearchOrgsWithResponse(ctx context.Context, params *SearchOrgsParams, reqEditors ...RequestEditorFn) (*SearchOrgsResponse, error) {
+	rsp, err := c.SearchOrgs(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSearchOrgsResponse(rsp)
+}
+
+// SearchRepositoriesWithResponse Search repositories
+//
+// Repositories you can see, matching words in their name, topics or
+// description, or a fragment of the name, and qualifiers: `org:login`
+// (`user:` too), `topic:name` (each given), `is:public`, `is:internal`,
+// `is:limited`, `is:private`, `is:archived`, `archived:true|false` and
+// `sort:name` or `sort:updated`, each with `-asc` or `-desc`. With words it
+// sorts by best match (an exact name first), without by owner/name.
+// Only the first 1000 matches can be paged to.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /search/repositories (the `SearchRepositories` operationId).
+func (c *ClientWithResponses) SearchRepositoriesWithResponse(ctx context.Context, params *SearchRepositoriesParams, reqEditors ...RequestEditorFn) (*SearchRepositoriesResponse, error) {
+	rsp, err := c.SearchRepositories(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSearchRepositoriesResponse(rsp)
 }
 
 // GetAuthenticatedUserWithResponse Get the caller
@@ -81609,6 +82306,126 @@ func ParseGetRepositoryByIdResponse(rsp *http.Response) (*GetRepositoryByIdRespo
 			headers.ETag = &value
 		}
 		response.Headers200 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseSearchIssuesResponse parses an HTTP response from a SearchIssuesWithResponse call
+func ParseSearchIssuesResponse(rsp *http.Response) (*SearchIssuesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SearchIssuesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest IssueSearchPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSearchOrgsResponse parses an HTTP response from a SearchOrgsWithResponse call
+func ParseSearchOrgsResponse(rsp *http.Response) (*SearchOrgsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SearchOrgsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest OrganizationSearchPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSearchRepositoriesResponse parses an HTTP response from a SearchRepositoriesWithResponse call
+func ParseSearchRepositoriesResponse(rsp *http.Response) (*SearchRepositoriesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SearchRepositoriesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest RepositorySearchPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
 	}
 
 	return response, nil

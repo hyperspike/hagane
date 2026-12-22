@@ -1,0 +1,24 @@
+get:
+  operationId: searchOrgs
+  summary: Search organizations
+  description: |
+    Organizations you can see whose login or name contains the text. Takes
+    `sort:login`, with `-asc` or `-desc`. With text it sorts by best match
+    (an exact login first), without by login.
+    Only the first 1000 matches can be paged to.
+  tags: [search]
+  x-permission: search.read
+  x-surface: both
+  x-agent: allow
+  parameters:
+    - $ref: '../openapi.yaml#/components/parameters/SearchQueryParam'
+    - $ref: '../openapi.yaml#/components/parameters/CursorParam'
+    - $ref: '../openapi.yaml#/components/parameters/LimitParam'
+  responses:
+    '200':
+      description: A page of matches.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/OrganizationSearchPage'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

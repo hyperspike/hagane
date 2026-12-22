@@ -109,6 +109,8 @@ tags:
     description: Actions, the runners that run workflows
   - name: pulls
     description: Pull requests and reviews
+  - name: search
+    description: Search across the forge
 paths:
   /repositories/{repo_id}:
     $ref: paths/repo-by-id.yaml
@@ -414,6 +416,12 @@ paths:
     $ref: paths/users-avatar.yaml
   /identity-providers:
     $ref: paths/identity-providers.yaml
+  /search/issues:
+    $ref: paths/search-issues.yaml
+  /search/repositories:
+    $ref: paths/search-repos.yaml
+  /search/orgs:
+    $ref: paths/search-orgs.yaml
   /user/repos:
     $ref: paths/user-repos.yaml
   /repos/{owner}/{repo}:
@@ -818,6 +826,12 @@ components:
       in: query
       description: The author's login.
       schema: {type: string, maxLength: 100}
+    SearchQueryParam:
+      name: q
+      in: query
+      required: true
+      description: 'Words and qualifiers, as the operation describes: `crash is:open label:bug repo:acme/widgets`.'
+      schema: {type: string, minLength: 1, maxLength: 256}
     IssueQueryParam:
       name: q
       in: query
@@ -1149,6 +1163,16 @@ components:
       $ref: components/webhooks.yaml#/WebhookDeliveryPage
     PrincipalRef:
       $ref: components/issues.yaml#/PrincipalRef
+    IssueSearchHit:
+      $ref: components/search.yaml#/IssueSearchHit
+    RepositoryName:
+      $ref: components/search.yaml#/RepositoryName
+    IssueSearchPage:
+      $ref: components/search.yaml#/IssueSearchPage
+    RepositorySearchPage:
+      $ref: components/search.yaml#/RepositorySearchPage
+    OrganizationSearchPage:
+      $ref: components/search.yaml#/OrganizationSearchPage
     IssueState:
       $ref: components/issues.yaml#/IssueState
     StateReason:

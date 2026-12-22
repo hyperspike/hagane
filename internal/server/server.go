@@ -24,6 +24,7 @@ import (
 	"github.com/hyperspike/hagane/internal/api"
 	"github.com/hyperspike/hagane/internal/blobstore"
 	"github.com/hyperspike/hagane/internal/issuer"
+	"github.com/hyperspike/hagane/internal/search"
 	"github.com/hyperspike/hagane/internal/secrets"
 	"github.com/hyperspike/hagane/internal/spiffe"
 	"github.com/hyperspike/hagane/internal/store"
@@ -49,6 +50,8 @@ type Server struct {
 	graph  Graph
 	// policies caches policy files read, by policy repo and commit.
 	policies policyCache
+	// search answers forge-wide searches; Postgres's indexes when nil.
+	search search.Backend
 }
 
 // Options configure a Server.

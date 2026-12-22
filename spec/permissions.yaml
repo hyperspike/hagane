@@ -260,6 +260,9 @@ permissions:
   users.read:
     resource: anyone
     description: See the profiles of users, bots and agents in your enterprise.
+  search.read:
+    resource: anyone
+    description: Search issues, pull requests, repos and orgs. Results show only what you could read anyway.
   auth.providers.list:
     resource: anyone
     description: See the sign-in providers.

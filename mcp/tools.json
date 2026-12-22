@@ -10724,6 +10724,174 @@
     }
   },
   {
+    "name": "search_issues",
+    "title": "Search issues and pull requests",
+    "description": "Search issues and pull requests. Issues and pull requests across every repo you can read, matching words\nin their title, body or comments, and qualifiers:\n`is:issue`, `is:pr`, `is:open`, `is:closed`, `is:merged`, `is:unmerged`,\n`is:draft` (`state:` and `type:` take the same values),\n`repo:owner/name`, `org:login`, `author:login`, `assignee:login`,\n`label:name` (each given must be on it; quote names with spaces) and\n`sort:created`, `sort:updated` or `sort:comments`, each with `-asc` or\n`-desc`. Words may be \"quoted phrases\", `-excluded`, or joined with\n`or`. With words it sorts by best match, without by newest.\nOnly the first 1000 matches can be paged to: narrow the query instead.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "cursor": {
+          "description": "Opaque cursor from a previous page's `next_cursor`.",
+          "maxLength": 512,
+          "type": "string"
+        },
+        "limit": {
+          "default": 30,
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "q": {
+          "description": "Words and qualifiers, as the operation describes: `crash is:open label:bug repo:acme/widgets`.",
+          "maxLength": 256,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "q"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "cursor": {
+          "in": "query",
+          "name": "cursor"
+        },
+        "limit": {
+          "in": "query",
+          "name": "limit"
+        },
+        "q": {
+          "in": "query",
+          "name": "q"
+        }
+      },
+      "id": "searchIssues",
+      "method": "GET",
+      "path": "/search/issues"
+    }
+  },
+  {
+    "name": "search_orgs",
+    "title": "Search organizations",
+    "description": "Search organizations. Organizations you can see whose login or name contains the text. Takes\n`sort:login`, with `-asc` or `-desc`. With text it sorts by best match\n(an exact login first), without by login.\nOnly the first 1000 matches can be paged to.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "cursor": {
+          "description": "Opaque cursor from a previous page's `next_cursor`.",
+          "maxLength": 512,
+          "type": "string"
+        },
+        "limit": {
+          "default": 30,
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "q": {
+          "description": "Words and qualifiers, as the operation describes: `crash is:open label:bug repo:acme/widgets`.",
+          "maxLength": 256,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "q"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "cursor": {
+          "in": "query",
+          "name": "cursor"
+        },
+        "limit": {
+          "in": "query",
+          "name": "limit"
+        },
+        "q": {
+          "in": "query",
+          "name": "q"
+        }
+      },
+      "id": "searchOrgs",
+      "method": "GET",
+      "path": "/search/orgs"
+    }
+  },
+  {
+    "name": "search_repositories",
+    "title": "Search repositories",
+    "description": "Search repositories. Repositories you can see, matching words in their name, topics or\ndescription, or a fragment of the name, and qualifiers: `org:login`\n(`user:` too), `topic:name` (each given), `is:public`, `is:internal`,\n`is:limited`, `is:private`, `is:archived`, `archived:true|false` and\n`sort:name` or `sort:updated`, each with `-asc` or `-desc`. With words it\nsorts by best match (an exact name first), without by owner/name.\nOnly the first 1000 matches can be paged to.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "cursor": {
+          "description": "Opaque cursor from a previous page's `next_cursor`.",
+          "maxLength": 512,
+          "type": "string"
+        },
+        "limit": {
+          "default": 30,
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "q": {
+          "description": "Words and qualifiers, as the operation describes: `crash is:open label:bug repo:acme/widgets`.",
+          "maxLength": 256,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "q"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "cursor": {
+          "in": "query",
+          "name": "cursor"
+        },
+        "limit": {
+          "in": "query",
+          "name": "limit"
+        },
+        "q": {
+          "in": "query",
+          "name": "q"
+        }
+      },
+      "id": "searchRepositories",
+      "method": "GET",
+      "path": "/search/repositories"
+    }
+  },
+  {
     "name": "set_issue_labels",
     "title": "Replace an issue's labels",
     "description": "Replace an issue's labels. At most one label per exclusive scope (400 otherwise).",

@@ -1,0 +1,99 @@
+package search
+
+import (
+	"errors"
+	"reflect"
+	"strings"
+	"testing"
+)
+
+func TestParseIssues(t *testing.T) {
+	for _, c := range []struct {
+		q    string
+		want Issues
+	}{
+		{"", Issues{Sort: "created", Desc: true}},
+		{"crash", Issues{Text: "crash", Sort: "best-match", Desc: true}},
+		{`crash "out of memory" -flaky is:open label:bug label:"good first issue" repo:acme/widgets`, Issues{
+			Text: `crash "out of memory" -flaky`, State: "open", Labels: []string{"bug", "good first issue"},
+			Repos: []RepoName{{"acme", "widgets"}}, Sort: "best-match", Desc: true}},
+		{"is:pr is:merged author:bob org:acme sort:updated-asc", Issues{
+			Kind: "pull", Merged: ptr(true), Authors: []string{"bob"}, Orgs: []string{"acme"}, Sort: "updated"}},
+		{"is:draft state:closed type:pr", Issues{Kind: "pull", Draft: ptr(true), State: "closed", Sort: "created", Desc: true}},
+		{"IS:Issue Label:BUG", Issues{Kind: "issue", Labels: []string{"bug"}, Sort: "created", Desc: true}},
+		// Colons that aren't qualifiers stay text.
+		{"std::vector http://x.io C:path", Issues{Text: "std::vector http://x.io C:path", Sort: "best-match", Desc: true}},
+		{"sort:comments", Issues{Sort: "comments", Desc: true}},
+	} {
+		got, err := ParseIssues(c.q)
+		if err != nil {
+			t.Errorf("%q: %v", c.q, err)
+			continue
+		}
+		if !reflect.DeepEqual(got, c.want) {
+			t.Errorf("%q:\n got %+v\nwant %+v", c.q, got, c.want)
+		}
+	}
+}
+
+func TestParseIssuesErrors(t *testing.T) {
+	for q, msg := range map[string]string{
+		"labels:bug":            "labels: is not a qualifier here",
+		"is:issue is:pr":        "not both",
+		"is:open is:closed":     "match nothing",
+		"is:merged is:unmerged": "match nothing",
+		"is:issue is:merged":    "not both",
+		"is:wontfix":            "is: takes",
+		"state:pr":              "is: takes",
+		"repo:widgets":          "owner/name",
+		"repo:a/b/c":            "owner/name",
+		"-label:bug":            "isn't supported yet",
+		"label:":                "needs a value",
+		`label:"good first`:     "not closed",
+		"author:a author:b":     "give author: once",
+		"sort:stars":            "sort: takes",
+		"sort:created-up":       "sort: takes",
+	} {
+		_, err := ParseIssues(q)
+		var e *Error
+		if !errors.As(err, &e) || !strings.Contains(e.Msg, msg) {
+			t.Errorf("%q: got %v, want an error with %q", q, err, msg)
+		}
+	}
+}
+
+func TestParseRepos(t *testing.T) {
+	got, err := ParseRepos("web site topic:Go user:acme is:public archived:false")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := Repos{Text: "web site", Topics: []string{"go"}, Orgs: []string{"acme"}, Visibility: "public", Archived: ptr(false),
+		Sort: "best-match", Desc: true}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %+v\nwant %+v", got, want)
+	}
+	if got, _ := ParseRepos("org:acme"); got.Sort != "name" || got.Desc {
+		t.Fatalf("no text sorts by name, ascending: %+v", got)
+	}
+	if got, _ := ParseRepos("sort:name-desc"); got.Sort != "name" || !got.Desc {
+		t.Fatalf("sort:name-desc %+v", got)
+	}
+	for _, q := range []string{"is:pr", "is:public is:private", "archived:maybe", "label:x"} {
+		if _, err := ParseRepos(q); err == nil {
+			t.Errorf("%q: no error", q)
+		}
+	}
+}
+
+func TestParseOrgs(t *testing.T) {
+	got, err := ParseOrgs("acme")
+	if err != nil || got != (Orgs{Text: "acme", Sort: "best-match", Desc: true}) {
+		t.Fatalf("%+v %v", got, err)
+	}
+	if got, _ := ParseOrgs(""); got.Sort != "login" || got.Desc {
+		t.Fatalf("%+v", got)
+	}
+	if _, err := ParseOrgs("is:public"); err == nil {
+		t.Fatal("orgs take no is:")
+	}
+}

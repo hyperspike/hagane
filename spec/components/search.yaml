@@ -1,0 +1,48 @@
+# Forge-wide search (docs/design/search.md).
+IssueSearchHit:
+  type: object
+  description: An issue or pull request that matched. getIssue (or getPull) at the same number has the rest.
+  required: [id, repository, number, pull_request, title, state, comments, created_at, updated_at, score]
+  properties:
+    id: {type: string, format: uuid}
+    repository: {$ref: '#/RepositoryName'}
+    number: {type: integer, format: int64}
+    pull_request: {type: boolean}
+    title: {type: string}
+    state: {$ref: 'issues.yaml#/IssueState'}
+    state_reason: {$ref: 'issues.yaml#/StateReason'}
+    author: {$ref: 'issues.yaml#/PrincipalRef'}
+    comments: {type: integer}
+    merged: {type: boolean, description: Set on a pull request that is merged.}
+    draft: {type: boolean, description: Set on a pull request that is a draft.}
+    created_at: {type: string, format: date-time}
+    updated_at: {type: string, format: date-time}
+    closed_at: {type: string, format: date-time, nullable: true}
+    score: {type: number, format: double, description: 'How well it matched, for sort=best-match; comparable only within one search.'}
+RepositoryName:
+  type: object
+  required: [owner, name]
+  properties:
+    owner: {type: string}
+    name: {type: string}
+IssueSearchPage:
+  type: object
+  required: [items, total_count]
+  properties:
+    items: {type: array, items: {$ref: '#/IssueSearchHit'}}
+    total_count: {type: integer, description: How many match in all.}
+    next_cursor: {type: string, nullable: true}
+RepositorySearchPage:
+  type: object
+  required: [items, total_count]
+  properties:
+    items: {type: array, items: {$ref: 'repos.yaml#/Repository'}}
+    total_count: {type: integer, description: How many match in all.}
+    next_cursor: {type: string, nullable: true}
+OrganizationSearchPage:
+  type: object
+  required: [items, total_count]
+  properties:
+    items: {type: array, items: {$ref: 'users.yaml#/Organization'}}
+    total_count: {type: integer, description: How many match in all.}
+    next_cursor: {type: string, nullable: true}

@@ -109,6 +109,8 @@ tags:
     description: Actions, the runners that run workflows
   - name: pulls
     description: Pull requests and reviews
+  - name: search
+    description: Search across the forge
 paths:
   /repositories/{repo_id}:
     parameters:
@@ -7170,6 +7172,102 @@ paths:
           $ref: '#/components/responses/BadRequestResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /search/issues:
+    get:
+      operationId: searchIssues
+      summary: Search issues and pull requests
+      description: |
+        Issues and pull requests across every repo you can read, matching words
+        in their title, body or comments, and qualifiers:
+        `is:issue`, `is:pr`, `is:open`, `is:closed`, `is:merged`, `is:unmerged`,
+        `is:draft` (`state:` and `type:` take the same values),
+        `repo:owner/name`, `org:login`, `author:login`, `assignee:login`,
+        `label:name` (each given must be on it; quote names with spaces) and
+        `sort:created`, `sort:updated` or `sort:comments`, each with `-asc` or
+        `-desc`. Words may be "quoted phrases", `-excluded`, or joined with
+        `or`. With words it sorts by best match, without by newest.
+        Only the first 1000 matches can be paged to: narrow the query instead.
+      tags:
+        - search
+      x-permission: search.read
+      x-surface: both
+      x-agent: allow
+      parameters:
+        - $ref: '#/components/parameters/SearchQueryParam'
+        - $ref: '#/components/parameters/CursorParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: A page of matches.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IssueSearchPage'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /search/repositories:
+    get:
+      operationId: searchRepositories
+      summary: Search repositories
+      description: |
+        Repositories you can see, matching words in their name, topics or
+        description, or a fragment of the name, and qualifiers: `org:login`
+        (`user:` too), `topic:name` (each given), `is:public`, `is:internal`,
+        `is:limited`, `is:private`, `is:archived`, `archived:true|false` and
+        `sort:name` or `sort:updated`, each with `-asc` or `-desc`. With words it
+        sorts by best match (an exact name first), without by owner/name.
+        Only the first 1000 matches can be paged to.
+      tags:
+        - search
+      x-permission: search.read
+      x-surface: both
+      x-agent: allow
+      parameters:
+        - $ref: '#/components/parameters/SearchQueryParam'
+        - $ref: '#/components/parameters/CursorParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: A page of matches.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RepositorySearchPage'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /search/orgs:
+    get:
+      operationId: searchOrgs
+      summary: Search organizations
+      description: |
+        Organizations you can see whose login or name contains the text. Takes
+        `sort:login`, with `-asc` or `-desc`. With text it sorts by best match
+        (an exact login first), without by login.
+        Only the first 1000 matches can be paged to.
+      tags:
+        - search
+      x-permission: search.read
+      x-surface: both
+      x-agent: allow
+      parameters:
+        - $ref: '#/components/parameters/SearchQueryParam'
+        - $ref: '#/components/parameters/CursorParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: A page of matches.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganizationSearchPage'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /user/repos:
     post:
       operationId: createUserRepository
@@ -10555,6 +10653,15 @@ components:
       schema:
         type: string
         maxLength: 100
+    SearchQueryParam:
+      name: q
+      in: query
+      required: true
+      description: 'Words and qualifiers, as the operation describes: `crash is:open label:bug repo:acme/widgets`.'
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 256
     IssueQueryParam:
       name: q
       in: query
@@ -12964,6 +13071,119 @@ components:
         on_behalf_of:
           type: string
           description: 'An agent''s: the login of the user it acts for.'
+    IssueSearchHit:
+      type: object
+      description: An issue or pull request that matched. getIssue (or getPull) at the same number has the rest.
+      required:
+        - id
+        - repository
+        - number
+        - pull_request
+        - title
+        - state
+        - comments
+        - created_at
+        - updated_at
+        - score
+      properties:
+        id:
+          type: string
+          format: uuid
+        repository:
+          $ref: '#/components/schemas/RepositoryName'
+        number:
+          type: integer
+          format: int64
+        pull_request:
+          type: boolean
+        title:
+          type: string
+        state:
+          $ref: '#/components/schemas/IssueState'
+        state_reason:
+          $ref: '#/components/schemas/StateReason'
+        author:
+          $ref: '#/components/schemas/PrincipalRef'
+        comments:
+          type: integer
+        merged:
+          type: boolean
+          description: Set on a pull request that is merged.
+        draft:
+          type: boolean
+          description: Set on a pull request that is a draft.
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        closed_at:
+          type: string
+          format: date-time
+          nullable: true
+        score:
+          type: number
+          format: double
+          description: How well it matched, for sort=best-match; comparable only within one search.
+    RepositoryName:
+      type: object
+      required:
+        - owner
+        - name
+      properties:
+        owner:
+          type: string
+        name:
+          type: string
+    IssueSearchPage:
+      type: object
+      required:
+        - items
+        - total_count
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/IssueSearchHit'
+        total_count:
+          type: integer
+          description: How many match in all.
+        next_cursor:
+          type: string
+          nullable: true
+    RepositorySearchPage:
+      type: object
+      required:
+        - items
+        - total_count
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Repository'
+        total_count:
+          type: integer
+          description: How many match in all.
+        next_cursor:
+          type: string
+          nullable: true
+    OrganizationSearchPage:
+      type: object
+      required:
+        - items
+        - total_count
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Organization'
+        total_count:
+          type: integer
+          description: How many match in all.
+        next_cursor:
+          type: string
+          nullable: true
     IssueState:
       type: string
       enum:

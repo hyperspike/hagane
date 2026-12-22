@@ -3917,6 +3917,84 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/search/issues": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search issues and pull requests
+         * @description Issues and pull requests across every repo you can read, matching words
+         *     in their title, body or comments, and qualifiers:
+         *     `is:issue`, `is:pr`, `is:open`, `is:closed`, `is:merged`, `is:unmerged`,
+         *     `is:draft` (`state:` and `type:` take the same values),
+         *     `repo:owner/name`, `org:login`, `author:login`, `assignee:login`,
+         *     `label:name` (each given must be on it; quote names with spaces) and
+         *     `sort:created`, `sort:updated` or `sort:comments`, each with `-asc` or
+         *     `-desc`. Words may be "quoted phrases", `-excluded`, or joined with
+         *     `or`. With words it sorts by best match, without by newest.
+         *     Only the first 1000 matches can be paged to: narrow the query instead.
+         */
+        get: operations["searchIssues"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/search/repositories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search repositories
+         * @description Repositories you can see, matching words in their name, topics or
+         *     description, or a fragment of the name, and qualifiers: `org:login`
+         *     (`user:` too), `topic:name` (each given), `is:public`, `is:internal`,
+         *     `is:limited`, `is:private`, `is:archived`, `archived:true|false` and
+         *     `sort:name` or `sort:updated`, each with `-asc` or `-desc`. With words it
+         *     sorts by best match (an exact name first), without by owner/name.
+         *     Only the first 1000 matches can be paged to.
+         */
+        get: operations["searchRepositories"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/search/orgs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search organizations
+         * @description Organizations you can see whose login or name contains the text. Takes
+         *     `sort:login`, with `-asc` or `-desc`. With text it sorts by best match
+         *     (an exact login first), without by login.
+         *     Only the first 1000 matches can be paged to.
+         */
+        get: operations["searchOrgs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/user/repos": {
         parameters: {
             query?: never;
@@ -6365,6 +6443,57 @@ export interface components {
             avatar_url?: string;
             /** @description An agent's: the login of the user it acts for. */
             on_behalf_of?: string;
+        };
+        /** @description An issue or pull request that matched. getIssue (or getPull) at the same number has the rest. */
+        IssueSearchHit: {
+            /** Format: uuid */
+            id: string;
+            repository: components["schemas"]["RepositoryName"];
+            /** Format: int64 */
+            number: number;
+            pull_request: boolean;
+            title: string;
+            state: components["schemas"]["IssueState"];
+            state_reason?: components["schemas"]["StateReason"];
+            author?: components["schemas"]["PrincipalRef"];
+            comments: number;
+            /** @description Set on a pull request that is merged. */
+            merged?: boolean;
+            /** @description Set on a pull request that is a draft. */
+            draft?: boolean;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+            /** Format: date-time */
+            closed_at?: string | null;
+            /**
+             * Format: double
+             * @description How well it matched, for sort=best-match; comparable only within one search.
+             */
+            score: number;
+        };
+        RepositoryName: {
+            owner: string;
+            name: string;
+        };
+        IssueSearchPage: {
+            items: components["schemas"]["IssueSearchHit"][];
+            /** @description How many match in all. */
+            total_count: number;
+            next_cursor?: string | null;
+        };
+        RepositorySearchPage: {
+            items: components["schemas"]["Repository"][];
+            /** @description How many match in all. */
+            total_count: number;
+            next_cursor?: string | null;
+        };
+        OrganizationSearchPage: {
+            items: components["schemas"]["Organization"][];
+            /** @description How many match in all. */
+            total_count: number;
+            next_cursor?: string | null;
         };
         /** @enum {string} */
         IssueState: "open" | "closed";
@@ -8974,6 +9103,8 @@ export interface components {
         IssueAssigneeFilterParam: string;
         /** @description The author's login. */
         IssueAuthorFilterParam: string;
+        /** @description Words and qualifiers, as the operation describes: `crash is:open label:bug repo:acme/widgets`. */
+        SearchQueryParam: string;
         /** @description Words that must be in the title or body. */
         IssueQueryParam: string;
         /** @description created and updated sort by time, comments by the number of comments. A text query sorts by relevance unless sort is given. */
@@ -16011,6 +16142,90 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["IdentityProviderList"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    searchIssues: {
+        parameters: {
+            query: {
+                /** @description Words and qualifiers, as the operation describes: `crash is:open label:bug repo:acme/widgets`. */
+                q: components["parameters"]["SearchQueryParam"];
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["CursorParam"];
+                limit?: components["parameters"]["LimitParam"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of matches. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueSearchPage"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    searchRepositories: {
+        parameters: {
+            query: {
+                /** @description Words and qualifiers, as the operation describes: `crash is:open label:bug repo:acme/widgets`. */
+                q: components["parameters"]["SearchQueryParam"];
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["CursorParam"];
+                limit?: components["parameters"]["LimitParam"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of matches. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepositorySearchPage"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    searchOrgs: {
+        parameters: {
+            query: {
+                /** @description Words and qualifiers, as the operation describes: `crash is:open label:bug repo:acme/widgets`. */
+                q: components["parameters"]["SearchQueryParam"];
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["CursorParam"];
+                limit?: components["parameters"]["LimitParam"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of matches. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrganizationSearchPage"];
                 };
             };
             400: components["responses"]["BadRequestResponse"];
