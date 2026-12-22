@@ -80,6 +80,7 @@ export const router = createRouter({
         { path: "commit/:sha([0-9a-f]{40}|[0-9a-f]{64})", name: "commit", component: () => import("@/pages/CommitPage.vue") },
         { path: "forks", name: "forks", component: () => import("@/pages/ForksPage.vue") },
         { path: "branches", name: "branches", component: () => import("@/pages/BranchesPage.vue") },
+        { path: "activity", name: "repo-activity", component: () => import("@/pages/RepoActivityPage.vue") },
         { path: "graph", name: "graph", component: () => import("@/pages/RepoGraphPage.vue") },
         { path: "graph/nodes/:key", name: "graph-node", component: () => import("@/pages/GraphNodePage.vue") },
         { path: "graph/search", name: "graph-search", component: () => import("@/pages/GraphSearchPage.vue") },

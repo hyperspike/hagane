@@ -8,7 +8,7 @@ import ErrorState from "@/components/ErrorState.vue";
 import Icon from "@/components/Icon.vue";
 import ForkButton from "@/components/ForkButton.vue";
 import Loading from "@/components/Loading.vue";
-import { actionsLink, branchesLink, forksLink, graphLink, issuesLink, ownerLink, param, pullsLink, repoLink, settingsLink } from "@/lib/links";
+import { actionsLink, activityLink, branchesLink, forksLink, graphLink, issuesLink, ownerLink, param, pullsLink, repoLink, settingsLink } from "@/lib/links";
 import { call, useLoad } from "@/lib/load";
 import { provideRepo } from "@/lib/repo";
 import { SETTINGS_PERMS } from "@/lib/settings";
@@ -40,6 +40,7 @@ const visibility = { private: "Private", internal: "Internal", limited: "Limited
 const canCode = computed(() => !!repo.data?.viewer_permissions?.includes("repo.contents.read"));
 const graphActive = computed(() => String(route.name).startsWith("graph"));
 const branchesActive = computed(() => ["branches", "compare"].includes(String(route.name)));
+const activityActive = computed(() => route.name === "repo-activity");
 </script>
 
 <template>
@@ -90,6 +91,9 @@ const branchesActive = computed(() => ["branches", "compare"].includes(String(ro
           </RouterLink>
           <RouterLink :to="branchesLink(ref)" class="tab" :class="{ active: branchesActive }" :aria-current="branchesActive ? 'page' : undefined">
             <Icon name="git-branch" />Branches
+          </RouterLink>
+          <RouterLink :to="activityLink(ref)" class="tab" :class="{ active: activityActive }" :aria-current="activityActive ? 'page' : undefined">
+            <Icon name="pulse" />Activity
           </RouterLink>
           <RouterLink v-if="canSettings" :to="settingsLink(ref)" class="tab" :class="{ active: settingsActive }" :aria-current="settingsActive ? 'page' : undefined">
             <Icon name="gear" />Settings

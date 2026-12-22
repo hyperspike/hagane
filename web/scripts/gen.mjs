@@ -76,6 +76,8 @@ const ICONS = [
   "workflow", "play", "stop", "circle", "circle-slash", "check-circle-fill", "x-circle-fill", "skip-fill", "package", "file-zip", "list-unordered", "cache",
   // The code graph (S5).
   "graph", "info", "arrow-right", "iterations", "zap", "package-dependents", "arrow-switch", "beaker", "light-bulb", "telescope", "diff",
+  // The activity feed.
+  "pulse",
 ];
 const data = JSON.parse(fs.readFileSync(path.join(root, "node_modules/@primer/octicons/build/data.json"), "utf8"));
 const pkg = JSON.parse(fs.readFileSync(path.join(root, "node_modules/@primer/octicons/package.json"), "utf8"));

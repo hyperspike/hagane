@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// An org: its repositories, and its teams for those who may see them. A
+// An org: its repositories, its activity, and its teams for those who may see them. A
 // login that is no org's is a user's: their profile.
 import { computed } from "vue";
 import { useRoute } from "vue-router";
@@ -7,6 +7,7 @@ import { api } from "@/api/client";
 import Avatar from "@/components/Avatar.vue";
 import AvatarEditor from "@/components/AvatarEditor.vue";
 import { withAvatar } from "@/lib/avatars";
+import ActivityFeed, { type FeedQuery } from "@/components/ActivityFeed.vue";
 import ErrorState from "@/components/ErrorState.vue";
 import Icon from "@/components/Icon.vue";
 import LoadMore from "@/components/LoadMore.vue";
@@ -29,7 +30,8 @@ function changed(url: string | undefined) {
 const canSettings = computed(() => ORG_SETTINGS_PERMS.some((p) => info.data?.viewer_permissions.includes(p)));
 const canCreate = computed(() => !!info.data?.viewer_permissions.includes("org.repos.create"));
 const canTeams = computed(() => !!info.data?.viewer_permissions.includes("org.teams.read"));
-const tab = computed(() => (route.query.tab === "teams" && canTeams.value ? "teams" : "repos"));
+const tab = computed(() => (route.query.tab === "teams" && canTeams.value ? "teams" : route.query.tab === "activity" ? "activity" : "repos"));
+const activity = (query: FeedQuery) => call(api.GET("/orgs/{org}/activity", { params: { path: { org: org.value }, query } }));
 
 const isUser = computed(() => info.error?.status === 404);
 // Repos load once the org is known to exist, so a user's page asks for none.
@@ -83,6 +85,9 @@ const teams = usePaged(
           <RouterLink :to="{ query: {} }" class="tab" :class="{ active: tab === 'repos' }" :aria-current="tab === 'repos' ? 'page' : undefined">
             <Icon name="repo" />Repositories
           </RouterLink>
+          <RouterLink :to="{ query: { tab: 'activity' } }" class="tab" :class="{ active: tab === 'activity' }" :aria-current="tab === 'activity' ? 'page' : undefined">
+            <Icon name="pulse" />Activity
+          </RouterLink>
           <RouterLink v-if="canTeams" :to="{ query: { tab: 'teams' } }" class="tab" :class="{ active: tab === 'teams' }" :aria-current="tab === 'teams' ? 'page' : undefined">
             <Icon name="people" />Teams
           </RouterLink>
@@ -102,6 +107,7 @@ const teams = usePaged(
       <template v-if="tab === 'repos'">
         <RepoList :repos="repos" :waiting="!info.data" empty="This organization has no repositories you can see." />
       </template>
+      <ActivityFeed v-else-if="tab === 'activity'" :source="`org:${org}`" :load="activity" empty="Nothing has happened here that you can see yet." />
       <template v-else>
         <ErrorState v-if="teams.error" :error="teams.error" />
         <Loading v-else-if="teams.loading" />

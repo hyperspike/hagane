@@ -1,13 +1,15 @@
 <script setup lang="ts">
 // A user's, bot's or agent's profile (getUser): only those signed in to the
 // same enterprise see one; anyone else gets the same 404 as for no one. A
-// user's lists their personal repositories the viewer can see.
+// user's lists their personal repositories the viewer can see, and every
+// profile what its owner did that the viewer may read.
 import { computed } from "vue";
 import { api } from "@/api/client";
 import { call, useLoad } from "@/lib/load";
 import { usePaged } from "@/lib/paged";
 import { withAvatar } from "@/lib/avatars";
 import { session } from "@/lib/session";
+import ActivityFeed, { type FeedQuery } from "./ActivityFeed.vue";
 import Avatar from "./Avatar.vue";
 import AvatarEditor from "./AvatarEditor.vue";
 import ErrorState from "./ErrorState.vue";
@@ -35,6 +37,7 @@ const repos = usePaged(
       ? call(api.GET("/users/{login}/repos", { params: { path: { login: props.login }, query: { limit: 50, ...(cursor ? { cursor } : {}) } } }))
       : Promise.resolve({ items: [] }),
 );
+const activity = (query: FeedQuery) => call(api.GET("/users/{login}/activity", { params: { path: { login: props.login }, query } }));
 const kind = computed(() => ({ user: "", bot: "Bot", agent: "Agent" })[user.data?.kind ?? "user"]);
 </script>
 
@@ -66,6 +69,15 @@ const kind = computed(() => ({ user: "", bot: "Bot", agent: "Agent" })[user.data
         </span>
       </div>
       <RepoList :repos="repos" :empty="mine ? 'You have no repositories of your own yet.' : `${user.data!.login} has no repositories of their own you can see.`" />
+    </section>
+    <section v-if="user.data" class="stack" aria-labelledby="pr-activity">
+      <h2 id="pr-activity" class="h activity-head">Activity</h2>
+      <ActivityFeed
+        :source="`user:${login}`"
+        :load="activity"
+        :label="`Activity of ${user.data.login}`"
+        :empty="mine ? 'You haven\'t done anything others can see yet.' : `Nothing ${user.data.login} did is visible to you yet.`"
+      />
     </section>
   </div>
 </template>
@@ -105,6 +117,10 @@ const kind = computed(() => ({ user: "", bot: "Bot", agent: "Agent" })[user.data
   display: inline-flex;
   align-items: center;
   gap: var(--space-3);
+}
+
+.activity-head {
+  padding-top: var(--space-4);
 }
 
 .repos-head {
