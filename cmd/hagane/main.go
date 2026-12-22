@@ -31,6 +31,12 @@
 //
 //	HAGANE_DATABASE_URL          the server's DSN, as hagane_app
 //	HAGANE_MIGRATE_DATABASE_URL  the schema owner's DSN, for migrate and -fixture
+//	HAGANE_GRAPH_DATABASE_URL    the code graph's database, as codeboard_app
+//	                             (docs/design/s5-graph.md); unset serves no
+//	                             graphs, except the fake gitdb's sample
+//	HAGANE_GRAPH_MIGRATE_DATABASE_URL
+//	                             the code graph's DSN as its schema owner, for
+//	                             migrate; unset leaves that database alone
 //	HAGANE_ADDR                  listen address (default 127.0.0.1:8080)
 //	HAGANE_BASE_URL              Hagane's external URL: OIDC callbacks, and the
 //	                             issuer gitdb trusts (default http://HAGANE_ADDR)
@@ -97,6 +103,9 @@ import (
 	"fmt"
 	"github.com/hyperspike/hagane/internal/actions"
 	"github.com/hyperspike/hagane/internal/blobstore"
+	"github.com/hyperspike/hagane/internal/codeboard/codegraph"
+	graphdb "github.com/hyperspike/hagane/internal/codeboard/postgres"
+	"github.com/hyperspike/hagane/internal/graphsvc"
 	"log/slog"
 	"net"
 	"net/http"
@@ -200,7 +209,49 @@ func migrate(ctx context.Context) error {
 		return err
 	}
 	slog.Info("migrated", "version", v, "roles", len(specmeta.Roles))
+	return migrateGraph(ctx)
+}
+
+// migrateGraph applies the code graph's migrations, when
+// HAGANE_GRAPH_MIGRATE_DATABASE_URL names its database.
+func migrateGraph(ctx context.Context) error {
+	dsn := os.Getenv("HAGANE_GRAPH_MIGRATE_DATABASE_URL")
+	if dsn == "" {
+		return nil
+	}
+	pool, err := graphdb.Open(ctx, dsn)
+	if err != nil {
+		return fmt.Errorf("graph database: %w", err)
+	}
+	defer pool.Close()
+	if err := graphdb.Migrate(ctx, pool); err != nil {
+		return fmt.Errorf("graph database: %w", err)
+	}
+	slog.Info("migrated the graph database")
 	return nil
+}
+
+// openGraph serves the code graph from HAGANE_GRAPH_DATABASE_URL, which
+// must be the web-facing role (it reads, and can't write graphs) and
+// migrated: nil, and no graphs, when it is unset.
+func openGraph(ctx context.Context) (server.Graph, func(), error) {
+	dsn := os.Getenv("HAGANE_GRAPH_DATABASE_URL")
+	if dsn == "" {
+		return nil, func() {}, nil
+	}
+	pool, err := graphdb.Open(ctx, dsn)
+	if err != nil {
+		return nil, nil, fmt.Errorf("graph database: %w", err)
+	}
+	if err := graphdb.CheckRuntimeRole(ctx, pool, graphdb.RoleApp); err != nil {
+		pool.Close()
+		return nil, nil, fmt.Errorf("graph database: %w", err)
+	}
+	if err := graphdb.CheckSchema(ctx, pool); err != nil {
+		pool.Close()
+		return nil, nil, fmt.Errorf("graph database: %w", err)
+	}
+	return graphsvc.New(codegraph.NewService(pool)), pool.Close, nil
 }
 
 // fixtureAliceGitdb is alice's gitdb id with the fake git.
@@ -247,9 +298,15 @@ func serve(ctx context.Context, args []string) error {
 	addr := listenAddr()
 
 	var git server.Git
-	// The code graph is served from G4 (docs/design/s5-graph.md); until
-	// then only the fake gitdb's widgets has one, for the Graph tab.
-	var graph server.Graph
+	graph, closeGraph, err := openGraph(ctx)
+	if err != nil {
+		return err
+	}
+	defer closeGraph()
+	graphName := "none (HAGANE_GRAPH_DATABASE_URL is unset)"
+	if graph != nil {
+		graphName = "the graph database"
+	}
 	gitdbName := "fake (in memory)"
 	if a := os.Getenv("HAGANE_GITDB_ADDR"); a != "" {
 		g, err := dialGitdb()
@@ -268,10 +325,15 @@ func serve(ctx context.Context, args []string) error {
 		fake.MoveAs(fixture.RepoWidgets, "store-pool", fake.Tip(fixture.RepoWidgets, "main"), 0)
 		fake.Push(fixture.RepoWidgets, "store-pool", "Pool the store's connections", map[string]string{
 			"internal/store/store.go": "package store\n", "docs/pooling.md": "# Pooling\n"})
-		fg := server.NewFakeGraph()
-		fg.Put(fixture.RepoWidgets, "main", server.SampleGraph("main", fake.Tip(fixture.RepoWidgets, "main"), fixture.Now))
-		graph = fg
+		if graph == nil {
+			// The fake gitdb's repos are in no graph database, so
+			// widgets gets a sample graph for the Graph tab.
+			fg := server.NewFakeGraph()
+			fg.Put(fixture.RepoWidgets, "main", server.SampleGraph("main", fake.Tip(fixture.RepoWidgets, "main"), fixture.Now))
+			graph, graphName = fg, "fake (a sample for widgets)"
+		}
 	}
+	slog.Info("code graph", "from", graphName)
 	base := baseURL(addr)
 	if g, ok := git.(*gitdb.Git); ok {
 		if err := g.CheckIssuer(ctx, base, server.GitdbAudience); err != nil {

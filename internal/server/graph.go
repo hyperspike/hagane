@@ -15,18 +15,39 @@ import (
 // for any repo read; the implementation opens the graph database's
 // transaction with the repo in the caller's read grants (§1.3).
 //
-// Until G4 wires internal/codeboard/codegraph in behind it, a deployment
-// has no Graph and every branch answers ErrNoGraph; FakeGraph drives the
-// handlers and the SPA.
+// internal/graphsvc implements it over internal/codeboard/codegraph; a
+// deployment without a graph database has no Graph, and every branch
+// answers ErrNoGraph. FakeGraph drives the handlers' tests and the SPA's
+// development server.
 type Graph interface {
 	// Report is the branch's graph report (codegraph.Service.GraphReport).
-	Report(ctx context.Context, repo RepoKey, branch string) (api.GraphReport, error)
+	Report(ctx context.Context, repo GraphRepo, branch string) (api.GraphReport, error)
 	// Node is one node by key and up to limit edges each way
 	// (codegraph.Service.Node), or ErrNoNode.
-	Node(ctx context.Context, repo RepoKey, branch, key string, limit int) (api.GraphNodeDetail, error)
+	Node(ctx context.Context, repo GraphRepo, branch, key string, limit int) (api.GraphNodeDetail, error)
 	// Impact is what a change does to the base branch's graph
 	// (codegraph.Service.Impact): ErrNoGraph when the base has none.
-	Impact(ctx context.Context, repo RepoKey, in GraphImpactInput) (api.GraphImpact, error)
+	Impact(ctx context.Context, repo GraphRepo, in GraphImpactInput) (api.GraphImpact, error)
+}
+
+// GraphRepo is the repo a graph read is about, as the handler authorized
+// it: the Graph grants the caller this repo alone, whatever else they may
+// read, so a graph query can't reach past the request (§1.3).
+type GraphRepo struct {
+	RepoKey
+	OrgID string
+	// Caller is the principal reading: a user, bot or agent; CallerKind
+	// says which. "" for an anonymous reader of a public repo.
+	Caller, CallerKind string
+}
+
+// graphRepo is r as its graph reads name it, for the request's caller.
+func graphRepo(ctx context.Context, r *repoRow) GraphRepo {
+	g := GraphRepo{RepoKey: r.key(), OrgID: r.OrgID}
+	if p := principalFrom(ctx); p != nil {
+		g.Caller, g.CallerKind = p.ID, p.Kind
+	}
+	return g
 }
 
 // GraphImpactInput names a change: the branch it merges into, its own
@@ -44,6 +65,13 @@ var (
 	// ErrNoNode is a key the branch's graph doesn't have.
 	ErrNoNode = errors.New("no such node")
 )
+
+// GraphInvalid is a graph read refused as asked: a name that matches
+// several nodes, or a change with neither files nor a head graph. Msg says
+// how to ask instead, and is the problem's detail (400).
+type GraphInvalid struct{ Msg string }
+
+func (e *GraphInvalid) Error() string { return e.Msg }
 
 const (
 	graphNodeLimit    = 50
@@ -75,6 +103,9 @@ func graphError(err error, branch string) error {
 	case errors.Is(err, ErrNoNode):
 		return problem(http.StatusNotFound, "not_found", "The graph of "+branch+" has no such node. Keys belong to one branch's graph.")
 	}
+	if inv := (*GraphInvalid)(nil); errors.As(err, &inv) {
+		return problem(http.StatusBadRequest, "invalid_request", inv.Msg)
+	}
 	return err
 }
 
@@ -105,7 +136,7 @@ func (s *Server) GetGraphReport(ctx context.Context, req api.GetGraphReportReque
 	if s.graph == nil {
 		return nil, noGraph(branch)
 	}
-	rep, err := s.graph.Report(ctx, r.key(), branch)
+	rep, err := s.graph.Report(ctx, graphRepo(ctx, r), branch)
 	if err != nil {
 		return nil, graphError(err, branch)
 	}
@@ -131,7 +162,7 @@ func (s *Server) GetGraphNode(ctx context.Context, req api.GetGraphNodeRequestOb
 	if s.graph == nil {
 		return nil, noGraph(branch)
 	}
-	d, err := s.graph.Node(ctx, r.key(), branch, req.Key, limit)
+	d, err := s.graph.Node(ctx, graphRepo(ctx, r), branch, req.Key, limit)
 	if err != nil {
 		return nil, graphError(err, branch)
 	}
@@ -172,7 +203,7 @@ func (s *Server) GetPullImpact(ctx context.Context, req api.GetPullImpactRequest
 	if in.Files, err = s.pullPaths(ctx, sc.repo.key(), pr); err != nil {
 		return nil, err
 	}
-	im, err := s.graph.Impact(ctx, sc.repo.key(), in)
+	im, err := s.graph.Impact(ctx, graphRepo(ctx, sc.repo), in)
 	if err != nil {
 		return nil, graphError(err, in.Base)
 	}

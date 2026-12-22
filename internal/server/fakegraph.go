@@ -52,7 +52,7 @@ func (g *FakeGraph) Put(repo, branch string, d FakeGraphData) {
 	g.graphs[fakeGraphKey(repo, branch)] = d
 }
 
-func (g *FakeGraph) get(repo RepoKey, branch string) (FakeGraphData, error) {
+func (g *FakeGraph) get(repo GraphRepo, branch string) (FakeGraphData, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	d, ok := g.graphs[fakeGraphKey(repo.ID, branch)]
@@ -63,14 +63,14 @@ func (g *FakeGraph) get(repo RepoKey, branch string) (FakeGraphData, error) {
 }
 
 // Report is the report Put for the branch.
-func (g *FakeGraph) Report(_ context.Context, repo RepoKey, branch string) (api.GraphReport, error) {
+func (g *FakeGraph) Report(_ context.Context, repo GraphRepo, branch string) (api.GraphReport, error) {
 	d, err := g.get(repo, branch)
 	return d.Report, err
 }
 
 // Node answers as codegraph.Service.Node does: up to limit edges each way,
 // extracted before inferred, the busiest neighbours first.
-func (g *FakeGraph) Node(_ context.Context, repo RepoKey, branch, key string, limit int) (api.GraphNodeDetail, error) {
+func (g *FakeGraph) Node(_ context.Context, repo GraphRepo, branch, key string, limit int) (api.GraphNodeDetail, error) {
 	d, err := g.get(repo, branch)
 	if err != nil {
 		return api.GraphNodeDetail{}, err
@@ -126,7 +126,7 @@ const fakeImpactDepth = 2
 // graph, counts the same here), its dependents are the nodes with edges
 // into it within fakeImpactDepth hops, outside the changed files, and the
 // tests are the test nodes among them.
-func (g *FakeGraph) Impact(_ context.Context, repo RepoKey, in GraphImpactInput) (api.GraphImpact, error) {
+func (g *FakeGraph) Impact(_ context.Context, repo GraphRepo, in GraphImpactInput) (api.GraphImpact, error) {
 	d, err := g.get(repo, in.Base)
 	if err != nil {
 		return api.GraphImpact{}, err

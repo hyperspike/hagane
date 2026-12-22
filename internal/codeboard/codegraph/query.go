@@ -271,15 +271,23 @@ func graphView(r db.ListCodeGraphsInRepoRow) Graph {
 		FetchDependencies: r.FetchDependencies}
 }
 
+// ErrNoGraph is a repo or branch with no graph the caller can read: none
+// was built, or the repo isn't the caller's to read. It is an
+// access.ErrNotFound, so callers that don't tell the two apart needn't.
+var ErrNoGraph = fmt.Errorf("no code graph: %w", access.ErrNotFound)
+
 // resolveGraph finds ref's graph as the caller sees it: a repo it cannot
-// read has none (ErrNotFound).
+// read has none (ErrNoGraph).
 func resolveGraph(ctx context.Context, q *db.Queries, ref GraphRef) (Graph, error) {
 	if ref.Dependency != "" {
 		return resolveDependencyGraph(ctx, q, ref.Dependency)
 	}
 	r, err := q.GetCodeRepo(ctx, ref.RepoID)
 	if err != nil {
-		return Graph{}, access.MapDBError(err)
+		if err = access.MapDBError(err); errors.Is(err, access.ErrNotFound) {
+			err = ErrNoGraph
+		}
+		return Graph{}, err
 	}
 	repo := access.Repo{ID: r.ID, OrgID: r.OrgID, Name: r.Name}
 	rows, err := q.ListCodeGraphsInRepo(ctx, repo.ID)
@@ -304,7 +312,7 @@ func resolveGraph(ctx context.Context, q *db.Queries, ref GraphRef) (Graph, erro
 	}
 	switch len(cands) {
 	case 0:
-		return Graph{}, access.ErrNotFound
+		return Graph{}, ErrNoGraph
 	case 1:
 		return withRepo(graphView(cands[0]), repo), nil
 	}
