@@ -1,15 +1,23 @@
 # The demo stack
 
 `make demo` starts Hagane with everything it works with, in Docker, for
-testing and demos. It runs PostgreSQL 18, a single-node gitdb (a node and
-a router), Hagane, Keycloak to sign in with, and a forgejo-runner. It
-needs Docker with Compose, and gitdb's source beside this repo, at
-`../gitdb`, since Hagane builds against it.
+testing and demos. It runs PostgreSQL 18 (with pgvector and pgGraph, for
+the code graph), a single-node gitdb (a node and a router), Hagane,
+Keycloak to sign in with, and a forgejo-runner. It needs Docker with
+Compose, and gitdb's source beside this repo, at `../gitdb`, since Hagane
+builds against it. `HAGANE_DEMO_GITDB` names another path, such as from a
+worktree.
 
 ```sh
-make demo        # build and start; then open http://localhost:8090
-make demo-down   # stop (V=1 also drops its data, for a fresh start)
+make demo                # build and start; then open http://localhost:8090
+make demo EMBEDDINGS=1   # also Ollama, for search by meaning
+make demo-down           # stop (V=1 also drops its data, for a fresh start)
 ```
+
+The first `make demo` builds the graph's PostgreSQL image, as
+`make graph-db` does. That compiles pgGraph and takes about ten minutes,
+once; Docker's build cache keeps it after that. `EMBEDDINGS=1` also
+pulls Ollama's image, about 8.5 GB.
 
 The stack and its files are in `deploy/compose/`. Its keys and passwords
 are for development only: never put it on a network others can reach.
@@ -69,8 +77,62 @@ curl -X POST -H 'Authorization: Bearer tok-alice' -H 'Content-Type: application/
   -d '{"ref":"main"}' localhost:8090/api/v1/repos/acme/widgets/actions/workflows/ci.yml/dispatches
 ```
 
+## The code graph
+
+Each push to a branch builds that branch's code graph, in Hagane. The
+Graph tab shows it, and so does the API:
+
+```sh
+curl -H 'Authorization: Bearer tok-alice' localhost:8090/api/v1/repos/acme/widgets/graph/report
+curl -H 'Authorization: Bearer tok-alice' 'localhost:8090/api/v1/repos/acme/widgets/graph/nodes?q=parse'
+```
+
+A graph needs code to be worth looking at: push some to a repo. A build
+of a few thousand lines takes well under a second, and Hagane's log says
+`graph: built`. `graph_builds`, in the `hagane` database, is the queue: a
+build's row stays there only while it waits or retries, with its
+`last_error`. Hub scores, communities and the report come a few seconds
+after the build, from the analytics Hagane runs beside it. The seed
+repos' first builds fail once while gitdb starts, and succeed on the
+retry 30 seconds later.
+
+Search by meaning needs an embedding model, so it's behind the
+`embeddings` profile. `make demo EMBEDDINGS=1` adds Ollama, pulls
+`nomic-embed-text` into it (about 270 MB) and registers it in the graph's
+database. Then Hagane embeds each graph's symbols, on the CPU, and
+these answer, most similar first:
+
+```sh
+curl -H 'Authorization: Bearer tok-alice' 'localhost:8090/api/v1/repos/acme/widgets/graph/search?q=retry+a+failed+job'
+curl -H 'Authorization: Bearer tok-alice' 'localhost:8090/api/v1/search/code/semantic?q=retry+a+failed+job'
+```
+
+Ollama on Docker's CPU is slow. On a laptop it embeds a few symbols a
+second, so a graph of 300 symbols takes several minutes. A search answers
+from the symbols embedded so far. The `codeboard` database shows
+progress: `code_node_embeddings` has a row per symbol embedded (files
+aren't embedded), and `jobs` has the `embed_code` jobs. A query's own
+embedding can take a few seconds too, so the stack gives it 20
+(`HAGANE_EMBEDDING_QUERY_TIMEOUT`; Hagane's default is 2).
+
+Without the profile they answer 503 `semantic_unavailable`.
+`HAGANE_DEMO_EMBEDDING_MODEL` picks another Ollama model; make it one
+`codeboard embeddings add-model` knows, or the model has no dimensions.
+Adding the profile to a stack that already has graphs embeds them too:
+Hagane queues their jobs when it starts.
+
+To rebuild Hagane after a change, run `make demo` again. Restarting
+the `hagane` service on its own leaves the door, gitdb's router and the
+runner, which share its network, cut off: then
+`localhost:8090` answers nothing.
+
+## The databases
+
 PostgreSQL is on `localhost:55439` (user `postgres`, password `dev`),
-with databases `hagane`, `gitdb` and `keycloak`. `HAGANE_DEMO_PORT`,
+with databases `hagane`, `gitdb`, `keycloak` and `codeboard`, the code
+graph's. Hagane reads the graph as `graph_app`, runs analytics as
+`graph_analytics` and embeds as `graph_worker` (each with password
+`dev`). `HAGANE_DEMO_PORT`,
 `HAGANE_DEMO_KEYCLOAK_PORT` and `HAGANE_DEMO_PG_PORT` move the three
 ports. A data volume from before the stack moved to PostgreSQL 18 won't
 start: `make demo-down V=1` drops it.
@@ -90,7 +152,9 @@ socket in a shared volume.
 
 The first start runs one-shot services in order:
 
-1. `setup-db`: migrations, roles and keys.
+1. `setup-db`: migrations (the code graph's too), roles and keys.
+   With the `embeddings` profile, `setup-embeddings` then pulls the
+   model and registers it.
 2. `setup-gitdb`: gitdb's root, Hagane's service account and issuer, and
    the acme org.
 3. `seed`: the users and repos into gitdb, the first pushes, Keycloak as

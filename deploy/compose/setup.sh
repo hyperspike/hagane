@@ -3,8 +3,10 @@
 # one-shot service. State (keys, tokens, ids) is kept in /state, so a
 # restarted stack skips what is done. Development keys and passwords only.
 #
-#   setup.sh db      databases (hagane, gitdb, keycloak), migrations, roles and keys
-#   setup.sh gitdb   gitdb's root, Hagane's service account and issuer, and the acme org
+#   setup.sh db          databases (hagane, gitdb, keycloak, codeboard), migrations, roles and keys
+#   setup.sh gitdb       gitdb's root, Hagane's service account and issuer, and the acme org
+#   setup.sh embeddings  the embedding model, pulled into Ollama and registered in the graph's
+#                        database (the embeddings profile)
 set -eu
 
 PG=postgres://postgres:dev@postgres:5432
@@ -13,7 +15,7 @@ mkdir -p "$HOME"
 umask 077
 
 db() {
-	for d in gitdb keycloak; do
+	for d in gitdb keycloak codeboard; do
 		if ! psql -tAq "$PG/postgres" -c "SELECT 1 FROM pg_database WHERE datname = '$d'" | grep -q 1; then
 			psql -q "$PG/postgres" -c "CREATE DATABASE $d"
 		fi
@@ -29,8 +31,20 @@ DO $$ BEGIN
   END IF;
 END $$;
 SQL
-	HAGANE_MIGRATE_DATABASE_URL="$PG/hagane?sslmode=disable" hagane migrate
+	# The code graph's database (codeboard) is migrated with Hagane's.
+	HAGANE_MIGRATE_DATABASE_URL="$PG/hagane?sslmode=disable" \
+		HAGANE_GRAPH_MIGRATE_DATABASE_URL="$PG/codeboard?sslmode=disable" hagane migrate
 	psql -q "$PG/hagane" -c "ALTER ROLE hagane_app LOGIN PASSWORD 'dev'"
+	# The graph's logins, one per role hagane serve uses: the web's
+	# (codeboard_app), analytics' (codeboard_graph) and embeddings'
+	# (codeboard_worker).
+	for l in app:graph_app graph:graph_analytics worker:graph_worker; do
+		user=${l#*:}
+		if ! psql -tAq "$PG/codeboard" -c "SELECT 1 FROM pg_roles WHERE rolname = '$user'" | grep -q 1; then
+			DATABASE_URL="$PG/codeboard?sslmode=disable" CODEBOARD_NEW_LOGIN_PASSWORD=dev \
+				codeboard db create-login --role "${l%%:*}" --user "$user"
+		fi
+	done
 	[ -f /state/secrets.key ] || hagane secrets keygen /state/secrets.key
 	# The router's platform KEK (gitdb's scripts/dev-certs.sh makes it so).
 	[ -f /state/platform.kek ] || printf 'v1 %s\n' "$(openssl rand -base64 32)" >/state/platform.kek
@@ -74,11 +88,22 @@ gitdb_setup() {
 	mv /state/forge-token.new /state/forge-token
 }
 
+# embeddings: pulls HAGANE_EMBEDDING_MODEL into Ollama and registers it in
+# the graph's database, so each graph build queues its embedding job.
+# Registering a model twice is a no-op.
+embeddings() {
+	until curl -fsS -o /dev/null "$OLLAMA_URL/api/version"; do sleep 1; done
+	echo "pulling $HAGANE_EMBEDDING_MODEL into Ollama"
+	curl -fsS "$OLLAMA_URL/api/pull" -d "{\"model\": \"$HAGANE_EMBEDDING_MODEL\", \"stream\": false}" | jq -c .
+	DATABASE_URL="$PG/codeboard?sslmode=disable" codeboard embeddings add-model --name "$HAGANE_EMBEDDING_MODEL"
+}
+
 case "${1:-}" in
 db) db ;;
 gitdb) gitdb_setup ;;
+embeddings) embeddings ;;
 *)
-	echo "usage: setup.sh db | gitdb" >&2
+	echo "usage: setup.sh db | gitdb | embeddings" >&2
 	exit 2
 	;;
 esac

@@ -1,11 +1,15 @@
 # syntax=docker/dockerfile:1
-# The demo stack's one image (docker-compose.yml): hagane, gitdb's node,
-# router, admin and CLI, and forgejo-runner, with git, psql, curl and jq
+# The demo stack's one image (docker-compose.yml): hagane, codeboard (for
+# the graph database's logins and embedding model), gitdb's node, router,
+# admin and CLI, and forgejo-runner, with git, psql, curl and jq
 # for the setup steps. For testing and demos only, never production: every
 # service runs as root and the stack's keys are development keys.
 #
 # The build context is this repo; gitdb comes from the named context
 # "gitdb" (../gitdb), as go.mod's replace directives expect beside it.
+# Only the parts its Go build and Hagane's need are copied, path by path,
+# so BuildKit sends only those: the rest of the checkout (its git history,
+# worktrees, binaries and the spike's Rust build output) can be gigabytes.
 
 FROM node:24-alpine AS web
 WORKDIR /src
@@ -16,7 +20,11 @@ RUN node_modules/.bin/vite build --config web/vite.config.ts
 
 FROM golang:1.27.5-alpine AS build
 WORKDIR /src/hagane
-COPY --from=gitdb . /src/gitdb
+COPY --from=gitdb go.mod go.sum /src/gitdb/
+COPY --from=gitdb api /src/gitdb/api
+COPY --from=gitdb cmd /src/gitdb/cmd
+COPY --from=gitdb internal /src/gitdb/internal
+COPY --from=gitdb gitdbtest /src/gitdb/gitdbtest
 COPY go.mod go.sum ./
 COPY third_party third_party
 RUN --mount=type=cache,target=/go/pkg/mod go mod download
@@ -24,7 +32,7 @@ COPY . .
 COPY --from=web /src/web/dist web/dist
 ENV CGO_ENABLED=0
 RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
-	go build -trimpath -o /out/ ./cmd/hagane
+	go build -trimpath -o /out/ ./cmd/hagane ./cmd/codeboard
 RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
 	cd /src/gitdb && go build -trimpath -o /out/ ./cmd/gitdb ./cmd/gitdb-node ./cmd/gitdb-router ./cmd/gitdb-admin
 # The stock runner the Actions tests use (Makefile FORGEJO_RUNNER_VERSION).

@@ -71,6 +71,10 @@
 //	HAGANE_SEARCH_SHARDS, HAGANE_SEARCH_REPLICAS
 //	                             the index's shape when it's first made
 //	                             (default 16 and 2)
+//	HAGANE_EMBEDDING_QUERY_TIMEOUT
+//	                             how long a semantic search waits for its
+//	                             query's embedding (default 2s; an Ollama on
+//	                             a CPU may need more)
 //	HAGANE_ADDR                  listen address (default 127.0.0.1:8080)
 //	HAGANE_BASE_URL              Hagane's external URL: OIDC callbacks, and the
 //	                             issuer gitdb trusts (default http://HAGANE_ADDR)
@@ -300,11 +304,12 @@ func openGraph(ctx context.Context, git server.Git, hagane *pgxpool.Pool) (serve
 		return nil, nil, nil, fmt.Errorf("graph database: %w", err)
 	}
 	cg := codegraph.NewService(pool)
-	if cg.Semantic, err = semantic(); err != nil {
+	var embedder embeddings.EmbeddingProvider
+	if cg.Semantic, embedder, err = semantic(); err != nil {
 		pool.Close()
 		return nil, nil, nil, err
 	}
-	stop, err := graphWorkers(ctx, cg.Semantic.Provider, hagane)
+	stop, err := graphWorkers(ctx, embedder, hagane)
 	if err != nil {
 		pool.Close()
 		return nil, nil, nil, err
@@ -324,10 +329,10 @@ func openGraph(ctx context.Context, git server.Git, hagane *pgxpool.Pool) (serve
 //     hub scores, communities and the stored report, after each build;
 //   - HAGANE_GRAPH_WORKER_DATABASE_URL, as codeboard_worker, with
 //     HAGANE_OLLAMA_URL: the symbols' embeddings for semantic search. The
-//     model must be registered in the graph database (codeboard retrieval
-//     add-model) before builds queue its jobs. The same worker embeds
-//     issues and pull requests (from hagane, as a worker) for semantic
-//     issue search.
+//     model must be registered in the graph database (codeboard embeddings
+//     add-model) before builds queue its jobs; graphs built before it was
+//     are queued when the worker starts. The same worker embeds issues and
+//     pull requests (from hagane, as a worker) for semantic issue search.
 func graphWorkers(ctx context.Context, p embeddings.EmbeddingProvider, hagane *pgxpool.Pool) (func(), error) {
 	ctx, cancel := context.WithCancel(ctx)
 	var pools []*pgxpool.Pool
@@ -378,13 +383,24 @@ func graphWorkers(ctx context.Context, p embeddings.EmbeddingProvider, hagane *p
 			return nil, fmt.Errorf("HAGANE_GRAPH_WORKER_DATABASE_URL: %w", err)
 		}
 		ix.Logger = slog.Default()
-		w := ix.Worker(jobs.Config{Name: "hagane", Logger: slog.Default()})
+		// Graphs built before the model was registered have no job; a
+		// graph that has one is skipped.
+		n, err := ix.Backfill(ctx)
+		if err != nil {
+			stop()
+			return nil, fmt.Errorf("HAGANE_GRAPH_WORKER_DATABASE_URL: %w", err)
+		}
+		// A job is 8 calls at most, so it ends inside its lease even when
+		// each call takes the minute a CPU may: the lease isn't renewed.
+		// The rest of a graph is a continuation job.
+		ix.Budget = 256
+		w := ix.Worker(jobs.Config{Name: "hagane", Lease: 15 * time.Minute, Logger: slog.Default()})
 		go func() {
 			if err := w.Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
 				slog.Error("graph embeddings stopped", "err", err)
 			}
 		}()
-		slog.Info("graph embeddings", "model", p.Model().Name)
+		slog.Info("graph embeddings", "model", p.Model().Name, "backfilled", n)
 		ie := &issuesem.Embedder{Hagane: hagane, Graph: pool, Provider: p, Logger: slog.Default()}
 		go func() {
 			if err := ie.Run(ctx, 10*time.Second); err != nil && !errors.Is(err, context.Canceled) {
@@ -455,10 +471,12 @@ func referenceWorker(ctx context.Context, pool *pgxpool.Pool) (*reference.Worker
 // semantic embeds semantic search's queries with HAGANE_OLLAMA_URL's
 // HAGANE_EMBEDDING_MODEL, which must be the model the graph's symbols were
 // embedded with: no provider, and no semantic search, without the URL.
-func semantic() (codegraph.Semantic, error) {
+// The second provider is the embedding worker's: uncached, since a
+// symbol's text is embedded once, and with longer to answer a batch.
+func semantic() (codegraph.Semantic, embeddings.EmbeddingProvider, error) {
 	url := os.Getenv("HAGANE_OLLAMA_URL")
 	if url == "" {
-		return codegraph.Semantic{}, nil
+		return codegraph.Semantic{}, nil, nil
 	}
 	name := os.Getenv("HAGANE_EMBEDDING_MODEL")
 	if name == "" {
@@ -470,12 +488,24 @@ func semantic() (codegraph.Semantic, error) {
 	}
 	p, err := embeddings.NewOllama(url, m, &http.Client{Timeout: 30 * time.Second})
 	if err != nil {
-		return codegraph.Semantic{}, fmt.Errorf("HAGANE_OLLAMA_URL: %w", err)
+		return codegraph.Semantic{}, nil, fmt.Errorf("HAGANE_OLLAMA_URL: %w", err)
+	}
+	// 32 texts a call: on a busy CPU, such as the demo's, one takes a
+	// minute or more.
+	batches, err := embeddings.NewOllama(url, m, &http.Client{Timeout: 3 * time.Minute})
+	if err != nil {
+		return codegraph.Semantic{}, nil, fmt.Errorf("HAGANE_OLLAMA_URL: %w", err)
+	}
+	var wait time.Duration
+	if v := os.Getenv("HAGANE_EMBEDDING_QUERY_TIMEOUT"); v != "" {
+		if wait, err = time.ParseDuration(v); err != nil || wait <= 0 {
+			return codegraph.Semantic{}, nil, fmt.Errorf("HAGANE_EMBEDDING_QUERY_TIMEOUT: want a duration such as 10s, got %q", v)
+		}
 	}
 	slog.Info("semantic code search", "model", name)
 	// A search across repos asks for its query's embedding once per repo.
 	cached := embeddings.NewQueryCache(p, 1024, 10*time.Minute)
-	return codegraph.Semantic{Provider: cached, MinSimilarity: minSim, Logger: slog.Default()}, nil
+	return codegraph.Semantic{Provider: cached, MinSimilarity: minSim, QueryTimeout: wait, Logger: slog.Default()}, batches, nil
 }
 
 // issueSimilarity is the least similarity a semantic issue match has to a

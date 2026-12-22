@@ -1,9 +1,12 @@
-# Hagane for testing and demos, with real git: Postgres 18, a single-node
-# gitdb (node and router), Hagane, Keycloak to sign in with, a
-# forgejo-runner, and a door in front of Hagane. Development keys and
-# passwords only; never production.
+# Hagane for testing and demos, with real git: Postgres 18 (with pgvector
+# and pgGraph, for the code graph), a single-node gitdb (node and router),
+# Hagane, Keycloak to sign in with, a forgejo-runner, and a door in front
+# of Hagane. Development keys and passwords only; never production.
 #
 #   make demo          build and start it, then open http://localhost:8090
+#   make demo EMBEDDINGS=1
+#                      also Ollama, for semantic code search (the
+#                      embeddings profile)
 #   make demo-down     stop it (V=1 also drops its data)
 #
 # Hagane's base URL is http://localhost:8090, the door: gitdb trusts an
@@ -28,16 +31,19 @@ x-image: &image
     context: ../..
     dockerfile: deploy/compose/Dockerfile
     additional_contexts:
-      gitdb: ../../../gitdb
+      gitdb: ${HAGANE_DEMO_GITDB:-../../../gitdb}
 
 x-gitdb-env: &gitdb-env
   GITDB_PROFILE: single-node
   GITDB_LOG_FORMAT: text
 
 services:
-  # Both databases, hagane and gitdb, on one server.
+  # The databases, hagane, gitdb, keycloak and codeboard (the code
+  # graph's), on one server: make graph-db's image, with pgvector and
+  # pgGraph.
   postgres:
-    image: postgres:18-alpine
+    image: hagane-graph-postgres:18
+    build: ../graph-postgres
     environment:
       POSTGRES_PASSWORD: dev
       POSTGRES_DB: hagane
@@ -93,6 +99,14 @@ services:
         set -e
         until [ -f /state/forge-token ]; do sleep 1; done
         export HAGANE_GITDB_FORGE_ID=$$(cat /state/forge-id) HAGANE_GITDB_TOKEN=$$(cat /state/forge-token)
+        # Semantic code search, when the embeddings profile registered a
+        # model and its Ollama answers. Ollama on Docker's CPU can take a
+        # few seconds over one query.
+        if [ -f /state/embedding-model ] && curl -fsS -o /dev/null http://ollama:11434/api/version; then
+          export HAGANE_OLLAMA_URL=http://ollama:11434 HAGANE_EMBEDDING_MODEL=$$(cat /state/embedding-model) \
+            HAGANE_EMBEDDING_QUERY_TIMEOUT=20s \
+            HAGANE_GRAPH_WORKER_DATABASE_URL=postgres://graph_worker:dev@postgres:5432/codeboard?sslmode=disable
+        fi
         if [ "$$(psql -tAq "$$HAGANE_MIGRATE_DATABASE_URL" -c 'SELECT count(*) FROM orgs')" = 0 ]; then
           exec hagane serve -fixture
         fi
@@ -102,6 +116,8 @@ services:
       HAGANE_BASE_URL: http://localhost:${HAGANE_DEMO_PORT:-8090}
       HAGANE_DATABASE_URL: postgres://hagane_app:dev@postgres:5432/hagane?sslmode=disable
       HAGANE_MIGRATE_DATABASE_URL: postgres://postgres:dev@postgres:5432/hagane?sslmode=disable
+      HAGANE_GRAPH_DATABASE_URL: postgres://graph_app:dev@postgres:5432/codeboard?sslmode=disable
+      HAGANE_GRAPH_ANALYTICS_DATABASE_URL: postgres://graph_analytics:dev@postgres:5432/codeboard?sslmode=disable
       HAGANE_GITDB_ADDR: localhost:9443
       HAGANE_GITDB_INSECURE: "1"
       HAGANE_GITDB_GIT_URL: http://localhost:8443
@@ -122,6 +138,7 @@ services:
     restart: unless-stopped
     depends_on:
       setup-db: {condition: service_completed_successfully}
+      setup-embeddings: {condition: service_completed_successfully, required: false}
 
   # The door, on HAGANE_DEMO_PORT in Hagane's namespace.
   door:
@@ -249,6 +266,35 @@ services:
     depends_on:
       seed: {condition: service_completed_successfully}
 
+  # Semantic code search (the embeddings profile): Ollama embeds the
+  # graph's symbols and search queries with HAGANE_DEMO_EMBEDDING_MODEL.
+  # It runs on the CPU, and isn't published.
+  ollama:
+    image: ollama/ollama:${HAGANE_DEMO_OLLAMA_VERSION:-0.13.5}
+    profiles: [embeddings]
+    volumes: ["ollama:/root/.ollama"]
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 2s
+      timeout: 5s
+      retries: 60
+    restart: unless-stopped
+
+  # The model, pulled into Ollama and registered in the graph's database,
+  # before Hagane starts: builds queue embedding jobs only for a model
+  # that is registered.
+  setup-embeddings:
+    <<: *image
+    profiles: [embeddings]
+    command: ["sh", "-c", "setup.sh embeddings && echo \"$$HAGANE_EMBEDDING_MODEL\" >/state/embedding-model"]
+    environment:
+      OLLAMA_URL: http://ollama:11434
+      HAGANE_EMBEDDING_MODEL: ${HAGANE_DEMO_EMBEDDING_MODEL:-nomic-embed-text}
+    volumes: ["state:/state"]
+    depends_on:
+      setup-db: {condition: service_completed_successfully}
+      ollama: {condition: service_healthy}
+
 volumes:
   pg-data:
   gitdb-data:
@@ -256,3 +302,4 @@ volumes:
   authz:
   blobs:
   runner:
+  ollama:

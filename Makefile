@@ -114,13 +114,13 @@ runners: ## Build forgejo-runner and gitea-runner into bin/runners, for the Acti
 DEMO := docker compose -f deploy/compose/docker-compose.yml
 
 .PHONY: demo
-demo: ## The demo stack (Hagane, gitdb, Keycloak, a runner) on http://localhost:8090; needs ../gitdb.
-	$(DEMO) up -d --build
+demo: ## The demo stack (Hagane, gitdb, Keycloak, a runner, the code graph) on http://localhost:8090; needs ../gitdb. EMBEDDINGS=1 adds Ollama, for search by meaning.
+	$(DEMO) $(if $(EMBEDDINGS),--profile embeddings) up -d --build
 	@echo "Hagane is on http://localhost:$${HAGANE_DEMO_PORT:-8090}: sign in with Keycloak as alice, bob or dave, password their login (docs/guides/demo.md)."
 
 .PHONY: demo-down
 demo-down: ## Stop the demo stack (V=1 also drops its data).
-	$(DEMO) down $(if $(V),-v)
+	$(DEMO) --profile embeddings down $(if $(V),-v)
 
 .PHONY: web-check
 web-check: node_modules ## Type-check the SPA, run its unit tests, and insert HTML only in SafeHtml.vue.
