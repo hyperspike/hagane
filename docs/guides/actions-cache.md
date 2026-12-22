@@ -90,5 +90,6 @@ steps:
 ```
 
 The toolkit talks to the REST API on any host other than github.com and
-`*.ghe.com`. The v2 cache service (`ACTIONS_CACHE_SERVICE_V2`) isn't
+`*.ghe.com`. GitHub's `actions/cache@v4` (and its `save` and `restore`
+actions) works as it is; there's no fork to use, unlike artifacts'. The v2 cache service (`ACTIONS_CACHE_SERVICE_V2`) isn't
 served. Downloads are at signed URLs that end with the task.

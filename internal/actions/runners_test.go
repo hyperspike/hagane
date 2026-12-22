@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -87,7 +88,12 @@ func TestRealRunners(t *testing.T) {
 // with config (YAML) if it's not "", and runs its daemon for the test.
 func startRunner(t *testing.T, e *env, bin, name, tok, config string) *syncBuffer {
 	t.Helper()
-	dir := t.TempDir()
+	// Without symlinks (macOS's /var is /private/var): actions/cache
+	// climbs out of the workspace with "..", which a symlink miscounts.
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	var cfg []string
 	if config != "" {
 		if err := os.WriteFile(dir+"/config.yaml", []byte(config), 0o600); err != nil {
@@ -127,13 +133,19 @@ func (e *env) awaitLog(t *testing.T, run int64, marker string, out *syncBuffer) 
 		}
 		time.Sleep(200 * time.Millisecond)
 	}
-	if s := e.runStatus(run); s != "success" {
-		t.Fatalf("the run is %s\n%s", s, out.String())
-	}
 	var task int64
 	if err := e.d.Super.QueryRow(ctx, `SELECT t.id FROM job_tasks t JOIN workflow_jobs j ON j.id = t.job_id WHERE j.run_id = $1`,
 		run).Scan(&task); err != nil {
-		t.Fatal(err)
+		t.Fatalf("the run's task: %v\n%s", err, out.String())
+	}
+	if s := e.runStatus(run); s != "success" {
+		var b strings.Builder
+		if lines, err := e.svc.Log(ctx, task, 0, 10000); err == nil {
+			for _, l := range lines {
+				b.WriteString(l.Content + "\n")
+			}
+		}
+		t.Fatalf("the run is %s\n--- its log:\n%s--- runner:\n%s", s, b.String(), out.String())
 	}
 	// The log's last lines may arrive just after the result.
 	var text string
@@ -233,6 +245,75 @@ func TestRealRunnersCache(t *testing.T) {
 				if s.event == "pull_request" && !strings.Contains(text, "saved: tools") {
 					t.Errorf("the fork's save:\n%s", text)
 				}
+			}
+		})
+	}
+}
+
+// TestRealActionsCache is TestRealRunnersCache with GitHub's own
+// actions/cache, fetched from github.com: it needs the network and node,
+// so it runs only with HAGANE_ACTIONS_NETWORK=1.
+func TestRealActionsCache(t *testing.T) {
+	if os.Getenv("HAGANE_ACTIONS_NETWORK") != "1" {
+		t.Skip("HAGANE_ACTIONS_NETWORK isn't 1")
+	}
+	const config = "cache:\n  enabled: false\nrunner:\n  envs:\n    ACTIONS_CACHE_URL: %s\n"
+	for _, c := range []struct{ name, env string }{
+		{"forgejo-runner", "HAGANE_FORGEJO_RUNNER"},
+		{"gitea-runner", "HAGANE_GITEA_RUNNER"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			bin := os.Getenv(c.env)
+			if bin == "" {
+				t.Skipf("%s is unset (make runners)", c.env)
+			}
+			blobs, err := blobstore.NewDir(t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			e := newEnvWith(t, actions.Options{Blobs: blobs})
+			widgets := uuid.MustParse(fixture.RepoWidgets)
+			tok, err := e.token(fixture.Alice, nil, &widgets, "standard")
+			if err != nil {
+				t.Fatal(err)
+			}
+			out := startRunner(t, e, bin, c.name, tok, fmt.Sprintf(config, actions.CacheURL(e.url)))
+			sha := strings.Repeat("a", 40)
+			// Each run's workspace is its own, so a hit is the cache's.
+			for _, s := range []struct{ event, ref, trust, steps, want string }{
+				{"push", "refs/heads/main", "trusted", `
+      - run: mkdir -p deps && echo main-built > deps/f
+      - uses: actions/cache/save@v4
+        with: {path: deps, key: deps-1}
+      - run: echo "saved deps"`, "saved deps"},
+				{"pull_request", "refs/pull/1/head", "fork", `
+      - uses: actions/cache/restore@v4
+        with: {path: deps, key: deps-1}
+      - run: |
+          echo "restored: $(cat deps/f)"
+      - run: mkdir -p tools && echo poison > tools/f
+      - uses: actions/cache/save@v4
+        with: {path: tools, key: tools-1}`, "restored: main-built"},
+				{"push", "refs/heads/main", "trusted", `
+      - uses: actions/cache/restore@v4
+        with: {path: tools, key: tools-1}
+      - run: |
+          if [ -f tools/f ]; then echo "restored: $(cat tools/f)"; else echo "restored: none"; fi`, "restored: none"},
+			} {
+				r := actions.Run{Repo: widgets, Workflow: ".github/workflows/cache.yml", Name: "cache", Event: s.event, Ref: s.ref,
+					Sha: sha, Source: sha, Trust: s.trust, Jobs: []actions.Job{{Key: "cache", Name: "cache", Class: "standard",
+						RunsOn: []string{"hagane-test"}, Payload: []byte("name: cache\non: [push, pull_request]\njobs:\n  cache:\n    name: cache\n" +
+							"    runs-on: hagane-test\n    steps:" + s.steps + "\n")}}}
+				if s.event == "pull_request" {
+					r.Payload = map[string]any{"action": "opened", "number": 1, "pull_request": map[string]any{"number": 1,
+						"head": map[string]any{"ref": "feature/x", "sha": sha}, "base": map[string]any{"ref": "main"}}}
+				}
+				run, _, err := e.svc.Enqueue(ctx, r)
+				if err != nil {
+					t.Fatal(err)
+				}
+				text := e.awaitLog(t, run, s.want, out)
+				t.Logf("%s (%s):\n%s", s.event, s.trust, text)
 			}
 		})
 	}
