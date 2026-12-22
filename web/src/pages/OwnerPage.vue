@@ -152,10 +152,12 @@ const teams = usePaged(
   border-bottom: var(--border-width) solid var(--color-border-default);
 }
 
+/* On a phone the actions wrap under the name rather than off the page. */
 .title-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--space-2) var(--space-3);
   padding-top: var(--space-4);
   padding-bottom: var(--space-2);
 }
@@ -173,6 +175,9 @@ const teams = usePaged(
 }
 
 .title {
+  flex: 1 1 12rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
   font-size: var(--font-size-h2);
   line-height: var(--line-height-h2);
 }
