@@ -539,9 +539,17 @@ func (p *parser) subMakefile(dir, file string) string {
 		}
 		return path.Join(base, file)
 	}
+	// Names from the directory, not Stat: on a case-insensitive
+	// filesystem Stat("makefile") finds Makefile under the wrong name.
+	entries, err := fs.ReadDir(p.fsys, base)
+	if err != nil {
+		return ""
+	}
 	for _, name := range []string{"GNUmakefile", "makefile", "Makefile"} {
-		if st, err := fs.Stat(p.fsys, path.Join(base, name)); err == nil && st.Mode().IsRegular() {
-			return path.Join(base, name)
+		for _, e := range entries {
+			if e.Name() == name && e.Type().IsRegular() {
+				return path.Join(base, name)
+			}
 		}
 	}
 	return ""
