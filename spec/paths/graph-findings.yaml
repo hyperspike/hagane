@@ -1,0 +1,94 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/OwnerParam'
+  - $ref: '../openapi.yaml#/components/parameters/RepoParam'
+get:
+  operationId: listGraphFindings
+  summary: List a branch's findings
+  description: |
+    CI's lint and security findings on a branch, as its latest upload per
+    tool left them, each with the declaration it falls in. Filter by path,
+    node, rule, tool, severity or category. With `baseline`, findings that
+    branch also has are marked `in_baseline`, and `new` counts the others;
+    tools that uploaded to only one side are `not_compared`. Findings are
+    for the repo's writers: they can name weaknesses not yet fixed.
+  tags: [graph]
+  x-permission: repo.findings.read
+  x-surface: both
+  x-agent: allow
+  parameters:
+    - $ref: '../openapi.yaml#/components/parameters/GraphBranchParam'
+    - name: path
+      in: query
+      description: 'Only findings in this file, or under this directory with a trailing `/`.'
+      schema: {type: string, maxLength: 1000}
+    - name: node
+      in: query
+      description: 'Only findings inside this node: a key, or a name only one node has.'
+      schema: {type: string, maxLength: 255}
+    - name: rule
+      in: query
+      schema: {type: string, maxLength: 200}
+    - name: tool
+      in: query
+      schema: {type: string, maxLength: 100}
+    - name: severity
+      in: query
+      schema: {type: string, enum: [error, warning, note]}
+    - name: category
+      in: query
+      schema: {type: string, enum: [security, correctness, style]}
+    - name: include_suppressed
+      in: query
+      description: Also list findings the tool marked suppressed.
+      schema: {type: boolean, default: false}
+    - name: baseline
+      in: query
+      description: A branch whose findings already exist.
+      schema: {type: string, maxLength: 255}
+    - name: limit
+      in: query
+      schema: {type: integer, minimum: 1, maximum: 500, default: 50}
+    - $ref: '../openapi.yaml#/components/parameters/IfNoneMatchParam'
+  responses:
+    '200':
+      description: The findings.
+      headers:
+        ETag: {$ref: '../openapi.yaml#/components/headers/ETag'}
+        Cache-Control: {$ref: '../openapi.yaml#/components/headers/CacheControl'}
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/GraphFindingList'}
+    '304': {$ref: '../openapi.yaml#/components/responses/NotModifiedResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+post:
+  operationId: uploadGraphFindings
+  summary: Upload a branch's findings
+  description: |
+    What CI's linters and security scanners found on a branch at a commit,
+    as a SARIF 2.1.0 log. Per tool, the upload replaces that tool's last one
+    on the branch, and says what it introduced and fixed. Each finding is
+    placed in the declaration of the branch's code graph it falls in, so
+    the branch needs a graph: 404 `graph_not_built` until it has one. An
+    Actions job uploads with `permissions: {security-events: write}`.
+    Agents can't: findings are evidence reviews rely on.
+  tags: [graph]
+  x-permission: repo.findings.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: graph.findings.uploaded}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/GraphFindingsUpload'}
+  responses:
+    '200':
+      description: Stored.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/GraphFindingsUploadResult'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

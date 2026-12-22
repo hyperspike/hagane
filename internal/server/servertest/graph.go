@@ -8,15 +8,18 @@ import (
 
 	"github.com/hyperspike/hagane/internal/codeboard/access"
 	"github.com/hyperspike/hagane/internal/codeboard/codegraph"
+	"github.com/hyperspike/hagane/internal/codeboard/findings"
 	"github.com/hyperspike/hagane/internal/codeboard/testdb"
 )
 
 // GraphDB is a fresh code graph database (internal/codeboard/testdb), with
-// a service on its web-facing role. It skips t without TEST_DATABASE_URL
-// (make graph-db; make test-graph sets it).
-func GraphDB(t testing.TB) *codegraph.Service {
+// the graph's and findings' services on its web-facing role. It skips t
+// without TEST_DATABASE_URL (make graph-db; make test-graph sets it).
+func GraphDB(t testing.TB) (*codegraph.Service, *findings.Service) {
 	t.Helper()
-	return codegraph.NewService(testdb.NewDB(t).App)
+	pool := testdb.NewDB(t).App
+	cg := codegraph.NewService(pool)
+	return cg, findings.New(pool, cg)
 }
 
 // IngestGraph writes a branch graph of a Hagane repo as the builder would,

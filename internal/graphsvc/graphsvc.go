@@ -19,20 +19,22 @@ import (
 	"github.com/hyperspike/hagane/internal/api"
 	"github.com/hyperspike/hagane/internal/codeboard/access"
 	"github.com/hyperspike/hagane/internal/codeboard/codegraph"
+	"github.com/hyperspike/hagane/internal/codeboard/findings"
 	"github.com/hyperspike/hagane/internal/server"
 )
 
 // Service is a server.Graph over a graph database.
 type Service struct {
-	graph *codegraph.Service
-	git   server.Git
+	graph    *codegraph.Service
+	findings *findings.Service
+	git      server.Git
 }
 
-// New serves graph's reads. Source is read from git at the commit each
-// graph reflects (graph.Files is set to read it); without git, a graph has
-// no source to show.
-func New(graph *codegraph.Service, git server.Git) *Service {
-	s := &Service{graph: graph, git: git}
+// New serves graph's reads, and its findings with fs (nil: none). Source
+// is read from git at the commit each graph reflects (graph.Files is set
+// to read it); without git, a graph has no source to show.
+func New(graph *codegraph.Service, fs *findings.Service, git server.Git) *Service {
+	s := &Service{graph: graph, findings: fs, git: git}
 	if git != nil {
 		graph.Files = s.readFile
 	}

@@ -23,12 +23,14 @@ var scopes = map[string][2][]string{
 	"statuses":      {{"repo.contents.read"}, {"repo.contents.read", "repo.statuses.write"}},
 	"checks":        {{"repo.contents.read"}, {"repo.contents.read", "repo.statuses.write"}},
 	"actions":       {{"repo.actions.read"}, {"repo.actions.read", "repo.actions.write"}},
+	// Code scanning's key: the code graph's findings (SARIF uploads).
+	"security-events": {{"repo.findings.read"}, {"repo.findings.read", "repo.findings.write"}},
 }
 
 // id-token is JobIDToken's.
 var grantsNothing = map[string]bool{
 	"attestations": true, "deployments": true, "discussions": true, "id-token": true, "models": true,
-	"packages": true, "pages": true, "repository-projects": true, "security-events": true,
+	"packages": true, "pages": true, "repository-projects": true,
 }
 
 // DefaultPermissions are a job's when no permissions: says otherwise.
@@ -178,6 +180,10 @@ func all(level int) []string {
 	return out
 }
 
+// isRead says p only reads, so a run that may not write keeps it.
+// Findings are the repo's writers' (they can name weaknesses not yet
+// fixed), so reading them counts as a write here: an untrusted run, such
+// as a fork's pull request, never sees them.
 func isRead(p string) bool {
-	return len(p) > 5 && p[len(p)-5:] == ".read"
+	return len(p) > 5 && p[len(p)-5:] == ".read" && p != "repo.findings.read"
 }

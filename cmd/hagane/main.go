@@ -104,6 +104,7 @@ import (
 	"github.com/hyperspike/hagane/internal/actions"
 	"github.com/hyperspike/hagane/internal/blobstore"
 	"github.com/hyperspike/hagane/internal/codeboard/codegraph"
+	"github.com/hyperspike/hagane/internal/codeboard/findings"
 	graphdb "github.com/hyperspike/hagane/internal/codeboard/postgres"
 	"github.com/hyperspike/hagane/internal/graphsvc"
 	"log/slog"
@@ -251,7 +252,8 @@ func openGraph(ctx context.Context, git server.Git) (server.Graph, func(), error
 		pool.Close()
 		return nil, nil, fmt.Errorf("graph database: %w", err)
 	}
-	return graphsvc.New(codegraph.NewService(pool), git), pool.Close, nil
+	cg := codegraph.NewService(pool)
+	return graphsvc.New(cg, findings.New(pool, cg), git), pool.Close, nil
 }
 
 // fixtureAliceGitdb is alice's gitdb id with the fake git.

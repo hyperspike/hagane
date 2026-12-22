@@ -27,7 +27,7 @@ func TestGraphService(t *testing.T) {
 		Extractor: "codeboard/1", Commit: c1, Full: true,
 		Files: []codegraph.File{goFile("charge.go", []string{"Charge"}, nil)}})
 
-	svc := graphsvc.New(f.graphs, nil)
+	svc := graphsvc.New(f.graphs, nil, nil)
 	repo := func(path string) server.GraphRepo {
 		return server.GraphRepo{RepoKey: server.RepoKey{ID: testdb.RepoID(path).String()},
 			OrgID: testdb.OrgID(path).String(), Caller: uuid.NewString(), CallerKind: "user"}

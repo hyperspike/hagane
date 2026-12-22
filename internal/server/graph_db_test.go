@@ -19,8 +19,8 @@ import (
 // lib.Clean. It skips without the graph database (make test-graph).
 func newGraphHarness(t *testing.T) *harness {
 	t.Helper()
-	cg := servertest.GraphDB(t)
-	s := servertest.NewWithGraph(t, func(git server.Git) server.Graph { return graphsvc.New(cg, git) })
+	cg, fs := servertest.GraphDB(t)
+	s := servertest.NewWithGraph(t, func(git server.Git) server.Graph { return graphsvc.New(cg, fs, git) })
 	s.Git.Push(fixture.RepoWidgets, "main", "Add lib", map[string]string{
 		"app/main.go": "package main\n\nimport \"widgets/lib\"\n\nfunc main() { lib.Run() }\n",
 		"lib/lib.go":  "package lib\n\nfunc Run() {\n\tClean()\n}\n\n\n\n\n\nfunc Helper() {}\n",
@@ -205,5 +205,48 @@ func TestGraphReadsOnTheGraphDatabase(t *testing.T) {
 	carol := h.as(fixture.TokenCarol)
 	if r, _ := carol.ListGraphDependentsWithResponse(ctx, "acme", "widgets", clean, nil); r.StatusCode() != 404 || code(t, r.Body) != "not_found" {
 		t.Fatalf("carol: %d %s", r.StatusCode(), r.Body)
+	}
+}
+
+// TestGraphFindings: CI uploads a branch's SARIF; the repo's writers list
+// it, each finding in its declaration; agents can't upload, and readers
+// who can't write can't list.
+func TestGraphFindings(t *testing.T) {
+	h := newGraphHarness(t)
+	bob := h.as(fixture.TokenBob)
+	tip := h.srv.Git.Tip(fixture.RepoWidgets, "main")
+	sarif := map[string]any{"version": "2.1.0", "runs": []any{map[string]any{
+		"tool": map[string]any{"driver": map[string]any{"name": "vet", "rules": []any{map[string]any{"id": "nilness"}}}},
+		"results": []any{map[string]any{"ruleId": "nilness", "level": "error", "message": map[string]any{"text": "nil dereference"},
+			"locations": []any{map[string]any{"physicalLocation": map[string]any{
+				"artifactLocation": map[string]any{"uri": "lib/util.go"}, "region": map[string]any{"startLine": 3}}}}}},
+	}}}
+	up, err := bob.UploadGraphFindingsWithResponse(ctx, "acme", "widgets", client.GraphFindingsUpload{Ref: "main", CommitId: tip, Sarif: sarif})
+	if err != nil || up.StatusCode() != 200 || len(up.JSON200.Tools) != 1 || up.JSON200.Tools[0].Stored != 1 || !up.JSON200.Tools[0].Baseline {
+		t.Fatalf("upload: %v %s", err, up.Body)
+	}
+	if last := h.srv.Last(t); last.Event != "graph.findings.uploaded" || last.Actor != "bob" {
+		t.Fatalf("audit: %+v", last)
+	}
+	l, err := bob.ListGraphFindingsWithResponse(ctx, "acme", "widgets", nil)
+	if err != nil || l.StatusCode() != 200 || len(l.JSON200.Findings) != 1 || val(l.JSON200.Findings[0].Node) != "lib/util.go::Clean" {
+		t.Fatalf("list: %v %s", err, l.Body)
+	}
+	// The branch needs a graph; the SARIF must parse.
+	if r, _ := bob.UploadGraphFindingsWithResponse(ctx, "acme", "widgets", client.GraphFindingsUpload{Ref: "dev", CommitId: tip, Sarif: sarif}); r.StatusCode() != 404 ||
+		code(t, r.Body) != "graph_not_built" {
+		t.Fatalf("no graph: %d %s", r.StatusCode(), r.Body)
+	}
+	if r, _ := bob.UploadGraphFindingsWithResponse(ctx, "acme", "widgets", client.GraphFindingsUpload{Ref: "main", CommitId: tip,
+		Sarif: map[string]any{"runs": "no"}}); r.StatusCode() != 400 {
+		t.Fatalf("bad SARIF: %d %s", r.StatusCode(), r.Body)
+	}
+	// Agents can't upload: findings are evidence reviews rely on.
+	if r, _ := h.as(fixture.TokenAgentBob).UploadGraphFindingsWithResponse(ctx, "acme", "widgets", client.GraphFindingsUpload{Ref: "main", CommitId: tip, Sarif: sarif}); r.StatusCode() != 403 {
+		t.Fatalf("agent upload: %d %s", r.StatusCode(), r.Body)
+	}
+	// Carol reads the public site, but findings are its writers'.
+	if r, _ := h.as(fixture.TokenCarol).ListGraphFindingsWithResponse(ctx, "acme", "site", nil); r.StatusCode() != 403 && r.StatusCode() != 404 {
+		t.Fatalf("carol's findings on site: %d %s", r.StatusCode(), r.Body)
 	}
 }

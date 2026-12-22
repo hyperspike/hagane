@@ -502,6 +502,8 @@ paths:
     $ref: paths/graph-impact.yaml
   /repos/{owner}/{repo}/graph/rules:
     $ref: paths/graph-rules.yaml
+  /repos/{owner}/{repo}/graph/findings:
+    $ref: paths/graph-findings.yaml
   /repos/{owner}/{repo}/pulls/{number}/impact:
     $ref: paths/repo-pull-impact.yaml
   /user/approvals:
@@ -562,6 +564,7 @@ components:
             repo:status: Set commit statuses, as CI does, and read the code they are about.
             org:webhooks: See and manage orgs' webhooks.
             repo:runners: See, register and remove repositories' Actions runners.
+            repo:findings: Upload and read CI's lint and security findings, as CI does, and read the code they are about.
             org:runners: See, register and remove orgs' Actions runners.
             actions:read: See repositories' workflow runs, jobs and logs.
             actions:write: Also cancel workflow runs and run them again.
@@ -1378,6 +1381,18 @@ components:
       $ref: components/graph.yaml#/GraphRules
     GraphLookup:
       $ref: components/graph.yaml#/GraphLookup
+    GraphFindingsUpload:
+      $ref: components/graph.yaml#/GraphFindingsUpload
+    GraphFindingsToolResult:
+      $ref: components/graph.yaml#/GraphFindingsToolResult
+    GraphFindingsUploadResult:
+      $ref: components/graph.yaml#/GraphFindingsUploadResult
+    GraphFinding:
+      $ref: components/graph.yaml#/GraphFinding
+    GraphFindingCount:
+      $ref: components/graph.yaml#/GraphFindingCount
+    GraphFindingList:
+      $ref: components/graph.yaml#/GraphFindingList
     Team:
       $ref: components/teams.yaml#/Team
     TeamPage:

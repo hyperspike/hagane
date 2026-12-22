@@ -6401,6 +6401,154 @@
     }
   },
   {
+    "name": "list_graph_findings",
+    "title": "List a branch's findings",
+    "description": "List a branch's findings. CI's lint and security findings on a branch, as its latest upload per\ntool left them, each with the declaration it falls in. Filter by path,\nnode, rule, tool, severity or category. With `baseline`, findings that\nbranch also has are marked `in_baseline`, and `new` counts the others;\ntools that uploaded to only one side are `not_compared`. Findings are\nfor the repo's writers: they can name weaknesses not yet fixed.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "baseline": {
+          "description": "A branch whose findings already exist.",
+          "maxLength": 255,
+          "type": "string"
+        },
+        "category": {
+          "enum": [
+            "security",
+            "correctness",
+            "style"
+          ],
+          "type": "string"
+        },
+        "if_none_match": {
+          "description": "An `ETag` from an earlier read; 304 when it still holds.",
+          "type": "string"
+        },
+        "include_suppressed": {
+          "default": false,
+          "description": "Also list findings the tool marked suppressed.",
+          "type": "boolean"
+        },
+        "limit": {
+          "default": 50,
+          "maximum": 500,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "node": {
+          "description": "Only findings inside this node: a key, or a name only one node has.",
+          "maxLength": 255,
+          "type": "string"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "path": {
+          "description": "Only findings in this file, or under this directory with a trailing `/`.",
+          "maxLength": 1000,
+          "type": "string"
+        },
+        "ref": {
+          "description": "A branch name; empty is the default branch. Graphs are kept for branch heads only.",
+          "maxLength": 255,
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        },
+        "rule": {
+          "maxLength": 200,
+          "type": "string"
+        },
+        "severity": {
+          "enum": [
+            "error",
+            "warning",
+            "note"
+          ],
+          "type": "string"
+        },
+        "tool": {
+          "maxLength": 100,
+          "type": "string"
+        }
+      },
+      "required": [
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "baseline": {
+          "in": "query",
+          "name": "baseline"
+        },
+        "category": {
+          "in": "query",
+          "name": "category"
+        },
+        "if_none_match": {
+          "in": "header",
+          "name": "If-None-Match"
+        },
+        "include_suppressed": {
+          "in": "query",
+          "name": "include_suppressed"
+        },
+        "limit": {
+          "in": "query",
+          "name": "limit"
+        },
+        "node": {
+          "in": "query",
+          "name": "node"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "path": {
+          "in": "query",
+          "name": "path"
+        },
+        "ref": {
+          "in": "query",
+          "name": "ref"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        },
+        "rule": {
+          "in": "query",
+          "name": "rule"
+        },
+        "severity": {
+          "in": "query",
+          "name": "severity"
+        },
+        "tool": {
+          "in": "query",
+          "name": "tool"
+        }
+      },
+      "id": "listGraphFindings",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/graph/findings"
+    }
+  },
+  {
     "name": "list_graph_hubs",
     "title": "List the hubs of a code graph",
     "description": "List the hubs of a code graph. The components everything flows through, by hub score: PageRank over\ndependency edges (calls, references, imports and so on), so a node ranks\nhigh when code that matters depends on it, 1 being average. `by_degree`\nranks by edge count instead. Test and generated code is left out unless\n`include_plumbing`, and files unless `include_files`.",

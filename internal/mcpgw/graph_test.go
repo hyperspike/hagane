@@ -23,8 +23,8 @@ import (
 // another org's repo, though that repo has a graph too.
 func TestAgentReadsTheGraphOverMCP(t *testing.T) {
 	ctx := context.Background()
-	cg := servertest.GraphDB(t)
-	fx := servertest.NewWithGraph(t, func(git server.Git) server.Graph { return graphsvc.New(cg, git) })
+	cg, fs := servertest.GraphDB(t)
+	fx := servertest.NewWithGraph(t, func(git server.Git) server.Graph { return graphsvc.New(cg, fs, git) })
 	mux := http.NewServeMux()
 	mux.Handle("/api/", server.New(fx.Server))
 	ts := httptest.NewServer(mux)

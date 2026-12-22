@@ -29,6 +29,7 @@ type Graph interface {
 	// (codegraph.Service.Impact): ErrNoGraph when the base has none.
 	Impact(ctx context.Context, repo GraphRepo, in GraphImpactInput) (api.GraphImpact, error)
 	GraphReads
+	GraphFindings
 }
 
 // GraphRepo is the repo a graph read is about, as the handler authorized

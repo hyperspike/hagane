@@ -86,6 +86,12 @@ permissions:
   repo.statuses.write:
     resource: repo
     description: Set commit statuses (a CI result for a commit and a context).
+  repo.findings.read:
+    resource: repo
+    description: See CI's lint and security findings on the repo's branches.
+  repo.findings.write:
+    resource: repo
+    description: Upload a branch's findings (SARIF) at a commit, replacing each tool's last upload.
   repo.webhooks.read:
     resource: repo
     description: See the repo's webhooks and their deliveries.
@@ -298,6 +304,8 @@ scopes:
     permissions: [org.webhooks.read, org.webhooks.write]
   repo:runners:
     permissions: [repo.runners.write]
+  repo:findings:
+    permissions: [repo.findings.read, repo.findings.write, repo.contents.read, repo.metadata.read]
   org:runners:
     permissions: [org.runners.write]
   actions:read:
@@ -376,7 +384,7 @@ roles:
       extends: read
       permissions: [repo.branches.write, repo.branches.delete, repo.collaborators.read,
                     repo.issues.triage, repo.labels.write, repo.pulls.merge, repo.statuses.write, repo.actions.write,
-                    repo.actions.approve]
+                    repo.actions.approve, repo.findings.read, repo.findings.write]
     maintain:
       extends: write
       permissions: [repo.settings.write, repo.rulesets.read]
