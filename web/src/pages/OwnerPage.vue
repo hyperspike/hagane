@@ -40,6 +40,17 @@ const repos = usePaged(
       ? call(api.GET("/orgs/{org}/repos", { params: { path: { org: org.value }, query: { limit: 50, ...(cursor ? { cursor } : {}) } } }))
       : Promise.resolve({ items: [] }),
 );
+// Repositories offered to the org, for those who may accept them: a
+// prompt, since an offered repository can't be pushed to until decided.
+const canRespond = computed(() => !!info.data?.viewer_permissions.includes("org.transfers.respond"));
+const offers = useLoad(
+  () => [org.value, canRespond.value],
+  () =>
+    canRespond.value
+      ? call(api.GET("/orgs/{org}/transfers", { params: { path: { org: org.value }, query: { limit: 100 } } })).catch(() => ({ items: [] }))
+      : Promise.resolve({ items: [] }),
+);
+const offered = computed(() => (offers.data?.items ?? []).filter((t) => t.state === "pending"));
 // Teams load only when shown: most callers may not list them.
 const teams = usePaged(
   () => (tab.value === "teams" ? org.value : ""),
@@ -79,6 +90,15 @@ const teams = usePaged(
       </div>
     </div>
     <div class="container page stack">
+      <p v-if="offered.length" class="box box-row offers small" role="status">
+        <Icon name="repo" />
+        <span v-if="offered.length === 1">
+          <strong>{{ offered[0]!.from.login }}/{{ offered[0]!.name }}</strong> is offered to {{ org }}, waiting for you to accept it.
+        </span>
+        <span v-else>{{ offered.length }} repositories are offered to {{ org }}, waiting for you to accept them.</span>
+        <span class="spacer" />
+        <RouterLink :to="orgSettingsLink(org, 'transfers')" class="btn btn-small">Review</RouterLink>
+      </p>
       <template v-if="tab === 'repos'">
         <ErrorState v-if="repos.error" :error="repos.error" />
         <Loading v-else-if="repos.loading || !info.data" />
@@ -122,6 +142,24 @@ const teams = usePaged(
 </template>
 
 <style scoped>
+.offers {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  border-color: var(--color-accent-border);
+}
+
+.offers > span:not(.spacer) {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.offers > svg {
+  flex: none;
+}
+
 .owner-header {
   border-bottom: var(--border-width) solid var(--color-border-default);
 }

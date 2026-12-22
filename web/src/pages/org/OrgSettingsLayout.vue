@@ -23,6 +23,7 @@ const sections = computed(() =>
     { key: "", label: "General", icon: "gear", show: can("org.delete") || can("org.profile.write") },
     { key: "members", label: "Members", icon: "person", show: can("org.members.read") },
     { key: "teams", label: "Teams", icon: "people", show: can("org.teams.read") },
+    { key: "transfers", label: "Transfers", icon: "repo", show: can("org.transfers.respond") },
     { key: "bots", label: "Bots", icon: "hubot", show: can("org.bots.read") },
     { key: "agents", label: "Agents", icon: "cpu", show: can("org.agents.read") },
     { key: "rules", label: "Rulesets", icon: "shield-lock", show: can("org.rulesets.read") },
@@ -32,9 +33,9 @@ const sections = computed(() =>
     { key: "hooks", label: "Webhooks", icon: "webhook", show: can("org.webhooks.read") },
     { key: "audit", label: "Audit log", icon: "log", show: can("org.audit.read") },
   ].filter((s) => s.show) as {
-    key: "" | "members" | "teams" | "bots" | "agents" | "rules" | "actions-policy" | "runners" | "secrets" | "hooks" | "audit";
+    key: "" | "members" | "transfers" | "teams" | "bots" | "agents" | "rules" | "actions-policy" | "runners" | "secrets" | "hooks" | "audit";
     label: string;
-    icon: "gear" | "person" | "people" | "hubot" | "cpu" | "shield-lock" | "workflow" | "lock" | "webhook" | "log";
+    icon: "gear" | "person" | "people" | "repo" | "hubot" | "cpu" | "shield-lock" | "workflow" | "lock" | "webhook" | "log";
   }[],
 );
 const section = computed(() => {

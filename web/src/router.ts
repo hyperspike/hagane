@@ -45,6 +45,7 @@ export const router = createRouter({
       children: [
         { path: "", name: "org-settings", component: () => import("@/pages/org/OrgGeneral.vue") },
         { path: "members", name: "org-members", component: () => import("@/pages/org/OrgMembers.vue") },
+        { path: "transfers", name: "org-transfers", component: () => import("@/pages/org/OrgTransfers.vue") },
         { path: "teams", name: "org-teams", component: () => import("@/pages/org/OrgTeams.vue") },
         { path: "teams/:team", name: "org-team", component: () => import("@/pages/org/OrgTeam.vue") },
         { path: "bots", name: "org-bots", component: () => import("@/pages/org/OrgBots.vue") },
