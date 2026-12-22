@@ -26,6 +26,9 @@ export interface Section {
 /** The sections, in menu order. */
 export const SECTIONS: Section[] = [
   { key: "orgs", label: "Organizations", icon: "organization", perms: ["enterprise.orgs.create", "enterprise.orgs.restore"] },
+  { key: "bots", label: "Bots", icon: "hubot", perms: ["enterprise.bots.read"] },
+  { key: "roles", label: "Roles", icon: "people", perms: ["enterprise.roles.read"] },
+  { key: "properties", label: "Custom properties", icon: "tag", perms: ["enterprise.properties.read"] },
   { key: "rules", label: "Rulesets", icon: "shield-lock", perms: ["enterprise.rulesets.read"] },
   { key: "audit", label: "Audit log", icon: "log", perms: ["enterprise.audit.read"] },
   { key: "audit-storage", label: "Audit storage", icon: "archive", perms: ["enterprise.audit.read"] },
