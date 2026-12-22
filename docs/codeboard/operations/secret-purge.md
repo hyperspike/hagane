@@ -16,10 +16,10 @@ If the text is a credential, revoke or rotate it **before anything else**. A pur
 
 ## 2. Database content, events, embeddings, jobs
 
-Run `deploy/operations/purge-memory.sql` as the table owner (the role that ran the migrations), once per memory:
+Run `docs/codeboard/operations/purge-memory.sql` as the table owner (the role that ran the migrations), once per memory:
 
 ```sh
-psql "$OPERATOR_URL" -v memory_id=<uuid> -v ticket='<authorization ref>' -f deploy/operations/purge-memory.sql
+psql "$OPERATOR_URL" -v memory_id=<uuid> -v ticket='<authorization ref>' -f docs/codeboard/operations/purge-memory.sql
 ```
 
 In one transaction it:

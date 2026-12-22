@@ -10,7 +10,7 @@ import (
 	"github.com/hyperspike/hagane/internal/codeboard/search"
 )
 
-// TestPurgeRunbookSQL runs deploy/operations/purge-memory.sql (the
+// TestPurgeRunbookSQL runs docs/codeboard/operations/purge-memory.sql (the
 // exceptional purge in docs/operations/secret-purge.md) as the table owner
 // and checks that the text is gone everywhere it is stored, references
 // stay intact, the memory leaves retrieval, the purge is audited, and the
@@ -39,7 +39,7 @@ func TestPurgeRunbookSQL(t *testing.T) {
 		}
 	}
 
-	raw, err := os.ReadFile("../../deploy/operations/purge-memory.sql")
+	raw, err := os.ReadFile("../../../../docs/codeboard/operations/purge-memory.sql")
 	if err != nil {
 		t.Fatal(err)
 	}

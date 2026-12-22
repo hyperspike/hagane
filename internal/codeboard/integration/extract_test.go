@@ -79,7 +79,7 @@ func TestExtractAndIngestThisRepository(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	_, im, err := f.graphs.Affected(context.Background(), f.writer, ref, "internal/codegraph::validate", 2, 50)
+	_, im, err := f.graphs.Affected(context.Background(), f.writer, ref, "internal/codeboard/codegraph::validate", 2, 50)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -87,10 +87,10 @@ func TestExtractAndIngestThisRepository(t *testing.T) {
 	for _, d := range im.Dependents {
 		callers = append(callers, d.Key)
 	}
-	if !slices.Contains(callers, "internal/codegraph::Service.Ingest") {
+	if !slices.Contains(callers, "internal/codeboard/codegraph::Service.Ingest") {
 		t.Fatalf("callers of validate: %v", callers)
 	}
-	_, path, err := f.graphs.ShortestPath(context.Background(), f.writer, ref, "internal/rpc::graphService.Ingest", "internal/codegraph::validate", 0, []string{"calls"}, true)
+	_, path, err := f.graphs.ShortestPath(context.Background(), f.writer, ref, "internal/codeboard/rpc::graphService.Ingest", "internal/codeboard/codegraph::validate", 0, []string{"calls"}, true)
 	if err != nil || !path.Found || path.Direction != "forward" {
 		t.Fatalf("the Ingest RPC should reach validate through calls: %+v %v", path, err)
 	}
@@ -117,7 +117,7 @@ func TestExtractAndIngestThisRepository(t *testing.T) {
 	// methods there is a directed 12-hop path by way of the decision record
 	// that names the alert (code-graph-monitors.md), which pgGraph finds
 	// once nothing cuts the search short (migration 00051).
-	const route, alert = "internal/portal::route:GET /login", "deploy/helm/codeboard/files/prometheus-rules.yaml::alert:CodeboardHighErrorRate"
+	const route, alert = "internal/codeboard/portal::route:GET /login", "deploy/observability/codeboard-rules.yaml::alert:CodeboardHighErrorRate"
 	codeKinds := []string{"calls", "invokes", "indirect_call", "middleware", "defines", "references"}
 	if _, path, err = f.graphs.ShortestPath(context.Background(), f.writer, ref, route, alert, 0, codeKinds, true); err != nil || path.Found {
 		t.Fatalf("a directed path from the route to the alert: %+v %v", path, err)
@@ -131,13 +131,13 @@ func TestExtractAndIngestThisRepository(t *testing.T) {
 		keys = append(keys, st.Node.Key)
 	}
 	last := path.Steps[len(path.Steps)-1]
-	if !slices.Contains(keys, "internal/telemetry::Metrics.HTTPMiddleware") || !last.Reverse || last.Via != "references" || path.Steps[1].Reverse {
+	if !slices.Contains(keys, "internal/codeboard/telemetry::Metrics.HTTPMiddleware") || !last.Reverse || last.Via != "references" || path.Steps[1].Reverse {
 		t.Fatalf("route to alert steps: %+v", path.Steps)
 	}
 
 	// The alert's tests are those of the code defining its metric, and the
 	// test asserting on the metric's name comes first.
-	const sampleTest = "integration/security::TestTelemetrySampleWorkload"
+	const sampleTest = "internal/codeboard/integration/security::TestTelemetrySampleWorkload"
 	_, onAlert, err := f.graphs.Affected(context.Background(), f.writer, ref, alert, 3, 100)
 	if err != nil {
 		t.Fatal(err)
@@ -146,7 +146,7 @@ func TestExtractAndIngestThisRepository(t *testing.T) {
 	for _, v := range onAlert.MetricSources {
 		sources = append(sources, v.Key)
 	}
-	if !slices.Contains(sources, "internal/telemetry::Metrics.httpRequests") {
+	if !slices.Contains(sources, "internal/codeboard/telemetry::Metrics.httpRequests") {
 		t.Fatalf("alert metric sources: %v", sources)
 	}
 	if len(onAlert.Tests) == 0 || onAlert.Tests[0].Key != sampleTest {
@@ -172,11 +172,11 @@ func TestExtractAndIngestThisRepository(t *testing.T) {
 		t.Fatalf("route monitors: %+v %v", onRoute.Monitors, err)
 	}
 	change, err := f.graphs.Impact(context.Background(), f.writer, codegraph.ImpactInput{Scope: ref.Scope, Repo: ref.Repo,
-		Files: []string{"internal/telemetry/metrics.go"}})
+		Files: []string{"internal/codeboard/telemetry/metrics.go"}})
 	if err != nil || !hasAlert(change.Monitors) {
 		t.Fatalf("impact monitors: %+v %v", change.Monitors, err)
 	}
-	_, onValidate, err := f.graphs.Affected(context.Background(), f.writer, ref, "internal/codegraph::validate", 3, 100)
+	_, onValidate, err := f.graphs.Affected(context.Background(), f.writer, ref, "internal/codeboard/codegraph::validate", 3, 100)
 	if err != nil || len(onValidate.Monitors) != 0 {
 		t.Fatalf("validate records no metric: %+v %v", onValidate.Monitors, err)
 	}

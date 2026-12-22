@@ -95,6 +95,13 @@ grammars: ## Rebuild the code graph's tree-sitter grammar modules (needs clang w
 stdlib: ## Rewrite the Go extractor's standard library types from the installed Go toolchain (after a Go upgrade).
 	go run ./internal/codeboard/extract/golang/stdlibgen -o internal/codeboard/extract/golang/stdlib.bin.gz
 
+PROMETHEUS_IMAGE := prom/prometheus:v3.5.0
+
+.PHONY: check-alerts
+check-alerts: ## Validate and unit-test the code graph's example alert rules with promtool (Docker).
+	docker run --rm -v $(CURDIR)/deploy/observability:/rules -w /rules --entrypoint promtool $(PROMETHEUS_IMAGE) check rules codeboard-rules.yaml
+	docker run --rm -v $(CURDIR)/deploy/observability:/rules -w /rules --entrypoint promtool $(PROMETHEUS_IMAGE) test rules codeboard-rules-test.yaml
+
 .PHONY: runners
 runners: ## Build forgejo-runner and gitea-runner into bin/runners, for the Actions tests.
 	GOBIN=$(RUNNERS)/forgejo go install code.forgejo.org/forgejo/runner/v13@$(FORGEJO_RUNNER_VERSION)
