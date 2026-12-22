@@ -183,4 +183,11 @@ func TestMergeQueue(t *testing.T) {
 	if kinds["merge_group.checks_requested"] != 3 || kinds["pull.merged"] != 2 || kinds["pull.enqueued"] != 4 || kinds["pull.dequeued"] != 2 {
 		t.Fatalf("events %v", kinds)
 	}
+	// Each landing's push, on its batch's last entry, for the trigger
+	// worker to run as the enqueuer's (00068).
+	var pushes int
+	if err := h.srv.DB.Super.QueryRow(ctx, `SELECT count(*) FROM events WHERE type = 'pull.merged' AND payload->'push'->>'ref' = 'refs/heads/main'
+		AND payload->'push'->>'after' = payload->>'sha' AND payload->'push'->>'before' = payload->'pull'->'base'->>'sha'`).Scan(&pushes); err != nil || pushes != 2 {
+		t.Fatalf("queue merges' pushes: %d %v", pushes, err)
+	}
 }

@@ -137,7 +137,8 @@ func TestActionsRequiredWorkflows(t *testing.T) {
 }
 
 // TestActionsRequiredWorkflowsPass: once the required run succeeds, the
-// merge goes through.
+// merge goes through, and the merge's push to main runs as the merger's
+// (Hagane merges as itself: 00068).
 func TestActionsRequiredWorkflowsPass(t *testing.T) {
 	r := newActionsRig(t)
 	h, git := r.h, r.h.srv.Git
@@ -148,6 +149,9 @@ func TestActionsRequiredWorkflowsPass(t *testing.T) {
 	git.UserIDs = map[string]int64{"bob": 42}
 	r.drain(t)
 	pin := git.Push(fixture.RepoHandbook, "main", "Scan", map[string]string{".github/workflows/scan.yml": scanCI})
+	key := "acme/handbook/.github/workflows/scan.yml@" + pin
+	git.PushAs(fixture.RepoWidgets, "main", "CI on main", map[string]string{".github/workflows/main.yml": "name: Main\non:\n  push:\n    branches: [main]\njobs:\n  m: {runs-on: linux, steps: [{run: m}]}\n"}, 42)
+	r.drain(t)
 	rs, err := alice.CreateOrgRulesetWithResponse(ctx, "acme", client.CreateRuleset{Name: "scan", Conditions: client.RulesetConditions{
 		RefName: client.PatternCondition{Include: []string{"~DEFAULT_BRANCH"}}, RepositoryName: &client.PatternCondition{Include: []string{"~ALL"}}},
 		Rules: []client.RulesetRule{{Type: client.RuleRequiredWorkflows, Parameters: &client.PullRequestRuleParameters{
@@ -161,11 +165,14 @@ func TestActionsRequiredWorkflowsPass(t *testing.T) {
 	want(t, "a pull request", cr, err, 201)
 	r.drain(t)
 	run := r.runner(t, "widgets", client.RunnerStandard)
-	task := run.fetch(t)
-	if task == nil {
-		t.Fatal("the required workflow didn't run")
+	ran := 0
+	for task := run.fetch(t); task != nil; task = run.fetch(t) {
+		run.finish(t, task)
+		ran++
 	}
-	run.finish(t, task)
+	if ran != 2 { // main's push (before the rule): Main; the pull request's scan
+		t.Fatalf("ran %d tasks", ran)
+	}
 	p, err := bob.GetPullWithResponse(ctx, "acme", "widgets", cr.JSON201.Number)
 	want(t, "the pull request", p, err, 200)
 	if p.JSON200.MergeBlockers != nil && len(*p.JSON200.MergeBlockers) != 0 || !p.JSON200.ViewerCan.Merge {
@@ -173,4 +180,13 @@ func TestActionsRequiredWorkflowsPass(t *testing.T) {
 	}
 	mg, err := bob.MergePullWithResponse(ctx, "acme", "widgets", cr.JSON201.Number, nil, client.MergePull{})
 	want(t, "merge", mg, err, 200)
+	r.drain(t)
+	for _, wf := range []string{key, ".github/workflows/main.yml"} {
+		var n int
+		if err := h.srv.DB.Super.QueryRow(ctx, `SELECT count(*) FROM workflow_runs WHERE repo_id = $1 AND event = 'push'
+			AND workflow = $2 AND ref = 'refs/heads/main' AND sha = $3 AND actor_id = $4`, fixture.RepoWidgets, wf,
+			*mg.JSON200.MergeCommitSha, fixture.Bob).Scan(&n); err != nil || n != 1 {
+			t.Errorf("the merge's push ran %s %d times: %v", wf, n, err)
+		}
+	}
 }

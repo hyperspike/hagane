@@ -116,6 +116,18 @@ func (s *Server) triggerEvent(ctx context.Context, svc *actions.Service, ev db.A
 			return nil
 		}
 		ts = []trigger{{event: "push", ref: p.Ref, sha: p.After, before: p.Before}}
+	case "pull.merged":
+		// Hagane merges as itself, so the merge's push event has no actor;
+		// the merge's own event carries the push, for the merger (00068).
+		// A merge pushed by someone outside Hagane has none: its push ran.
+		var p struct {
+			Push *struct{ Ref, Before, After string }
+		}
+		if err := json.Unmarshal(ev.Payload, &p); err != nil || p.Push == nil || p.Push.After == "" ||
+			!strings.HasPrefix(p.Push.Ref, "refs/heads/") {
+			return nil
+		}
+		ts = []trigger{{event: "push", ref: p.Push.Ref, sha: p.Push.After, before: p.Push.Before}}
 	case "pull.opened", "pull.synchronize", "pull.reopened":
 		var p struct {
 			Pull api.Pull `json:"pull"`

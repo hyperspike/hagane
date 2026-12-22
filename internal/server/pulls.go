@@ -770,7 +770,9 @@ func (s *Server) MergePull(ctx context.Context, req api.MergePullRequestObject) 
 		detail["auto_merge"] = true
 	}
 	pullAudited(ctx, i, detail)
-	pullEvent(ctx, "pull.merged", out, nil)
+	// The push the merge made, which the trigger worker runs as the
+	// merger's (gitdb records the merge as Hagane's own).
+	pullEvent(ctx, "pull.merged", out, map[string]any{"push": map[string]any{"ref": fullRef(p.BaseRef), "before": base, "after": sha}})
 	return api.MergePull200JSONResponse(out), nil
 }
 
