@@ -28,6 +28,7 @@ type Graph interface {
 	// Impact is what a change does to the base branch's graph
 	// (codegraph.Service.Impact): ErrNoGraph when the base has none.
 	Impact(ctx context.Context, repo GraphRepo, in GraphImpactInput) (api.GraphImpact, error)
+	GraphReads
 }
 
 // GraphRepo is the repo a graph read is about, as the handler authorized
@@ -73,6 +74,13 @@ type GraphInvalid struct{ Msg string }
 
 func (e *GraphInvalid) Error() string { return e.Msg }
 
+// GraphNotFound is something a graph read names that the graph doesn't
+// have, or can't show: a community number, a node's source. Msg is the
+// problem's detail (404).
+type GraphNotFound struct{ Msg string }
+
+func (e *GraphNotFound) Error() string { return e.Msg }
+
 const (
 	graphNodeLimit    = 50
 	graphNodeLimitMax = 200
@@ -105,6 +113,9 @@ func graphError(err error, branch string) error {
 	}
 	if inv := (*GraphInvalid)(nil); errors.As(err, &inv) {
 		return problem(http.StatusBadRequest, "invalid_request", inv.Msg)
+	}
+	if nf := (*GraphNotFound)(nil); errors.As(err, &nf) {
+		return problem(http.StatusNotFound, "not_found", nf.Msg)
 	}
 	return err
 }

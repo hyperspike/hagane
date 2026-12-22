@@ -4607,6 +4607,63 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/repos/{owner}/{repo}/graph/branches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List a repo's code graphs
+         * @description The repo's branches that have a code graph, one each, with the commit
+         *     each reflects. Hagane builds the graph of every pushed branch head, so a
+         *     branch pushed moments ago may not have one yet.
+         */
+        get: operations["listGraphBranches"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/graph/nodes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Find code graph nodes by name
+         * @description Find a branch's files, functions, methods, types and other nodes by
+         *     name, qualified name or key, case-insensitively. Exact name matches come
+         *     first, then prefix and substring matches, most connected first. When
+         *     nothing matches, approximate matches for typos and fragments come
+         *     instead, each with a 0-1 similarity, and `approximate` is set: check them
+         *     before relying on them. `path_prefix` keeps matches to files under a path,
+         *     for a common name (run, find) where you are working. Use the returned keys
+         *     with the other graph operations.
+         */
+        get: operations["findGraphNodes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/repos/{owner}/{repo}/graph/nodes/{key}": {
         parameters: {
             query?: never;
@@ -4628,6 +4685,304 @@ export interface paths {
          *     `not_found` when its graph has no such node.
          */
         get: operations["getGraphNode"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/graph/nodes/{key}/neighbors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                /** @description A node's key, from another graph read, or a name only one node has. Keys are opaque and belong to one branch's graph. */
+                key: components["parameters"]["GraphNodeKeyParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List a code graph node's neighbours
+         * @description A node's direct neighbours: `out` is what it calls, imports or
+         *     inherits; `in` is what calls, imports or inherits it. Each edge says
+         *     whether it was extracted from the source or inferred.
+         */
+        get: operations["listGraphNeighbors"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/graph/nodes/{key}/traverse": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                /** @description A node's key, from another graph read, or a name only one node has. Keys are opaque and belong to one branch's graph. */
+                key: components["parameters"]["GraphNodeKeyParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Get the subgraph around a code graph node
+         * @description The subgraph around a node: the nodes within `depth` hops, nearest
+         *     first, and the edges among them. Read this instead of many files to see
+         *     how a component is wired. With `diagram=mermaid` it adds a Mermaid
+         *     flowchart of it, declarations grouped by file and inferred edges dashed:
+         *     with `direction=out` and `edge_kind=calls`, a function's call flow.
+         *     `stale` means the graph changed in the last few minutes and the answer
+         *     may not include that code yet: ask again shortly for it.
+         */
+        get: operations["traverseGraph"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/graph/nodes/{key}/dependents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                /** @description A node's key, from another graph read, or a name only one node has. Keys are opaque and belong to one branch's graph. */
+                key: components["parameters"]["GraphNodeKeyParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List what depends on a code graph node
+         * @description Everything that transitively depends on a node (callers, importers,
+         *     subclasses, references, calls through interfaces, tests named after it),
+         *     grouped by file: what a change to it can break. `tests` lists the
+         *     affected test cases, nearest first, looked for further out than `depth`
+         *     because tests sit at the end of call chains, and `test_runs` the commands
+         *     that run just those, per framework. `hotspots` lists the complex, often
+         *     changed functions among the node and its dependents, riskiest first:
+         *     review those most closely. `changes_with` lists files that usually change
+         *     with the node's file though nothing links them, from git history.
+         *     `stale` means the graph changed in the last few minutes and the answer
+         *     may not include that code yet: ask again shortly for it.
+         */
+        get: operations["listGraphDependents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/graph/nodes/{key}/source": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                /** @description A node's key, from another graph read, or a name only one node has. Keys are opaque and belong to one branch's graph. */
+                key: components["parameters"]["GraphNodeKeyParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Get a code graph node's source
+         * @description The text of a declaration or file at the commit the graph reflects: a
+         *     function, type, method or whole file, with optional context lines. Use it
+         *     once getGraphNode or queryGraph has pointed at the code you need, instead
+         *     of reading the whole file. For a Markdown section's key
+         *     (docs/guide.md::setup), its text with its subsections.
+         */
+        get: operations["getGraphSource"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/graph/path": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Find the shortest path between two code graph nodes
+         * @description The shortest chain of edges connecting two nodes, such as how a handler
+         *     reaches a database call, and whether the edges run from the first to the
+         *     second (forward) or the other way (reverse). When neither does, a path
+         *     that turns once at a meet node: converging when both nodes reach it,
+         *     diverging when it reaches both (a common caller); steps whose edge runs
+         *     backwards are marked reverse. Turning paths skip contains, method,
+         *     changes_with, semantically_similar_to, member, documents and
+         *     documented_in edges unless `edge_kind` names them.
+         *     `stale` means the graph changed in the last few minutes and the answer
+         *     may not include that code yet: ask again shortly for it.
+         */
+        get: operations["findGraphPath"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/graph/hubs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List the hubs of a code graph
+         * @description The components everything flows through, by hub score: PageRank over
+         *     dependency edges (calls, references, imports and so on), so a node ranks
+         *     high when code that matters depends on it, 1 being average. `by_degree`
+         *     ranks by edge count instead. Test and generated code is left out unless
+         *     `include_plumbing`, and files unless `include_files`.
+         */
+        get: operations["listGraphHubs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/graph/communities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List a code graph's communities
+         * @description The graph's communities: clusters of code densely connected inside,
+         *     found with Leiden over all edges (heuristic ones count less), largest
+         *     first, each with a label, its size and its most connected members. Use
+         *     getGraphCommunity for one's members, to see a subsystem's extent before
+         *     changing it.
+         */
+        get: operations["listGraphCommunities"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/graph/communities/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                /** @description The community's number. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        /**
+         * Get a code graph community
+         * @description One community's members, most connected first, and the communities it
+         *     is most linked to. The number comes from listGraphCommunities, or a node's
+         *     `community`.
+         */
+        get: operations["getGraphCommunity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/graph/cycles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List a code graph's import cycles
+         * @description Import cycles: modules (Go packages, other languages' files) that import
+         *     each other, directly or through others, largest first, each with one
+         *     shortest loop and the file and line of every import in it. Test code is
+         *     left out, and so is Rust, whose crates Cargo keeps acyclic.
+         */
+        get: operations["listGraphCycles"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/graph/query": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Ask a code graph a question
+         * @description Answer a question with the part of a branch's code graph that's
+         *     relevant to it, sized to a token budget: the nodes whose names match the
+         *     question's words are expanded along their edges, best first, and returned
+         *     as compact text with the edges among them. Use it first for how and where
+         *     questions, then getGraphNode or getGraphSource for details.
+         */
+        get: operations["queryGraph"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6510,6 +6865,13 @@ export interface components {
             /** @description Calls naming it that could not be linked to one target: its callers may be more than the graph shows. */
             unlinked_calls?: number;
             test?: components["schemas"]["GraphTestInfo"];
+            /**
+             * Format: float
+             * @description On approximate matches only: how close the match is, 1 being exact.
+             */
+            similarity?: number;
+            /** @description Hops from the node a traversal or a dependents search started at. */
+            depth?: number;
         };
         /** @description A cluster of densely connected nodes (Leiden). */
         GraphCommunity: {
@@ -6525,6 +6887,8 @@ export interface components {
             size: number;
             /** Format: int64 */
             files: number;
+            /** @description Its most connected members' keys, in a list of communities. */
+            top?: string[];
         };
         /** @description One end of an edge in a report, with its community. */
         GraphEndpoint: {
@@ -6717,6 +7081,209 @@ export interface components {
             capped: boolean;
             /** @description The impact in a sentence or two. */
             summary: string;
+        };
+        /** @description A branch that has a code graph. */
+        GraphBranch: {
+            ref: string;
+            /** @description The commit the graph reflects, which can trail the branch. */
+            commit_id: string;
+            /** Format: date-time */
+            updated_at: string;
+            /** @description Hubs and communities have not been computed for the latest build yet. */
+            analytics_pending: boolean;
+        };
+        GraphBranchList: {
+            branches: components["schemas"]["GraphBranch"][];
+        };
+        /** @description Nodes of a branch's graph, best first. */
+        GraphNodeList: {
+            ref: string;
+            commit_id: string;
+            nodes: components["schemas"]["GraphNode"][];
+            /** @description Nothing matched as asked, so these are approximate matches, each with a similarity: check them before relying on them. */
+            approximate: boolean;
+        };
+        GraphNeighborList: {
+            ref: string;
+            commit_id: string;
+            node: components["schemas"]["GraphNode"];
+            neighbors: components["schemas"]["GraphNeighbor"][];
+        };
+        GraphEdge: {
+            /** @description The source node's key. */
+            src: string;
+            /** @description The target node's key. */
+            dst: string;
+            edge_kind: string;
+            /** @enum {string} */
+            provenance: "extracted" | "inferred" | "ambiguous";
+            /** @description Where the edge is made. */
+            file: string;
+            line?: number;
+        };
+        /** @description The nodes within some hops of one, nearest first, and the edges among them. */
+        GraphSubgraph: {
+            ref: string;
+            commit_id: string;
+            root: components["schemas"]["GraphNode"];
+            nodes: components["schemas"]["GraphNode"][];
+            edges: components["schemas"]["GraphEdge"][];
+            /** @description The traversal stopped at the limit: there are more nodes. */
+            capped: boolean;
+            /** @description The graph changed in the last few minutes, and the traversal may not include that code yet: ask again shortly for it. */
+            stale: boolean;
+            /** @description With diagram=mermaid: the subgraph as a Mermaid flowchart, declarations grouped by file and inferred edges dashed. */
+            mermaid?: string;
+        };
+        GraphPathStep: {
+            node: components["schemas"]["GraphNode"];
+            /** @description The edge kind from the step before; absent on the first. */
+            via?: string;
+            /** @description Its edge runs from this step back to the one before. */
+            reverse: boolean;
+        };
+        /** @description The shortest chain of edges between two nodes. */
+        GraphPath: {
+            ref: string;
+            commit_id: string;
+            found: boolean;
+            /**
+             * @description forward: the edges run from `from` to `to`; reverse: from `to` to
+             *     `from`. When neither does, a path that turns once at `meet`:
+             *     converging when both reach it, diverging when it reaches both.
+             * @enum {string}
+             */
+            direction?: "forward" | "reverse" | "converging" | "diverging";
+            /** @description The key where a converging or diverging path turns. */
+            meet?: string;
+            steps: components["schemas"]["GraphPathStep"][];
+            /** @description The graph changed in the last few minutes: a path through that code may be missed. */
+            stale: boolean;
+            /** @description The search stopped at max_depth or its time limit before it could say there is no path. */
+            limited: boolean;
+        };
+        /** @description A complex function in a file that changes often: the riskiest code to change. */
+        GraphHotspot: {
+            key: string;
+            kind: string;
+            name: string;
+            file: string;
+            start_line?: number;
+            end_line?: number;
+            complexity: number;
+            nesting: number;
+            /** @description How often its file changed recently, rounded down to a power of two. */
+            file_commits: number;
+            score: number;
+        };
+        /**
+         * @description Everything that transitively depends on a node, grouped by file: what a
+         *     change to it can break, the tests that reach it and how to run them.
+         */
+        GraphDependents: {
+            ref: string;
+            commit_id: string;
+            node: components["schemas"]["GraphNode"];
+            /** @description Nearest first, each with its depth. */
+            dependents: components["schemas"]["GraphNode"][];
+            /** @description Most dependents first. */
+            files: components["schemas"]["GraphFileImpact"][];
+            /** @description The test cases that reach the node, nearest first, looked for further out than depth: tests sit at the end of call chains. */
+            tests: components["schemas"]["GraphTestCase"][];
+            /** @description The commands that run just those tests, per framework. */
+            test_runs: components["schemas"]["GraphTestRun"][];
+            /** @description Files that usually change with the node's file though nothing links them. */
+            changes_with: components["schemas"]["GraphChangePartner"][];
+            /** @description The complex, often changed functions among the node and its dependents, riskiest first: review those most closely. */
+            hotspots: components["schemas"]["GraphHotspot"][];
+            /** @description The search stopped at the limit: there are more dependents. */
+            capped: boolean;
+            tests_capped: boolean;
+            /** @description The graph changed in the last few minutes: dependents in that code may be missing. */
+            stale: boolean;
+        };
+        GraphCommunityList: {
+            ref: string;
+            commit_id: string;
+            /** @description Largest first. */
+            communities: components["schemas"]["GraphCommunity"][];
+        };
+        GraphLinkedCommunity: {
+            id: number;
+            label: string;
+            /** Format: int64 */
+            size: number;
+            /**
+             * Format: int64
+             * @description Edges between it and the community asked about.
+             */
+            edges: number;
+        };
+        GraphCommunityDetail: {
+            ref: string;
+            commit_id: string;
+            community: components["schemas"]["GraphCommunity"];
+            /** @description Most connected first. */
+            members: components["schemas"]["GraphNode"][];
+            /** @description The communities it is most linked to. */
+            linked: components["schemas"]["GraphLinkedCommunity"][];
+            /** @description It has more members than were returned. */
+            capped: boolean;
+        };
+        GraphCycleList: {
+            ref: string;
+            commit_id: string;
+            /** @description Import cycles in all; `cycles` lists the largest, up to limit. */
+            total: number;
+            cycles: components["schemas"]["GraphCycle"][];
+        };
+        GraphQuerySeed: {
+            key: string;
+            /** @description The question's word that matched its name, or `semantic`. */
+            match: string;
+            /** Format: double */
+            score: number;
+        };
+        /**
+         * @description The part of a branch's graph that answers a question, as compact text
+         *     sized to a token budget: the nodes that match the question's words,
+         *     expanded along their edges best first, with the edges among them.
+         */
+        GraphQueryResult: {
+            ref: string;
+            commit_id: string;
+            /** @description The answer: one line per node, its edges indented below it, and quoted source where snippets were asked for. */
+            text: string;
+            /** @description The nodes the expansion started from. */
+            seeds: components["schemas"]["GraphQuerySeed"][];
+            nodes: number;
+            edges: number;
+            /** @description About how many tokens text is. */
+            tokens: number;
+            /** @description The budget ran out before the expansion did. */
+            capped: boolean;
+            /** @description Nodes close in meaning were matched as well as names. */
+            semantic: boolean;
+            /** @description Declarations whose source is quoted. */
+            snippets: number;
+            /** @description Why some source asked for is not quoted. */
+            source_note?: string;
+        };
+        /** @description The text of a declaration, a file or a document's section, at the commit the graph reflects. */
+        GraphSource: {
+            ref: string;
+            commit_id: string;
+            key: string;
+            kind: string;
+            /** @description A section's heading. */
+            title?: string;
+            file: string;
+            start_line: number;
+            end_line: number;
+            text: string;
+            /** @description The text was cut at max_chars. */
+            truncated: boolean;
+            note?: string;
         };
         Team: {
             /** Format: uuid */
@@ -7694,6 +8261,10 @@ export interface components {
         ApprovalHeaderParam: string;
         TransferIDParam: string;
         ApprovalIDParam: string;
+        /** @description A branch name; empty is the default branch. Graphs are kept for branch heads only. */
+        GraphBranchParam: string;
+        /** @description A node's key, from another graph read, or a name only one node has. Keys are opaque and belong to one branch's graph. */
+        GraphNodeKeyParam: string;
         /** @description A branch or tag name, a full ref name or a full commit id; empty is the default branch. */
         RefParam: string;
         /** @description A directory, relative to the root, without leading or trailing `/`; empty is the root. */
@@ -15974,6 +16545,83 @@ export interface operations {
             default: components["responses"]["ErrorResponse"];
         };
     };
+    listGraphBranches: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description An `ETag` from an earlier read; 304 when it still holds. */
+                "If-None-Match"?: components["parameters"]["IfNoneMatchParam"];
+            };
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The branches. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GraphBranchList"];
+                };
+            };
+            304: components["responses"]["NotModifiedResponse"];
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    findGraphNodes: {
+        parameters: {
+            query: {
+                /** @description A branch name; empty is the default branch. Graphs are kept for branch heads only. */
+                ref?: components["parameters"]["GraphBranchParam"];
+                /** @description A name, qualified name or key fragment. */
+                q: string;
+                /** @description Only these node kinds, such as function, method, class or file. Repeat it for several. */
+                kind?: string[];
+                /** @description Only nodes in files under this path, such as internal/extract/. */
+                path_prefix?: string;
+                /** @description The most results. */
+                limit?: number;
+            };
+            header?: {
+                /** @description An `ETag` from an earlier read; 304 when it still holds. */
+                "If-None-Match"?: components["parameters"]["IfNoneMatchParam"];
+            };
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The matches. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GraphNodeList"];
+                };
+            };
+            304: components["responses"]["NotModifiedResponse"];
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
     getGraphNode: {
         parameters: {
             query?: {
@@ -16006,6 +16654,440 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GraphNodeDetail"];
+                };
+            };
+            304: components["responses"]["NotModifiedResponse"];
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listGraphNeighbors: {
+        parameters: {
+            query?: {
+                /** @description A branch name; empty is the default branch. Graphs are kept for branch heads only. */
+                ref?: components["parameters"]["GraphBranchParam"];
+                /** @description `out`: what the node uses; `in`: what uses it. */
+                direction?: "out" | "in" | "any";
+                /** @description Follow only these edge kinds, such as calls, references, imports or inherits. Repeat it for several. */
+                edge_kind?: string[];
+                /** @description The most edges each way. */
+                limit?: number;
+            };
+            header?: {
+                /** @description An `ETag` from an earlier read; 304 when it still holds. */
+                "If-None-Match"?: components["parameters"]["IfNoneMatchParam"];
+            };
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                /** @description A node's key, from another graph read, or a name only one node has. Keys are opaque and belong to one branch's graph. */
+                key: components["parameters"]["GraphNodeKeyParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The neighbours. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GraphNeighborList"];
+                };
+            };
+            304: components["responses"]["NotModifiedResponse"];
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    traverseGraph: {
+        parameters: {
+            query?: {
+                /** @description A branch name; empty is the default branch. Graphs are kept for branch heads only. */
+                ref?: components["parameters"]["GraphBranchParam"];
+                /** @description Hops from the node. */
+                depth?: number;
+                /** @description `out`: what the node uses; `in`: what uses it. */
+                direction?: "out" | "in" | "any";
+                /** @description Follow only these edge kinds, such as calls, references, imports or inherits. Repeat it for several. */
+                edge_kind?: string[];
+                /** @description The most nodes, nearest first. */
+                limit?: number;
+                /** @description Also draw the subgraph as a Mermaid flowchart. */
+                diagram?: "mermaid";
+            };
+            header?: {
+                /** @description An `ETag` from an earlier read; 304 when it still holds. */
+                "If-None-Match"?: components["parameters"]["IfNoneMatchParam"];
+            };
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                /** @description A node's key, from another graph read, or a name only one node has. Keys are opaque and belong to one branch's graph. */
+                key: components["parameters"]["GraphNodeKeyParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The subgraph. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GraphSubgraph"];
+                };
+            };
+            304: components["responses"]["NotModifiedResponse"];
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listGraphDependents: {
+        parameters: {
+            query?: {
+                /** @description A branch name; empty is the default branch. Graphs are kept for branch heads only. */
+                ref?: components["parameters"]["GraphBranchParam"];
+                /** @description Hops back along dependency edges: 3 by default, 6 for a dependency node. */
+                depth?: number;
+                /** @description The most dependents. */
+                limit?: number;
+            };
+            header?: {
+                /** @description An `ETag` from an earlier read; 304 when it still holds. */
+                "If-None-Match"?: components["parameters"]["IfNoneMatchParam"];
+            };
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                /** @description A node's key, from another graph read, or a name only one node has. Keys are opaque and belong to one branch's graph. */
+                key: components["parameters"]["GraphNodeKeyParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The dependents. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GraphDependents"];
+                };
+            };
+            304: components["responses"]["NotModifiedResponse"];
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getGraphSource: {
+        parameters: {
+            query?: {
+                /** @description A branch name; empty is the default branch. Graphs are kept for branch heads only. */
+                ref?: components["parameters"]["GraphBranchParam"];
+                /** @description Extra lines before and after. */
+                context?: number;
+                /** @description The most characters. */
+                max_chars?: number;
+            };
+            header?: {
+                /** @description An `ETag` from an earlier read; 304 when it still holds. */
+                "If-None-Match"?: components["parameters"]["IfNoneMatchParam"];
+            };
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                /** @description A node's key, from another graph read, or a name only one node has. Keys are opaque and belong to one branch's graph. */
+                key: components["parameters"]["GraphNodeKeyParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The source. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GraphSource"];
+                };
+            };
+            304: components["responses"]["NotModifiedResponse"];
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    findGraphPath: {
+        parameters: {
+            query: {
+                /** @description A branch name; empty is the default branch. Graphs are kept for branch heads only. */
+                ref?: components["parameters"]["GraphBranchParam"];
+                /** @description The start node's key, or a name only one node has. */
+                from: string;
+                /** @description The end node's key, or a name only one node has. */
+                to: string;
+                /** @description The most hops. */
+                max_depth?: number;
+                /** @description Follow only these edge kinds, such as calls, references, imports or inherits. Repeat it for several. */
+                edge_kind?: string[];
+                /** @description Only paths whose edges all run one way. */
+                directed?: boolean;
+            };
+            header?: {
+                /** @description An `ETag` from an earlier read; 304 when it still holds. */
+                "If-None-Match"?: components["parameters"]["IfNoneMatchParam"];
+            };
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The path, or found false. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GraphPath"];
+                };
+            };
+            304: components["responses"]["NotModifiedResponse"];
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listGraphHubs: {
+        parameters: {
+            query?: {
+                /** @description A branch name; empty is the default branch. Graphs are kept for branch heads only. */
+                ref?: components["parameters"]["GraphBranchParam"];
+                /** @description The most results. */
+                limit?: number;
+                /** @description Rank file nodes too. */
+                include_files?: boolean;
+                /** @description Rank test and generated code too. */
+                include_plumbing?: boolean;
+                /** @description Rank by edge count alone. */
+                by_degree?: boolean;
+            };
+            header?: {
+                /** @description An `ETag` from an earlier read; 304 when it still holds. */
+                "If-None-Match"?: components["parameters"]["IfNoneMatchParam"];
+            };
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The hubs, best first. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GraphNodeList"];
+                };
+            };
+            304: components["responses"]["NotModifiedResponse"];
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listGraphCommunities: {
+        parameters: {
+            query?: {
+                /** @description A branch name; empty is the default branch. Graphs are kept for branch heads only. */
+                ref?: components["parameters"]["GraphBranchParam"];
+                /** @description The most results. */
+                limit?: number;
+            };
+            header?: {
+                /** @description An `ETag` from an earlier read; 304 when it still holds. */
+                "If-None-Match"?: components["parameters"]["IfNoneMatchParam"];
+            };
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The communities. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GraphCommunityList"];
+                };
+            };
+            304: components["responses"]["NotModifiedResponse"];
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getGraphCommunity: {
+        parameters: {
+            query?: {
+                /** @description A branch name; empty is the default branch. Graphs are kept for branch heads only. */
+                ref?: components["parameters"]["GraphBranchParam"];
+                /** @description The most members. */
+                limit?: number;
+            };
+            header?: {
+                /** @description An `ETag` from an earlier read; 304 when it still holds. */
+                "If-None-Match"?: components["parameters"]["IfNoneMatchParam"];
+            };
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                /** @description The community's number. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The community. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GraphCommunityDetail"];
+                };
+            };
+            304: components["responses"]["NotModifiedResponse"];
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listGraphCycles: {
+        parameters: {
+            query?: {
+                /** @description A branch name; empty is the default branch. Graphs are kept for branch heads only. */
+                ref?: components["parameters"]["GraphBranchParam"];
+                /** @description The most results. */
+                limit?: number;
+            };
+            header?: {
+                /** @description An `ETag` from an earlier read; 304 when it still holds. */
+                "If-None-Match"?: components["parameters"]["IfNoneMatchParam"];
+            };
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The cycles. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GraphCycleList"];
+                };
+            };
+            304: components["responses"]["NotModifiedResponse"];
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    queryGraph: {
+        parameters: {
+            query: {
+                /** @description A branch name; empty is the default branch. Graphs are kept for branch heads only. */
+                ref?: components["parameters"]["GraphBranchParam"];
+                /** @description A question or keywords, such as how are ingest edges validated. */
+                q: string;
+                /** @description The most tokens the answer may use. */
+                budget?: number;
+                /** @description The most hops from a matched node. */
+                depth?: number;
+                /** @description Follow only these edge kinds, such as calls, references, imports or inherits. Repeat it for several. */
+                edge_kind?: string[];
+                /** @description Nodes above this degree percentile are listed but not expanded; 100 expands them all. */
+                hub_percentile?: number;
+                /** @description Rank Markdown, HTML and CSS nodes like code instead of below it. */
+                include_docs?: boolean;
+                /** @description `best` expands the most relevant node reached so far; `dfs` follows each chain from the best match to full depth, outgoing edges first, to see how one part reaches another. */
+                mode?: "best" | "dfs";
+                /** @description Also quote the source of the best declarations within the budget, so the answer may need no file reads. */
+                snippets?: boolean;
+            };
+            header?: {
+                /** @description An `ETag` from an earlier read; 304 when it still holds. */
+                "If-None-Match"?: components["parameters"]["IfNoneMatchParam"];
+            };
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The answer. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GraphQueryResult"];
                 };
             };
             304: components["responses"]["NotModifiedResponse"];

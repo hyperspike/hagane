@@ -1,0 +1,35 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/OwnerParam'
+  - $ref: '../openapi.yaml#/components/parameters/RepoParam'
+get:
+  operationId: listGraphCycles
+  summary: List a code graph's import cycles
+  description: |
+    Import cycles: modules (Go packages, other languages' files) that import
+    each other, directly or through others, largest first, each with one
+    shortest loop and the file and line of every import in it. Test code is
+    left out, and so is Rust, whose crates Cargo keeps acyclic.
+  tags: [graph]
+  x-permission: repo.contents.read
+  x-surface: both
+  x-agent: allow
+  parameters:
+    - $ref: '../openapi.yaml#/components/parameters/GraphBranchParam'
+    - name: limit
+      in: query
+      description: 'The most results.'
+      schema: {type: integer, minimum: 1, maximum: 200, default: 20}
+    - $ref: '../openapi.yaml#/components/parameters/IfNoneMatchParam'
+  responses:
+    '200':
+      description: The cycles.
+      headers:
+        ETag: {$ref: '../openapi.yaml#/components/headers/ETag'}
+        Cache-Control: {$ref: '../openapi.yaml#/components/headers/CacheControl'}
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/GraphCycleList'}
+    '304': {$ref: '../openapi.yaml#/components/responses/NotModifiedResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

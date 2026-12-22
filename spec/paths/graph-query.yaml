@@ -1,0 +1,67 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/OwnerParam'
+  - $ref: '../openapi.yaml#/components/parameters/RepoParam'
+get:
+  operationId: queryGraph
+  summary: Ask a code graph a question
+  description: |
+    Answer a question with the part of a branch's code graph that's
+    relevant to it, sized to a token budget: the nodes whose names match the
+    question's words are expanded along their edges, best first, and returned
+    as compact text with the edges among them. Use it first for how and where
+    questions, then getGraphNode or getGraphSource for details.
+  tags: [graph]
+  x-permission: repo.contents.read
+  x-surface: both
+  x-agent: allow
+  parameters:
+    - $ref: '../openapi.yaml#/components/parameters/GraphBranchParam'
+    - name: q
+      in: query
+      required: true
+      description: 'A question or keywords, such as how are ingest edges validated.'
+      schema: {type: string, minLength: 1, maxLength: 500}
+    - name: budget
+      in: query
+      description: 'The most tokens the answer may use.'
+      schema: {type: integer, minimum: 200, maximum: 8000, default: 2000}
+    - name: depth
+      in: query
+      description: 'The most hops from a matched node.'
+      schema: {type: integer, minimum: 1, maximum: 4, default: 2}
+    - name: edge_kind
+      in: query
+      style: form
+      explode: true
+      description: 'Follow only these edge kinds, such as calls, references, imports or inherits. Repeat it for several.'
+      schema: {type: array, maxItems: 20, items: {type: string, minLength: 1, maxLength: 64}}
+    - name: hub_percentile
+      in: query
+      description: 'Nodes above this degree percentile are listed but not expanded; 100 expands them all.'
+      schema: {type: number, minimum: 0, maximum: 100, default: 99}
+    - name: include_docs
+      in: query
+      description: 'Rank Markdown, HTML and CSS nodes like code instead of below it.'
+      schema: {type: boolean, default: false}
+    - name: mode
+      in: query
+      description: '`best` expands the most relevant node reached so far; `dfs` follows each chain from the best match to full depth, outgoing edges first, to see how one part reaches another.'
+      schema: {type: string, enum: [best, dfs], default: best}
+    - name: snippets
+      in: query
+      description: 'Also quote the source of the best declarations within the budget, so the answer may need no file reads.'
+      schema: {type: boolean, default: false}
+    - $ref: '../openapi.yaml#/components/parameters/IfNoneMatchParam'
+  responses:
+    '200':
+      description: The answer.
+      headers:
+        ETag: {$ref: '../openapi.yaml#/components/headers/ETag'}
+        Cache-Control: {$ref: '../openapi.yaml#/components/headers/CacheControl'}
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/GraphQueryResult'}
+    '304': {$ref: '../openapi.yaml#/components/responses/NotModifiedResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

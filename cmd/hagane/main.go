@@ -234,7 +234,7 @@ func migrateGraph(ctx context.Context) error {
 // openGraph serves the code graph from HAGANE_GRAPH_DATABASE_URL, which
 // must be the web-facing role (it reads, and can't write graphs) and
 // migrated: nil, and no graphs, when it is unset.
-func openGraph(ctx context.Context) (server.Graph, func(), error) {
+func openGraph(ctx context.Context, git server.Git) (server.Graph, func(), error) {
 	dsn := os.Getenv("HAGANE_GRAPH_DATABASE_URL")
 	if dsn == "" {
 		return nil, func() {}, nil
@@ -251,7 +251,7 @@ func openGraph(ctx context.Context) (server.Graph, func(), error) {
 		pool.Close()
 		return nil, nil, fmt.Errorf("graph database: %w", err)
 	}
-	return graphsvc.New(codegraph.NewService(pool)), pool.Close, nil
+	return graphsvc.New(codegraph.NewService(pool), git), pool.Close, nil
 }
 
 // fixtureAliceGitdb is alice's gitdb id with the fake git.
@@ -298,15 +298,8 @@ func serve(ctx context.Context, args []string) error {
 	addr := listenAddr()
 
 	var git server.Git
-	graph, closeGraph, err := openGraph(ctx)
-	if err != nil {
-		return err
-	}
-	defer closeGraph()
+	var graph server.Graph
 	graphName := "none (HAGANE_GRAPH_DATABASE_URL is unset)"
-	if graph != nil {
-		graphName = "the graph database"
-	}
 	gitdbName := "fake (in memory)"
 	if a := os.Getenv("HAGANE_GITDB_ADDR"); a != "" {
 		g, err := dialGitdb()
@@ -325,13 +318,17 @@ func serve(ctx context.Context, args []string) error {
 		fake.MoveAs(fixture.RepoWidgets, "store-pool", fake.Tip(fixture.RepoWidgets, "main"), 0)
 		fake.Push(fixture.RepoWidgets, "store-pool", "Pool the store's connections", map[string]string{
 			"internal/store/store.go": "package store\n", "docs/pooling.md": "# Pooling\n"})
-		if graph == nil {
-			// The fake gitdb's repos are in no graph database, so
-			// widgets gets a sample graph for the Graph tab.
-			fg := server.NewFakeGraph()
-			fg.Put(fixture.RepoWidgets, "main", server.SampleGraph("main", fake.Tip(fixture.RepoWidgets, "main"), fixture.Now))
-			graph, graphName = fg, "fake (a sample for widgets)"
-		}
+		// Without a graph database, widgets gets a sample graph for the
+		// Graph tab.
+		fg := server.NewFakeGraph()
+		fg.Put(fixture.RepoWidgets, "main", server.SampleGraph("main", fake.Tip(fixture.RepoWidgets, "main"), fixture.Now))
+		graph, graphName = fg, "fake (a sample for widgets)"
+	}
+	if g, closeGraph, err := openGraph(ctx, git); err != nil {
+		return err
+	} else if g != nil {
+		defer closeGraph()
+		graph, graphName = g, "the graph database"
 	}
 	slog.Info("code graph", "from", graphName)
 	base := baseURL(addr)

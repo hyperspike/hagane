@@ -1,0 +1,36 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/OwnerParam'
+  - $ref: '../openapi.yaml#/components/parameters/RepoParam'
+get:
+  operationId: listGraphCommunities
+  summary: List a code graph's communities
+  description: |
+    The graph's communities: clusters of code densely connected inside,
+    found with Leiden over all edges (heuristic ones count less), largest
+    first, each with a label, its size and its most connected members. Use
+    getGraphCommunity for one's members, to see a subsystem's extent before
+    changing it.
+  tags: [graph]
+  x-permission: repo.contents.read
+  x-surface: both
+  x-agent: allow
+  parameters:
+    - $ref: '../openapi.yaml#/components/parameters/GraphBranchParam'
+    - name: limit
+      in: query
+      description: 'The most results.'
+      schema: {type: integer, minimum: 1, maximum: 200, default: 20}
+    - $ref: '../openapi.yaml#/components/parameters/IfNoneMatchParam'
+  responses:
+    '200':
+      description: The communities.
+      headers:
+        ETag: {$ref: '../openapi.yaml#/components/headers/ETag'}
+        Cache-Control: {$ref: '../openapi.yaml#/components/headers/CacheControl'}
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/GraphCommunityList'}
+    '304': {$ref: '../openapi.yaml#/components/responses/NotModifiedResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

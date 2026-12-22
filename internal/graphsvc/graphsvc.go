@@ -25,10 +25,19 @@ import (
 // Service is a server.Graph over a graph database.
 type Service struct {
 	graph *codegraph.Service
+	git   server.Git
 }
 
-// New serves graph's reads.
-func New(graph *codegraph.Service) *Service { return &Service{graph: graph} }
+// New serves graph's reads. Source is read from git at the commit each
+// graph reflects (graph.Files is set to read it); without git, a graph has
+// no source to show.
+func New(graph *codegraph.Service, git server.Git) *Service {
+	s := &Service{graph: graph, git: git}
+	if git != nil {
+		graph.Files = s.readFile
+	}
+	return s
+}
 
 var _ server.Graph = (*Service)(nil)
 

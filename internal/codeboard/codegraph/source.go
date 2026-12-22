@@ -112,7 +112,13 @@ func cutTraced(ctx context.Context, content string, n db.CodeNode, whole bool, c
 func (s *Service) fileContent(ctx context.Context, q *db.Queries, g Graph, path string) (string, error) {
 	ctx, sp := span(ctx, "graph.blob.fetch")
 	defer sp.End()
-	content, err := fileContent(ctx, q, g, path)
+	var content string
+	var err error
+	if s.Files != nil && g.Dependency == "" {
+		content, err = s.Files(ctx, g.HeadCommit, path)
+	} else {
+		content, err = fileContent(ctx, q, g, path)
+	}
 	if err == nil {
 		sp.SetAttributes(attribute.Int("codeboard.blob.bytes", len(content)))
 		if s.Observer != nil {

@@ -1,0 +1,248 @@
+package server
+
+import (
+	"context"
+
+	"github.com/hyperspike/hagane/internal/api"
+)
+
+// GraphReads are the graph's navigation reads, one per MCP tool agents
+// explore code with (Codeboard's graph tools, docs/design/s5-graph.md §3).
+// p.Ref is the branch, resolved by the handler: never empty.
+type GraphReads interface {
+	// Branches are the repo's branches with a graph.
+	Branches(ctx context.Context, repo GraphRepo) (api.GraphBranchList, error)
+	Find(ctx context.Context, repo GraphRepo, p api.FindGraphNodesParams) (api.GraphNodeList, error)
+	Neighbors(ctx context.Context, repo GraphRepo, key string, p api.ListGraphNeighborsParams) (api.GraphNeighborList, error)
+	Traverse(ctx context.Context, repo GraphRepo, key string, p api.TraverseGraphParams) (api.GraphSubgraph, error)
+	Path(ctx context.Context, repo GraphRepo, p api.FindGraphPathParams) (api.GraphPath, error)
+	Dependents(ctx context.Context, repo GraphRepo, key string, p api.ListGraphDependentsParams) (api.GraphDependents, error)
+	Hubs(ctx context.Context, repo GraphRepo, p api.ListGraphHubsParams) (api.GraphNodeList, error)
+	Communities(ctx context.Context, repo GraphRepo, p api.ListGraphCommunitiesParams) (api.GraphCommunityList, error)
+	Community(ctx context.Context, repo GraphRepo, id int, p api.GetGraphCommunityParams) (api.GraphCommunityDetail, error)
+	Cycles(ctx context.Context, repo GraphRepo, p api.ListGraphCyclesParams) (api.GraphCycleList, error)
+	Query(ctx context.Context, repo GraphRepo, p api.QueryGraphParams) (api.GraphQueryResult, error)
+	Source(ctx context.Context, repo GraphRepo, key string, p api.GetGraphSourceParams) (api.GraphSource, error)
+}
+
+// GraphReadsUnimplemented answers every read with ErrNoGraph, for a Graph
+// that serves only some (FakeGraph).
+type GraphReadsUnimplemented struct{}
+
+func (GraphReadsUnimplemented) Branches(context.Context, GraphRepo) (api.GraphBranchList, error) {
+	return api.GraphBranchList{Branches: []api.GraphBranch{}}, nil
+}
+
+func (GraphReadsUnimplemented) Find(context.Context, GraphRepo, api.FindGraphNodesParams) (api.GraphNodeList, error) {
+	return api.GraphNodeList{}, ErrNoGraph
+}
+
+func (GraphReadsUnimplemented) Neighbors(context.Context, GraphRepo, string, api.ListGraphNeighborsParams) (api.GraphNeighborList, error) {
+	return api.GraphNeighborList{}, ErrNoGraph
+}
+
+func (GraphReadsUnimplemented) Traverse(context.Context, GraphRepo, string, api.TraverseGraphParams) (api.GraphSubgraph, error) {
+	return api.GraphSubgraph{}, ErrNoGraph
+}
+
+func (GraphReadsUnimplemented) Path(context.Context, GraphRepo, api.FindGraphPathParams) (api.GraphPath, error) {
+	return api.GraphPath{}, ErrNoGraph
+}
+
+func (GraphReadsUnimplemented) Dependents(context.Context, GraphRepo, string, api.ListGraphDependentsParams) (api.GraphDependents, error) {
+	return api.GraphDependents{}, ErrNoGraph
+}
+
+func (GraphReadsUnimplemented) Hubs(context.Context, GraphRepo, api.ListGraphHubsParams) (api.GraphNodeList, error) {
+	return api.GraphNodeList{}, ErrNoGraph
+}
+
+func (GraphReadsUnimplemented) Communities(context.Context, GraphRepo, api.ListGraphCommunitiesParams) (api.GraphCommunityList, error) {
+	return api.GraphCommunityList{}, ErrNoGraph
+}
+
+func (GraphReadsUnimplemented) Community(context.Context, GraphRepo, int, api.GetGraphCommunityParams) (api.GraphCommunityDetail, error) {
+	return api.GraphCommunityDetail{}, ErrNoGraph
+}
+
+func (GraphReadsUnimplemented) Cycles(context.Context, GraphRepo, api.ListGraphCyclesParams) (api.GraphCycleList, error) {
+	return api.GraphCycleList{}, ErrNoGraph
+}
+
+func (GraphReadsUnimplemented) Query(context.Context, GraphRepo, api.QueryGraphParams) (api.GraphQueryResult, error) {
+	return api.GraphQueryResult{}, ErrNoGraph
+}
+
+func (GraphReadsUnimplemented) Source(context.Context, GraphRepo, string, api.GetGraphSourceParams) (api.GraphSource, error) {
+	return api.GraphSource{}, ErrNoGraph
+}
+
+// graphRead is a graph read's common part: it resolves ref to a branch,
+// in place, reads, and digests the body for its ETag (same: ifNoneMatch
+// holds it).
+func graphRead[B any](s *Server, ctx context.Context, ref *string, op, ifNoneMatch string,
+	read func(repo GraphRepo) (B, error)) (body B, etag string, same bool, err error) {
+	r := s.repoFrom(ctx)
+	branch, err := graphBranch(r, *ref)
+	if err != nil {
+		return body, "", false, err
+	}
+	*ref = branch
+	if s.graph == nil {
+		return body, "", false, noGraph(branch)
+	}
+	if body, err = read(graphRepo(ctx, r)); err != nil {
+		return body, "", false, graphError(err, branch)
+	}
+	etag, same, err = graphETag(op, body, ifNoneMatch)
+	return body, etag, same, err
+}
+
+// ListGraphBranches lists the repo's branches with a graph.
+func (s *Server) ListGraphBranches(ctx context.Context, req api.ListGraphBranchesRequestObject) (api.ListGraphBranchesResponseObject, error) {
+	r := s.repoFrom(ctx)
+	body := api.GraphBranchList{Branches: []api.GraphBranch{}}
+	if s.graph != nil {
+		var err error
+		if body, err = s.graph.Branches(ctx, graphRepo(ctx, r)); err != nil {
+			return nil, err
+		}
+	}
+	etag, same, err := graphETag("graph-branches", body, req.Params.IfNoneMatch)
+	if err != nil || same {
+		return api.ListGraphBranches304Response{Headers: api.NotModifiedResponseResponseHeaders{ETag: etag}}, err
+	}
+	return api.ListGraphBranches200JSONResponse{Body: body, Headers: api.ListGraphBranches200ResponseHeaders{ETag: etag, CacheControl: cacheRevalidate}}, nil
+}
+
+// FindGraphNodes is the findGraphNodes operation.
+func (s *Server) FindGraphNodes(ctx context.Context, req api.FindGraphNodesRequestObject) (api.FindGraphNodesResponseObject, error) {
+	p := req.Params
+	body, etag, same, err := graphRead(s, ctx, &p.Ref, "graph-nodes", p.IfNoneMatch, func(repo GraphRepo) (api.GraphNodeList, error) {
+		return s.graph.Find(ctx, repo, p)
+	})
+	if err != nil || same {
+		return api.FindGraphNodes304Response{Headers: api.NotModifiedResponseResponseHeaders{ETag: etag}}, err
+	}
+	return api.FindGraphNodes200JSONResponse{Body: body, Headers: api.FindGraphNodes200ResponseHeaders{ETag: etag, CacheControl: cacheRevalidate}}, nil
+}
+
+// ListGraphNeighbors is the listGraphNeighbors operation.
+func (s *Server) ListGraphNeighbors(ctx context.Context, req api.ListGraphNeighborsRequestObject) (api.ListGraphNeighborsResponseObject, error) {
+	p := req.Params
+	body, etag, same, err := graphRead(s, ctx, &p.Ref, "graph-neighbors", p.IfNoneMatch, func(repo GraphRepo) (api.GraphNeighborList, error) {
+		return s.graph.Neighbors(ctx, repo, req.Key, p)
+	})
+	if err != nil || same {
+		return api.ListGraphNeighbors304Response{Headers: api.NotModifiedResponseResponseHeaders{ETag: etag}}, err
+	}
+	return api.ListGraphNeighbors200JSONResponse{Body: body, Headers: api.ListGraphNeighbors200ResponseHeaders{ETag: etag, CacheControl: cacheRevalidate}}, nil
+}
+
+// TraverseGraph is the traverseGraph operation.
+func (s *Server) TraverseGraph(ctx context.Context, req api.TraverseGraphRequestObject) (api.TraverseGraphResponseObject, error) {
+	p := req.Params
+	body, etag, same, err := graphRead(s, ctx, &p.Ref, "graph-traverse", p.IfNoneMatch, func(repo GraphRepo) (api.GraphSubgraph, error) {
+		return s.graph.Traverse(ctx, repo, req.Key, p)
+	})
+	if err != nil || same {
+		return api.TraverseGraph304Response{Headers: api.NotModifiedResponseResponseHeaders{ETag: etag}}, err
+	}
+	return api.TraverseGraph200JSONResponse{Body: body, Headers: api.TraverseGraph200ResponseHeaders{ETag: etag, CacheControl: cacheRevalidate}}, nil
+}
+
+// FindGraphPath is the findGraphPath operation.
+func (s *Server) FindGraphPath(ctx context.Context, req api.FindGraphPathRequestObject) (api.FindGraphPathResponseObject, error) {
+	p := req.Params
+	body, etag, same, err := graphRead(s, ctx, &p.Ref, "graph-path", p.IfNoneMatch, func(repo GraphRepo) (api.GraphPath, error) {
+		return s.graph.Path(ctx, repo, p)
+	})
+	if err != nil || same {
+		return api.FindGraphPath304Response{Headers: api.NotModifiedResponseResponseHeaders{ETag: etag}}, err
+	}
+	return api.FindGraphPath200JSONResponse{Body: body, Headers: api.FindGraphPath200ResponseHeaders{ETag: etag, CacheControl: cacheRevalidate}}, nil
+}
+
+// ListGraphDependents is the listGraphDependents operation.
+func (s *Server) ListGraphDependents(ctx context.Context, req api.ListGraphDependentsRequestObject) (api.ListGraphDependentsResponseObject, error) {
+	p := req.Params
+	body, etag, same, err := graphRead(s, ctx, &p.Ref, "graph-dependents", p.IfNoneMatch, func(repo GraphRepo) (api.GraphDependents, error) {
+		return s.graph.Dependents(ctx, repo, req.Key, p)
+	})
+	if err != nil || same {
+		return api.ListGraphDependents304Response{Headers: api.NotModifiedResponseResponseHeaders{ETag: etag}}, err
+	}
+	return api.ListGraphDependents200JSONResponse{Body: body, Headers: api.ListGraphDependents200ResponseHeaders{ETag: etag, CacheControl: cacheRevalidate}}, nil
+}
+
+// ListGraphHubs is the listGraphHubs operation.
+func (s *Server) ListGraphHubs(ctx context.Context, req api.ListGraphHubsRequestObject) (api.ListGraphHubsResponseObject, error) {
+	p := req.Params
+	body, etag, same, err := graphRead(s, ctx, &p.Ref, "graph-hubs", p.IfNoneMatch, func(repo GraphRepo) (api.GraphNodeList, error) {
+		return s.graph.Hubs(ctx, repo, p)
+	})
+	if err != nil || same {
+		return api.ListGraphHubs304Response{Headers: api.NotModifiedResponseResponseHeaders{ETag: etag}}, err
+	}
+	return api.ListGraphHubs200JSONResponse{Body: body, Headers: api.ListGraphHubs200ResponseHeaders{ETag: etag, CacheControl: cacheRevalidate}}, nil
+}
+
+// ListGraphCommunities is the listGraphCommunities operation.
+func (s *Server) ListGraphCommunities(ctx context.Context, req api.ListGraphCommunitiesRequestObject) (api.ListGraphCommunitiesResponseObject, error) {
+	p := req.Params
+	body, etag, same, err := graphRead(s, ctx, &p.Ref, "graph-communities", p.IfNoneMatch, func(repo GraphRepo) (api.GraphCommunityList, error) {
+		return s.graph.Communities(ctx, repo, p)
+	})
+	if err != nil || same {
+		return api.ListGraphCommunities304Response{Headers: api.NotModifiedResponseResponseHeaders{ETag: etag}}, err
+	}
+	return api.ListGraphCommunities200JSONResponse{Body: body, Headers: api.ListGraphCommunities200ResponseHeaders{ETag: etag, CacheControl: cacheRevalidate}}, nil
+}
+
+// GetGraphCommunity is the getGraphCommunity operation.
+func (s *Server) GetGraphCommunity(ctx context.Context, req api.GetGraphCommunityRequestObject) (api.GetGraphCommunityResponseObject, error) {
+	p := req.Params
+	body, etag, same, err := graphRead(s, ctx, &p.Ref, "graph-community", p.IfNoneMatch, func(repo GraphRepo) (api.GraphCommunityDetail, error) {
+		return s.graph.Community(ctx, repo, req.Id, p)
+	})
+	if err != nil || same {
+		return api.GetGraphCommunity304Response{Headers: api.NotModifiedResponseResponseHeaders{ETag: etag}}, err
+	}
+	return api.GetGraphCommunity200JSONResponse{Body: body, Headers: api.GetGraphCommunity200ResponseHeaders{ETag: etag, CacheControl: cacheRevalidate}}, nil
+}
+
+// ListGraphCycles is the listGraphCycles operation.
+func (s *Server) ListGraphCycles(ctx context.Context, req api.ListGraphCyclesRequestObject) (api.ListGraphCyclesResponseObject, error) {
+	p := req.Params
+	body, etag, same, err := graphRead(s, ctx, &p.Ref, "graph-cycles", p.IfNoneMatch, func(repo GraphRepo) (api.GraphCycleList, error) {
+		return s.graph.Cycles(ctx, repo, p)
+	})
+	if err != nil || same {
+		return api.ListGraphCycles304Response{Headers: api.NotModifiedResponseResponseHeaders{ETag: etag}}, err
+	}
+	return api.ListGraphCycles200JSONResponse{Body: body, Headers: api.ListGraphCycles200ResponseHeaders{ETag: etag, CacheControl: cacheRevalidate}}, nil
+}
+
+// QueryGraph is the queryGraph operation.
+func (s *Server) QueryGraph(ctx context.Context, req api.QueryGraphRequestObject) (api.QueryGraphResponseObject, error) {
+	p := req.Params
+	body, etag, same, err := graphRead(s, ctx, &p.Ref, "graph-query", p.IfNoneMatch, func(repo GraphRepo) (api.GraphQueryResult, error) {
+		return s.graph.Query(ctx, repo, p)
+	})
+	if err != nil || same {
+		return api.QueryGraph304Response{Headers: api.NotModifiedResponseResponseHeaders{ETag: etag}}, err
+	}
+	return api.QueryGraph200JSONResponse{Body: body, Headers: api.QueryGraph200ResponseHeaders{ETag: etag, CacheControl: cacheRevalidate}}, nil
+}
+
+// GetGraphSource is the getGraphSource operation.
+func (s *Server) GetGraphSource(ctx context.Context, req api.GetGraphSourceRequestObject) (api.GetGraphSourceResponseObject, error) {
+	p := req.Params
+	body, etag, same, err := graphRead(s, ctx, &p.Ref, "graph-source", p.IfNoneMatch, func(repo GraphRepo) (api.GraphSource, error) {
+		return s.graph.Source(ctx, repo, req.Key, p)
+	})
+	if err != nil || same {
+		return api.GetGraphSource304Response{Headers: api.NotModifiedResponseResponseHeaders{ETag: etag}}, err
+	}
+	return api.GetGraphSource200JSONResponse{Body: body, Headers: api.GetGraphSource200ResponseHeaders{ETag: etag, CacheControl: cacheRevalidate}}, nil
+}

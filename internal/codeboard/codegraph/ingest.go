@@ -28,6 +28,12 @@ type Service struct {
 	// app pool, every switch between them would reload one (2.1 s for the
 	// LAN stack's tier). It must connect as the app pool does.
 	DependencyPool *pgxpool.Pool
+	// Files, when set, reads a repo graph's file at the commit the graph
+	// reflects, in place of the stored source (code_blobs): Hagane reads
+	// it from gitdb, where its readers read it anyway. Dependency graphs
+	// keep their stored source. A file that can't be read as text is an
+	// *ErrSourceUnavailable.
+	Files func(ctx context.Context, commit, path string) (string, error)
 }
 
 // NewService returns a code graph service on the app pool.

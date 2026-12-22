@@ -107,6 +107,14 @@ func buildRequest(ctx context.Context, apiBase string, t tool, args map[string]a
 		case "path":
 			path = strings.Replace(path, "{"+where.Name+"}", url.PathEscape(s), 1)
 		case "query":
+			// An array is the parameter repeated (style form, explode),
+			// as the API reads it.
+			if vs, ok := v.([]any); ok {
+				for _, e := range vs {
+					query.Add(where.Name, scalar(e))
+				}
+				continue
+			}
 			query.Set(where.Name, s)
 		case "header":
 			header.Set(where.Name, s)

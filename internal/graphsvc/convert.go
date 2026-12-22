@@ -13,7 +13,7 @@ func node(n codegraph.NodeView) api.GraphNode {
 	out := api.GraphNode{Key: n.Key, Kind: n.Kind, Name: n.Name, QualifiedName: n.QualifiedName, File: n.File,
 		Language: n.Language, StartLine: n.StartLine, EndLine: n.EndLine, Degree: n.Degree, HubScore: n.HubScore,
 		Community: n.Community, Signature: n.Signature, Summary: n.Summary, Complexity: n.Complexity,
-		UnlinkedCalls: n.UnlinkedCalls}
+		UnlinkedCalls: n.UnlinkedCalls, Similarity: n.Similarity, Depth: n.Depth}
 	if n.Test != nil {
 		out.Test = api.GraphTestInfo{Kind: n.Test.Kind, Framework: n.Test.Framework}
 	}
@@ -88,31 +88,49 @@ func report(g codegraph.Graph, r codegraph.Report) api.GraphReport {
 func impact(im codegraph.ChangeImpact) api.GraphImpact {
 	out := api.GraphImpact{BaseRef: im.Base.Ref, BaseCommitId: im.Base.HeadCommit, Mode: api.GraphImpactMode(im.Mode),
 		Files: len(im.Files), UnmatchedFiles: im.Unmatched, Changed: im.Changed, ChangedTop: nodes(im.ChangedTop),
-		Dependents: im.Dependents, DependentFiles: make([]api.GraphFileImpact, 0, len(im.DependentFiles)),
+		Dependents: im.Dependents, DependentFiles: fileImpacts(im.DependentFiles),
 		Communities: make([]api.GraphCommunityImpact, 0, len(im.Communities)),
-		Tests:       make([]api.GraphTestCase, 0, len(im.Tests)), TestRuns: make([]api.GraphTestRun, 0, len(im.TestRuns)),
-		TestsCapped: im.TestsCapped, ChangesWith: make([]api.GraphChangePartner, 0, len(im.ChangesWith)),
-		Capped: im.Capped, Summary: im.Summary}
+		Tests:       tests(im.Tests), TestRuns: testRuns(im.TestRuns), TestsCapped: im.TestsCapped,
+		ChangesWith: partners(im.ChangesWith), Capped: im.Capped, Summary: im.Summary}
 	if im.Head != nil {
 		out.HeadRef = im.Head.Ref
-	}
-	for _, f := range im.DependentFiles {
-		out.DependentFiles = append(out.DependentFiles, api.GraphFileImpact{Path: f.Path, Nodes: f.Nodes})
 	}
 	for _, c := range im.Communities {
 		out.Communities = append(out.Communities, api.GraphCommunityImpact{Id: c.ID, Label: c.Label,
 			Changed: c.Changed, Dependents: c.Dependents})
 	}
-	for _, t := range im.Tests {
-		out.Tests = append(out.Tests, api.GraphTestCase{Key: t.Key, Name: t.Name, File: t.File, Kind: t.Kind,
+	return out
+}
+
+func fileImpacts(fs []codegraph.FileImpact) []api.GraphFileImpact {
+	out := make([]api.GraphFileImpact, 0, len(fs))
+	for _, f := range fs {
+		out = append(out, api.GraphFileImpact{Path: f.Path, Nodes: f.Nodes})
+	}
+	return out
+}
+
+func tests(ts []codegraph.TestCase) []api.GraphTestCase {
+	out := make([]api.GraphTestCase, 0, len(ts))
+	for _, t := range ts {
+		out = append(out, api.GraphTestCase{Key: t.Key, Name: t.Name, File: t.File, Kind: t.Kind,
 			Framework: t.Framework, Depth: t.Depth})
 	}
-	for _, t := range im.TestRuns {
-		out.TestRuns = append(out.TestRuns, api.GraphTestRun{Framework: t.Framework, Tests: t.Tests, Command: t.Command})
+	return out
+}
+
+func testRuns(rs []codegraph.TestRun) []api.GraphTestRun {
+	out := make([]api.GraphTestRun, 0, len(rs))
+	for _, t := range rs {
+		out = append(out, api.GraphTestRun{Framework: t.Framework, Tests: t.Tests, Command: t.Command})
 	}
-	for _, p := range im.ChangesWith {
-		out.ChangesWith = append(out.ChangesWith, api.GraphChangePartner{File: p.File, Partner: p.Partner,
-			Confidence: p.Confidence})
+	return out
+}
+
+func partners(ps []codegraph.ChangePartner) []api.GraphChangePartner {
+	out := make([]api.GraphChangePartner, 0, len(ps))
+	for _, p := range ps {
+		out = append(out, api.GraphChangePartner{File: p.File, Partner: p.Partner, Confidence: p.Confidence})
 	}
 	return out
 }

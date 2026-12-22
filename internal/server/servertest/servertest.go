@@ -55,6 +55,21 @@ func New(t testing.TB) *Fixture {
 // The fixture's own repos exist only in the fake.
 func NewWith(t testing.TB, git server.Git, now func() time.Time) *Fixture {
 	t.Helper()
+	return newWith(t, git, now, nil)
+}
+
+// NewWithGraph is New with mk's code graph in place of the fake one, such
+// as graphsvc over a graph database (GraphDB). f.Graph is then nil.
+func NewWithGraph(t testing.TB, mk func(server.Git) server.Graph) *Fixture {
+	t.Helper()
+	git := server.NewFakeGit(fixture.Now, fixture.Branches, fixture.RepoWidgets, fixture.RepoSite, fixture.RepoHandbook)
+	f := newWith(t, git, func() time.Time { return fixture.Now }, mk(git))
+	f.Git = git
+	return f
+}
+
+func newWith(t testing.TB, git server.Git, now func() time.Time, graph server.Graph) *Fixture {
+	t.Helper()
 	d := pgtest.Shared(t).NewDB(t)
 	if err := fixture.Seed(context.Background(), d.Super, specmeta.Scopes); err != nil {
 		t.Fatalf("servertest: seed: %v", err)
@@ -66,9 +81,13 @@ func NewWith(t testing.TB, git server.Git, now func() time.Time) *Fixture {
 	if err != nil {
 		t.Fatalf("servertest: blobs: %v", err)
 	}
-	g := server.NewFakeGraph()
-	s := server.NewServer(&store.Store{Pool: d.App}, git, server.Options{Now: now, SPIFFE: v, Secrets: sk, Blobs: bs, Graph: g})
-	return &Fixture{Server: s, DB: d, SPIFFEClient: hc, SPIFFE: v, Secrets: sk, Blobs: bs, Graph: g}
+	var fake *server.FakeGraph
+	if graph == nil {
+		fake = server.NewFakeGraph()
+		graph = fake
+	}
+	s := server.NewServer(&store.Store{Pool: d.App}, git, server.Options{Now: now, SPIFFE: v, Secrets: sk, Blobs: bs, Graph: graph})
+	return &Fixture{Server: s, DB: d, SPIFFEClient: hc, SPIFFE: v, Secrets: sk, Blobs: bs, Graph: fake}
 }
 
 // Audit is the whole audit log, oldest first, read past RLS.

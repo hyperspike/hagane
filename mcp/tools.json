@@ -2511,6 +2511,231 @@
     }
   },
   {
+    "name": "find_graph_nodes",
+    "title": "Find code graph nodes by name",
+    "description": "Find code graph nodes by name. Find a branch's files, functions, methods, types and other nodes by\nname, qualified name or key, case-insensitively. Exact name matches come\nfirst, then prefix and substring matches, most connected first. When\nnothing matches, approximate matches for typos and fragments come\ninstead, each with a 0-1 similarity, and `approximate` is set: check them\nbefore relying on them. `path_prefix` keeps matches to files under a path,\nfor a common name (run, find) where you are working. Use the returned keys\nwith the other graph operations.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "if_none_match": {
+          "description": "An `ETag` from an earlier read; 304 when it still holds.",
+          "type": "string"
+        },
+        "kind": {
+          "description": "Only these node kinds, such as function, method, class or file. Repeat it for several.",
+          "items": {
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 20,
+          "type": "array"
+        },
+        "limit": {
+          "default": 20,
+          "description": "The most results.",
+          "maximum": 200,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "path_prefix": {
+          "description": "Only nodes in files under this path, such as internal/extract/.",
+          "maxLength": 1000,
+          "type": "string"
+        },
+        "q": {
+          "description": "A name, qualified name or key fragment.",
+          "maxLength": 200,
+          "minLength": 1,
+          "type": "string"
+        },
+        "ref": {
+          "description": "A branch name; empty is the default branch. Graphs are kept for branch heads only.",
+          "maxLength": 255,
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "owner",
+        "q",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "if_none_match": {
+          "in": "header",
+          "name": "If-None-Match"
+        },
+        "kind": {
+          "in": "query",
+          "name": "kind"
+        },
+        "limit": {
+          "in": "query",
+          "name": "limit"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "path_prefix": {
+          "in": "query",
+          "name": "path_prefix"
+        },
+        "q": {
+          "in": "query",
+          "name": "q"
+        },
+        "ref": {
+          "in": "query",
+          "name": "ref"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "findGraphNodes",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/graph/nodes"
+    }
+  },
+  {
+    "name": "find_graph_path",
+    "title": "Find the shortest path between two code graph nodes",
+    "description": "Find the shortest path between two code graph nodes. The shortest chain of edges connecting two nodes, such as how a handler\nreaches a database call, and whether the edges run from the first to the\nsecond (forward) or the other way (reverse). When neither does, a path\nthat turns once at a meet node: converging when both nodes reach it,\ndiverging when it reaches both (a common caller); steps whose edge runs\nbackwards are marked reverse. Turning paths skip contains, method,\nchanges_with, semantically_similar_to, member, documents and\ndocumented_in edges unless `edge_kind` names them.\n`stale` means the graph changed in the last few minutes and the answer\nmay not include that code yet: ask again shortly for it.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "directed": {
+          "default": false,
+          "description": "Only paths whose edges all run one way.",
+          "type": "boolean"
+        },
+        "edge_kind": {
+          "description": "Follow only these edge kinds, such as calls, references, imports or inherits. Repeat it for several.",
+          "items": {
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 20,
+          "type": "array"
+        },
+        "from": {
+          "description": "The start node's key, or a name only one node has.",
+          "maxLength": 255,
+          "minLength": 1,
+          "type": "string"
+        },
+        "if_none_match": {
+          "description": "An `ETag` from an earlier read; 304 when it still holds.",
+          "type": "string"
+        },
+        "max_depth": {
+          "default": 12,
+          "description": "The most hops.",
+          "maximum": 12,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "ref": {
+          "description": "A branch name; empty is the default branch. Graphs are kept for branch heads only.",
+          "maxLength": 255,
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        },
+        "to": {
+          "description": "The end node's key, or a name only one node has.",
+          "maxLength": 255,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "from",
+        "owner",
+        "repo",
+        "to"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "directed": {
+          "in": "query",
+          "name": "directed"
+        },
+        "edge_kind": {
+          "in": "query",
+          "name": "edge_kind"
+        },
+        "from": {
+          "in": "query",
+          "name": "from"
+        },
+        "if_none_match": {
+          "in": "header",
+          "name": "If-None-Match"
+        },
+        "max_depth": {
+          "in": "query",
+          "name": "max_depth"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "ref": {
+          "in": "query",
+          "name": "ref"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        },
+        "to": {
+          "in": "query",
+          "name": "to"
+        }
+      },
+      "id": "findGraphPath",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/graph/path"
+    }
+  },
+  {
     "name": "get_agent",
     "title": "Get an agent",
     "description": "Get an agent.",
@@ -3116,6 +3341,89 @@
     }
   },
   {
+    "name": "get_graph_community",
+    "title": "Get a code graph community",
+    "description": "Get a code graph community. One community's members, most connected first, and the communities it\nis most linked to. The number comes from listGraphCommunities, or a node's\n`community`.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "description": "The community's number.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "if_none_match": {
+          "description": "An `ETag` from an earlier read; 304 when it still holds.",
+          "type": "string"
+        },
+        "limit": {
+          "default": 20,
+          "description": "The most members.",
+          "maximum": 200,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "ref": {
+          "description": "A branch name; empty is the default branch. Graphs are kept for branch heads only.",
+          "maxLength": 255,
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "id": {
+          "in": "path",
+          "name": "id"
+        },
+        "if_none_match": {
+          "in": "header",
+          "name": "If-None-Match"
+        },
+        "limit": {
+          "in": "query",
+          "name": "limit"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "ref": {
+          "in": "query",
+          "name": "ref"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "getGraphCommunity",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/graph/communities/{id}"
+    }
+  },
+  {
     "name": "get_graph_node",
     "title": "Get a code graph node and its neighbours",
     "description": "Get a code graph node and its neighbours. A symbol page: the node (a function, type, file, route and so on), what\nit calls, references and imports, and what calls, references, imports\nand tests it. 404 `graph_not_built` when the branch has no graph, and\n`not_found` when its graph has no such node.",
@@ -3259,6 +3567,101 @@
       "id": "getGraphReport",
       "method": "GET",
       "path": "/repos/{owner}/{repo}/graph/report"
+    }
+  },
+  {
+    "name": "get_graph_source",
+    "title": "Get a code graph node's source",
+    "description": "Get a code graph node's source. The text of a declaration or file at the commit the graph reflects: a\nfunction, type, method or whole file, with optional context lines. Use it\nonce getGraphNode or queryGraph has pointed at the code you need, instead\nof reading the whole file. For a Markdown section's key\n(docs/guide.md::setup), its text with its subsections.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "context": {
+          "default": 0,
+          "description": "Extra lines before and after.",
+          "maximum": 50,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "if_none_match": {
+          "description": "An `ETag` from an earlier read; 304 when it still holds.",
+          "type": "string"
+        },
+        "key": {
+          "description": "A node's key, from another graph read, or a name only one node has. Keys are opaque and belong to one branch's graph.",
+          "maxLength": 255,
+          "minLength": 1,
+          "type": "string"
+        },
+        "max_chars": {
+          "default": 8000,
+          "description": "The most characters.",
+          "maximum": 50000,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "ref": {
+          "description": "A branch name; empty is the default branch. Graphs are kept for branch heads only.",
+          "maxLength": 255,
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "key",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "context": {
+          "in": "query",
+          "name": "context"
+        },
+        "if_none_match": {
+          "in": "header",
+          "name": "If-None-Match"
+        },
+        "key": {
+          "in": "path",
+          "name": "key"
+        },
+        "max_chars": {
+          "in": "query",
+          "name": "max_chars"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "ref": {
+          "in": "query",
+          "name": "ref"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "getGraphSource",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/graph/nodes/{key}/source"
     }
   },
   {
@@ -5440,6 +5843,511 @@
       "id": "listForks",
       "method": "GET",
       "path": "/repos/{owner}/{repo}/forks"
+    }
+  },
+  {
+    "name": "list_graph_branches",
+    "title": "List a repo's code graphs",
+    "description": "List a repo's code graphs. The repo's branches that have a code graph, one each, with the commit\neach reflects. Hagane builds the graph of every pushed branch head, so a\nbranch pushed moments ago may not have one yet.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "if_none_match": {
+          "description": "An `ETag` from an earlier read; 304 when it still holds.",
+          "type": "string"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "if_none_match": {
+          "in": "header",
+          "name": "If-None-Match"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "listGraphBranches",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/graph/branches"
+    }
+  },
+  {
+    "name": "list_graph_communities",
+    "title": "List a code graph's communities",
+    "description": "List a code graph's communities. The graph's communities: clusters of code densely connected inside,\nfound with Leiden over all edges (heuristic ones count less), largest\nfirst, each with a label, its size and its most connected members. Use\ngetGraphCommunity for one's members, to see a subsystem's extent before\nchanging it.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "if_none_match": {
+          "description": "An `ETag` from an earlier read; 304 when it still holds.",
+          "type": "string"
+        },
+        "limit": {
+          "default": 20,
+          "description": "The most results.",
+          "maximum": 200,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "ref": {
+          "description": "A branch name; empty is the default branch. Graphs are kept for branch heads only.",
+          "maxLength": 255,
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "if_none_match": {
+          "in": "header",
+          "name": "If-None-Match"
+        },
+        "limit": {
+          "in": "query",
+          "name": "limit"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "ref": {
+          "in": "query",
+          "name": "ref"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "listGraphCommunities",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/graph/communities"
+    }
+  },
+  {
+    "name": "list_graph_cycles",
+    "title": "List a code graph's import cycles",
+    "description": "List a code graph's import cycles. Import cycles: modules (Go packages, other languages' files) that import\neach other, directly or through others, largest first, each with one\nshortest loop and the file and line of every import in it. Test code is\nleft out, and so is Rust, whose crates Cargo keeps acyclic.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "if_none_match": {
+          "description": "An `ETag` from an earlier read; 304 when it still holds.",
+          "type": "string"
+        },
+        "limit": {
+          "default": 20,
+          "description": "The most results.",
+          "maximum": 200,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "ref": {
+          "description": "A branch name; empty is the default branch. Graphs are kept for branch heads only.",
+          "maxLength": 255,
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "if_none_match": {
+          "in": "header",
+          "name": "If-None-Match"
+        },
+        "limit": {
+          "in": "query",
+          "name": "limit"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "ref": {
+          "in": "query",
+          "name": "ref"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "listGraphCycles",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/graph/cycles"
+    }
+  },
+  {
+    "name": "list_graph_dependents",
+    "title": "List what depends on a code graph node",
+    "description": "List what depends on a code graph node. Everything that transitively depends on a node (callers, importers,\nsubclasses, references, calls through interfaces, tests named after it),\ngrouped by file: what a change to it can break. `tests` lists the\naffected test cases, nearest first, looked for further out than `depth`\nbecause tests sit at the end of call chains, and `test_runs` the commands\nthat run just those, per framework. `hotspots` lists the complex, often\nchanged functions among the node and its dependents, riskiest first:\nreview those most closely. `changes_with` lists files that usually change\nwith the node's file though nothing links them, from git history.\n`stale` means the graph changed in the last few minutes and the answer\nmay not include that code yet: ask again shortly for it.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "depth": {
+          "description": "Hops back along dependency edges: 3 by default, 6 for a dependency node.",
+          "maximum": 6,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "if_none_match": {
+          "description": "An `ETag` from an earlier read; 304 when it still holds.",
+          "type": "string"
+        },
+        "key": {
+          "description": "A node's key, from another graph read, or a name only one node has. Keys are opaque and belong to one branch's graph.",
+          "maxLength": 255,
+          "minLength": 1,
+          "type": "string"
+        },
+        "limit": {
+          "default": 100,
+          "description": "The most dependents.",
+          "maximum": 200,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "ref": {
+          "description": "A branch name; empty is the default branch. Graphs are kept for branch heads only.",
+          "maxLength": 255,
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "key",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "depth": {
+          "in": "query",
+          "name": "depth"
+        },
+        "if_none_match": {
+          "in": "header",
+          "name": "If-None-Match"
+        },
+        "key": {
+          "in": "path",
+          "name": "key"
+        },
+        "limit": {
+          "in": "query",
+          "name": "limit"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "ref": {
+          "in": "query",
+          "name": "ref"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "listGraphDependents",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/graph/nodes/{key}/dependents"
+    }
+  },
+  {
+    "name": "list_graph_hubs",
+    "title": "List the hubs of a code graph",
+    "description": "List the hubs of a code graph. The components everything flows through, by hub score: PageRank over\ndependency edges (calls, references, imports and so on), so a node ranks\nhigh when code that matters depends on it, 1 being average. `by_degree`\nranks by edge count instead. Test and generated code is left out unless\n`include_plumbing`, and files unless `include_files`.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "by_degree": {
+          "default": false,
+          "description": "Rank by edge count alone.",
+          "type": "boolean"
+        },
+        "if_none_match": {
+          "description": "An `ETag` from an earlier read; 304 when it still holds.",
+          "type": "string"
+        },
+        "include_files": {
+          "default": false,
+          "description": "Rank file nodes too.",
+          "type": "boolean"
+        },
+        "include_plumbing": {
+          "default": false,
+          "description": "Rank test and generated code too.",
+          "type": "boolean"
+        },
+        "limit": {
+          "default": 20,
+          "description": "The most results.",
+          "maximum": 200,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "ref": {
+          "description": "A branch name; empty is the default branch. Graphs are kept for branch heads only.",
+          "maxLength": 255,
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "by_degree": {
+          "in": "query",
+          "name": "by_degree"
+        },
+        "if_none_match": {
+          "in": "header",
+          "name": "If-None-Match"
+        },
+        "include_files": {
+          "in": "query",
+          "name": "include_files"
+        },
+        "include_plumbing": {
+          "in": "query",
+          "name": "include_plumbing"
+        },
+        "limit": {
+          "in": "query",
+          "name": "limit"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "ref": {
+          "in": "query",
+          "name": "ref"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "listGraphHubs",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/graph/hubs"
+    }
+  },
+  {
+    "name": "list_graph_neighbors",
+    "title": "List a code graph node's neighbours",
+    "description": "List a code graph node's neighbours. A node's direct neighbours: `out` is what it calls, imports or\ninherits; `in` is what calls, imports or inherits it. Each edge says\nwhether it was extracted from the source or inferred.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "direction": {
+          "default": "any",
+          "description": "`out`: what the node uses; `in`: what uses it.",
+          "enum": [
+            "out",
+            "in",
+            "any"
+          ],
+          "type": "string"
+        },
+        "edge_kind": {
+          "description": "Follow only these edge kinds, such as calls, references, imports or inherits. Repeat it for several.",
+          "items": {
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 20,
+          "type": "array"
+        },
+        "if_none_match": {
+          "description": "An `ETag` from an earlier read; 304 when it still holds.",
+          "type": "string"
+        },
+        "key": {
+          "description": "A node's key, from another graph read, or a name only one node has. Keys are opaque and belong to one branch's graph.",
+          "maxLength": 255,
+          "minLength": 1,
+          "type": "string"
+        },
+        "limit": {
+          "default": 20,
+          "description": "The most edges each way.",
+          "maximum": 200,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "ref": {
+          "description": "A branch name; empty is the default branch. Graphs are kept for branch heads only.",
+          "maxLength": 255,
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "key",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "direction": {
+          "in": "query",
+          "name": "direction"
+        },
+        "edge_kind": {
+          "in": "query",
+          "name": "edge_kind"
+        },
+        "if_none_match": {
+          "in": "header",
+          "name": "If-None-Match"
+        },
+        "key": {
+          "in": "path",
+          "name": "key"
+        },
+        "limit": {
+          "in": "query",
+          "name": "limit"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "ref": {
+          "in": "query",
+          "name": "ref"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "listGraphNeighbors",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/graph/nodes/{key}/neighbors"
     }
   },
   {
@@ -7819,6 +8727,157 @@
     }
   },
   {
+    "name": "query_graph",
+    "title": "Ask a code graph a question",
+    "description": "Ask a code graph a question. Answer a question with the part of a branch's code graph that's\nrelevant to it, sized to a token budget: the nodes whose names match the\nquestion's words are expanded along their edges, best first, and returned\nas compact text with the edges among them. Use it first for how and where\nquestions, then getGraphNode or getGraphSource for details.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "budget": {
+          "default": 2000,
+          "description": "The most tokens the answer may use.",
+          "maximum": 8000,
+          "minimum": 200,
+          "type": "integer"
+        },
+        "depth": {
+          "default": 2,
+          "description": "The most hops from a matched node.",
+          "maximum": 4,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "edge_kind": {
+          "description": "Follow only these edge kinds, such as calls, references, imports or inherits. Repeat it for several.",
+          "items": {
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 20,
+          "type": "array"
+        },
+        "hub_percentile": {
+          "default": 99,
+          "description": "Nodes above this degree percentile are listed but not expanded; 100 expands them all.",
+          "maximum": 100,
+          "minimum": 0,
+          "type": "number"
+        },
+        "if_none_match": {
+          "description": "An `ETag` from an earlier read; 304 when it still holds.",
+          "type": "string"
+        },
+        "include_docs": {
+          "default": false,
+          "description": "Rank Markdown, HTML and CSS nodes like code instead of below it.",
+          "type": "boolean"
+        },
+        "mode": {
+          "default": "best",
+          "description": "`best` expands the most relevant node reached so far; `dfs` follows each chain from the best match to full depth, outgoing edges first, to see how one part reaches another.",
+          "enum": [
+            "best",
+            "dfs"
+          ],
+          "type": "string"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "q": {
+          "description": "A question or keywords, such as how are ingest edges validated.",
+          "maxLength": 500,
+          "minLength": 1,
+          "type": "string"
+        },
+        "ref": {
+          "description": "A branch name; empty is the default branch. Graphs are kept for branch heads only.",
+          "maxLength": 255,
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        },
+        "snippets": {
+          "default": false,
+          "description": "Also quote the source of the best declarations within the budget, so the answer may need no file reads.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "owner",
+        "q",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "budget": {
+          "in": "query",
+          "name": "budget"
+        },
+        "depth": {
+          "in": "query",
+          "name": "depth"
+        },
+        "edge_kind": {
+          "in": "query",
+          "name": "edge_kind"
+        },
+        "hub_percentile": {
+          "in": "query",
+          "name": "hub_percentile"
+        },
+        "if_none_match": {
+          "in": "header",
+          "name": "If-None-Match"
+        },
+        "include_docs": {
+          "in": "query",
+          "name": "include_docs"
+        },
+        "mode": {
+          "in": "query",
+          "name": "mode"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "q": {
+          "in": "query",
+          "name": "q"
+        },
+        "ref": {
+          "in": "query",
+          "name": "ref"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        },
+        "snippets": {
+          "in": "query",
+          "name": "snippets"
+        }
+      },
+      "id": "queryGraph",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/graph/query"
+    }
+  },
+  {
     "name": "remove_issue_assignee",
     "title": "Unassign someone from an issue",
     "description": "Unassign someone from an issue.",
@@ -9001,6 +10060,140 @@
       "id": "syncForkBranch",
       "method": "POST",
       "path": "/repos/{owner}/{repo}/branches/{branch}/sync"
+    }
+  },
+  {
+    "name": "traverse_graph",
+    "title": "Get the subgraph around a code graph node",
+    "description": "Get the subgraph around a code graph node. The subgraph around a node: the nodes within `depth` hops, nearest\nfirst, and the edges among them. Read this instead of many files to see\nhow a component is wired. With `diagram=mermaid` it adds a Mermaid\nflowchart of it, declarations grouped by file and inferred edges dashed:\nwith `direction=out` and `edge_kind=calls`, a function's call flow.\n`stale` means the graph changed in the last few minutes and the answer\nmay not include that code yet: ask again shortly for it.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "depth": {
+          "default": 2,
+          "description": "Hops from the node.",
+          "maximum": 6,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "diagram": {
+          "description": "Also draw the subgraph as a Mermaid flowchart.",
+          "enum": [
+            "mermaid"
+          ],
+          "type": "string"
+        },
+        "direction": {
+          "default": "any",
+          "description": "`out`: what the node uses; `in`: what uses it.",
+          "enum": [
+            "out",
+            "in",
+            "any"
+          ],
+          "type": "string"
+        },
+        "edge_kind": {
+          "description": "Follow only these edge kinds, such as calls, references, imports or inherits. Repeat it for several.",
+          "items": {
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 20,
+          "type": "array"
+        },
+        "if_none_match": {
+          "description": "An `ETag` from an earlier read; 304 when it still holds.",
+          "type": "string"
+        },
+        "key": {
+          "description": "A node's key, from another graph read, or a name only one node has. Keys are opaque and belong to one branch's graph.",
+          "maxLength": 255,
+          "minLength": 1,
+          "type": "string"
+        },
+        "limit": {
+          "default": 50,
+          "description": "The most nodes, nearest first.",
+          "maximum": 200,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "ref": {
+          "description": "A branch name; empty is the default branch. Graphs are kept for branch heads only.",
+          "maxLength": 255,
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "key",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "depth": {
+          "in": "query",
+          "name": "depth"
+        },
+        "diagram": {
+          "in": "query",
+          "name": "diagram"
+        },
+        "direction": {
+          "in": "query",
+          "name": "direction"
+        },
+        "edge_kind": {
+          "in": "query",
+          "name": "edge_kind"
+        },
+        "if_none_match": {
+          "in": "header",
+          "name": "If-None-Match"
+        },
+        "key": {
+          "in": "path",
+          "name": "key"
+        },
+        "limit": {
+          "in": "query",
+          "name": "limit"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "ref": {
+          "in": "query",
+          "name": "ref"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "traverseGraph",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/graph/nodes/{key}/traverse"
     }
   },
   {

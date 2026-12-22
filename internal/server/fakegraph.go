@@ -17,8 +17,9 @@ import (
 // FakeGraph stands in for the code graph until G4 serves it
 // (docs/design/s5-graph.md): graphs put by hand, per repo and branch.
 type FakeGraph struct {
-	mu     sync.Mutex
-	graphs map[string]FakeGraphData
+	GraphReadsUnimplemented // its graphs answer the report, node and impact reads only
+	mu                      sync.Mutex
+	graphs                  map[string]FakeGraphData
 }
 
 // FakeGraphData is one branch's graph: its report, and the nodes and edges
@@ -85,16 +86,16 @@ func (g *FakeGraph) Node(_ context.Context, repo GraphRepo, branch, key string, 
 	}
 	var in, out []api.GraphNeighbor
 	for _, e := range d.Edges {
-		prov := cmp.Or(e.Provenance, api.Extracted)
+		prov := cmp.Or(e.Provenance, api.GraphNeighborProvenanceExtracted)
 		switch key {
 		case e.Src:
-			out = append(out, api.GraphNeighbor{Direction: api.Out, EdgeKind: e.Kind, Provenance: prov, Line: e.Line, Node: nodes[e.Dst]})
+			out = append(out, api.GraphNeighbor{Direction: api.GraphNeighborDirectionOut, EdgeKind: e.Kind, Provenance: prov, Line: e.Line, Node: nodes[e.Dst]})
 		case e.Dst:
-			in = append(in, api.GraphNeighbor{Direction: api.In, EdgeKind: e.Kind, Provenance: prov, Line: e.Line, Node: nodes[e.Src]})
+			in = append(in, api.GraphNeighbor{Direction: api.GraphNeighborDirectionIn, EdgeKind: e.Kind, Provenance: prov, Line: e.Line, Node: nodes[e.Src]})
 		}
 	}
 	inferred := func(n api.GraphNeighbor) int {
-		if n.Provenance == api.Extracted {
+		if n.Provenance == api.GraphNeighborProvenanceExtracted {
 			return 0
 		}
 		return 1
@@ -308,7 +309,7 @@ func SampleGraph(branch, commit string, at time.Time) FakeGraphData {
 		e(handle, validate, "calls", 52),
 		e(handle, widget, "references", 47),
 		e(handle, store, "references", 44),
-		{Src: handle.Key, Dst: get.Key, Kind: "calls", Provenance: api.Inferred, Line: 60},
+		{Src: handle.Key, Dst: get.Key, Kind: "calls", Provenance: api.GraphNeighborProvenanceInferred, Line: 60},
 		e(server, store, "references", 20),
 		e(validate, widget, "references", 7),
 		e(validate, kind, "references", 21),

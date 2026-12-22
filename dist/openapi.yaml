@@ -8421,6 +8421,122 @@ paths:
           $ref: '#/components/responses/NotFoundResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/graph/branches:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+    get:
+      operationId: listGraphBranches
+      summary: List a repo's code graphs
+      description: |
+        The repo's branches that have a code graph, one each, with the commit
+        each reflects. Hagane builds the graph of every pushed branch head, so a
+        branch pushed moments ago may not have one yet.
+      tags:
+        - graph
+      x-permission: repo.contents.read
+      x-surface: both
+      x-agent: allow
+      parameters:
+        - $ref: '#/components/parameters/IfNoneMatchParam'
+      responses:
+        '200':
+          description: The branches.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GraphBranchList'
+        '304':
+          $ref: '#/components/responses/NotModifiedResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/graph/nodes:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+    get:
+      operationId: findGraphNodes
+      summary: Find code graph nodes by name
+      description: |
+        Find a branch's files, functions, methods, types and other nodes by
+        name, qualified name or key, case-insensitively. Exact name matches come
+        first, then prefix and substring matches, most connected first. When
+        nothing matches, approximate matches for typos and fragments come
+        instead, each with a 0-1 similarity, and `approximate` is set: check them
+        before relying on them. `path_prefix` keeps matches to files under a path,
+        for a common name (run, find) where you are working. Use the returned keys
+        with the other graph operations.
+      tags:
+        - graph
+      x-permission: repo.contents.read
+      x-surface: both
+      x-agent: allow
+      parameters:
+        - $ref: '#/components/parameters/GraphBranchParam'
+        - name: q
+          in: query
+          required: true
+          description: A name, qualified name or key fragment.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 200
+        - name: kind
+          in: query
+          style: form
+          explode: true
+          description: Only these node kinds, such as function, method, class or file. Repeat it for several.
+          schema:
+            type: array
+            maxItems: 20
+            items:
+              type: string
+              minLength: 1
+              maxLength: 64
+        - name: path_prefix
+          in: query
+          description: Only nodes in files under this path, such as internal/extract/.
+          schema:
+            type: string
+            maxLength: 1000
+        - name: limit
+          in: query
+          description: The most results.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 20
+        - $ref: '#/components/parameters/IfNoneMatchParam'
+      responses:
+        '200':
+          description: The matches.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GraphNodeList'
+        '304':
+          $ref: '#/components/responses/NotModifiedResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /repos/{owner}/{repo}/graph/nodes/{key}:
     parameters:
       - $ref: '#/components/parameters/OwnerParam'
@@ -8474,6 +8590,698 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/GraphNodeDetail'
+        '304':
+          $ref: '#/components/responses/NotModifiedResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/graph/nodes/{key}/neighbors:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/GraphNodeKeyParam'
+    get:
+      operationId: listGraphNeighbors
+      summary: List a code graph node's neighbours
+      description: |
+        A node's direct neighbours: `out` is what it calls, imports or
+        inherits; `in` is what calls, imports or inherits it. Each edge says
+        whether it was extracted from the source or inferred.
+      tags:
+        - graph
+      x-permission: repo.contents.read
+      x-surface: both
+      x-agent: allow
+      parameters:
+        - $ref: '#/components/parameters/GraphBranchParam'
+        - name: direction
+          in: query
+          description: '`out`: what the node uses; `in`: what uses it.'
+          schema:
+            type: string
+            enum:
+              - out
+              - in
+              - any
+            default: any
+        - name: edge_kind
+          in: query
+          style: form
+          explode: true
+          description: Follow only these edge kinds, such as calls, references, imports or inherits. Repeat it for several.
+          schema:
+            type: array
+            maxItems: 20
+            items:
+              type: string
+              minLength: 1
+              maxLength: 64
+        - name: limit
+          in: query
+          description: The most edges each way.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 20
+        - $ref: '#/components/parameters/IfNoneMatchParam'
+      responses:
+        '200':
+          description: The neighbours.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GraphNeighborList'
+        '304':
+          $ref: '#/components/responses/NotModifiedResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/graph/nodes/{key}/traverse:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/GraphNodeKeyParam'
+    get:
+      operationId: traverseGraph
+      summary: Get the subgraph around a code graph node
+      description: |
+        The subgraph around a node: the nodes within `depth` hops, nearest
+        first, and the edges among them. Read this instead of many files to see
+        how a component is wired. With `diagram=mermaid` it adds a Mermaid
+        flowchart of it, declarations grouped by file and inferred edges dashed:
+        with `direction=out` and `edge_kind=calls`, a function's call flow.
+        `stale` means the graph changed in the last few minutes and the answer
+        may not include that code yet: ask again shortly for it.
+      tags:
+        - graph
+      x-permission: repo.contents.read
+      x-surface: both
+      x-agent: allow
+      parameters:
+        - $ref: '#/components/parameters/GraphBranchParam'
+        - name: depth
+          in: query
+          description: Hops from the node.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 6
+            default: 2
+        - name: direction
+          in: query
+          description: '`out`: what the node uses; `in`: what uses it.'
+          schema:
+            type: string
+            enum:
+              - out
+              - in
+              - any
+            default: any
+        - name: edge_kind
+          in: query
+          style: form
+          explode: true
+          description: Follow only these edge kinds, such as calls, references, imports or inherits. Repeat it for several.
+          schema:
+            type: array
+            maxItems: 20
+            items:
+              type: string
+              minLength: 1
+              maxLength: 64
+        - name: limit
+          in: query
+          description: The most nodes, nearest first.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+        - name: diagram
+          in: query
+          description: Also draw the subgraph as a Mermaid flowchart.
+          schema:
+            type: string
+            enum:
+              - mermaid
+        - $ref: '#/components/parameters/IfNoneMatchParam'
+      responses:
+        '200':
+          description: The subgraph.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GraphSubgraph'
+        '304':
+          $ref: '#/components/responses/NotModifiedResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/graph/nodes/{key}/dependents:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/GraphNodeKeyParam'
+    get:
+      operationId: listGraphDependents
+      summary: List what depends on a code graph node
+      description: |
+        Everything that transitively depends on a node (callers, importers,
+        subclasses, references, calls through interfaces, tests named after it),
+        grouped by file: what a change to it can break. `tests` lists the
+        affected test cases, nearest first, looked for further out than `depth`
+        because tests sit at the end of call chains, and `test_runs` the commands
+        that run just those, per framework. `hotspots` lists the complex, often
+        changed functions among the node and its dependents, riskiest first:
+        review those most closely. `changes_with` lists files that usually change
+        with the node's file though nothing links them, from git history.
+        `stale` means the graph changed in the last few minutes and the answer
+        may not include that code yet: ask again shortly for it.
+      tags:
+        - graph
+      x-permission: repo.contents.read
+      x-surface: both
+      x-agent: allow
+      parameters:
+        - $ref: '#/components/parameters/GraphBranchParam'
+        - name: depth
+          in: query
+          description: 'Hops back along dependency edges: 3 by default, 6 for a dependency node.'
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 6
+        - name: limit
+          in: query
+          description: The most dependents.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 100
+        - $ref: '#/components/parameters/IfNoneMatchParam'
+      responses:
+        '200':
+          description: The dependents.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GraphDependents'
+        '304':
+          $ref: '#/components/responses/NotModifiedResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/graph/nodes/{key}/source:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/GraphNodeKeyParam'
+    get:
+      operationId: getGraphSource
+      summary: Get a code graph node's source
+      description: |
+        The text of a declaration or file at the commit the graph reflects: a
+        function, type, method or whole file, with optional context lines. Use it
+        once getGraphNode or queryGraph has pointed at the code you need, instead
+        of reading the whole file. For a Markdown section's key
+        (docs/guide.md::setup), its text with its subsections.
+      tags:
+        - graph
+      x-permission: repo.contents.read
+      x-surface: both
+      x-agent: allow
+      parameters:
+        - $ref: '#/components/parameters/GraphBranchParam'
+        - name: context
+          in: query
+          description: Extra lines before and after.
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 50
+            default: 0
+        - name: max_chars
+          in: query
+          description: The most characters.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50000
+            default: 8000
+        - $ref: '#/components/parameters/IfNoneMatchParam'
+      responses:
+        '200':
+          description: The source.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GraphSource'
+        '304':
+          $ref: '#/components/responses/NotModifiedResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/graph/path:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+    get:
+      operationId: findGraphPath
+      summary: Find the shortest path between two code graph nodes
+      description: |
+        The shortest chain of edges connecting two nodes, such as how a handler
+        reaches a database call, and whether the edges run from the first to the
+        second (forward) or the other way (reverse). When neither does, a path
+        that turns once at a meet node: converging when both nodes reach it,
+        diverging when it reaches both (a common caller); steps whose edge runs
+        backwards are marked reverse. Turning paths skip contains, method,
+        changes_with, semantically_similar_to, member, documents and
+        documented_in edges unless `edge_kind` names them.
+        `stale` means the graph changed in the last few minutes and the answer
+        may not include that code yet: ask again shortly for it.
+      tags:
+        - graph
+      x-permission: repo.contents.read
+      x-surface: both
+      x-agent: allow
+      parameters:
+        - $ref: '#/components/parameters/GraphBranchParam'
+        - name: from
+          in: query
+          required: true
+          description: The start node's key, or a name only one node has.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 255
+        - name: to
+          in: query
+          required: true
+          description: The end node's key, or a name only one node has.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 255
+        - name: max_depth
+          in: query
+          description: The most hops.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 12
+            default: 12
+        - name: edge_kind
+          in: query
+          style: form
+          explode: true
+          description: Follow only these edge kinds, such as calls, references, imports or inherits. Repeat it for several.
+          schema:
+            type: array
+            maxItems: 20
+            items:
+              type: string
+              minLength: 1
+              maxLength: 64
+        - name: directed
+          in: query
+          description: Only paths whose edges all run one way.
+          schema:
+            type: boolean
+            default: false
+        - $ref: '#/components/parameters/IfNoneMatchParam'
+      responses:
+        '200':
+          description: The path, or found false.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GraphPath'
+        '304':
+          $ref: '#/components/responses/NotModifiedResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/graph/hubs:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+    get:
+      operationId: listGraphHubs
+      summary: List the hubs of a code graph
+      description: |
+        The components everything flows through, by hub score: PageRank over
+        dependency edges (calls, references, imports and so on), so a node ranks
+        high when code that matters depends on it, 1 being average. `by_degree`
+        ranks by edge count instead. Test and generated code is left out unless
+        `include_plumbing`, and files unless `include_files`.
+      tags:
+        - graph
+      x-permission: repo.contents.read
+      x-surface: both
+      x-agent: allow
+      parameters:
+        - $ref: '#/components/parameters/GraphBranchParam'
+        - name: limit
+          in: query
+          description: The most results.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 20
+        - name: include_files
+          in: query
+          description: Rank file nodes too.
+          schema:
+            type: boolean
+            default: false
+        - name: include_plumbing
+          in: query
+          description: Rank test and generated code too.
+          schema:
+            type: boolean
+            default: false
+        - name: by_degree
+          in: query
+          description: Rank by edge count alone.
+          schema:
+            type: boolean
+            default: false
+        - $ref: '#/components/parameters/IfNoneMatchParam'
+      responses:
+        '200':
+          description: The hubs, best first.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GraphNodeList'
+        '304':
+          $ref: '#/components/responses/NotModifiedResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/graph/communities:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+    get:
+      operationId: listGraphCommunities
+      summary: List a code graph's communities
+      description: |
+        The graph's communities: clusters of code densely connected inside,
+        found with Leiden over all edges (heuristic ones count less), largest
+        first, each with a label, its size and its most connected members. Use
+        getGraphCommunity for one's members, to see a subsystem's extent before
+        changing it.
+      tags:
+        - graph
+      x-permission: repo.contents.read
+      x-surface: both
+      x-agent: allow
+      parameters:
+        - $ref: '#/components/parameters/GraphBranchParam'
+        - name: limit
+          in: query
+          description: The most results.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 20
+        - $ref: '#/components/parameters/IfNoneMatchParam'
+      responses:
+        '200':
+          description: The communities.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GraphCommunityList'
+        '304':
+          $ref: '#/components/responses/NotModifiedResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/graph/communities/{id}:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - name: id
+        in: path
+        required: true
+        description: The community's number.
+        schema:
+          type: integer
+          minimum: 0
+    get:
+      operationId: getGraphCommunity
+      summary: Get a code graph community
+      description: |
+        One community's members, most connected first, and the communities it
+        is most linked to. The number comes from listGraphCommunities, or a node's
+        `community`.
+      tags:
+        - graph
+      x-permission: repo.contents.read
+      x-surface: both
+      x-agent: allow
+      parameters:
+        - $ref: '#/components/parameters/GraphBranchParam'
+        - name: limit
+          in: query
+          description: The most members.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 20
+        - $ref: '#/components/parameters/IfNoneMatchParam'
+      responses:
+        '200':
+          description: The community.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GraphCommunityDetail'
+        '304':
+          $ref: '#/components/responses/NotModifiedResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/graph/cycles:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+    get:
+      operationId: listGraphCycles
+      summary: List a code graph's import cycles
+      description: |
+        Import cycles: modules (Go packages, other languages' files) that import
+        each other, directly or through others, largest first, each with one
+        shortest loop and the file and line of every import in it. Test code is
+        left out, and so is Rust, whose crates Cargo keeps acyclic.
+      tags:
+        - graph
+      x-permission: repo.contents.read
+      x-surface: both
+      x-agent: allow
+      parameters:
+        - $ref: '#/components/parameters/GraphBranchParam'
+        - name: limit
+          in: query
+          description: The most results.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 20
+        - $ref: '#/components/parameters/IfNoneMatchParam'
+      responses:
+        '200':
+          description: The cycles.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GraphCycleList'
+        '304':
+          $ref: '#/components/responses/NotModifiedResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/graph/query:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+    get:
+      operationId: queryGraph
+      summary: Ask a code graph a question
+      description: |
+        Answer a question with the part of a branch's code graph that's
+        relevant to it, sized to a token budget: the nodes whose names match the
+        question's words are expanded along their edges, best first, and returned
+        as compact text with the edges among them. Use it first for how and where
+        questions, then getGraphNode or getGraphSource for details.
+      tags:
+        - graph
+      x-permission: repo.contents.read
+      x-surface: both
+      x-agent: allow
+      parameters:
+        - $ref: '#/components/parameters/GraphBranchParam'
+        - name: q
+          in: query
+          required: true
+          description: A question or keywords, such as how are ingest edges validated.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 500
+        - name: budget
+          in: query
+          description: The most tokens the answer may use.
+          schema:
+            type: integer
+            minimum: 200
+            maximum: 8000
+            default: 2000
+        - name: depth
+          in: query
+          description: The most hops from a matched node.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 4
+            default: 2
+        - name: edge_kind
+          in: query
+          style: form
+          explode: true
+          description: Follow only these edge kinds, such as calls, references, imports or inherits. Repeat it for several.
+          schema:
+            type: array
+            maxItems: 20
+            items:
+              type: string
+              minLength: 1
+              maxLength: 64
+        - name: hub_percentile
+          in: query
+          description: Nodes above this degree percentile are listed but not expanded; 100 expands them all.
+          schema:
+            type: number
+            minimum: 0
+            maximum: 100
+            default: 99
+        - name: include_docs
+          in: query
+          description: Rank Markdown, HTML and CSS nodes like code instead of below it.
+          schema:
+            type: boolean
+            default: false
+        - name: mode
+          in: query
+          description: '`best` expands the most relevant node reached so far; `dfs` follows each chain from the best match to full depth, outgoing edges first, to see how one part reaches another.'
+          schema:
+            type: string
+            enum:
+              - best
+              - dfs
+            default: best
+        - name: snippets
+          in: query
+          description: Also quote the source of the best declarations within the budget, so the answer may need no file reads.
+          schema:
+            type: boolean
+            default: false
+        - $ref: '#/components/parameters/IfNoneMatchParam'
+      responses:
+        '200':
+          description: The answer.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GraphQueryResult'
         '304':
           $ref: '#/components/responses/NotModifiedResponse'
         '400':
@@ -8911,6 +9719,22 @@ components:
       schema:
         type: string
         format: uuid
+    GraphBranchParam:
+      name: ref
+      in: query
+      description: A branch name; empty is the default branch. Graphs are kept for branch heads only.
+      schema:
+        type: string
+        maxLength: 255
+    GraphNodeKeyParam:
+      name: key
+      in: path
+      required: true
+      description: A node's key, from another graph read, or a name only one node has. Keys are opaque and belong to one branch's graph.
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 255
     RefParam:
       name: ref
       in: query
@@ -13205,6 +14029,18 @@ components:
           description: 'Calls naming it that could not be linked to one target: its callers may be more than the graph shows.'
         test:
           $ref: '#/components/schemas/GraphTestInfo'
+        similarity:
+          type: number
+          format: float
+          minimum: 0
+          maximum: 1
+          x-go-type-skip-optional-pointer: false
+          description: 'On approximate matches only: how close the match is, 1 being exact.'
+        depth:
+          type: integer
+          minimum: 0
+          x-go-type-skip-optional-pointer: false
+          description: Hops from the node a traversal or a dependents search started at.
     GraphCommunity:
       type: object
       description: A cluster of densely connected nodes (Leiden).
@@ -13230,6 +14066,11 @@ components:
         files:
           type: integer
           format: int64
+        top:
+          type: array
+          description: Its most connected members' keys, in a list of communities.
+          items:
+            type: string
     GraphEndpoint:
       type: object
       description: One end of an edge in a report, with its community.
@@ -13643,6 +14484,487 @@ components:
         summary:
           type: string
           description: The impact in a sentence or two.
+    GraphBranch:
+      type: object
+      description: A branch that has a code graph.
+      required:
+        - ref
+        - commit_id
+        - updated_at
+        - analytics_pending
+      properties:
+        ref:
+          type: string
+        commit_id:
+          type: string
+          description: The commit the graph reflects, which can trail the branch.
+        updated_at:
+          type: string
+          format: date-time
+        analytics_pending:
+          type: boolean
+          description: Hubs and communities have not been computed for the latest build yet.
+    GraphBranchList:
+      type: object
+      required:
+        - branches
+      properties:
+        branches:
+          type: array
+          items:
+            $ref: '#/components/schemas/GraphBranch'
+    GraphNodeList:
+      type: object
+      description: Nodes of a branch's graph, best first.
+      required:
+        - ref
+        - commit_id
+        - nodes
+        - approximate
+      properties:
+        ref:
+          type: string
+        commit_id:
+          type: string
+        nodes:
+          type: array
+          items:
+            $ref: '#/components/schemas/GraphNode'
+        approximate:
+          type: boolean
+          description: 'Nothing matched as asked, so these are approximate matches, each with a similarity: check them before relying on them.'
+    GraphNeighborList:
+      type: object
+      required:
+        - ref
+        - commit_id
+        - node
+        - neighbors
+      properties:
+        ref:
+          type: string
+        commit_id:
+          type: string
+        node:
+          $ref: '#/components/schemas/GraphNode'
+        neighbors:
+          type: array
+          items:
+            $ref: '#/components/schemas/GraphNeighbor'
+    GraphEdge:
+      type: object
+      required:
+        - src
+        - dst
+        - edge_kind
+        - provenance
+        - file
+      properties:
+        src:
+          type: string
+          description: The source node's key.
+        dst:
+          type: string
+          description: The target node's key.
+        edge_kind:
+          type: string
+        provenance:
+          type: string
+          enum:
+            - extracted
+            - inferred
+            - ambiguous
+        file:
+          type: string
+          description: Where the edge is made.
+        line:
+          type: integer
+          minimum: 1
+    GraphSubgraph:
+      type: object
+      description: The nodes within some hops of one, nearest first, and the edges among them.
+      required:
+        - ref
+        - commit_id
+        - root
+        - nodes
+        - edges
+        - capped
+        - stale
+      properties:
+        ref:
+          type: string
+        commit_id:
+          type: string
+        root:
+          $ref: '#/components/schemas/GraphNode'
+        nodes:
+          type: array
+          items:
+            $ref: '#/components/schemas/GraphNode'
+        edges:
+          type: array
+          items:
+            $ref: '#/components/schemas/GraphEdge'
+        capped:
+          type: boolean
+          description: 'The traversal stopped at the limit: there are more nodes.'
+        stale:
+          type: boolean
+          description: 'The graph changed in the last few minutes, and the traversal may not include that code yet: ask again shortly for it.'
+        mermaid:
+          type: string
+          description: 'With diagram=mermaid: the subgraph as a Mermaid flowchart, declarations grouped by file and inferred edges dashed.'
+    GraphPathStep:
+      type: object
+      required:
+        - node
+        - reverse
+      properties:
+        node:
+          $ref: '#/components/schemas/GraphNode'
+        via:
+          type: string
+          description: The edge kind from the step before; absent on the first.
+        reverse:
+          type: boolean
+          description: Its edge runs from this step back to the one before.
+    GraphPath:
+      type: object
+      description: The shortest chain of edges between two nodes.
+      required:
+        - ref
+        - commit_id
+        - found
+        - steps
+        - stale
+        - limited
+      properties:
+        ref:
+          type: string
+        commit_id:
+          type: string
+        found:
+          type: boolean
+        direction:
+          type: string
+          enum:
+            - forward
+            - reverse
+            - converging
+            - diverging
+          description: |
+            forward: the edges run from `from` to `to`; reverse: from `to` to
+            `from`. When neither does, a path that turns once at `meet`:
+            converging when both reach it, diverging when it reaches both.
+        meet:
+          type: string
+          description: The key where a converging or diverging path turns.
+        steps:
+          type: array
+          items:
+            $ref: '#/components/schemas/GraphPathStep'
+        stale:
+          type: boolean
+          description: 'The graph changed in the last few minutes: a path through that code may be missed.'
+        limited:
+          type: boolean
+          description: The search stopped at max_depth or its time limit before it could say there is no path.
+    GraphHotspot:
+      type: object
+      description: 'A complex function in a file that changes often: the riskiest code to change.'
+      required:
+        - key
+        - kind
+        - name
+        - file
+        - complexity
+        - nesting
+        - file_commits
+        - score
+      properties:
+        key:
+          type: string
+        kind:
+          type: string
+        name:
+          type: string
+        file:
+          type: string
+        start_line:
+          type: integer
+          minimum: 1
+        end_line:
+          type: integer
+          minimum: 1
+        complexity:
+          type: integer
+          minimum: 0
+        nesting:
+          type: integer
+          minimum: 0
+        file_commits:
+          type: integer
+          minimum: 0
+          description: How often its file changed recently, rounded down to a power of two.
+        score:
+          type: integer
+          minimum: 0
+    GraphDependents:
+      type: object
+      description: |
+        Everything that transitively depends on a node, grouped by file: what a
+        change to it can break, the tests that reach it and how to run them.
+      required:
+        - ref
+        - commit_id
+        - node
+        - dependents
+        - files
+        - tests
+        - test_runs
+        - changes_with
+        - hotspots
+        - capped
+        - tests_capped
+        - stale
+      properties:
+        ref:
+          type: string
+        commit_id:
+          type: string
+        node:
+          $ref: '#/components/schemas/GraphNode'
+        dependents:
+          type: array
+          description: Nearest first, each with its depth.
+          items:
+            $ref: '#/components/schemas/GraphNode'
+        files:
+          type: array
+          description: Most dependents first.
+          items:
+            $ref: '#/components/schemas/GraphFileImpact'
+        tests:
+          type: array
+          description: 'The test cases that reach the node, nearest first, looked for further out than depth: tests sit at the end of call chains.'
+          items:
+            $ref: '#/components/schemas/GraphTestCase'
+        test_runs:
+          type: array
+          description: The commands that run just those tests, per framework.
+          items:
+            $ref: '#/components/schemas/GraphTestRun'
+        changes_with:
+          type: array
+          description: Files that usually change with the node's file though nothing links them.
+          items:
+            $ref: '#/components/schemas/GraphChangePartner'
+        hotspots:
+          type: array
+          description: 'The complex, often changed functions among the node and its dependents, riskiest first: review those most closely.'
+          items:
+            $ref: '#/components/schemas/GraphHotspot'
+        capped:
+          type: boolean
+          description: 'The search stopped at the limit: there are more dependents.'
+        tests_capped:
+          type: boolean
+        stale:
+          type: boolean
+          description: 'The graph changed in the last few minutes: dependents in that code may be missing.'
+    GraphCommunityList:
+      type: object
+      required:
+        - ref
+        - commit_id
+        - communities
+      properties:
+        ref:
+          type: string
+        commit_id:
+          type: string
+        communities:
+          type: array
+          description: Largest first.
+          items:
+            $ref: '#/components/schemas/GraphCommunity'
+    GraphLinkedCommunity:
+      type: object
+      required:
+        - id
+        - label
+        - size
+        - edges
+      properties:
+        id:
+          type: integer
+        label:
+          type: string
+        size:
+          type: integer
+          format: int64
+        edges:
+          type: integer
+          format: int64
+          description: Edges between it and the community asked about.
+    GraphCommunityDetail:
+      type: object
+      required:
+        - ref
+        - commit_id
+        - community
+        - members
+        - linked
+        - capped
+      properties:
+        ref:
+          type: string
+        commit_id:
+          type: string
+        community:
+          $ref: '#/components/schemas/GraphCommunity'
+        members:
+          type: array
+          description: Most connected first.
+          items:
+            $ref: '#/components/schemas/GraphNode'
+        linked:
+          type: array
+          description: The communities it is most linked to.
+          items:
+            $ref: '#/components/schemas/GraphLinkedCommunity'
+        capped:
+          type: boolean
+          description: It has more members than were returned.
+    GraphCycleList:
+      type: object
+      required:
+        - ref
+        - commit_id
+        - total
+        - cycles
+      properties:
+        ref:
+          type: string
+        commit_id:
+          type: string
+        total:
+          type: integer
+          minimum: 0
+          description: Import cycles in all; `cycles` lists the largest, up to limit.
+        cycles:
+          type: array
+          items:
+            $ref: '#/components/schemas/GraphCycle'
+    GraphQuerySeed:
+      type: object
+      required:
+        - key
+        - match
+        - score
+      properties:
+        key:
+          type: string
+        match:
+          type: string
+          description: The question's word that matched its name, or `semantic`.
+        score:
+          type: number
+          format: double
+    GraphQueryResult:
+      type: object
+      description: |
+        The part of a branch's graph that answers a question, as compact text
+        sized to a token budget: the nodes that match the question's words,
+        expanded along their edges best first, with the edges among them.
+      required:
+        - ref
+        - commit_id
+        - text
+        - seeds
+        - nodes
+        - edges
+        - tokens
+        - capped
+        - semantic
+        - snippets
+      properties:
+        ref:
+          type: string
+        commit_id:
+          type: string
+        text:
+          type: string
+          description: 'The answer: one line per node, its edges indented below it, and quoted source where snippets were asked for.'
+        seeds:
+          type: array
+          description: The nodes the expansion started from.
+          items:
+            $ref: '#/components/schemas/GraphQuerySeed'
+        nodes:
+          type: integer
+          minimum: 0
+        edges:
+          type: integer
+          minimum: 0
+        tokens:
+          type: integer
+          minimum: 0
+          description: About how many tokens text is.
+        capped:
+          type: boolean
+          description: The budget ran out before the expansion did.
+        semantic:
+          type: boolean
+          description: Nodes close in meaning were matched as well as names.
+        snippets:
+          type: integer
+          minimum: 0
+          description: Declarations whose source is quoted.
+        source_note:
+          type: string
+          description: Why some source asked for is not quoted.
+    GraphSource:
+      type: object
+      description: The text of a declaration, a file or a document's section, at the commit the graph reflects.
+      required:
+        - ref
+        - commit_id
+        - key
+        - kind
+        - file
+        - start_line
+        - end_line
+        - text
+        - truncated
+      properties:
+        ref:
+          type: string
+        commit_id:
+          type: string
+        key:
+          type: string
+        kind:
+          type: string
+        title:
+          type: string
+          description: A section's heading.
+        file:
+          type: string
+        start_line:
+          type: integer
+          minimum: 1
+        end_line:
+          type: integer
+          minimum: 1
+        text:
+          type: string
+        truncated:
+          type: boolean
+          description: The text was cut at max_chars.
+        note:
+          type: string
     Team:
       type: object
       required:

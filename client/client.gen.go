@@ -429,6 +429,27 @@ func (e FileStatStatus) Valid() bool {
 	}
 }
 
+// Defines values for GraphEdgeProvenance.
+const (
+	GraphEdgeProvenanceAmbiguous GraphEdgeProvenance = "ambiguous"
+	GraphEdgeProvenanceExtracted GraphEdgeProvenance = "extracted"
+	GraphEdgeProvenanceInferred  GraphEdgeProvenance = "inferred"
+)
+
+// Valid indicates whether the value is a known member of the GraphEdgeProvenance enum.
+func (e GraphEdgeProvenance) Valid() bool {
+	switch e {
+	case GraphEdgeProvenanceAmbiguous:
+		return true
+	case GraphEdgeProvenanceExtracted:
+		return true
+	case GraphEdgeProvenanceInferred:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for GraphImpactMode.
 const (
 	Files GraphImpactMode = "files"
@@ -449,16 +470,16 @@ func (e GraphImpactMode) Valid() bool {
 
 // Defines values for GraphNeighborDirection.
 const (
-	In  GraphNeighborDirection = "in"
-	Out GraphNeighborDirection = "out"
+	GraphNeighborDirectionIn  GraphNeighborDirection = "in"
+	GraphNeighborDirectionOut GraphNeighborDirection = "out"
 )
 
 // Valid indicates whether the value is a known member of the GraphNeighborDirection enum.
 func (e GraphNeighborDirection) Valid() bool {
 	switch e {
-	case In:
+	case GraphNeighborDirectionIn:
 		return true
-	case Out:
+	case GraphNeighborDirectionOut:
 		return true
 	default:
 		return false
@@ -467,19 +488,43 @@ func (e GraphNeighborDirection) Valid() bool {
 
 // Defines values for GraphNeighborProvenance.
 const (
-	Ambiguous GraphNeighborProvenance = "ambiguous"
-	Extracted GraphNeighborProvenance = "extracted"
-	Inferred  GraphNeighborProvenance = "inferred"
+	GraphNeighborProvenanceAmbiguous GraphNeighborProvenance = "ambiguous"
+	GraphNeighborProvenanceExtracted GraphNeighborProvenance = "extracted"
+	GraphNeighborProvenanceInferred  GraphNeighborProvenance = "inferred"
 )
 
 // Valid indicates whether the value is a known member of the GraphNeighborProvenance enum.
 func (e GraphNeighborProvenance) Valid() bool {
 	switch e {
-	case Ambiguous:
+	case GraphNeighborProvenanceAmbiguous:
 		return true
-	case Extracted:
+	case GraphNeighborProvenanceExtracted:
 		return true
-	case Inferred:
+	case GraphNeighborProvenanceInferred:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GraphPathDirection.
+const (
+	Converging GraphPathDirection = "converging"
+	Diverging  GraphPathDirection = "diverging"
+	Forward    GraphPathDirection = "forward"
+	Reverse    GraphPathDirection = "reverse"
+)
+
+// Valid indicates whether the value is a known member of the GraphPathDirection enum.
+func (e GraphPathDirection) Valid() bool {
+	switch e {
+	case Converging:
+		return true
+	case Diverging:
+		return true
+	case Forward:
+		return true
+	case Reverse:
 		return true
 	default:
 		return false
@@ -1908,6 +1953,81 @@ func (e ListBranchesParamsState) Valid() bool {
 	case ListBranchesParamsStateActive:
 		return true
 	case ListBranchesParamsStateDeleted:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ListGraphNeighborsParamsDirection.
+const (
+	ListGraphNeighborsParamsDirectionAny ListGraphNeighborsParamsDirection = "any"
+	ListGraphNeighborsParamsDirectionIn  ListGraphNeighborsParamsDirection = "in"
+	ListGraphNeighborsParamsDirectionOut ListGraphNeighborsParamsDirection = "out"
+)
+
+// Valid indicates whether the value is a known member of the ListGraphNeighborsParamsDirection enum.
+func (e ListGraphNeighborsParamsDirection) Valid() bool {
+	switch e {
+	case ListGraphNeighborsParamsDirectionAny:
+		return true
+	case ListGraphNeighborsParamsDirectionIn:
+		return true
+	case ListGraphNeighborsParamsDirectionOut:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TraverseGraphParamsDirection.
+const (
+	TraverseGraphParamsDirectionAny TraverseGraphParamsDirection = "any"
+	TraverseGraphParamsDirectionIn  TraverseGraphParamsDirection = "in"
+	TraverseGraphParamsDirectionOut TraverseGraphParamsDirection = "out"
+)
+
+// Valid indicates whether the value is a known member of the TraverseGraphParamsDirection enum.
+func (e TraverseGraphParamsDirection) Valid() bool {
+	switch e {
+	case TraverseGraphParamsDirectionAny:
+		return true
+	case TraverseGraphParamsDirectionIn:
+		return true
+	case TraverseGraphParamsDirectionOut:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TraverseGraphParamsDiagram.
+const (
+	Mermaid TraverseGraphParamsDiagram = "mermaid"
+)
+
+// Valid indicates whether the value is a known member of the TraverseGraphParamsDiagram enum.
+func (e TraverseGraphParamsDiagram) Valid() bool {
+	switch e {
+	case Mermaid:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for QueryGraphParamsMode.
+const (
+	Best QueryGraphParamsMode = "best"
+	Dfs  QueryGraphParamsMode = "dfs"
+)
+
+// Valid indicates whether the value is a known member of the QueryGraphParamsMode enum.
+func (e QueryGraphParamsMode) Valid() bool {
+	switch e {
+	case Best:
+		return true
+	case Dfs:
 		return true
 	default:
 		return false
@@ -3395,6 +3515,22 @@ type GitToken struct {
 	Username string `json:"username"`
 }
 
+// GraphBranch A branch that has a code graph.
+type GraphBranch struct {
+	// AnalyticsPending Hubs and communities have not been computed for the latest build yet.
+	AnalyticsPending bool `json:"analytics_pending"`
+
+	// CommitId The commit the graph reflects, which can trail the branch.
+	CommitId  string    `json:"commit_id"`
+	Ref       string    `json:"ref"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+// GraphBranchList defines model for GraphBranchList.
+type GraphBranchList struct {
+	Branches []GraphBranch `json:"branches"`
+}
+
 // GraphChangePartner A file that usually changes with a changed one, which the change leaves alone.
 type GraphChangePartner struct {
 	// Confidence The share of the rarer file's commits that touched both, in steps of 10.
@@ -3419,6 +3555,26 @@ type GraphCommunity struct {
 
 	// Size Its nodes.
 	Size int64 `json:"size"`
+
+	// Top Its most connected members' keys, in a list of communities.
+	Top *[]string `json:"top,omitempty"`
+}
+
+// GraphCommunityDetail defines model for GraphCommunityDetail.
+type GraphCommunityDetail struct {
+	// Capped It has more members than were returned.
+	Capped   bool   `json:"capped"`
+	CommitId string `json:"commit_id"`
+
+	// Community A cluster of densely connected nodes (Leiden).
+	Community GraphCommunity `json:"community"`
+
+	// Linked The communities it is most linked to.
+	Linked []GraphLinkedCommunity `json:"linked"`
+
+	// Members Most connected first.
+	Members []GraphNode `json:"members"`
+	Ref     string      `json:"ref"`
 }
 
 // GraphCommunityImpact defines model for GraphCommunityImpact.
@@ -3430,6 +3586,15 @@ type GraphCommunityImpact struct {
 	Dependents int    `json:"dependents"`
 	Id         int    `json:"id"`
 	Label      string `json:"label"`
+}
+
+// GraphCommunityList defines model for GraphCommunityList.
+type GraphCommunityList struct {
+	CommitId string `json:"commit_id"`
+
+	// Communities Largest first.
+	Communities []GraphCommunity `json:"communities"`
+	Ref         string           `json:"ref"`
 }
 
 // GraphCycle Modules that import each other in a loop. Imports from test code are left out.
@@ -3450,6 +3615,68 @@ type GraphCycleHop struct {
 	To   string `json:"to"`
 }
 
+// GraphCycleList defines model for GraphCycleList.
+type GraphCycleList struct {
+	CommitId string       `json:"commit_id"`
+	Cycles   []GraphCycle `json:"cycles"`
+	Ref      string       `json:"ref"`
+
+	// Total Import cycles in all; `cycles` lists the largest, up to limit.
+	Total int `json:"total"`
+}
+
+// GraphDependents Everything that transitively depends on a node, grouped by file: what a
+// change to it can break, the tests that reach it and how to run them.
+type GraphDependents struct {
+	// Capped The search stopped at the limit: there are more dependents.
+	Capped bool `json:"capped"`
+
+	// ChangesWith Files that usually change with the node's file though nothing links them.
+	ChangesWith []GraphChangePartner `json:"changes_with"`
+	CommitId    string               `json:"commit_id"`
+
+	// Dependents Nearest first, each with its depth.
+	Dependents []GraphNode `json:"dependents"`
+
+	// Files Most dependents first.
+	Files []GraphFileImpact `json:"files"`
+
+	// Hotspots The complex, often changed functions among the node and its dependents, riskiest first: review those most closely.
+	Hotspots []GraphHotspot `json:"hotspots"`
+
+	// Node A file, symbol or other node of a code graph.
+	Node GraphNode `json:"node"`
+	Ref  string    `json:"ref"`
+
+	// Stale The graph changed in the last few minutes: dependents in that code may be missing.
+	Stale bool `json:"stale"`
+
+	// TestRuns The commands that run just those tests, per framework.
+	TestRuns []GraphTestRun `json:"test_runs"`
+
+	// Tests The test cases that reach the node, nearest first, looked for further out than depth: tests sit at the end of call chains.
+	Tests       []GraphTestCase `json:"tests"`
+	TestsCapped bool            `json:"tests_capped"`
+}
+
+// GraphEdge defines model for GraphEdge.
+type GraphEdge struct {
+	// Dst The target node's key.
+	Dst      string `json:"dst"`
+	EdgeKind string `json:"edge_kind"`
+
+	// File Where the edge is made.
+	File       string              `json:"file"`
+	Line       *int                `json:"line,omitempty"`
+	Provenance GraphEdgeProvenance `json:"provenance"`
+
+	// Src The source node's key.
+	Src string `json:"src"`
+}
+
+// GraphEdgeProvenance defines model for GraphEdge.Provenance.
+type GraphEdgeProvenance string
+
 // GraphEndpoint One end of an edge in a report, with its community.
 type GraphEndpoint struct {
 	Community      int    `json:"community"`
@@ -3464,6 +3691,22 @@ type GraphFileImpact struct {
 	// Nodes Its declarations that depend on the change.
 	Nodes int    `json:"nodes"`
 	Path  string `json:"path"`
+}
+
+// GraphHotspot A complex function in a file that changes often: the riskiest code to change.
+type GraphHotspot struct {
+	Complexity int    `json:"complexity"`
+	EndLine    *int   `json:"end_line,omitempty"`
+	File       string `json:"file"`
+
+	// FileCommits How often its file changed recently, rounded down to a power of two.
+	FileCommits int    `json:"file_commits"`
+	Key         string `json:"key"`
+	Kind        string `json:"kind"`
+	Name        string `json:"name"`
+	Nesting     int    `json:"nesting"`
+	Score       int    `json:"score"`
+	StartLine   *int   `json:"start_line,omitempty"`
 }
 
 // GraphImpact What a pull request changes in its base branch's code graph and what
@@ -3525,6 +3768,15 @@ type GraphImpact struct {
 // not built yet).
 type GraphImpactMode string
 
+// GraphLinkedCommunity defines model for GraphLinkedCommunity.
+type GraphLinkedCommunity struct {
+	// Edges Edges between it and the community asked about.
+	Edges int64  `json:"edges"`
+	Id    int    `json:"id"`
+	Label string `json:"label"`
+	Size  int64  `json:"size"`
+}
+
 // GraphNeighbor One edge to or from a node, with the node at the other end.
 type GraphNeighbor struct {
 	// Direction `out`: the node is the edge's source; `in`: its target.
@@ -3549,6 +3801,16 @@ type GraphNeighborDirection string
 // GraphNeighborProvenance extracted: stated in the code; inferred: deduced, such as a call through an interface; ambiguous: one of several possible targets.
 type GraphNeighborProvenance string
 
+// GraphNeighborList defines model for GraphNeighborList.
+type GraphNeighborList struct {
+	CommitId  string          `json:"commit_id"`
+	Neighbors []GraphNeighbor `json:"neighbors"`
+
+	// Node A file, symbol or other node of a code graph.
+	Node GraphNode `json:"node"`
+	Ref  string    `json:"ref"`
+}
+
 // GraphNode A file, symbol or other node of a code graph.
 type GraphNode struct {
 	// Community The community it belongs to, once communities are found. 0 is a community.
@@ -3558,7 +3820,10 @@ type GraphNode struct {
 	Complexity *int `json:"complexity,omitempty"`
 
 	// Degree Its edges, both ways.
-	Degree  int  `json:"degree"`
+	Degree int `json:"degree"`
+
+	// Depth Hops from the node a traversal or a dependents search started at.
+	Depth   *int `json:"depth,omitempty"`
 	EndLine *int `json:"end_line,omitempty"`
 
 	// File Its file, relative to the root.
@@ -3578,7 +3843,10 @@ type GraphNode struct {
 
 	// Signature Its declaration line, for functions, methods and types.
 	Signature *string `json:"signature,omitempty"`
-	StartLine *int    `json:"start_line,omitempty"`
+
+	// Similarity On approximate matches only: how close the match is, 1 being exact.
+	Similarity *float32 `json:"similarity,omitempty"`
+	StartLine  *int     `json:"start_line,omitempty"`
 
 	// Summary Its doc comment's first sentence.
 	Summary *string `json:"summary,omitempty"`
@@ -3614,6 +3882,93 @@ type GraphNodeDetail struct {
 	Ref  string    `json:"ref"`
 }
 
+// GraphNodeList Nodes of a branch's graph, best first.
+type GraphNodeList struct {
+	// Approximate Nothing matched as asked, so these are approximate matches, each with a similarity: check them before relying on them.
+	Approximate bool        `json:"approximate"`
+	CommitId    string      `json:"commit_id"`
+	Nodes       []GraphNode `json:"nodes"`
+	Ref         string      `json:"ref"`
+}
+
+// GraphPath The shortest chain of edges between two nodes.
+type GraphPath struct {
+	CommitId string `json:"commit_id"`
+
+	// Direction forward: the edges run from `from` to `to`; reverse: from `to` to
+	// `from`. When neither does, a path that turns once at `meet`:
+	// converging when both reach it, diverging when it reaches both.
+	Direction *GraphPathDirection `json:"direction,omitempty"`
+	Found     bool                `json:"found"`
+
+	// Limited The search stopped at max_depth or its time limit before it could say there is no path.
+	Limited bool `json:"limited"`
+
+	// Meet The key where a converging or diverging path turns.
+	Meet *string `json:"meet,omitempty"`
+	Ref  string  `json:"ref"`
+
+	// Stale The graph changed in the last few minutes: a path through that code may be missed.
+	Stale bool            `json:"stale"`
+	Steps []GraphPathStep `json:"steps"`
+}
+
+// GraphPathDirection forward: the edges run from `from` to `to`; reverse: from `to` to
+// `from`. When neither does, a path that turns once at `meet`:
+// converging when both reach it, diverging when it reaches both.
+type GraphPathDirection string
+
+// GraphPathStep defines model for GraphPathStep.
+type GraphPathStep struct {
+	// Node A file, symbol or other node of a code graph.
+	Node GraphNode `json:"node"`
+
+	// Reverse Its edge runs from this step back to the one before.
+	Reverse bool `json:"reverse"`
+
+	// Via The edge kind from the step before; absent on the first.
+	Via *string `json:"via,omitempty"`
+}
+
+// GraphQueryResult The part of a branch's graph that answers a question, as compact text
+// sized to a token budget: the nodes that match the question's words,
+// expanded along their edges best first, with the edges among them.
+type GraphQueryResult struct {
+	// Capped The budget ran out before the expansion did.
+	Capped   bool   `json:"capped"`
+	CommitId string `json:"commit_id"`
+	Edges    int    `json:"edges"`
+	Nodes    int    `json:"nodes"`
+	Ref      string `json:"ref"`
+
+	// Seeds The nodes the expansion started from.
+	Seeds []GraphQuerySeed `json:"seeds"`
+
+	// Semantic Nodes close in meaning were matched as well as names.
+	Semantic bool `json:"semantic"`
+
+	// Snippets Declarations whose source is quoted.
+	Snippets int `json:"snippets"`
+
+	// SourceNote Why some source asked for is not quoted.
+	SourceNote *string `json:"source_note,omitempty"`
+
+	// Text The answer: one line per node, its edges indented below it, and quoted source where snippets were asked for.
+	Text string `json:"text"`
+
+	// Tokens About how many tokens text is.
+	Tokens int `json:"tokens"`
+}
+
+// GraphQuerySeed defines model for GraphQuerySeed.
+type GraphQuerySeed struct {
+	Key string `json:"key"`
+
+	// Match The question's word that matched its name, or `semantic`.
+	Match string  `json:"match"`
+	Score float64 `json:"score"`
+}
+
 // GraphReport A branch's code graph at a glance: its size, the code most else depends
 // on, its communities, surprising connections and import cycles. Hubs,
 // communities and surprises are empty while `analytics_pending`.
@@ -3646,12 +4001,50 @@ type GraphReport struct {
 	UpdatedAt time.Time       `json:"updated_at"`
 }
 
+// GraphSource The text of a declaration, a file or a document's section, at the commit the graph reflects.
+type GraphSource struct {
+	CommitId  string  `json:"commit_id"`
+	EndLine   int     `json:"end_line"`
+	File      string  `json:"file"`
+	Key       string  `json:"key"`
+	Kind      string  `json:"kind"`
+	Note      *string `json:"note,omitempty"`
+	Ref       string  `json:"ref"`
+	StartLine int     `json:"start_line"`
+	Text      string  `json:"text"`
+
+	// Title A section's heading.
+	Title *string `json:"title,omitempty"`
+
+	// Truncated The text was cut at max_chars.
+	Truncated bool `json:"truncated"`
+}
+
 // GraphStats defines model for GraphStats.
 type GraphStats struct {
 	Edges       int64            `json:"edges"`
 	Files       int64            `json:"files"`
 	Nodes       int64            `json:"nodes"`
 	NodesByKind map[string]int64 `json:"nodes_by_kind"`
+}
+
+// GraphSubgraph The nodes within some hops of one, nearest first, and the edges among them.
+type GraphSubgraph struct {
+	// Capped The traversal stopped at the limit: there are more nodes.
+	Capped   bool        `json:"capped"`
+	CommitId string      `json:"commit_id"`
+	Edges    []GraphEdge `json:"edges"`
+
+	// Mermaid With diagram=mermaid: the subgraph as a Mermaid flowchart, declarations grouped by file and inferred edges dashed.
+	Mermaid *string     `json:"mermaid,omitempty"`
+	Nodes   []GraphNode `json:"nodes"`
+	Ref     string      `json:"ref"`
+
+	// Root A file, symbol or other node of a code graph.
+	Root GraphNode `json:"root"`
+
+	// Stale The graph changed in the last few minutes, and the traversal may not include that code yet: ask again shortly for it.
+	Stale bool `json:"stale"`
 }
 
 // GraphSurprise An edge between two communities that rarely connect, worth a look.
@@ -5700,6 +6093,12 @@ type EventAfterParam = int64
 // FilePathParam defines model for FilePathParam.
 type FilePathParam = string
 
+// GraphBranchParam defines model for GraphBranchParam.
+type GraphBranchParam = string
+
+// GraphNodeKeyParam defines model for GraphNodeKeyParam.
+type GraphNodeKeyParam = string
+
 // HighlightParam defines model for HighlightParam.
 type HighlightParam = bool
 
@@ -6331,6 +6730,90 @@ type CreateForkParams struct {
 	IdempotencyKey *IdempotencyKeyParam `json:"Idempotency-Key,omitempty"`
 }
 
+// ListGraphBranchesParams defines parameters for ListGraphBranches.
+type ListGraphBranchesParams struct {
+	// IfNoneMatch An `ETag` from an earlier read; 304 when it still holds.
+	IfNoneMatch *IfNoneMatchParam `json:"If-None-Match,omitempty"`
+}
+
+// ListGraphCommunitiesParams defines parameters for ListGraphCommunities.
+type ListGraphCommunitiesParams struct {
+	// Ref A branch name; empty is the default branch. Graphs are kept for branch heads only.
+	Ref *GraphBranchParam `form:"ref,omitempty" json:"ref,omitempty"`
+
+	// Limit The most results.
+	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// IfNoneMatch An `ETag` from an earlier read; 304 when it still holds.
+	IfNoneMatch *IfNoneMatchParam `json:"If-None-Match,omitempty"`
+}
+
+// GetGraphCommunityParams defines parameters for GetGraphCommunity.
+type GetGraphCommunityParams struct {
+	// Ref A branch name; empty is the default branch. Graphs are kept for branch heads only.
+	Ref *GraphBranchParam `form:"ref,omitempty" json:"ref,omitempty"`
+
+	// Limit The most members.
+	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// IfNoneMatch An `ETag` from an earlier read; 304 when it still holds.
+	IfNoneMatch *IfNoneMatchParam `json:"If-None-Match,omitempty"`
+}
+
+// ListGraphCyclesParams defines parameters for ListGraphCycles.
+type ListGraphCyclesParams struct {
+	// Ref A branch name; empty is the default branch. Graphs are kept for branch heads only.
+	Ref *GraphBranchParam `form:"ref,omitempty" json:"ref,omitempty"`
+
+	// Limit The most results.
+	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// IfNoneMatch An `ETag` from an earlier read; 304 when it still holds.
+	IfNoneMatch *IfNoneMatchParam `json:"If-None-Match,omitempty"`
+}
+
+// ListGraphHubsParams defines parameters for ListGraphHubs.
+type ListGraphHubsParams struct {
+	// Ref A branch name; empty is the default branch. Graphs are kept for branch heads only.
+	Ref *GraphBranchParam `form:"ref,omitempty" json:"ref,omitempty"`
+
+	// Limit The most results.
+	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// IncludeFiles Rank file nodes too.
+	IncludeFiles *bool `form:"include_files,omitempty" json:"include_files,omitempty"`
+
+	// IncludePlumbing Rank test and generated code too.
+	IncludePlumbing *bool `form:"include_plumbing,omitempty" json:"include_plumbing,omitempty"`
+
+	// ByDegree Rank by edge count alone.
+	ByDegree *bool `form:"by_degree,omitempty" json:"by_degree,omitempty"`
+
+	// IfNoneMatch An `ETag` from an earlier read; 304 when it still holds.
+	IfNoneMatch *IfNoneMatchParam `json:"If-None-Match,omitempty"`
+}
+
+// FindGraphNodesParams defines parameters for FindGraphNodes.
+type FindGraphNodesParams struct {
+	// Ref A branch name; empty is the default branch. Graphs are kept for branch heads only.
+	Ref *GraphBranchParam `form:"ref,omitempty" json:"ref,omitempty"`
+
+	// Q A name, qualified name or key fragment.
+	Q string `form:"q" json:"q"`
+
+	// Kind Only these node kinds, such as function, method, class or file. Repeat it for several.
+	Kind *[]string `form:"kind,omitempty" json:"kind,omitempty"`
+
+	// PathPrefix Only nodes in files under this path, such as internal/extract/.
+	PathPrefix *string `form:"path_prefix,omitempty" json:"path_prefix,omitempty"`
+
+	// Limit The most results.
+	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// IfNoneMatch An `ETag` from an earlier read; 304 when it still holds.
+	IfNoneMatch *IfNoneMatchParam `json:"If-None-Match,omitempty"`
+}
+
 // GetGraphNodeParams defines parameters for GetGraphNode.
 type GetGraphNodeParams struct {
 	// Ref A branch name; empty is the default branch.
@@ -6342,6 +6825,147 @@ type GetGraphNodeParams struct {
 	// IfNoneMatch An `ETag` from an earlier read; 304 when it still holds.
 	IfNoneMatch *IfNoneMatchParam `json:"If-None-Match,omitempty"`
 }
+
+// ListGraphDependentsParams defines parameters for ListGraphDependents.
+type ListGraphDependentsParams struct {
+	// Ref A branch name; empty is the default branch. Graphs are kept for branch heads only.
+	Ref *GraphBranchParam `form:"ref,omitempty" json:"ref,omitempty"`
+
+	// Depth Hops back along dependency edges: 3 by default, 6 for a dependency node.
+	Depth *int `form:"depth,omitempty" json:"depth,omitempty"`
+
+	// Limit The most dependents.
+	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// IfNoneMatch An `ETag` from an earlier read; 304 when it still holds.
+	IfNoneMatch *IfNoneMatchParam `json:"If-None-Match,omitempty"`
+}
+
+// ListGraphNeighborsParams defines parameters for ListGraphNeighbors.
+type ListGraphNeighborsParams struct {
+	// Ref A branch name; empty is the default branch. Graphs are kept for branch heads only.
+	Ref *GraphBranchParam `form:"ref,omitempty" json:"ref,omitempty"`
+
+	// Direction `out`: what the node uses; `in`: what uses it.
+	Direction *ListGraphNeighborsParamsDirection `form:"direction,omitempty" json:"direction,omitempty"`
+
+	// EdgeKind Follow only these edge kinds, such as calls, references, imports or inherits. Repeat it for several.
+	EdgeKind *[]string `form:"edge_kind,omitempty" json:"edge_kind,omitempty"`
+
+	// Limit The most edges each way.
+	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// IfNoneMatch An `ETag` from an earlier read; 304 when it still holds.
+	IfNoneMatch *IfNoneMatchParam `json:"If-None-Match,omitempty"`
+}
+
+// ListGraphNeighborsParamsDirection defines parameters for ListGraphNeighbors.
+type ListGraphNeighborsParamsDirection string
+
+// GetGraphSourceParams defines parameters for GetGraphSource.
+type GetGraphSourceParams struct {
+	// Ref A branch name; empty is the default branch. Graphs are kept for branch heads only.
+	Ref *GraphBranchParam `form:"ref,omitempty" json:"ref,omitempty"`
+
+	// Context Extra lines before and after.
+	Context *int `form:"context,omitempty" json:"context,omitempty"`
+
+	// MaxChars The most characters.
+	MaxChars *int `form:"max_chars,omitempty" json:"max_chars,omitempty"`
+
+	// IfNoneMatch An `ETag` from an earlier read; 304 when it still holds.
+	IfNoneMatch *IfNoneMatchParam `json:"If-None-Match,omitempty"`
+}
+
+// TraverseGraphParams defines parameters for TraverseGraph.
+type TraverseGraphParams struct {
+	// Ref A branch name; empty is the default branch. Graphs are kept for branch heads only.
+	Ref *GraphBranchParam `form:"ref,omitempty" json:"ref,omitempty"`
+
+	// Depth Hops from the node.
+	Depth *int `form:"depth,omitempty" json:"depth,omitempty"`
+
+	// Direction `out`: what the node uses; `in`: what uses it.
+	Direction *TraverseGraphParamsDirection `form:"direction,omitempty" json:"direction,omitempty"`
+
+	// EdgeKind Follow only these edge kinds, such as calls, references, imports or inherits. Repeat it for several.
+	EdgeKind *[]string `form:"edge_kind,omitempty" json:"edge_kind,omitempty"`
+
+	// Limit The most nodes, nearest first.
+	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Diagram Also draw the subgraph as a Mermaid flowchart.
+	Diagram *TraverseGraphParamsDiagram `form:"diagram,omitempty" json:"diagram,omitempty"`
+
+	// IfNoneMatch An `ETag` from an earlier read; 304 when it still holds.
+	IfNoneMatch *IfNoneMatchParam `json:"If-None-Match,omitempty"`
+}
+
+// TraverseGraphParamsDirection defines parameters for TraverseGraph.
+type TraverseGraphParamsDirection string
+
+// TraverseGraphParamsDiagram defines parameters for TraverseGraph.
+type TraverseGraphParamsDiagram string
+
+// FindGraphPathParams defines parameters for FindGraphPath.
+type FindGraphPathParams struct {
+	// Ref A branch name; empty is the default branch. Graphs are kept for branch heads only.
+	Ref *GraphBranchParam `form:"ref,omitempty" json:"ref,omitempty"`
+
+	// From The start node's key, or a name only one node has.
+	From string `form:"from" json:"from"`
+
+	// To The end node's key, or a name only one node has.
+	To string `form:"to" json:"to"`
+
+	// MaxDepth The most hops.
+	MaxDepth *int `form:"max_depth,omitempty" json:"max_depth,omitempty"`
+
+	// EdgeKind Follow only these edge kinds, such as calls, references, imports or inherits. Repeat it for several.
+	EdgeKind *[]string `form:"edge_kind,omitempty" json:"edge_kind,omitempty"`
+
+	// Directed Only paths whose edges all run one way.
+	Directed *bool `form:"directed,omitempty" json:"directed,omitempty"`
+
+	// IfNoneMatch An `ETag` from an earlier read; 304 when it still holds.
+	IfNoneMatch *IfNoneMatchParam `json:"If-None-Match,omitempty"`
+}
+
+// QueryGraphParams defines parameters for QueryGraph.
+type QueryGraphParams struct {
+	// Ref A branch name; empty is the default branch. Graphs are kept for branch heads only.
+	Ref *GraphBranchParam `form:"ref,omitempty" json:"ref,omitempty"`
+
+	// Q A question or keywords, such as how are ingest edges validated.
+	Q string `form:"q" json:"q"`
+
+	// Budget The most tokens the answer may use.
+	Budget *int `form:"budget,omitempty" json:"budget,omitempty"`
+
+	// Depth The most hops from a matched node.
+	Depth *int `form:"depth,omitempty" json:"depth,omitempty"`
+
+	// EdgeKind Follow only these edge kinds, such as calls, references, imports or inherits. Repeat it for several.
+	EdgeKind *[]string `form:"edge_kind,omitempty" json:"edge_kind,omitempty"`
+
+	// HubPercentile Nodes above this degree percentile are listed but not expanded; 100 expands them all.
+	HubPercentile *float32 `form:"hub_percentile,omitempty" json:"hub_percentile,omitempty"`
+
+	// IncludeDocs Rank Markdown, HTML and CSS nodes like code instead of below it.
+	IncludeDocs *bool `form:"include_docs,omitempty" json:"include_docs,omitempty"`
+
+	// Mode `best` expands the most relevant node reached so far; `dfs` follows each chain from the best match to full depth, outgoing edges first, to see how one part reaches another.
+	Mode *QueryGraphParamsMode `form:"mode,omitempty" json:"mode,omitempty"`
+
+	// Snippets Also quote the source of the best declarations within the budget, so the answer may need no file reads.
+	Snippets *bool `form:"snippets,omitempty" json:"snippets,omitempty"`
+
+	// IfNoneMatch An `ETag` from an earlier read; 304 when it still holds.
+	IfNoneMatch *IfNoneMatchParam `json:"If-None-Match,omitempty"`
+}
+
+// QueryGraphParamsMode defines parameters for QueryGraph.
+type QueryGraphParamsMode string
 
 // GetGraphReportParams defines parameters for GetGraphReport.
 type GetGraphReportParams struct {
@@ -9121,6 +9745,70 @@ type ClientInterface interface {
 	// Corresponds with POST /repos/{owner}/{repo}/forks (the `CreateFork` operationId).
 	CreateFork(ctx context.Context, owner OwnerParam, repo RepoParam, params *CreateForkParams, body CreateForkJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ListGraphBranches List a repo's code graphs
+	//
+	// The repo's branches that have a code graph, one each, with the commit
+	// each reflects. Hagane builds the graph of every pushed branch head, so a
+	// branch pushed moments ago may not have one yet.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/graph/branches (the `ListGraphBranches` operationId).
+	ListGraphBranches(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListGraphBranchesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListGraphCommunities List a code graph's communities
+	//
+	// The graph's communities: clusters of code densely connected inside,
+	// found with Leiden over all edges (heuristic ones count less), largest
+	// first, each with a label, its size and its most connected members. Use
+	// getGraphCommunity for one's members, to see a subsystem's extent before
+	// changing it.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/graph/communities (the `ListGraphCommunities` operationId).
+	ListGraphCommunities(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListGraphCommunitiesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetGraphCommunity Get a code graph community
+	//
+	// One community's members, most connected first, and the communities it
+	// is most linked to. The number comes from listGraphCommunities, or a node's
+	// `community`.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/graph/communities/{id} (the `GetGraphCommunity` operationId).
+	GetGraphCommunity(ctx context.Context, owner OwnerParam, repo RepoParam, id int, params *GetGraphCommunityParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListGraphCycles List a code graph's import cycles
+	//
+	// Import cycles: modules (Go packages, other languages' files) that import
+	// each other, directly or through others, largest first, each with one
+	// shortest loop and the file and line of every import in it. Test code is
+	// left out, and so is Rust, whose crates Cargo keeps acyclic.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/graph/cycles (the `ListGraphCycles` operationId).
+	ListGraphCycles(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListGraphCyclesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListGraphHubs List the hubs of a code graph
+	//
+	// The components everything flows through, by hub score: PageRank over
+	// dependency edges (calls, references, imports and so on), so a node ranks
+	// high when code that matters depends on it, 1 being average. `by_degree`
+	// ranks by edge count instead. Test and generated code is left out unless
+	// `include_plumbing`, and files unless `include_files`.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/graph/hubs (the `ListGraphHubs` operationId).
+	ListGraphHubs(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListGraphHubsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// FindGraphNodes Find code graph nodes by name
+	//
+	// Find a branch's files, functions, methods, types and other nodes by
+	// name, qualified name or key, case-insensitively. Exact name matches come
+	// first, then prefix and substring matches, most connected first. When
+	// nothing matches, approximate matches for typos and fragments come
+	// instead, each with a 0-1 similarity, and `approximate` is set: check them
+	// before relying on them. `path_prefix` keeps matches to files under a path,
+	// for a common name (run, find) where you are working. Use the returned keys
+	// with the other graph operations.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/graph/nodes (the `FindGraphNodes` operationId).
+	FindGraphNodes(ctx context.Context, owner OwnerParam, repo RepoParam, params *FindGraphNodesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// GetGraphNode Get a code graph node and its neighbours
 	//
 	// A symbol page: the node (a function, type, file, route and so on), what
@@ -9130,6 +9818,83 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /repos/{owner}/{repo}/graph/nodes/{key} (the `GetGraphNode` operationId).
 	GetGraphNode(ctx context.Context, owner OwnerParam, repo RepoParam, key string, params *GetGraphNodeParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListGraphDependents List what depends on a code graph node
+	//
+	// Everything that transitively depends on a node (callers, importers,
+	// subclasses, references, calls through interfaces, tests named after it),
+	// grouped by file: what a change to it can break. `tests` lists the
+	// affected test cases, nearest first, looked for further out than `depth`
+	// because tests sit at the end of call chains, and `test_runs` the commands
+	// that run just those, per framework. `hotspots` lists the complex, often
+	// changed functions among the node and its dependents, riskiest first:
+	// review those most closely. `changes_with` lists files that usually change
+	// with the node's file though nothing links them, from git history.
+	// `stale` means the graph changed in the last few minutes and the answer
+	// may not include that code yet: ask again shortly for it.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/graph/nodes/{key}/dependents (the `ListGraphDependents` operationId).
+	ListGraphDependents(ctx context.Context, owner OwnerParam, repo RepoParam, key GraphNodeKeyParam, params *ListGraphDependentsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListGraphNeighbors List a code graph node's neighbours
+	//
+	// A node's direct neighbours: `out` is what it calls, imports or
+	// inherits; `in` is what calls, imports or inherits it. Each edge says
+	// whether it was extracted from the source or inferred.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/graph/nodes/{key}/neighbors (the `ListGraphNeighbors` operationId).
+	ListGraphNeighbors(ctx context.Context, owner OwnerParam, repo RepoParam, key GraphNodeKeyParam, params *ListGraphNeighborsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetGraphSource Get a code graph node's source
+	//
+	// The text of a declaration or file at the commit the graph reflects: a
+	// function, type, method or whole file, with optional context lines. Use it
+	// once getGraphNode or queryGraph has pointed at the code you need, instead
+	// of reading the whole file. For a Markdown section's key
+	// (docs/guide.md::setup), its text with its subsections.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/graph/nodes/{key}/source (the `GetGraphSource` operationId).
+	GetGraphSource(ctx context.Context, owner OwnerParam, repo RepoParam, key GraphNodeKeyParam, params *GetGraphSourceParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// TraverseGraph Get the subgraph around a code graph node
+	//
+	// The subgraph around a node: the nodes within `depth` hops, nearest
+	// first, and the edges among them. Read this instead of many files to see
+	// how a component is wired. With `diagram=mermaid` it adds a Mermaid
+	// flowchart of it, declarations grouped by file and inferred edges dashed:
+	// with `direction=out` and `edge_kind=calls`, a function's call flow.
+	// `stale` means the graph changed in the last few minutes and the answer
+	// may not include that code yet: ask again shortly for it.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/graph/nodes/{key}/traverse (the `TraverseGraph` operationId).
+	TraverseGraph(ctx context.Context, owner OwnerParam, repo RepoParam, key GraphNodeKeyParam, params *TraverseGraphParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// FindGraphPath Find the shortest path between two code graph nodes
+	//
+	// The shortest chain of edges connecting two nodes, such as how a handler
+	// reaches a database call, and whether the edges run from the first to the
+	// second (forward) or the other way (reverse). When neither does, a path
+	// that turns once at a meet node: converging when both nodes reach it,
+	// diverging when it reaches both (a common caller); steps whose edge runs
+	// backwards are marked reverse. Turning paths skip contains, method,
+	// changes_with, semantically_similar_to, member, documents and
+	// documented_in edges unless `edge_kind` names them.
+	// `stale` means the graph changed in the last few minutes and the answer
+	// may not include that code yet: ask again shortly for it.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/graph/path (the `FindGraphPath` operationId).
+	FindGraphPath(ctx context.Context, owner OwnerParam, repo RepoParam, params *FindGraphPathParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// QueryGraph Ask a code graph a question
+	//
+	// Answer a question with the part of a branch's code graph that's
+	// relevant to it, sized to a token budget: the nodes whose names match the
+	// question's words are expanded along their edges, best first, and returned
+	// as compact text with the edges among them. Use it first for how and where
+	// questions, then getGraphNode or getGraphSource for details.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/graph/query (the `QueryGraph` operationId).
+	QueryGraph(ctx context.Context, owner OwnerParam, repo RepoParam, params *QueryGraphParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetGraphReport Get a branch's code graph report
 	//
@@ -14647,6 +15412,130 @@ func (c *Client) CreateFork(ctx context.Context, owner OwnerParam, repo RepoPara
 	return c.Client.Do(req)
 }
 
+// ListGraphBranches List a repo's code graphs
+//
+// The repo's branches that have a code graph, one each, with the commit
+// each reflects. Hagane builds the graph of every pushed branch head, so a
+// branch pushed moments ago may not have one yet.
+//
+// Corresponds with GET /repos/{owner}/{repo}/graph/branches (the `ListGraphBranches` operationId).
+func (c *Client) ListGraphBranches(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListGraphBranchesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListGraphBranchesRequest(c.Server, owner, repo, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListGraphCommunities List a code graph's communities
+//
+// The graph's communities: clusters of code densely connected inside,
+// found with Leiden over all edges (heuristic ones count less), largest
+// first, each with a label, its size and its most connected members. Use
+// getGraphCommunity for one's members, to see a subsystem's extent before
+// changing it.
+//
+// Corresponds with GET /repos/{owner}/{repo}/graph/communities (the `ListGraphCommunities` operationId).
+func (c *Client) ListGraphCommunities(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListGraphCommunitiesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListGraphCommunitiesRequest(c.Server, owner, repo, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetGraphCommunity Get a code graph community
+//
+// One community's members, most connected first, and the communities it
+// is most linked to. The number comes from listGraphCommunities, or a node's
+// `community`.
+//
+// Corresponds with GET /repos/{owner}/{repo}/graph/communities/{id} (the `GetGraphCommunity` operationId).
+func (c *Client) GetGraphCommunity(ctx context.Context, owner OwnerParam, repo RepoParam, id int, params *GetGraphCommunityParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetGraphCommunityRequest(c.Server, owner, repo, id, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListGraphCycles List a code graph's import cycles
+//
+// Import cycles: modules (Go packages, other languages' files) that import
+// each other, directly or through others, largest first, each with one
+// shortest loop and the file and line of every import in it. Test code is
+// left out, and so is Rust, whose crates Cargo keeps acyclic.
+//
+// Corresponds with GET /repos/{owner}/{repo}/graph/cycles (the `ListGraphCycles` operationId).
+func (c *Client) ListGraphCycles(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListGraphCyclesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListGraphCyclesRequest(c.Server, owner, repo, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListGraphHubs List the hubs of a code graph
+//
+// The components everything flows through, by hub score: PageRank over
+// dependency edges (calls, references, imports and so on), so a node ranks
+// high when code that matters depends on it, 1 being average. `by_degree`
+// ranks by edge count instead. Test and generated code is left out unless
+// `include_plumbing`, and files unless `include_files`.
+//
+// Corresponds with GET /repos/{owner}/{repo}/graph/hubs (the `ListGraphHubs` operationId).
+func (c *Client) ListGraphHubs(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListGraphHubsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListGraphHubsRequest(c.Server, owner, repo, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// FindGraphNodes Find code graph nodes by name
+//
+// Find a branch's files, functions, methods, types and other nodes by
+// name, qualified name or key, case-insensitively. Exact name matches come
+// first, then prefix and substring matches, most connected first. When
+// nothing matches, approximate matches for typos and fragments come
+// instead, each with a 0-1 similarity, and `approximate` is set: check them
+// before relying on them. `path_prefix` keeps matches to files under a path,
+// for a common name (run, find) where you are working. Use the returned keys
+// with the other graph operations.
+//
+// Corresponds with GET /repos/{owner}/{repo}/graph/nodes (the `FindGraphNodes` operationId).
+func (c *Client) FindGraphNodes(ctx context.Context, owner OwnerParam, repo RepoParam, params *FindGraphNodesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewFindGraphNodesRequest(c.Server, owner, repo, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // GetGraphNode Get a code graph node and its neighbours
 //
 // A symbol page: the node (a function, type, file, route and so on), what
@@ -14657,6 +15546,143 @@ func (c *Client) CreateFork(ctx context.Context, owner OwnerParam, repo RepoPara
 // Corresponds with GET /repos/{owner}/{repo}/graph/nodes/{key} (the `GetGraphNode` operationId).
 func (c *Client) GetGraphNode(ctx context.Context, owner OwnerParam, repo RepoParam, key string, params *GetGraphNodeParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetGraphNodeRequest(c.Server, owner, repo, key, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListGraphDependents List what depends on a code graph node
+//
+// Everything that transitively depends on a node (callers, importers,
+// subclasses, references, calls through interfaces, tests named after it),
+// grouped by file: what a change to it can break. `tests` lists the
+// affected test cases, nearest first, looked for further out than `depth`
+// because tests sit at the end of call chains, and `test_runs` the commands
+// that run just those, per framework. `hotspots` lists the complex, often
+// changed functions among the node and its dependents, riskiest first:
+// review those most closely. `changes_with` lists files that usually change
+// with the node's file though nothing links them, from git history.
+// `stale` means the graph changed in the last few minutes and the answer
+// may not include that code yet: ask again shortly for it.
+//
+// Corresponds with GET /repos/{owner}/{repo}/graph/nodes/{key}/dependents (the `ListGraphDependents` operationId).
+func (c *Client) ListGraphDependents(ctx context.Context, owner OwnerParam, repo RepoParam, key GraphNodeKeyParam, params *ListGraphDependentsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListGraphDependentsRequest(c.Server, owner, repo, key, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListGraphNeighbors List a code graph node's neighbours
+//
+// A node's direct neighbours: `out` is what it calls, imports or
+// inherits; `in` is what calls, imports or inherits it. Each edge says
+// whether it was extracted from the source or inferred.
+//
+// Corresponds with GET /repos/{owner}/{repo}/graph/nodes/{key}/neighbors (the `ListGraphNeighbors` operationId).
+func (c *Client) ListGraphNeighbors(ctx context.Context, owner OwnerParam, repo RepoParam, key GraphNodeKeyParam, params *ListGraphNeighborsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListGraphNeighborsRequest(c.Server, owner, repo, key, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetGraphSource Get a code graph node's source
+//
+// The text of a declaration or file at the commit the graph reflects: a
+// function, type, method or whole file, with optional context lines. Use it
+// once getGraphNode or queryGraph has pointed at the code you need, instead
+// of reading the whole file. For a Markdown section's key
+// (docs/guide.md::setup), its text with its subsections.
+//
+// Corresponds with GET /repos/{owner}/{repo}/graph/nodes/{key}/source (the `GetGraphSource` operationId).
+func (c *Client) GetGraphSource(ctx context.Context, owner OwnerParam, repo RepoParam, key GraphNodeKeyParam, params *GetGraphSourceParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetGraphSourceRequest(c.Server, owner, repo, key, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// TraverseGraph Get the subgraph around a code graph node
+//
+// The subgraph around a node: the nodes within `depth` hops, nearest
+// first, and the edges among them. Read this instead of many files to see
+// how a component is wired. With `diagram=mermaid` it adds a Mermaid
+// flowchart of it, declarations grouped by file and inferred edges dashed:
+// with `direction=out` and `edge_kind=calls`, a function's call flow.
+// `stale` means the graph changed in the last few minutes and the answer
+// may not include that code yet: ask again shortly for it.
+//
+// Corresponds with GET /repos/{owner}/{repo}/graph/nodes/{key}/traverse (the `TraverseGraph` operationId).
+func (c *Client) TraverseGraph(ctx context.Context, owner OwnerParam, repo RepoParam, key GraphNodeKeyParam, params *TraverseGraphParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewTraverseGraphRequest(c.Server, owner, repo, key, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// FindGraphPath Find the shortest path between two code graph nodes
+//
+// The shortest chain of edges connecting two nodes, such as how a handler
+// reaches a database call, and whether the edges run from the first to the
+// second (forward) or the other way (reverse). When neither does, a path
+// that turns once at a meet node: converging when both nodes reach it,
+// diverging when it reaches both (a common caller); steps whose edge runs
+// backwards are marked reverse. Turning paths skip contains, method,
+// changes_with, semantically_similar_to, member, documents and
+// documented_in edges unless `edge_kind` names them.
+// `stale` means the graph changed in the last few minutes and the answer
+// may not include that code yet: ask again shortly for it.
+//
+// Corresponds with GET /repos/{owner}/{repo}/graph/path (the `FindGraphPath` operationId).
+func (c *Client) FindGraphPath(ctx context.Context, owner OwnerParam, repo RepoParam, params *FindGraphPathParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewFindGraphPathRequest(c.Server, owner, repo, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// QueryGraph Ask a code graph a question
+//
+// Answer a question with the part of a branch's code graph that's
+// relevant to it, sized to a token budget: the nodes whose names match the
+// question's words are expanded along their edges, best first, and returned
+// as compact text with the edges among them. Use it first for how and where
+// questions, then getGraphNode or getGraphSource for details.
+//
+// Corresponds with GET /repos/{owner}/{repo}/graph/query (the `QueryGraph` operationId).
+func (c *Client) QueryGraph(ctx context.Context, owner OwnerParam, repo RepoParam, params *QueryGraphParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewQueryGraphRequest(c.Server, owner, repo, params)
 	if err != nil {
 		return nil, err
 	}
@@ -27601,6 +28627,612 @@ func NewCreateForkRequestWithBody(server string, owner OwnerParam, repo RepoPara
 	return req, nil
 }
 
+// NewListGraphBranchesRequest constructs an http.Request for the ListGraphBranches method
+func NewListGraphBranchesRequest(server string, owner OwnerParam, repo RepoParam, params *ListGraphBranchesParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/graph/branches"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.IfNoneMatch != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "If-None-Match", *params.IfNoneMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("If-None-Match", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewListGraphCommunitiesRequest constructs an http.Request for the ListGraphCommunities method
+func NewListGraphCommunitiesRequest(server string, owner OwnerParam, repo RepoParam, params *ListGraphCommunitiesParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/graph/communities"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Ref != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "ref", *params.Ref, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.IfNoneMatch != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "If-None-Match", *params.IfNoneMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("If-None-Match", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewGetGraphCommunityRequest constructs an http.Request for the GetGraphCommunity method
+func NewGetGraphCommunityRequest(server string, owner OwnerParam, repo RepoParam, id int, params *GetGraphCommunityParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/graph/communities/" + pathParam2
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Ref != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "ref", *params.Ref, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.IfNoneMatch != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "If-None-Match", *params.IfNoneMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("If-None-Match", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewListGraphCyclesRequest constructs an http.Request for the ListGraphCycles method
+func NewListGraphCyclesRequest(server string, owner OwnerParam, repo RepoParam, params *ListGraphCyclesParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/graph/cycles"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Ref != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "ref", *params.Ref, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.IfNoneMatch != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "If-None-Match", *params.IfNoneMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("If-None-Match", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewListGraphHubsRequest constructs an http.Request for the ListGraphHubs method
+func NewListGraphHubsRequest(server string, owner OwnerParam, repo RepoParam, params *ListGraphHubsParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/graph/hubs"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Ref != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "ref", *params.Ref, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.IncludeFiles != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "include_files", *params.IncludeFiles, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.IncludePlumbing != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "include_plumbing", *params.IncludePlumbing, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.ByDegree != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "by_degree", *params.ByDegree, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.IfNoneMatch != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "If-None-Match", *params.IfNoneMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("If-None-Match", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewFindGraphNodesRequest constructs an http.Request for the FindGraphNodes method
+func NewFindGraphNodesRequest(server string, owner OwnerParam, repo RepoParam, params *FindGraphNodesParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/graph/nodes"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Ref != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "ref", *params.Ref, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "q", params.Q, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if params.Kind != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "kind", *params.Kind, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "array", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.PathPrefix != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "path_prefix", *params.PathPrefix, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.IfNoneMatch != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "If-None-Match", *params.IfNoneMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("If-None-Match", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
 // NewGetGraphNodeRequest constructs an http.Request for the GetGraphNode method
 func NewGetGraphNodeRequest(server string, owner OwnerParam, repo RepoParam, key string, params *GetGraphNodeParams) (*http.Request, error) {
 	var err error
@@ -27665,6 +29297,820 @@ func NewGetGraphNodeRequest(server string, owner OwnerParam, repo RepoParam, key
 		if params.Limit != nil {
 
 			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.IfNoneMatch != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "If-None-Match", *params.IfNoneMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("If-None-Match", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewListGraphDependentsRequest constructs an http.Request for the ListGraphDependents method
+func NewListGraphDependentsRequest(server string, owner OwnerParam, repo RepoParam, key GraphNodeKeyParam, params *ListGraphDependentsParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "key", key, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/graph/nodes/" + pathParam2 + "/dependents"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Ref != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "ref", *params.Ref, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Depth != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "depth", *params.Depth, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.IfNoneMatch != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "If-None-Match", *params.IfNoneMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("If-None-Match", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewListGraphNeighborsRequest constructs an http.Request for the ListGraphNeighbors method
+func NewListGraphNeighborsRequest(server string, owner OwnerParam, repo RepoParam, key GraphNodeKeyParam, params *ListGraphNeighborsParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "key", key, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/graph/nodes/" + pathParam2 + "/neighbors"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Ref != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "ref", *params.Ref, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Direction != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "direction", *params.Direction, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.EdgeKind != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "edge_kind", *params.EdgeKind, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "array", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.IfNoneMatch != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "If-None-Match", *params.IfNoneMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("If-None-Match", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewGetGraphSourceRequest constructs an http.Request for the GetGraphSource method
+func NewGetGraphSourceRequest(server string, owner OwnerParam, repo RepoParam, key GraphNodeKeyParam, params *GetGraphSourceParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "key", key, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/graph/nodes/" + pathParam2 + "/source"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Ref != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "ref", *params.Ref, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Context != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "context", *params.Context, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.MaxChars != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "max_chars", *params.MaxChars, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.IfNoneMatch != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "If-None-Match", *params.IfNoneMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("If-None-Match", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewTraverseGraphRequest constructs an http.Request for the TraverseGraph method
+func NewTraverseGraphRequest(server string, owner OwnerParam, repo RepoParam, key GraphNodeKeyParam, params *TraverseGraphParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "key", key, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/graph/nodes/" + pathParam2 + "/traverse"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Ref != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "ref", *params.Ref, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Depth != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "depth", *params.Depth, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Direction != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "direction", *params.Direction, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.EdgeKind != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "edge_kind", *params.EdgeKind, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "array", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Diagram != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "diagram", *params.Diagram, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.IfNoneMatch != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "If-None-Match", *params.IfNoneMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("If-None-Match", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewFindGraphPathRequest constructs an http.Request for the FindGraphPath method
+func NewFindGraphPathRequest(server string, owner OwnerParam, repo RepoParam, params *FindGraphPathParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/graph/path"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Ref != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "ref", *params.Ref, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "from", params.From, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "to", params.To, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if params.MaxDepth != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "max_depth", *params.MaxDepth, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.EdgeKind != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "edge_kind", *params.EdgeKind, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "array", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Directed != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "directed", *params.Directed, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.IfNoneMatch != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "If-None-Match", *params.IfNoneMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("If-None-Match", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewQueryGraphRequest constructs an http.Request for the QueryGraph method
+func NewQueryGraphRequest(server string, owner OwnerParam, repo RepoParam, params *QueryGraphParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/graph/query"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Ref != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "ref", *params.Ref, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "q", params.Q, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if params.Budget != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "budget", *params.Budget, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Depth != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "depth", *params.Depth, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.EdgeKind != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "edge_kind", *params.EdgeKind, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "array", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.HubPercentile != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "hub_percentile", *params.HubPercentile, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "number", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.IncludeDocs != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "include_docs", *params.IncludeDocs, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Mode != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "mode", *params.Mode, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Snippets != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "snippets", *params.Snippets, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
 				return nil, err
 			} else {
 				for _, qp := range strings.Split(queryFrag, "&") {
@@ -35997,6 +38443,82 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /repos/{owner}/{repo}/forks (the `CreateFork` operationId).
 	CreateForkWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *CreateForkParams, body CreateForkJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateForkResponse, error)
 
+	// ListGraphBranchesWithResponse List a repo's code graphs
+	//
+	// The repo's branches that have a code graph, one each, with the commit
+	// each reflects. Hagane builds the graph of every pushed branch head, so a
+	// branch pushed moments ago may not have one yet.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/graph/branches (the `ListGraphBranches` operationId).
+	ListGraphBranchesWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListGraphBranchesParams, reqEditors ...RequestEditorFn) (*ListGraphBranchesResponse, error)
+
+	// ListGraphCommunitiesWithResponse List a code graph's communities
+	//
+	// The graph's communities: clusters of code densely connected inside,
+	// found with Leiden over all edges (heuristic ones count less), largest
+	// first, each with a label, its size and its most connected members. Use
+	// getGraphCommunity for one's members, to see a subsystem's extent before
+	// changing it.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/graph/communities (the `ListGraphCommunities` operationId).
+	ListGraphCommunitiesWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListGraphCommunitiesParams, reqEditors ...RequestEditorFn) (*ListGraphCommunitiesResponse, error)
+
+	// GetGraphCommunityWithResponse Get a code graph community
+	//
+	// One community's members, most connected first, and the communities it
+	// is most linked to. The number comes from listGraphCommunities, or a node's
+	// `community`.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/graph/communities/{id} (the `GetGraphCommunity` operationId).
+	GetGraphCommunityWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, id int, params *GetGraphCommunityParams, reqEditors ...RequestEditorFn) (*GetGraphCommunityResponse, error)
+
+	// ListGraphCyclesWithResponse List a code graph's import cycles
+	//
+	// Import cycles: modules (Go packages, other languages' files) that import
+	// each other, directly or through others, largest first, each with one
+	// shortest loop and the file and line of every import in it. Test code is
+	// left out, and so is Rust, whose crates Cargo keeps acyclic.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/graph/cycles (the `ListGraphCycles` operationId).
+	ListGraphCyclesWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListGraphCyclesParams, reqEditors ...RequestEditorFn) (*ListGraphCyclesResponse, error)
+
+	// ListGraphHubsWithResponse List the hubs of a code graph
+	//
+	// The components everything flows through, by hub score: PageRank over
+	// dependency edges (calls, references, imports and so on), so a node ranks
+	// high when code that matters depends on it, 1 being average. `by_degree`
+	// ranks by edge count instead. Test and generated code is left out unless
+	// `include_plumbing`, and files unless `include_files`.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/graph/hubs (the `ListGraphHubs` operationId).
+	ListGraphHubsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListGraphHubsParams, reqEditors ...RequestEditorFn) (*ListGraphHubsResponse, error)
+
+	// FindGraphNodesWithResponse Find code graph nodes by name
+	//
+	// Find a branch's files, functions, methods, types and other nodes by
+	// name, qualified name or key, case-insensitively. Exact name matches come
+	// first, then prefix and substring matches, most connected first. When
+	// nothing matches, approximate matches for typos and fragments come
+	// instead, each with a 0-1 similarity, and `approximate` is set: check them
+	// before relying on them. `path_prefix` keeps matches to files under a path,
+	// for a common name (run, find) where you are working. Use the returned keys
+	// with the other graph operations.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/graph/nodes (the `FindGraphNodes` operationId).
+	FindGraphNodesWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *FindGraphNodesParams, reqEditors ...RequestEditorFn) (*FindGraphNodesResponse, error)
+
 	// GetGraphNodeWithResponse Get a code graph node and its neighbours
 	//
 	// A symbol page: the node (a function, type, file, route and so on), what
@@ -36008,6 +38530,95 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /repos/{owner}/{repo}/graph/nodes/{key} (the `GetGraphNode` operationId).
 	GetGraphNodeWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, key string, params *GetGraphNodeParams, reqEditors ...RequestEditorFn) (*GetGraphNodeResponse, error)
+
+	// ListGraphDependentsWithResponse List what depends on a code graph node
+	//
+	// Everything that transitively depends on a node (callers, importers,
+	// subclasses, references, calls through interfaces, tests named after it),
+	// grouped by file: what a change to it can break. `tests` lists the
+	// affected test cases, nearest first, looked for further out than `depth`
+	// because tests sit at the end of call chains, and `test_runs` the commands
+	// that run just those, per framework. `hotspots` lists the complex, often
+	// changed functions among the node and its dependents, riskiest first:
+	// review those most closely. `changes_with` lists files that usually change
+	// with the node's file though nothing links them, from git history.
+	// `stale` means the graph changed in the last few minutes and the answer
+	// may not include that code yet: ask again shortly for it.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/graph/nodes/{key}/dependents (the `ListGraphDependents` operationId).
+	ListGraphDependentsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, key GraphNodeKeyParam, params *ListGraphDependentsParams, reqEditors ...RequestEditorFn) (*ListGraphDependentsResponse, error)
+
+	// ListGraphNeighborsWithResponse List a code graph node's neighbours
+	//
+	// A node's direct neighbours: `out` is what it calls, imports or
+	// inherits; `in` is what calls, imports or inherits it. Each edge says
+	// whether it was extracted from the source or inferred.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/graph/nodes/{key}/neighbors (the `ListGraphNeighbors` operationId).
+	ListGraphNeighborsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, key GraphNodeKeyParam, params *ListGraphNeighborsParams, reqEditors ...RequestEditorFn) (*ListGraphNeighborsResponse, error)
+
+	// GetGraphSourceWithResponse Get a code graph node's source
+	//
+	// The text of a declaration or file at the commit the graph reflects: a
+	// function, type, method or whole file, with optional context lines. Use it
+	// once getGraphNode or queryGraph has pointed at the code you need, instead
+	// of reading the whole file. For a Markdown section's key
+	// (docs/guide.md::setup), its text with its subsections.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/graph/nodes/{key}/source (the `GetGraphSource` operationId).
+	GetGraphSourceWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, key GraphNodeKeyParam, params *GetGraphSourceParams, reqEditors ...RequestEditorFn) (*GetGraphSourceResponse, error)
+
+	// TraverseGraphWithResponse Get the subgraph around a code graph node
+	//
+	// The subgraph around a node: the nodes within `depth` hops, nearest
+	// first, and the edges among them. Read this instead of many files to see
+	// how a component is wired. With `diagram=mermaid` it adds a Mermaid
+	// flowchart of it, declarations grouped by file and inferred edges dashed:
+	// with `direction=out` and `edge_kind=calls`, a function's call flow.
+	// `stale` means the graph changed in the last few minutes and the answer
+	// may not include that code yet: ask again shortly for it.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/graph/nodes/{key}/traverse (the `TraverseGraph` operationId).
+	TraverseGraphWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, key GraphNodeKeyParam, params *TraverseGraphParams, reqEditors ...RequestEditorFn) (*TraverseGraphResponse, error)
+
+	// FindGraphPathWithResponse Find the shortest path between two code graph nodes
+	//
+	// The shortest chain of edges connecting two nodes, such as how a handler
+	// reaches a database call, and whether the edges run from the first to the
+	// second (forward) or the other way (reverse). When neither does, a path
+	// that turns once at a meet node: converging when both nodes reach it,
+	// diverging when it reaches both (a common caller); steps whose edge runs
+	// backwards are marked reverse. Turning paths skip contains, method,
+	// changes_with, semantically_similar_to, member, documents and
+	// documented_in edges unless `edge_kind` names them.
+	// `stale` means the graph changed in the last few minutes and the answer
+	// may not include that code yet: ask again shortly for it.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/graph/path (the `FindGraphPath` operationId).
+	FindGraphPathWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *FindGraphPathParams, reqEditors ...RequestEditorFn) (*FindGraphPathResponse, error)
+
+	// QueryGraphWithResponse Ask a code graph a question
+	//
+	// Answer a question with the part of a branch's code graph that's
+	// relevant to it, sized to a token budget: the nodes whose names match the
+	// question's words are expanded along their edges, best first, and returned
+	// as compact text with the edges among them. Use it first for how and where
+	// questions, then getGraphNode or getGraphSource for details.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/graph/query (the `QueryGraph` operationId).
+	QueryGraphWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *QueryGraphParams, reqEditors ...RequestEditorFn) (*QueryGraphResponse, error)
 
 	// GetGraphReportWithResponse Get a branch's code graph report
 	//
@@ -48139,6 +50750,468 @@ func (r CreateForkResponse) ContentType() string {
 	return ""
 }
 
+// ListGraphBranchesResponse200Headers the declared response headers of an HTTP 200 response for ListGraphBranches
+type ListGraphBranchesResponse200Headers struct {
+	CacheControl *string
+	ETag         *string
+}
+
+// ListGraphBranchesResponse304Headers the declared response headers of an HTTP 304 response for ListGraphBranches
+type ListGraphBranchesResponse304Headers struct {
+	ETag *string
+}
+
+type ListGraphBranchesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *GraphBranchList
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *ListGraphBranchesResponse200Headers
+	// Headers304 the parsed response headers for an HTTP 304 response
+	Headers304 *ListGraphBranchesResponse304Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListGraphBranchesResponse) GetJSON200() *GraphBranchList {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ListGraphBranchesResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListGraphBranchesResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListGraphBranchesResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListGraphBranchesResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListGraphBranchesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListGraphBranchesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListGraphBranchesResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// ListGraphCommunitiesResponse200Headers the declared response headers of an HTTP 200 response for ListGraphCommunities
+type ListGraphCommunitiesResponse200Headers struct {
+	CacheControl *string
+	ETag         *string
+}
+
+// ListGraphCommunitiesResponse304Headers the declared response headers of an HTTP 304 response for ListGraphCommunities
+type ListGraphCommunitiesResponse304Headers struct {
+	ETag *string
+}
+
+type ListGraphCommunitiesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *GraphCommunityList
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *ListGraphCommunitiesResponse200Headers
+	// Headers304 the parsed response headers for an HTTP 304 response
+	Headers304 *ListGraphCommunitiesResponse304Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListGraphCommunitiesResponse) GetJSON200() *GraphCommunityList {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ListGraphCommunitiesResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListGraphCommunitiesResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListGraphCommunitiesResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListGraphCommunitiesResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListGraphCommunitiesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListGraphCommunitiesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListGraphCommunitiesResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// GetGraphCommunityResponse200Headers the declared response headers of an HTTP 200 response for GetGraphCommunity
+type GetGraphCommunityResponse200Headers struct {
+	CacheControl *string
+	ETag         *string
+}
+
+// GetGraphCommunityResponse304Headers the declared response headers of an HTTP 304 response for GetGraphCommunity
+type GetGraphCommunityResponse304Headers struct {
+	ETag *string
+}
+
+type GetGraphCommunityResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *GraphCommunityDetail
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *GetGraphCommunityResponse200Headers
+	// Headers304 the parsed response headers for an HTTP 304 response
+	Headers304 *GetGraphCommunityResponse304Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetGraphCommunityResponse) GetJSON200() *GraphCommunityDetail {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r GetGraphCommunityResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetGraphCommunityResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetGraphCommunityResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetGraphCommunityResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetGraphCommunityResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetGraphCommunityResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetGraphCommunityResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// ListGraphCyclesResponse200Headers the declared response headers of an HTTP 200 response for ListGraphCycles
+type ListGraphCyclesResponse200Headers struct {
+	CacheControl *string
+	ETag         *string
+}
+
+// ListGraphCyclesResponse304Headers the declared response headers of an HTTP 304 response for ListGraphCycles
+type ListGraphCyclesResponse304Headers struct {
+	ETag *string
+}
+
+type ListGraphCyclesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *GraphCycleList
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *ListGraphCyclesResponse200Headers
+	// Headers304 the parsed response headers for an HTTP 304 response
+	Headers304 *ListGraphCyclesResponse304Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListGraphCyclesResponse) GetJSON200() *GraphCycleList {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ListGraphCyclesResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListGraphCyclesResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListGraphCyclesResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListGraphCyclesResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListGraphCyclesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListGraphCyclesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListGraphCyclesResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// ListGraphHubsResponse200Headers the declared response headers of an HTTP 200 response for ListGraphHubs
+type ListGraphHubsResponse200Headers struct {
+	CacheControl *string
+	ETag         *string
+}
+
+// ListGraphHubsResponse304Headers the declared response headers of an HTTP 304 response for ListGraphHubs
+type ListGraphHubsResponse304Headers struct {
+	ETag *string
+}
+
+type ListGraphHubsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *GraphNodeList
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *ListGraphHubsResponse200Headers
+	// Headers304 the parsed response headers for an HTTP 304 response
+	Headers304 *ListGraphHubsResponse304Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListGraphHubsResponse) GetJSON200() *GraphNodeList {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ListGraphHubsResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListGraphHubsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListGraphHubsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListGraphHubsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListGraphHubsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListGraphHubsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListGraphHubsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// FindGraphNodesResponse200Headers the declared response headers of an HTTP 200 response for FindGraphNodes
+type FindGraphNodesResponse200Headers struct {
+	CacheControl *string
+	ETag         *string
+}
+
+// FindGraphNodesResponse304Headers the declared response headers of an HTTP 304 response for FindGraphNodes
+type FindGraphNodesResponse304Headers struct {
+	ETag *string
+}
+
+type FindGraphNodesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *GraphNodeList
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *FindGraphNodesResponse200Headers
+	// Headers304 the parsed response headers for an HTTP 304 response
+	Headers304 *FindGraphNodesResponse304Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r FindGraphNodesResponse) GetJSON200() *GraphNodeList {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r FindGraphNodesResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r FindGraphNodesResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r FindGraphNodesResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r FindGraphNodesResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r FindGraphNodesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r FindGraphNodesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r FindGraphNodesResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 // GetGraphNodeResponse200Headers the declared response headers of an HTTP 200 response for GetGraphNode
 type GetGraphNodeResponse200Headers struct {
 	CacheControl *string
@@ -48210,6 +51283,468 @@ func (r GetGraphNodeResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r GetGraphNodeResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// ListGraphDependentsResponse200Headers the declared response headers of an HTTP 200 response for ListGraphDependents
+type ListGraphDependentsResponse200Headers struct {
+	CacheControl *string
+	ETag         *string
+}
+
+// ListGraphDependentsResponse304Headers the declared response headers of an HTTP 304 response for ListGraphDependents
+type ListGraphDependentsResponse304Headers struct {
+	ETag *string
+}
+
+type ListGraphDependentsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *GraphDependents
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *ListGraphDependentsResponse200Headers
+	// Headers304 the parsed response headers for an HTTP 304 response
+	Headers304 *ListGraphDependentsResponse304Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListGraphDependentsResponse) GetJSON200() *GraphDependents {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ListGraphDependentsResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListGraphDependentsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListGraphDependentsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListGraphDependentsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListGraphDependentsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListGraphDependentsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListGraphDependentsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// ListGraphNeighborsResponse200Headers the declared response headers of an HTTP 200 response for ListGraphNeighbors
+type ListGraphNeighborsResponse200Headers struct {
+	CacheControl *string
+	ETag         *string
+}
+
+// ListGraphNeighborsResponse304Headers the declared response headers of an HTTP 304 response for ListGraphNeighbors
+type ListGraphNeighborsResponse304Headers struct {
+	ETag *string
+}
+
+type ListGraphNeighborsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *GraphNeighborList
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *ListGraphNeighborsResponse200Headers
+	// Headers304 the parsed response headers for an HTTP 304 response
+	Headers304 *ListGraphNeighborsResponse304Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListGraphNeighborsResponse) GetJSON200() *GraphNeighborList {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ListGraphNeighborsResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListGraphNeighborsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListGraphNeighborsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListGraphNeighborsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListGraphNeighborsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListGraphNeighborsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListGraphNeighborsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// GetGraphSourceResponse200Headers the declared response headers of an HTTP 200 response for GetGraphSource
+type GetGraphSourceResponse200Headers struct {
+	CacheControl *string
+	ETag         *string
+}
+
+// GetGraphSourceResponse304Headers the declared response headers of an HTTP 304 response for GetGraphSource
+type GetGraphSourceResponse304Headers struct {
+	ETag *string
+}
+
+type GetGraphSourceResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *GraphSource
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *GetGraphSourceResponse200Headers
+	// Headers304 the parsed response headers for an HTTP 304 response
+	Headers304 *GetGraphSourceResponse304Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetGraphSourceResponse) GetJSON200() *GraphSource {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r GetGraphSourceResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetGraphSourceResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetGraphSourceResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetGraphSourceResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetGraphSourceResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetGraphSourceResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetGraphSourceResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// TraverseGraphResponse200Headers the declared response headers of an HTTP 200 response for TraverseGraph
+type TraverseGraphResponse200Headers struct {
+	CacheControl *string
+	ETag         *string
+}
+
+// TraverseGraphResponse304Headers the declared response headers of an HTTP 304 response for TraverseGraph
+type TraverseGraphResponse304Headers struct {
+	ETag *string
+}
+
+type TraverseGraphResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *GraphSubgraph
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *TraverseGraphResponse200Headers
+	// Headers304 the parsed response headers for an HTTP 304 response
+	Headers304 *TraverseGraphResponse304Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r TraverseGraphResponse) GetJSON200() *GraphSubgraph {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r TraverseGraphResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r TraverseGraphResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r TraverseGraphResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r TraverseGraphResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r TraverseGraphResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r TraverseGraphResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r TraverseGraphResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// FindGraphPathResponse200Headers the declared response headers of an HTTP 200 response for FindGraphPath
+type FindGraphPathResponse200Headers struct {
+	CacheControl *string
+	ETag         *string
+}
+
+// FindGraphPathResponse304Headers the declared response headers of an HTTP 304 response for FindGraphPath
+type FindGraphPathResponse304Headers struct {
+	ETag *string
+}
+
+type FindGraphPathResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *GraphPath
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *FindGraphPathResponse200Headers
+	// Headers304 the parsed response headers for an HTTP 304 response
+	Headers304 *FindGraphPathResponse304Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r FindGraphPathResponse) GetJSON200() *GraphPath {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r FindGraphPathResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r FindGraphPathResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r FindGraphPathResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r FindGraphPathResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r FindGraphPathResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r FindGraphPathResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r FindGraphPathResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// QueryGraphResponse200Headers the declared response headers of an HTTP 200 response for QueryGraph
+type QueryGraphResponse200Headers struct {
+	CacheControl *string
+	ETag         *string
+}
+
+// QueryGraphResponse304Headers the declared response headers of an HTTP 304 response for QueryGraph
+type QueryGraphResponse304Headers struct {
+	ETag *string
+}
+
+type QueryGraphResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *GraphQueryResult
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *QueryGraphResponse200Headers
+	// Headers304 the parsed response headers for an HTTP 304 response
+	Headers304 *QueryGraphResponse304Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r QueryGraphResponse) GetJSON200() *GraphQueryResult {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r QueryGraphResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r QueryGraphResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r QueryGraphResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r QueryGraphResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r QueryGraphResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r QueryGraphResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r QueryGraphResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -57825,6 +61360,118 @@ func (c *ClientWithResponses) CreateForkWithResponse(ctx context.Context, owner 
 	return ParseCreateForkResponse(rsp)
 }
 
+// ListGraphBranchesWithResponse List a repo's code graphs
+//
+// The repo's branches that have a code graph, one each, with the commit
+// each reflects. Hagane builds the graph of every pushed branch head, so a
+// branch pushed moments ago may not have one yet.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/graph/branches (the `ListGraphBranches` operationId).
+func (c *ClientWithResponses) ListGraphBranchesWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListGraphBranchesParams, reqEditors ...RequestEditorFn) (*ListGraphBranchesResponse, error) {
+	rsp, err := c.ListGraphBranches(ctx, owner, repo, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListGraphBranchesResponse(rsp)
+}
+
+// ListGraphCommunitiesWithResponse List a code graph's communities
+//
+// The graph's communities: clusters of code densely connected inside,
+// found with Leiden over all edges (heuristic ones count less), largest
+// first, each with a label, its size and its most connected members. Use
+// getGraphCommunity for one's members, to see a subsystem's extent before
+// changing it.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/graph/communities (the `ListGraphCommunities` operationId).
+func (c *ClientWithResponses) ListGraphCommunitiesWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListGraphCommunitiesParams, reqEditors ...RequestEditorFn) (*ListGraphCommunitiesResponse, error) {
+	rsp, err := c.ListGraphCommunities(ctx, owner, repo, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListGraphCommunitiesResponse(rsp)
+}
+
+// GetGraphCommunityWithResponse Get a code graph community
+//
+// One community's members, most connected first, and the communities it
+// is most linked to. The number comes from listGraphCommunities, or a node's
+// `community`.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/graph/communities/{id} (the `GetGraphCommunity` operationId).
+func (c *ClientWithResponses) GetGraphCommunityWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, id int, params *GetGraphCommunityParams, reqEditors ...RequestEditorFn) (*GetGraphCommunityResponse, error) {
+	rsp, err := c.GetGraphCommunity(ctx, owner, repo, id, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetGraphCommunityResponse(rsp)
+}
+
+// ListGraphCyclesWithResponse List a code graph's import cycles
+//
+// Import cycles: modules (Go packages, other languages' files) that import
+// each other, directly or through others, largest first, each with one
+// shortest loop and the file and line of every import in it. Test code is
+// left out, and so is Rust, whose crates Cargo keeps acyclic.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/graph/cycles (the `ListGraphCycles` operationId).
+func (c *ClientWithResponses) ListGraphCyclesWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListGraphCyclesParams, reqEditors ...RequestEditorFn) (*ListGraphCyclesResponse, error) {
+	rsp, err := c.ListGraphCycles(ctx, owner, repo, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListGraphCyclesResponse(rsp)
+}
+
+// ListGraphHubsWithResponse List the hubs of a code graph
+//
+// The components everything flows through, by hub score: PageRank over
+// dependency edges (calls, references, imports and so on), so a node ranks
+// high when code that matters depends on it, 1 being average. `by_degree`
+// ranks by edge count instead. Test and generated code is left out unless
+// `include_plumbing`, and files unless `include_files`.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/graph/hubs (the `ListGraphHubs` operationId).
+func (c *ClientWithResponses) ListGraphHubsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListGraphHubsParams, reqEditors ...RequestEditorFn) (*ListGraphHubsResponse, error) {
+	rsp, err := c.ListGraphHubs(ctx, owner, repo, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListGraphHubsResponse(rsp)
+}
+
+// FindGraphNodesWithResponse Find code graph nodes by name
+//
+// Find a branch's files, functions, methods, types and other nodes by
+// name, qualified name or key, case-insensitively. Exact name matches come
+// first, then prefix and substring matches, most connected first. When
+// nothing matches, approximate matches for typos and fragments come
+// instead, each with a 0-1 similarity, and `approximate` is set: check them
+// before relying on them. `path_prefix` keeps matches to files under a path,
+// for a common name (run, find) where you are working. Use the returned keys
+// with the other graph operations.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/graph/nodes (the `FindGraphNodes` operationId).
+func (c *ClientWithResponses) FindGraphNodesWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *FindGraphNodesParams, reqEditors ...RequestEditorFn) (*FindGraphNodesResponse, error) {
+	rsp, err := c.FindGraphNodes(ctx, owner, repo, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseFindGraphNodesResponse(rsp)
+}
+
 // GetGraphNodeWithResponse Get a code graph node and its neighbours
 //
 // A symbol page: the node (a function, type, file, route and so on), what
@@ -57841,6 +61488,131 @@ func (c *ClientWithResponses) GetGraphNodeWithResponse(ctx context.Context, owne
 		return nil, err
 	}
 	return ParseGetGraphNodeResponse(rsp)
+}
+
+// ListGraphDependentsWithResponse List what depends on a code graph node
+//
+// Everything that transitively depends on a node (callers, importers,
+// subclasses, references, calls through interfaces, tests named after it),
+// grouped by file: what a change to it can break. `tests` lists the
+// affected test cases, nearest first, looked for further out than `depth`
+// because tests sit at the end of call chains, and `test_runs` the commands
+// that run just those, per framework. `hotspots` lists the complex, often
+// changed functions among the node and its dependents, riskiest first:
+// review those most closely. `changes_with` lists files that usually change
+// with the node's file though nothing links them, from git history.
+// `stale` means the graph changed in the last few minutes and the answer
+// may not include that code yet: ask again shortly for it.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/graph/nodes/{key}/dependents (the `ListGraphDependents` operationId).
+func (c *ClientWithResponses) ListGraphDependentsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, key GraphNodeKeyParam, params *ListGraphDependentsParams, reqEditors ...RequestEditorFn) (*ListGraphDependentsResponse, error) {
+	rsp, err := c.ListGraphDependents(ctx, owner, repo, key, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListGraphDependentsResponse(rsp)
+}
+
+// ListGraphNeighborsWithResponse List a code graph node's neighbours
+//
+// A node's direct neighbours: `out` is what it calls, imports or
+// inherits; `in` is what calls, imports or inherits it. Each edge says
+// whether it was extracted from the source or inferred.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/graph/nodes/{key}/neighbors (the `ListGraphNeighbors` operationId).
+func (c *ClientWithResponses) ListGraphNeighborsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, key GraphNodeKeyParam, params *ListGraphNeighborsParams, reqEditors ...RequestEditorFn) (*ListGraphNeighborsResponse, error) {
+	rsp, err := c.ListGraphNeighbors(ctx, owner, repo, key, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListGraphNeighborsResponse(rsp)
+}
+
+// GetGraphSourceWithResponse Get a code graph node's source
+//
+// The text of a declaration or file at the commit the graph reflects: a
+// function, type, method or whole file, with optional context lines. Use it
+// once getGraphNode or queryGraph has pointed at the code you need, instead
+// of reading the whole file. For a Markdown section's key
+// (docs/guide.md::setup), its text with its subsections.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/graph/nodes/{key}/source (the `GetGraphSource` operationId).
+func (c *ClientWithResponses) GetGraphSourceWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, key GraphNodeKeyParam, params *GetGraphSourceParams, reqEditors ...RequestEditorFn) (*GetGraphSourceResponse, error) {
+	rsp, err := c.GetGraphSource(ctx, owner, repo, key, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetGraphSourceResponse(rsp)
+}
+
+// TraverseGraphWithResponse Get the subgraph around a code graph node
+//
+// The subgraph around a node: the nodes within `depth` hops, nearest
+// first, and the edges among them. Read this instead of many files to see
+// how a component is wired. With `diagram=mermaid` it adds a Mermaid
+// flowchart of it, declarations grouped by file and inferred edges dashed:
+// with `direction=out` and `edge_kind=calls`, a function's call flow.
+// `stale` means the graph changed in the last few minutes and the answer
+// may not include that code yet: ask again shortly for it.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/graph/nodes/{key}/traverse (the `TraverseGraph` operationId).
+func (c *ClientWithResponses) TraverseGraphWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, key GraphNodeKeyParam, params *TraverseGraphParams, reqEditors ...RequestEditorFn) (*TraverseGraphResponse, error) {
+	rsp, err := c.TraverseGraph(ctx, owner, repo, key, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseTraverseGraphResponse(rsp)
+}
+
+// FindGraphPathWithResponse Find the shortest path between two code graph nodes
+//
+// The shortest chain of edges connecting two nodes, such as how a handler
+// reaches a database call, and whether the edges run from the first to the
+// second (forward) or the other way (reverse). When neither does, a path
+// that turns once at a meet node: converging when both nodes reach it,
+// diverging when it reaches both (a common caller); steps whose edge runs
+// backwards are marked reverse. Turning paths skip contains, method,
+// changes_with, semantically_similar_to, member, documents and
+// documented_in edges unless `edge_kind` names them.
+// `stale` means the graph changed in the last few minutes and the answer
+// may not include that code yet: ask again shortly for it.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/graph/path (the `FindGraphPath` operationId).
+func (c *ClientWithResponses) FindGraphPathWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *FindGraphPathParams, reqEditors ...RequestEditorFn) (*FindGraphPathResponse, error) {
+	rsp, err := c.FindGraphPath(ctx, owner, repo, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseFindGraphPathResponse(rsp)
+}
+
+// QueryGraphWithResponse Ask a code graph a question
+//
+// Answer a question with the part of a branch's code graph that's
+// relevant to it, sized to a token budget: the nodes whose names match the
+// question's words are expanded along their edges, best first, and returned
+// as compact text with the edges among them. Use it first for how and where
+// questions, then getGraphNode or getGraphSource for details.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/graph/query (the `QueryGraph` operationId).
+func (c *ClientWithResponses) QueryGraphWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *QueryGraphParams, reqEditors ...RequestEditorFn) (*QueryGraphResponse, error) {
+	rsp, err := c.QueryGraph(ctx, owner, repo, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseQueryGraphResponse(rsp)
 }
 
 // GetGraphReportWithResponse Get a branch's code graph report
@@ -68349,6 +72121,486 @@ func ParseCreateForkResponse(rsp *http.Response) (*CreateForkResponse, error) {
 	return response, nil
 }
 
+// ParseListGraphBranchesResponse parses an HTTP response from a ListGraphBranchesWithResponse call
+func ParseListGraphBranchesResponse(rsp *http.Response) (*ListGraphBranchesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListGraphBranchesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest GraphBranchList
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case rsp.StatusCode == 304:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers ListGraphBranchesResponse200Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 304:
+		var headers ListGraphBranchesResponse304Headers
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		response.Headers304 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseListGraphCommunitiesResponse parses an HTTP response from a ListGraphCommunitiesWithResponse call
+func ParseListGraphCommunitiesResponse(rsp *http.Response) (*ListGraphCommunitiesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListGraphCommunitiesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest GraphCommunityList
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case rsp.StatusCode == 304:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers ListGraphCommunitiesResponse200Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 304:
+		var headers ListGraphCommunitiesResponse304Headers
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		response.Headers304 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseGetGraphCommunityResponse parses an HTTP response from a GetGraphCommunityWithResponse call
+func ParseGetGraphCommunityResponse(rsp *http.Response) (*GetGraphCommunityResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetGraphCommunityResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest GraphCommunityDetail
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case rsp.StatusCode == 304:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers GetGraphCommunityResponse200Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 304:
+		var headers GetGraphCommunityResponse304Headers
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		response.Headers304 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseListGraphCyclesResponse parses an HTTP response from a ListGraphCyclesWithResponse call
+func ParseListGraphCyclesResponse(rsp *http.Response) (*ListGraphCyclesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListGraphCyclesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest GraphCycleList
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case rsp.StatusCode == 304:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers ListGraphCyclesResponse200Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 304:
+		var headers ListGraphCyclesResponse304Headers
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		response.Headers304 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseListGraphHubsResponse parses an HTTP response from a ListGraphHubsWithResponse call
+func ParseListGraphHubsResponse(rsp *http.Response) (*ListGraphHubsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListGraphHubsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest GraphNodeList
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case rsp.StatusCode == 304:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers ListGraphHubsResponse200Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 304:
+		var headers ListGraphHubsResponse304Headers
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		response.Headers304 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseFindGraphNodesResponse parses an HTTP response from a FindGraphNodesWithResponse call
+func ParseFindGraphNodesResponse(rsp *http.Response) (*FindGraphNodesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &FindGraphNodesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest GraphNodeList
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case rsp.StatusCode == 304:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers FindGraphNodesResponse200Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 304:
+		var headers FindGraphNodesResponse304Headers
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		response.Headers304 = &headers
+	}
+
+	return response, nil
+}
+
 // ParseGetGraphNodeResponse parses an HTTP response from a GetGraphNodeWithResponse call
 func ParseGetGraphNodeResponse(rsp *http.Response) (*GetGraphNodeResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -68416,6 +72668,486 @@ func ParseGetGraphNodeResponse(rsp *http.Response) (*GetGraphNodeResponse, error
 		response.Headers200 = &headers
 	case rsp.StatusCode == 304:
 		var headers GetGraphNodeResponse304Headers
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		response.Headers304 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseListGraphDependentsResponse parses an HTTP response from a ListGraphDependentsWithResponse call
+func ParseListGraphDependentsResponse(rsp *http.Response) (*ListGraphDependentsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListGraphDependentsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest GraphDependents
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case rsp.StatusCode == 304:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers ListGraphDependentsResponse200Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 304:
+		var headers ListGraphDependentsResponse304Headers
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		response.Headers304 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseListGraphNeighborsResponse parses an HTTP response from a ListGraphNeighborsWithResponse call
+func ParseListGraphNeighborsResponse(rsp *http.Response) (*ListGraphNeighborsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListGraphNeighborsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest GraphNeighborList
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case rsp.StatusCode == 304:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers ListGraphNeighborsResponse200Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 304:
+		var headers ListGraphNeighborsResponse304Headers
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		response.Headers304 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseGetGraphSourceResponse parses an HTTP response from a GetGraphSourceWithResponse call
+func ParseGetGraphSourceResponse(rsp *http.Response) (*GetGraphSourceResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetGraphSourceResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest GraphSource
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case rsp.StatusCode == 304:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers GetGraphSourceResponse200Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 304:
+		var headers GetGraphSourceResponse304Headers
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		response.Headers304 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseTraverseGraphResponse parses an HTTP response from a TraverseGraphWithResponse call
+func ParseTraverseGraphResponse(rsp *http.Response) (*TraverseGraphResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &TraverseGraphResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest GraphSubgraph
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case rsp.StatusCode == 304:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers TraverseGraphResponse200Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 304:
+		var headers TraverseGraphResponse304Headers
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		response.Headers304 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseFindGraphPathResponse parses an HTTP response from a FindGraphPathWithResponse call
+func ParseFindGraphPathResponse(rsp *http.Response) (*FindGraphPathResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &FindGraphPathResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest GraphPath
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case rsp.StatusCode == 304:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers FindGraphPathResponse200Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 304:
+		var headers FindGraphPathResponse304Headers
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		response.Headers304 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseQueryGraphResponse parses an HTTP response from a QueryGraphWithResponse call
+func ParseQueryGraphResponse(rsp *http.Response) (*QueryGraphResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &QueryGraphResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest GraphQueryResult
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case rsp.StatusCode == 304:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers QueryGraphResponse200Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 304:
+		var headers QueryGraphResponse304Headers
 		if values := rsp.Header.Values("ETag"); len(values) > 0 {
 			var value string
 			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {

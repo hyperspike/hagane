@@ -468,8 +468,32 @@ paths:
     $ref: paths/code-blame.yaml
   /repos/{owner}/{repo}/graph/report:
     $ref: paths/graph-report.yaml
+  /repos/{owner}/{repo}/graph/branches:
+    $ref: paths/graph-branches.yaml
+  /repos/{owner}/{repo}/graph/nodes:
+    $ref: paths/graph-nodes.yaml
   /repos/{owner}/{repo}/graph/nodes/{key}:
     $ref: paths/graph-node.yaml
+  /repos/{owner}/{repo}/graph/nodes/{key}/neighbors:
+    $ref: paths/graph-node-neighbors.yaml
+  /repos/{owner}/{repo}/graph/nodes/{key}/traverse:
+    $ref: paths/graph-node-traverse.yaml
+  /repos/{owner}/{repo}/graph/nodes/{key}/dependents:
+    $ref: paths/graph-node-dependents.yaml
+  /repos/{owner}/{repo}/graph/nodes/{key}/source:
+    $ref: paths/graph-node-source.yaml
+  /repos/{owner}/{repo}/graph/path:
+    $ref: paths/graph-path.yaml
+  /repos/{owner}/{repo}/graph/hubs:
+    $ref: paths/graph-hubs.yaml
+  /repos/{owner}/{repo}/graph/communities:
+    $ref: paths/graph-communities.yaml
+  /repos/{owner}/{repo}/graph/communities/{id}:
+    $ref: paths/graph-community.yaml
+  /repos/{owner}/{repo}/graph/cycles:
+    $ref: paths/graph-cycles.yaml
+  /repos/{owner}/{repo}/graph/query:
+    $ref: paths/graph-query.yaml
   /repos/{owner}/{repo}/pulls/{number}/impact:
     $ref: paths/repo-pull-impact.yaml
   /user/approvals:
@@ -667,6 +691,17 @@ components:
       in: path
       required: true
       schema: {type: string, format: uuid}
+    GraphBranchParam:
+      name: ref
+      in: query
+      description: A branch name; empty is the default branch. Graphs are kept for branch heads only.
+      schema: {type: string, maxLength: 255}
+    GraphNodeKeyParam:
+      name: key
+      in: path
+      required: true
+      description: 'A node''s key, from another graph read, or a name only one node has. Keys are opaque and belong to one branch''s graph.'
+      schema: {type: string, minLength: 1, maxLength: 255}
     RefParam:
       name: ref
       in: query
@@ -1283,6 +1318,40 @@ components:
       $ref: components/graph.yaml#/GraphChangePartner
     GraphImpact:
       $ref: components/graph.yaml#/GraphImpact
+    GraphBranch:
+      $ref: components/graph.yaml#/GraphBranch
+    GraphBranchList:
+      $ref: components/graph.yaml#/GraphBranchList
+    GraphNodeList:
+      $ref: components/graph.yaml#/GraphNodeList
+    GraphNeighborList:
+      $ref: components/graph.yaml#/GraphNeighborList
+    GraphEdge:
+      $ref: components/graph.yaml#/GraphEdge
+    GraphSubgraph:
+      $ref: components/graph.yaml#/GraphSubgraph
+    GraphPathStep:
+      $ref: components/graph.yaml#/GraphPathStep
+    GraphPath:
+      $ref: components/graph.yaml#/GraphPath
+    GraphHotspot:
+      $ref: components/graph.yaml#/GraphHotspot
+    GraphDependents:
+      $ref: components/graph.yaml#/GraphDependents
+    GraphCommunityList:
+      $ref: components/graph.yaml#/GraphCommunityList
+    GraphLinkedCommunity:
+      $ref: components/graph.yaml#/GraphLinkedCommunity
+    GraphCommunityDetail:
+      $ref: components/graph.yaml#/GraphCommunityDetail
+    GraphCycleList:
+      $ref: components/graph.yaml#/GraphCycleList
+    GraphQuerySeed:
+      $ref: components/graph.yaml#/GraphQuerySeed
+    GraphQueryResult:
+      $ref: components/graph.yaml#/GraphQueryResult
+    GraphSource:
+      $ref: components/graph.yaml#/GraphSource
     Team:
       $ref: components/teams.yaml#/Team
     TeamPage:
