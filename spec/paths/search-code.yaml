@@ -1,0 +1,29 @@
+get:
+  operationId: searchCode
+  summary: Search code across repositories
+  description: |
+    Lines of code in every repo you can read the code of, at the commit
+    each branch's code graph reflects, each placed in its declaration. The
+    query is the text to find (a fixed string, ignoring case; "quote" it to
+    keep its spaces, or write /a regular expression/, POSIX extended), with
+    qualifiers: `repo:owner/name` and `org:login` (each may repeat),
+    `path:dir/`, `branch:name` (each repo's default by default) and
+    `case:sensitive`. One search covers at most 50 repos, by owner and
+    name: `repositories` says how many it searched and skipped. Matches are
+    by repo, then path and line; to search one repo's code with its other
+    options, use searchGraphCode.
+  tags: [search]
+  x-permission: search.read
+  x-surface: both
+  x-agent: allow
+  parameters:
+    - $ref: '../openapi.yaml#/components/parameters/SearchQueryParam'
+    - $ref: '../openapi.yaml#/components/parameters/LimitParam'
+  responses:
+    '200':
+      description: The matching lines.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/CodeSearchResult'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

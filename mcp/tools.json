@@ -10497,6 +10497,100 @@
     }
   },
   {
+    "name": "search_code",
+    "title": "Search code across repositories",
+    "description": "Search code across repositories. Lines of code in every repo you can read the code of, at the commit\neach branch's code graph reflects, each placed in its declaration. The\nquery is the text to find (a fixed string, ignoring case; \"quote\" it to\nkeep its spaces, or write /a regular expression/, POSIX extended), with\nqualifiers: `repo:owner/name` and `org:login` (each may repeat),\n`path:dir/`, `branch:name` (each repo's default by default) and\n`case:sensitive`. One search covers at most 50 repos, by owner and\nname: `repositories` says how many it searched and skipped. Matches are\nby repo, then path and line; to search one repo's code with its other\noptions, use searchGraphCode.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "limit": {
+          "default": 30,
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "q": {
+          "description": "Words and qualifiers, as the operation describes: `crash is:open label:bug repo:acme/widgets`.",
+          "maxLength": 256,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "q"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "limit": {
+          "in": "query",
+          "name": "limit"
+        },
+        "q": {
+          "in": "query",
+          "name": "q"
+        }
+      },
+      "id": "searchCode",
+      "method": "GET",
+      "path": "/search/code"
+    }
+  },
+  {
+    "name": "search_code_semantic",
+    "title": "Search code by meaning across repositories",
+    "description": "Search code by meaning across repositories. Declarations (functions, methods, types, ...) in every repo you can\nread the code of, ranked by how close their embedding is to what the\nquery says the code does, in plain words. Qualifiers: `repo:owner/name`\nand `org:login` (each may repeat), `branch:name` and `kind:function`\n(repeat it for several). One search covers at most 20 repos, by owner\nand name. 503 semantic_unavailable when this Hagane has no embedding\nmodel; until the graph's embeddings are written, nothing matches and\n`pending_embeddings` says how many are to come.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "limit": {
+          "default": 30,
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "q": {
+          "description": "Words and qualifiers, as the operation describes: `crash is:open label:bug repo:acme/widgets`.",
+          "maxLength": 256,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "q"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "limit": {
+          "in": "query",
+          "name": "limit"
+        },
+        "q": {
+          "in": "query",
+          "name": "q"
+        }
+      },
+      "id": "searchCodeSemantic",
+      "method": "GET",
+      "path": "/search/code/semantic"
+    }
+  },
+  {
     "name": "search_graph_code",
     "title": "Search a branch's code by text",
     "description": "Search a branch's code by text. Search the text of a branch's files, like grep, at the commit its code\ngraph reflects: the lines matching a fixed string or, with `regex`, a POSIX\nextended regular expression, each with the declaration (function, method,\ntype) it falls in. Use it for identifiers, strings and messages; use\nsearchGraphSemantic for what code does.",

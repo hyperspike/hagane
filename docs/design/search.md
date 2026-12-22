@@ -1,6 +1,6 @@
 # Search
 
-*Design, 2026-12-22. Built so far: P1 (Postgres search for issues, pull requests, repos and orgs).*
+*Design, 2026-12-22. Built so far: P1 (Postgres search for issues, pull requests, repos and orgs) and P3's fan-out (code search across repos, by text and by meaning).*
 
 Hagane searches issues, pull requests, repos, orgs and code across everything the caller can read, as Forgejo and Gitea do. There is no Elasticsearch, and no other search cluster to run. Postgres answers first. A distributed index built into the `hagane` binary comes later, for when Postgres can't keep up.
 
@@ -39,13 +39,22 @@ The text configuration is `simple`: no stemming and no stop words, because issue
 
 `searchIssues`, `searchRepositories` and `searchOrgs` (`GET /search/{issues,repositories,orgs}?q=`) need the `search.read` permission, which resource `anyone` grants, so anonymous callers may search too. Results come from RLS, which already applies a credential's narrowing: a `repo:read` token finds repos but no issues. Agents are allowed. Each operation's description lists its qualifiers. A qualifier the search doesn't take, or two that contradict each other, is a 400 `invalid_query` saying what to change, rather than silently matching nothing. Paging uses an offset cursor and stops at the first 1000 matches (`search.MaxResults`). Each page carries `total_count`.
 
+### 3.1 Code search
+
+`searchCode` (`GET /search/code`) finds lines of code. `searchCodeSemantic` (`GET /search/code/semantic`) finds declarations by what they do, in plain words. Both take `repo:`, `org:` and `branch:`. `searchCode` also takes `path:`, `case:sensitive` and `/regex/`, and `searchCodeSemantic` takes `kind:`. Postgres lists the repos whose code the caller may read (`repo.contents.read`), in owner/name order (`CodeSearchRepos`). Each repo's graph search then runs, eight at a time, outside the request's transaction, and the results are merged:
+
+- **Text** comes back by repo, then path and line, each line placed in its declaration.
+- **Meaning** comes back most similar first, across repos.
+
+A repo whose branch has no graph is counted in `repositories.without_graph`, not treated as an error. One search covers at most 50 repos for text and 20 for meaning: semantic search embeds the query once per repo. `repositories.not_searched` counts the repos skipped over that limit. The fan-out is the distributed index's shape in miniature, with each repo's graph as a shard.
+
 ## 4. Milestones
 
 | # | What | Done when |
 |---|---|---|
 | P1 | **Postgres search.** Issues, pull requests, repos and orgs, with qualifiers. | Built: `TestSearch` checks each caller sees only what they can read. |
 | P2 | **The SPA.** A search box, a results page per kind, and in-repo search going through `repo:`. | Searching from the header finds issues across repos. |
-| P3 | **Forge-wide code search.** Fan out to the graph's grep and semantic search over the caller's repos, then trigram indexing for regex across repos. | `searchCode` finds a symbol across an org's repos. |
+| P3 | **Forge-wide code search.** `searchCode` and `searchCodeSemantic` fan out to the graph's grep and semantic search over the repos whose code the caller can read (§3.1). Next: an index of trigrams, so a search needn't read every repo. | Fan-out built: `TestSearchCode` finds lines across repos, each caller only in what they can read. |
 | P4 | **Semantic search for issues and pull requests.** Embeddings in pgvector, as for code, fused with the text ranking. | A paraphrase finds the issue. |
 | P5 | **The distributed index.** Bleve shards indexed from the outbox, placement in Postgres, fan-out over gRPC, behind `search.Backend`. | The same tests pass with the Bleve backend on three nodes, one of them killed. |
 
@@ -60,4 +69,5 @@ The text configuration is `simple`: no stemming and no stop words, because issue
 
    The floor is now `hagane_request_repo_perms`, once per repo: about 300 ms at 2,000 repos, even for a search with 61 matches. Next, a set-based form of the permission function: the readable repos for a request in one query, over grants, teams and org roles, instead of one call per repo. That's a change to the permission model's core, so it needs its own review. Repo search still runs the permission function per row under RLS; it would use the same set. Past that, `total_count` counts every match, and it's the next cost (`is:open` matches 96k).
 2. **Users.** GitHub also searches users. Hagane's principals are scoped to an enterprise. Decide whether `searchUsers` belongs with these operations.
-3. **`in:` and negated qualifiers** (`in:title`, `-label:bug`). Both are refused for now. Add them when someone asks.
+3. **Embedding once.** A semantic code search embeds its query once per repo. Embed it once and pass the vector to each repo's search, then raise the 20-repo limit.
+4. **`in:` and negated qualifiers** (`in:title`, `-label:bug`). Both are refused for now. Add them when someone asks.

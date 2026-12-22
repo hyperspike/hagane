@@ -422,6 +422,10 @@ paths:
     $ref: paths/search-repos.yaml
   /search/orgs:
     $ref: paths/search-orgs.yaml
+  /search/code:
+    $ref: paths/search-code.yaml
+  /search/code/semantic:
+    $ref: paths/search-code-semantic.yaml
   /user/repos:
     $ref: paths/user-repos.yaml
   /repos/{owner}/{repo}:
@@ -1173,6 +1177,16 @@ components:
       $ref: components/search.yaml#/RepositorySearchPage
     OrganizationSearchPage:
       $ref: components/search.yaml#/OrganizationSearchPage
+    CodeSearchRepos:
+      $ref: components/search.yaml#/CodeSearchRepos
+    CodeSearchMatch:
+      $ref: components/search.yaml#/CodeSearchMatch
+    CodeSearchResult:
+      $ref: components/search.yaml#/CodeSearchResult
+    CodeSymbolMatch:
+      $ref: components/search.yaml#/CodeSymbolMatch
+    CodeSymbolResult:
+      $ref: components/search.yaml#/CodeSymbolResult
     IssueState:
       $ref: components/issues.yaml#/IssueState
     StateReason:

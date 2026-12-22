@@ -101,3 +101,15 @@ SELECT o.id, o.login, o.name, o.created_at, a.effective::text[] AS effective,
        coalesce((SELECT hash FROM avatars WHERE org_id = o.id), '')::text AS avatar_hash
 FROM orgs o, LATERAL hagane_authorize_org(o.login) a
 WHERE o.id = ANY(sqlc.arg(ids)::uuid[]) AND o.deleted_at IS NULL AND 'org.read' = ANY(a.effective);
+
+-- name: CodeSearchRepos :many
+-- The repos a code search fans out over: those whose code the request may
+-- read, of the repos and orgs named (any, when none is), by owner and name.
+SELECT r.*, o.login AS owner_login, o.gitdb_org, o.personal_principal_id AS owner_user
+FROM repos r JOIN orgs o ON o.id = r.org_id AND o.deleted_at IS NULL
+WHERE r.deleted_at IS NULL
+  AND 'repo.contents.read' = ANY(hagane_request_repo_perms(r.id))
+  AND (cardinality(sqlc.arg(repos)::text[]) = 0 OR lower(o.login) || '/' || lower(r.name) = ANY(sqlc.arg(repos)::text[]))
+  AND (cardinality(sqlc.arg(orgs)::text[]) = 0 OR lower(o.login) = ANY(sqlc.arg(orgs)::text[]))
+ORDER BY lower(o.login), lower(r.name)
+LIMIT sqlc.arg(lim);

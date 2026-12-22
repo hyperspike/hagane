@@ -343,6 +343,124 @@ func ParseOrgs(q string) (Orgs, error) {
 	return out, nil
 }
 
+// Code is a search of the code in the repos the caller can read, by text,
+// at the commit each branch's graph reflects.
+type Code struct {
+	// Pattern is the text to find: a fixed string, or a POSIX extended
+	// regular expression when Regex (the query wrote it as /pattern/).
+	Pattern       string
+	Regex         bool
+	CaseSensitive bool
+	Repos         []RepoName
+	Orgs          []string
+	// Path keeps to files under it, such as internal/auth/.
+	Path string
+	// Branch is the branch searched in each repo; "" is each one's default.
+	Branch string
+}
+
+var codeKeys = []string{"repo", "org", "path", "branch", "case"}
+
+// ParseCode reads a code search. The rest of the query, past its
+// qualifiers, is the text to find, as written: "quotes" around all of it
+// keep its spaces, /slashes/ make it a regular expression. case: takes
+// sensitive or insensitive (the default).
+func ParseCode(q string) (Code, error) {
+	text, terms, err := split(q, codeKeys)
+	if err != nil {
+		return Code{}, err
+	}
+	var out Code
+	if out.Repos, out.Orgs, out.Branch, err = where(terms); err != nil {
+		return Code{}, err
+	}
+	for _, t := range terms {
+		switch t.key {
+		case "path":
+			if out.Path != "" {
+				return Code{}, errorf("give path: once")
+			}
+			out.Path = strings.Trim(t.value, "/") + "/"
+		case "case":
+			switch strings.ToLower(t.value) {
+			case "sensitive", "yes", "true":
+				out.CaseSensitive = true
+			case "insensitive", "no", "false":
+			default:
+				return Code{}, errorf("case:%s: case: takes sensitive or insensitive", t.value)
+			}
+		}
+	}
+	switch {
+	case len(text) > 2 && strings.HasPrefix(text, "/") && strings.HasSuffix(text, "/"):
+		out.Pattern, out.Regex = text[1:len(text)-1], true
+	case len(text) > 2 && strings.HasPrefix(text, `"`) && strings.HasSuffix(text, `"`) && !strings.Contains(text[1:len(text)-1], `"`):
+		out.Pattern = text[1 : len(text)-1]
+	default:
+		out.Pattern = text
+	}
+	if len(strings.TrimSpace(out.Pattern)) < 2 {
+		return Code{}, errorf("give at least two characters of code to find")
+	}
+	return out, nil
+}
+
+// Symbols is a search of the code's declarations by what they do, in
+// plain words, using the graph's embeddings.
+type Symbols struct {
+	Text   string
+	Repos  []RepoName
+	Orgs   []string
+	Branch string
+	// Kinds keeps to these node kinds (function, method, struct, ...).
+	Kinds []string
+}
+
+var symbolKeys = []string{"repo", "org", "branch", "kind"}
+
+// ParseSymbols reads a search of the code by meaning.
+func ParseSymbols(q string) (Symbols, error) {
+	text, terms, err := split(q, symbolKeys)
+	if err != nil {
+		return Symbols{}, err
+	}
+	out := Symbols{Text: text}
+	if out.Repos, out.Orgs, out.Branch, err = where(terms); err != nil {
+		return Symbols{}, err
+	}
+	for _, t := range terms {
+		if t.key == "kind" {
+			out.Kinds = append(out.Kinds, strings.ToLower(t.value))
+		}
+	}
+	if strings.TrimSpace(out.Text) == "" {
+		return Symbols{}, errorf("say what the code does, in words")
+	}
+	return out, nil
+}
+
+// where reads the repo:, org: and branch: qualifiers of a code search.
+func where(terms []term) (repos []RepoName, orgs []string, branch string, err error) {
+	for _, t := range terms {
+		switch t.key {
+		case "repo":
+			r, err := repoName(t.value)
+			if err != nil {
+				return nil, nil, "", err
+			}
+			repos = append(repos, r)
+		case "org":
+			orgs = append(orgs, t.value)
+		case "branch":
+			if branch != "" {
+				return nil, nil, "", errorf("give branch: once")
+			}
+			branch = t.value
+		}
+	}
+	return repos, orgs, branch, nil
+}
+
 // sortOf reads sort:field, sort:field-asc or sort:field-desc. Names sort
 // ascending by default, everything else descending.
 func sortOf(v string, fields []string) (string, bool, error) {

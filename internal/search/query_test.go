@@ -97,3 +97,34 @@ func TestParseOrgs(t *testing.T) {
 		t.Fatal("orgs take no is:")
 	}
 }
+
+func TestParseCode(t *testing.T) {
+	for q, want := range map[string]Code{
+		"func Run":                                 {Pattern: "func Run"},
+		`"a  b" repo:acme/widgets`:                 {Pattern: "a  b", Repos: []RepoName{{"acme", "widgets"}}},
+		`/^func (Run|Helper)/ path:lib`:            {Pattern: "^func (Run|Helper)", Regex: true, Path: "lib/"},
+		"Clean case:sensitive org:acme branch:dev": {Pattern: "Clean", CaseSensitive: true, Orgs: []string{"acme"}, Branch: "dev"},
+		"std::vector":                              {Pattern: "std::vector"},
+	} {
+		got, err := ParseCode(q)
+		if err != nil || !reflect.DeepEqual(got, want) {
+			t.Errorf("%q: got %+v %v, want %+v", q, got, err, want)
+		}
+	}
+	for _, q := range []string{"x", "repo:acme/widgets", "Run case:maybe", "Run path:a path:b", "Run label:bug", "Run branch:a branch:b"} {
+		if _, err := ParseCode(q); err == nil {
+			t.Errorf("%q: no error", q)
+		}
+	}
+}
+
+func TestParseSymbols(t *testing.T) {
+	got, err := ParseSymbols("cleans up temp files kind:Function kind:method org:acme")
+	want := Symbols{Text: "cleans up temp files", Kinds: []string{"function", "method"}, Orgs: []string{"acme"}}
+	if err != nil || !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %+v %v", got, err)
+	}
+	if _, err := ParseSymbols("kind:function"); err == nil {
+		t.Fatal("no words")
+	}
+}

@@ -12,6 +12,93 @@ import (
 	"github.com/google/uuid"
 )
 
+const codeSearchRepos = `-- name: CodeSearchRepos :many
+SELECT r.id, r.enterprise_id, r.org_id, r.name, r.description, r.visibility, r.default_branch, r.object_format, r.archived, r.version, r.created_at, r.updated_at, r.deleted_at, r.gitdb_id, r.deleted_with_org, r.properties, r.topics, r.fork_of, r.fork_root, o.login AS owner_login, o.gitdb_org, o.personal_principal_id AS owner_user
+FROM repos r JOIN orgs o ON o.id = r.org_id AND o.deleted_at IS NULL
+WHERE r.deleted_at IS NULL
+  AND 'repo.contents.read' = ANY(hagane_request_repo_perms(r.id))
+  AND (cardinality($1::text[]) = 0 OR lower(o.login) || '/' || lower(r.name) = ANY($1::text[]))
+  AND (cardinality($2::text[]) = 0 OR lower(o.login) = ANY($2::text[]))
+ORDER BY lower(o.login), lower(r.name)
+LIMIT $3
+`
+
+type CodeSearchReposParams struct {
+	Repos []string
+	Orgs  []string
+	Lim   int32
+}
+
+type CodeSearchReposRow struct {
+	ID             uuid.UUID
+	EnterpriseID   uuid.UUID
+	OrgID          uuid.UUID
+	Name           string
+	Description    string
+	Visibility     string
+	DefaultBranch  string
+	ObjectFormat   string
+	Archived       bool
+	Version        int64
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+	DeletedAt      *time.Time
+	GitdbID        *int64
+	DeletedWithOrg bool
+	Properties     []byte
+	Topics         []string
+	ForkOf         *uuid.UUID
+	ForkRoot       *uuid.UUID
+	OwnerLogin     string
+	GitdbOrg       string
+	OwnerUser      *uuid.UUID
+}
+
+// The repos a code search fans out over: those whose code the request may
+// read, of the repos and orgs named (any, when none is), by owner and name.
+func (q *Queries) CodeSearchRepos(ctx context.Context, arg CodeSearchReposParams) ([]CodeSearchReposRow, error) {
+	rows, err := q.db.Query(ctx, codeSearchRepos, arg.Repos, arg.Orgs, arg.Lim)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CodeSearchReposRow{}
+	for rows.Next() {
+		var i CodeSearchReposRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.EnterpriseID,
+			&i.OrgID,
+			&i.Name,
+			&i.Description,
+			&i.Visibility,
+			&i.DefaultBranch,
+			&i.ObjectFormat,
+			&i.Archived,
+			&i.Version,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.DeletedAt,
+			&i.GitdbID,
+			&i.DeletedWithOrg,
+			&i.Properties,
+			&i.Topics,
+			&i.ForkOf,
+			&i.ForkRoot,
+			&i.OwnerLogin,
+			&i.GitdbOrg,
+			&i.OwnerUser,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const issueHitsByID = `-- name: IssueHitsByID :many
 SELECT i.id, o.login AS owner, r.name AS repo, i.number, i.kind, i.title, i.state, i.state_reason, i.author_id,
        i.comments, i.created_at, i.updated_at, i.closed_at,
