@@ -146,7 +146,7 @@ func (s *Server) triggerEvent(ctx context.Context, svc *actions.Service, ev db.A
 	}
 	gh := &model.GithubContext{Event: map[string]any{}, EventName: t.event, Ref: t.ref, Sha: t.sha, HeadRef: t.headRef, BaseRef: t.baseRef}
 	planned, err := actions.Plan(wfs, actions.Event{Name: t.event, Action: t.action, Ref: matchRef, Git: gh,
-		Changed: func() ([]string, bool, error) { return s.changedPaths(ctx, key, t) }}, class)
+		Changed: func() ([]string, bool, error) { return s.changedPaths(ctx, key, t) }}, class, trust)
 	if err != nil {
 		return err
 	}

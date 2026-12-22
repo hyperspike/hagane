@@ -153,6 +153,7 @@ type Credential struct {
 	Name        string
 	CreatedBy   *uuid.UUID
 	Run         string
+	TaskID      *int64
 }
 
 type DeletedBranch struct {
@@ -169,6 +170,7 @@ type Enterprise struct {
 	CreatedAt            time.Time
 	AuditRetentionDays   *int32
 	DeletedRetentionDays int32
+	ActionsBot           *uuid.UUID
 }
 
 type EnterpriseMember struct {
@@ -823,6 +825,7 @@ type WorkflowJob struct {
 	CreatedAt    time.Time
 	QueuedAt     *time.Time
 	IfExpr       string
+	Permissions  []string
 }
 
 type WorkflowRun struct {

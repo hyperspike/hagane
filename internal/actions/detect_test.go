@@ -42,7 +42,7 @@ func TestPlan(t *testing.T) {
 		{"pr types", "  pull_request:\n    types: [opened]", Event{Name: "pull_request", Action: "reopened", Ref: "refs/heads/main"}, false},
 		{"pr base branch", "  pull_request:\n    branches: [main]", Event{Name: "pull_request", Action: "opened", Ref: "refs/heads/dev"}, false},
 	} {
-		ps, err := Plan(wf(c.on), c.ev, "standard")
+		ps, err := Plan(wf(c.on), c.ev, "standard", "trusted")
 		if err != nil {
 			t.Fatalf("%s: %v", c.name, err)
 		}
@@ -67,14 +67,14 @@ func TestPlan(t *testing.T) {
 		"uses":         "on: push\njobs:\n  a:\n    uses: ./.github/workflows/other.yml\n",
 		"unknown need": "on: push\njobs:\n  a:\n    needs: z\n    runs-on: x\n    steps: [{run: echo}]\n",
 	} {
-		ps, err := Plan([]Workflow{{Path: "w.yml", Content: []byte(content)}}, Event{Name: "push", Ref: "refs/heads/main"}, "standard")
+		ps, err := Plan([]Workflow{{Path: "w.yml", Content: []byte(content)}}, Event{Name: "push", Ref: "refs/heads/main"}, "standard", "trusted")
 		if err != nil || len(ps) != 1 || ps[0].Err == nil {
 			t.Errorf("%s: %+v %v", name, ps, err)
 		}
 	}
 	// A matrix: one job per combination, sharing the key.
 	ps, err := Plan([]Workflow{{Path: "m.yml", Content: []byte("name: M\non: push\njobs:\n  t:\n    runs-on: x\n    strategy:\n      matrix:\n" +
-		"        os: [a, b]\n        v: [1, 2]\n    steps: [{run: echo}]\n")}}, Event{Name: "push", Ref: "refs/heads/main"}, "agent")
+		"        os: [a, b]\n        v: [1, 2]\n    steps: [{run: echo}]\n")}}, Event{Name: "push", Ref: "refs/heads/main"}, "agent", "agent")
 	if err != nil || len(ps) != 1 || len(ps[0].Jobs) != 4 || ps[0].Name != "M" {
 		t.Fatalf("matrix %+v %v", ps, err)
 	}

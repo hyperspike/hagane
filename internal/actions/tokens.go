@@ -37,3 +37,7 @@ func Hash(t string) []byte {
 func hashEqual(token string, hash []byte) bool {
 	return subtle.ConstantTimeCompare(Hash(token), hash) == 1
 }
+
+// JobTokenPrefix starts a job's token: a Hagane API credential of the
+// enterprise's Actions bot, good while its task runs.
+const JobTokenPrefix = "hgj_"

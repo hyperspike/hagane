@@ -45,6 +45,8 @@ type Job struct {
 	// didn't all succeed runs only with one (always(), failure()), which
 	// its runner evaluates.
 	If string
+	// Permissions are its token's (JobPermissions).
+	Permissions []string
 }
 
 // Enqueue creates a run and its jobs in one transaction; the jobs that
@@ -70,7 +72,8 @@ func (s *Service) Enqueue(ctx context.Context, r Run) (id, number int64, err err
 	if r.Err == "" {
 		for _, j := range r.Jobs {
 			if _, err := q.ActionsAddJob(ctx, db.ActionsAddJobParams{Run: run.ID, Key: j.Key, Name: j.Name, Payload: j.Payload,
-				RunsOn: orEmpty(j.RunsOn), Class: j.Class, Needs: orEmpty(j.Needs), IfExpr: j.If, Now: now}); err != nil {
+				RunsOn: orEmpty(j.RunsOn), Class: j.Class, Needs: orEmpty(j.Needs), IfExpr: j.If,
+				Permissions: permsOr(j.Permissions), Now: now}); err != nil {
 				return 0, 0, fmt.Errorf("actions: job %s: %w", j.Key, err)
 			}
 		}
@@ -96,4 +99,12 @@ func (s *Service) Log(ctx context.Context, task, from int64, limit int) ([]LogLi
 		out[i] = LogLine{Index: r.Idx, At: r.At, Content: r.Content}
 	}
 	return out, nil
+}
+
+// permsOr is a job's permissions, the default when it names none.
+func permsOr(p []string) []string {
+	if p == nil {
+		return DefaultPermissions
+	}
+	return p
 }

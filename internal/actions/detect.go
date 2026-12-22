@@ -58,8 +58,9 @@ type Planned struct {
 }
 
 // Plan matches each workflow against ev, and splits each that matches into
-// its jobs (matrix expanded), for runners of class.
-func Plan(wfs []Workflow, ev Event, class string) ([]Planned, error) {
+// its jobs (matrix expanded), for runners of class, with tokens as trust
+// allows.
+func Plan(wfs []Workflow, ev Event, class, trust string) ([]Planned, error) {
 	var out []Planned
 	for _, wf := range wfs {
 		w, err := jobparser.ReadWorkflow(wf.Content)
@@ -87,7 +88,7 @@ func Plan(wfs []Workflow, ev Event, class string) ([]Planned, error) {
 			continue
 		}
 		p := Planned{Workflow: wf.Path, Name: workflowName(w.Name, wf.Path)}
-		p.Jobs, p.Err = jobsOf(wf.Content, ev.Git, class)
+		p.Jobs, p.Err = jobsOf(wf.Content, ev.Git, class, trust)
 		out = append(out, p)
 	}
 	return out, nil
@@ -101,7 +102,7 @@ func workflowName(name, file string) string {
 }
 
 // jobsOf splits a workflow into single-job workflows.
-func jobsOf(content []byte, git *model.GithubContext, class string) ([]Job, error) {
+func jobsOf(content []byte, git *model.GithubContext, class, trust string) ([]Job, error) {
 	opts := []jobparser.ParseOption{}
 	if git != nil {
 		opts = append(opts, jobparser.WithGitContext(git))
@@ -134,8 +135,12 @@ func jobsOf(content []byte, git *model.GithubContext, class string) ([]Job, erro
 			return nil, fmt.Errorf("job %s: two jobs are named %q", id, name)
 		}
 		seen[key+"\x00"+name] = true
+		perms, err := JobPermissions(&swf.RawPermissions, &job.RawPermissions, trust)
+		if err != nil {
+			return nil, fmt.Errorf("job %s: %w", id, err)
+		}
 		jobs = append(jobs, Job{Key: key, Name: name, Payload: payload, RunsOn: job.RunsOn(), Class: class,
-			Needs: job.Needs(), If: strings.TrimSpace(job.If.Value)})
+			Needs: job.Needs(), If: strings.TrimSpace(job.If.Value), Permissions: perms})
 	}
 	if len(jobs) == 0 {
 		return nil, fmt.Errorf("no jobs")

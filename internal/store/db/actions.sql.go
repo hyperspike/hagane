@@ -14,19 +14,20 @@ import (
 
 const actionsAddJob = `-- name: ActionsAddJob :one
 SELECT hagane_actions_add_job($1::bigint, $2::text, $3::text, $4::bytea,
-  $5::text[], $6::text, $7::text[], $8::text, $9::timestamptz)::bigint AS id
+  $5::text[], $6::text, $7::text[], $8::text, $9::text[], $10::timestamptz)::bigint AS id
 `
 
 type ActionsAddJobParams struct {
-	Run     int64
-	Key     string
-	Name    string
-	Payload []byte
-	RunsOn  []string
-	Class   string
-	Needs   []string
-	IfExpr  string
-	Now     time.Time
+	Run         int64
+	Key         string
+	Name        string
+	Payload     []byte
+	RunsOn      []string
+	Class       string
+	Needs       []string
+	IfExpr      string
+	Permissions []string
+	Now         time.Time
 }
 
 func (q *Queries) ActionsAddJob(ctx context.Context, arg ActionsAddJobParams) (int64, error) {
@@ -39,6 +40,7 @@ func (q *Queries) ActionsAddJob(ctx context.Context, arg ActionsAddJobParams) (i
 		arg.Class,
 		arg.Needs,
 		arg.IfExpr,
+		arg.Permissions,
 		arg.Now,
 	)
 	var id int64
@@ -168,6 +170,29 @@ func (q *Queries) ActionsEvents(ctx context.Context, lim int32) ([]ActionsEvents
 		return nil, err
 	}
 	return items, nil
+}
+
+const actionsJobToken = `-- name: ActionsJobToken :one
+SELECT hagane_actions_job_token($1::bigint, $2::bigint, $3::bytea, $4::timestamptz)::uuid AS id
+`
+
+type ActionsJobTokenParams struct {
+	Runner int64
+	Task   int64
+	Secret []byte
+	Now    time.Time
+}
+
+func (q *Queries) ActionsJobToken(ctx context.Context, arg ActionsJobTokenParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, actionsJobToken,
+		arg.Runner,
+		arg.Task,
+		arg.Secret,
+		arg.Now,
+	)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
 }
 
 const actionsVersion = `-- name: ActionsVersion :one

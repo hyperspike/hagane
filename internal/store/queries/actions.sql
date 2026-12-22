@@ -45,7 +45,7 @@ SELECT id::bigint AS id, number::bigint AS number FROM hagane_actions_create_run
 
 -- name: ActionsAddJob :one
 SELECT hagane_actions_add_job(sqlc.arg(run)::bigint, sqlc.arg(key)::text, sqlc.arg(name)::text, sqlc.arg(payload)::bytea,
-  sqlc.arg(runs_on)::text[], sqlc.arg(class)::text, sqlc.arg(needs)::text[], sqlc.arg(if_expr)::text, sqlc.arg(now)::timestamptz)::bigint AS id;
+  sqlc.arg(runs_on)::text[], sqlc.arg(class)::text, sqlc.arg(needs)::text[], sqlc.arg(if_expr)::text, sqlc.arg(permissions)::text[], sqlc.arg(now)::timestamptz)::bigint AS id;
 
 -- name: RunnerTake :many
 SELECT task_id::bigint AS task_id, job_id::bigint AS job_id, attempt::int AS attempt
@@ -86,3 +86,6 @@ SELECT hagane_actions_advance(sqlc.arg(enterprise)::uuid, sqlc.arg(upto)::bigint
 -- name: TaskNeeds :many
 SELECT job_key::text AS job_key, status::text AS status, outputs::jsonb AS outputs
 FROM hagane_task_needs(sqlc.arg(runner)::bigint, sqlc.arg(task)::bigint);
+
+-- name: ActionsJobToken :one
+SELECT hagane_actions_job_token(sqlc.arg(runner)::bigint, sqlc.arg(task)::bigint, sqlc.arg(secret)::bytea, sqlc.arg(now)::timestamptz)::uuid AS id;

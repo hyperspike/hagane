@@ -1,0 +1,107 @@
+package actions
+
+import (
+	"fmt"
+	"slices"
+	"sort"
+
+	"go.yaml.in/yaml/v4"
+)
+
+// A job token's permissions: a workflow's permissions: (a job's own
+// replaces its workflow's, as on GitHub), mapped onto Hagane's catalogue
+// and capped by the run's trust.
+
+// scopes maps each GitHub permission key Hagane grants anything for to
+// what read and write give. Keys GitHub has and Hagane doesn't serve
+// (packages, pages, ...) are accepted and grant nothing; any other key
+// is a mistake, which fails the run.
+var scopes = map[string][2][]string{
+	"contents":      {{"repo.contents.read"}, {"repo.contents.read", "repo.branches.write"}},
+	"pull-requests": {{"repo.pulls.read"}, {"repo.pulls.read", "repo.pulls.create"}},
+	"issues":        {{"repo.issues.read"}, {"repo.issues.read", "repo.issues.create", "repo.issues.triage", "repo.labels.write"}},
+	"statuses":      {{"repo.contents.read"}, {"repo.contents.read", "repo.statuses.write"}},
+	"checks":        {{"repo.contents.read"}, {"repo.contents.read", "repo.statuses.write"}},
+}
+
+var grantsNothing = map[string]bool{
+	"actions": true, "attestations": true, "deployments": true, "discussions": true, "id-token": true, "models": true,
+	"packages": true, "pages": true, "repository-projects": true, "security-events": true,
+}
+
+// DefaultPermissions are a job's when no permissions: says otherwise.
+var DefaultPermissions = []string{"repo.contents.read", "repo.metadata.read"}
+
+// JobPermissions are the Hagane permissions of a job's token: job's
+// permissions: if it has one, else its workflow's, else the default; a
+// run whose trust isn't "trusted" gets only reads.
+func JobPermissions(workflow, job *yaml.Node, trust string) ([]string, error) {
+	n := job
+	if n == nil || n.Kind == 0 {
+		n = workflow
+	}
+	var perms []string
+	switch {
+	case n == nil || n.Kind == 0:
+		perms = slices.Clone(DefaultPermissions)
+	case n.Kind == yaml.ScalarNode:
+		switch n.Value {
+		case "read-all":
+			perms = all(0)
+		case "write-all":
+			perms = all(1)
+		case "":
+			perms = []string{"repo.metadata.read"}
+		default:
+			return nil, fmt.Errorf("permissions: %q isn't read-all or write-all", n.Value)
+		}
+	case n.Kind == yaml.MappingNode:
+		perms = []string{"repo.metadata.read"}
+		for i := 0; i+1 < len(n.Content); i += 2 {
+			k, v := n.Content[i].Value, n.Content[i+1].Value
+			level := -1
+			switch v {
+			case "read":
+				level = 0
+			case "write":
+				level = 1
+			case "none":
+			default:
+				return nil, fmt.Errorf("permissions: %s: %q isn't read, write or none", k, v)
+			}
+			if s, ok := scopes[k]; ok {
+				if level >= 0 {
+					perms = append(perms, s[level]...)
+				}
+			} else if !grantsNothing[k] {
+				return nil, fmt.Errorf("permissions: %q isn't a permission", k)
+			}
+		}
+		// Merging takes both contents and pull-requests write, as on GitHub.
+		if slices.Contains(perms, "repo.branches.write") && slices.Contains(perms, "repo.pulls.create") {
+			perms = append(perms, "repo.pulls.merge")
+		}
+	default:
+		return nil, fmt.Errorf("permissions: a map, read-all or write-all")
+	}
+	if trust != "trusted" {
+		perms = slices.DeleteFunc(perms, func(p string) bool { return !isRead(p) })
+	}
+	sort.Strings(perms)
+	return slices.Compact(perms), nil
+}
+
+func all(level int) []string {
+	out := []string{"repo.metadata.read"}
+	for _, s := range scopes {
+		out = append(out, s[level]...)
+	}
+	if level == 1 {
+		out = append(out, "repo.pulls.merge")
+	}
+	return out
+}
+
+func isRead(p string) bool {
+	return len(p) > 5 && p[len(p)-5:] == ".read"
+}

@@ -254,6 +254,11 @@ func (s *Service) task(ctx context.Context, r runner, id int64) (*runnerv1.Task,
 	if err != nil {
 		return nil, internal(ctx, "reading a task", err)
 	}
+	// The job's token, good while the task runs (JobPermissions).
+	token, hash := newToken(JobTokenPrefix)
+	if _, err := s.q().ActionsJobToken(ctx, db.ActionsJobTokenParams{Runner: r.ID, Task: id, Secret: hash, Now: s.now()}); err != nil {
+		return nil, internal(ctx, "a job token", err)
+	}
 	refName, refType := strings.TrimPrefix(t.Ref, "refs/heads/"), "branch"
 	if strings.HasPrefix(t.Ref, "refs/tags/") {
 		refName, refType = strings.TrimPrefix(t.Ref, "refs/tags/"), "tag"
@@ -283,7 +288,7 @@ func (s *Service) task(ctx context.Context, r runner, id int64) (*runnerv1.Task,
 		"triggering_actor":            t.ActorLogin,
 		"server_url":                  s.url,
 		"api_url":                     s.url + "/api/v1",
-		"token":                       "",
+		"token":                       token,
 		"retention_days":              "90",
 		"gitea_default_actions_url":   "https://github.com",
 		"forgejo_default_actions_url": "https://github.com",
@@ -319,7 +324,8 @@ func (s *Service) task(ctx context.Context, r runner, id int64) (*runnerv1.Task,
 			need.Result = r
 		}
 	}
-	return &runnerv1.Task{Id: t.TaskID, WorkflowPayload: t.Payload, Context: c, Secrets: map[string]string{},
+	secrets := map[string]string{"GITHUB_TOKEN": token, "GITEA_TOKEN": token, "FORGEJO_TOKEN": token}
+	return &runnerv1.Task{Id: t.TaskID, WorkflowPayload: t.Payload, Context: c, Secrets: secrets,
 		Needs: needs, Vars: map[string]string{}}, nil
 }
 

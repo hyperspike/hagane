@@ -261,3 +261,110 @@ func TestActionsTrigger(t *testing.T) {
 		t.Fatalf("the agent's run: %s %s %s (main %s)", wf, trust, source, mainTip)
 	}
 }
+
+// TestJobTokens (S4 A3): each task gets a token of the enterprise's Actions
+// bot, for its repo, with what its permissions: asked for, until it ends.
+func TestJobTokens(t *testing.T) {
+	h := newHarness(t)
+	alice := h.as(fixture.TokenAlice)
+	git := h.srv.Git
+	if _, err := h.srv.DB.Super.Exec(ctx, `UPDATE principals SET gitdb_id = 42 WHERE id = $1`, fixture.Bob); err != nil {
+		t.Fatal(err)
+	}
+	git.UserIDs = map[string]int64{"bob": 42}
+	svc := actions.NewService(&store.Store{Pool: h.srv.DB.App}, actions.Options{URL: h.ts.URL, Now: func() time.Time { return fixture.Now }})
+	drain := func() {
+		t.Helper()
+		if err := h.srv.Pushes(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if err := h.srv.TriggerActions(ctx, svc); err != nil {
+			t.Fatal(err)
+		}
+	}
+	drain()
+	head := git.PushAs(fixture.RepoWidgets, "main", "CI", map[string]string{".github/workflows/t.yml": `on: push
+jobs:
+  reader:
+    runs-on: linux
+    steps: [{run: echo}]
+  writer:
+    runs-on: linux
+    permissions:
+      statuses: write
+    steps: [{run: echo}]
+`}, 42)
+	drain()
+
+	rt, err := alice.CreateRepoRunnerTokenWithResponse(ctx, "acme", "widgets", client.CreateRunnerToken{})
+	want(t, "a runner token", rt, err, 201)
+	mux := http.NewServeMux()
+	mux.Handle(actions.Prefix+"/", svc.Handler())
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	rc := runnerv1connect.NewRunnerServiceClient(srv.Client(), srv.URL+actions.Prefix)
+	reg, err := rc.Register(ctx, connect.NewRequest(&runnerv1.RegisterRequest{Name: "r", Token: rt.JSON201.Token, Labels: []string{"linux:host"}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	auth := func(r connect.AnyRequest) {
+		r.Header().Set("x-runner-uuid", reg.Msg.Runner.Uuid)
+		r.Header().Set("x-runner-token", reg.Msg.Runner.Token)
+	}
+	tasks := map[string]*runnerv1.Task{}
+	for range 2 {
+		req := connect.NewRequest(&runnerv1.FetchTaskRequest{})
+		auth(req)
+		res, err := rc.FetchTask(ctx, req)
+		if err != nil || res.Msg.Task == nil {
+			t.Fatalf("fetch: %v %v", res, err)
+		}
+		tasks[res.Msg.Task.Context.Fields["job"].GetStringValue()] = res.Msg.Task
+	}
+	tokenOf := func(job string) string {
+		t.Helper()
+		task := tasks[job]
+		tok := task.Context.Fields["token"].GetStringValue()
+		if !strings.HasPrefix(tok, actions.JobTokenPrefix) || task.Secrets["GITHUB_TOKEN"] != tok || task.Secrets["GITEA_TOKEN"] != tok {
+			t.Fatalf("%s's token %q, secrets %v", job, tok, task.Secrets)
+		}
+		return tok
+	}
+	reader, writer := h.as(tokenOf("reader")), h.as(tokenOf("writer"))
+	status := func(c *client.ClientWithResponses, name string, code int) {
+		t.Helper()
+		r, err := c.CreateCommitStatusWithResponse(ctx, "acme", "widgets", head, client.CreateCommitStatus{State: client.StatusSuccess,
+			Context: &name})
+		want(t, name, r, err, code)
+	}
+	g, err := reader.GetRepositoryWithResponse(ctx, "acme", "widgets")
+	want(t, "the reader reads", g, err, 200)
+	status(reader, "the reader writes a status", 403)
+	status(writer, "the writer writes a status", 201)
+	br, err := writer.CreateBranchWithResponse(ctx, "acme", "widgets", client.CreateBranch{Name: "x", From: "main"})
+	want(t, "the writer pushes (contents: read)", br, err, 403)
+
+	var actor, kind, run string
+	if err := h.srv.DB.Super.QueryRow(ctx, `SELECT actor_login, actor_kind, run FROM audit_log WHERE event = 'status.created'`).
+		Scan(&actor, &kind, &run); err != nil {
+		t.Fatal(err)
+	}
+	if actor != "actions-acme" || kind != "bot" || !strings.HasPrefix(run, "actions:") {
+		t.Fatalf("audit: %s %s %s", actor, kind, run)
+	}
+
+	// The writer finishes: its token is dead; the reader's still works.
+	up := connect.NewRequest(&runnerv1.UpdateTaskRequest{State: &runnerv1.TaskState{Id: tasks["writer"].Id, Result: runnerv1.Result_RESULT_SUCCESS}})
+	auth(up)
+	if _, err := rc.UpdateTask(ctx, up); err != nil {
+		t.Fatal(err)
+	}
+	status(writer, "the finished writer writes", 401)
+	g, err = reader.GetRepositoryWithResponse(ctx, "acme", "widgets")
+	want(t, "the reader still reads", g, err, 200)
+	// Removing the runner cancels the reader's task, and its token.
+	del, err := alice.DeleteRepoRunnerWithResponse(ctx, "acme", "widgets", reg.Msg.Runner.Id)
+	want(t, "remove the runner", del, err, 204)
+	g, err = reader.GetRepositoryWithResponse(ctx, "acme", "widgets")
+	want(t, "the cancelled reader reads", g, err, 401)
+}
