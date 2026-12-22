@@ -405,6 +405,25 @@ type CodeRepo struct {
 	FetchDependencies bool
 }
 
+type CodeTextBlob struct {
+	Sha256  []byte
+	Content string
+}
+
+type CodeTextFile struct {
+	RepoID uuid.UUID
+	Ref    string
+	Path   string
+	Sha256 []byte
+}
+
+type CodeTextRef struct {
+	RepoID    uuid.UUID
+	Ref       string
+	Commit    string
+	IndexedAt time.Time
+}
+
 type EmbeddingModel struct {
 	Name       string
 	Dimensions int32

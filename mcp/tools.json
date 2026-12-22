@@ -10919,7 +10919,7 @@
   {
     "name": "search_code",
     "title": "Search code across repositories",
-    "description": "Search code across repositories. Lines of code in every repo you can read the code of, at the commit\neach branch's code graph reflects, each placed in its declaration. The\nquery is the text to find (a fixed string, ignoring case; \"quote\" it to\nkeep its spaces, or write /a regular expression/, POSIX extended), with\nqualifiers: `repo:owner/name` and `org:login` (each may repeat),\n`path:dir/`, `branch:name` (each repo's default by default) and\n`case:sensitive`. One search covers at most 50 repos, by owner and\nname: `repositories` says how many it searched and skipped. Matches are\nby repo, then path and line; to search one repo's code with its other\noptions, use searchGraphCode.",
+    "description": "Search code across repositories. Lines of code in every repo you can read the code of, at the commit\neach branch's code graph reflects, each placed in its declaration. The\nquery is the text to find (a fixed string, ignoring case; \"quote\" it to\nkeep its spaces, or write /a regular expression/, POSIX extended), with\nqualifiers: `repo:owner/name` and `org:login` (each may repeat),\n`path:dir/`, `branch:name` (each repo's default by default) and\n`case:sensitive`. It reads each branch graph's indexed text, so one\nsearch covers every repo you can read the code of (up to 10,000). A\ngraph built before its text was indexed is searched repo by repo, at\nmost 50 of those a search: `repositories` says how many it searched\nand skipped. Matches are by repo, then path and line; to search one\nrepo's code with its other options, use searchGraphCode.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {

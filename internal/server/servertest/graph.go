@@ -1,8 +1,14 @@
 package servertest
 
 import (
+	"archive/tar"
 	"context"
+	"errors"
+	"io"
+	"path"
+	"strings"
 	"testing"
+	"testing/fstest"
 
 	"github.com/google/uuid"
 
@@ -10,6 +16,7 @@ import (
 	"github.com/hyperspike/hagane/internal/codeboard/codegraph"
 	"github.com/hyperspike/hagane/internal/codeboard/findings"
 	"github.com/hyperspike/hagane/internal/codeboard/testdb"
+	"github.com/hyperspike/hagane/internal/server"
 )
 
 // GraphDB is a fresh code graph database (internal/codeboard/testdb), with
@@ -59,4 +66,41 @@ func GoFile(path string, funcs []string, calls map[string]string) codegraph.File
 			Provenance: codegraph.ProvenanceExtracted, Confidence: 100, Line: 3})
 	}
 	return f
+}
+
+// IndexGraphText indexes the text of a branch graph's tree at commit, as
+// a build does after ingesting the graph (codegraph.IndexText), reading
+// the tree from git.
+func IndexGraphText(t testing.TB, g *codegraph.Service, git server.Git, repo, org, branch, commit string) {
+	t.Helper()
+	id, oid := uuid.MustParse(repo), uuid.MustParse(org)
+	rc, _, err := git.Archive(server.AsService(context.Background()), server.RepoKey{ID: repo}, commit)
+	if err != nil {
+		t.Fatalf("servertest: archive %s@%s: %v", repo, commit, err)
+	}
+	defer func() { _ = rc.Close() }()
+	fsys := fstest.MapFS{}
+	tr := tar.NewReader(rc)
+	for {
+		h, err := tr.Next()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			t.Fatalf("servertest: archive %s@%s: %v", repo, commit, err)
+		}
+		if h.Typeflag != tar.TypeReg {
+			continue
+		}
+		data, err := io.ReadAll(tr)
+		if err != nil {
+			t.Fatal(err)
+		}
+		fsys[path.Clean(strings.TrimPrefix(h.Name, "./"))] = &fstest.MapFile{Data: data}
+	}
+	builder := access.Caller{ID: uuid.New(), Kind: "service", DisplayName: "graph builder",
+		Grants: access.Grants{WriteRepos: []uuid.UUID{id}, ReadOrgs: []uuid.UUID{oid}}}
+	if _, err := g.IndexText(context.Background(), builder, id, branch, commit, fsys); err != nil {
+		t.Fatalf("servertest: index text %s@%s: %v", repo, branch, err)
+	}
 }

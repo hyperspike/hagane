@@ -15,9 +15,10 @@ import (
 )
 
 // newCodeSearchHarness is newHarness on a real code graph database, with
-// graphs of widgets' main and feature/x and of site's main. It skips
-// without the graph database (make graph-db).
-func newCodeSearchHarness(t *testing.T) *harness {
+// graphs of widgets' main and feature/x and of site's main, and with
+// indexed their text too, as builds index it. It skips without the graph
+// database (make graph-db).
+func newCodeSearchHarness(t *testing.T, indexed bool) *harness {
 	t.Helper()
 	cg, fs := servertest.GraphDB(t)
 	s := servertest.NewWithGraph(t, func(git server.Git) server.Graph { return graphsvc.New(cg, fs, git) })
@@ -42,16 +43,29 @@ func newCodeSearchHarness(t *testing.T) *harness {
 		append(files, servertest.GoFile("lib/extra.go", []string{"Extra"}, map[string]string{"Extra": "lib/lib.go::Run"})))
 	servertest.IngestGraph(t, cg, fixture.RepoSite, fixture.OrgAcme, "site", "main", s.Git.Tip(fixture.RepoSite, "main"),
 		[]codegraph.File{servertest.GoFile("web/page.go", []string{"Render"}, nil)})
+	if indexed {
+		for _, b := range []struct{ repo, branch string }{{fixture.RepoWidgets, "main"}, {fixture.RepoWidgets, "feature/x"}, {fixture.RepoSite, "main"}} {
+			servertest.IndexGraphText(t, cg, s.Git, b.repo, fixture.OrgAcme, b.branch, s.Git.Tip(b.repo, b.branch))
+		}
+	}
 	ts := httptest.NewServer(newConformance(t).wrap(server.New(s.Server)))
 	t.Cleanup(ts.Close)
 	return &harness{t: t, srv: s, ts: ts}
 }
 
-// TestSearchCode: code search fans out over the repos whose code each
-// caller can read: widgets (private, bob's) and site (public) have graphs,
-// handbook (internal) has none.
+// TestSearchCode: code search covers the repos whose code each caller
+// can read: widgets (private, bob's) and site (public) have graphs,
+// handbook (internal) has none. It answers the same whether it reads
+// their indexed text in one query or greps each repo, as it does for a
+// graph built before its text was indexed.
 func TestSearchCode(t *testing.T) {
-	h := newCodeSearchHarness(t)
+	for _, indexed := range []bool{false, true} {
+		t.Run(map[bool]string{false: "grep", true: "indexed"}[indexed], func(t *testing.T) { testSearchCode(t, indexed) })
+	}
+}
+
+func testSearchCode(t *testing.T, indexed bool) {
+	h := newCodeSearchHarness(t, indexed)
 
 	type result struct {
 		lines                          []string

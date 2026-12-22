@@ -9,23 +9,28 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/google/uuid"
+
 	"github.com/hyperspike/hagane/internal/api"
 	"github.com/hyperspike/hagane/internal/search"
 	"github.com/hyperspike/hagane/internal/store/db"
 )
 
 // Code search across repos (docs/design/search.md, P3): the repos whose
-// code the request may read, from Postgres, then each one's graph search
-// (GraphSearch, as searchGraphCode and searchGraphSemantic use), a few at
-// once, merged. The fan-out is the distributed index's shape too, with
-// the graph's per-repo searches as the shards.
+// code the request may read, from Postgres, then the graph's search. By
+// text, one query reads every repo's indexed text (GraphTextSearch); the
+// repos without it yet, and searches by meaning, fan out to each repo's
+// graph search (GraphSearch, as searchGraphCode and searchGraphSemantic
+// use), a few at once, merged.
 
 const (
-	// codeSearchRepos bounds a search's fan-out. A semantic search asks
-	// for its query's embedding per repo, which the provider's
+	// codeSearchRepos bounds a fan-out. A semantic search asks for its
+	// query's embedding per repo, which the provider's
 	// embeddings.QueryCache answers once (cmd/hagane).
 	codeSearchRepos   = 50
 	codeSearchWorkers = 8
+	// codeTextRepos bounds the repos one search of indexed text covers.
+	codeTextRepos = 10000
 )
 
 // codeTarget is one repo a code search reads, at a branch.
@@ -36,7 +41,7 @@ type codeTarget struct {
 
 // codeTargets are the repos a code search covers, at most max, and how
 // many more it names that it won't. Reads of the request's transaction
-// happen here, before the fan-out: the graph's searches don't use it.
+// happen here, before the graph's searches, which don't use it.
 func codeTargets(ctx context.Context, repos []search.RepoName, orgs []string, branch string, max int) (
 	targets []codeTarget, counts api.CodeSearchRepos, err error) {
 	arg := db.CodeSearchReposParams{Repos: []string{}, Orgs: lowerAll(orgs), Lim: int32(max + 1)}
@@ -49,15 +54,31 @@ func codeTargets(ctx context.Context, repos []search.RepoName, orgs []string, br
 	}
 	if len(rows) > max {
 		// Count the rest only when there are some.
-		arg.Lim = 10000
+		arg.Lim = 1 << 30
 		all, err := q(ctx).CodeSearchRepos(ctx, arg)
 		if err != nil {
 			return nil, counts, internalError(err)
 		}
 		rows, counts.NotSearched = rows[:max], len(all)-max
 	}
+	ids := idSet{}
+	for _, r := range rows {
+		ids[r.OrgID] = true
+	}
+	owners, err := q(ctx).CodeSearchOwners(ctx, ids.list())
+	if err != nil {
+		return nil, counts, internalError(err)
+	}
+	byID := make(map[uuid.UUID]db.CodeSearchOwnersRow, len(owners))
+	for _, o := range owners {
+		byID[o.ID] = o
+	}
 	for _, row := range rows {
-		r := fromGetRepo(db.GetRepoRow(row))
+		o, ok := byID[row.OrgID]
+		if !ok {
+			continue // an org the request can't see, as a join under RLS drops it
+		}
+		r := fromRepo(row, o.Login, o.GitdbOrg, o.PersonalPrincipalID)
 		b, err := graphBranch(r, branch)
 		if err != nil {
 			return nil, counts, err
@@ -114,7 +135,12 @@ func (s *Server) SearchCode(ctx context.Context, req api.SearchCodeRequestObject
 		return nil, badQuery(err)
 	}
 	limit := limitOr(req.Params.Limit)
-	targets, counts, err := codeTargets(ctx, sq.Repos, sq.Orgs, sq.Branch, codeSearchRepos)
+	text, indexed := s.graph.(GraphTextSearch)
+	max := codeSearchRepos
+	if indexed {
+		max = codeTextRepos
+	}
+	targets, counts, err := codeTargets(ctx, sq.Repos, sq.Orgs, sq.Branch, max)
 	if err != nil {
 		return nil, err
 	}
@@ -124,12 +150,39 @@ func (s *Server) SearchCode(ctx context.Context, req api.SearchCodeRequestObject
 		out.Repositories = counts
 		return api.SearchCode200JSONResponse(out), nil
 	}
+	// Each repo's lines, by target; nil for one not searched.
+	results := make([]*api.GraphGrepResult, len(targets))
+	rest := targets // the targets without indexed text
+	if indexed {
+		gt := make([]GraphTarget, len(targets))
+		for i, t := range targets {
+			gt[i] = GraphTarget{Repo: graphRepo(ctx, t.repo), Branch: t.branch}
+		}
+		results, err = text.GrepRepos(ctx, gt, GraphGrepQuery{Pattern: sq.Pattern, Regex: sq.Regex, CaseSensitive: sq.CaseSensitive,
+			PathPrefix: sq.Path, Limit: limit + 1})
+		if err != nil {
+			return nil, graphError(err, sq.Branch)
+		}
+		rest = nil
+		for i, r := range results {
+			if r == nil {
+				rest = append(rest, targets[i])
+			} else {
+				counts.Searched++
+			}
+		}
+		if len(rest) > codeSearchRepos {
+			counts.NotSearched += len(rest) - codeSearchRepos
+			rest = rest[:codeSearchRepos]
+		}
+	}
+	// The rest, each repo's grep. Each gives up to limit+1 lines, so a
+	// cut anywhere shows.
 	type found struct {
 		t   codeTarget
 		res api.GraphGrepResult
 	}
-	// Each repo gives up to limit+1 lines, so a cut anywhere shows.
-	res, none, err := fanOut(ctx, targets, func(ctx context.Context, t codeTarget) (found, error) {
+	res, none, err := fanOut(ctx, rest, func(ctx context.Context, t codeTarget) (found, error) {
 		g, err := s.graph.Grep(ctx, graphRepo(ctx, t.repo), api.SearchGraphCodeParams{Ref: api.GraphBranchParam(t.branch),
 			Pattern: sq.Pattern, Regex: sq.Regex, CaseSensitive: sq.CaseSensitive, PathPrefix: sq.Path, Limit: limit + 1})
 		return found{t, g}, err
@@ -137,14 +190,26 @@ func (s *Server) SearchCode(ctx context.Context, req api.SearchCodeRequestObject
 	if err != nil {
 		return nil, err
 	}
-	counts.WithoutGraph, counts.Searched = none, len(res)
+	counts.WithoutGraph, counts.Searched = none, counts.Searched+len(res)
 	out.Repositories = counts
-	// Targets came by owner and name, and each repo's lines by path and
-	// line, so appending in order keeps the order the spec promises.
+	grepped := make(map[string]*api.GraphGrepResult, len(res))
 	for _, f := range res {
-		out.Capped = out.Capped || f.res.Capped
-		for _, m := range f.res.Matches {
-			out.Items = append(out.Items, api.CodeSearchMatch{Repository: repoName(f.t.repo), Ref: f.res.Ref, CommitId: f.res.CommitId,
+		grepped[f.t.repo.ID] = &f.res
+	}
+	for i, t := range targets {
+		if results[i] == nil {
+			results[i] = grepped[t.repo.ID]
+		}
+	}
+	// Targets come by owner and name, and each repo's lines by path and
+	// line, so appending in order keeps the order the spec promises.
+	for i, r := range results {
+		if r == nil {
+			continue
+		}
+		out.Capped = out.Capped || r.Capped
+		for _, m := range r.Matches {
+			out.Items = append(out.Items, api.CodeSearchMatch{Repository: repoName(targets[i].repo), Ref: r.Ref, CommitId: r.CommitId,
 				File: m.File, Line: m.Line, Node: m.Node, Text: m.Text})
 		}
 	}

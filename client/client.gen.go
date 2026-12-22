@@ -12625,10 +12625,12 @@ type ClientInterface interface {
 	// keep its spaces, or write /a regular expression/, POSIX extended), with
 	// qualifiers: `repo:owner/name` and `org:login` (each may repeat),
 	// `path:dir/`, `branch:name` (each repo's default by default) and
-	// `case:sensitive`. One search covers at most 50 repos, by owner and
-	// name: `repositories` says how many it searched and skipped. Matches are
-	// by repo, then path and line; to search one repo's code with its other
-	// options, use searchGraphCode.
+	// `case:sensitive`. It reads each branch graph's indexed text, so one
+	// search covers every repo you can read the code of (up to 10,000). A
+	// graph built before its text was indexed is searched repo by repo, at
+	// most 50 of those a search: `repositories` says how many it searched
+	// and skipped. Matches are by repo, then path and line; to search one
+	// repo's code with its other options, use searchGraphCode.
 	//
 	// Corresponds with GET /search/code (the `SearchCode` operationId).
 	SearchCode(ctx context.Context, params *SearchCodeParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -20120,10 +20122,12 @@ func (c *Client) GetRepositoryById(ctx context.Context, repoId RepoIDParam, reqE
 // keep its spaces, or write /a regular expression/, POSIX extended), with
 // qualifiers: `repo:owner/name` and `org:login` (each may repeat),
 // `path:dir/`, `branch:name` (each repo's default by default) and
-// `case:sensitive`. One search covers at most 50 repos, by owner and
-// name: `repositories` says how many it searched and skipped. Matches are
-// by repo, then path and line; to search one repo's code with its other
-// options, use searchGraphCode.
+// `case:sensitive`. It reads each branch graph's indexed text, so one
+// search covers every repo you can read the code of (up to 10,000). A
+// graph built before its text was indexed is searched repo by repo, at
+// most 50 of those a search: `repositories` says how many it searched
+// and skipped. Matches are by repo, then path and line; to search one
+// repo's code with its other options, use searchGraphCode.
 //
 // Corresponds with GET /search/code (the `SearchCode` operationId).
 func (c *Client) SearchCode(ctx context.Context, params *SearchCodeParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -44315,10 +44319,12 @@ type ClientWithResponsesInterface interface {
 	// keep its spaces, or write /a regular expression/, POSIX extended), with
 	// qualifiers: `repo:owner/name` and `org:login` (each may repeat),
 	// `path:dir/`, `branch:name` (each repo's default by default) and
-	// `case:sensitive`. One search covers at most 50 repos, by owner and
-	// name: `repositories` says how many it searched and skipped. Matches are
-	// by repo, then path and line; to search one repo's code with its other
-	// options, use searchGraphCode.
+	// `case:sensitive`. It reads each branch graph's indexed text, so one
+	// search covers every repo you can read the code of (up to 10,000). A
+	// graph built before its text was indexed is searched repo by repo, at
+	// most 50 of those a search: `repositories` says how many it searched
+	// and skipped. Matches are by repo, then path and line; to search one
+	// repo's code with its other options, use searchGraphCode.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -69895,10 +69901,12 @@ func (c *ClientWithResponses) GetRepositoryByIdWithResponse(ctx context.Context,
 // keep its spaces, or write /a regular expression/, POSIX extended), with
 // qualifiers: `repo:owner/name` and `org:login` (each may repeat),
 // `path:dir/`, `branch:name` (each repo's default by default) and
-// `case:sensitive`. One search covers at most 50 repos, by owner and
-// name: `repositories` says how many it searched and skipped. Matches are
-// by repo, then path and line; to search one repo's code with its other
-// options, use searchGraphCode.
+// `case:sensitive`. It reads each branch graph's indexed text, so one
+// search covers every repo you can read the code of (up to 10,000). A
+// graph built before its text was indexed is searched repo by repo, at
+// most 50 of those a search: `repositories` says how many it searched
+// and skipped. Matches are by repo, then path and line; to search one
+// repo's code with its other options, use searchGraphCode.
 //
 // Returns a wrapper object for the known response body format(s).
 //

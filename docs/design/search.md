@@ -1,6 +1,6 @@
 # Search
 
-*Design, 2026-12-22. Built so far: P1 (Postgres search for issues, pull requests, repos and orgs) and P3's fan-out (code search across repos, by text and by meaning).*
+*Design, 2026-12-22. Built so far: P1 (Postgres search for issues, pull requests, repos and orgs), P2 (the SPA) and P3 (code search across repos, by text from a trigram index and by meaning).*
 
 Hagane searches issues, pull requests, repos, orgs and code across everything the caller can read, as Forgejo and Gitea do. There is no Elasticsearch, and no other search cluster to run. Postgres answers first. A distributed index built into the `hagane` binary comes later, for when Postgres can't keep up.
 
@@ -41,12 +41,19 @@ The text configuration is `simple`: no stemming and no stop words, because issue
 
 ### 3.1 Code search
 
-`searchCode` (`GET /search/code`) finds lines of code. `searchCodeSemantic` (`GET /search/code/semantic`) finds declarations by what they do, in plain words. Both take `repo:`, `org:` and `branch:`. `searchCode` also takes `path:`, `case:sensitive` and `/regex/`, and `searchCodeSemantic` takes `kind:`. Postgres lists the repos whose code the caller may read (`repo.contents.read`), in owner/name order (`CodeSearchRepos`). Each repo's graph search then runs, eight at a time, outside the request's transaction, and the results are merged:
+`searchCode` (`GET /search/code`) finds lines of code. `searchCodeSemantic` (`GET /search/code/semantic`) finds declarations by what they do, in plain words. Both take `repo:`, `org:` and `branch:`. `searchCode` also takes `path:`, `case:sensitive` and `/regex/`, and `searchCodeSemantic` takes `kind:`. Postgres lists the repos whose code the caller may read (`repo.contents.read`), in owner/name order (`hagane_code_search_repos`, migration 00083: the permission set once, not RLS's check per row).
 
-- **Text** comes back by repo, then path and line, each line placed in its declaration.
-- **Meaning** comes back most similar first, across repos.
+**By text**, one query reads them all. A graph build indexes the text of the tree it extracted (`codegraph.IndexText`, Codeboard migration 00062), after ingesting the graph, so the text is the graph's commit:
 
-A repo whose branch has no graph is counted in `repositories.without_graph`, not treated as an error. One search covers at most 50 repos. `repositories.not_searched` counts the repos skipped over that limit. Each repo's semantic search asks for the query's embedding, and `embeddings.QueryCache` in front of the provider answers all but the first, so a search embeds its query once. The fan-out is the distributed index's shape in miniature, with each repo's graph as a shard.
+- `code_text_files` maps each branch's paths to contents, and `code_text_blobs` holds each content once, however many branches and repos share it. A GIN trigram index on the contents finds the files a literal or a regular expression could match without reading the rest.
+- `cb_code_text_search` takes the branches to search in order and returns the matching files of those the caller can read (`cb_read_repos()`, as every graph read). Hagane then matches each line with Go's regular expressions and places it in the graph's declarations, as per-repo grep does. A regular expression runs newline-sensitive (`(?n)`), so `^` and `$` work within a line.
+- Writes go through `cb_code_text_begin` and `cb_code_text_add`, which need write access to the repo, as a graph build has. The app role has no grant on the tables themselves. Dropping a branch's graph drops its text, and contents no branch holds go with it.
+
+A graph built before this has no text. Its repo is grepped as before, from git (`GraphSearch.Grep`), at most 50 of those a search, and its next build, even one that skips extracting, indexes its text. On 2,000 repos of 50 files each (`TestCodeTextScale`, `HAGANE_SEARCH_SCALE=1`), a search for a rare word or a function takes 8–48 ms. A word in nearly every file takes about 900 ms: every match is sorted before the first 500 are taken. A 5-second statement timeout bounds a search.
+
+**By meaning**, each repo's graph search runs, eight at a time, outside the request's transaction, and the results are merged most similar first. One search covers at most 50 repos. Each repo's semantic search asks for the query's embedding, and `embeddings.QueryCache` in front of the provider answers all but the first, so a search embeds its query once.
+
+A repo whose branch has no graph is counted in `repositories.without_graph`, not treated as an error. `repositories.not_searched` counts the repos skipped over a limit.
 
 ## 4. Milestones
 
@@ -54,7 +61,7 @@ A repo whose branch has no graph is counted in `repositories.without_graph`, not
 |---|---|---|
 | P1 | **Postgres search.** Issues, pull requests, repos and orgs, with qualifiers. | Built: `TestSearch` checks each caller sees only what they can read. |
 | P2 | **The SPA.** A search box, a results page per kind, and in-repo search going through `repo:`. | Built: the header's box (`/` focuses it) opens `/search`, with a tab per kind, the filters each takes, and code by text or meaning, each line linked to the file at that line. In-repo search still uses each list's own filter, not `repo:`. |
-| P3 | **Forge-wide code search.** `searchCode` and `searchCodeSemantic` fan out to the graph's grep and semantic search over the repos whose code the caller can read (§3.1). Next: an index of trigrams, so a search needn't read every repo. | Fan-out built: `TestSearchCode` finds lines across repos, each caller only in what they can read. |
+| P3 | **Forge-wide code search.** `searchCode` reads every readable repo's indexed text in one query, with trigrams; `searchCodeSemantic` fans out to each graph's semantic search (§3.1). | Built: `TestSearchCode` finds the same lines from indexed text and from per-repo grep, each caller only in what they can read; `TestCodeText` checks the index's access and clean-up. |
 | P4 | **Semantic search for issues and pull requests.** Embeddings in pgvector, as for code, fused with the text ranking. | A paraphrase finds the issue. |
 | P5 | **The distributed index.** Bleve shards indexed from the outbox, placement in Postgres, fan-out over gRPC, behind `search.Backend`. | The same tests pass with the Bleve backend on three nodes, one of them killed. |
 

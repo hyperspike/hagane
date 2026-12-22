@@ -69,6 +69,10 @@ func (s *Service) Build(ctx context.Context, b server.GraphBuild) (server.GraphB
 		return server.GraphBuilt{}, err
 	}
 	if head == b.Commit && cur == extract.Version {
+		// A graph from before its text was indexed gets its text now.
+		if err := s.textAt(ctx, c, repo, b); err != nil {
+			return server.GraphBuilt{}, err
+		}
 		return server.GraphBuilt{Skipped: true}, nil
 	}
 	start := time.Now()
@@ -93,6 +97,11 @@ func (s *Service) Build(ctx context.Context, b server.GraphBuild) (server.GraphB
 	if err != nil {
 		return server.GraphBuilt{}, fmt.Errorf("graph: ingest: %w", err)
 	}
+	// The text code search reads, of the same tree: after the graph, so
+	// text never runs ahead of it.
+	if _, err := s.graph.IndexText(ctx, c, repo, b.Branch, b.Commit, fsys); err != nil {
+		return server.GraphBuilt{}, fmt.Errorf("graph: %w", err)
+	}
 	out := server.GraphBuilt{Files: len(res.Files), Warnings: len(res.Warnings)}
 	for _, f := range res.Files {
 		out.Nodes += len(f.Nodes)
@@ -110,6 +119,25 @@ func (s *Service) DropBranch(ctx context.Context, r server.GraphRepo, branch str
 	}
 	if _, err := s.graph.DropGraphs(ctx, c, repo, branch); err != nil && !errors.Is(err, access.ErrNotFound) {
 		return err
+	}
+	return s.graph.DropText(ctx, c, repo, branch)
+}
+
+// textAt indexes the branch's text at b.Commit, unless it is already.
+func (s *Service) textAt(ctx context.Context, c access.Caller, repo uuid.UUID, b server.GraphBuild) error {
+	have, err := s.graph.TextRefs(ctx, c, []codegraph.TextRef{{RepoID: repo, Ref: b.Branch}})
+	if err != nil {
+		return fmt.Errorf("graph: text: %w", err)
+	}
+	if len(have) == 1 && have[0].Commit == b.Commit {
+		return nil
+	}
+	fsys, err := s.tree(ctx, b.Repo.RepoKey, b.Commit)
+	if err != nil {
+		return err
+	}
+	if _, err := s.graph.IndexText(ctx, c, repo, b.Branch, b.Commit, fsys); err != nil {
+		return fmt.Errorf("graph: %w", err)
 	}
 	return nil
 }

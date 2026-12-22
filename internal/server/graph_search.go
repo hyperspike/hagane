@@ -17,6 +17,31 @@ type GraphSearch interface {
 	Semantic(ctx context.Context, repo GraphRepo, p api.SearchGraphSemanticParams) (api.GraphSearchResult, error)
 }
 
+// GraphTextSearch is code search by text over many repos at once, from
+// their branch graphs' indexed text (one query, not a Grep each). A Graph
+// may implement it; code search falls back to Grep for repos without it.
+type GraphTextSearch interface {
+	// GrepRepos searches each target's branch. Its result has an entry
+	// per target, in order: nil for a target whose text isn't indexed.
+	// All the targets are read for one caller (their GraphRepo's).
+	GrepRepos(ctx context.Context, targets []GraphTarget, q GraphGrepQuery) ([]*api.GraphGrepResult, error)
+}
+
+// GraphTarget is a repo's branch to search.
+type GraphTarget struct {
+	Repo   GraphRepo
+	Branch string
+}
+
+// GraphGrepQuery is a text search: a literal or, with Regex, a regular
+// expression; under PathPrefix; at most Limit lines in all.
+type GraphGrepQuery struct {
+	Pattern              string
+	Regex, CaseSensitive bool
+	PathPrefix           string
+	Limit                int
+}
+
 // ErrSemanticUnavailable is semantic search on a Hagane with no embedding
 // model (503).
 var ErrSemanticUnavailable = errors.New("semantic code search is unavailable")

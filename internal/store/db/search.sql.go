@@ -12,15 +12,45 @@ import (
 	"github.com/google/uuid"
 )
 
+const codeSearchOwners = `-- name: CodeSearchOwners :many
+SELECT o.id, o.login, o.gitdb_org, o.personal_principal_id FROM orgs o WHERE o.id = ANY($1::uuid[])
+`
+
+type CodeSearchOwnersRow struct {
+	ID                  uuid.UUID
+	Login               string
+	GitdbOrg            string
+	PersonalPrincipalID *uuid.UUID
+}
+
+// The owners of a code search's repos, as GetRepo names them.
+func (q *Queries) CodeSearchOwners(ctx context.Context, ids []uuid.UUID) ([]CodeSearchOwnersRow, error) {
+	rows, err := q.db.Query(ctx, codeSearchOwners, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CodeSearchOwnersRow{}
+	for rows.Next() {
+		var i CodeSearchOwnersRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Login,
+			&i.GitdbOrg,
+			&i.PersonalPrincipalID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const codeSearchRepos = `-- name: CodeSearchRepos :many
-SELECT r.id, r.enterprise_id, r.org_id, r.name, r.description, r.visibility, r.default_branch, r.object_format, r.archived, r.version, r.created_at, r.updated_at, r.deleted_at, r.gitdb_id, r.deleted_with_org, r.properties, r.topics, r.fork_of, r.fork_root, o.login AS owner_login, o.gitdb_org, o.personal_principal_id AS owner_user
-FROM repos r JOIN orgs o ON o.id = r.org_id AND o.deleted_at IS NULL
-WHERE r.deleted_at IS NULL
-  AND 'repo.contents.read' = ANY(hagane_request_repo_perms(r.id))
-  AND (cardinality($1::text[]) = 0 OR lower(o.login) || '/' || lower(r.name) = ANY($1::text[]))
-  AND (cardinality($2::text[]) = 0 OR lower(o.login) = ANY($2::text[]))
-ORDER BY lower(o.login), lower(r.name)
-LIMIT $3
+SELECT id, enterprise_id, org_id, name, description, visibility, default_branch, object_format, archived, version, created_at, updated_at, deleted_at, gitdb_id, deleted_with_org, properties, topics, fork_of, fork_root FROM hagane_code_search_repos($1::text[], $2::text[], $3::integer)
 `
 
 type CodeSearchReposParams struct {
@@ -29,42 +59,17 @@ type CodeSearchReposParams struct {
 	Lim   int32
 }
 
-type CodeSearchReposRow struct {
-	ID             uuid.UUID
-	EnterpriseID   uuid.UUID
-	OrgID          uuid.UUID
-	Name           string
-	Description    string
-	Visibility     string
-	DefaultBranch  string
-	ObjectFormat   string
-	Archived       bool
-	Version        int64
-	CreatedAt      time.Time
-	UpdatedAt      time.Time
-	DeletedAt      *time.Time
-	GitdbID        *int64
-	DeletedWithOrg bool
-	Properties     []byte
-	Topics         []string
-	ForkOf         *uuid.UUID
-	ForkRoot       *uuid.UUID
-	OwnerLogin     string
-	GitdbOrg       string
-	OwnerUser      *uuid.UUID
-}
-
-// The repos a code search fans out over: those whose code the request may
-// read, of the repos and orgs named (any, when none is), by owner and name.
-func (q *Queries) CodeSearchRepos(ctx context.Context, arg CodeSearchReposParams) ([]CodeSearchReposRow, error) {
+// The repos a code search covers, by owner and name (see
+// hagane_code_search_repos), at most lim.
+func (q *Queries) CodeSearchRepos(ctx context.Context, arg CodeSearchReposParams) ([]Repo, error) {
 	rows, err := q.db.Query(ctx, codeSearchRepos, arg.Repos, arg.Orgs, arg.Lim)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []CodeSearchReposRow{}
+	items := []Repo{}
 	for rows.Next() {
-		var i CodeSearchReposRow
+		var i Repo
 		if err := rows.Scan(
 			&i.ID,
 			&i.EnterpriseID,
@@ -85,9 +90,6 @@ func (q *Queries) CodeSearchRepos(ctx context.Context, arg CodeSearchReposParams
 			&i.Topics,
 			&i.ForkOf,
 			&i.ForkRoot,
-			&i.OwnerLogin,
-			&i.GitdbOrg,
-			&i.OwnerUser,
 		); err != nil {
 			return nil, err
 		}
