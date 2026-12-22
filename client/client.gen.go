@@ -18,6 +18,24 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
+// Defines values for ActionsCacheTier.
+const (
+	Isolated ActionsCacheTier = "isolated"
+	Trusted  ActionsCacheTier = "trusted"
+)
+
+// Valid indicates whether the value is a known member of the ActionsCacheTier enum.
+func (e ActionsCacheTier) Valid() bool {
+	switch e {
+	case Isolated:
+		return true
+	case Trusted:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AppliedRuleEnforcement.
 const (
 	AppliedRuleEnforcementActive   AppliedRuleEnforcement = "active"
@@ -2083,6 +2101,35 @@ func (e ListMyApprovalsParamsState) Valid() bool {
 type AcceptTransfer struct {
 	// Teams The org's teams to give a role on the repository.
 	Teams *[]TransferTeam `json:"teams,omitempty"`
+}
+
+// ActionsCache An entry a job saved with actions/cache. Runs of trust trusted and default save trusted entries; fork pull requests' and agents' runs save isolated ones, which no trusted run restores.
+type ActionsCache struct {
+	CreatedAt time.Time `json:"created_at"`
+	Id        int64     `json:"id"`
+	Key       string    `json:"key"`
+
+	// LastAccessedAt When a run last found it: unused for 7 days, it's deleted.
+	LastAccessedAt time.Time `json:"last_accessed_at"`
+
+	// Ref The full ref of the run that saved it.
+	Ref string `json:"ref"`
+
+	// Size Its bytes.
+	Size int64            `json:"size"`
+	Tier ActionsCacheTier `json:"tier"`
+
+	// Version The client's hash of its paths and compression: a restore must match it.
+	Version string `json:"version"`
+}
+
+// ActionsCacheTier defines model for ActionsCache.Tier.
+type ActionsCacheTier string
+
+// ActionsCachePage defines model for ActionsCachePage.
+type ActionsCachePage struct {
+	Items      []ActionsCache `json:"items"`
+	NextCursor *string        `json:"next_cursor,omitempty"`
 }
 
 // ActionsPolicy The org's Actions policy repo, and whether its policy file counts.
@@ -5718,6 +5765,25 @@ type UpdateRepositoryParams struct {
 	IfMatch *IfMatchParam `json:"If-Match,omitempty"`
 }
 
+// DeleteActionsCachesByKeyParams defines parameters for DeleteActionsCachesByKey.
+type DeleteActionsCachesByKeyParams struct {
+	Key string  `form:"key" json:"key"`
+	Ref *string `form:"ref,omitempty" json:"ref,omitempty"`
+}
+
+// ListActionsCachesParams defines parameters for ListActionsCaches.
+type ListActionsCachesParams struct {
+	// Cursor Opaque cursor from a previous page's `next_cursor`.
+	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Key Only entries whose key starts with this.
+	Key *string `form:"key,omitempty" json:"key,omitempty"`
+
+	// Ref Only entries at this full ref (refs/heads/main, refs/pull/1/head).
+	Ref *string `form:"ref,omitempty" json:"ref,omitempty"`
+}
+
 // GetJobLogsParams defines parameters for GetJobLogs.
 type GetJobLogsParams struct {
 	// Cursor Opaque cursor from a previous page's `next_cursor`.
@@ -8218,6 +8284,27 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /repos/{owner}/{repo}/actions/artifacts/{artifact_id}/download (the `DownloadArtifact` operationId).
 	DownloadArtifact(ctx context.Context, owner OwnerParam, repo RepoParam, artifactId ArtifactIDParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteActionsCachesByKey Delete the repo's Actions cache entries with a key
+	//
+	// Every committed entry with exactly this key, at every ref and tier, or only at ref: how a poisoned entry is purged. Runs still running that found one can't download it any more.
+	//
+	// Corresponds with DELETE /repos/{owner}/{repo}/actions/caches (the `DeleteActionsCachesByKey` operationId).
+	DeleteActionsCachesByKey(ctx context.Context, owner OwnerParam, repo RepoParam, params *DeleteActionsCachesByKeyParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListActionsCaches List the repo's Actions cache entries
+	//
+	// Committed entries, newest first. A run restores from its own ref and tier, then the trusted entries of its pull request's base and of the default branch.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/actions/caches (the `ListActionsCaches` operationId).
+	ListActionsCaches(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListActionsCachesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteActionsCache Delete an Actions cache entry
+	//
+	// Runs still running that found it can't download it any more.
+	//
+	// Corresponds with DELETE /repos/{owner}/{repo}/actions/caches/{cache_id} (the `DeleteActionsCache` operationId).
+	DeleteActionsCache(ctx context.Context, owner OwnerParam, repo RepoParam, cacheId int64, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetJobLogs Get a job's log
 	//
@@ -13113,6 +13200,57 @@ func (c *Client) DeleteArtifact(ctx context.Context, owner OwnerParam, repo Repo
 // Corresponds with GET /repos/{owner}/{repo}/actions/artifacts/{artifact_id}/download (the `DownloadArtifact` operationId).
 func (c *Client) DownloadArtifact(ctx context.Context, owner OwnerParam, repo RepoParam, artifactId ArtifactIDParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewDownloadArtifactRequest(c.Server, owner, repo, artifactId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteActionsCachesByKey Delete the repo's Actions cache entries with a key
+//
+// Every committed entry with exactly this key, at every ref and tier, or only at ref: how a poisoned entry is purged. Runs still running that found one can't download it any more.
+//
+// Corresponds with DELETE /repos/{owner}/{repo}/actions/caches (the `DeleteActionsCachesByKey` operationId).
+func (c *Client) DeleteActionsCachesByKey(ctx context.Context, owner OwnerParam, repo RepoParam, params *DeleteActionsCachesByKeyParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteActionsCachesByKeyRequest(c.Server, owner, repo, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListActionsCaches List the repo's Actions cache entries
+//
+// Committed entries, newest first. A run restores from its own ref and tier, then the trusted entries of its pull request's base and of the default branch.
+//
+// Corresponds with GET /repos/{owner}/{repo}/actions/caches (the `ListActionsCaches` operationId).
+func (c *Client) ListActionsCaches(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListActionsCachesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListActionsCachesRequest(c.Server, owner, repo, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteActionsCache Delete an Actions cache entry
+//
+// Runs still running that found it can't download it any more.
+//
+// Corresponds with DELETE /repos/{owner}/{repo}/actions/caches/{cache_id} (the `DeleteActionsCache` operationId).
+func (c *Client) DeleteActionsCache(ctx context.Context, owner OwnerParam, repo RepoParam, cacheId int64, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteActionsCacheRequest(c.Server, owner, repo, cacheId)
 	if err != nil {
 		return nil, err
 	}
@@ -23766,6 +23904,234 @@ func NewDownloadArtifactRequest(server string, owner OwnerParam, repo RepoParam,
 	return req, nil
 }
 
+// NewDeleteActionsCachesByKeyRequest constructs an http.Request for the DeleteActionsCachesByKey method
+func NewDeleteActionsCachesByKeyRequest(server string, owner OwnerParam, repo RepoParam, params *DeleteActionsCachesByKeyParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/actions/caches"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "key", params.Key, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if params.Ref != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "ref", *params.Ref, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewListActionsCachesRequest constructs an http.Request for the ListActionsCaches method
+func NewListActionsCachesRequest(server string, owner OwnerParam, repo RepoParam, params *ListActionsCachesParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/actions/caches"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Key != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "key", *params.Key, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Ref != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "ref", *params.Ref, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewDeleteActionsCacheRequest constructs an http.Request for the DeleteActionsCache method
+func NewDeleteActionsCacheRequest(server string, owner OwnerParam, repo RepoParam, cacheId int64) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "cache_id", cacheId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/actions/caches/" + pathParam2
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewGetJobLogsRequest constructs an http.Request for the GetJobLogs method
 func NewGetJobLogsRequest(server string, owner OwnerParam, repo RepoParam, jobId JobIDParam, params *GetJobLogsParams) (*http.Request, error) {
 	var err error
@@ -34377,6 +34743,33 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /repos/{owner}/{repo}/actions/artifacts/{artifact_id}/download (the `DownloadArtifact` operationId).
 	DownloadArtifactWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, artifactId ArtifactIDParam, reqEditors ...RequestEditorFn) (*DownloadArtifactResponse, error)
 
+	// DeleteActionsCachesByKeyWithResponse Delete the repo's Actions cache entries with a key
+	//
+	// Every committed entry with exactly this key, at every ref and tier, or only at ref: how a poisoned entry is purged. Runs still running that found one can't download it any more.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /repos/{owner}/{repo}/actions/caches (the `DeleteActionsCachesByKey` operationId).
+	DeleteActionsCachesByKeyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *DeleteActionsCachesByKeyParams, reqEditors ...RequestEditorFn) (*DeleteActionsCachesByKeyResponse, error)
+
+	// ListActionsCachesWithResponse List the repo's Actions cache entries
+	//
+	// Committed entries, newest first. A run restores from its own ref and tier, then the trusted entries of its pull request's base and of the default branch.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/actions/caches (the `ListActionsCaches` operationId).
+	ListActionsCachesWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListActionsCachesParams, reqEditors ...RequestEditorFn) (*ListActionsCachesResponse, error)
+
+	// DeleteActionsCacheWithResponse Delete an Actions cache entry
+	//
+	// Runs still running that found it can't download it any more.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /repos/{owner}/{repo}/actions/caches/{cache_id} (the `DeleteActionsCache` operationId).
+	DeleteActionsCacheWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, cacheId int64, reqEditors ...RequestEditorFn) (*DeleteActionsCacheResponse, error)
+
 	// GetJobLogsWithResponse Get a job's log
 	//
 	// The log of its latest attempt (or attempt), from the cursor, as its runner sends it. Poll with next_cursor until complete.
@@ -44086,6 +44479,164 @@ func (r DownloadArtifactResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r DownloadArtifactResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeleteActionsCachesByKeyResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ActionsCachePage
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r DeleteActionsCachesByKeyResponse) GetJSON200() *ActionsCachePage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DeleteActionsCachesByKeyResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DeleteActionsCachesByKeyResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteActionsCachesByKeyResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteActionsCachesByKeyResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteActionsCachesByKeyResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteActionsCachesByKeyResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListActionsCachesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ActionsCachePage
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListActionsCachesResponse) GetJSON200() *ActionsCachePage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListActionsCachesResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListActionsCachesResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListActionsCachesResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListActionsCachesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListActionsCachesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListActionsCachesResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeleteActionsCacheResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DeleteActionsCacheResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DeleteActionsCacheResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteActionsCacheResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteActionsCacheResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteActionsCacheResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteActionsCacheResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -55417,6 +55968,51 @@ func (c *ClientWithResponses) DownloadArtifactWithResponse(ctx context.Context, 
 	return ParseDownloadArtifactResponse(rsp)
 }
 
+// DeleteActionsCachesByKeyWithResponse Delete the repo's Actions cache entries with a key
+//
+// Every committed entry with exactly this key, at every ref and tier, or only at ref: how a poisoned entry is purged. Runs still running that found one can't download it any more.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /repos/{owner}/{repo}/actions/caches (the `DeleteActionsCachesByKey` operationId).
+func (c *ClientWithResponses) DeleteActionsCachesByKeyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *DeleteActionsCachesByKeyParams, reqEditors ...RequestEditorFn) (*DeleteActionsCachesByKeyResponse, error) {
+	rsp, err := c.DeleteActionsCachesByKey(ctx, owner, repo, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteActionsCachesByKeyResponse(rsp)
+}
+
+// ListActionsCachesWithResponse List the repo's Actions cache entries
+//
+// Committed entries, newest first. A run restores from its own ref and tier, then the trusted entries of its pull request's base and of the default branch.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/actions/caches (the `ListActionsCaches` operationId).
+func (c *ClientWithResponses) ListActionsCachesWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListActionsCachesParams, reqEditors ...RequestEditorFn) (*ListActionsCachesResponse, error) {
+	rsp, err := c.ListActionsCaches(ctx, owner, repo, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListActionsCachesResponse(rsp)
+}
+
+// DeleteActionsCacheWithResponse Delete an Actions cache entry
+//
+// Runs still running that found it can't download it any more.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /repos/{owner}/{repo}/actions/caches/{cache_id} (the `DeleteActionsCache` operationId).
+func (c *ClientWithResponses) DeleteActionsCacheWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, cacheId int64, reqEditors ...RequestEditorFn) (*DeleteActionsCacheResponse, error) {
+	rsp, err := c.DeleteActionsCache(ctx, owner, repo, cacheId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteActionsCacheResponse(rsp)
+}
+
 // GetJobLogsWithResponse Get a job's log
 //
 // The log of its latest attempt (or attempt), from the cursor, as its runner sends it. Poll with next_cursor until complete.
@@ -64347,6 +64943,122 @@ func ParseDownloadArtifactResponse(rsp *http.Response) (*DownloadArtifactRespons
 	}
 
 	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteActionsCachesByKeyResponse parses an HTTP response from a DeleteActionsCachesByKeyWithResponse call
+func ParseDeleteActionsCachesByKeyResponse(rsp *http.Response) (*DeleteActionsCachesByKeyResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteActionsCachesByKeyResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ActionsCachePage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListActionsCachesResponse parses an HTTP response from a ListActionsCachesWithResponse call
+func ParseListActionsCachesResponse(rsp *http.Response) (*ListActionsCachesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListActionsCachesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ActionsCachePage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteActionsCacheResponse parses an HTTP response from a DeleteActionsCacheWithResponse call
+func ParseDeleteActionsCacheResponse(rsp *http.Response) (*DeleteActionsCacheResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteActionsCacheResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundResponse
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {

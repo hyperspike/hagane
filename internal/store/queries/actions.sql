@@ -358,3 +358,15 @@ FROM hagane_actions_cache_chunks(sqlc.arg(task)::bigint, sqlc.arg(cache)::bigint
 -- name: ActionsCacheHousekeep :many
 SELECT abandoned::int AS abandoned, unused::int AS unused, evicted::int AS evicted
 FROM hagane_actions_cache_housekeep(sqlc.arg(quota)::bigint, sqlc.arg(unused_before)::timestamptz, sqlc.arg(lim)::int);
+
+-- name: ListActionsCaches :many
+SELECT id, key, version, ref, tier, size, created_at, used_at FROM actions_caches
+WHERE repo_id = sqlc.arg(repo) AND (sqlc.arg(before)::bigint = 0 OR id < sqlc.arg(before)::bigint)
+  AND (sqlc.arg(key_prefix)::text = '' OR starts_with(key, sqlc.arg(key_prefix)::text))
+  AND (sqlc.arg(ref)::text = '' OR ref = sqlc.arg(ref)::text)
+ORDER BY id DESC LIMIT sqlc.arg(lim);
+
+-- name: RemoveActionsCaches :many
+SELECT id::bigint AS id, key::text AS key, version::text AS version, ref::text AS ref, tier::text AS tier, size::bigint AS size,
+  created_at::timestamptz AS created_at, used_at::timestamptz AS used_at
+FROM hagane_actions_cache_remove(sqlc.arg(repo)::uuid, sqlc.narg(id)::bigint, sqlc.narg(key)::text, sqlc.narg(ref)::text);

@@ -240,6 +240,30 @@ WorkflowArtifactPage:
     items:
       type: array
       items: {$ref: '#/WorkflowArtifact'}
+ActionsCache:
+  type: object
+  description: >-
+    An entry a job saved with actions/cache. Runs of trust trusted and
+    default save trusted entries; fork pull requests' and agents' runs
+    save isolated ones, which no trusted run restores.
+  required: [id, key, version, ref, tier, size, created_at, last_accessed_at]
+  properties:
+    id: {type: integer, format: int64}
+    key: {type: string}
+    version: {type: string, description: 'The client''s hash of its paths and compression: a restore must match it.'}
+    ref: {type: string, description: The full ref of the run that saved it.}
+    tier: {type: string, enum: [trusted, isolated]}
+    size: {type: integer, format: int64, description: Its bytes.}
+    created_at: {type: string, format: date-time}
+    last_accessed_at: {type: string, format: date-time, description: 'When a run last found it: unused for 7 days, it''s deleted.'}
+ActionsCachePage:
+  type: object
+  required: [items]
+  properties:
+    items:
+      type: array
+      items: {$ref: '#/ActionsCache'}
+    next_cursor: {type: string}
 Workflow:
   type: object
   description: A workflow file of the default branch.

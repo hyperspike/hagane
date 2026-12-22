@@ -1,0 +1,20 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+  - name: cache_id
+    in: path
+    required: true
+    schema: {type: integer, format: int64, minimum: 1}
+delete:
+  operationId: deleteActionsCache
+  summary: Delete an Actions cache entry
+  description: Runs still running that found it can't download it any more.
+  tags: [actions]
+  x-permission: repo.actions.write
+  x-surface: both
+  x-agent: allow
+  x-audit: {event: workflow.cache.deleted}
+  responses:
+    '204': {description: Deleted.}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

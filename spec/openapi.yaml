@@ -351,6 +351,10 @@ paths:
     $ref: paths/repo-artifact.yaml
   /repos/{owner}/{repo}/actions/artifacts/{artifact_id}/download:
     $ref: paths/repo-artifact-download.yaml
+  /repos/{owner}/{repo}/actions/caches:
+    $ref: paths/repo-caches.yaml
+  /repos/{owner}/{repo}/actions/caches/{cache_id}:
+    $ref: paths/repo-cache.yaml
   /repos/{owner}/{repo}/actions/trusted:
     $ref: paths/repo-actions-trusted.yaml
   /repos/{owner}/{repo}/actions/trusted/{login}:
@@ -1026,6 +1030,10 @@ components:
       $ref: components/actions.yaml#/WorkflowArtifact
     WorkflowArtifactPage:
       $ref: components/actions.yaml#/WorkflowArtifactPage
+    ActionsCache:
+      $ref: components/actions.yaml#/ActionsCache
+    ActionsCachePage:
+      $ref: components/actions.yaml#/ActionsCachePage
     JobLog:
       $ref: components/actions.yaml#/JobLog
     JobLogLine:

@@ -64,6 +64,19 @@ request's head and caches what it built lets that pull request poison
 the default branch's cache. Don't cache in such a workflow, or give its
 keys a prefix no other workflow restores.
 
+## Seeing and purging entries
+
+`GET /api/v1/repos/{owner}/{repo}/actions/caches` lists a repo's entries,
+newest first, with their ref and tier; `key` filters by prefix and `ref`
+by full ref. It needs `repo.actions.read`.
+
+With `repo.actions.write`, `DELETE …/actions/caches/{cache_id}` deletes
+one, and `DELETE …/actions/caches?key=KEY` deletes every entry with that
+exact key, at every ref and tier (or only at `ref=`). That's how to purge
+an entry you think was poisoned. Each delete is audited
+(`workflow.cache.deleted`), and a run that already found the entry can't
+download it any more.
+
 ## In a workflow
 
 ```yaml

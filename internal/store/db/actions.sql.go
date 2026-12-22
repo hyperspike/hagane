@@ -1708,6 +1708,68 @@ func (q *Queries) JobTaskFor(ctx context.Context, arg JobTaskForParams) (JobTask
 	return i, err
 }
 
+const listActionsCaches = `-- name: ListActionsCaches :many
+SELECT id, key, version, ref, tier, size, created_at, used_at FROM actions_caches
+WHERE repo_id = $1 AND ($2::bigint = 0 OR id < $2::bigint)
+  AND ($3::text = '' OR starts_with(key, $3::text))
+  AND ($4::text = '' OR ref = $4::text)
+ORDER BY id DESC LIMIT $5
+`
+
+type ListActionsCachesParams struct {
+	Repo      uuid.UUID
+	Before    int64
+	KeyPrefix string
+	Ref       string
+	Lim       int32
+}
+
+type ListActionsCachesRow struct {
+	ID        int64
+	Key       string
+	Version   string
+	Ref       string
+	Tier      string
+	Size      int64
+	CreatedAt time.Time
+	UsedAt    time.Time
+}
+
+func (q *Queries) ListActionsCaches(ctx context.Context, arg ListActionsCachesParams) ([]ListActionsCachesRow, error) {
+	rows, err := q.db.Query(ctx, listActionsCaches,
+		arg.Repo,
+		arg.Before,
+		arg.KeyPrefix,
+		arg.Ref,
+		arg.Lim,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListActionsCachesRow{}
+	for rows.Next() {
+		var i ListActionsCachesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Key,
+			&i.Version,
+			&i.Ref,
+			&i.Tier,
+			&i.Size,
+			&i.CreatedAt,
+			&i.UsedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listActionsSecrets = `-- name: ListActionsSecrets :many
 SELECT name, created_at, updated_at FROM actions_secrets
 WHERE org_id = $1::uuid AND repo_id IS NOT DISTINCT FROM $2::uuid ORDER BY name
@@ -2108,6 +2170,64 @@ func (q *Queries) OrgPolicyRepoSet(ctx context.Context, arg OrgPolicyRepoSetPara
 	var column_1 string
 	err := row.Scan(&column_1)
 	return column_1, err
+}
+
+const removeActionsCaches = `-- name: RemoveActionsCaches :many
+SELECT id::bigint AS id, key::text AS key, version::text AS version, ref::text AS ref, tier::text AS tier, size::bigint AS size,
+  created_at::timestamptz AS created_at, used_at::timestamptz AS used_at
+FROM hagane_actions_cache_remove($1::uuid, $2::bigint, $3::text, $4::text)
+`
+
+type RemoveActionsCachesParams struct {
+	Repo uuid.UUID
+	ID   *int64
+	Key  *string
+	Ref  *string
+}
+
+type RemoveActionsCachesRow struct {
+	ID        int64
+	Key       string
+	Version   string
+	Ref       string
+	Tier      string
+	Size      int64
+	CreatedAt time.Time
+	UsedAt    time.Time
+}
+
+func (q *Queries) RemoveActionsCaches(ctx context.Context, arg RemoveActionsCachesParams) ([]RemoveActionsCachesRow, error) {
+	rows, err := q.db.Query(ctx, removeActionsCaches,
+		arg.Repo,
+		arg.ID,
+		arg.Key,
+		arg.Ref,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []RemoveActionsCachesRow{}
+	for rows.Next() {
+		var i RemoveActionsCachesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Key,
+			&i.Version,
+			&i.Ref,
+			&i.Tier,
+			&i.Size,
+			&i.CreatedAt,
+			&i.UsedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const repoArtifact = `-- name: RepoArtifact :one

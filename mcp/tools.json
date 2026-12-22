@@ -1463,6 +1463,125 @@
     }
   },
   {
+    "name": "delete_actions_cache",
+    "title": "Delete an Actions cache entry",
+    "description": "Delete an Actions cache entry. Runs still running that found it can't download it any more.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "cache_id": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "cache_id",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "cache_id": {
+          "in": "path",
+          "name": "cache_id"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "deleteActionsCache",
+      "method": "DELETE",
+      "path": "/repos/{owner}/{repo}/actions/caches/{cache_id}"
+    }
+  },
+  {
+    "name": "delete_actions_caches_by_key",
+    "title": "Delete the repo's Actions cache entries with a key",
+    "description": "Delete the repo's Actions cache entries with a key. Every committed entry with exactly this key, at every ref and tier, or only at ref: how a poisoned entry is purged. Runs still running that found one can't download it any more.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "key": {
+          "maxLength": 512,
+          "minLength": 1,
+          "type": "string"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "ref": {
+          "maxLength": 1024,
+          "minLength": 1,
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "key",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "key": {
+          "in": "query",
+          "name": "key"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "ref": {
+          "in": "query",
+          "name": "ref"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "deleteActionsCachesByKey",
+      "method": "DELETE",
+      "path": "/repos/{owner}/{repo}/actions/caches"
+    }
+  },
+  {
     "name": "delete_artifact",
     "title": "Delete an artifact",
     "description": "Delete an artifact. Before it expires. Jobs of its run still running no longer see it.",
@@ -4327,6 +4446,90 @@
       "id": "getWorkflowRun",
       "method": "GET",
       "path": "/repos/{owner}/{repo}/actions/runs/{run_number}"
+    }
+  },
+  {
+    "name": "list_actions_caches",
+    "title": "List the repo's Actions cache entries",
+    "description": "List the repo's Actions cache entries. Committed entries, newest first. A run restores from its own ref and tier, then the trusted entries of its pull request's base and of the default branch.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "cursor": {
+          "description": "Opaque cursor from a previous page's `next_cursor`.",
+          "maxLength": 512,
+          "type": "string"
+        },
+        "key": {
+          "description": "Only entries whose key starts with this.",
+          "maxLength": 512,
+          "minLength": 1,
+          "type": "string"
+        },
+        "limit": {
+          "default": 30,
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "ref": {
+          "description": "Only entries at this full ref (refs/heads/main, refs/pull/1/head).",
+          "maxLength": 1024,
+          "minLength": 1,
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "cursor": {
+          "in": "query",
+          "name": "cursor"
+        },
+        "key": {
+          "in": "query",
+          "name": "key"
+        },
+        "limit": {
+          "in": "query",
+          "name": "limit"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "ref": {
+          "in": "query",
+          "name": "ref"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "listActionsCaches",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/actions/caches"
     }
   },
   {

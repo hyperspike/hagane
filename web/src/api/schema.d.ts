@@ -3209,6 +3209,59 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/repos/{owner}/{repo}/actions/caches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List the repo's Actions cache entries
+         * @description Committed entries, newest first. A run restores from its own ref and tier, then the trusted entries of its pull request's base and of the default branch.
+         */
+        get: operations["listActionsCaches"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete the repo's Actions cache entries with a key
+         * @description Every committed entry with exactly this key, at every ref and tier, or only at ref: how a poisoned entry is purged. Runs still running that found one can't download it any more.
+         */
+        delete: operations["deleteActionsCachesByKey"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/actions/caches/{cache_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                cache_id: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete an Actions cache entry
+         * @description Runs still running that found it can't download it any more.
+         */
+        delete: operations["deleteActionsCache"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/repos/{owner}/{repo}/actions/trusted": {
         parameters: {
             query?: never;
@@ -5325,6 +5378,34 @@ export interface components {
         };
         WorkflowArtifactPage: {
             items: components["schemas"]["WorkflowArtifact"][];
+        };
+        /** @description An entry a job saved with actions/cache. Runs of trust trusted and default save trusted entries; fork pull requests' and agents' runs save isolated ones, which no trusted run restores. */
+        ActionsCache: {
+            /** Format: int64 */
+            id: number;
+            key: string;
+            /** @description The client's hash of its paths and compression: a restore must match it. */
+            version: string;
+            /** @description The full ref of the run that saved it. */
+            ref: string;
+            /** @enum {string} */
+            tier: "trusted" | "isolated";
+            /**
+             * Format: int64
+             * @description Its bytes.
+             */
+            size: number;
+            /** Format: date-time */
+            created_at: string;
+            /**
+             * Format: date-time
+             * @description When a run last found it: unused for 7 days, it's deleted.
+             */
+            last_accessed_at: string;
+        };
+        ActionsCachePage: {
+            items: components["schemas"]["ActionsCache"][];
+            next_cursor?: string;
         };
         JobLog: {
             lines: components["schemas"]["JobLogLine"][];
@@ -13291,6 +13372,94 @@ export interface operations {
                 content: {
                     "application/octet-stream": string;
                 };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listActionsCaches: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["CursorParam"];
+                limit?: components["parameters"]["LimitParam"];
+                /** @description Only entries whose key starts with this. */
+                key?: string;
+                /** @description Only entries at this full ref (refs/heads/main, refs/pull/1/head). */
+                ref?: string;
+            };
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of entries. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActionsCachePage"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    deleteActionsCachesByKey: {
+        parameters: {
+            query: {
+                key: string;
+                ref?: string;
+            };
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The entries deleted. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActionsCachePage"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    deleteActionsCache: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                cache_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             404: components["responses"]["NotFoundResponse"];
             default: components["responses"]["ErrorResponse"];

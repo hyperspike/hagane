@@ -6081,6 +6081,112 @@ paths:
           $ref: '#/components/responses/NotFoundResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/actions/caches:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+    get:
+      operationId: listActionsCaches
+      summary: List the repo's Actions cache entries
+      description: Committed entries, newest first. A run restores from its own ref and tier, then the trusted entries of its pull request's base and of the default branch.
+      tags:
+        - actions
+      x-permission: repo.actions.read
+      x-surface: both
+      x-agent: allow
+      parameters:
+        - $ref: '#/components/parameters/CursorParam'
+        - $ref: '#/components/parameters/LimitParam'
+        - name: key
+          in: query
+          description: Only entries whose key starts with this.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 512
+        - name: ref
+          in: query
+          description: Only entries at this full ref (refs/heads/main, refs/pull/1/head).
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 1024
+      responses:
+        '200':
+          description: A page of entries.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActionsCachePage'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    delete:
+      operationId: deleteActionsCachesByKey
+      summary: Delete the repo's Actions cache entries with a key
+      description: 'Every committed entry with exactly this key, at every ref and tier, or only at ref: how a poisoned entry is purged. Runs still running that found one can''t download it any more.'
+      tags:
+        - actions
+      x-permission: repo.actions.write
+      x-surface: both
+      x-agent: allow
+      x-audit:
+        event: workflow.cache.deleted
+      parameters:
+        - name: key
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 512
+        - name: ref
+          in: query
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 1024
+      responses:
+        '200':
+          description: The entries deleted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActionsCachePage'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/actions/caches/{cache_id}:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - name: cache_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+          minimum: 1
+    delete:
+      operationId: deleteActionsCache
+      summary: Delete an Actions cache entry
+      description: Runs still running that found it can't download it any more.
+      tags:
+        - actions
+      x-permission: repo.actions.write
+      x-surface: both
+      x-agent: allow
+      x-audit:
+        event: workflow.cache.deleted
+      responses:
+        '204':
+          description: Deleted.
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /repos/{owner}/{repo}/actions/trusted:
     parameters:
       - $ref: '#/components/parameters/OwnerParam'
@@ -10619,6 +10725,57 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/WorkflowArtifact'
+    ActionsCache:
+      type: object
+      description: An entry a job saved with actions/cache. Runs of trust trusted and default save trusted entries; fork pull requests' and agents' runs save isolated ones, which no trusted run restores.
+      required:
+        - id
+        - key
+        - version
+        - ref
+        - tier
+        - size
+        - created_at
+        - last_accessed_at
+      properties:
+        id:
+          type: integer
+          format: int64
+        key:
+          type: string
+        version:
+          type: string
+          description: 'The client''s hash of its paths and compression: a restore must match it.'
+        ref:
+          type: string
+          description: The full ref of the run that saved it.
+        tier:
+          type: string
+          enum:
+            - trusted
+            - isolated
+        size:
+          type: integer
+          format: int64
+          description: Its bytes.
+        created_at:
+          type: string
+          format: date-time
+        last_accessed_at:
+          type: string
+          format: date-time
+          description: 'When a run last found it: unused for 7 days, it''s deleted.'
+    ActionsCachePage:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ActionsCache'
+        next_cursor:
+          type: string
     JobLog:
       type: object
       required:
