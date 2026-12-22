@@ -316,3 +316,19 @@ export const keyName = (key: string) => {
   const i = key.lastIndexOf("::");
   return i < 0 ? key : key.slice(i + 2);
 };
+
+// ---- code search ---------------------------------------------------------
+
+// Lines matched in path and line order, as runs by file.
+export function byFile<M extends { file: string }>(matches: readonly M[]): { file: string; matches: M[] }[] {
+  const out: { file: string; matches: M[] }[] = [];
+  for (const m of matches) {
+    const last = out.at(-1);
+    if (last?.file === m.file) last.matches.push(m);
+    else out.push({ file: m.file, matches: [m] });
+  }
+  return out;
+}
+
+export type SearchMode = "names" | "text" | "meaning";
+export const searchMode = (v: string): SearchMode => (v === "text" || v === "meaning" ? v : "names");

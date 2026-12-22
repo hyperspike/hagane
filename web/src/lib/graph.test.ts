@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { communitiesById, edgeLabel, formatCount, groupNeighbors, hubScore, isNoGraph, kindLabel, keyName, layoutSubgraph, parseAnswer, pathSentence, reportState, share, topKinds } from "./graph.ts";
+import { communitiesById, edgeLabel, formatCount, groupNeighbors, hubScore, isNoGraph, kindLabel, byFile, keyName, layoutSubgraph, parseAnswer, pathSentence, reportState, searchMode, share, topKinds } from "./graph.ts";
 
 test("isNoGraph", () => {
   assert.equal(isNoGraph({ status: 404, problem: { code: "graph_not_built" } }), true);
@@ -152,4 +152,13 @@ test("parseAnswer", () => {
   assert.deepEqual(a.other, ["budget reached"]);
   assert.equal(keyName("internal/server::Graph.Impact"), "Graph.Impact");
   assert.equal(keyName("README.md"), "README.md");
+});
+
+test("byFile and searchMode", () => {
+  const m = [{ file: "a", line: 1 }, { file: "a", line: 9 }, { file: "b", line: 2 }];
+  assert.deepEqual(byFile(m).map((g) => [g.file, g.matches.map((x) => x.line)]), [["a", [1, 9]], ["b", [2]]]);
+  assert.deepEqual(byFile([]), []);
+  assert.equal(searchMode("text"), "text");
+  assert.equal(searchMode("meaning"), "meaning");
+  assert.equal(searchMode("bogus"), "names");
 });
