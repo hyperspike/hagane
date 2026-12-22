@@ -67,6 +67,13 @@ var (
 	ErrNoNode = errors.New("no such node")
 )
 
+// NoGraphError is ErrNoGraph for a branch other than the one a read
+// names first, such as a comparison's head.
+type NoGraphError struct{ Branch string }
+
+func (e *NoGraphError) Error() string        { return "no code graph for " + e.Branch }
+func (e *NoGraphError) Is(target error) bool { return target == ErrNoGraph }
+
 // GraphInvalid is a graph read refused as asked: a name that matches
 // several nodes, or a change with neither files nor a head graph. Msg says
 // how to ask instead, and is the problem's detail (400).
@@ -105,6 +112,9 @@ func graphBranch(r *repoRow, ref string) (string, error) {
 
 // graphError maps the Graph's errors onto problems.
 func graphError(err error, branch string) error {
+	if ng := (*NoGraphError)(nil); errors.As(err, &ng) {
+		return noGraph(ng.Branch)
+	}
 	switch {
 	case errors.Is(err, ErrNoGraph):
 		return noGraph(branch)

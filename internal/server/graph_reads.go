@@ -23,6 +23,11 @@ type GraphReads interface {
 	Cycles(ctx context.Context, repo GraphRepo, p api.ListGraphCyclesParams) (api.GraphCycleList, error)
 	Query(ctx context.Context, repo GraphRepo, p api.QueryGraphParams) (api.GraphQueryResult, error)
 	Source(ctx context.Context, repo GraphRepo, key string, p api.GetGraphSourceParams) (api.GraphSource, error)
+	Lookup(ctx context.Context, repo GraphRepo, p api.LookupGraphParams) (api.GraphLookup, error)
+	Rules(ctx context.Context, repo GraphRepo, p api.CheckGraphRulesParams) (api.GraphRules, error)
+	// Compare and BranchImpact have p.Base resolved, as the others p.Ref.
+	Compare(ctx context.Context, repo GraphRepo, p api.CompareGraphBranchesParams) (api.GraphCompare, error)
+	BranchImpact(ctx context.Context, repo GraphRepo, p api.GetGraphImpactParams) (api.GraphImpact, error)
 }
 
 // GraphReadsUnimplemented answers every read with ErrNoGraph, for a Graph
@@ -75,6 +80,22 @@ func (GraphReadsUnimplemented) Query(context.Context, GraphRepo, api.QueryGraphP
 
 func (GraphReadsUnimplemented) Source(context.Context, GraphRepo, string, api.GetGraphSourceParams) (api.GraphSource, error) {
 	return api.GraphSource{}, ErrNoGraph
+}
+
+func (GraphReadsUnimplemented) Lookup(context.Context, GraphRepo, api.LookupGraphParams) (api.GraphLookup, error) {
+	return api.GraphLookup{}, ErrNoGraph
+}
+
+func (GraphReadsUnimplemented) Rules(context.Context, GraphRepo, api.CheckGraphRulesParams) (api.GraphRules, error) {
+	return api.GraphRules{}, ErrNoGraph
+}
+
+func (GraphReadsUnimplemented) Compare(context.Context, GraphRepo, api.CompareGraphBranchesParams) (api.GraphCompare, error) {
+	return api.GraphCompare{}, ErrNoGraph
+}
+
+func (GraphReadsUnimplemented) BranchImpact(context.Context, GraphRepo, api.GetGraphImpactParams) (api.GraphImpact, error) {
+	return api.GraphImpact{}, ErrNoGraph
 }
 
 // graphRead is a graph read's common part: it resolves ref to a branch,
@@ -245,4 +266,61 @@ func (s *Server) GetGraphSource(ctx context.Context, req api.GetGraphSourceReque
 		return api.GetGraphSource304Response{Headers: api.NotModifiedResponseResponseHeaders{ETag: etag}}, err
 	}
 	return api.GetGraphSource200JSONResponse{Body: body, Headers: api.GetGraphSource200ResponseHeaders{ETag: etag, CacheControl: cacheRevalidate}}, nil
+}
+
+// LookupGraph is the lookupGraph operation.
+func (s *Server) LookupGraph(ctx context.Context, req api.LookupGraphRequestObject) (api.LookupGraphResponseObject, error) {
+	p := req.Params
+	body, etag, same, err := graphRead(s, ctx, &p.Ref, "graph-lookup", p.IfNoneMatch, func(repo GraphRepo) (api.GraphLookup, error) {
+		return s.graph.Lookup(ctx, repo, p)
+	})
+	if err != nil || same {
+		return api.LookupGraph304Response{Headers: api.NotModifiedResponseResponseHeaders{ETag: etag}}, err
+	}
+	return api.LookupGraph200JSONResponse{Body: body, Headers: api.LookupGraph200ResponseHeaders{ETag: etag, CacheControl: cacheRevalidate}}, nil
+}
+
+// CheckGraphRules is the checkGraphRules operation.
+func (s *Server) CheckGraphRules(ctx context.Context, req api.CheckGraphRulesRequestObject) (api.CheckGraphRulesResponseObject, error) {
+	p := req.Params
+	if p.Baseline != "" && !validBranch(p.Baseline) {
+		return nil, invalid("baseline", "not a branch name")
+	}
+	body, etag, same, err := graphRead(s, ctx, &p.Ref, "graph-rules", p.IfNoneMatch, func(repo GraphRepo) (api.GraphRules, error) {
+		return s.graph.Rules(ctx, repo, p)
+	})
+	if err != nil || same {
+		return api.CheckGraphRules304Response{Headers: api.NotModifiedResponseResponseHeaders{ETag: etag}}, err
+	}
+	return api.CheckGraphRules200JSONResponse{Body: body, Headers: api.CheckGraphRules200ResponseHeaders{ETag: etag, CacheControl: cacheRevalidate}}, nil
+}
+
+// CompareGraphBranches is the compareGraphBranches operation.
+func (s *Server) CompareGraphBranches(ctx context.Context, req api.CompareGraphBranchesRequestObject) (api.CompareGraphBranchesResponseObject, error) {
+	p := req.Params
+	if !validBranch(p.Head) {
+		return nil, invalid("head", "not a branch name")
+	}
+	body, etag, same, err := graphRead(s, ctx, &p.Base, "graph-compare", p.IfNoneMatch, func(repo GraphRepo) (api.GraphCompare, error) {
+		return s.graph.Compare(ctx, repo, p)
+	})
+	if err != nil || same {
+		return api.CompareGraphBranches304Response{Headers: api.NotModifiedResponseResponseHeaders{ETag: etag}}, err
+	}
+	return api.CompareGraphBranches200JSONResponse{Body: body, Headers: api.CompareGraphBranches200ResponseHeaders{ETag: etag, CacheControl: cacheRevalidate}}, nil
+}
+
+// GetGraphImpact is the getGraphImpact operation.
+func (s *Server) GetGraphImpact(ctx context.Context, req api.GetGraphImpactRequestObject) (api.GetGraphImpactResponseObject, error) {
+	p := req.Params
+	if p.Head != "" && !validBranch(p.Head) {
+		return nil, invalid("head", "not a branch name")
+	}
+	body, etag, same, err := graphRead(s, ctx, &p.Base, "graph-impact", p.IfNoneMatch, func(repo GraphRepo) (api.GraphImpact, error) {
+		return s.graph.BranchImpact(ctx, repo, p)
+	})
+	if err != nil || same {
+		return api.GetGraphImpact304Response{Headers: api.NotModifiedResponseResponseHeaders{ETag: etag}}, err
+	}
+	return api.GetGraphImpact200JSONResponse{Body: body, Headers: api.GetGraphImpact200ResponseHeaders{ETag: etag, CacheControl: cacheRevalidate}}, nil
 }

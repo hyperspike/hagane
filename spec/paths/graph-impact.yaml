@@ -1,0 +1,53 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/OwnerParam'
+  - $ref: '../openapi.yaml#/components/parameters/RepoParam'
+get:
+  operationId: getGraphImpact
+  summary: Get a change's impact on a code graph
+  description: |
+    Assess a change: the declarations it changes in the base branch, what
+    depends on them within `depth` hops (by file), the tests that depend on
+    them and the commands that run just those, and the communities touched.
+    With `head`, that branch's graph is compared with the base's, so only
+    changed declarations count; with `file`, every declaration in a changed
+    file counts. `changes_with` lists files that usually change with a
+    changed one but that the change leaves alone: check whether the other
+    side needs the same change. For a pull request, getPullImpact reads its
+    files for you.
+  tags: [graph]
+  x-permission: repo.contents.read
+  x-surface: both
+  x-agent: allow
+  parameters:
+    - name: base
+      in: query
+      description: 'The branch the change merges into; empty is the default branch.'
+      schema: {type: string, maxLength: 255}
+    - name: head
+      in: query
+      description: 'The change''s branch, when it has a graph.'
+      schema: {type: string, maxLength: 255}
+    - name: file
+      in: query
+      style: form
+      explode: true
+      description: 'The change''s paths. Repeat it for several.'
+      schema: {type: array, maxItems: 300, items: {type: string, minLength: 1, maxLength: 1000}}
+    - name: depth
+      in: query
+      description: 'Hops back along dependency edges.'
+      schema: {type: integer, minimum: 1, maximum: 4, default: 2}
+    - $ref: '../openapi.yaml#/components/parameters/IfNoneMatchParam'
+  responses:
+    '200':
+      description: The impact.
+      headers:
+        ETag: {$ref: '../openapi.yaml#/components/headers/ETag'}
+        Cache-Control: {$ref: '../openapi.yaml#/components/headers/CacheControl'}
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/GraphImpact'}
+    '304': {$ref: '../openapi.yaml#/components/responses/NotModifiedResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

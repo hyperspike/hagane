@@ -494,6 +494,14 @@ paths:
     $ref: paths/graph-cycles.yaml
   /repos/{owner}/{repo}/graph/query:
     $ref: paths/graph-query.yaml
+  /repos/{owner}/{repo}/graph/lookup:
+    $ref: paths/graph-lookup.yaml
+  /repos/{owner}/{repo}/graph/compare:
+    $ref: paths/graph-compare.yaml
+  /repos/{owner}/{repo}/graph/impact:
+    $ref: paths/graph-impact.yaml
+  /repos/{owner}/{repo}/graph/rules:
+    $ref: paths/graph-rules.yaml
   /repos/{owner}/{repo}/pulls/{number}/impact:
     $ref: paths/repo-pull-impact.yaml
   /user/approvals:
@@ -1352,6 +1360,24 @@ components:
       $ref: components/graph.yaml#/GraphQueryResult
     GraphSource:
       $ref: components/graph.yaml#/GraphSource
+    GraphNodeChange:
+      $ref: components/graph.yaml#/GraphNodeChange
+    GraphEdgeChange:
+      $ref: components/graph.yaml#/GraphEdgeChange
+    GraphFileChange:
+      $ref: components/graph.yaml#/GraphFileChange
+    GraphRuleViolation:
+      $ref: components/graph.yaml#/GraphRuleViolation
+    GraphRulesChange:
+      $ref: components/graph.yaml#/GraphRulesChange
+    GraphCompare:
+      $ref: components/graph.yaml#/GraphCompare
+    GraphRuleResult:
+      $ref: components/graph.yaml#/GraphRuleResult
+    GraphRules:
+      $ref: components/graph.yaml#/GraphRules
+    GraphLookup:
+      $ref: components/graph.yaml#/GraphLookup
     Team:
       $ref: components/teams.yaml#/Team
     TeamPage:

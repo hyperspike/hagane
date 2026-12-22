@@ -32,9 +32,70 @@ func newGraphHarness(t *testing.T) *harness {
 			servertest.GoFile("lib/lib.go", []string{"Run", "Helper"}, map[string]string{"Run": "lib/util.go::Clean"}),
 			servertest.GoFile("lib/util.go", []string{"Clean"}, nil),
 		})
+	// feature/x adds lib/extra.go, whose Extra calls Run.
+	servertest.IngestGraph(t, cg, fixture.RepoWidgets, fixture.OrgAcme, "widgets", "feature/x", s.Git.Tip(fixture.RepoWidgets, "feature/x"),
+		[]codegraph.File{
+			servertest.GoFile("app/main.go", []string{"main"}, map[string]string{"main": "lib/lib.go::Run"}),
+			servertest.GoFile("lib/lib.go", []string{"Run", "Helper"}, map[string]string{"Run": "lib/util.go::Clean"}),
+			servertest.GoFile("lib/util.go", []string{"Clean"}, nil),
+			servertest.GoFile("lib/extra.go", []string{"Extra"}, map[string]string{"Extra": "lib/lib.go::Run"}),
+		})
 	ts := httptest.NewServer(newConformance(t).wrap(server.New(s.Server)))
 	t.Cleanup(ts.Close)
 	return &harness{t: t, srv: s, ts: ts}
+}
+
+// TestGraphChangeReads: lookups, a comparison of two branches, a change's
+// impact by branch, and the rules, against a real graph.
+func TestGraphChangeReads(t *testing.T) {
+	h := newGraphHarness(t)
+	bob := h.as(fixture.TokenBob)
+
+	for op, want := range map[string]string{
+		"def":     "lib/lib.go:1  function  Run  func Run()",
+		"callers": "app/main.go:3  function  main",
+		"callees": "lib/util.go:1  function  Clean",
+	} {
+		r, err := bob.LookupGraphWithResponse(ctx, "acme", "widgets", &client.LookupGraphParams{Op: client.LookupGraphParamsOp(op), Node: "Run"})
+		if err != nil || r.StatusCode() != 200 || !strings.HasPrefix(r.JSON200.Text, "# untrusted data") || !strings.Contains(r.JSON200.Text, "\n"+want+"\n") {
+			t.Errorf("lookup %s: %v %s", op, err, r.Body)
+		}
+	}
+	r, err := bob.LookupGraphWithResponse(ctx, "acme", "widgets", &client.LookupGraphParams{Op: "chain", Node: "app/main.go::main", To: ptr("Clean")})
+	if err != nil || r.StatusCode() != 200 || strings.Count(r.JSON200.Text, "via calls") != 2 {
+		t.Errorf("lookup chain: %v %s", err, r.Body)
+	}
+	if r, _ := bob.LookupGraphWithResponse(ctx, "acme", "widgets", &client.LookupGraphParams{Op: "chain", Node: "Run"}); r.StatusCode() != 400 {
+		t.Errorf("chain without to: %d %s", r.StatusCode(), r.Body)
+	}
+
+	cmp, err := bob.CompareGraphBranchesWithResponse(ctx, "acme", "widgets", &client.CompareGraphBranchesParams{Head: "feature/x"})
+	if err != nil || cmp.StatusCode() != 200 || cmp.JSON200.BaseRef != "main" || cmp.JSON200.Nodes.Added != 2 || cmp.JSON200.Edges.Added == 0 {
+		t.Fatalf("compare: %v %s", err, cmp.Body)
+	}
+	// A head with no graph is named as the branch without one.
+	if r, _ := bob.CompareGraphBranchesWithResponse(ctx, "acme", "widgets", &client.CompareGraphBranchesParams{Head: "nope"}); r.StatusCode() != 404 ||
+		code(t, r.Body) != "graph_not_built" || !strings.Contains(string(r.Body), "nope") {
+		t.Fatalf("compare with no head graph: %d %s", r.StatusCode(), r.Body)
+	}
+
+	im, err := bob.GetGraphImpactWithResponse(ctx, "acme", "widgets", &client.GetGraphImpactParams{File: &[]string{"lib/util.go"}})
+	if err != nil || im.StatusCode() != 200 || im.JSON200.Mode != "files" || im.JSON200.Changed == 0 || im.JSON200.Dependents == 0 {
+		t.Fatalf("impact by files: %v %s", err, im.Body)
+	}
+	if im, err = bob.GetGraphImpactWithResponse(ctx, "acme", "widgets", &client.GetGraphImpactParams{Head: ptr("feature/x")}); err != nil ||
+		im.StatusCode() != 200 || im.JSON200.Mode != "graph" || val(im.JSON200.HeadRef) != "feature/x" {
+		t.Fatalf("impact by head: %v %s", err, im.Body)
+	}
+	if r, _ := bob.GetGraphImpactWithResponse(ctx, "acme", "widgets", nil); r.StatusCode() != 400 {
+		t.Fatalf("impact of nothing: %d %s", r.StatusCode(), r.Body)
+	}
+
+	// widgets has no .codeboard/rules: nothing to check.
+	rules, err := bob.CheckGraphRulesWithResponse(ctx, "acme", "widgets", &client.CheckGraphRulesParams{Baseline: ptr("feature/x")})
+	if err != nil || rules.StatusCode() != 200 || rules.JSON200.Summary.Rules != 0 || val(rules.JSON200.BaselineRef) != "feature/x" {
+		t.Fatalf("rules: %v %s", err, rules.Body)
+	}
 }
 
 // TestGraphReadsOnTheGraphDatabase: every graph read against a real graph,
@@ -46,7 +107,8 @@ func TestGraphReadsOnTheGraphDatabase(t *testing.T) {
 	const run, clean = "lib/lib.go::Run", "lib/util.go::Clean"
 
 	br, err := bob.ListGraphBranchesWithResponse(ctx, "acme", "widgets", nil)
-	if err != nil || br.StatusCode() != 200 || len(br.JSON200.Branches) != 1 || br.JSON200.Branches[0].CommitId != tip {
+	if err != nil || br.StatusCode() != 200 || len(br.JSON200.Branches) != 2 || !slices.ContainsFunc(br.JSON200.Branches,
+		func(b client.GraphBranch) bool { return b.Ref == "main" && b.CommitId == tip }) {
 		t.Fatalf("branches: %v %s", err, br.Body)
 	}
 
@@ -137,7 +199,7 @@ func TestGraphReadsOnTheGraphDatabase(t *testing.T) {
 	if r, _ := bob.ListGraphDependentsWithResponse(ctx, "acme", "widgets", "lib/gone.go::Gone", nil); r.StatusCode() != 404 || code(t, r.Body) != "not_found" {
 		t.Fatalf("no such node: %d %s", r.StatusCode(), r.Body)
 	}
-	if r, _ := bob.ListGraphHubsWithResponse(ctx, "acme", "widgets", &client.ListGraphHubsParams{Ref: ptr("feature/x")}); r.StatusCode() != 404 || code(t, r.Body) != "graph_not_built" {
+	if r, _ := bob.ListGraphHubsWithResponse(ctx, "acme", "widgets", &client.ListGraphHubsParams{Ref: ptr("dev")}); r.StatusCode() != 404 || code(t, r.Body) != "graph_not_built" {
 		t.Fatalf("no graph: %d %s", r.StatusCode(), r.Body)
 	}
 	carol := h.as(fixture.TokenCarol)

@@ -443,6 +443,88 @@
     }
   },
   {
+    "name": "check_graph_rules",
+    "title": "Check a branch's architecture rules",
+    "description": "Check a branch's architecture rules. Check the repo's architecture rules (.codeboard/rules, versioned with\nthe code) against a branch's graph: `forbid A -\u003e B` (no module matching A\nreaches one matching B through imports; `forbid direct` counts direct\nimports only; `except C` exempts importers matching C), `allow B \u003c- A1 A2`\n(only those may import B), `acyclic A`, and declared components\n(`component NAME PATTERN...` with `depends A -\u003e B C`). Patterns are globs\nover module keys, `dep:ECO:NAME`, `crate:NAME` and `std:ECO:PATH`. Each\nrule holds, is violated (with one shortest import chain per violation,\nfile and line per hop) or is invalid. With `baseline`, violations that\nbranch also has are marked `in_baseline`, and only the others are new.\nCheck before adding an import across packages.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "baseline": {
+          "description": "A branch whose violations already exist.",
+          "maxLength": 255,
+          "type": "string"
+        },
+        "if_none_match": {
+          "description": "An `ETag` from an earlier read; 304 when it still holds.",
+          "type": "string"
+        },
+        "limit": {
+          "default": 20,
+          "description": "The most violations listed per rule, new ones first.",
+          "maximum": 200,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "ref": {
+          "description": "A branch name; empty is the default branch. Graphs are kept for branch heads only.",
+          "maxLength": 255,
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "baseline": {
+          "in": "query",
+          "name": "baseline"
+        },
+        "if_none_match": {
+          "in": "header",
+          "name": "If-None-Match"
+        },
+        "limit": {
+          "in": "query",
+          "name": "limit"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "ref": {
+          "in": "query",
+          "name": "ref"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "checkGraphRules",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/graph/rules"
+    }
+  },
+  {
     "name": "compare_commits",
     "title": "Compare two revisions",
     "description": "Compare two revisions. The compare page, and a pull request's header and file tree: gitdb\n`ViewService.GetCompareView`. Patches are paged with listCompareFiles,\nusing `diff_base_id` and `head_id`.",
@@ -532,6 +614,90 @@
       "id": "compareCommits",
       "method": "GET",
       "path": "/repos/{owner}/{repo}/compare"
+    }
+  },
+  {
+    "name": "compare_graph_branches",
+    "title": "Compare two branches' code graphs",
+    "description": "Compare two branches' code graphs. Compare two branches' code graphs: nodes added, removed or changed\n(signature or kind), and edges added or removed, with counts per file.\nRewired edges, which connect code present on both branches, come first:\nthey are the new or dropped dependencies. Use it to review what a branch\nchanges structurally before merging it. `rules` lists the head's\narchitecture rule violations it introduces and fixes.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "base": {
+          "description": "The branch to compare it with; empty is the default branch.",
+          "maxLength": 255,
+          "type": "string"
+        },
+        "head": {
+          "description": "The branch to compare, such as a feature branch.",
+          "maxLength": 255,
+          "minLength": 1,
+          "type": "string"
+        },
+        "if_none_match": {
+          "description": "An `ETag` from an earlier read; 304 when it still holds.",
+          "type": "string"
+        },
+        "limit": {
+          "default": 50,
+          "description": "The most node changes and edge changes listed, each.",
+          "maximum": 200,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "head",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "base": {
+          "in": "query",
+          "name": "base"
+        },
+        "head": {
+          "in": "query",
+          "name": "head"
+        },
+        "if_none_match": {
+          "in": "header",
+          "name": "If-None-Match"
+        },
+        "limit": {
+          "in": "query",
+          "name": "limit"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "compareGraphBranches",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/graph/compare"
     }
   },
   {
@@ -3421,6 +3587,102 @@
       "id": "getGraphCommunity",
       "method": "GET",
       "path": "/repos/{owner}/{repo}/graph/communities/{id}"
+    }
+  },
+  {
+    "name": "get_graph_impact",
+    "title": "Get a change's impact on a code graph",
+    "description": "Get a change's impact on a code graph. Assess a change: the declarations it changes in the base branch, what\ndepends on them within `depth` hops (by file), the tests that depend on\nthem and the commands that run just those, and the communities touched.\nWith `head`, that branch's graph is compared with the base's, so only\nchanged declarations count; with `file`, every declaration in a changed\nfile counts. `changes_with` lists files that usually change with a\nchanged one but that the change leaves alone: check whether the other\nside needs the same change. For a pull request, getPullImpact reads its\nfiles for you.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "base": {
+          "description": "The branch the change merges into; empty is the default branch.",
+          "maxLength": 255,
+          "type": "string"
+        },
+        "depth": {
+          "default": 2,
+          "description": "Hops back along dependency edges.",
+          "maximum": 4,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "file": {
+          "description": "The change's paths. Repeat it for several.",
+          "items": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 300,
+          "type": "array"
+        },
+        "head": {
+          "description": "The change's branch, when it has a graph.",
+          "maxLength": 255,
+          "type": "string"
+        },
+        "if_none_match": {
+          "description": "An `ETag` from an earlier read; 304 when it still holds.",
+          "type": "string"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "base": {
+          "in": "query",
+          "name": "base"
+        },
+        "depth": {
+          "in": "query",
+          "name": "depth"
+        },
+        "file": {
+          "in": "query",
+          "name": "file"
+        },
+        "head": {
+          "in": "query",
+          "name": "head"
+        },
+        "if_none_match": {
+          "in": "header",
+          "name": "If-None-Match"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "getGraphImpact",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/graph/impact"
     }
   },
   {
@@ -8635,6 +8897,118 @@
       "id": "lockIssue",
       "method": "PUT",
       "path": "/repos/{owner}/{repo}/issues/{number}/lock"
+    }
+  },
+  {
+    "name": "lookup_graph",
+    "title": "Look a name up in a code graph",
+    "description": "Look a name up in a code graph. Answer a point question in plain text, one line per answer, file:line\nfirst: `def` (where a name is declared, with its signature), `callers`\n(each call site), `callees` (what it calls), `importers` (each import of a\npackage, file or dependency), `tests` (the test cases that reach it, and\nthe commands that run them), `outline` (a file's declarations by line) or\n`chain` (one shortest call chain from `node` to `to`). Use it for quick\nnavigation: it costs a fraction of listGraphNeighbors' or getGraphNode's\nJSON. Inferred edges are marked [inferred N].",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "if_none_match": {
+          "description": "An `ETag` from an earlier read; 304 when it still holds.",
+          "type": "string"
+        },
+        "limit": {
+          "default": 30,
+          "description": "The most answer lines.",
+          "maximum": 200,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "node": {
+          "description": "For def, a name or fragment; otherwise a node key or a name only one node has (for outline, a file path).",
+          "maxLength": 255,
+          "minLength": 1,
+          "type": "string"
+        },
+        "op": {
+          "description": "The question.",
+          "enum": [
+            "def",
+            "callers",
+            "callees",
+            "importers",
+            "tests",
+            "outline",
+            "chain"
+          ],
+          "type": "string"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "ref": {
+          "description": "A branch name; empty is the default branch. Graphs are kept for branch heads only.",
+          "maxLength": 255,
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        },
+        "to": {
+          "description": "For chain: the node the chain ends at.",
+          "maxLength": 255,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "node",
+        "op",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "if_none_match": {
+          "in": "header",
+          "name": "If-None-Match"
+        },
+        "limit": {
+          "in": "query",
+          "name": "limit"
+        },
+        "node": {
+          "in": "query",
+          "name": "node"
+        },
+        "op": {
+          "in": "query",
+          "name": "op"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "ref": {
+          "in": "query",
+          "name": "ref"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        },
+        "to": {
+          "in": "query",
+          "name": "to"
+        }
+      },
+      "id": "lookupGraph",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/graph/lookup"
     }
   },
   {

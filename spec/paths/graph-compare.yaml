@@ -1,0 +1,45 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/OwnerParam'
+  - $ref: '../openapi.yaml#/components/parameters/RepoParam'
+get:
+  operationId: compareGraphBranches
+  summary: Compare two branches' code graphs
+  description: |
+    Compare two branches' code graphs: nodes added, removed or changed
+    (signature or kind), and edges added or removed, with counts per file.
+    Rewired edges, which connect code present on both branches, come first:
+    they are the new or dropped dependencies. Use it to review what a branch
+    changes structurally before merging it. `rules` lists the head's
+    architecture rule violations it introduces and fixes.
+  tags: [graph]
+  x-permission: repo.contents.read
+  x-surface: both
+  x-agent: allow
+  parameters:
+    - name: head
+      in: query
+      required: true
+      description: 'The branch to compare, such as a feature branch.'
+      schema: {type: string, minLength: 1, maxLength: 255}
+    - name: base
+      in: query
+      description: 'The branch to compare it with; empty is the default branch.'
+      schema: {type: string, maxLength: 255}
+    - name: limit
+      in: query
+      description: 'The most node changes and edge changes listed, each.'
+      schema: {type: integer, minimum: 1, maximum: 200, default: 50}
+    - $ref: '../openapi.yaml#/components/parameters/IfNoneMatchParam'
+  responses:
+    '200':
+      description: The comparison.
+      headers:
+        ETag: {$ref: '../openapi.yaml#/components/headers/ETag'}
+        Cache-Control: {$ref: '../openapi.yaml#/components/headers/CacheControl'}
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/GraphCompare'}
+    '304': {$ref: '../openapi.yaml#/components/responses/NotModifiedResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
