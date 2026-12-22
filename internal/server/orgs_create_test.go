@@ -85,7 +85,7 @@ func TestOrgProfile(t *testing.T) {
 		t.Fatalf("bob's %v", me.JSON200.EnterprisePermissions)
 	}
 
-	for _, n := range []string{"organizations", "enterprises", "login", "new"} {
+	for _, n := range []string{"organizations", "enterprises", "login", "new", "approvals"} {
 		c, err := alice.CreateOrganizationWithResponse(ctx, "acme", client.CreateOrganization{Login: n})
 		want(t, n, c, err, 409)
 	}
