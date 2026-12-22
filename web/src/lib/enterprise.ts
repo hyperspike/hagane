@@ -30,6 +30,9 @@ export const SECTIONS: Section[] = [
   { key: "roles", label: "Roles", icon: "people", perms: ["enterprise.roles.read"] },
   { key: "properties", label: "Custom properties", icon: "tag", perms: ["enterprise.properties.read"] },
   { key: "rules", label: "Rulesets", icon: "shield-lock", perms: ["enterprise.rulesets.read"] },
+  { key: "idps", label: "Sign-in", icon: "key", perms: ["enterprise.idps.read"] },
+  { key: "workloads", label: "Workload identity", icon: "cpu", perms: ["enterprise.spiffe.read"] },
+  { key: "holds", label: "Retention and holds", icon: "lock", perms: ["enterprise.retention.read", "enterprise.holds.read"] },
   { key: "audit", label: "Audit log", icon: "log", perms: ["enterprise.audit.read"] },
   { key: "audit-storage", label: "Audit storage", icon: "archive", perms: ["enterprise.audit.read"] },
 ];

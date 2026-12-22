@@ -15,8 +15,8 @@ import { done, failure } from "@/lib/mutate";
 const { slug, can } = useEnterprise();
 const round = ref(0);
 const deleted = useLoad(
-  () => (can("enterprise.orgs.restore") ? `${slug.value}#${round.value}` : null),
-  () => call(api.GET("/enterprises/{enterprise}/deleted-orgs", { params: { path: { enterprise: slug.value } } })),
+  () => `${slug.value}#${round.value}`,
+  () => (can("enterprise.orgs.restore") ? call(api.GET("/enterprises/{enterprise}/deleted-orgs", { params: { path: { enterprise: slug.value } } })) : Promise.resolve(null)),
 );
 const busy = ref("");
 const error = ref("");
