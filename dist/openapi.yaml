@@ -39,6 +39,11 @@ tags:
       a branch or tag are revalidated by ETag, which comes from the repo's
       gitdb generation, so a 304 costs one PostgreSQL read; reads that name
       commit ids are immutable and cached for good.
+  - name: graph
+    description: |
+      The code graph: files, symbols and the edges between them, built by
+      Hagane for each branch head (docs/design/s5-graph.md). Reads need
+      read access to the repo's contents, as the code pages do.
   - name: teams
     description: |
       Teams in an org. A team's members are members of the org, and the
@@ -8371,6 +8376,51 @@ paths:
           $ref: '#/components/responses/NotFoundResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/graph/report:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+    get:
+      operationId: getGraphReport
+      summary: Get a branch's code graph report
+      description: |
+        The repo's Graph tab: the size of the branch's code graph, its hubs,
+        communities, surprising connections and import cycles. 404 when the
+        branch has no graph yet: graphs are built after a push, so a new
+        branch has none for a while.
+      tags:
+        - graph
+      x-permission: repo.contents.read
+      x-surface: both
+      x-agent: allow
+      parameters:
+        - name: ref
+          in: query
+          description: A branch name; empty is the default branch. Graphs are kept for branch heads only.
+          schema:
+            type: string
+            maxLength: 255
+        - $ref: '#/components/parameters/IfNoneMatchParam'
+      responses:
+        '200':
+          description: The report.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GraphReport'
+        '304':
+          $ref: '#/components/responses/NotModifiedResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /user/approvals:
     get:
       operationId: listMyApprovals
@@ -12995,6 +13045,235 @@ components:
         truncated:
           type: boolean
           description: The file has lines past `to_line` or the 5000-line cap.
+    GraphNode:
+      type: object
+      description: A file, symbol or other node of a code graph.
+      required:
+        - key
+        - kind
+        - name
+        - file
+        - degree
+      properties:
+        key:
+          type: string
+          description: The node's opaque key.
+        kind:
+          type: string
+          description: function, method, type, file, route, table and so on.
+        name:
+          type: string
+        qualified_name:
+          type: string
+        file:
+          type: string
+          description: Its file, relative to the root.
+        language:
+          type: string
+        start_line:
+          type: integer
+          minimum: 1
+        end_line:
+          type: integer
+          minimum: 1
+        degree:
+          type: integer
+          minimum: 0
+          description: Its edges, both ways.
+        hub_score:
+          type: number
+          format: float
+          x-go-type-skip-optional-pointer: false
+          description: PageRank over dependency edges, 1 for the average node. Absent until the graph's analytics have run.
+        community:
+          type: integer
+          description: The community it belongs to, once communities are found. 0 is a community.
+          x-go-type-skip-optional-pointer: false
+    GraphCommunity:
+      type: object
+      description: A cluster of densely connected nodes (Leiden).
+      required:
+        - id
+        - label
+        - directory
+        - size
+        - files
+      properties:
+        id:
+          type: integer
+        label:
+          type: string
+          description: Generated without a model, from where its best-connected members live and their names.
+        directory:
+          type: string
+          description: Where most of its nodes live.
+        size:
+          type: integer
+          format: int64
+          description: Its nodes.
+        files:
+          type: integer
+          format: int64
+    GraphEndpoint:
+      type: object
+      description: One end of an edge in a report, with its community.
+      required:
+        - key
+        - kind
+        - file
+        - community
+        - community_label
+      properties:
+        key:
+          type: string
+        kind:
+          type: string
+        file:
+          type: string
+        community:
+          type: integer
+        community_label:
+          type: string
+    GraphSurprise:
+      type: object
+      description: An edge between two communities that rarely connect, worth a look.
+      required:
+        - src
+        - dst
+        - edge_kind
+        - file
+        - why
+      properties:
+        src:
+          $ref: '#/components/schemas/GraphEndpoint'
+        dst:
+          $ref: '#/components/schemas/GraphEndpoint'
+        edge_kind:
+          type: string
+        file:
+          type: string
+          description: Where the edge is made.
+        line:
+          type: integer
+          minimum: 1
+        why:
+          type: string
+          description: What makes it surprising, in a sentence.
+    GraphCycleHop:
+      type: object
+      required:
+        - from
+        - to
+        - file
+      properties:
+        from:
+          type: string
+        to:
+          type: string
+        file:
+          type: string
+          description: The file whose import makes the hop.
+        line:
+          type: integer
+          minimum: 1
+    GraphCycle:
+      type: object
+      description: Modules that import each other in a loop. Imports from test code are left out.
+      required:
+        - members
+        - path
+      properties:
+        members:
+          type: array
+          description: Packages where the language has them, files otherwise. Sorted.
+          items:
+            type: string
+        path:
+          type: array
+          description: One shortest loop through the cycle, from its first member back to it.
+          items:
+            $ref: '#/components/schemas/GraphCycleHop'
+    GraphStats:
+      type: object
+      required:
+        - files
+        - nodes
+        - edges
+        - nodes_by_kind
+      properties:
+        files:
+          type: integer
+          format: int64
+        nodes:
+          type: integer
+          format: int64
+        edges:
+          type: integer
+          format: int64
+        nodes_by_kind:
+          type: object
+          additionalProperties:
+            type: integer
+            format: int64
+    GraphReport:
+      type: object
+      description: |
+        A branch's code graph at a glance: its size, the code most else depends
+        on, its communities, surprising connections and import cycles. Hubs,
+        communities and surprises are empty while `analytics_pending`.
+      required:
+        - ref
+        - commit_id
+        - updated_at
+        - analytics_pending
+        - refreshing
+        - stats
+        - hubs
+        - communities
+        - surprises
+        - import_cycles
+        - cycles
+      properties:
+        ref:
+          type: string
+          description: The branch.
+        commit_id:
+          type: string
+          description: The commit the graph reflects, which can trail the branch.
+        updated_at:
+          type: string
+          format: date-time
+        analytics_pending:
+          type: boolean
+          description: The latest build's analytics (degrees, hubs, communities) have not run yet.
+        refreshing:
+          type: boolean
+          description: Analytics are running again on an unchanged graph; hubs and communities may still change.
+        stats:
+          $ref: '#/components/schemas/GraphStats'
+        hubs:
+          type: array
+          description: The most depended-on code, test and generated code left out. Best first.
+          items:
+            $ref: '#/components/schemas/GraphNode'
+        communities:
+          type: array
+          description: Largest first.
+          items:
+            $ref: '#/components/schemas/GraphCommunity'
+        surprises:
+          type: array
+          description: Most surprising first.
+          items:
+            $ref: '#/components/schemas/GraphSurprise'
+        import_cycles:
+          type: integer
+          minimum: 0
+          description: Import cycles in all; `cycles` shows the largest few.
+        cycles:
+          type: array
+          items:
+            $ref: '#/components/schemas/GraphCycle'
     Team:
       type: object
       required:

@@ -39,6 +39,11 @@ tags:
       a branch or tag are revalidated by ETag, which comes from the repo's
       gitdb generation, so a 304 costs one PostgreSQL read; reads that name
       commit ids are immutable and cached for good.
+  - name: graph
+    description: |
+      The code graph: files, symbols and the edges between them, built by
+      Hagane for each branch head (docs/design/s5-graph.md). Reads need
+      read access to the repo's contents, as the code pages do.
   - name: teams
     description: |
       Teams in an org. A team's members are members of the org, and the
@@ -461,6 +466,8 @@ paths:
     $ref: paths/code-compare-files.yaml
   /repos/{owner}/{repo}/blame:
     $ref: paths/code-blame.yaml
+  /repos/{owner}/{repo}/graph/report:
+    $ref: paths/graph-report.yaml
   /user/approvals:
     $ref: paths/user-approvals.yaml
   /user/git-tokens:
@@ -1238,6 +1245,22 @@ components:
       $ref: components/code.yaml#/BlameRange
     BlameView:
       $ref: components/code.yaml#/BlameView
+    GraphNode:
+      $ref: components/graph.yaml#/GraphNode
+    GraphCommunity:
+      $ref: components/graph.yaml#/GraphCommunity
+    GraphEndpoint:
+      $ref: components/graph.yaml#/GraphEndpoint
+    GraphSurprise:
+      $ref: components/graph.yaml#/GraphSurprise
+    GraphCycleHop:
+      $ref: components/graph.yaml#/GraphCycleHop
+    GraphCycle:
+      $ref: components/graph.yaml#/GraphCycle
+    GraphStats:
+      $ref: components/graph.yaml#/GraphStats
+    GraphReport:
+      $ref: components/graph.yaml#/GraphReport
     Team:
       $ref: components/teams.yaml#/Team
     TeamPage:

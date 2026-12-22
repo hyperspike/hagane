@@ -46,6 +46,9 @@ export const compareLink = (r: RepoRef, base: string, head: string): RouteLocati
   query: { base, head },
 });
 
+// The Graph tab; no ref is the default branch.
+export const graphLink = (r: RepoRef, ref = ""): RouteLocationRaw => ({ name: "graph", params: { owner: r.owner, repo: r.repo }, query: ref ? { ref } : {} });
+
 export const settingsLink = (r: RepoRef): RouteLocationRaw => ({ name: "settings", params: { owner: r.owner, repo: r.repo } });
 export const queueLink = (r: RepoRef, branch: string): RouteLocationRaw => ({ name: "merge-queue", params: { owner: r.owner, repo: r.repo }, query: { branch } });
 export const newOrgLink: RouteLocationRaw = { name: "new-org" };

@@ -26,6 +26,9 @@ const SPIFFEAudience = "https://hagane.test"
 type Fixture struct {
 	*server.Server
 	Git *server.FakeGit
+	// Graph is the fake code graph: no branch has a graph until a test
+	// puts one.
+	Graph *server.FakeGraph
 	DB  *pgtest.DB
 	// SPIFFEClient fetches SPIFFE bundles: set its Transport to reach a
 	// test's bundle endpoint.
@@ -63,8 +66,9 @@ func NewWith(t testing.TB, git server.Git, now func() time.Time) *Fixture {
 	if err != nil {
 		t.Fatalf("servertest: blobs: %v", err)
 	}
-	s := server.NewServer(&store.Store{Pool: d.App}, git, server.Options{Now: now, SPIFFE: v, Secrets: sk, Blobs: bs})
-	return &Fixture{Server: s, DB: d, SPIFFEClient: hc, SPIFFE: v, Secrets: sk, Blobs: bs}
+	g := server.NewFakeGraph()
+	s := server.NewServer(&store.Store{Pool: d.App}, git, server.Options{Now: now, SPIFFE: v, Secrets: sk, Blobs: bs, Graph: g})
+	return &Fixture{Server: s, DB: d, SPIFFEClient: hc, SPIFFE: v, Secrets: sk, Blobs: bs, Graph: g}
 }
 
 // Audit is the whole audit log, oldest first, read past RLS.

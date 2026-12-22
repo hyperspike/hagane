@@ -3116,6 +3116,68 @@
     }
   },
   {
+    "name": "get_graph_report",
+    "title": "Get a branch's code graph report",
+    "description": "Get a branch's code graph report. The repo's Graph tab: the size of the branch's code graph, its hubs,\ncommunities, surprising connections and import cycles. 404 when the\nbranch has no graph yet: graphs are built after a push, so a new\nbranch has none for a while.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "if_none_match": {
+          "description": "An `ETag` from an earlier read; 304 when it still holds.",
+          "type": "string"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "ref": {
+          "description": "A branch name; empty is the default branch. Graphs are kept for branch heads only.",
+          "maxLength": 255,
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "if_none_match": {
+          "in": "header",
+          "name": "If-None-Match"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "ref": {
+          "in": "query",
+          "name": "ref"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "getGraphReport",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/graph/report"
+    }
+  },
+  {
     "name": "get_issue",
     "title": "Get an issue",
     "description": "Get an issue.",
