@@ -1440,6 +1440,96 @@ func (e WebhookDeliveryState) Valid() bool {
 	}
 }
 
+// Defines values for WorkflowJobStatus.
+const (
+	JobBlocked   WorkflowJobStatus = "blocked"
+	JobCancelled WorkflowJobStatus = "cancelled"
+	JobFailure   WorkflowJobStatus = "failure"
+	JobQueued    WorkflowJobStatus = "queued"
+	JobRunning   WorkflowJobStatus = "running"
+	JobSkipped   WorkflowJobStatus = "skipped"
+	JobSuccess   WorkflowJobStatus = "success"
+)
+
+// Valid indicates whether the value is a known member of the WorkflowJobStatus enum.
+func (e WorkflowJobStatus) Valid() bool {
+	switch e {
+	case JobBlocked:
+		return true
+	case JobCancelled:
+		return true
+	case JobFailure:
+		return true
+	case JobQueued:
+		return true
+	case JobRunning:
+		return true
+	case JobSkipped:
+		return true
+	case JobSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for WorkflowRunTrust.
+const (
+	TrustAgent     WorkflowRunTrust = "agent"
+	TrustDefault   WorkflowRunTrust = "default"
+	TrustFork      WorkflowRunTrust = "fork"
+	TrustTrusted   WorkflowRunTrust = "trusted"
+	TrustUntrusted WorkflowRunTrust = "untrusted"
+)
+
+// Valid indicates whether the value is a known member of the WorkflowRunTrust enum.
+func (e WorkflowRunTrust) Valid() bool {
+	switch e {
+	case TrustAgent:
+		return true
+	case TrustDefault:
+		return true
+	case TrustFork:
+		return true
+	case TrustTrusted:
+		return true
+	case TrustUntrusted:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for WorkflowRunStatus.
+const (
+	RunCancelled WorkflowRunStatus = "cancelled"
+	RunFailure   WorkflowRunStatus = "failure"
+	RunQueued    WorkflowRunStatus = "queued"
+	RunRunning   WorkflowRunStatus = "running"
+	RunSkipped   WorkflowRunStatus = "skipped"
+	RunSuccess   WorkflowRunStatus = "success"
+)
+
+// Valid indicates whether the value is a known member of the WorkflowRunStatus enum.
+func (e WorkflowRunStatus) Valid() bool {
+	switch e {
+	case RunCancelled:
+		return true
+	case RunFailure:
+		return true
+	case RunQueued:
+		return true
+	case RunRunning:
+		return true
+	case RunSkipped:
+		return true
+	case RunSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for DirectionParam.
 const (
 	DirectionParamDirectionAsc  DirectionParam = "asc"
@@ -1897,6 +1987,31 @@ func (e ListMyApprovalsParamsState) Valid() bool {
 type AcceptTransfer struct {
 	// Teams The org's teams to give a role on the repository.
 	Teams *[]TransferTeam `json:"teams,omitempty"`
+}
+
+// ActionsSecret A secret, by name; its value is never shown.
+type ActionsSecret struct {
+	CreatedAt time.Time `json:"created_at"`
+	Name      string    `json:"name"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+// ActionsSecretPage defines model for ActionsSecretPage.
+type ActionsSecretPage struct {
+	Items []ActionsSecret `json:"items"`
+}
+
+// ActionsVariable defines model for ActionsVariable.
+type ActionsVariable struct {
+	CreatedAt time.Time `json:"created_at"`
+	Name      string    `json:"name"`
+	UpdatedAt time.Time `json:"updated_at"`
+	Value     string    `json:"value"`
+}
+
+// ActionsVariablePage defines model for ActionsVariablePage.
+type ActionsVariablePage struct {
+	Items []ActionsVariable `json:"items"`
 }
 
 // AddSigningKey defines model for AddSigningKey.
@@ -3157,6 +3272,23 @@ type JWKS struct {
 	AdditionalProperties map[string]any   `json:"-"`
 }
 
+// JobLog defines model for JobLog.
+type JobLog struct {
+	// Complete The runner sent the last line: there will be no more.
+	Complete bool         `json:"complete"`
+	Lines    []JobLogLine `json:"lines"`
+
+	// NextCursor Ask from here for what follows.
+	NextCursor string `json:"next_cursor"`
+}
+
+// JobLogLine defines model for JobLogLine.
+type JobLogLine struct {
+	At      time.Time `json:"at"`
+	Content string    `json:"content"`
+	Index   int64     `json:"index"`
+}
+
 // Label defines model for Label.
 type Label struct {
 	// Archived Hidden from pickers; stays on the issues it is on.
@@ -3787,6 +3919,17 @@ type PullReviewerLogins struct {
 type PullTeamRef struct {
 	Name string `json:"name"`
 	Slug string `json:"slug"`
+}
+
+// PutActionsSecret defines model for PutActionsSecret.
+type PutActionsSecret struct {
+	// Value Sealed by the server; nothing shows it again.
+	Value string `json:"value"`
+}
+
+// PutActionsVariable defines model for PutActionsVariable.
+type PutActionsVariable struct {
+	Value string `json:"value"`
 }
 
 // ReactionContent defines model for ReactionContent.
@@ -4688,6 +4831,92 @@ type WebhookPage struct {
 	NextCursor *string   `json:"next_cursor"`
 }
 
+// WorkflowJob defines model for WorkflowJob.
+type WorkflowJob struct {
+	// Attempt Its latest task's; 0 before it first ran.
+	Attempt    int        `json:"attempt"`
+	FinishedAt *time.Time `json:"finished_at,omitempty"`
+	Id         int64      `json:"id"`
+
+	// Key Its id in the workflow, which needs: names; a matrix's jobs share it.
+	Key       string            `json:"key"`
+	Name      string            `json:"name"`
+	Needs     []string          `json:"needs"`
+	RunnerId  *int64            `json:"runner_id,omitempty"`
+	RunsOn    []string          `json:"runs_on"`
+	StartedAt *time.Time        `json:"started_at,omitempty"`
+	Status    WorkflowJobStatus `json:"status"`
+
+	// Steps Its latest task's steps, as its runner reported them.
+	Steps *[]WorkflowStep `json:"steps,omitempty"`
+}
+
+// WorkflowJobStatus defines model for WorkflowJob.Status.
+type WorkflowJobStatus string
+
+// WorkflowJobPage defines model for WorkflowJobPage.
+type WorkflowJobPage struct {
+	Items []WorkflowJob `json:"items"`
+}
+
+// WorkflowRun defines model for WorkflowRun.
+type WorkflowRun struct {
+	// Actor Who did something. Absent fields are empty, as for a principal that was purged (login "ghost").
+	Actor *PrincipalRef `json:"actor,omitempty"`
+
+	// Attempt Counts from 1; each rerun adds one.
+	Attempt   int       `json:"attempt"`
+	CreatedAt time.Time `json:"created_at"`
+
+	// Error Why the workflow couldn't run, when it couldn't.
+	Error *string `json:"error,omitempty"`
+
+	// Event What ran it: push, pull_request, ...
+	Event      string     `json:"event"`
+	FinishedAt *time.Time `json:"finished_at,omitempty"`
+	Name       string     `json:"name"`
+
+	// Number Its number in the repo.
+	Number int64  `json:"number"`
+	Ref    string `json:"ref"`
+
+	// Sha The commit it's for.
+	Sha string `json:"sha"`
+
+	// SourceSha The commit its workflow was read from: the default branch's, for a bot or agent.
+	SourceSha *string           `json:"source_sha,omitempty"`
+	StartedAt *time.Time        `json:"started_at,omitempty"`
+	Status    WorkflowRunStatus `json:"status"`
+
+	// Trust What the run was trusted with (secrets, a writing token, which runners).
+	Trust WorkflowRunTrust `json:"trust"`
+
+	// Workflow The workflow file, such as .github/workflows/ci.yml.
+	Workflow string `json:"workflow"`
+}
+
+// WorkflowRunTrust What the run was trusted with (secrets, a writing token, which runners).
+type WorkflowRunTrust string
+
+// WorkflowRunPage defines model for WorkflowRunPage.
+type WorkflowRunPage struct {
+	Items      []WorkflowRun `json:"items"`
+	NextCursor *string       `json:"next_cursor,omitempty"`
+}
+
+// WorkflowRunStatus defines model for WorkflowRunStatus.
+type WorkflowRunStatus string
+
+// WorkflowStep defines model for WorkflowStep.
+type WorkflowStep struct {
+	Id        int64      `json:"id"`
+	LogIndex  *int64     `json:"log_index,omitempty"`
+	LogLength *int64     `json:"log_length,omitempty"`
+	Result    *string    `json:"result,omitempty"`
+	StartedAt *time.Time `json:"started_at,omitempty"`
+	StoppedAt *time.Time `json:"stopped_at,omitempty"`
+}
+
 // WorkloadToken defines model for WorkloadToken.
 type WorkloadToken struct {
 	CreatedAt  time.Time          `json:"created_at"`
@@ -4711,6 +4940,9 @@ type WorkloadToken struct {
 type WorkloadTokenPage struct {
 	Items []WorkloadToken `json:"items"`
 }
+
+// ActionsNameParam defines model for ActionsNameParam.
+type ActionsNameParam = string
 
 // ApprovalHeaderParam defines model for ApprovalHeaderParam.
 type ApprovalHeaderParam = openapi_types.UUID
@@ -4790,6 +5022,9 @@ type IssueSortParam string
 // IssueStateFilterParam defines model for IssueStateFilterParam.
 type IssueStateFilterParam string
 
+// JobIDParam defines model for JobIDParam.
+type JobIDParam = int64
+
 // LabelIDParam defines model for LabelIDParam.
 type LabelIDParam = openapi_types.UUID
 
@@ -4858,6 +5093,9 @@ type RoleNameParam = string
 
 // RulesetIDParam defines model for RulesetIDParam.
 type RulesetIDParam = openapi_types.UUID
+
+// RunNumberParam defines model for RunNumberParam.
+type RunNumberParam = int64
 
 // RunnerIDParam defines model for RunnerIDParam.
 type RunnerIDParam = int64
@@ -5163,11 +5401,31 @@ type UpdateRepositoryParams struct {
 	IfMatch *IfMatchParam `json:"If-Match,omitempty"`
 }
 
+// GetJobLogsParams defines parameters for GetJobLogs.
+type GetJobLogsParams struct {
+	// Cursor Opaque cursor from a previous page's `next_cursor`.
+	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
+
+	// Limit Lines at most; 1000 by default, 10000 at most.
+	Limit   *int `form:"limit,omitempty" json:"limit,omitempty"`
+	Attempt *int `form:"attempt,omitempty" json:"attempt,omitempty"`
+}
+
 // ListRepoRunnersParams defines parameters for ListRepoRunners.
 type ListRepoRunnersParams struct {
 	// Cursor Opaque cursor from a previous page's `next_cursor`.
 	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
 	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// ListWorkflowRunsParams defines parameters for ListWorkflowRuns.
+type ListWorkflowRunsParams struct {
+	// Cursor Opaque cursor from a previous page's `next_cursor`.
+	Cursor *CursorParam       `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *LimitParam        `form:"limit,omitempty" json:"limit,omitempty"`
+	Status *WorkflowRunStatus `form:"status,omitempty" json:"status,omitempty"`
+	Event  *string            `form:"event,omitempty" json:"event,omitempty"`
+	Sha    *string            `form:"sha,omitempty" json:"sha,omitempty"`
 }
 
 // GetBlameParams defines parameters for GetBlame.
@@ -5692,6 +5950,12 @@ type UpdateOrganizationJSONRequestBody = UpdateOrganization
 // CreateOrgRunnerTokenJSONRequestBody defines body for CreateOrgRunnerToken for application/json ContentType.
 type CreateOrgRunnerTokenJSONRequestBody = CreateRunnerToken
 
+// PutOrgSecretJSONRequestBody defines body for PutOrgSecret for application/json ContentType.
+type PutOrgSecretJSONRequestBody = PutActionsSecret
+
+// PutOrgVariableJSONRequestBody defines body for PutOrgVariable for application/json ContentType.
+type PutOrgVariableJSONRequestBody = PutActionsVariable
+
 // CreateAgentJSONRequestBody defines body for CreateAgent for application/json ContentType.
 type CreateAgentJSONRequestBody = CreateAgent
 
@@ -5754,6 +6018,12 @@ type UpdateRepositoryJSONRequestBody = UpdateRepository
 
 // CreateRepoRunnerTokenJSONRequestBody defines body for CreateRepoRunnerToken for application/json ContentType.
 type CreateRepoRunnerTokenJSONRequestBody = CreateRunnerToken
+
+// PutRepoSecretJSONRequestBody defines body for PutRepoSecret for application/json ContentType.
+type PutRepoSecretJSONRequestBody = PutActionsSecret
+
+// PutRepoVariableJSONRequestBody defines body for PutRepoVariable for application/json ContentType.
+type PutRepoVariableJSONRequestBody = PutActionsVariable
 
 // CreateBranchJSONRequestBody defines body for CreateBranch for application/json ContentType.
 type CreateBranchJSONRequestBody = CreateBranch
@@ -6873,6 +7143,66 @@ type ClientInterface interface {
 	// Corresponds with DELETE /orgs/{org}/actions/runners/{runner_id} (the `DeleteOrgRunner` operationId).
 	DeleteOrgRunner(ctx context.Context, org OrgParam, runnerId RunnerIDParam, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ListOrgSecrets List the org's (every repo's) Actions secrets
+	//
+	// Names only: a secret's value is never shown.
+	//
+	// Corresponds with GET /orgs/{org}/actions/secrets (the `ListOrgSecrets` operationId).
+	ListOrgSecrets(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteOrgSecret Remove an Actions secret
+	//
+	// Corresponds with DELETE /orgs/{org}/actions/secrets/{name} (the `DeleteOrgSecret` operationId).
+	DeleteOrgSecret(ctx context.Context, org OrgParam, name ActionsNameParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PutOrgSecretWithBody Set an Actions secret
+	//
+	// Sets it; its value is sealed, and given only to trusted runs. A repo's overrides its org's by name.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /orgs/{org}/actions/secrets/{name} (the `PutOrgSecret` operationId).
+	PutOrgSecretWithBody(ctx context.Context, org OrgParam, name ActionsNameParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PutOrgSecret Set an Actions secret
+	//
+	// Sets it; its value is sealed, and given only to trusted runs. A repo's overrides its org's by name.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /orgs/{org}/actions/secrets/{name} (the `PutOrgSecret` operationId).
+	PutOrgSecret(ctx context.Context, org OrgParam, name ActionsNameParam, body PutOrgSecretJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListOrgVariables List the org's (every repo's) Actions variables
+	//
+	// With their values.
+	//
+	// Corresponds with GET /orgs/{org}/actions/variables (the `ListOrgVariables` operationId).
+	ListOrgVariables(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteOrgVariable Remove an Actions variable
+	//
+	// Corresponds with DELETE /orgs/{org}/actions/variables/{name} (the `DeleteOrgVariable` operationId).
+	DeleteOrgVariable(ctx context.Context, org OrgParam, name ActionsNameParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PutOrgVariableWithBody Set an Actions variable
+	//
+	// Sets it; trusted runs get it in vars. A repo's overrides its org's by name.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /orgs/{org}/actions/variables/{name} (the `PutOrgVariable` operationId).
+	PutOrgVariableWithBody(ctx context.Context, org OrgParam, name ActionsNameParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PutOrgVariable Set an Actions variable
+	//
+	// Sets it; trusted runs get it in vars. A repo's overrides its org's by name.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /orgs/{org}/actions/variables/{name} (the `PutOrgVariable` operationId).
+	PutOrgVariable(ctx context.Context, org OrgParam, name ActionsNameParam, body PutOrgVariableJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListAgents List the org's agents
 	//
 	// Corresponds with GET /orgs/{org}/agents (the `ListAgents` operationId).
@@ -7507,6 +7837,13 @@ type ClientInterface interface {
 	// Corresponds with PATCH /repos/{owner}/{repo} (the `UpdateRepository` operationId).
 	UpdateRepository(ctx context.Context, owner OwnerParam, repo RepoParam, params *UpdateRepositoryParams, body UpdateRepositoryJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetJobLogs Get a job's log
+	//
+	// The log of its latest attempt (or attempt), from the cursor, as its runner sends it. Poll with next_cursor until complete.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/actions/jobs/{job_id}/logs (the `GetJobLogs` operationId).
+	GetJobLogs(ctx context.Context, owner OwnerParam, repo RepoParam, jobId JobIDParam, params *GetJobLogsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListRepoRunners List the repo's Actions runners
 	//
 	// Corresponds with GET /repos/{owner}/{repo}/actions/runners (the `ListRepoRunners` operationId).
@@ -7540,6 +7877,106 @@ type ClientInterface interface {
 	//
 	// Corresponds with DELETE /repos/{owner}/{repo}/actions/runners/{runner_id} (the `DeleteRepoRunner` operationId).
 	DeleteRepoRunner(ctx context.Context, owner OwnerParam, repo RepoParam, runnerId RunnerIDParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListWorkflowRuns List the repo's workflow runs
+	//
+	// Newest first.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/actions/runs (the `ListWorkflowRuns` operationId).
+	ListWorkflowRuns(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListWorkflowRunsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetWorkflowRun Get a workflow run
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/actions/runs/{run_number} (the `GetWorkflowRun` operationId).
+	GetWorkflowRun(ctx context.Context, owner OwnerParam, repo RepoParam, runNumber RunNumberParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CancelWorkflowRun Cancel a workflow run
+	//
+	// Its jobs not yet finished are cancelled; a runner running one stops at its next update. 409 when the run has finished.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/actions/runs/{run_number}/cancel (the `CancelWorkflowRun` operationId).
+	CancelWorkflowRun(ctx context.Context, owner OwnerParam, repo RepoParam, runNumber RunNumberParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListRunJobs List a workflow run's jobs
+	//
+	// In the order they were planned; a matrix's jobs are each one.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/actions/runs/{run_number}/jobs (the `ListRunJobs` operationId).
+	ListRunJobs(ctx context.Context, owner OwnerParam, repo RepoParam, runNumber RunNumberParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RerunWorkflowRun Run a workflow run again
+	//
+	// Every job, as a new attempt, with new tokens. 409 while it still runs.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/actions/runs/{run_number}/rerun (the `RerunWorkflowRun` operationId).
+	RerunWorkflowRun(ctx context.Context, owner OwnerParam, repo RepoParam, runNumber RunNumberParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RerunFailedJobs Run a workflow run's failed jobs again
+	//
+	// Its failed and cancelled jobs, and the jobs that need them, as a new attempt. 409 while it still runs, or when none failed.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/actions/runs/{run_number}/rerun-failed-jobs (the `RerunFailedJobs` operationId).
+	RerunFailedJobs(ctx context.Context, owner OwnerParam, repo RepoParam, runNumber RunNumberParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListRepoSecrets List the repo's Actions secrets
+	//
+	// Names only: a secret's value is never shown.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/actions/secrets (the `ListRepoSecrets` operationId).
+	ListRepoSecrets(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteRepoSecret Remove an Actions secret
+	//
+	// Corresponds with DELETE /repos/{owner}/{repo}/actions/secrets/{name} (the `DeleteRepoSecret` operationId).
+	DeleteRepoSecret(ctx context.Context, owner OwnerParam, repo RepoParam, name ActionsNameParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PutRepoSecretWithBody Set an Actions secret
+	//
+	// Sets it; its value is sealed, and given only to trusted runs. A repo's overrides its org's by name.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/actions/secrets/{name} (the `PutRepoSecret` operationId).
+	PutRepoSecretWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, name ActionsNameParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PutRepoSecret Set an Actions secret
+	//
+	// Sets it; its value is sealed, and given only to trusted runs. A repo's overrides its org's by name.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/actions/secrets/{name} (the `PutRepoSecret` operationId).
+	PutRepoSecret(ctx context.Context, owner OwnerParam, repo RepoParam, name ActionsNameParam, body PutRepoSecretJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListRepoVariables List the repo's Actions variables
+	//
+	// With their values.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/actions/variables (the `ListRepoVariables` operationId).
+	ListRepoVariables(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteRepoVariable Remove an Actions variable
+	//
+	// Corresponds with DELETE /repos/{owner}/{repo}/actions/variables/{name} (the `DeleteRepoVariable` operationId).
+	DeleteRepoVariable(ctx context.Context, owner OwnerParam, repo RepoParam, name ActionsNameParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PutRepoVariableWithBody Set an Actions variable
+	//
+	// Sets it; trusted runs get it in vars. A repo's overrides its org's by name.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/actions/variables/{name} (the `PutRepoVariable` operationId).
+	PutRepoVariableWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, name ActionsNameParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PutRepoVariable Set an Actions variable
+	//
+	// Sets it; trusted runs get it in vars. A repo's overrides its org's by name.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/actions/variables/{name} (the `PutRepoVariable` operationId).
+	PutRepoVariable(ctx context.Context, owner OwnerParam, repo RepoParam, name ActionsNameParam, body PutRepoVariableJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetBlame Blame a file
 	//
@@ -10534,6 +10971,146 @@ func (c *Client) DeleteOrgRunner(ctx context.Context, org OrgParam, runnerId Run
 	return c.Client.Do(req)
 }
 
+// ListOrgSecrets List the org's (every repo's) Actions secrets
+//
+// Names only: a secret's value is never shown.
+//
+// Corresponds with GET /orgs/{org}/actions/secrets (the `ListOrgSecrets` operationId).
+func (c *Client) ListOrgSecrets(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListOrgSecretsRequest(c.Server, org)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteOrgSecret Remove an Actions secret
+//
+// Corresponds with DELETE /orgs/{org}/actions/secrets/{name} (the `DeleteOrgSecret` operationId).
+func (c *Client) DeleteOrgSecret(ctx context.Context, org OrgParam, name ActionsNameParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteOrgSecretRequest(c.Server, org, name)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PutOrgSecretWithBody Set an Actions secret
+//
+// Sets it; its value is sealed, and given only to trusted runs. A repo's overrides its org's by name.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /orgs/{org}/actions/secrets/{name} (the `PutOrgSecret` operationId).
+func (c *Client) PutOrgSecretWithBody(ctx context.Context, org OrgParam, name ActionsNameParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPutOrgSecretRequestWithBody(c.Server, org, name, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PutOrgSecret Set an Actions secret
+//
+// Sets it; its value is sealed, and given only to trusted runs. A repo's overrides its org's by name.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /orgs/{org}/actions/secrets/{name} (the `PutOrgSecret` operationId).
+func (c *Client) PutOrgSecret(ctx context.Context, org OrgParam, name ActionsNameParam, body PutOrgSecretJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPutOrgSecretRequest(c.Server, org, name, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListOrgVariables List the org's (every repo's) Actions variables
+//
+// With their values.
+//
+// Corresponds with GET /orgs/{org}/actions/variables (the `ListOrgVariables` operationId).
+func (c *Client) ListOrgVariables(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListOrgVariablesRequest(c.Server, org)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteOrgVariable Remove an Actions variable
+//
+// Corresponds with DELETE /orgs/{org}/actions/variables/{name} (the `DeleteOrgVariable` operationId).
+func (c *Client) DeleteOrgVariable(ctx context.Context, org OrgParam, name ActionsNameParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteOrgVariableRequest(c.Server, org, name)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PutOrgVariableWithBody Set an Actions variable
+//
+// Sets it; trusted runs get it in vars. A repo's overrides its org's by name.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /orgs/{org}/actions/variables/{name} (the `PutOrgVariable` operationId).
+func (c *Client) PutOrgVariableWithBody(ctx context.Context, org OrgParam, name ActionsNameParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPutOrgVariableRequestWithBody(c.Server, org, name, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PutOrgVariable Set an Actions variable
+//
+// Sets it; trusted runs get it in vars. A repo's overrides its org's by name.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /orgs/{org}/actions/variables/{name} (the `PutOrgVariable` operationId).
+func (c *Client) PutOrgVariable(ctx context.Context, org OrgParam, name ActionsNameParam, body PutOrgVariableJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPutOrgVariableRequest(c.Server, org, name, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // ListAgents List the org's agents
 //
 // Corresponds with GET /orgs/{org}/agents (the `ListAgents` operationId).
@@ -11978,6 +12555,23 @@ func (c *Client) UpdateRepository(ctx context.Context, owner OwnerParam, repo Re
 	return c.Client.Do(req)
 }
 
+// GetJobLogs Get a job's log
+//
+// The log of its latest attempt (or attempt), from the cursor, as its runner sends it. Poll with next_cursor until complete.
+//
+// Corresponds with GET /repos/{owner}/{repo}/actions/jobs/{job_id}/logs (the `GetJobLogs` operationId).
+func (c *Client) GetJobLogs(ctx context.Context, owner OwnerParam, repo RepoParam, jobId JobIDParam, params *GetJobLogsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetJobLogsRequest(c.Server, owner, repo, jobId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // ListRepoRunners List the repo's Actions runners
 //
 // Corresponds with GET /repos/{owner}/{repo}/actions/runners (the `ListRepoRunners` operationId).
@@ -12042,6 +12636,246 @@ func (c *Client) CreateRepoRunnerToken(ctx context.Context, owner OwnerParam, re
 // Corresponds with DELETE /repos/{owner}/{repo}/actions/runners/{runner_id} (the `DeleteRepoRunner` operationId).
 func (c *Client) DeleteRepoRunner(ctx context.Context, owner OwnerParam, repo RepoParam, runnerId RunnerIDParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewDeleteRepoRunnerRequest(c.Server, owner, repo, runnerId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListWorkflowRuns List the repo's workflow runs
+//
+// Newest first.
+//
+// Corresponds with GET /repos/{owner}/{repo}/actions/runs (the `ListWorkflowRuns` operationId).
+func (c *Client) ListWorkflowRuns(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListWorkflowRunsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListWorkflowRunsRequest(c.Server, owner, repo, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetWorkflowRun Get a workflow run
+//
+// Corresponds with GET /repos/{owner}/{repo}/actions/runs/{run_number} (the `GetWorkflowRun` operationId).
+func (c *Client) GetWorkflowRun(ctx context.Context, owner OwnerParam, repo RepoParam, runNumber RunNumberParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetWorkflowRunRequest(c.Server, owner, repo, runNumber)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CancelWorkflowRun Cancel a workflow run
+//
+// Its jobs not yet finished are cancelled; a runner running one stops at its next update. 409 when the run has finished.
+//
+// Corresponds with POST /repos/{owner}/{repo}/actions/runs/{run_number}/cancel (the `CancelWorkflowRun` operationId).
+func (c *Client) CancelWorkflowRun(ctx context.Context, owner OwnerParam, repo RepoParam, runNumber RunNumberParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCancelWorkflowRunRequest(c.Server, owner, repo, runNumber)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListRunJobs List a workflow run's jobs
+//
+// In the order they were planned; a matrix's jobs are each one.
+//
+// Corresponds with GET /repos/{owner}/{repo}/actions/runs/{run_number}/jobs (the `ListRunJobs` operationId).
+func (c *Client) ListRunJobs(ctx context.Context, owner OwnerParam, repo RepoParam, runNumber RunNumberParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListRunJobsRequest(c.Server, owner, repo, runNumber)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RerunWorkflowRun Run a workflow run again
+//
+// Every job, as a new attempt, with new tokens. 409 while it still runs.
+//
+// Corresponds with POST /repos/{owner}/{repo}/actions/runs/{run_number}/rerun (the `RerunWorkflowRun` operationId).
+func (c *Client) RerunWorkflowRun(ctx context.Context, owner OwnerParam, repo RepoParam, runNumber RunNumberParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRerunWorkflowRunRequest(c.Server, owner, repo, runNumber)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RerunFailedJobs Run a workflow run's failed jobs again
+//
+// Its failed and cancelled jobs, and the jobs that need them, as a new attempt. 409 while it still runs, or when none failed.
+//
+// Corresponds with POST /repos/{owner}/{repo}/actions/runs/{run_number}/rerun-failed-jobs (the `RerunFailedJobs` operationId).
+func (c *Client) RerunFailedJobs(ctx context.Context, owner OwnerParam, repo RepoParam, runNumber RunNumberParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRerunFailedJobsRequest(c.Server, owner, repo, runNumber)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListRepoSecrets List the repo's Actions secrets
+//
+// Names only: a secret's value is never shown.
+//
+// Corresponds with GET /repos/{owner}/{repo}/actions/secrets (the `ListRepoSecrets` operationId).
+func (c *Client) ListRepoSecrets(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListRepoSecretsRequest(c.Server, owner, repo)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteRepoSecret Remove an Actions secret
+//
+// Corresponds with DELETE /repos/{owner}/{repo}/actions/secrets/{name} (the `DeleteRepoSecret` operationId).
+func (c *Client) DeleteRepoSecret(ctx context.Context, owner OwnerParam, repo RepoParam, name ActionsNameParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteRepoSecretRequest(c.Server, owner, repo, name)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PutRepoSecretWithBody Set an Actions secret
+//
+// Sets it; its value is sealed, and given only to trusted runs. A repo's overrides its org's by name.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /repos/{owner}/{repo}/actions/secrets/{name} (the `PutRepoSecret` operationId).
+func (c *Client) PutRepoSecretWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, name ActionsNameParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPutRepoSecretRequestWithBody(c.Server, owner, repo, name, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PutRepoSecret Set an Actions secret
+//
+// Sets it; its value is sealed, and given only to trusted runs. A repo's overrides its org's by name.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /repos/{owner}/{repo}/actions/secrets/{name} (the `PutRepoSecret` operationId).
+func (c *Client) PutRepoSecret(ctx context.Context, owner OwnerParam, repo RepoParam, name ActionsNameParam, body PutRepoSecretJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPutRepoSecretRequest(c.Server, owner, repo, name, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListRepoVariables List the repo's Actions variables
+//
+// With their values.
+//
+// Corresponds with GET /repos/{owner}/{repo}/actions/variables (the `ListRepoVariables` operationId).
+func (c *Client) ListRepoVariables(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListRepoVariablesRequest(c.Server, owner, repo)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteRepoVariable Remove an Actions variable
+//
+// Corresponds with DELETE /repos/{owner}/{repo}/actions/variables/{name} (the `DeleteRepoVariable` operationId).
+func (c *Client) DeleteRepoVariable(ctx context.Context, owner OwnerParam, repo RepoParam, name ActionsNameParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteRepoVariableRequest(c.Server, owner, repo, name)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PutRepoVariableWithBody Set an Actions variable
+//
+// Sets it; trusted runs get it in vars. A repo's overrides its org's by name.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /repos/{owner}/{repo}/actions/variables/{name} (the `PutRepoVariable` operationId).
+func (c *Client) PutRepoVariableWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, name ActionsNameParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPutRepoVariableRequestWithBody(c.Server, owner, repo, name, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PutRepoVariable Set an Actions variable
+//
+// Sets it; trusted runs get it in vars. A repo's overrides its org's by name.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /repos/{owner}/{repo}/actions/variables/{name} (the `PutRepoVariable` operationId).
+func (c *Client) PutRepoVariable(ctx context.Context, owner OwnerParam, repo RepoParam, name ActionsNameParam, body PutRepoVariableJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPutRepoVariableRequest(c.Server, owner, repo, name, body)
 	if err != nil {
 		return nil, err
 	}
@@ -18230,6 +19064,264 @@ func NewDeleteOrgRunnerRequest(server string, org OrgParam, runnerId RunnerIDPar
 	return req, nil
 }
 
+// NewListOrgSecretsRequest constructs an http.Request for the ListOrgSecrets method
+func NewListOrgSecretsRequest(server string, org OrgParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/actions/secrets"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewDeleteOrgSecretRequest constructs an http.Request for the DeleteOrgSecret method
+func NewDeleteOrgSecretRequest(server string, org OrgParam, name ActionsNameParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "name", name, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/actions/secrets/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewPutOrgSecretRequest calls the generic PutOrgSecret builder with application/json body
+func NewPutOrgSecretRequest(server string, org OrgParam, name ActionsNameParam, body PutOrgSecretJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewPutOrgSecretRequestWithBody(server, org, name, "application/json", bodyReader)
+}
+
+// NewPutOrgSecretRequestWithBody constructs an http.Request for the PutOrgSecret method, with any body, and a specified content type
+func NewPutOrgSecretRequestWithBody(server string, org OrgParam, name ActionsNameParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "name", name, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/actions/secrets/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewListOrgVariablesRequest constructs an http.Request for the ListOrgVariables method
+func NewListOrgVariablesRequest(server string, org OrgParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/actions/variables"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewDeleteOrgVariableRequest constructs an http.Request for the DeleteOrgVariable method
+func NewDeleteOrgVariableRequest(server string, org OrgParam, name ActionsNameParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "name", name, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/actions/variables/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewPutOrgVariableRequest calls the generic PutOrgVariable builder with application/json body
+func NewPutOrgVariableRequest(server string, org OrgParam, name ActionsNameParam, body PutOrgVariableJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewPutOrgVariableRequestWithBody(server, org, name, "application/json", bodyReader)
+}
+
+// NewPutOrgVariableRequestWithBody constructs an http.Request for the PutOrgVariable method, with any body, and a specified content type
+func NewPutOrgVariableRequestWithBody(server string, org OrgParam, name ActionsNameParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "name", name, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/actions/variables/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewListAgentsRequest constructs an http.Request for the ListAgents method
 func NewListAgentsRequest(server string, org OrgParam, params *ListAgentsParams) (*http.Request, error) {
 	var err error
@@ -21724,6 +22816,105 @@ func NewUpdateRepositoryRequestWithBody(server string, owner OwnerParam, repo Re
 	return req, nil
 }
 
+// NewGetJobLogsRequest constructs an http.Request for the GetJobLogs method
+func NewGetJobLogsRequest(server string, owner OwnerParam, repo RepoParam, jobId JobIDParam, params *GetJobLogsParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "job_id", jobId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/actions/jobs/" + pathParam2 + "/logs"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Attempt != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "attempt", *params.Attempt, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewListRepoRunnersRequest constructs an http.Request for the ListRepoRunners method
 func NewListRepoRunnersRequest(server string, owner OwnerParam, repo RepoParam, params *ListRepoRunnersParams) (*http.Request, error) {
 	var err error
@@ -21902,6 +23093,662 @@ func NewDeleteRepoRunnerRequest(server string, owner OwnerParam, repo RepoParam,
 	if err != nil {
 		return nil, err
 	}
+
+	return req, nil
+}
+
+// NewListWorkflowRunsRequest constructs an http.Request for the ListWorkflowRuns method
+func NewListWorkflowRunsRequest(server string, owner OwnerParam, repo RepoParam, params *ListWorkflowRunsParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/actions/runs"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Status != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "status", *params.Status, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Event != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "event", *params.Event, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Sha != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "sha", *params.Sha, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetWorkflowRunRequest constructs an http.Request for the GetWorkflowRun method
+func NewGetWorkflowRunRequest(server string, owner OwnerParam, repo RepoParam, runNumber RunNumberParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "run_number", runNumber, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/actions/runs/" + pathParam2
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCancelWorkflowRunRequest constructs an http.Request for the CancelWorkflowRun method
+func NewCancelWorkflowRunRequest(server string, owner OwnerParam, repo RepoParam, runNumber RunNumberParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "run_number", runNumber, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/actions/runs/" + pathParam2 + "/cancel"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewListRunJobsRequest constructs an http.Request for the ListRunJobs method
+func NewListRunJobsRequest(server string, owner OwnerParam, repo RepoParam, runNumber RunNumberParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "run_number", runNumber, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/actions/runs/" + pathParam2 + "/jobs"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewRerunWorkflowRunRequest constructs an http.Request for the RerunWorkflowRun method
+func NewRerunWorkflowRunRequest(server string, owner OwnerParam, repo RepoParam, runNumber RunNumberParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "run_number", runNumber, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/actions/runs/" + pathParam2 + "/rerun"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewRerunFailedJobsRequest constructs an http.Request for the RerunFailedJobs method
+func NewRerunFailedJobsRequest(server string, owner OwnerParam, repo RepoParam, runNumber RunNumberParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "run_number", runNumber, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/actions/runs/" + pathParam2 + "/rerun-failed-jobs"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewListRepoSecretsRequest constructs an http.Request for the ListRepoSecrets method
+func NewListRepoSecretsRequest(server string, owner OwnerParam, repo RepoParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/actions/secrets"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewDeleteRepoSecretRequest constructs an http.Request for the DeleteRepoSecret method
+func NewDeleteRepoSecretRequest(server string, owner OwnerParam, repo RepoParam, name ActionsNameParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "name", name, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/actions/secrets/" + pathParam2
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewPutRepoSecretRequest calls the generic PutRepoSecret builder with application/json body
+func NewPutRepoSecretRequest(server string, owner OwnerParam, repo RepoParam, name ActionsNameParam, body PutRepoSecretJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewPutRepoSecretRequestWithBody(server, owner, repo, name, "application/json", bodyReader)
+}
+
+// NewPutRepoSecretRequestWithBody constructs an http.Request for the PutRepoSecret method, with any body, and a specified content type
+func NewPutRepoSecretRequestWithBody(server string, owner OwnerParam, repo RepoParam, name ActionsNameParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "name", name, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/actions/secrets/" + pathParam2
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewListRepoVariablesRequest constructs an http.Request for the ListRepoVariables method
+func NewListRepoVariablesRequest(server string, owner OwnerParam, repo RepoParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/actions/variables"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewDeleteRepoVariableRequest constructs an http.Request for the DeleteRepoVariable method
+func NewDeleteRepoVariableRequest(server string, owner OwnerParam, repo RepoParam, name ActionsNameParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "name", name, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/actions/variables/" + pathParam2
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewPutRepoVariableRequest calls the generic PutRepoVariable builder with application/json body
+func NewPutRepoVariableRequest(server string, owner OwnerParam, repo RepoParam, name ActionsNameParam, body PutRepoVariableJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewPutRepoVariableRequestWithBody(server, owner, repo, name, "application/json", bodyReader)
+}
+
+// NewPutRepoVariableRequestWithBody constructs an http.Request for the PutRepoVariable method, with any body, and a specified content type
+func NewPutRepoVariableRequestWithBody(server string, owner OwnerParam, repo RepoParam, name ActionsNameParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "name", name, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/actions/variables/" + pathParam2
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -30265,6 +32112,74 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with DELETE /orgs/{org}/actions/runners/{runner_id} (the `DeleteOrgRunner` operationId).
 	DeleteOrgRunnerWithResponse(ctx context.Context, org OrgParam, runnerId RunnerIDParam, reqEditors ...RequestEditorFn) (*DeleteOrgRunnerResponse, error)
 
+	// ListOrgSecretsWithResponse List the org's (every repo's) Actions secrets
+	//
+	// Names only: a secret's value is never shown.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /orgs/{org}/actions/secrets (the `ListOrgSecrets` operationId).
+	ListOrgSecretsWithResponse(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*ListOrgSecretsResponse, error)
+
+	// DeleteOrgSecretWithResponse Remove an Actions secret
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /orgs/{org}/actions/secrets/{name} (the `DeleteOrgSecret` operationId).
+	DeleteOrgSecretWithResponse(ctx context.Context, org OrgParam, name ActionsNameParam, reqEditors ...RequestEditorFn) (*DeleteOrgSecretResponse, error)
+
+	// PutOrgSecretWithBodyWithResponse Set an Actions secret
+	//
+	// Sets it; its value is sealed, and given only to trusted runs. A repo's overrides its org's by name.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /orgs/{org}/actions/secrets/{name} (the `PutOrgSecret` operationId).
+	PutOrgSecretWithBodyWithResponse(ctx context.Context, org OrgParam, name ActionsNameParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PutOrgSecretResponse, error)
+
+	// PutOrgSecretWithResponse Set an Actions secret
+	//
+	// Sets it; its value is sealed, and given only to trusted runs. A repo's overrides its org's by name.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /orgs/{org}/actions/secrets/{name} (the `PutOrgSecret` operationId).
+	PutOrgSecretWithResponse(ctx context.Context, org OrgParam, name ActionsNameParam, body PutOrgSecretJSONRequestBody, reqEditors ...RequestEditorFn) (*PutOrgSecretResponse, error)
+
+	// ListOrgVariablesWithResponse List the org's (every repo's) Actions variables
+	//
+	// With their values.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /orgs/{org}/actions/variables (the `ListOrgVariables` operationId).
+	ListOrgVariablesWithResponse(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*ListOrgVariablesResponse, error)
+
+	// DeleteOrgVariableWithResponse Remove an Actions variable
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /orgs/{org}/actions/variables/{name} (the `DeleteOrgVariable` operationId).
+	DeleteOrgVariableWithResponse(ctx context.Context, org OrgParam, name ActionsNameParam, reqEditors ...RequestEditorFn) (*DeleteOrgVariableResponse, error)
+
+	// PutOrgVariableWithBodyWithResponse Set an Actions variable
+	//
+	// Sets it; trusted runs get it in vars. A repo's overrides its org's by name.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /orgs/{org}/actions/variables/{name} (the `PutOrgVariable` operationId).
+	PutOrgVariableWithBodyWithResponse(ctx context.Context, org OrgParam, name ActionsNameParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PutOrgVariableResponse, error)
+
+	// PutOrgVariableWithResponse Set an Actions variable
+	//
+	// Sets it; trusted runs get it in vars. A repo's overrides its org's by name.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /orgs/{org}/actions/variables/{name} (the `PutOrgVariable` operationId).
+	PutOrgVariableWithResponse(ctx context.Context, org OrgParam, name ActionsNameParam, body PutOrgVariableJSONRequestBody, reqEditors ...RequestEditorFn) (*PutOrgVariableResponse, error)
+
 	// ListAgentsWithResponse List the org's agents
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -30979,6 +32894,15 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with PATCH /repos/{owner}/{repo} (the `UpdateRepository` operationId).
 	UpdateRepositoryWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *UpdateRepositoryParams, body UpdateRepositoryJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateRepositoryResponse, error)
 
+	// GetJobLogsWithResponse Get a job's log
+	//
+	// The log of its latest attempt (or attempt), from the cursor, as its runner sends it. Poll with next_cursor until complete.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/actions/jobs/{job_id}/logs (the `GetJobLogs` operationId).
+	GetJobLogsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, jobId JobIDParam, params *GetJobLogsParams, reqEditors ...RequestEditorFn) (*GetJobLogsResponse, error)
+
 	// ListRepoRunnersWithResponse List the repo's Actions runners
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -31016,6 +32940,126 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with DELETE /repos/{owner}/{repo}/actions/runners/{runner_id} (the `DeleteRepoRunner` operationId).
 	DeleteRepoRunnerWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, runnerId RunnerIDParam, reqEditors ...RequestEditorFn) (*DeleteRepoRunnerResponse, error)
+
+	// ListWorkflowRunsWithResponse List the repo's workflow runs
+	//
+	// Newest first.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/actions/runs (the `ListWorkflowRuns` operationId).
+	ListWorkflowRunsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListWorkflowRunsParams, reqEditors ...RequestEditorFn) (*ListWorkflowRunsResponse, error)
+
+	// GetWorkflowRunWithResponse Get a workflow run
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/actions/runs/{run_number} (the `GetWorkflowRun` operationId).
+	GetWorkflowRunWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, runNumber RunNumberParam, reqEditors ...RequestEditorFn) (*GetWorkflowRunResponse, error)
+
+	// CancelWorkflowRunWithResponse Cancel a workflow run
+	//
+	// Its jobs not yet finished are cancelled; a runner running one stops at its next update. 409 when the run has finished.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/actions/runs/{run_number}/cancel (the `CancelWorkflowRun` operationId).
+	CancelWorkflowRunWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, runNumber RunNumberParam, reqEditors ...RequestEditorFn) (*CancelWorkflowRunResponse, error)
+
+	// ListRunJobsWithResponse List a workflow run's jobs
+	//
+	// In the order they were planned; a matrix's jobs are each one.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/actions/runs/{run_number}/jobs (the `ListRunJobs` operationId).
+	ListRunJobsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, runNumber RunNumberParam, reqEditors ...RequestEditorFn) (*ListRunJobsResponse, error)
+
+	// RerunWorkflowRunWithResponse Run a workflow run again
+	//
+	// Every job, as a new attempt, with new tokens. 409 while it still runs.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/actions/runs/{run_number}/rerun (the `RerunWorkflowRun` operationId).
+	RerunWorkflowRunWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, runNumber RunNumberParam, reqEditors ...RequestEditorFn) (*RerunWorkflowRunResponse, error)
+
+	// RerunFailedJobsWithResponse Run a workflow run's failed jobs again
+	//
+	// Its failed and cancelled jobs, and the jobs that need them, as a new attempt. 409 while it still runs, or when none failed.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/actions/runs/{run_number}/rerun-failed-jobs (the `RerunFailedJobs` operationId).
+	RerunFailedJobsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, runNumber RunNumberParam, reqEditors ...RequestEditorFn) (*RerunFailedJobsResponse, error)
+
+	// ListRepoSecretsWithResponse List the repo's Actions secrets
+	//
+	// Names only: a secret's value is never shown.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/actions/secrets (the `ListRepoSecrets` operationId).
+	ListRepoSecretsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*ListRepoSecretsResponse, error)
+
+	// DeleteRepoSecretWithResponse Remove an Actions secret
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /repos/{owner}/{repo}/actions/secrets/{name} (the `DeleteRepoSecret` operationId).
+	DeleteRepoSecretWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, name ActionsNameParam, reqEditors ...RequestEditorFn) (*DeleteRepoSecretResponse, error)
+
+	// PutRepoSecretWithBodyWithResponse Set an Actions secret
+	//
+	// Sets it; its value is sealed, and given only to trusted runs. A repo's overrides its org's by name.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/actions/secrets/{name} (the `PutRepoSecret` operationId).
+	PutRepoSecretWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, name ActionsNameParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PutRepoSecretResponse, error)
+
+	// PutRepoSecretWithResponse Set an Actions secret
+	//
+	// Sets it; its value is sealed, and given only to trusted runs. A repo's overrides its org's by name.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/actions/secrets/{name} (the `PutRepoSecret` operationId).
+	PutRepoSecretWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, name ActionsNameParam, body PutRepoSecretJSONRequestBody, reqEditors ...RequestEditorFn) (*PutRepoSecretResponse, error)
+
+	// ListRepoVariablesWithResponse List the repo's Actions variables
+	//
+	// With their values.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/actions/variables (the `ListRepoVariables` operationId).
+	ListRepoVariablesWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*ListRepoVariablesResponse, error)
+
+	// DeleteRepoVariableWithResponse Remove an Actions variable
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /repos/{owner}/{repo}/actions/variables/{name} (the `DeleteRepoVariable` operationId).
+	DeleteRepoVariableWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, name ActionsNameParam, reqEditors ...RequestEditorFn) (*DeleteRepoVariableResponse, error)
+
+	// PutRepoVariableWithBodyWithResponse Set an Actions variable
+	//
+	// Sets it; trusted runs get it in vars. A repo's overrides its org's by name.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/actions/variables/{name} (the `PutRepoVariable` operationId).
+	PutRepoVariableWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, name ActionsNameParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PutRepoVariableResponse, error)
+
+	// PutRepoVariableWithResponse Set an Actions variable
+	//
+	// Sets it; trusted runs get it in vars. A repo's overrides its org's by name.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/actions/variables/{name} (the `PutRepoVariable` operationId).
+	PutRepoVariableWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, name ActionsNameParam, body PutRepoVariableJSONRequestBody, reqEditors ...RequestEditorFn) (*PutRepoVariableResponse, error)
 
 	// GetBlameWithResponse Blame a file
 	//
@@ -36340,6 +38384,322 @@ func (r DeleteOrgRunnerResponse) ContentType() string {
 	return ""
 }
 
+type ListOrgSecretsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ActionsSecretPage
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListOrgSecretsResponse) GetJSON200() *ActionsSecretPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListOrgSecretsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListOrgSecretsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListOrgSecretsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListOrgSecretsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListOrgSecretsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListOrgSecretsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeleteOrgSecretResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DeleteOrgSecretResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DeleteOrgSecretResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteOrgSecretResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteOrgSecretResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteOrgSecretResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteOrgSecretResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type PutOrgSecretResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r PutOrgSecretResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r PutOrgSecretResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r PutOrgSecretResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r PutOrgSecretResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r PutOrgSecretResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PutOrgSecretResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r PutOrgSecretResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListOrgVariablesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ActionsVariablePage
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListOrgVariablesResponse) GetJSON200() *ActionsVariablePage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListOrgVariablesResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListOrgVariablesResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListOrgVariablesResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListOrgVariablesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListOrgVariablesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListOrgVariablesResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeleteOrgVariableResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DeleteOrgVariableResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DeleteOrgVariableResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteOrgVariableResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteOrgVariableResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteOrgVariableResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteOrgVariableResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type PutOrgVariableResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r PutOrgVariableResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r PutOrgVariableResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r PutOrgVariableResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r PutOrgVariableResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r PutOrgVariableResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PutOrgVariableResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r PutOrgVariableResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListAgentsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -39927,6 +42287,61 @@ func (r UpdateRepositoryResponse) ContentType() string {
 	return ""
 }
 
+type GetJobLogsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *JobLog
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetJobLogsResponse) GetJSON200() *JobLog {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetJobLogsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetJobLogsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetJobLogsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetJobLogsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetJobLogsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetJobLogsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListRepoRunnersResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -40086,6 +42501,673 @@ func (r DeleteRepoRunnerResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r DeleteRepoRunnerResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListWorkflowRunsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *WorkflowRunPage
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListWorkflowRunsResponse) GetJSON200() *WorkflowRunPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListWorkflowRunsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListWorkflowRunsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListWorkflowRunsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListWorkflowRunsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListWorkflowRunsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListWorkflowRunsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetWorkflowRunResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *WorkflowRun
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetWorkflowRunResponse) GetJSON200() *WorkflowRun {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetWorkflowRunResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetWorkflowRunResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetWorkflowRunResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetWorkflowRunResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetWorkflowRunResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetWorkflowRunResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CancelWorkflowRunResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON202 the response for an HTTP 202 `application/json` response
+	JSON202 *WorkflowRun
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON202 returns the response for an HTTP 202 `application/json` response
+func (r CancelWorkflowRunResponse) GetJSON202() *WorkflowRun {
+	return r.JSON202
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r CancelWorkflowRunResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r CancelWorkflowRunResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CancelWorkflowRunResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CancelWorkflowRunResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CancelWorkflowRunResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CancelWorkflowRunResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CancelWorkflowRunResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListRunJobsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *WorkflowJobPage
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListRunJobsResponse) GetJSON200() *WorkflowJobPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListRunJobsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListRunJobsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListRunJobsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListRunJobsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListRunJobsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListRunJobsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type RerunWorkflowRunResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *WorkflowRun
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r RerunWorkflowRunResponse) GetJSON201() *WorkflowRun {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r RerunWorkflowRunResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r RerunWorkflowRunResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r RerunWorkflowRunResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r RerunWorkflowRunResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RerunWorkflowRunResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RerunWorkflowRunResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RerunWorkflowRunResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type RerunFailedJobsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *WorkflowRun
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r RerunFailedJobsResponse) GetJSON201() *WorkflowRun {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r RerunFailedJobsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r RerunFailedJobsResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r RerunFailedJobsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r RerunFailedJobsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RerunFailedJobsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RerunFailedJobsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RerunFailedJobsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListRepoSecretsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ActionsSecretPage
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListRepoSecretsResponse) GetJSON200() *ActionsSecretPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListRepoSecretsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListRepoSecretsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListRepoSecretsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListRepoSecretsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListRepoSecretsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListRepoSecretsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeleteRepoSecretResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DeleteRepoSecretResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DeleteRepoSecretResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteRepoSecretResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteRepoSecretResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteRepoSecretResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteRepoSecretResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type PutRepoSecretResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r PutRepoSecretResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r PutRepoSecretResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r PutRepoSecretResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r PutRepoSecretResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r PutRepoSecretResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PutRepoSecretResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r PutRepoSecretResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListRepoVariablesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ActionsVariablePage
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListRepoVariablesResponse) GetJSON200() *ActionsVariablePage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListRepoVariablesResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListRepoVariablesResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListRepoVariablesResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListRepoVariablesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListRepoVariablesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListRepoVariablesResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeleteRepoVariableResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DeleteRepoVariableResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DeleteRepoVariableResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteRepoVariableResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteRepoVariableResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteRepoVariableResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteRepoVariableResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type PutRepoVariableResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r PutRepoVariableResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r PutRepoVariableResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r PutRepoVariableResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r PutRepoVariableResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r PutRepoVariableResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PutRepoVariableResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r PutRepoVariableResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -48614,6 +51696,122 @@ func (c *ClientWithResponses) DeleteOrgRunnerWithResponse(ctx context.Context, o
 	return ParseDeleteOrgRunnerResponse(rsp)
 }
 
+// ListOrgSecretsWithResponse List the org's (every repo's) Actions secrets
+//
+// Names only: a secret's value is never shown.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /orgs/{org}/actions/secrets (the `ListOrgSecrets` operationId).
+func (c *ClientWithResponses) ListOrgSecretsWithResponse(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*ListOrgSecretsResponse, error) {
+	rsp, err := c.ListOrgSecrets(ctx, org, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListOrgSecretsResponse(rsp)
+}
+
+// DeleteOrgSecretWithResponse Remove an Actions secret
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /orgs/{org}/actions/secrets/{name} (the `DeleteOrgSecret` operationId).
+func (c *ClientWithResponses) DeleteOrgSecretWithResponse(ctx context.Context, org OrgParam, name ActionsNameParam, reqEditors ...RequestEditorFn) (*DeleteOrgSecretResponse, error) {
+	rsp, err := c.DeleteOrgSecret(ctx, org, name, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteOrgSecretResponse(rsp)
+}
+
+// PutOrgSecretWithBodyWithResponse Set an Actions secret
+//
+// Sets it; its value is sealed, and given only to trusted runs. A repo's overrides its org's by name.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /orgs/{org}/actions/secrets/{name} (the `PutOrgSecret` operationId).
+func (c *ClientWithResponses) PutOrgSecretWithBodyWithResponse(ctx context.Context, org OrgParam, name ActionsNameParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PutOrgSecretResponse, error) {
+	rsp, err := c.PutOrgSecretWithBody(ctx, org, name, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePutOrgSecretResponse(rsp)
+}
+
+// PutOrgSecretWithResponse Set an Actions secret
+//
+// Sets it; its value is sealed, and given only to trusted runs. A repo's overrides its org's by name.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /orgs/{org}/actions/secrets/{name} (the `PutOrgSecret` operationId).
+func (c *ClientWithResponses) PutOrgSecretWithResponse(ctx context.Context, org OrgParam, name ActionsNameParam, body PutOrgSecretJSONRequestBody, reqEditors ...RequestEditorFn) (*PutOrgSecretResponse, error) {
+	rsp, err := c.PutOrgSecret(ctx, org, name, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePutOrgSecretResponse(rsp)
+}
+
+// ListOrgVariablesWithResponse List the org's (every repo's) Actions variables
+//
+// With their values.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /orgs/{org}/actions/variables (the `ListOrgVariables` operationId).
+func (c *ClientWithResponses) ListOrgVariablesWithResponse(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*ListOrgVariablesResponse, error) {
+	rsp, err := c.ListOrgVariables(ctx, org, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListOrgVariablesResponse(rsp)
+}
+
+// DeleteOrgVariableWithResponse Remove an Actions variable
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /orgs/{org}/actions/variables/{name} (the `DeleteOrgVariable` operationId).
+func (c *ClientWithResponses) DeleteOrgVariableWithResponse(ctx context.Context, org OrgParam, name ActionsNameParam, reqEditors ...RequestEditorFn) (*DeleteOrgVariableResponse, error) {
+	rsp, err := c.DeleteOrgVariable(ctx, org, name, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteOrgVariableResponse(rsp)
+}
+
+// PutOrgVariableWithBodyWithResponse Set an Actions variable
+//
+// Sets it; trusted runs get it in vars. A repo's overrides its org's by name.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /orgs/{org}/actions/variables/{name} (the `PutOrgVariable` operationId).
+func (c *ClientWithResponses) PutOrgVariableWithBodyWithResponse(ctx context.Context, org OrgParam, name ActionsNameParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PutOrgVariableResponse, error) {
+	rsp, err := c.PutOrgVariableWithBody(ctx, org, name, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePutOrgVariableResponse(rsp)
+}
+
+// PutOrgVariableWithResponse Set an Actions variable
+//
+// Sets it; trusted runs get it in vars. A repo's overrides its org's by name.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /orgs/{org}/actions/variables/{name} (the `PutOrgVariable` operationId).
+func (c *ClientWithResponses) PutOrgVariableWithResponse(ctx context.Context, org OrgParam, name ActionsNameParam, body PutOrgVariableJSONRequestBody, reqEditors ...RequestEditorFn) (*PutOrgVariableResponse, error) {
+	rsp, err := c.PutOrgVariable(ctx, org, name, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePutOrgVariableResponse(rsp)
+}
+
 // ListAgentsWithResponse List the org's agents
 //
 // Returns a wrapper object for the known response body format(s).
@@ -49814,6 +53012,21 @@ func (c *ClientWithResponses) UpdateRepositoryWithResponse(ctx context.Context, 
 	return ParseUpdateRepositoryResponse(rsp)
 }
 
+// GetJobLogsWithResponse Get a job's log
+//
+// The log of its latest attempt (or attempt), from the cursor, as its runner sends it. Poll with next_cursor until complete.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/actions/jobs/{job_id}/logs (the `GetJobLogs` operationId).
+func (c *ClientWithResponses) GetJobLogsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, jobId JobIDParam, params *GetJobLogsParams, reqEditors ...RequestEditorFn) (*GetJobLogsResponse, error) {
+	rsp, err := c.GetJobLogs(ctx, owner, repo, jobId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetJobLogsResponse(rsp)
+}
+
 // ListRepoRunnersWithResponse List the repo's Actions runners
 //
 // Returns a wrapper object for the known response body format(s).
@@ -49874,6 +53087,210 @@ func (c *ClientWithResponses) DeleteRepoRunnerWithResponse(ctx context.Context, 
 		return nil, err
 	}
 	return ParseDeleteRepoRunnerResponse(rsp)
+}
+
+// ListWorkflowRunsWithResponse List the repo's workflow runs
+//
+// Newest first.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/actions/runs (the `ListWorkflowRuns` operationId).
+func (c *ClientWithResponses) ListWorkflowRunsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListWorkflowRunsParams, reqEditors ...RequestEditorFn) (*ListWorkflowRunsResponse, error) {
+	rsp, err := c.ListWorkflowRuns(ctx, owner, repo, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListWorkflowRunsResponse(rsp)
+}
+
+// GetWorkflowRunWithResponse Get a workflow run
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/actions/runs/{run_number} (the `GetWorkflowRun` operationId).
+func (c *ClientWithResponses) GetWorkflowRunWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, runNumber RunNumberParam, reqEditors ...RequestEditorFn) (*GetWorkflowRunResponse, error) {
+	rsp, err := c.GetWorkflowRun(ctx, owner, repo, runNumber, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetWorkflowRunResponse(rsp)
+}
+
+// CancelWorkflowRunWithResponse Cancel a workflow run
+//
+// Its jobs not yet finished are cancelled; a runner running one stops at its next update. 409 when the run has finished.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/actions/runs/{run_number}/cancel (the `CancelWorkflowRun` operationId).
+func (c *ClientWithResponses) CancelWorkflowRunWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, runNumber RunNumberParam, reqEditors ...RequestEditorFn) (*CancelWorkflowRunResponse, error) {
+	rsp, err := c.CancelWorkflowRun(ctx, owner, repo, runNumber, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCancelWorkflowRunResponse(rsp)
+}
+
+// ListRunJobsWithResponse List a workflow run's jobs
+//
+// In the order they were planned; a matrix's jobs are each one.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/actions/runs/{run_number}/jobs (the `ListRunJobs` operationId).
+func (c *ClientWithResponses) ListRunJobsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, runNumber RunNumberParam, reqEditors ...RequestEditorFn) (*ListRunJobsResponse, error) {
+	rsp, err := c.ListRunJobs(ctx, owner, repo, runNumber, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListRunJobsResponse(rsp)
+}
+
+// RerunWorkflowRunWithResponse Run a workflow run again
+//
+// Every job, as a new attempt, with new tokens. 409 while it still runs.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/actions/runs/{run_number}/rerun (the `RerunWorkflowRun` operationId).
+func (c *ClientWithResponses) RerunWorkflowRunWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, runNumber RunNumberParam, reqEditors ...RequestEditorFn) (*RerunWorkflowRunResponse, error) {
+	rsp, err := c.RerunWorkflowRun(ctx, owner, repo, runNumber, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRerunWorkflowRunResponse(rsp)
+}
+
+// RerunFailedJobsWithResponse Run a workflow run's failed jobs again
+//
+// Its failed and cancelled jobs, and the jobs that need them, as a new attempt. 409 while it still runs, or when none failed.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/actions/runs/{run_number}/rerun-failed-jobs (the `RerunFailedJobs` operationId).
+func (c *ClientWithResponses) RerunFailedJobsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, runNumber RunNumberParam, reqEditors ...RequestEditorFn) (*RerunFailedJobsResponse, error) {
+	rsp, err := c.RerunFailedJobs(ctx, owner, repo, runNumber, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRerunFailedJobsResponse(rsp)
+}
+
+// ListRepoSecretsWithResponse List the repo's Actions secrets
+//
+// Names only: a secret's value is never shown.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/actions/secrets (the `ListRepoSecrets` operationId).
+func (c *ClientWithResponses) ListRepoSecretsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*ListRepoSecretsResponse, error) {
+	rsp, err := c.ListRepoSecrets(ctx, owner, repo, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListRepoSecretsResponse(rsp)
+}
+
+// DeleteRepoSecretWithResponse Remove an Actions secret
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /repos/{owner}/{repo}/actions/secrets/{name} (the `DeleteRepoSecret` operationId).
+func (c *ClientWithResponses) DeleteRepoSecretWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, name ActionsNameParam, reqEditors ...RequestEditorFn) (*DeleteRepoSecretResponse, error) {
+	rsp, err := c.DeleteRepoSecret(ctx, owner, repo, name, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteRepoSecretResponse(rsp)
+}
+
+// PutRepoSecretWithBodyWithResponse Set an Actions secret
+//
+// Sets it; its value is sealed, and given only to trusted runs. A repo's overrides its org's by name.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /repos/{owner}/{repo}/actions/secrets/{name} (the `PutRepoSecret` operationId).
+func (c *ClientWithResponses) PutRepoSecretWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, name ActionsNameParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PutRepoSecretResponse, error) {
+	rsp, err := c.PutRepoSecretWithBody(ctx, owner, repo, name, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePutRepoSecretResponse(rsp)
+}
+
+// PutRepoSecretWithResponse Set an Actions secret
+//
+// Sets it; its value is sealed, and given only to trusted runs. A repo's overrides its org's by name.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /repos/{owner}/{repo}/actions/secrets/{name} (the `PutRepoSecret` operationId).
+func (c *ClientWithResponses) PutRepoSecretWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, name ActionsNameParam, body PutRepoSecretJSONRequestBody, reqEditors ...RequestEditorFn) (*PutRepoSecretResponse, error) {
+	rsp, err := c.PutRepoSecret(ctx, owner, repo, name, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePutRepoSecretResponse(rsp)
+}
+
+// ListRepoVariablesWithResponse List the repo's Actions variables
+//
+// With their values.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/actions/variables (the `ListRepoVariables` operationId).
+func (c *ClientWithResponses) ListRepoVariablesWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*ListRepoVariablesResponse, error) {
+	rsp, err := c.ListRepoVariables(ctx, owner, repo, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListRepoVariablesResponse(rsp)
+}
+
+// DeleteRepoVariableWithResponse Remove an Actions variable
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /repos/{owner}/{repo}/actions/variables/{name} (the `DeleteRepoVariable` operationId).
+func (c *ClientWithResponses) DeleteRepoVariableWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, name ActionsNameParam, reqEditors ...RequestEditorFn) (*DeleteRepoVariableResponse, error) {
+	rsp, err := c.DeleteRepoVariable(ctx, owner, repo, name, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteRepoVariableResponse(rsp)
+}
+
+// PutRepoVariableWithBodyWithResponse Set an Actions variable
+//
+// Sets it; trusted runs get it in vars. A repo's overrides its org's by name.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /repos/{owner}/{repo}/actions/variables/{name} (the `PutRepoVariable` operationId).
+func (c *ClientWithResponses) PutRepoVariableWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, name ActionsNameParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PutRepoVariableResponse, error) {
+	rsp, err := c.PutRepoVariableWithBody(ctx, owner, repo, name, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePutRepoVariableResponse(rsp)
+}
+
+// PutRepoVariableWithResponse Set an Actions variable
+//
+// Sets it; trusted runs get it in vars. A repo's overrides its org's by name.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /repos/{owner}/{repo}/actions/variables/{name} (the `PutRepoVariable` operationId).
+func (c *ClientWithResponses) PutRepoVariableWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, name ActionsNameParam, body PutRepoVariableJSONRequestBody, reqEditors ...RequestEditorFn) (*PutRepoVariableResponse, error) {
+	rsp, err := c.PutRepoVariable(ctx, owner, repo, name, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePutRepoVariableResponse(rsp)
 }
 
 // GetBlameWithResponse Blame a file
@@ -55204,6 +58621,250 @@ func ParseDeleteOrgRunnerResponse(rsp *http.Response) (*DeleteOrgRunnerResponse,
 	return response, nil
 }
 
+// ParseListOrgSecretsResponse parses an HTTP response from a ListOrgSecretsWithResponse call
+func ParseListOrgSecretsResponse(rsp *http.Response) (*ListOrgSecretsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListOrgSecretsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ActionsSecretPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteOrgSecretResponse parses an HTTP response from a DeleteOrgSecretWithResponse call
+func ParseDeleteOrgSecretResponse(rsp *http.Response) (*DeleteOrgSecretResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteOrgSecretResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParsePutOrgSecretResponse parses an HTTP response from a PutOrgSecretWithResponse call
+func ParsePutOrgSecretResponse(rsp *http.Response) (*PutOrgSecretResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &PutOrgSecretResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 201:
+		break // No content-type
+
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListOrgVariablesResponse parses an HTTP response from a ListOrgVariablesWithResponse call
+func ParseListOrgVariablesResponse(rsp *http.Response) (*ListOrgVariablesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListOrgVariablesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ActionsVariablePage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteOrgVariableResponse parses an HTTP response from a DeleteOrgVariableWithResponse call
+func ParseDeleteOrgVariableResponse(rsp *http.Response) (*DeleteOrgVariableResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteOrgVariableResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParsePutOrgVariableResponse parses an HTTP response from a PutOrgVariableWithResponse call
+func ParsePutOrgVariableResponse(rsp *http.Response) (*PutOrgVariableResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &PutOrgVariableResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 201:
+		break // No content-type
+
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseListAgentsResponse parses an HTTP response from a ListAgentsWithResponse call
 func ParseListAgentsResponse(rsp *http.Response) (*ListAgentsResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -57969,6 +61630,46 @@ func ParseUpdateRepositoryResponse(rsp *http.Response) (*UpdateRepositoryRespons
 	return response, nil
 }
 
+// ParseGetJobLogsResponse parses an HTTP response from a GetJobLogsWithResponse call
+func ParseGetJobLogsResponse(rsp *http.Response) (*GetJobLogsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetJobLogsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest JobLog
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseListRepoRunnersResponse parses an HTTP response from a ListRepoRunnersWithResponse call
 func ParseListRepoRunnersResponse(rsp *http.Response) (*ListRepoRunnersResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -58072,6 +61773,511 @@ func ParseDeleteRepoRunnerResponse(rsp *http.Response) (*DeleteRepoRunnerRespons
 	switch {
 	case rsp.StatusCode == 204:
 		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListWorkflowRunsResponse parses an HTTP response from a ListWorkflowRunsWithResponse call
+func ParseListWorkflowRunsResponse(rsp *http.Response) (*ListWorkflowRunsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListWorkflowRunsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest WorkflowRunPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetWorkflowRunResponse parses an HTTP response from a GetWorkflowRunWithResponse call
+func ParseGetWorkflowRunResponse(rsp *http.Response) (*GetWorkflowRunResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetWorkflowRunResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest WorkflowRun
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCancelWorkflowRunResponse parses an HTTP response from a CancelWorkflowRunWithResponse call
+func ParseCancelWorkflowRunResponse(rsp *http.Response) (*CancelWorkflowRunResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CancelWorkflowRunResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 202:
+		var dest WorkflowRun
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON202 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListRunJobsResponse parses an HTTP response from a ListRunJobsWithResponse call
+func ParseListRunJobsResponse(rsp *http.Response) (*ListRunJobsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListRunJobsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest WorkflowJobPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRerunWorkflowRunResponse parses an HTTP response from a RerunWorkflowRunWithResponse call
+func ParseRerunWorkflowRunResponse(rsp *http.Response) (*RerunWorkflowRunResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RerunWorkflowRunResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest WorkflowRun
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRerunFailedJobsResponse parses an HTTP response from a RerunFailedJobsWithResponse call
+func ParseRerunFailedJobsResponse(rsp *http.Response) (*RerunFailedJobsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RerunFailedJobsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest WorkflowRun
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListRepoSecretsResponse parses an HTTP response from a ListRepoSecretsWithResponse call
+func ParseListRepoSecretsResponse(rsp *http.Response) (*ListRepoSecretsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListRepoSecretsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ActionsSecretPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteRepoSecretResponse parses an HTTP response from a DeleteRepoSecretWithResponse call
+func ParseDeleteRepoSecretResponse(rsp *http.Response) (*DeleteRepoSecretResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteRepoSecretResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParsePutRepoSecretResponse parses an HTTP response from a PutRepoSecretWithResponse call
+func ParsePutRepoSecretResponse(rsp *http.Response) (*PutRepoSecretResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &PutRepoSecretResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 201:
+		break // No content-type
+
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListRepoVariablesResponse parses an HTTP response from a ListRepoVariablesWithResponse call
+func ParseListRepoVariablesResponse(rsp *http.Response) (*ListRepoVariablesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListRepoVariablesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ActionsVariablePage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteRepoVariableResponse parses an HTTP response from a DeleteRepoVariableWithResponse call
+func ParseDeleteRepoVariableResponse(rsp *http.Response) (*DeleteRepoVariableResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteRepoVariableResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParsePutRepoVariableResponse parses an HTTP response from a PutRepoVariableWithResponse call
+func ParsePutRepoVariableResponse(rsp *http.Response) (*PutRepoVariableResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &PutRepoVariableResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 201:
+		break // No content-type
+
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundResponse

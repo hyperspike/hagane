@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"connectrpc.com/connect"
@@ -19,6 +20,7 @@ import (
 	"github.com/hyperspike/hagane/internal/actions/gen/ping/v1/pingv1connect"
 	runnerv1 "github.com/hyperspike/hagane/internal/actions/gen/runner/v1"
 	"github.com/hyperspike/hagane/internal/actions/gen/runner/v1/runnerv1connect"
+	"github.com/hyperspike/hagane/internal/secrets"
 	"github.com/hyperspike/hagane/internal/store"
 	"github.com/hyperspike/hagane/internal/store/db"
 )
@@ -41,8 +43,13 @@ const (
 type Service struct {
 	store *store.Store
 	// URL is Hagane's public URL, the runners' server_url.
-	url string
-	now func() time.Time
+	url  string
+	now  func() time.Time
+	seal secrets.Sealer
+	// masks are each running task's secret values, which its log lines
+	// are masked of before they're stored (the runner masks them first).
+	mu    sync.Mutex
+	masks map[int64][]string
 }
 
 // Options configure a Service.
@@ -51,6 +58,8 @@ type Options struct {
 	URL string
 	// Now is the clock; time.Now by default.
 	Now func() time.Time
+	// Secrets opens Actions secrets; without one, tasks get none.
+	Secrets secrets.Sealer
 }
 
 // NewService serves the runner protocol on st (as hagane_app, with no
@@ -59,7 +68,10 @@ func NewService(st *store.Store, o Options) *Service {
 	if o.Now == nil {
 		o.Now = time.Now
 	}
-	return &Service{store: st, url: strings.TrimSuffix(o.URL, "/"), now: o.Now}
+	if o.Secrets == nil {
+		o.Secrets = secrets.None{}
+	}
+	return &Service{store: st, url: strings.TrimSuffix(o.URL, "/"), now: o.Now, seal: o.Secrets, masks: map[int64][]string{}}
 }
 
 // Handler serves the runner and ping services under Prefix.
@@ -324,9 +336,13 @@ func (s *Service) task(ctx context.Context, r runner, id int64) (*runnerv1.Task,
 			need.Result = r
 		}
 	}
-	secrets := map[string]string{"GITHUB_TOKEN": token, "GITEA_TOKEN": token, "FORGEJO_TOKEN": token}
-	return &runnerv1.Task{Id: t.TaskID, WorkflowPayload: t.Payload, Context: c, Secrets: secrets,
-		Needs: needs, Vars: map[string]string{}}, nil
+	given, vars, err := s.inputs(ctx, r, id, true)
+	if err != nil {
+		return nil, err
+	}
+	given["GITHUB_TOKEN"], given["GITEA_TOKEN"], given["FORGEJO_TOKEN"] = token, token, token
+	return &runnerv1.Task{Id: t.TaskID, WorkflowPayload: t.Payload, Context: c, Secrets: given,
+		Needs: needs, Vars: vars}, nil
 }
 
 var results = map[runnerv1.Result]string{
@@ -379,10 +395,15 @@ func (s *Service) UpdateTask(ctx context.Context, req *connect.Request[runnerv1.
 		}
 		steps = append(steps, j)
 	}
+	masks, err := s.masksOf(ctx, r, st.GetId())
+	if err != nil {
+		return nil, err
+	}
 	outputs := map[string]string{}
 	sent := []string{}
 	for k, v := range req.Msg.GetOutputs() {
-		if len(k) <= maxOutputKey && len(v) <= maxOutputValue {
+		// An output holding a secret isn't passed on, as on GitHub.
+		if len(k) <= maxOutputKey && len(v) <= maxOutputValue && mask(v, masks) == v {
 			outputs[k] = v
 		}
 		sent = append(sent, k) // dropped ones too: sending them again won't help
@@ -410,10 +431,14 @@ func (s *Service) UpdateLog(ctx context.Context, req *connect.Request[runnerv1.U
 	if m.GetIndex() < 0 || len(m.GetRows()) > maxLogRows {
 		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("a bad log index, or too many rows"))
 	}
+	masks, err := s.masksOf(ctx, r, m.GetTaskId())
+	if err != nil {
+		return nil, err
+	}
 	ats := make([]time.Time, len(m.GetRows()))
 	lines := make([]string, len(m.GetRows()))
 	for i, row := range m.GetRows() {
-		ats[i], lines[i] = s.now(), strings.ToValidUTF8(strings.ReplaceAll(row.GetContent(), "\x00", ""), "\uFFFD")
+		ats[i], lines[i] = s.now(), mask(strings.ToValidUTF8(strings.ReplaceAll(row.GetContent(), "\x00", ""), "\uFFFD"), masks)
 		if row.GetTime() != nil {
 			ats[i] = row.GetTime().AsTime()
 		}
@@ -427,6 +452,9 @@ func (s *Service) UpdateLog(ctx context.Context, req *connect.Request[runnerv1.U
 		return nil, internal(ctx, "a task's log", err)
 	case ack < 0:
 		return nil, connect.NewError(connect.CodeAlreadyExists, errors.New("the log is complete"))
+	}
+	if m.GetNoMore() {
+		s.dropMasks(m.GetTaskId())
 	}
 	return connect.NewResponse(&runnerv1.UpdateLogResponse{AckIndex: ack}), nil
 }

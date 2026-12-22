@@ -1,0 +1,29 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/JobIDParam'}
+get:
+  operationId: getJobLogs
+  summary: Get a job's log
+  description: The log of its latest attempt (or attempt), from the cursor, as its runner sends it. Poll with next_cursor until complete.
+  tags: [actions]
+  x-permission: repo.actions.read
+  x-surface: both
+  x-agent: allow
+  parameters:
+    - {$ref: '../openapi.yaml#/components/parameters/CursorParam'}
+    - name: limit
+      in: query
+      description: Lines at most; 1000 by default, 10000 at most.
+      schema: {type: integer, minimum: 1, maximum: 10000}
+    - name: attempt
+      in: query
+      schema: {type: integer, minimum: 1}
+  responses:
+    '200':
+      description: Lines of the log.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/JobLog'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

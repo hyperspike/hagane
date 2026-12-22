@@ -5588,6 +5588,514 @@ paths:
           $ref: '#/components/responses/NotFoundResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/actions/runs:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+    get:
+      operationId: listWorkflowRuns
+      summary: List the repo's workflow runs
+      description: Newest first.
+      tags:
+        - actions
+      x-permission: repo.actions.read
+      x-surface: both
+      x-agent: allow
+      parameters:
+        - $ref: '#/components/parameters/CursorParam'
+        - $ref: '#/components/parameters/LimitParam'
+        - name: status
+          in: query
+          schema:
+            $ref: '#/components/schemas/WorkflowRunStatus'
+        - name: event
+          in: query
+          schema:
+            type: string
+            maxLength: 64
+        - name: sha
+          in: query
+          schema:
+            type: string
+            pattern: ^[0-9a-f]{40}([0-9a-f]{24})?$
+      responses:
+        '200':
+          description: A page of runs.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkflowRunPage'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/actions/runs/{run_number}:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/RunNumberParam'
+    get:
+      operationId: getWorkflowRun
+      summary: Get a workflow run
+      tags:
+        - actions
+      x-permission: repo.actions.read
+      x-surface: both
+      x-agent: allow
+      responses:
+        '200':
+          description: The run.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkflowRun'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/actions/runs/{run_number}/jobs:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/RunNumberParam'
+    get:
+      operationId: listRunJobs
+      summary: List a workflow run's jobs
+      description: In the order they were planned; a matrix's jobs are each one.
+      tags:
+        - actions
+      x-permission: repo.actions.read
+      x-surface: both
+      x-agent: allow
+      responses:
+        '200':
+          description: The run's jobs.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkflowJobPage'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/actions/runs/{run_number}/cancel:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/RunNumberParam'
+    post:
+      operationId: cancelWorkflowRun
+      summary: Cancel a workflow run
+      description: Its jobs not yet finished are cancelled; a runner running one stops at its next update. 409 when the run has finished.
+      tags:
+        - actions
+      x-permission: repo.actions.write
+      x-surface: both
+      x-agent: allow
+      x-audit:
+        event: workflow.run.cancelled
+      responses:
+        '202':
+          description: Cancelled.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkflowRun'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/actions/runs/{run_number}/rerun:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/RunNumberParam'
+    post:
+      operationId: rerunWorkflowRun
+      summary: Run a workflow run again
+      description: Every job, as a new attempt, with new tokens. 409 while it still runs.
+      tags:
+        - actions
+      x-permission: repo.actions.write
+      x-surface: both
+      x-agent: allow
+      x-audit:
+        event: workflow.run.rerun
+      responses:
+        '201':
+          description: It runs again.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkflowRun'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/actions/runs/{run_number}/rerun-failed-jobs:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/RunNumberParam'
+    post:
+      operationId: rerunFailedJobs
+      summary: Run a workflow run's failed jobs again
+      description: Its failed and cancelled jobs, and the jobs that need them, as a new attempt. 409 while it still runs, or when none failed.
+      tags:
+        - actions
+      x-permission: repo.actions.write
+      x-surface: both
+      x-agent: allow
+      x-audit:
+        event: workflow.run.rerun
+      responses:
+        '201':
+          description: They run again.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkflowRun'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/actions/jobs/{job_id}/logs:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/JobIDParam'
+    get:
+      operationId: getJobLogs
+      summary: Get a job's log
+      description: The log of its latest attempt (or attempt), from the cursor, as its runner sends it. Poll with next_cursor until complete.
+      tags:
+        - actions
+      x-permission: repo.actions.read
+      x-surface: both
+      x-agent: allow
+      parameters:
+        - $ref: '#/components/parameters/CursorParam'
+        - name: limit
+          in: query
+          description: Lines at most; 1000 by default, 10000 at most.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 10000
+        - name: attempt
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        '200':
+          description: Lines of the log.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JobLog'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/actions/secrets:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+    get:
+      operationId: listRepoSecrets
+      summary: List the repo's Actions secrets
+      description: 'Names only: a secret''s value is never shown.'
+      tags:
+        - actions
+      x-permission: repo.secrets.write
+      x-surface: both
+      x-agent: deny
+      responses:
+        '200':
+          description: The secrets.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActionsSecretPage'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/actions/secrets/{name}:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/ActionsNameParam'
+    put:
+      operationId: putRepoSecret
+      summary: Set an Actions secret
+      description: Sets it; its value is sealed, and given only to trusted runs. A repo's overrides its org's by name.
+      tags:
+        - actions
+      x-permission: repo.secrets.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: actions.secret.set
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PutActionsSecret'
+      responses:
+        '201':
+          description: Made.
+        '204':
+          description: Replaced.
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    delete:
+      operationId: deleteRepoSecret
+      summary: Remove an Actions secret
+      tags:
+        - actions
+      x-permission: repo.secrets.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: actions.secret.deleted
+      responses:
+        '204':
+          description: Removed.
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/actions/variables:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+    get:
+      operationId: listRepoVariables
+      summary: List the repo's Actions variables
+      description: With their values.
+      tags:
+        - actions
+      x-permission: repo.secrets.write
+      x-surface: both
+      x-agent: deny
+      responses:
+        '200':
+          description: The variables.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActionsVariablePage'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/actions/variables/{name}:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/ActionsNameParam'
+    put:
+      operationId: putRepoVariable
+      summary: Set an Actions variable
+      description: Sets it; trusted runs get it in vars. A repo's overrides its org's by name.
+      tags:
+        - actions
+      x-permission: repo.secrets.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: actions.variable.set
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PutActionsVariable'
+      responses:
+        '201':
+          description: Made.
+        '204':
+          description: Replaced.
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    delete:
+      operationId: deleteRepoVariable
+      summary: Remove an Actions variable
+      tags:
+        - actions
+      x-permission: repo.secrets.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: actions.variable.deleted
+      responses:
+        '204':
+          description: Removed.
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/actions/secrets:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+    get:
+      operationId: listOrgSecrets
+      summary: List the org's (every repo's) Actions secrets
+      description: 'Names only: a secret''s value is never shown.'
+      tags:
+        - actions
+      x-permission: org.secrets.write
+      x-surface: both
+      x-agent: deny
+      responses:
+        '200':
+          description: The secrets.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActionsSecretPage'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/actions/secrets/{name}:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+      - $ref: '#/components/parameters/ActionsNameParam'
+    put:
+      operationId: putOrgSecret
+      summary: Set an Actions secret
+      description: Sets it; its value is sealed, and given only to trusted runs. A repo's overrides its org's by name.
+      tags:
+        - actions
+      x-permission: org.secrets.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: actions.secret.set
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PutActionsSecret'
+      responses:
+        '201':
+          description: Made.
+        '204':
+          description: Replaced.
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    delete:
+      operationId: deleteOrgSecret
+      summary: Remove an Actions secret
+      tags:
+        - actions
+      x-permission: org.secrets.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: actions.secret.deleted
+      responses:
+        '204':
+          description: Removed.
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/actions/variables:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+    get:
+      operationId: listOrgVariables
+      summary: List the org's (every repo's) Actions variables
+      description: With their values.
+      tags:
+        - actions
+      x-permission: org.secrets.write
+      x-surface: both
+      x-agent: deny
+      responses:
+        '200':
+          description: The variables.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActionsVariablePage'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/actions/variables/{name}:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+      - $ref: '#/components/parameters/ActionsNameParam'
+    put:
+      operationId: putOrgVariable
+      summary: Set an Actions variable
+      description: Sets it; trusted runs get it in vars. A repo's overrides its org's by name.
+      tags:
+        - actions
+      x-permission: org.secrets.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: actions.variable.set
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PutActionsVariable'
+      responses:
+        '201':
+          description: Made.
+        '204':
+          description: Replaced.
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    delete:
+      operationId: deleteOrgVariable
+      summary: Remove an Actions variable
+      tags:
+        - actions
+      x-permission: org.secrets.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: actions.variable.deleted
+      responses:
+        '204':
+          description: Removed.
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /orgs/{org}/actions/runners/registration-token:
     parameters:
       - $ref: '#/components/parameters/OrgParam'
@@ -7600,6 +8108,10 @@ components:
             org:webhooks: See and manage orgs' webhooks.
             repo:runners: See, register and remove repositories' Actions runners.
             org:runners: See, register and remove orgs' Actions runners.
+            actions:read: See repositories' workflow runs, jobs and logs.
+            actions:write: Also cancel workflow runs and run them again.
+            repo:secrets: Set and remove repositories' Actions secrets and variables.
+            org:secrets: Set and remove orgs' Actions secrets and variables.
     session:
       type: apiKey
       in: cookie
@@ -8041,6 +8553,31 @@ components:
       schema:
         type: integer
         format: int64
+    RunNumberParam:
+      name: run_number
+      in: path
+      required: true
+      description: The run's number in the repo.
+      schema:
+        type: integer
+        format: int64
+        minimum: 1
+    JobIDParam:
+      name: job_id
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int64
+        minimum: 1
+    ActionsNameParam:
+      name: name
+      in: path
+      required: true
+      description: A secret's or variable's name; matched without regard to case, kept uppercase.
+      schema:
+        type: string
+        pattern: ^[A-Za-z_][A-Za-z0-9_]{0,254}$
     WebhookIDParam:
       name: hook_id
       in: path
@@ -9250,6 +9787,295 @@ components:
         expires_at:
           type: string
           format: date-time
+    WorkflowRun:
+      type: object
+      required:
+        - number
+        - workflow
+        - name
+        - event
+        - ref
+        - sha
+        - status
+        - trust
+        - attempt
+        - created_at
+      properties:
+        number:
+          type: integer
+          format: int64
+          description: Its number in the repo.
+        workflow:
+          type: string
+          description: The workflow file, such as .github/workflows/ci.yml.
+        name:
+          type: string
+        event:
+          type: string
+          description: 'What ran it: push, pull_request, ...'
+        ref:
+          type: string
+        sha:
+          type: string
+          description: The commit it's for.
+        source_sha:
+          type: string
+          description: 'The commit its workflow was read from: the default branch''s, for a bot or agent.'
+        status:
+          $ref: '#/components/schemas/WorkflowRunStatus'
+        trust:
+          type: string
+          description: What the run was trusted with (secrets, a writing token, which runners).
+          enum:
+            - trusted
+            - fork
+            - untrusted
+            - default
+            - agent
+          x-enum-varnames:
+            - TrustTrusted
+            - TrustFork
+            - TrustUntrusted
+            - TrustDefault
+            - TrustAgent
+        attempt:
+          type: integer
+          description: Counts from 1; each rerun adds one.
+        error:
+          type: string
+          description: Why the workflow couldn't run, when it couldn't.
+        actor:
+          $ref: '#/components/schemas/PrincipalRef'
+        created_at:
+          type: string
+          format: date-time
+        started_at:
+          type: string
+          format: date-time
+        finished_at:
+          type: string
+          format: date-time
+    WorkflowRunStatus:
+      type: string
+      enum:
+        - queued
+        - running
+        - success
+        - failure
+        - cancelled
+        - skipped
+      x-enum-varnames:
+        - RunQueued
+        - RunRunning
+        - RunSuccess
+        - RunFailure
+        - RunCancelled
+        - RunSkipped
+    WorkflowRunPage:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/WorkflowRun'
+        next_cursor:
+          type: string
+    WorkflowJob:
+      type: object
+      required:
+        - id
+        - key
+        - name
+        - status
+        - runs_on
+        - needs
+        - attempt
+      properties:
+        id:
+          type: integer
+          format: int64
+        key:
+          type: string
+          description: 'Its id in the workflow, which needs: names; a matrix''s jobs share it.'
+        name:
+          type: string
+        status:
+          type: string
+          enum:
+            - blocked
+            - queued
+            - running
+            - success
+            - failure
+            - cancelled
+            - skipped
+          x-enum-varnames:
+            - JobBlocked
+            - JobQueued
+            - JobRunning
+            - JobSuccess
+            - JobFailure
+            - JobCancelled
+            - JobSkipped
+        runs_on:
+          type: array
+          items:
+            type: string
+        needs:
+          type: array
+          items:
+            type: string
+        attempt:
+          type: integer
+          description: Its latest task's; 0 before it first ran.
+        runner_id:
+          type: integer
+          format: int64
+        started_at:
+          type: string
+          format: date-time
+        finished_at:
+          type: string
+          format: date-time
+        steps:
+          type: array
+          description: Its latest task's steps, as its runner reported them.
+          items:
+            $ref: '#/components/schemas/WorkflowStep'
+    WorkflowJobPage:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/WorkflowJob'
+    JobLog:
+      type: object
+      required:
+        - lines
+        - next_cursor
+        - complete
+      properties:
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/JobLogLine'
+        next_cursor:
+          type: string
+          description: Ask from here for what follows.
+        complete:
+          type: boolean
+          description: 'The runner sent the last line: there will be no more.'
+    JobLogLine:
+      type: object
+      required:
+        - index
+        - at
+        - content
+      properties:
+        index:
+          type: integer
+          format: int64
+        at:
+          type: string
+          format: date-time
+        content:
+          type: string
+    WorkflowStep:
+      type: object
+      required:
+        - id
+      properties:
+        id:
+          type: integer
+          format: int64
+        result:
+          type: string
+        started_at:
+          type: string
+          format: date-time
+        stopped_at:
+          type: string
+          format: date-time
+        log_index:
+          type: integer
+          format: int64
+        log_length:
+          type: integer
+          format: int64
+    ActionsSecret:
+      type: object
+      description: A secret, by name; its value is never shown.
+      required:
+        - name
+        - created_at
+        - updated_at
+      properties:
+        name:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    ActionsSecretPage:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ActionsSecret'
+    PutActionsSecret:
+      type: object
+      required:
+        - value
+      properties:
+        value:
+          type: string
+          maxLength: 49152
+          description: Sealed by the server; nothing shows it again.
+    ActionsVariable:
+      type: object
+      required:
+        - name
+        - value
+        - created_at
+        - updated_at
+      properties:
+        name:
+          type: string
+        value:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    ActionsVariablePage:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ActionsVariable'
+    PutActionsVariable:
+      type: object
+      required:
+        - value
+      properties:
+        value:
+          type: string
+          maxLength: 49152
     Webhook:
       type: object
       required:

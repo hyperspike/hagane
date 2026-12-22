@@ -272,7 +272,7 @@ func serve(ctx context.Context, args []string) error {
 	mux := http.NewServeMux()
 	mux.Handle("/api/", server.New(srv))
 	// The Actions runner protocol (S4), for forgejo-runner and gitea-runner.
-	runs := actions.NewService(&store.Store{Pool: pool}, actions.Options{URL: base})
+	runs := actions.NewService(&store.Store{Pool: pool}, actions.Options{URL: base, Secrets: seal})
 	mux.Handle(actions.Prefix+"/", runs.Handler())
 	login.New(pool, login.Options{BaseURL: base, Secrets: seal}).Register(mux)
 	so := scim.Options{BaseURL: base, Issuer: base}

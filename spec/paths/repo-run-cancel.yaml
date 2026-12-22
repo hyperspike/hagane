@@ -1,0 +1,22 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RunNumberParam'}
+post:
+  operationId: cancelWorkflowRun
+  summary: Cancel a workflow run
+  description: Its jobs not yet finished are cancelled; a runner running one stops at its next update. 409 when the run has finished.
+  tags: [actions]
+  x-permission: repo.actions.write
+  x-surface: both
+  x-agent: allow
+  x-audit: {event: workflow.run.cancelled}
+  responses:
+    '202':
+      description: Cancelled.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/WorkflowRun'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

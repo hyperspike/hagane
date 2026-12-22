@@ -97,3 +97,69 @@ FROM hagane_actions_git(sqlc.arg(secret)::bytea, sqlc.arg(now)::timestamptz);
 
 -- name: ActionsBotGitdb :exec
 SELECT hagane_actions_bot_gitdb(sqlc.arg(bot)::uuid, sqlc.arg(gitdb_id)::bigint, sqlc.arg(issuer)::text);
+
+-- name: ListWorkflowRuns :many
+SELECT id, number, workflow, name, event, ref, sha, source_sha, actor_id, trust, status, error, attempt, created_at, started_at, finished_at
+FROM workflow_runs
+WHERE repo_id = sqlc.arg(repo)::uuid AND (sqlc.arg(before)::bigint = 0 OR number < sqlc.arg(before)::bigint)
+  AND (sqlc.arg(status)::text = '' OR status = sqlc.arg(status)::text)
+  AND (sqlc.arg(event)::text = '' OR event = sqlc.arg(event)::text)
+  AND (sqlc.arg(sha)::text = '' OR sha = sqlc.arg(sha)::text)
+ORDER BY number DESC LIMIT sqlc.arg(lim)::int;
+
+-- name: GetWorkflowRun :one
+SELECT id, number, workflow, name, event, ref, sha, source_sha, actor_id, trust, status, error, attempt, created_at, started_at, finished_at
+FROM workflow_runs WHERE repo_id = sqlc.arg(repo)::uuid AND number = sqlc.arg(number)::bigint;
+
+-- name: ListRunJobs :many
+-- Each job with its latest task's runner, times and steps.
+SELECT j.id, j.job_key, j.name, j.status, j.runs_on, j.needs, j.attempts,
+  coalesce(t.runner_id, 0)::bigint AS runner_id, t.started_at, t.stopped_at, coalesce(t.steps, '[]')::jsonb AS steps
+FROM workflow_jobs j
+LEFT JOIN job_tasks t ON t.job_id = j.id AND t.attempt = (SELECT max(x.attempt) FROM job_tasks x WHERE x.job_id = j.id)
+WHERE j.run_id = sqlc.arg(run)::bigint ORDER BY j.id;
+
+-- name: JobTaskFor :one
+-- A job's task, the latest or attempt's, for its log.
+SELECT t.id, t.log_sealed FROM job_tasks t JOIN workflow_jobs j ON j.id = t.job_id
+WHERE j.id = sqlc.arg(job)::bigint AND j.repo_id = sqlc.arg(repo)::uuid
+  AND (sqlc.arg(attempt)::int = 0 OR t.attempt = sqlc.arg(attempt)::int)
+ORDER BY t.attempt DESC LIMIT 1;
+
+-- name: JobExists :one
+SELECT EXISTS (SELECT 1 FROM workflow_jobs WHERE id = sqlc.arg(job)::bigint AND repo_id = sqlc.arg(repo)::uuid)::boolean;
+
+-- name: JobLogLines :many
+SELECT idx, at, content FROM job_log_lines
+WHERE task_id = sqlc.arg(task)::bigint AND idx >= sqlc.arg(from_idx)::bigint ORDER BY idx LIMIT sqlc.arg(lim)::int;
+
+-- name: ActionsCancel :one
+SELECT coalesce(hagane_actions_cancel(sqlc.arg(repo)::uuid, sqlc.arg(number)::bigint, sqlc.arg(now)::timestamptz), '')::text AS result;
+
+-- name: ActionsRerun :one
+SELECT coalesce(hagane_actions_rerun(sqlc.arg(repo)::uuid, sqlc.arg(number)::bigint, sqlc.arg(failed_only)::boolean,
+  sqlc.arg(now)::timestamptz), '')::text AS result;
+
+-- name: ListActionsSecrets :many
+SELECT name, created_at, updated_at FROM actions_secrets
+WHERE org_id = sqlc.arg(org)::uuid AND repo_id IS NOT DISTINCT FROM sqlc.narg(repo)::uuid ORDER BY name;
+
+-- name: ListActionsVariables :many
+SELECT name, value, created_at, updated_at FROM actions_variables
+WHERE org_id = sqlc.arg(org)::uuid AND repo_id IS NOT DISTINCT FROM sqlc.narg(repo)::uuid ORDER BY name;
+
+-- name: ActionsPut :one
+-- true (made), false (replaced), or '' (the caller may not).
+SELECT coalesce(hagane_actions_put(sqlc.arg(kind)::text, sqlc.arg(org)::uuid, sqlc.narg(repo)::uuid, sqlc.arg(name)::text,
+  sqlc.arg(value)::text, sqlc.arg(now)::timestamptz)::text, '')::text AS made;
+
+-- name: ActionsDelete :one
+SELECT coalesce(hagane_actions_delete(sqlc.arg(kind)::text, sqlc.arg(org)::uuid, sqlc.narg(repo)::uuid,
+  sqlc.arg(name)::text)::text, '')::text AS deleted;
+
+-- name: TaskInputs :many
+SELECT kind::text AS kind, name::text AS name, value::text AS value, scope::uuid AS scope
+FROM hagane_task_inputs(sqlc.arg(runner)::bigint, sqlc.arg(task)::bigint);
+
+-- name: ActionsDelivered :exec
+SELECT hagane_actions_delivered(sqlc.arg(runner)::bigint, sqlc.arg(task)::bigint, sqlc.arg(names)::text[], sqlc.arg(now)::timestamptz);

@@ -319,6 +319,36 @@ paths:
     $ref: paths/repo-runner.yaml
   /orgs/{org}/actions/runners:
     $ref: paths/org-runners.yaml
+  /repos/{owner}/{repo}/actions/runs:
+    $ref: paths/repo-runs.yaml
+  /repos/{owner}/{repo}/actions/runs/{run_number}:
+    $ref: paths/repo-run.yaml
+  /repos/{owner}/{repo}/actions/runs/{run_number}/jobs:
+    $ref: paths/repo-run-jobs.yaml
+  /repos/{owner}/{repo}/actions/runs/{run_number}/cancel:
+    $ref: paths/repo-run-cancel.yaml
+  /repos/{owner}/{repo}/actions/runs/{run_number}/rerun:
+    $ref: paths/repo-run-rerun.yaml
+  /repos/{owner}/{repo}/actions/runs/{run_number}/rerun-failed-jobs:
+    $ref: paths/repo-run-rerun-failed.yaml
+  /repos/{owner}/{repo}/actions/jobs/{job_id}/logs:
+    $ref: paths/repo-job-logs.yaml
+  /repos/{owner}/{repo}/actions/secrets:
+    $ref: paths/repo-secrets.yaml
+  /repos/{owner}/{repo}/actions/secrets/{name}:
+    $ref: paths/repo-secret.yaml
+  /repos/{owner}/{repo}/actions/variables:
+    $ref: paths/repo-variables.yaml
+  /repos/{owner}/{repo}/actions/variables/{name}:
+    $ref: paths/repo-variable.yaml
+  /orgs/{org}/actions/secrets:
+    $ref: paths/org-secrets.yaml
+  /orgs/{org}/actions/secrets/{name}:
+    $ref: paths/org-secret.yaml
+  /orgs/{org}/actions/variables:
+    $ref: paths/org-variables.yaml
+  /orgs/{org}/actions/variables/{name}:
+    $ref: paths/org-variable.yaml
   /orgs/{org}/actions/runners/registration-token:
     $ref: paths/org-runner-token.yaml
   /orgs/{org}/actions/runners/{runner_id}:
@@ -462,6 +492,10 @@ components:
             org:webhooks: See and manage orgs' webhooks.
             repo:runners: See, register and remove repositories' Actions runners.
             org:runners: See, register and remove orgs' Actions runners.
+            actions:read: See repositories' workflow runs, jobs and logs.
+            actions:write: Also cancel workflow runs and run them again.
+            repo:secrets: Set and remove repositories' Actions secrets and variables.
+            org:secrets: Set and remove orgs' Actions secrets and variables.
     session:
       type: apiKey
       in: cookie
@@ -748,6 +782,23 @@ components:
       in: path
       required: true
       schema: {type: integer, format: int64}
+    RunNumberParam:
+      name: run_number
+      in: path
+      required: true
+      description: The run's number in the repo.
+      schema: {type: integer, format: int64, minimum: 1}
+    JobIDParam:
+      name: job_id
+      in: path
+      required: true
+      schema: {type: integer, format: int64, minimum: 1}
+    ActionsNameParam:
+      name: name
+      in: path
+      required: true
+      description: A secret's or variable's name; matched without regard to case, kept uppercase.
+      schema: {type: string, pattern: '^[A-Za-z_][A-Za-z0-9_]{0,254}$'}
     WebhookIDParam:
       name: hook_id
       in: path
@@ -908,6 +959,34 @@ components:
       $ref: components/actions.yaml#/CreateRunnerToken
     RunnerToken:
       $ref: components/actions.yaml#/RunnerToken
+    WorkflowRun:
+      $ref: components/actions.yaml#/WorkflowRun
+    WorkflowRunStatus:
+      $ref: components/actions.yaml#/WorkflowRunStatus
+    WorkflowRunPage:
+      $ref: components/actions.yaml#/WorkflowRunPage
+    WorkflowJob:
+      $ref: components/actions.yaml#/WorkflowJob
+    WorkflowJobPage:
+      $ref: components/actions.yaml#/WorkflowJobPage
+    JobLog:
+      $ref: components/actions.yaml#/JobLog
+    JobLogLine:
+      $ref: components/actions.yaml#/JobLogLine
+    WorkflowStep:
+      $ref: components/actions.yaml#/WorkflowStep
+    ActionsSecret:
+      $ref: components/actions.yaml#/ActionsSecret
+    ActionsSecretPage:
+      $ref: components/actions.yaml#/ActionsSecretPage
+    PutActionsSecret:
+      $ref: components/actions.yaml#/PutActionsSecret
+    ActionsVariable:
+      $ref: components/actions.yaml#/ActionsVariable
+    ActionsVariablePage:
+      $ref: components/actions.yaml#/ActionsVariablePage
+    PutActionsVariable:
+      $ref: components/actions.yaml#/PutActionsVariable
     Webhook:
       $ref: components/webhooks.yaml#/Webhook
     WebhookPage:

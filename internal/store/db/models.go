@@ -16,6 +16,28 @@ type ActionsCursor struct {
 	Seq          int64
 }
 
+type ActionsSecret struct {
+	EnterpriseID uuid.UUID
+	OrgID        uuid.UUID
+	RepoID       *uuid.UUID
+	Name         string
+	Sealed       string
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
+	UpdatedBy    *uuid.UUID
+}
+
+type ActionsVariable struct {
+	EnterpriseID uuid.UUID
+	OrgID        uuid.UUID
+	RepoID       *uuid.UUID
+	Name         string
+	Value        string
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
+	UpdatedBy    *uuid.UUID
+}
+
 type ActionsVersion struct {
 	EnterpriseID uuid.UUID
 	Version      int64
@@ -847,4 +869,5 @@ type WorkflowRun struct {
 	FinishedAt   *time.Time
 	TriggerKey   string
 	Error        string
+	Attempt      int32
 }

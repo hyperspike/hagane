@@ -77,6 +77,23 @@ func (q *Queries) ActionsBotGitdb(ctx context.Context, arg ActionsBotGitdbParams
 	return err
 }
 
+const actionsCancel = `-- name: ActionsCancel :one
+SELECT coalesce(hagane_actions_cancel($1::uuid, $2::bigint, $3::timestamptz), '')::text AS result
+`
+
+type ActionsCancelParams struct {
+	Repo   uuid.UUID
+	Number int64
+	Now    time.Time
+}
+
+func (q *Queries) ActionsCancel(ctx context.Context, arg ActionsCancelParams) (string, error) {
+	row := q.db.QueryRow(ctx, actionsCancel, arg.Repo, arg.Number, arg.Now)
+	var result string
+	err := row.Scan(&result)
+	return result, err
+}
+
 const actionsCreateRun = `-- name: ActionsCreateRun :many
 SELECT id::bigint AS id, number::bigint AS number FROM hagane_actions_create_run($1::uuid, $2::text,
   $3::text, $4::text, $5::text, $6::text, $7::text,
@@ -134,6 +151,51 @@ func (q *Queries) ActionsCreateRun(ctx context.Context, arg ActionsCreateRunPara
 		return nil, err
 	}
 	return items, nil
+}
+
+const actionsDelete = `-- name: ActionsDelete :one
+SELECT coalesce(hagane_actions_delete($1::text, $2::uuid, $3::uuid,
+  $4::text)::text, '')::text AS deleted
+`
+
+type ActionsDeleteParams struct {
+	Kind string
+	Org  uuid.UUID
+	Repo *uuid.UUID
+	Name string
+}
+
+func (q *Queries) ActionsDelete(ctx context.Context, arg ActionsDeleteParams) (string, error) {
+	row := q.db.QueryRow(ctx, actionsDelete,
+		arg.Kind,
+		arg.Org,
+		arg.Repo,
+		arg.Name,
+	)
+	var deleted string
+	err := row.Scan(&deleted)
+	return deleted, err
+}
+
+const actionsDelivered = `-- name: ActionsDelivered :exec
+SELECT hagane_actions_delivered($1::bigint, $2::bigint, $3::text[], $4::timestamptz)
+`
+
+type ActionsDeliveredParams struct {
+	Runner int64
+	Task   int64
+	Names  []string
+	Now    time.Time
+}
+
+func (q *Queries) ActionsDelivered(ctx context.Context, arg ActionsDeliveredParams) error {
+	_, err := q.db.Exec(ctx, actionsDelivered,
+		arg.Runner,
+		arg.Task,
+		arg.Names,
+		arg.Now,
+	)
+	return err
 }
 
 const actionsEvents = `-- name: ActionsEvents :many
@@ -248,6 +310,59 @@ func (q *Queries) ActionsJobToken(ctx context.Context, arg ActionsJobTokenParams
 	return id, err
 }
 
+const actionsPut = `-- name: ActionsPut :one
+SELECT coalesce(hagane_actions_put($1::text, $2::uuid, $3::uuid, $4::text,
+  $5::text, $6::timestamptz)::text, '')::text AS made
+`
+
+type ActionsPutParams struct {
+	Kind  string
+	Org   uuid.UUID
+	Repo  *uuid.UUID
+	Name  string
+	Value string
+	Now   time.Time
+}
+
+// true (made), false (replaced), or ” (the caller may not).
+func (q *Queries) ActionsPut(ctx context.Context, arg ActionsPutParams) (string, error) {
+	row := q.db.QueryRow(ctx, actionsPut,
+		arg.Kind,
+		arg.Org,
+		arg.Repo,
+		arg.Name,
+		arg.Value,
+		arg.Now,
+	)
+	var made string
+	err := row.Scan(&made)
+	return made, err
+}
+
+const actionsRerun = `-- name: ActionsRerun :one
+SELECT coalesce(hagane_actions_rerun($1::uuid, $2::bigint, $3::boolean,
+  $4::timestamptz), '')::text AS result
+`
+
+type ActionsRerunParams struct {
+	Repo       uuid.UUID
+	Number     int64
+	FailedOnly bool
+	Now        time.Time
+}
+
+func (q *Queries) ActionsRerun(ctx context.Context, arg ActionsRerunParams) (string, error) {
+	row := q.db.QueryRow(ctx, actionsRerun,
+		arg.Repo,
+		arg.Number,
+		arg.FailedOnly,
+		arg.Now,
+	)
+	var result string
+	err := row.Scan(&result)
+	return result, err
+}
+
 const actionsVersion = `-- name: ActionsVersion :one
 SELECT hagane_actions_version($1::uuid)::bigint AS version
 `
@@ -308,6 +423,216 @@ func (q *Queries) DeleteRunner(ctx context.Context, arg DeleteRunnerParams) (boo
 	var ok bool
 	err := row.Scan(&ok)
 	return ok, err
+}
+
+const getWorkflowRun = `-- name: GetWorkflowRun :one
+SELECT id, number, workflow, name, event, ref, sha, source_sha, actor_id, trust, status, error, attempt, created_at, started_at, finished_at
+FROM workflow_runs WHERE repo_id = $1::uuid AND number = $2::bigint
+`
+
+type GetWorkflowRunParams struct {
+	Repo   uuid.UUID
+	Number int64
+}
+
+type GetWorkflowRunRow struct {
+	ID         int64
+	Number     int64
+	Workflow   string
+	Name       string
+	Event      string
+	Ref        string
+	Sha        string
+	SourceSha  string
+	ActorID    *uuid.UUID
+	Trust      string
+	Status     string
+	Error      string
+	Attempt    int32
+	CreatedAt  time.Time
+	StartedAt  *time.Time
+	FinishedAt *time.Time
+}
+
+func (q *Queries) GetWorkflowRun(ctx context.Context, arg GetWorkflowRunParams) (GetWorkflowRunRow, error) {
+	row := q.db.QueryRow(ctx, getWorkflowRun, arg.Repo, arg.Number)
+	var i GetWorkflowRunRow
+	err := row.Scan(
+		&i.ID,
+		&i.Number,
+		&i.Workflow,
+		&i.Name,
+		&i.Event,
+		&i.Ref,
+		&i.Sha,
+		&i.SourceSha,
+		&i.ActorID,
+		&i.Trust,
+		&i.Status,
+		&i.Error,
+		&i.Attempt,
+		&i.CreatedAt,
+		&i.StartedAt,
+		&i.FinishedAt,
+	)
+	return i, err
+}
+
+const jobExists = `-- name: JobExists :one
+SELECT EXISTS (SELECT 1 FROM workflow_jobs WHERE id = $1::bigint AND repo_id = $2::uuid)::boolean
+`
+
+type JobExistsParams struct {
+	Job  int64
+	Repo uuid.UUID
+}
+
+func (q *Queries) JobExists(ctx context.Context, arg JobExistsParams) (bool, error) {
+	row := q.db.QueryRow(ctx, jobExists, arg.Job, arg.Repo)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const jobLogLines = `-- name: JobLogLines :many
+SELECT idx, at, content FROM job_log_lines
+WHERE task_id = $1::bigint AND idx >= $2::bigint ORDER BY idx LIMIT $3::int
+`
+
+type JobLogLinesParams struct {
+	Task    int64
+	FromIdx int64
+	Lim     int32
+}
+
+type JobLogLinesRow struct {
+	Idx     int64
+	At      time.Time
+	Content string
+}
+
+func (q *Queries) JobLogLines(ctx context.Context, arg JobLogLinesParams) ([]JobLogLinesRow, error) {
+	rows, err := q.db.Query(ctx, jobLogLines, arg.Task, arg.FromIdx, arg.Lim)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []JobLogLinesRow{}
+	for rows.Next() {
+		var i JobLogLinesRow
+		if err := rows.Scan(&i.Idx, &i.At, &i.Content); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const jobTaskFor = `-- name: JobTaskFor :one
+SELECT t.id, t.log_sealed FROM job_tasks t JOIN workflow_jobs j ON j.id = t.job_id
+WHERE j.id = $1::bigint AND j.repo_id = $2::uuid
+  AND ($3::int = 0 OR t.attempt = $3::int)
+ORDER BY t.attempt DESC LIMIT 1
+`
+
+type JobTaskForParams struct {
+	Job     int64
+	Repo    uuid.UUID
+	Attempt int32
+}
+
+type JobTaskForRow struct {
+	ID        int64
+	LogSealed bool
+}
+
+// A job's task, the latest or attempt's, for its log.
+func (q *Queries) JobTaskFor(ctx context.Context, arg JobTaskForParams) (JobTaskForRow, error) {
+	row := q.db.QueryRow(ctx, jobTaskFor, arg.Job, arg.Repo, arg.Attempt)
+	var i JobTaskForRow
+	err := row.Scan(&i.ID, &i.LogSealed)
+	return i, err
+}
+
+const listActionsSecrets = `-- name: ListActionsSecrets :many
+SELECT name, created_at, updated_at FROM actions_secrets
+WHERE org_id = $1::uuid AND repo_id IS NOT DISTINCT FROM $2::uuid ORDER BY name
+`
+
+type ListActionsSecretsParams struct {
+	Org  uuid.UUID
+	Repo *uuid.UUID
+}
+
+type ListActionsSecretsRow struct {
+	Name      string
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+func (q *Queries) ListActionsSecrets(ctx context.Context, arg ListActionsSecretsParams) ([]ListActionsSecretsRow, error) {
+	rows, err := q.db.Query(ctx, listActionsSecrets, arg.Org, arg.Repo)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListActionsSecretsRow{}
+	for rows.Next() {
+		var i ListActionsSecretsRow
+		if err := rows.Scan(&i.Name, &i.CreatedAt, &i.UpdatedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listActionsVariables = `-- name: ListActionsVariables :many
+SELECT name, value, created_at, updated_at FROM actions_variables
+WHERE org_id = $1::uuid AND repo_id IS NOT DISTINCT FROM $2::uuid ORDER BY name
+`
+
+type ListActionsVariablesParams struct {
+	Org  uuid.UUID
+	Repo *uuid.UUID
+}
+
+type ListActionsVariablesRow struct {
+	Name      string
+	Value     string
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+func (q *Queries) ListActionsVariables(ctx context.Context, arg ListActionsVariablesParams) ([]ListActionsVariablesRow, error) {
+	rows, err := q.db.Query(ctx, listActionsVariables, arg.Org, arg.Repo)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListActionsVariablesRow{}
+	for rows.Next() {
+		var i ListActionsVariablesRow
+		if err := rows.Scan(
+			&i.Name,
+			&i.Value,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listOrgRunners = `-- name: ListOrgRunners :many
@@ -418,6 +743,143 @@ func (q *Queries) ListRepoRunners(ctx context.Context, arg ListRepoRunnersParams
 			&i.CreatedAt,
 			&i.LastSeenAt,
 			&i.Busy,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listRunJobs = `-- name: ListRunJobs :many
+SELECT j.id, j.job_key, j.name, j.status, j.runs_on, j.needs, j.attempts,
+  coalesce(t.runner_id, 0)::bigint AS runner_id, t.started_at, t.stopped_at, coalesce(t.steps, '[]')::jsonb AS steps
+FROM workflow_jobs j
+LEFT JOIN job_tasks t ON t.job_id = j.id AND t.attempt = (SELECT max(x.attempt) FROM job_tasks x WHERE x.job_id = j.id)
+WHERE j.run_id = $1::bigint ORDER BY j.id
+`
+
+type ListRunJobsRow struct {
+	ID        int64
+	JobKey    string
+	Name      string
+	Status    string
+	RunsOn    []string
+	Needs     []string
+	Attempts  int32
+	RunnerID  int64
+	StartedAt *time.Time
+	StoppedAt *time.Time
+	Steps     []byte
+}
+
+// Each job with its latest task's runner, times and steps.
+func (q *Queries) ListRunJobs(ctx context.Context, run int64) ([]ListRunJobsRow, error) {
+	rows, err := q.db.Query(ctx, listRunJobs, run)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListRunJobsRow{}
+	for rows.Next() {
+		var i ListRunJobsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.JobKey,
+			&i.Name,
+			&i.Status,
+			&i.RunsOn,
+			&i.Needs,
+			&i.Attempts,
+			&i.RunnerID,
+			&i.StartedAt,
+			&i.StoppedAt,
+			&i.Steps,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listWorkflowRuns = `-- name: ListWorkflowRuns :many
+SELECT id, number, workflow, name, event, ref, sha, source_sha, actor_id, trust, status, error, attempt, created_at, started_at, finished_at
+FROM workflow_runs
+WHERE repo_id = $1::uuid AND ($2::bigint = 0 OR number < $2::bigint)
+  AND ($3::text = '' OR status = $3::text)
+  AND ($4::text = '' OR event = $4::text)
+  AND ($5::text = '' OR sha = $5::text)
+ORDER BY number DESC LIMIT $6::int
+`
+
+type ListWorkflowRunsParams struct {
+	Repo   uuid.UUID
+	Before int64
+	Status string
+	Event  string
+	Sha    string
+	Lim    int32
+}
+
+type ListWorkflowRunsRow struct {
+	ID         int64
+	Number     int64
+	Workflow   string
+	Name       string
+	Event      string
+	Ref        string
+	Sha        string
+	SourceSha  string
+	ActorID    *uuid.UUID
+	Trust      string
+	Status     string
+	Error      string
+	Attempt    int32
+	CreatedAt  time.Time
+	StartedAt  *time.Time
+	FinishedAt *time.Time
+}
+
+func (q *Queries) ListWorkflowRuns(ctx context.Context, arg ListWorkflowRunsParams) ([]ListWorkflowRunsRow, error) {
+	rows, err := q.db.Query(ctx, listWorkflowRuns,
+		arg.Repo,
+		arg.Before,
+		arg.Status,
+		arg.Event,
+		arg.Sha,
+		arg.Lim,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListWorkflowRunsRow{}
+	for rows.Next() {
+		var i ListWorkflowRunsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Number,
+			&i.Workflow,
+			&i.Name,
+			&i.Event,
+			&i.Ref,
+			&i.Sha,
+			&i.SourceSha,
+			&i.ActorID,
+			&i.Trust,
+			&i.Status,
+			&i.Error,
+			&i.Attempt,
+			&i.CreatedAt,
+			&i.StartedAt,
+			&i.FinishedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -716,6 +1178,48 @@ func (q *Queries) RunnerUpdateTask(ctx context.Context, arg RunnerUpdateTaskPara
 	var status string
 	err := row.Scan(&status)
 	return status, err
+}
+
+const taskInputs = `-- name: TaskInputs :many
+SELECT kind::text AS kind, name::text AS name, value::text AS value, scope::uuid AS scope
+FROM hagane_task_inputs($1::bigint, $2::bigint)
+`
+
+type TaskInputsParams struct {
+	Runner int64
+	Task   int64
+}
+
+type TaskInputsRow struct {
+	Kind  string
+	Name  string
+	Value string
+	Scope uuid.UUID
+}
+
+func (q *Queries) TaskInputs(ctx context.Context, arg TaskInputsParams) ([]TaskInputsRow, error) {
+	rows, err := q.db.Query(ctx, taskInputs, arg.Runner, arg.Task)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []TaskInputsRow{}
+	for rows.Next() {
+		var i TaskInputsRow
+		if err := rows.Scan(
+			&i.Kind,
+			&i.Name,
+			&i.Value,
+			&i.Scope,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const taskLog = `-- name: TaskLog :many

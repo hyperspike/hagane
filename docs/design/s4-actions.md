@@ -1,6 +1,6 @@
 # S4: Actions
 
-*Design, 2026-12-21. Built so far: A1 (the runner service), A2 (workflows on push and pull requests) and A3 (job tokens, and git with them).*
+*Design, 2026-12-21. Built so far: A1 (the runner service), A2 (workflows on push and pull requests), A3 (job tokens, and git with them) and A4 (secrets, variables, and the run API).*
 
 S4's exit is **CI, plus the agent sandbox, on Hagane** (architecture §8): stock forgejo-runner and gitea-runner register with Hagane and run GitHub-Actions workflows, and agent work runs under the trusted-workflow policy instead of forge-operator's fork, home repo and main repo layout. The behaviour to match is in the [Actions inventory](../research/inventory/actions.md). This page settles how Hagane does it, and where it deliberately does not copy Forgejo.
 
@@ -141,7 +141,7 @@ Notes:
   - Any key Hagane doesn't know fails the job up front rather than being dropped silently.
 - **Revoked when the task ends**, and refused outside the running state.
 - **It works for git too.** gitdb asks Hagane's AuthzProvider for every op, so the same token checks out over HTTPS, and stops working the moment the task ends. That needs no gitdb change, because gitdb already accepts Hagane's tokens (M5.A2).
-- *As built (A3):* audit names the bot and the run, not the run's actor as on-behalf-of. Git doesn't take the token directly: Hagane serves git by proxy and exchanges a job token, request by request, for a short git token of the bot scoped to the repo, so the job never holds a credential gitdb accepts. `actions` grants nothing until A4's run API, and `id-token` until A6.
+- *As built (A3):* audit names the bot and the run, not the run's actor as on-behalf-of. Git doesn't take the token directly: Hagane serves git by proxy and exchanges a job token, request by request, for a short git token of the bot scoped to the repo, so the job never holds a credential gitdb accepts. `id-token` grants nothing until A6.
 - It's sent to the runner once, in `Task.secrets`/`context.token`. The **request-key recovery** path re-issues it, bound to the runner and the key, as Forgejo does.
 
 ### 5.2 The runtime token

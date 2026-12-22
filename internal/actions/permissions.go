@@ -22,10 +22,11 @@ var scopes = map[string][2][]string{
 	"issues":        {{"repo.issues.read"}, {"repo.issues.read", "repo.issues.create", "repo.issues.triage", "repo.labels.write"}},
 	"statuses":      {{"repo.contents.read"}, {"repo.contents.read", "repo.statuses.write"}},
 	"checks":        {{"repo.contents.read"}, {"repo.contents.read", "repo.statuses.write"}},
+	"actions":       {{"repo.actions.read"}, {"repo.actions.read", "repo.actions.write"}},
 }
 
 var grantsNothing = map[string]bool{
-	"actions": true, "attestations": true, "deployments": true, "discussions": true, "id-token": true, "models": true,
+	"attestations": true, "deployments": true, "discussions": true, "id-token": true, "models": true,
 	"packages": true, "pages": true, "repository-projects": true, "security-events": true,
 }
 

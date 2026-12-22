@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	"github.com/google/uuid"
 
 	"github.com/hyperspike/hagane/client"
 	"github.com/hyperspike/hagane/internal/actions"
@@ -370,4 +371,259 @@ jobs:
 	want(t, "remove the runner", del, err, 204)
 	g, err = reader.GetRepositoryWithResponse(ctx, "acme", "widgets")
 	want(t, "the cancelled reader reads", g, err, 401)
+}
+
+// TestActionsAPI (S4 A4): secrets and variables reach a trusted run's
+// tasks, audited and masked; runs, jobs and logs through the API; cancel
+// and rerun.
+func TestActionsAPI(t *testing.T) {
+	h := newHarness(t)
+	alice, bob, dave := h.as(fixture.TokenAlice), h.as(fixture.TokenBob), h.as(fixture.TokenDave)
+	git := h.srv.Git
+	if _, err := h.srv.DB.Super.Exec(ctx, `UPDATE principals SET gitdb_id = 42 WHERE id = $1`, fixture.Bob); err != nil {
+		t.Fatal(err)
+	}
+	git.UserIDs = map[string]int64{"bob": 42}
+	svc := actions.NewService(&store.Store{Pool: h.srv.DB.App}, actions.Options{URL: h.ts.URL, Now: func() time.Time { return fixture.Now },
+		Secrets: h.srv.Secrets})
+
+	// Secrets and variables.
+	sec := func(c *client.ClientWithResponses, org bool, name, value string, code int) {
+		t.Helper()
+		if org {
+			r, err := c.PutOrgSecretWithResponse(ctx, "acme", name, client.PutActionsSecret{Value: value})
+			want(t, "org secret "+name, r, err, code)
+			return
+		}
+		r, err := c.PutRepoSecretWithResponse(ctx, "acme", "widgets", name, client.PutActionsSecret{Value: value})
+		want(t, "secret "+name, r, err, code)
+	}
+	sec(alice, false, "deploy_key", "s3cr3t-deploy", 201)
+	sec(alice, false, "DEPLOY_KEY", "s3cr3t-deploy-2", 204)
+	sec(alice, false, "GITHUB_TOKEN", "x", 400)
+	sec(alice, false, "EMPTY", "", 400)
+	sec(bob, false, "BOBS", "x", 403)
+	sec(h.as(fixture.TokenAgentBob), false, "AGENTS", "x", 403)
+	sec(alice, true, "ORG_TOKEN", "org-s3cr3t", 201)
+	sec(dave, true, "DAVES", "x", 403)
+	for _, v := range []struct {
+		org         bool
+		name, value string
+	}{{true, "REGION", "us"}, {false, "REGION", "eu"}, {true, "TEAM", "core"}} {
+		var code int
+		var err error
+		if v.org {
+			r, e := alice.PutOrgVariableWithResponse(ctx, "acme", v.name, client.PutActionsVariable{Value: v.value})
+			code, err = r.StatusCode(), e
+		} else {
+			r, e := alice.PutRepoVariableWithResponse(ctx, "acme", "widgets", v.name, client.PutActionsVariable{Value: v.value})
+			code, err = r.StatusCode(), e
+		}
+		if err != nil || code != 201 {
+			t.Fatalf("variable %s: %d %v", v.name, code, err)
+		}
+	}
+	ls, err := alice.ListRepoSecretsWithResponse(ctx, "acme", "widgets")
+	want(t, "list secrets", ls, err, 200)
+	if len(ls.JSON200.Items) != 1 || ls.JSON200.Items[0].Name != "DEPLOY_KEY" || strings.Contains(string(ls.Body), "s3cr3t") {
+		t.Fatalf("secrets %s", ls.Body)
+	}
+	bl, err := bob.ListRepoSecretsWithResponse(ctx, "acme", "widgets")
+	want(t, "bob lists secrets", bl, err, 403)
+	var sealed string
+	if err := h.srv.DB.Super.QueryRow(ctx, `SELECT sealed FROM actions_secrets WHERE name = 'DEPLOY_KEY'`).Scan(&sealed); err != nil ||
+		strings.Contains(sealed, "s3cr3t") {
+		t.Fatalf("stored %q %v", sealed, err)
+	}
+
+	// A push runs a workflow of two jobs.
+	drain := func() {
+		t.Helper()
+		if err := h.srv.Pushes(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if err := h.srv.TriggerActions(ctx, svc); err != nil {
+			t.Fatal(err)
+		}
+	}
+	drain()
+	head := git.PushAs(fixture.RepoWidgets, "main", "CI", map[string]string{".github/workflows/ci.yml": `name: CI
+on: push
+jobs:
+  a:
+    runs-on: linux
+    steps: [{run: echo}]
+  b:
+    needs: a
+    runs-on: linux
+    steps: [{run: echo}]
+`}, 42)
+	drain()
+
+	rt, err := alice.CreateRepoRunnerTokenWithResponse(ctx, "acme", "widgets", client.CreateRunnerToken{})
+	want(t, "a runner token", rt, err, 201)
+	mux := http.NewServeMux()
+	mux.Handle(actions.Prefix+"/", svc.Handler())
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	rc := runnerv1connect.NewRunnerServiceClient(srv.Client(), srv.URL+actions.Prefix)
+	reg, err := rc.Register(ctx, connect.NewRequest(&runnerv1.RegisterRequest{Name: "r", Token: rt.JSON201.Token, Labels: []string{"linux:host"}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	auth := func(r connect.AnyRequest) {
+		r.Header().Set("x-runner-uuid", reg.Msg.Runner.Uuid)
+		r.Header().Set("x-runner-token", reg.Msg.Runner.Token)
+	}
+	fetch := func() *runnerv1.Task {
+		t.Helper()
+		req := connect.NewRequest(&runnerv1.FetchTaskRequest{})
+		auth(req)
+		res, err := rc.FetchTask(ctx, req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res.Msg.Task
+	}
+	task := fetch()
+	if task == nil || task.Secrets["DEPLOY_KEY"] != "s3cr3t-deploy-2" || task.Secrets["ORG_TOKEN"] != "org-s3cr3t" ||
+		task.Vars["REGION"] != "eu" || task.Vars["TEAM"] != "core" {
+		t.Fatalf("task %+v", task)
+	}
+	var detail string
+	if err := h.srv.DB.Super.QueryRow(ctx, `SELECT detail->>'secrets' FROM audit_log WHERE event = 'actions.secrets.delivered'
+		AND run LIKE 'actions:%'`).Scan(&detail); err != nil || detail != `["DEPLOY_KEY", "ORG_TOKEN"]` {
+		t.Fatalf("delivery audit %q %v", detail, err)
+	}
+	// Its log is masked of its secrets, as is an output holding one.
+	lg := connect.NewRequest(&runnerv1.UpdateLogRequest{TaskId: task.Id, Index: 0, Rows: []*runnerv1.LogRow{
+		{Content: "deploying with s3cr3t-deploy-2 to eu"}, {Content: "nothing secret"}}})
+	auth(lg)
+	if _, err := rc.UpdateLog(ctx, lg); err != nil {
+		t.Fatal(err)
+	}
+	up := connect.NewRequest(&runnerv1.UpdateTaskRequest{State: &runnerv1.TaskState{Id: task.Id},
+		Outputs: map[string]string{"leak": "key=org-s3cr3t", "ok": "fine"}})
+	auth(up)
+	if _, err := rc.UpdateTask(ctx, up); err != nil {
+		t.Fatal(err)
+	}
+
+	runs, err := bob.ListWorkflowRunsWithResponse(ctx, "acme", "widgets", nil)
+	want(t, "bob lists runs", runs, err, 200)
+	if len(runs.JSON200.Items) != 1 || runs.JSON200.Items[0].Number != 1 || runs.JSON200.Items[0].Status != client.RunRunning ||
+		runs.JSON200.Items[0].Sha != head || runs.JSON200.Items[0].Actor == nil || runs.JSON200.Items[0].Actor.Login != "bob" {
+		t.Fatalf("runs %s", runs.Body)
+	}
+	dr, err := dave.ListWorkflowRunsWithResponse(ctx, "acme", "widgets", nil)
+	want(t, "dave lists runs", dr, err, 404)
+	jobs, err := bob.ListRunJobsWithResponse(ctx, "acme", "widgets", 1)
+	want(t, "jobs", jobs, err, 200)
+	if len(jobs.JSON200.Items) != 2 || jobs.JSON200.Items[0].Status != client.JobRunning || jobs.JSON200.Items[1].Status != client.JobBlocked {
+		t.Fatalf("jobs %s", jobs.Body)
+	}
+	jobA := jobs.JSON200.Items[0].Id
+	lr, err := bob.GetJobLogsWithResponse(ctx, "acme", "widgets", jobA, nil)
+	want(t, "the log", lr, err, 200)
+	if len(lr.JSON200.Lines) != 2 || lr.JSON200.Lines[0].Content != "deploying with *** to eu" || lr.JSON200.Complete {
+		t.Fatalf("log %s", lr.Body)
+	}
+	more, err := bob.GetJobLogsWithResponse(ctx, "acme", "widgets", jobA, &client.GetJobLogsParams{Cursor: &lr.JSON200.NextCursor})
+	want(t, "the rest of the log", more, err, 200)
+	if len(more.JSON200.Lines) != 0 {
+		t.Fatalf("more %s", more.Body)
+	}
+	var outputs string
+	if err := h.srv.DB.Super.QueryRow(ctx, `SELECT outputs::text FROM workflow_jobs WHERE id = $1`, jobA).Scan(&outputs); err != nil ||
+		outputs != `{"ok": "fine"}` {
+		t.Fatalf("outputs %s %v", outputs, err)
+	}
+
+	// Cancel: bob (write) may, dave can't see it; the runner learns.
+	dc, err := dave.CancelWorkflowRunWithResponse(ctx, "acme", "widgets", 1)
+	want(t, "dave cancels", dc, err, 404)
+	rd, err := h.as(fixture.TokenBob).GetWorkflowRunWithResponse(ctx, "acme", "widgets", 1)
+	want(t, "get", rd, err, 200)
+	cn, err := bob.CancelWorkflowRunWithResponse(ctx, "acme", "widgets", 1)
+	want(t, "bob cancels", cn, err, 202)
+	if cn.JSON202.Status != client.RunCancelled {
+		t.Fatalf("cancelled %s", cn.Body)
+	}
+	up = connect.NewRequest(&runnerv1.UpdateTaskRequest{State: &runnerv1.TaskState{Id: task.Id}})
+	auth(up)
+	res, err := rc.UpdateTask(ctx, up)
+	if err != nil || res.Msg.State.Result != runnerv1.Result_RESULT_CANCELLED {
+		t.Fatalf("the runner's view: %v %v", res, err)
+	}
+	again, err := bob.CancelWorkflowRunWithResponse(ctx, "acme", "widgets", 1)
+	want(t, "cancel again", again, err, 409)
+	st, err := bob.GetCombinedStatusWithResponse(ctx, "acme", "widgets", head)
+	want(t, "statuses", st, err, 200)
+	for _, s := range st.JSON200.Statuses {
+		if s.State != client.StatusError || !strings.HasPrefix(s.Description, "Cancelled") {
+			t.Errorf("status %s: %s %s", s.Context, s.State, s.Description)
+		}
+	}
+
+	// Rerun the failed (here, cancelled) jobs: a new attempt, a new task.
+	rr, err := bob.RerunFailedJobsWithResponse(ctx, "acme", "widgets", 1)
+	want(t, "rerun", rr, err, 201)
+	if rr.JSON201.Attempt != 2 || rr.JSON201.Status != client.RunQueued {
+		t.Fatalf("rerun %s", rr.Body)
+	}
+	busy, err := bob.RerunWorkflowRunWithResponse(ctx, "acme", "widgets", 1)
+	want(t, "rerun while it runs", busy, err, 409)
+	second := fetch()
+	if second == nil || second.Context.Fields["job"].GetStringValue() != "a" || second.Id == task.Id {
+		t.Fatalf("the second task %+v", second)
+	}
+	var events []string
+	for _, a := range h.srv.Audit(t) {
+		if strings.HasPrefix(a.Event, "workflow.run.") || strings.HasPrefix(a.Event, "actions.") {
+			events = append(events, a.Event)
+		}
+	}
+	if !slices.Contains(events, "workflow.run.cancelled") || !slices.Contains(events, "workflow.run.rerun") ||
+		!slices.Contains(events, "actions.secret.set") || !slices.Contains(events, "actions.variable.set") {
+		t.Fatalf("audit %v", events)
+	}
+
+	// The rerun's a fails, so b is cancelled and the run done.
+	done := connect.NewRequest(&runnerv1.UpdateTaskRequest{State: &runnerv1.TaskState{Id: second.Id, Result: runnerv1.Result_RESULT_FAILURE}})
+	auth(done)
+	if _, err := rc.UpdateTask(ctx, done); err != nil {
+		t.Fatal(err)
+	}
+
+	// A run that isn't trusted gets neither secrets nor variables.
+	actor := uuid.MustParse(fixture.Bob)
+	if _, _, err := svc.Enqueue(ctx, actions.Run{Repo: uuid.MustParse(fixture.RepoWidgets), Workflow: "f.yml", Name: "fork",
+		Event: "pull_request", Ref: "refs/pull/1/head", Sha: head, Source: head, Actor: &actor, Trust: "fork",
+		Jobs: []actions.Job{{Key: "f", Name: "f", Payload: []byte("{}"), RunsOn: []string{"linux"}, Class: "standard"}}}); err != nil {
+		t.Fatal(err)
+	}
+	tk := fetch()
+	if tk == nil || tk.Context.Fields["job"].GetStringValue() != "f" {
+		t.Fatalf("the fork's task %+v", tk)
+	}
+	if len(tk.Vars) != 0 || tk.Secrets["DEPLOY_KEY"] != "" || tk.Secrets["GITHUB_TOKEN"] == "" {
+		t.Fatalf("the fork's task: secrets %v vars %v", keys(tk.Secrets), tk.Vars)
+	}
+
+	// Removing them.
+	d1, err := alice.DeleteRepoSecretWithResponse(ctx, "acme", "widgets", "deploy_key")
+	want(t, "delete the secret", d1, err, 204)
+	d2, err := alice.DeleteRepoSecretWithResponse(ctx, "acme", "widgets", "DEPLOY_KEY")
+	want(t, "delete it again", d2, err, 404)
+	d3, err := alice.DeleteOrgVariableWithResponse(ctx, "acme", "TEAM")
+	want(t, "delete the org's variable", d3, err, 204)
+}
+
+func keys(m map[string]string) []string {
+	var out []string
+	for k := range m {
+		out = append(out, k)
+	}
+	slices.Sort(out)
+	return out
 }

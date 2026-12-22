@@ -387,6 +387,62 @@
     }
   },
   {
+    "name": "cancel_workflow_run",
+    "title": "Cancel a workflow run",
+    "description": "Cancel a workflow run. Its jobs not yet finished are cancelled; a runner running one stops at its next update. 409 when the run has finished.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        },
+        "run_number": {
+          "description": "The run's number in the repo.",
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "owner",
+        "repo",
+        "run_number"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        },
+        "run_number": {
+          "in": "path",
+          "name": "run_number"
+        }
+      },
+      "id": "cancelWorkflowRun",
+      "method": "POST",
+      "path": "/repos/{owner}/{repo}/actions/runs/{run_number}/cancel"
+    }
+  },
+  {
     "name": "compare_commits",
     "title": "Compare two revisions",
     "description": "Compare two revisions. The compare page, and a pull request's header and file tree: gitdb\n`ViewService.GetCompareView`. Patches are paged with listCompareFiles,\nusing `diff_base_id` and `head_id`.",
@@ -2695,6 +2751,88 @@
     }
   },
   {
+    "name": "get_job_logs",
+    "title": "Get a job's log",
+    "description": "Get a job's log. The log of its latest attempt (or attempt), from the cursor, as its runner sends it. Poll with next_cursor until complete.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "attempt": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "cursor": {
+          "description": "Opaque cursor from a previous page's `next_cursor`.",
+          "maxLength": 512,
+          "type": "string"
+        },
+        "job_id": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "limit": {
+          "description": "Lines at most; 1000 by default, 10000 at most.",
+          "maximum": 10000,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "job_id",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "attempt": {
+          "in": "query",
+          "name": "attempt"
+        },
+        "cursor": {
+          "in": "query",
+          "name": "cursor"
+        },
+        "job_id": {
+          "in": "path",
+          "name": "job_id"
+        },
+        "limit": {
+          "in": "query",
+          "name": "limit"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "getJobLogs",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/actions/jobs/{job_id}/logs"
+    }
+  },
+  {
     "name": "get_org_member",
     "title": "Get an org member",
     "description": "Get an org member.",
@@ -3786,6 +3924,62 @@
       "id": "getUserAvatar",
       "method": "GET",
       "path": "/users/{login}/avatar"
+    }
+  },
+  {
+    "name": "get_workflow_run",
+    "title": "Get a workflow run",
+    "description": "Get a workflow run.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        },
+        "run_number": {
+          "description": "The run's number in the repo.",
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "owner",
+        "repo",
+        "run_number"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        },
+        "run_number": {
+          "in": "path",
+          "name": "run_number"
+        }
+      },
+      "id": "getWorkflowRun",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/actions/runs/{run_number}"
     }
   },
   {
@@ -6140,6 +6334,62 @@
     }
   },
   {
+    "name": "list_run_jobs",
+    "title": "List a workflow run's jobs",
+    "description": "List a workflow run's jobs. In the order they were planned; a matrix's jobs are each one.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        },
+        "run_number": {
+          "description": "The run's number in the repo.",
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "owner",
+        "repo",
+        "run_number"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        },
+        "run_number": {
+          "in": "path",
+          "name": "run_number"
+        }
+      },
+      "id": "listRunJobs",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/actions/runs/{run_number}/jobs"
+    }
+  },
+  {
     "name": "list_tags",
     "title": "List tags",
     "description": "List tags. Tags, newest first or by name. gitdb `CommitService.ListTags`.",
@@ -6396,6 +6646,101 @@
       "id": "listTeams",
       "method": "GET",
       "path": "/orgs/{org}/teams"
+    }
+  },
+  {
+    "name": "list_workflow_runs",
+    "title": "List the repo's workflow runs",
+    "description": "List the repo's workflow runs. Newest first.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "cursor": {
+          "description": "Opaque cursor from a previous page's `next_cursor`.",
+          "maxLength": 512,
+          "type": "string"
+        },
+        "event": {
+          "maxLength": 64,
+          "type": "string"
+        },
+        "limit": {
+          "default": 30,
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        },
+        "sha": {
+          "pattern": "^[0-9a-f]{40}([0-9a-f]{24})?$",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "queued",
+            "running",
+            "success",
+            "failure",
+            "cancelled",
+            "skipped"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "cursor": {
+          "in": "query",
+          "name": "cursor"
+        },
+        "event": {
+          "in": "query",
+          "name": "event"
+        },
+        "limit": {
+          "in": "query",
+          "name": "limit"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        },
+        "sha": {
+          "in": "query",
+          "name": "sha"
+        },
+        "status": {
+          "in": "query",
+          "name": "status"
+        }
+      },
+      "id": "listWorkflowRuns",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/actions/runs"
     }
   },
   {
@@ -7190,6 +7535,118 @@
       "id": "requestPullReviewers",
       "method": "POST",
       "path": "/repos/{owner}/{repo}/pulls/{number}/requested-reviewers"
+    }
+  },
+  {
+    "name": "rerun_failed_jobs",
+    "title": "Run a workflow run's failed jobs again",
+    "description": "Run a workflow run's failed jobs again. Its failed and cancelled jobs, and the jobs that need them, as a new attempt. 409 while it still runs, or when none failed.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        },
+        "run_number": {
+          "description": "The run's number in the repo.",
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "owner",
+        "repo",
+        "run_number"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        },
+        "run_number": {
+          "in": "path",
+          "name": "run_number"
+        }
+      },
+      "id": "rerunFailedJobs",
+      "method": "POST",
+      "path": "/repos/{owner}/{repo}/actions/runs/{run_number}/rerun-failed-jobs"
+    }
+  },
+  {
+    "name": "rerun_workflow_run",
+    "title": "Run a workflow run again",
+    "description": "Run a workflow run again. Every job, as a new attempt, with new tokens. 409 while it still runs.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        },
+        "run_number": {
+          "description": "The run's number in the repo.",
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "owner",
+        "repo",
+        "run_number"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        },
+        "run_number": {
+          "in": "path",
+          "name": "run_number"
+        }
+      },
+      "id": "rerunWorkflowRun",
+      "method": "POST",
+      "path": "/repos/{owner}/{repo}/actions/runs/{run_number}/rerun"
     }
   },
   {

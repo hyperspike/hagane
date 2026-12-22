@@ -1,0 +1,482 @@
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"strconv"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/google/uuid"
+
+	"github.com/hyperspike/hagane/internal/actions"
+	"github.com/hyperspike/hagane/internal/api"
+	"github.com/hyperspike/hagane/internal/secrets"
+	"github.com/hyperspike/hagane/internal/store"
+	"github.com/hyperspike/hagane/internal/store/db"
+)
+
+// Actions through the API (S4 A4): runs, their jobs and logs; cancel and
+// rerun; secrets and variables, at repo and org scope.
+
+func runAPI(r db.ListWorkflowRunsRow, by map[uuid.UUID]api.PrincipalRef) api.WorkflowRun {
+	out := api.WorkflowRun{Number: r.Number, Workflow: r.Workflow, Name: r.Name, Event: r.Event, Ref: r.Ref, Sha: r.Sha,
+		SourceSha: r.SourceSha, Status: api.WorkflowRunStatus(r.Status), Trust: api.WorkflowRunTrust(r.Trust), Attempt: int(r.Attempt),
+		Error: r.Error, CreatedAt: r.CreatedAt}
+	if r.ActorID != nil {
+		out.Actor = by[*r.ActorID]
+	}
+	if r.StartedAt != nil {
+		out.StartedAt = *r.StartedAt
+	}
+	if r.FinishedAt != nil {
+		out.FinishedAt = *r.FinishedAt
+	}
+	return out
+}
+
+func (s *Server) ListWorkflowRuns(ctx context.Context, req api.ListWorkflowRunsRequestObject) (api.ListWorkflowRunsResponseObject, error) {
+	rid := uuid.MustParse(s.repoFrom(ctx).ID)
+	c, err := cursorOr(req.Params.Cursor)
+	if err != nil {
+		return nil, err
+	}
+	var before int64
+	if c != "" {
+		if before, err = strconv.ParseInt(c, 10, 64); err != nil || before < 1 {
+			return nil, invalid("cursor", "not a cursor this list gave")
+		}
+	}
+	n := limitOr(req.Params.Limit)
+	rows, err := q(ctx).ListWorkflowRuns(ctx, db.ListWorkflowRunsParams{Repo: rid, Before: before, Status: string(req.Params.Status),
+		Event: req.Params.Event, Sha: req.Params.Sha, Lim: int32(n + 1)})
+	if err != nil {
+		return nil, internalError(err)
+	}
+	var ids []uuid.UUID
+	for _, r := range rows {
+		ids = append(ids, idsOf(r.ActorID)...)
+	}
+	by, err := refs(ctx, ids)
+	if err != nil {
+		return nil, internalError(err)
+	}
+	page := api.WorkflowRunPage{Items: []api.WorkflowRun{}}
+	for i, r := range rows {
+		if i == n {
+			page.NextCursor = encodeCursor(strconv.FormatInt(rows[i-1].Number, 10))
+			break
+		}
+		page.Items = append(page.Items, runAPI(r, by))
+	}
+	return api.ListWorkflowRuns200JSONResponse(page), nil
+}
+
+// run is the repo's run by number, or 404.
+func (s *Server) run(ctx context.Context, number int64) (db.ListWorkflowRunsRow, api.WorkflowRun, error) {
+	r, err := q(ctx).GetWorkflowRun(ctx, db.GetWorkflowRunParams{Repo: uuid.MustParse(s.repoFrom(ctx).ID), Number: number})
+	if store.NotFound(err) {
+		return db.ListWorkflowRunsRow{}, api.WorkflowRun{}, notFound()
+	}
+	if err != nil {
+		return db.ListWorkflowRunsRow{}, api.WorkflowRun{}, internalError(err)
+	}
+	row := db.ListWorkflowRunsRow(r)
+	by, err := refs(ctx, idsOf(row.ActorID))
+	if err != nil {
+		return row, api.WorkflowRun{}, internalError(err)
+	}
+	return row, runAPI(row, by), nil
+}
+
+func (s *Server) GetWorkflowRun(ctx context.Context, req api.GetWorkflowRunRequestObject) (api.GetWorkflowRunResponseObject, error) {
+	_, out, err := s.run(ctx, req.RunNumber)
+	if err != nil {
+		return nil, err
+	}
+	return api.GetWorkflowRun200JSONResponse(out), nil
+}
+
+func (s *Server) ListRunJobs(ctx context.Context, req api.ListRunJobsRequestObject) (api.ListRunJobsResponseObject, error) {
+	r, _, err := s.run(ctx, req.RunNumber)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := q(ctx).ListRunJobs(ctx, r.ID)
+	if err != nil {
+		return nil, internalError(err)
+	}
+	page := api.WorkflowJobPage{Items: []api.WorkflowJob{}}
+	for _, j := range rows {
+		out := api.WorkflowJob{Id: j.ID, Key: j.JobKey, Name: j.Name, Status: api.WorkflowJobStatus(j.Status), RunsOn: j.RunsOn,
+			Needs: j.Needs, Attempt: int(j.Attempts), RunnerId: j.RunnerID}
+		if j.StartedAt != nil {
+			out.StartedAt = *j.StartedAt
+		}
+		if j.StoppedAt != nil {
+			out.FinishedAt = *j.StoppedAt
+		}
+		_ = json.Unmarshal(j.Steps, &out.Steps)
+		page.Items = append(page.Items, out)
+	}
+	return api.ListRunJobs200JSONResponse(page), nil
+}
+
+const (
+	logLimit    = 1000
+	logMaxLimit = 10000
+)
+
+func (s *Server) GetJobLogs(ctx context.Context, req api.GetJobLogsRequestObject) (api.GetJobLogsResponseObject, error) {
+	rid := uuid.MustParse(s.repoFrom(ctx).ID)
+	c, err := cursorOr(req.Params.Cursor)
+	if err != nil {
+		return nil, err
+	}
+	var from int64
+	if c != "" {
+		if from, err = strconv.ParseInt(c, 10, 64); err != nil || from < 0 {
+			return nil, invalid("cursor", "not a cursor this log gave")
+		}
+	}
+	n := req.Params.Limit
+	if n == 0 {
+		n = logLimit
+	}
+	n = min(n, logMaxLimit)
+	t, err := q(ctx).JobTaskFor(ctx, db.JobTaskForParams{Job: req.JobId, Repo: rid, Attempt: int32(req.Params.Attempt)})
+	if store.NotFound(err) {
+		// A job that hasn't run has an empty log; one that isn't there is 404.
+		ok, err := q(ctx).JobExists(ctx, db.JobExistsParams{Job: req.JobId, Repo: rid})
+		if err != nil {
+			return nil, internalError(err)
+		}
+		if !ok || req.Params.Attempt != 0 {
+			return nil, notFound()
+		}
+		return api.GetJobLogs200JSONResponse(api.JobLog{Lines: []api.JobLogLine{}, NextCursor: encodeCursor("0")}), nil
+	}
+	if err != nil {
+		return nil, internalError(err)
+	}
+	rows, err := q(ctx).JobLogLines(ctx, db.JobLogLinesParams{Task: t.ID, FromIdx: from, Lim: int32(n)})
+	if err != nil {
+		return nil, internalError(err)
+	}
+	out := api.JobLog{Lines: []api.JobLogLine{}}
+	next := from
+	for _, l := range rows {
+		out.Lines = append(out.Lines, api.JobLogLine{Index: l.Idx, At: l.At, Content: l.Content})
+		next = l.Idx + 1
+	}
+	out.NextCursor = encodeCursor(strconv.FormatInt(next, 10))
+	out.Complete = t.LogSealed && len(rows) < n
+	return api.GetJobLogs200JSONResponse(out), nil
+}
+
+// runChange is cancel's or rerun's answer: the run as it is now, or why
+// not.
+func (s *Server) runChange(ctx context.Context, number int64, result string, err error) (api.WorkflowRun, error) {
+	if err != nil {
+		return api.WorkflowRun{}, internalError(err)
+	}
+	switch result {
+	case "":
+		return api.WorkflowRun{}, notFound()
+	case "finished":
+		return api.WorkflowRun{}, problem(http.StatusConflict, "finished", "The run has finished.")
+	case "running":
+		return api.WorkflowRun{}, problem(http.StatusConflict, "running", "The run is still running; cancel it first.")
+	case "nothing":
+		return api.WorkflowRun{}, problem(http.StatusConflict, "nothing_failed", "No job of the run failed or was cancelled.")
+	}
+	_, out, err := s.run(ctx, number)
+	if err != nil {
+		return api.WorkflowRun{}, err
+	}
+	st := stateFrom(ctx)
+	st.resource = "workflow_run:" + s.repoFrom(ctx).ID + "/" + strconv.FormatInt(number, 10)
+	st.detail = map[string]any{"number": number, "attempt": out.Attempt, "workflow": out.Workflow, "result": result}
+	return out, nil
+}
+
+func (s *Server) CancelWorkflowRun(ctx context.Context, req api.CancelWorkflowRunRequestObject) (api.CancelWorkflowRunResponseObject, error) {
+	res, err := q(ctx).ActionsCancel(ctx, db.ActionsCancelParams{Repo: uuid.MustParse(s.repoFrom(ctx).ID), Number: req.RunNumber, Now: s.now()})
+	out, err := s.runChange(ctx, req.RunNumber, res, err)
+	if err != nil {
+		return nil, err
+	}
+	return api.CancelWorkflowRun202JSONResponse(out), nil
+}
+
+func (s *Server) rerun(ctx context.Context, number int64, failed bool) (api.WorkflowRun, error) {
+	res, err := q(ctx).ActionsRerun(ctx, db.ActionsRerunParams{Repo: uuid.MustParse(s.repoFrom(ctx).ID), Number: number,
+		FailedOnly: failed, Now: s.now()})
+	out, err := s.runChange(ctx, number, res, err)
+	if err == nil {
+		stateFrom(ctx).detail["failed_only"] = failed
+	}
+	return out, err
+}
+
+func (s *Server) RerunWorkflowRun(ctx context.Context, req api.RerunWorkflowRunRequestObject) (api.RerunWorkflowRunResponseObject, error) {
+	out, err := s.rerun(ctx, req.RunNumber, false)
+	if err != nil {
+		return nil, err
+	}
+	return api.RerunWorkflowRun201JSONResponse(out), nil
+}
+
+func (s *Server) RerunFailedJobs(ctx context.Context, req api.RerunFailedJobsRequestObject) (api.RerunFailedJobsResponseObject, error) {
+	out, err := s.rerun(ctx, req.RunNumber, true)
+	if err != nil {
+		return nil, err
+	}
+	return api.RerunFailedJobs201JSONResponse(out), nil
+}
+
+// --- secrets and variables ---
+
+// actionsScope is where secrets and variables live: an org, or one of its
+// repos.
+type actionsScope struct {
+	org  uuid.UUID
+	repo *uuid.UUID
+}
+
+func (a actionsScope) id() uuid.UUID {
+	if a.repo != nil {
+		return *a.repo
+	}
+	return a.org
+}
+
+func (s *Server) repoActionsScope(ctx context.Context) actionsScope {
+	r := s.repoFrom(ctx)
+	rid := uuid.MustParse(r.ID)
+	return actionsScope{org: uuid.MustParse(r.OrgID), repo: &rid}
+}
+
+func orgActionsScope(ctx context.Context, org string) (actionsScope, error) {
+	oid, err := orgID(ctx, org)
+	return actionsScope{org: oid}, err
+}
+
+// actionsName is a secret's or variable's name, uppercased; the spec's
+// pattern has been checked.
+func actionsName(name string) (string, error) {
+	n := strings.ToUpper(name)
+	for _, p := range []string{"GITHUB_", "GITEA_", "FORGEJO_"} {
+		if strings.HasPrefix(n, p) {
+			return "", invalid("name", "can't start with "+p)
+		}
+	}
+	return n, nil
+}
+
+func (s *Server) listSecrets(ctx context.Context, sc actionsScope) (api.ActionsSecretPage, error) {
+	rows, err := q(ctx).ListActionsSecrets(ctx, db.ListActionsSecretsParams{Org: sc.org, Repo: sc.repo})
+	if err != nil {
+		return api.ActionsSecretPage{}, internalError(err)
+	}
+	page := api.ActionsSecretPage{Items: []api.ActionsSecret{}}
+	for _, r := range rows {
+		page.Items = append(page.Items, api.ActionsSecret{Name: r.Name, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt})
+	}
+	return page, nil
+}
+
+func (s *Server) listVariables(ctx context.Context, sc actionsScope) (api.ActionsVariablePage, error) {
+	rows, err := q(ctx).ListActionsVariables(ctx, db.ListActionsVariablesParams{Org: sc.org, Repo: sc.repo})
+	if err != nil {
+		return api.ActionsVariablePage{}, internalError(err)
+	}
+	page := api.ActionsVariablePage{Items: []api.ActionsVariable{}}
+	for _, r := range rows {
+		page.Items = append(page.Items, api.ActionsVariable{Name: r.Name, Value: r.Value, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt})
+	}
+	return page, nil
+}
+
+// put sets a secret (sealed) or variable; made says it's new.
+func (s *Server) put(ctx context.Context, sc actionsScope, kind, name, value string) (made bool, err error) {
+	n, err := actionsName(name)
+	if err != nil {
+		return false, err
+	}
+	if !utf8.ValidString(value) || strings.ContainsRune(value, 0) {
+		return false, invalid("value", "must be UTF-8 text")
+	}
+	stored := value
+	if kind == "secret" {
+		if value == "" {
+			return false, invalid("value", "can't be empty")
+		}
+		if stored, err = s.seal.Seal(ctx, value, actions.SecretAAD(sc.id(), n)); err != nil {
+			if errors.Is(err, secrets.ErrNoStore) {
+				return false, problem(http.StatusServiceUnavailable, "no_secret_store",
+					"This server has no secret store to keep the secret in (HAGANE_BAO_ADDR).")
+			}
+			slog.ErrorContext(ctx, "secrets: seal an Actions secret", "err", err)
+			return false, problem(http.StatusServiceUnavailable, "secret_store_unavailable", "The secret store didn't answer. Try again.")
+		}
+	}
+	res, err := q(ctx).ActionsPut(ctx, db.ActionsPutParams{Kind: kind, Org: sc.org, Repo: sc.repo, Name: n, Value: stored, Now: s.now()})
+	if err != nil {
+		return false, internalError(err)
+	}
+	if res == "" {
+		return false, notFound()
+	}
+	st := stateFrom(ctx)
+	st.resource = fmt.Sprintf("actions_%s:%s/%s", kind, sc.id(), n)
+	st.detail = map[string]any{"name": n, "created": res == "true"}
+	return res == "true", nil
+}
+
+func (s *Server) remove(ctx context.Context, sc actionsScope, kind, name string) error {
+	n := strings.ToUpper(name)
+	res, err := q(ctx).ActionsDelete(ctx, db.ActionsDeleteParams{Kind: kind, Org: sc.org, Repo: sc.repo, Name: n})
+	if err != nil {
+		return internalError(err)
+	}
+	if res != "true" {
+		return notFound()
+	}
+	st := stateFrom(ctx)
+	st.resource = fmt.Sprintf("actions_%s:%s/%s", kind, sc.id(), n)
+	st.detail = map[string]any{"name": n}
+	return nil
+}
+
+func (s *Server) ListRepoSecrets(ctx context.Context, _ api.ListRepoSecretsRequestObject) (api.ListRepoSecretsResponseObject, error) {
+	p, err := s.listSecrets(ctx, s.repoActionsScope(ctx))
+	if err != nil {
+		return nil, err
+	}
+	return api.ListRepoSecrets200JSONResponse(p), nil
+}
+
+func (s *Server) ListOrgSecrets(ctx context.Context, req api.ListOrgSecretsRequestObject) (api.ListOrgSecretsResponseObject, error) {
+	sc, err := orgActionsScope(ctx, req.Org)
+	if err != nil {
+		return nil, err
+	}
+	p, err := s.listSecrets(ctx, sc)
+	if err != nil {
+		return nil, err
+	}
+	return api.ListOrgSecrets200JSONResponse(p), nil
+}
+
+func (s *Server) PutRepoSecret(ctx context.Context, req api.PutRepoSecretRequestObject) (api.PutRepoSecretResponseObject, error) {
+	made, err := s.put(ctx, s.repoActionsScope(ctx), "secret", req.Name, req.Body.Value)
+	if err != nil {
+		return nil, err
+	}
+	if made {
+		return api.PutRepoSecret201Response{}, nil
+	}
+	return api.PutRepoSecret204Response{}, nil
+}
+
+func (s *Server) PutOrgSecret(ctx context.Context, req api.PutOrgSecretRequestObject) (api.PutOrgSecretResponseObject, error) {
+	sc, err := orgActionsScope(ctx, req.Org)
+	if err != nil {
+		return nil, err
+	}
+	made, err := s.put(ctx, sc, "secret", req.Name, req.Body.Value)
+	if err != nil {
+		return nil, err
+	}
+	if made {
+		return api.PutOrgSecret201Response{}, nil
+	}
+	return api.PutOrgSecret204Response{}, nil
+}
+
+func (s *Server) DeleteRepoSecret(ctx context.Context, req api.DeleteRepoSecretRequestObject) (api.DeleteRepoSecretResponseObject, error) {
+	if err := s.remove(ctx, s.repoActionsScope(ctx), "secret", req.Name); err != nil {
+		return nil, err
+	}
+	return api.DeleteRepoSecret204Response{}, nil
+}
+
+func (s *Server) DeleteOrgSecret(ctx context.Context, req api.DeleteOrgSecretRequestObject) (api.DeleteOrgSecretResponseObject, error) {
+	sc, err := orgActionsScope(ctx, req.Org)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.remove(ctx, sc, "secret", req.Name); err != nil {
+		return nil, err
+	}
+	return api.DeleteOrgSecret204Response{}, nil
+}
+
+func (s *Server) ListRepoVariables(ctx context.Context, _ api.ListRepoVariablesRequestObject) (api.ListRepoVariablesResponseObject, error) {
+	p, err := s.listVariables(ctx, s.repoActionsScope(ctx))
+	if err != nil {
+		return nil, err
+	}
+	return api.ListRepoVariables200JSONResponse(p), nil
+}
+
+func (s *Server) ListOrgVariables(ctx context.Context, req api.ListOrgVariablesRequestObject) (api.ListOrgVariablesResponseObject, error) {
+	sc, err := orgActionsScope(ctx, req.Org)
+	if err != nil {
+		return nil, err
+	}
+	p, err := s.listVariables(ctx, sc)
+	if err != nil {
+		return nil, err
+	}
+	return api.ListOrgVariables200JSONResponse(p), nil
+}
+
+func (s *Server) PutRepoVariable(ctx context.Context, req api.PutRepoVariableRequestObject) (api.PutRepoVariableResponseObject, error) {
+	made, err := s.put(ctx, s.repoActionsScope(ctx), "variable", req.Name, req.Body.Value)
+	if err != nil {
+		return nil, err
+	}
+	if made {
+		return api.PutRepoVariable201Response{}, nil
+	}
+	return api.PutRepoVariable204Response{}, nil
+}
+
+func (s *Server) PutOrgVariable(ctx context.Context, req api.PutOrgVariableRequestObject) (api.PutOrgVariableResponseObject, error) {
+	sc, err := orgActionsScope(ctx, req.Org)
+	if err != nil {
+		return nil, err
+	}
+	made, err := s.put(ctx, sc, "variable", req.Name, req.Body.Value)
+	if err != nil {
+		return nil, err
+	}
+	if made {
+		return api.PutOrgVariable201Response{}, nil
+	}
+	return api.PutOrgVariable204Response{}, nil
+}
+
+func (s *Server) DeleteRepoVariable(ctx context.Context, req api.DeleteRepoVariableRequestObject) (api.DeleteRepoVariableResponseObject, error) {
+	if err := s.remove(ctx, s.repoActionsScope(ctx), "variable", req.Name); err != nil {
+		return nil, err
+	}
+	return api.DeleteRepoVariable204Response{}, nil
+}
+
+func (s *Server) DeleteOrgVariable(ctx context.Context, req api.DeleteOrgVariableRequestObject) (api.DeleteOrgVariableResponseObject, error) {
+	sc, err := orgActionsScope(ctx, req.Org)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.remove(ctx, sc, "variable", req.Name); err != nil {
+		return nil, err
+	}
+	return api.DeleteOrgVariable204Response{}, nil
+}

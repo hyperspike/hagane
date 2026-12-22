@@ -95,6 +95,15 @@ permissions:
   repo.runners.write:
     resource: repo
     description: See, register and remove the repo's Actions runners.
+  repo.actions.read:
+    resource: repo
+    description: See the repo's workflow runs, their jobs and logs.
+  repo.actions.write:
+    resource: repo
+    description: Cancel the repo's workflow runs and run them again.
+  repo.secrets.write:
+    resource: repo
+    description: Set and remove the repo's Actions secrets (seeing only their names) and variables.
   org.read:
     resource: org
     description: See the org's profile.
@@ -155,6 +164,9 @@ permissions:
   org.webhooks.write:
     resource: org
     description: Create, change, delete and redeliver the org's webhooks, which receive every repo's events.
+  org.secrets.write:
+    resource: org
+    description: Set and remove the org's Actions secrets (seeing only their names) and variables, which every repo's runs get.
   org.runners.write:
     resource: org
     description: See, register and remove the org's Actions runners, which run every repo's jobs.
@@ -285,6 +297,15 @@ scopes:
     permissions: [repo.runners.write]
   org:runners:
     permissions: [org.runners.write]
+  actions:read:
+    permissions: [repo.actions.read, repo.metadata.read]
+  actions:write:
+    extends: actions:read
+    permissions: [repo.actions.write]
+  repo:secrets:
+    permissions: [repo.secrets.write]
+  org:secrets:
+    permissions: [org.secrets.write]
   repo:admin:
     extends: repo:write
     permissions: [repo.settings.write, repo.delete, repo.restore, repo.transfer,
@@ -347,11 +368,11 @@ roles:
   repo:
     read:
       permissions: [repo.metadata.read, repo.contents.read, repo.fork, repo.properties.read,
-                    repo.issues.read, repo.issues.create, repo.pulls.read, repo.pulls.create]
+                    repo.issues.read, repo.issues.create, repo.pulls.read, repo.pulls.create, repo.actions.read]
     write:
       extends: read
       permissions: [repo.branches.write, repo.branches.delete, repo.collaborators.read,
-                    repo.issues.triage, repo.labels.write, repo.pulls.merge, repo.statuses.write]
+                    repo.issues.triage, repo.labels.write, repo.pulls.merge, repo.statuses.write, repo.actions.write]
     maintain:
       extends: write
       permissions: [repo.settings.write, repo.rulesets.read]
@@ -359,7 +380,7 @@ roles:
       extends: maintain
       permissions: [repo.delete, repo.restore, repo.transfer,
                     repo.properties.write, repo.collaborators.write, repo.rulesets.write, repo.issues.delete,
-                    repo.webhooks.read, repo.webhooks.write, repo.runners.write]
+                    repo.webhooks.read, repo.webhooks.write, repo.runners.write, repo.secrets.write]
   org:
     # Everyone, signed in or not, holds viewer on every org; what they can
     # see in a listing is still filtered by each repo's visibility.
@@ -373,7 +394,7 @@ roles:
       extends: member
       permissions: [org.repos.create, org.teams.write, org.transfers.respond, org.members.write,
                     org.rulesets.read, org.rulesets.write, org.audit.read, org.bots.write, org.agents.write, org.delete,
-                    org.profile.write, org.webhooks.read, org.webhooks.write, org.runners.write]
+                    org.profile.write, org.webhooks.read, org.webhooks.write, org.runners.write, org.secrets.write]
   team:
     # A team's maintainers, and the org's owners (org.teams.write) on every
     # team in the org.
