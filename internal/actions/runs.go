@@ -35,7 +35,13 @@ type Run struct {
 	Concurrency Concurrency
 	// Payload is the event's payload, its tasks' github.event.
 	Payload map[string]any
-	Jobs    []Job
+	// An agent run's workflow_policy: Approval holds it for approval;
+	// Grants are the write permissions its jobs may hold (Grants.Perms),
+	// and OIDC whether they may ask for tokens.
+	Approval bool
+	Grants   []string
+	OIDC     bool
+	Jobs     []Job
 }
 
 // Job is one job of a run, as the single-job workflow a runner is given.
@@ -84,6 +90,12 @@ func (s *Service) Enqueue(ctx context.Context, r Run) (id, number int64, err err
 		return 0, 0, nil
 	}
 	run := runs[0]
+	if r.Trust == "agent" && (r.Approval || len(r.Grants) > 0 || r.OIDC) {
+		if err := q.ActionsRunPolicy(ctx, db.ActionsRunPolicyParams{Run: run.ID, Approval: r.Approval, Grants: r.Grants,
+			Oidc: r.OIDC}); err != nil {
+			return 0, 0, fmt.Errorf("actions: a run's policy: %w", err)
+		}
+	}
 	if len(r.Payload) > 0 {
 		b, err := json.Marshal(r.Payload)
 		if err != nil {

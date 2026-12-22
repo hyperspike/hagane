@@ -304,3 +304,12 @@ SELECT workflow, cron, next_at FROM workflow_schedules WHERE repo_id = sqlc.arg(
 
 -- name: RepoDisabledWorkflows :many
 SELECT workflow, disabled_at FROM workflow_settings WHERE repo_id = sqlc.arg(repo) ORDER BY workflow;
+
+-- name: ActionsRunPolicy :exec
+SELECT hagane_actions_run_policy(sqlc.arg(run)::bigint, sqlc.arg(approval)::boolean, sqlc.arg(grants)::text[], sqlc.arg(oidc)::boolean);
+
+-- name: ActionsContributed :one
+SELECT hagane_actions_contributed(sqlc.arg(repo)::uuid, sqlc.arg(actor)::uuid)::boolean;
+
+-- name: ActionsRepoName :one
+SELECT coalesce(hagane_actions_repo_name(sqlc.arg(repo)::uuid), '')::text;

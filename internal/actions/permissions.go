@@ -38,6 +38,46 @@ var DefaultPermissions = []string{"repo.contents.read", "repo.metadata.read"}
 // permissions: if it has one, else its workflow's, else the default; a
 // run whose trust may not write (Writes) gets only reads.
 func JobPermissions(workflow, job *yaml.Node, trust string) ([]string, error) {
+	return GrantedPermissions(workflow, job, trust, Grants{})
+}
+
+// Grants are what a workflow_policy lets an agent run hold beyond reads:
+// Write, GitHub permissions: keys (contents, pull-requests, ...), and
+// OIDC tokens. They mean nothing for any other trust.
+type Grants struct {
+	Write []string
+	OIDC  bool
+}
+
+// Perms are the Hagane write permissions g's keys give, as a job asking
+// for them all would hold them (merging, with contents and pull-requests).
+func (g Grants) Perms() []string {
+	var out []string
+	for _, k := range g.Write {
+		if s, ok := scopes[k]; ok {
+			out = append(out, slices.DeleteFunc(slices.Clone(s[1]), isRead)...)
+		}
+	}
+	if slices.Contains(out, "repo.branches.write") && slices.Contains(out, "repo.pulls.create") {
+		out = append(out, "repo.pulls.merge")
+	}
+	sort.Strings(out)
+	return slices.Compact(out)
+}
+
+// PermissionKeys are the permissions: keys Hagane grants anything for.
+func PermissionKeys() []string {
+	out := make([]string, 0, len(scopes))
+	for k := range scopes {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// GrantedPermissions is JobPermissions for a run g applies to: an agent
+// run keeps the writes g grants.
+func GrantedPermissions(workflow, job *yaml.Node, trust string, g Grants) ([]string, error) {
 	n := job
 	if n == nil || n.Kind == 0 {
 		n = workflow
@@ -87,7 +127,11 @@ func JobPermissions(workflow, job *yaml.Node, trust string) ([]string, error) {
 		return nil, fmt.Errorf("permissions: a map, read-all or write-all")
 	}
 	if !Writes(trust) {
-		perms = slices.DeleteFunc(perms, func(p string) bool { return !isRead(p) })
+		var granted []string
+		if trust == "agent" {
+			granted = g.Perms()
+		}
+		perms = slices.DeleteFunc(perms, func(p string) bool { return !isRead(p) && !slices.Contains(granted, p) })
 	}
 	sort.Strings(perms)
 	return slices.Compact(perms), nil
@@ -97,11 +141,17 @@ func JobPermissions(workflow, job *yaml.Node, trust string) ([]string, error) {
 // (else its workflow's) grant id-token: write, or are write-all, and its
 // run may hold writes (Writes). GitHub's default grants none.
 func JobIDToken(workflow, job *yaml.Node, trust string) bool {
+	return GrantedIDToken(workflow, job, trust, Grants{})
+}
+
+// GrantedIDToken is JobIDToken for a run g applies to: an agent run may
+// have one when g.OIDC.
+func GrantedIDToken(workflow, job *yaml.Node, trust string, g Grants) bool {
 	n := job
 	if n == nil || n.Kind == 0 {
 		n = workflow
 	}
-	if !Writes(trust) || n == nil {
+	if !(Writes(trust) || trust == "agent" && g.OIDC) || n == nil {
 		return false
 	}
 	switch n.Kind {

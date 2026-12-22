@@ -921,6 +921,9 @@ type WorkflowRun struct {
 	ConcurrencyGroup  string
 	ConcurrencyCancel bool
 	EventPayload      []byte
+	PolicyApproval    bool
+	AgentGrants       []string
+	AgentOidc         bool
 }
 
 type WorkflowSchedule struct {

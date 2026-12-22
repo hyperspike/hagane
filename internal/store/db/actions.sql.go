@@ -145,6 +145,22 @@ func (q *Queries) ActionsCancel(ctx context.Context, arg ActionsCancelParams) (s
 	return result, err
 }
 
+const actionsContributed = `-- name: ActionsContributed :one
+SELECT hagane_actions_contributed($1::uuid, $2::uuid)::boolean
+`
+
+type ActionsContributedParams struct {
+	Repo  uuid.UUID
+	Actor uuid.UUID
+}
+
+func (q *Queries) ActionsContributed(ctx context.Context, arg ActionsContributedParams) (bool, error) {
+	row := q.db.QueryRow(ctx, actionsContributed, arg.Repo, arg.Actor)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const actionsCreateRun = `-- name: ActionsCreateRun :many
 SELECT id::bigint AS id, number::bigint AS number FROM hagane_actions_create_run($1::uuid, $2::text,
   $3::text, $4::text, $5::text, $6::text, $7::text,
@@ -586,6 +602,17 @@ func (q *Queries) ActionsPut(ctx context.Context, arg ActionsPutParams) (string,
 	return made, err
 }
 
+const actionsRepoName = `-- name: ActionsRepoName :one
+SELECT coalesce(hagane_actions_repo_name($1::uuid), '')::text
+`
+
+func (q *Queries) ActionsRepoName(ctx context.Context, repo uuid.UUID) (string, error) {
+	row := q.db.QueryRow(ctx, actionsRepoName, repo)
+	var column_1 string
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const actionsRerun = `-- name: ActionsRerun :one
 SELECT coalesce(hagane_actions_rerun($1::uuid, $2::bigint, $3::boolean,
   $4::timestamptz), '')::text AS result
@@ -642,6 +669,27 @@ type ActionsRunPayloadParams struct {
 
 func (q *Queries) ActionsRunPayload(ctx context.Context, arg ActionsRunPayloadParams) error {
 	_, err := q.db.Exec(ctx, actionsRunPayload, arg.Run, arg.Payload)
+	return err
+}
+
+const actionsRunPolicy = `-- name: ActionsRunPolicy :exec
+SELECT hagane_actions_run_policy($1::bigint, $2::boolean, $3::text[], $4::boolean)
+`
+
+type ActionsRunPolicyParams struct {
+	Run      int64
+	Approval bool
+	Grants   []string
+	Oidc     bool
+}
+
+func (q *Queries) ActionsRunPolicy(ctx context.Context, arg ActionsRunPolicyParams) error {
+	_, err := q.db.Exec(ctx, actionsRunPolicy,
+		arg.Run,
+		arg.Approval,
+		arg.Grants,
+		arg.Oidc,
+	)
 	return err
 }
 

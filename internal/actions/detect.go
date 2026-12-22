@@ -64,6 +64,12 @@ type Planned struct {
 // its jobs (matrix expanded), for runners of class, with tokens as trust
 // allows.
 func Plan(wfs []Workflow, ev Event, class, trust string) ([]Planned, error) {
+	return PlanGranted(wfs, ev, class, trust, Grants{})
+}
+
+// PlanGranted is Plan for a run g applies to (an agent run under a
+// workflow_policy).
+func PlanGranted(wfs []Workflow, ev Event, class, trust string, g Grants) ([]Planned, error) {
 	var out []Planned
 	for _, wf := range wfs {
 		w, err := jobparser.ReadWorkflow(wf.Content)
@@ -99,7 +105,7 @@ func Plan(wfs []Workflow, ev Event, class, trust string) ([]Planned, error) {
 			git = &g
 		}
 		if p.Concurrency, p.Err = concurrencyOf(w.RawConcurrency, "", nil, git); p.Err == nil {
-			p.Jobs, p.Err = jobsOf(wf.Content, git, class, trust)
+			p.Jobs, p.Err = jobsOf(wf.Content, git, class, trust, g)
 		}
 		out = append(out, p)
 	}
@@ -114,7 +120,7 @@ func workflowName(name, file string) string {
 }
 
 // jobsOf splits a workflow into single-job workflows.
-func jobsOf(content []byte, git *model.GithubContext, class, trust string) ([]Job, error) {
+func jobsOf(content []byte, git *model.GithubContext, class, trust string, g Grants) ([]Job, error) {
 	opts := []jobparser.ParseOption{}
 	if git != nil {
 		opts = append(opts, jobparser.WithGitContext(git))
@@ -151,13 +157,13 @@ func jobsOf(content []byte, git *model.GithubContext, class, trust string) ([]Jo
 		if err != nil {
 			return nil, fmt.Errorf("job %s: %w", id, err)
 		}
-		perms, err := JobPermissions(&swf.RawPermissions, &job.RawPermissions, trust)
+		perms, err := GrantedPermissions(&swf.RawPermissions, &job.RawPermissions, trust, g)
 		if err != nil {
 			return nil, fmt.Errorf("job %s: %w", id, err)
 		}
 		jobs = append(jobs, Job{Key: key, Name: name, Payload: payload, RunsOn: job.RunsOn(), Class: class,
 			Needs: job.Needs(), If: strings.TrimSpace(job.If.Value), Permissions: perms,
-			IDToken: JobIDToken(&swf.RawPermissions, &job.RawPermissions, trust), Timeout: timeoutOf(job.TimeoutMinutes),
+			IDToken: GrantedIDToken(&swf.RawPermissions, &job.RawPermissions, trust, g), Timeout: timeoutOf(job.TimeoutMinutes),
 			Concurrency: cc})
 	}
 	if len(jobs) == 0 {

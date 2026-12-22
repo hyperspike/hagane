@@ -178,6 +178,7 @@ Two new rule types join the rulesets, next to required_status_checks and the com
   - whether OIDC is granted to agent runs;
   - the most an agent job token may hold;
   - whether fork PRs need approval for first-time contributors only, or for everyone untrusted.
+  - *As built (A8, 00066):* review tiers are S5's (Codeboard's classifier), so the threshold is `agent_approval`: `never`, `paths` (a change touching `agent_approval_paths`, or one not known, such as a new branch's) or `always`. Paths are the floor the tiers will build on. The other knobs are `agent_oidc`, `agent_token_permissions` (by `permissions:` key) and `fork_approval` (`all_untrusted` or `first_time`: a merged pull request here). Policies combine most restrictively: the strictest approval with paths combined, and OIDC, writes and `first_time` only where every applicable policy grants them. A run records its grants (`policy_approval`, `agent_grants`, `agent_oidc`), and `hagane_actions_add_job` and the OIDC functions check jobs against them. An agent run's OIDC subject is `repo:o/r:agent:...`, so CI's trust policies don't take it. "Approve always" is refused for agent runs.
 
 **Statuses:**
 

@@ -4,8 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/hyperspike/hagane/internal/rules"
 	"io"
 	"log/slog"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -170,6 +172,20 @@ func (s *Server) triggerEvent(ctx context.Context, svc *actions.Service, ev db.A
 		target := *t
 		target.event = "pull_request_target"
 		ts = append(ts, target)
+		// workflow_policy's fork_approval: first_time trusts a fork's poster
+		// once a pull request of theirs has merged here.
+		if t.fork && !who.Writes && !who.Trusted && ev.ActorID != uuid.Nil {
+			pol, err := s.runPolicy(ctx, ev.RepoID, ev.DefaultBranch, "refs/heads/"+t.baseRef)
+			if err != nil {
+				return err
+			}
+			if pol.ForkApproval == "first_time" {
+				if who.Trusted, err = s.store.Queries().ActionsContributed(ctx, db.ActionsContributedParams{Repo: ev.RepoID,
+					Actor: ev.ActorID}); err != nil {
+					return err
+				}
+			}
+		}
 	}
 	for _, t := range ts {
 		if err := s.triggerRuns(ctx, svc, ev, key, t, actions.Trust(t.event, t.fork, who), defaultTip); err != nil {
@@ -236,14 +252,42 @@ func (s *Server) triggerRuns(ctx context.Context, svc *actions.Service, ev db.Ac
 	if t.payload != nil {
 		gh.Event = t.payload
 	}
-	planned, err := actions.Plan(wfs, actions.Event{Name: t.event, Action: t.action, Ref: matchRef, Git: gh,
-		Changed: func() ([]string, bool, error) { return s.changedPaths(ctx, key, t) }}, d.Class, d.Trust)
+	changed := func() ([]string, bool, error) { return s.changedPaths(ctx, key, t) }
+	// An agent's run, under the workflow_policy of the rulesets for its
+	// ref (a pull request's base): what it may hold, and whether it waits.
+	var grants actions.Grants
+	approval := false
+	if d.Trust == "agent" {
+		pol, err := s.runPolicy(ctx, ev.RepoID, ev.DefaultBranch, matchRef)
+		if err != nil {
+			return err
+		}
+		for _, k := range slices.Sorted(maps.Keys(pol.AgentPermissions)) {
+			if pol.AgentPermissions[k] == "write" {
+				grants.Write = append(grants.Write, k)
+			}
+		}
+		grants.OIDC = pol.AgentOIDC
+		if pol.AgentApproval != "" && pol.AgentApproval != "never" {
+			var files []string
+			known := true
+			if t.event == "push" || t.event == "pull_request" {
+				if files, known, err = changed(); err != nil {
+					return err
+				}
+			}
+			approval = pol.NeedsApproval(files, known)
+		}
+	}
+	planned, err := actions.PlanGranted(wfs, actions.Event{Name: t.event, Action: t.action, Ref: matchRef, Git: gh,
+		Changed: changed}, d.Class, d.Trust, grants)
 	if err != nil {
 		return err
 	}
 	for _, p := range planned {
 		run := actions.Run{Repo: ev.RepoID, Workflow: p.Workflow, Name: p.Name, Event: t.event, Ref: ref, Sha: sha,
 			Source: source, Actor: &ev.ActorID, Trust: d.Trust, Jobs: p.Jobs, Concurrency: p.Concurrency, Payload: gh.Event,
+			Approval: approval, Grants: grants.Perms(), OIDC: grants.OIDC,
 			TriggerKey: strings.Join([]string{t.event, t.action, strconv.FormatInt(t.number, 10), t.ref, t.sha, p.Workflow, t.nonce}, ":")}
 		if ev.ActorID == uuid.Nil {
 			run.Actor = nil
@@ -412,4 +456,19 @@ func (s *Server) FireSchedules(ctx context.Context, svc *actions.Service) error 
 		}
 	}
 	return errors.Join(errs...)
+}
+
+// runPolicy is the workflow_policy of repo's rulesets for runs on ref.
+func (s *Server) runPolicy(ctx context.Context, repo uuid.UUID, defaultBranch, ref string) (rules.PolicyParams, error) {
+	qs := s.store.Queries()
+	name, err := qs.ActionsRepoName(ctx, repo)
+	if err != nil {
+		return rules.PolicyParams{}, err
+	}
+	rows, err := qs.RepoRulesets(ctx, repo)
+	if err != nil {
+		return rules.PolicyParams{}, err
+	}
+	pol, _ := rules.Policy(repoRulesets(rows), rules.Repo{Name: name, DefaultBranch: defaultBranch}, ref)
+	return pol, nil
 }

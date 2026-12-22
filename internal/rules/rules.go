@@ -78,11 +78,16 @@ const (
 	// a verified signature: its pusher's, or gitdb's for what Hagane
 	// wrote.
 	RequiredSignatures = "required_signatures"
+	// WorkflowPolicy sets the trusted-workflow knobs for runs on a matching
+	// ref (S4 A8): which agent runs wait for approval, what an agent run's
+	// token and OIDC may do, and which fork pull requests need approval.
+	// It refuses no write.
+	WorkflowPolicy = "workflow_policy"
 )
 
 // Types are the rule types, for validation.
 var Types = []string{Creation, UpdateRule, Deletion, NonFastForward, Agents, PullRequest, RequiredStatusChecks, MergeQueue,
-	RequiredLinearHistory, RequiredSignatures}
+	RequiredLinearHistory, RequiredSignatures, WorkflowPolicy}
 
 // Ruleset is a ruleset as it applies to one caller on one repo.
 type Ruleset struct {
@@ -95,12 +100,99 @@ type Ruleset struct {
 	PullRequest              *PullRequestParams
 	StatusChecks             *StatusCheckParams
 	MergeQueue               *QueueParams
+	Policy                   *PolicyParams
 	Bypassed                 bool // the caller is one of its bypass actors
 }
 
 // SetParams sets the parameters of its rules that have them.
 func (rs *Ruleset) SetParams(ps Params) {
-	rs.PullRequest, rs.StatusChecks, rs.MergeQueue = ps.PullRequest, ps.StatusChecks, ps.MergeQueue
+	rs.PullRequest, rs.StatusChecks, rs.MergeQueue, rs.Policy = ps.PullRequest, ps.StatusChecks, ps.MergeQueue, ps.Policy
+}
+
+// PolicyParams are the workflow_policy rule's.
+type PolicyParams struct {
+	// AgentApproval is which agent runs wait for approval: never (the
+	// default), paths (those whose change touches AgentApprovalPaths) or
+	// always. Review tiers (S5) will refine paths.
+	AgentApproval      string   `json:"agent_approval,omitempty"`
+	AgentApprovalPaths []string `json:"agent_approval_paths,omitempty"`
+	// AgentOIDC lets an agent run's jobs ask for OIDC tokens (subject
+	// repo:o/r:agent:...).
+	AgentOIDC bool `json:"agent_oidc,omitempty"`
+	// AgentPermissions are what an agent run's token may write, by
+	// GitHub permissions: key (contents, pull-requests, ...): write or
+	// read. What isn't listed, it reads at most.
+	AgentPermissions map[string]string `json:"agent_token_permissions,omitempty"`
+	// ForkApproval is which fork pull requests' runs wait: all_untrusted
+	// (the default: from anyone without write or a trust grant) or
+	// first_time (only from those with no merged pull request here).
+	ForkApproval string `json:"fork_approval,omitempty"`
+}
+
+// Approval levels, least to most.
+var approvalLevel = map[string]int{"": 0, "never": 0, "paths": 1, "always": 2}
+
+// Merge combines two policies, most restrictive: the stricter approval
+// (paths combined), OIDC and write permissions only if both grant them,
+// first_time only if both say so.
+func (p PolicyParams) Merge(o PolicyParams) PolicyParams {
+	out := PolicyParams{AgentOIDC: p.AgentOIDC && o.AgentOIDC, AgentPermissions: map[string]string{}}
+	out.AgentApproval = p.AgentApproval
+	if approvalLevel[o.AgentApproval] > approvalLevel[p.AgentApproval] {
+		out.AgentApproval = o.AgentApproval
+	}
+	for _, g := range append(slices.Clone(p.AgentApprovalPaths), o.AgentApprovalPaths...) {
+		if !slices.Contains(out.AgentApprovalPaths, g) {
+			out.AgentApprovalPaths = append(out.AgentApprovalPaths, g)
+		}
+	}
+	for k, v := range p.AgentPermissions {
+		if v == "write" && o.AgentPermissions[k] == "write" {
+			out.AgentPermissions[k] = "write"
+		}
+	}
+	if p.ForkApproval == "first_time" && o.ForkApproval == "first_time" {
+		out.ForkApproval = "first_time"
+	}
+	return out
+}
+
+// NeedsApproval says an agent run whose change touches changed (all
+// unknown when !known) waits for approval under p.
+func (p PolicyParams) NeedsApproval(changed []string, known bool) bool {
+	switch p.AgentApproval {
+	case "always":
+		return true
+	case "paths":
+		if !known {
+			return true
+		}
+		for _, f := range changed {
+			for _, g := range p.AgentApprovalPaths {
+				if Match(g, f) {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+// Policy is the workflow_policy for runs on ref: the active ones that
+// apply, merged (evaluate-mode ones change nothing); ok is false when none
+// does.
+func Policy(sets []Ruleset, repo Repo, ref string) (p PolicyParams, ok bool) {
+	for _, rs := range sets {
+		if rs.Policy == nil || rs.Enforcement == "evaluate" || !Applies(rs, repo, ref) {
+			continue
+		}
+		if !ok {
+			p, ok = *rs.Policy, true
+			continue
+		}
+		p = p.Merge(*rs.Policy)
+	}
+	return p, ok
 }
 
 // QueueParams are the merge_queue rule's.
@@ -204,6 +296,7 @@ type Params struct {
 	PullRequest  *PullRequestParams
 	StatusChecks *StatusCheckParams
 	MergeQueue   *QueueParams
+	Policy       *PolicyParams
 }
 
 // ParseRules reads a ruleset's stored rules: their types, and the
@@ -235,6 +328,10 @@ func ParseRules(raw []byte) (types []string, ps Params) {
 			p := QueueParams{}
 			_ = json.Unmarshal(r.Parameters, &p)
 			ps.MergeQueue = &p
+		case WorkflowPolicy:
+			p := PolicyParams{}
+			_ = json.Unmarshal(r.Parameters, &p)
+			ps.Policy = &p
 		}
 	}
 	return types, ps
@@ -264,6 +361,12 @@ func EncodeRules(types []string, ps Params) []byte {
 				p = *ps.MergeQueue
 			}
 			params = p.Defaulted()
+		case WorkflowPolicy:
+			p := PolicyParams{}
+			if ps.Policy != nil {
+				p = *ps.Policy
+			}
+			params = p
 		default:
 			out = append(out, t)
 			continue

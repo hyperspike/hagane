@@ -18,8 +18,12 @@ cloud's side (S4 A6; the design is in [S4: Actions §5.3](../design/s4-actions.m
   published.
 - **Who gets one:** a job whose `permissions:` grant `id-token: write` (or
   `write-all`), in a run that is trusted (a push, or a pull request within
-  the repo) or `pull_request_target`. A fork's pull request, and a bot's or
-  agent's run, never gets one. Each token issued is in the audit log
+  the repo) or `pull_request_target`. A fork's pull request never gets
+  one. A bot's or agent's run gets one only when a `workflow_policy`
+  ruleset for its ref sets `agent_oidc`, and then its subject has
+  `agent:` in it (`repo:acme/widgets:agent:ref:refs/heads/agent/x`), so a
+  trust policy written for CI doesn't accept it: name agent subjects in a
+  policy of their own. Each token issued is in the audit log
   (`actions.oidc.issued`, with its audience and subject).
 - **Tokens last 10 minutes.** The audience is what the job asks for
   (`core.getIDToken(audience)`; the cloud actions below ask for the right
@@ -29,7 +33,7 @@ cloud's side (S4 A6; the design is in [S4: Actions §5.3](../design/s4-actions.m
 
   | Claim | Example |
   |---|---|
-  | `sub` | `repo:acme/widgets:ref:refs/heads/main`, or `repo:acme/widgets:pull_request` |
+  | `sub` | `repo:acme/widgets:ref:refs/heads/main`, or `repo:acme/widgets:pull_request`; an agent run's has `agent:` after the repo |
   | `repository`, `repository_owner` | `acme/widgets`, `acme` |
   | `repository_id`, `repository_owner_id` | UUIDs, stable across renames |
   | `repository_visibility` | `private`, `internal` or `public` |

@@ -9056,6 +9056,52 @@ components:
           minimum: 1
           maximum: 360
           description: 'merge_queue''s: how long a batch''s required checks have to report, after which a pending one fails; default 60.'
+        agent_approval:
+          type: string
+          enum:
+            - never
+            - paths
+            - always
+          x-enum-varnames:
+            - AgentApprovalNever
+            - AgentApprovalPaths
+            - AgentApprovalAlways
+          x-go-type-skip-optional-pointer: false
+          description: 'workflow_policy''s: which agent runs wait for approval (repo.actions.approve), like an untrusted fork''s. never (the default); paths, those whose push or pull request changes a path matching agent_approval_paths (or whose change isn''t known, such as a new branch''s first push); always. An agent run is approved once; a rerun of one that wasn''t waits again.'
+        agent_approval_paths:
+          type: array
+          maxItems: 50
+          items:
+            type: string
+            minLength: 1
+            maxLength: 255
+          description: 'workflow_policy''s, for agent_approval paths: globs (* within a segment, ** across).'
+        agent_oidc:
+          type: boolean
+          x-go-type-skip-optional-pointer: false
+          description: 'workflow_policy''s: an agent run''s jobs may ask for OIDC tokens, as their permissions say (id-token: write). Their subject is repo:OWNER/REPO:agent:..., so a cloud trust policy written for CI doesn''t take them unless it names agent runs.'
+        agent_token_permissions:
+          type: object
+          maxProperties: 10
+          additionalProperties:
+            type: string
+            enum:
+              - read
+              - write
+            x-enum-varnames:
+              - AgentPermissionRead
+              - AgentPermissionWrite
+          description: 'workflow_policy''s: what an agent run''s job token may write, by permissions key (actions, checks, contents, issues, pull-requests, statuses): write. Unlisted keys are read at most, as without a policy. A job still gets only what its permissions ask for.'
+        fork_approval:
+          type: string
+          enum:
+            - all_untrusted
+            - first_time
+          x-enum-varnames:
+            - ForkApprovalAllUntrusted
+            - ForkApprovalFirstTime
+          x-go-type-skip-optional-pointer: false
+          description: 'workflow_policy''s: which fork pull requests'' runs wait for approval. all_untrusted (the default): from anyone without write on the repo or a trust grant. first_time: also not from those who have had a pull request merged here.'
     RequiredStatusCheck:
       type: object
       required:
@@ -13208,6 +13254,7 @@ components:
             - merge_queue
             - required_linear_history
             - required_signatures
+            - workflow_policy
           x-enum-varnames:
             - Creation
             - Update
@@ -13219,6 +13266,7 @@ components:
             - RuleMergeQueue
             - RequiredLinearHistory
             - RequiredSignatures
+            - RuleWorkflowPolicy
           description: |
             creation: nobody may create a matching ref. update: nobody may move
             an existing one (merging included). deletion: nobody may delete one.
@@ -13234,13 +13282,16 @@ components:
             a pull request merges into it by squash or rebase. required_signatures:
             every commit that reaches a matching branch has a verified
             signature (see CommitVerification); what Hagane writes onto it must
-            be signed by gitdb, so its signing must be on. Over git, creation and update are told apart
+            be signed by gitdb, so its signing must be on. workflow_policy:
+            what Actions runs on a matching ref may do (the agent_* and
+            fork_approval fields); it refuses no write, and the rulesets that
+            apply combine most restrictively. Over git, creation and update are told apart
             only when gitdb runs Hagane's policy hook; without it, either
             refuses any write to a matching ref.
         parameters:
           allOf:
             - $ref: '#/components/schemas/PullRequestRuleParameters'
-          description: The pull_request rule's (the review fields), the required_status_checks rule's (the check fields) or the merge_queue rule's (the queue fields); no other rule has any.
+          description: The pull_request rule's (the review fields), the required_status_checks rule's (the check fields), the merge_queue rule's (the queue fields) or the workflow_policy rule's (the agent_* and fork_approval fields); no other rule has any.
           x-go-type-skip-optional-pointer: false
     BypassActor:
       type: object

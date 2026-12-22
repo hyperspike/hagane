@@ -4643,6 +4643,24 @@ export interface components {
             max_entries_to_build?: number;
             /** @description merge_queue's: how long a batch's required checks have to report, after which a pending one fails; default 60. */
             check_response_timeout_minutes?: number;
+            /**
+             * @description workflow_policy's: which agent runs wait for approval (repo.actions.approve), like an untrusted fork's. never (the default); paths, those whose push or pull request changes a path matching agent_approval_paths (or whose change isn't known, such as a new branch's first push); always. An agent run is approved once; a rerun of one that wasn't waits again.
+             * @enum {string}
+             */
+            agent_approval?: "never" | "paths" | "always";
+            /** @description workflow_policy's, for agent_approval paths: globs (* within a segment, ** across). */
+            agent_approval_paths?: string[];
+            /** @description workflow_policy's: an agent run's jobs may ask for OIDC tokens, as their permissions say (id-token: write). Their subject is repo:OWNER/REPO:agent:..., so a cloud trust policy written for CI doesn't take them unless it names agent runs. */
+            agent_oidc?: boolean;
+            /** @description workflow_policy's: what an agent run's job token may write, by permissions key (actions, checks, contents, issues, pull-requests, statuses): write. Unlisted keys are read at most, as without a policy. A job still gets only what its permissions ask for. */
+            agent_token_permissions?: {
+                [key: string]: "read" | "write";
+            };
+            /**
+             * @description workflow_policy's: which fork pull requests' runs wait for approval. all_untrusted (the default): from anyone without write on the repo or a trust grant. first_time: also not from those who have had a pull request merged here.
+             * @enum {string}
+             */
+            fork_approval?: "all_untrusted" | "first_time";
         };
         RequiredStatusCheck: {
             /** @description A commit status's context. */
@@ -6452,13 +6470,16 @@ export interface components {
              *     a pull request merges into it by squash or rebase. required_signatures:
              *     every commit that reaches a matching branch has a verified
              *     signature (see CommitVerification); what Hagane writes onto it must
-             *     be signed by gitdb, so its signing must be on. Over git, creation and update are told apart
+             *     be signed by gitdb, so its signing must be on. workflow_policy:
+             *     what Actions runs on a matching ref may do (the agent_* and
+             *     fork_approval fields); it refuses no write, and the rulesets that
+             *     apply combine most restrictively. Over git, creation and update are told apart
              *     only when gitdb runs Hagane's policy hook; without it, either
              *     refuses any write to a matching ref.
              * @enum {string}
              */
-            type: "creation" | "update" | "deletion" | "non_fast_forward" | "agents" | "pull_request" | "required_status_checks" | "merge_queue" | "required_linear_history" | "required_signatures";
-            /** @description The pull_request rule's (the review fields), the required_status_checks rule's (the check fields) or the merge_queue rule's (the queue fields); no other rule has any. */
+            type: "creation" | "update" | "deletion" | "non_fast_forward" | "agents" | "pull_request" | "required_status_checks" | "merge_queue" | "required_linear_history" | "required_signatures" | "workflow_policy";
+            /** @description The pull_request rule's (the review fields), the required_status_checks rule's (the check fields), the merge_queue rule's (the queue fields) or the workflow_policy rule's (the agent_* and fork_approval fields); no other rule has any. */
             parameters?: components["schemas"]["PullRequestRuleParameters"];
         };
         /** @description Exempt from this ruleset. Agents never are. */

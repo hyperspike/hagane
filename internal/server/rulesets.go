@@ -1,8 +1,10 @@
 package server
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
+	"github.com/hyperspike/hagane/internal/actions"
 	"net/http"
 	"slices"
 	"strings"
@@ -90,11 +92,13 @@ func onlyParams(p api.PullRequestRuleParameters, rule string) error {
 			p.RequiredReviewThreadResolution,
 		rules.RequiredStatusChecks: len(p.RequiredStatusChecks) > 0 || p.StrictRequiredStatusChecksPolicy,
 		rules.MergeQueue:           p.MergeMethod != nil || p.MaxEntriesToBuild != 0 || p.CheckResponseTimeoutMinutes != 0,
+		rules.WorkflowPolicy: p.AgentApproval != nil || len(p.AgentApprovalPaths) > 0 || p.AgentOidc != nil ||
+			len(p.AgentTokenPermissions) > 0 || p.ForkApproval != nil,
 	}
 	for r, on := range set {
 		if on && r != rule {
-			return invalid("rules", "a pull_request rule takes the review parameters, required_status_checks the check ones and "+
-				"merge_queue the queue ones")
+			return invalid("rules", "a pull_request rule takes the review parameters, required_status_checks the check ones, "+
+				"merge_queue the queue ones and workflow_policy the agent_* and fork_approval ones")
 		}
 	}
 	return nil
@@ -115,6 +119,55 @@ func queueParams(p api.PullRequestRuleParameters) (rules.QueueParams, error) {
 		out.Method = string(*p.MergeMethod)
 	}
 	return out.Defaulted(), nil
+}
+
+func policyParamsAPI(p rules.PolicyParams) *api.PullRequestRuleParameters {
+	out := &api.PullRequestRuleParameters{AgentApprovalPaths: p.AgentApprovalPaths, AgentOidc: &p.AgentOIDC}
+	a := api.PullRequestRuleParametersAgentApproval(cmp.Or(p.AgentApproval, "never"))
+	f := api.PullRequestRuleParametersForkApproval(cmp.Or(p.ForkApproval, "all_untrusted"))
+	out.AgentApproval, out.ForkApproval = &a, &f
+	for k, v := range p.AgentPermissions {
+		if out.AgentTokenPermissions == nil {
+			out.AgentTokenPermissions = map[string]api.PullRequestRuleParametersAgentTokenPermissions{}
+		}
+		out.AgentTokenPermissions[k] = api.PullRequestRuleParametersAgentTokenPermissions(v)
+	}
+	return out
+}
+
+func policyParams(p api.PullRequestRuleParameters) (rules.PolicyParams, error) {
+	out := rules.PolicyParams{AgentApprovalPaths: p.AgentApprovalPaths}
+	if p.AgentApproval != nil {
+		out.AgentApproval = string(*p.AgentApproval)
+	}
+	if p.ForkApproval != nil {
+		out.ForkApproval = string(*p.ForkApproval)
+	}
+	if p.AgentOidc != nil {
+		out.AgentOIDC = *p.AgentOidc
+	}
+	if out.AgentApproval == "paths" && len(out.AgentApprovalPaths) == 0 {
+		return out, invalid("rules", "agent_approval paths names its paths: parameters.agent_approval_paths")
+	}
+	if out.AgentApproval != "paths" && len(out.AgentApprovalPaths) > 0 {
+		return out, invalid("rules", "agent_approval_paths is for agent_approval paths")
+	}
+	for _, g := range out.AgentApprovalPaths {
+		if !rules.ValidPattern(g) {
+			return out, invalid("rules", "not a path pattern: "+g)
+		}
+	}
+	keys := actions.PermissionKeys()
+	for k, v := range p.AgentTokenPermissions {
+		if !slices.Contains(keys, k) {
+			return out, invalid("rules", "agent_token_permissions: "+k+" isn't one of "+strings.Join(keys, ", "))
+		}
+		if out.AgentPermissions == nil {
+			out.AgentPermissions = map[string]string{}
+		}
+		out.AgentPermissions[k] = string(v)
+	}
+	return out, nil
 }
 
 func prParams(p api.PullRequestRuleParameters) rules.PullRequestParams {
@@ -149,6 +202,8 @@ func rulesetAPI(l layer, r db.Ruleset) api.Ruleset {
 			rule.Parameters = checkParamsAPI(*ps.StatusChecks)
 		case t == rules.MergeQueue && ps.MergeQueue != nil:
 			rule.Parameters = queueParamsAPI(*ps.MergeQueue)
+		case t == rules.WorkflowPolicy && ps.Policy != nil:
+			rule.Parameters = policyParamsAPI(*ps.Policy)
 		}
 		out.Rules = append(out.Rules, rule)
 	}
@@ -303,9 +358,24 @@ func (f *rulesetFields) set(ctx context.Context, l layer, cond *api.RulesetCondi
 				if ps.MergeQueue == nil { // the first one's settings
 					ps.MergeQueue = &p
 				}
+			case rules.WorkflowPolicy:
+				p := rules.PolicyParams{}
+				if r.Parameters != nil {
+					if err := onlyParams(*r.Parameters, rules.WorkflowPolicy); err != nil {
+						return err
+					}
+					var err error
+					if p, err = policyParams(*r.Parameters); err != nil {
+						return err
+					}
+				}
+				if ps.Policy != nil {
+					p = ps.Policy.Merge(p)
+				}
+				ps.Policy = &p
 			default:
 				if r.Parameters != nil {
-					return invalid("rules", "only pull_request, required_status_checks and merge_queue rules have parameters")
+					return invalid("rules", "only pull_request, required_status_checks, merge_queue and workflow_policy rules have parameters")
 				}
 			}
 			if !slices.Contains(types, string(r.Type)) {

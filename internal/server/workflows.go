@@ -202,6 +202,9 @@ func (s *Server) runChange(ctx context.Context, number int64, result string, err
 		return api.WorkflowRun{}, problem(http.StatusConflict, "nothing_failed", "No job of the run failed or was cancelled.")
 	case "not_waiting":
 		return api.WorkflowRun{}, problem(http.StatusConflict, "not_waiting", "The run isn't waiting for approval.")
+	case "agent":
+		return api.WorkflowRun{}, problem(http.StatusConflict, "agent_run",
+			"An agent's run is approved once: its workflow_policy, not a standing grant, says which wait.")
 	case "no_actor":
 		return api.WorkflowRun{}, problem(http.StatusConflict, "no_actor", "The run's poster is gone: approve it once.")
 	}
