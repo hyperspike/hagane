@@ -46,7 +46,7 @@ The text configuration is `simple`: no stemming and no stop words, because issue
 - **Text** comes back by repo, then path and line, each line placed in its declaration.
 - **Meaning** comes back most similar first, across repos.
 
-A repo whose branch has no graph is counted in `repositories.without_graph`, not treated as an error. One search covers at most 50 repos for text and 20 for meaning: semantic search embeds the query once per repo. `repositories.not_searched` counts the repos skipped over that limit. The fan-out is the distributed index's shape in miniature, with each repo's graph as a shard.
+A repo whose branch has no graph is counted in `repositories.without_graph`, not treated as an error. One search covers at most 50 repos. `repositories.not_searched` counts the repos skipped over that limit. Each repo's semantic search asks for the query's embedding, and `embeddings.QueryCache` in front of the provider answers all but the first, so a search embeds its query once. The fan-out is the distributed index's shape in miniature, with each repo's graph as a shard.
 
 ## 4. Milestones
 
@@ -69,5 +69,4 @@ A repo whose branch has no graph is counted in `repositories.without_graph`, not
 
    The floor is now `hagane_request_repo_perms`, once per repo: about 300 ms at 2,000 repos, even for a search with 61 matches. Next, a set-based form of the permission function: the readable repos for a request in one query, over grants, teams and org roles, instead of one call per repo. That's a change to the permission model's core, so it needs its own review. Repo search still runs the permission function per row under RLS; it would use the same set. Past that, `total_count` counts every match, and it's the next cost (`is:open` matches 96k).
 2. **Users.** GitHub also searches users. Hagane's principals are scoped to an enterprise. Decide whether `searchUsers` belongs with these operations.
-3. **Embedding once.** A semantic code search embeds its query once per repo. Embed it once and pass the vector to each repo's search, then raise the 20-repo limit.
-4. **`in:` and negated qualifiers** (`in:title`, `-label:bug`). Both are refused for now. Add them when someone asks.
+3. **`in:` and negated qualifiers** (`in:title`, `-label:bug`). Both are refused for now. Add them when someone asks.

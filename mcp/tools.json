@@ -10546,7 +10546,7 @@
   {
     "name": "search_code_semantic",
     "title": "Search code by meaning across repositories",
-    "description": "Search code by meaning across repositories. Declarations (functions, methods, types, ...) in every repo you can\nread the code of, ranked by how close their embedding is to what the\nquery says the code does, in plain words. Qualifiers: `repo:owner/name`\nand `org:login` (each may repeat), `branch:name` and `kind:function`\n(repeat it for several). One search covers at most 20 repos, by owner\nand name. 503 semantic_unavailable when this Hagane has no embedding\nmodel; until the graph's embeddings are written, nothing matches and\n`pending_embeddings` says how many are to come.",
+    "description": "Search code by meaning across repositories. Declarations (functions, methods, types, ...) in every repo you can\nread the code of, ranked by how close their embedding is to what the\nquery says the code does, in plain words. Qualifiers: `repo:owner/name`\nand `org:login` (each may repeat), `branch:name` and `kind:function`\n(repeat it for several). One search covers at most 50 repos, by owner\nand name. 503 semantic_unavailable when this Hagane has no embedding\nmodel; until the graph's embeddings are written, nothing matches and\n`pending_embeddings` says how many are to come.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {

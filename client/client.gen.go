@@ -12178,7 +12178,7 @@ type ClientInterface interface {
 	// read the code of, ranked by how close their embedding is to what the
 	// query says the code does, in plain words. Qualifiers: `repo:owner/name`
 	// and `org:login` (each may repeat), `branch:name` and `kind:function`
-	// (repeat it for several). One search covers at most 20 repos, by owner
+	// (repeat it for several). One search covers at most 50 repos, by owner
 	// and name. 503 semantic_unavailable when this Hagane has no embedding
 	// model; until the graph's embeddings are written, nothing matches and
 	// `pending_embeddings` says how many are to come.
@@ -19524,7 +19524,7 @@ func (c *Client) SearchCode(ctx context.Context, params *SearchCodeParams, reqEd
 // read the code of, ranked by how close their embedding is to what the
 // query says the code does, in plain words. Qualifiers: `repo:owner/name`
 // and `org:login` (each may repeat), `branch:name` and `kind:function`
-// (repeat it for several). One search covers at most 20 repos, by owner
+// (repeat it for several). One search covers at most 50 repos, by owner
 // and name. 503 semantic_unavailable when this Hagane has no embedding
 // model; until the graph's embeddings are written, nothing matches and
 // `pending_embeddings` says how many are to come.
@@ -43124,7 +43124,7 @@ type ClientWithResponsesInterface interface {
 	// read the code of, ranked by how close their embedding is to what the
 	// query says the code does, in plain words. Qualifiers: `repo:owner/name`
 	// and `org:login` (each may repeat), `branch:name` and `kind:function`
-	// (repeat it for several). One search covers at most 20 repos, by owner
+	// (repeat it for several). One search covers at most 50 repos, by owner
 	// and name. 503 semantic_unavailable when this Hagane has no embedding
 	// model; until the graph's embeddings are written, nothing matches and
 	// `pending_embeddings` says how many are to come.
@@ -68179,7 +68179,7 @@ func (c *ClientWithResponses) SearchCodeWithResponse(ctx context.Context, params
 // read the code of, ranked by how close their embedding is to what the
 // query says the code does, in plain words. Qualifiers: `repo:owner/name`
 // and `org:login` (each may repeat), `branch:name` and `kind:function`
-// (repeat it for several). One search covers at most 20 repos, by owner
+// (repeat it for several). One search covers at most 50 repos, by owner
 // and name. 503 semantic_unavailable when this Hagane has no embedding
 // model; until the graph's embeddings are written, nothing matches and
 // `pending_embeddings` says how many are to come.

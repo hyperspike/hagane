@@ -21,10 +21,10 @@ import (
 // the graph's per-repo searches as the shards.
 
 const (
-	// codeSearchRepos and symbolSearchRepos bound a search's fan-out: a
-	// semantic search embeds its query per repo, so it covers fewer.
+	// codeSearchRepos bounds a search's fan-out. A semantic search asks
+	// for its query's embedding per repo, which the provider's
+	// embeddings.QueryCache answers once (cmd/hagane).
 	codeSearchRepos   = 50
-	symbolSearchRepos = 20
 	codeSearchWorkers = 8
 )
 
@@ -160,7 +160,7 @@ func (s *Server) SearchCodeSemantic(ctx context.Context, req api.SearchCodeSeman
 		return nil, badQuery(err)
 	}
 	limit := limitOr(req.Params.Limit)
-	targets, counts, err := codeTargets(ctx, sq.Repos, sq.Orgs, sq.Branch, symbolSearchRepos)
+	targets, counts, err := codeTargets(ctx, sq.Repos, sq.Orgs, sq.Branch, codeSearchRepos)
 	if err != nil {
 		return nil, err
 	}

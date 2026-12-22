@@ -374,7 +374,9 @@ func semantic() (codegraph.Semantic, error) {
 		return codegraph.Semantic{}, fmt.Errorf("HAGANE_OLLAMA_URL: %w", err)
 	}
 	slog.Info("semantic code search", "model", name)
-	return codegraph.Semantic{Provider: p, MinSimilarity: minSim, Logger: slog.Default()}, nil
+	// A search across repos asks for its query's embedding once per repo.
+	cached := embeddings.NewQueryCache(p, 1024, 10*time.Minute)
+	return codegraph.Semantic{Provider: cached, MinSimilarity: minSim, Logger: slog.Default()}, nil
 }
 
 // fixtureAliceGitdb is alice's gitdb id with the fake git.
