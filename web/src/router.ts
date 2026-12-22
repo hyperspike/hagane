@@ -54,6 +54,7 @@ export const router = createRouter({
         { path: "rules", name: "org-rules", component: () => import("@/pages/org/OrgRules.vue") },
         { path: "rules/new", name: "org-rule-new", component: () => import("@/pages/org/OrgRule.vue") },
         { path: "rules/:id", name: "org-rule", component: () => import("@/pages/org/OrgRule.vue") },
+        { path: "actions-policy", name: "org-actions-policy", component: () => import("@/pages/org/OrgActionsPolicy.vue") },
         { path: "runners", name: "org-runners", component: () => import("@/pages/org/OrgRunners.vue") },
         { path: "secrets", name: "org-secrets", component: () => import("@/pages/org/OrgActionsValues.vue") },
         { path: "hooks", name: "org-hooks", component: () => import("@/pages/org/OrgHooks.vue") },

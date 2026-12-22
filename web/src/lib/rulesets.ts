@@ -18,10 +18,8 @@ export const RULES: { type: RuleType; label: string; help: string }[] = [
   { type: "update", label: "Block updates", help: "Nobody may move a matching ref, merging included." },
   { type: "agents", label: "Keep agents out", help: "Agents may not create, update or delete a matching ref." },
   { type: "required_workflows", label: "Require workflows", help: "Pinned workflows, from any repository in the enterprise, run on every push and pull request here, and must pass to merge." },
-  { type: "workflow_policy", label: "Actions policy", help: "Which runs wait for approval, and what agents' runs may do. It blocks no push." },
+  { type: "workflow_policy", label: "Actions policy", help: "Which agents' runs wait for approval. It blocks no push, and only tightens: what agents' runs may do is set in the org's Actions policy." },
 ];
-/** What an agent run's job token may be given write on. */
-export const AGENT_PERMS = ["actions", "checks", "contents", "issues", "pull-requests", "statuses"] as const;
 export const ruleLabel = (t: string) => RULES.find((r) => r.type === t)?.label ?? t;
 
 export interface RulesetForm {
@@ -44,11 +42,8 @@ export interface RulesetForm {
   queueMethod: "merge" | "squash" | "rebase";
   queueBatch: number;
   queueTimeout: number;
-  forkApproval: "all_untrusted" | "first_time";
   agentApproval: "never" | "paths" | "always";
   agentPaths: string;
-  agentOidc: boolean;
-  agentWrite: string[];
   required: RequiredWorkflow[];
   bypass: BypassActor[];
 }
@@ -81,11 +76,8 @@ export function blankForm(org: boolean): RulesetForm {
     queueMethod: "merge",
     queueBatch: 5,
     queueTimeout: 60,
-    forkApproval: "all_untrusted",
     agentApproval: "never",
     agentPaths: "",
-    agentOidc: false,
-    agentWrite: [],
     required: [{ repository: "", path: ".github/workflows/", ref: "" }],
     bypass: [],
   };
@@ -115,11 +107,8 @@ export function toForm(r: Ruleset): RulesetForm {
     queueMethod: (mq.merge_method as RulesetForm["queueMethod"]) ?? "merge",
     queueBatch: mq.max_entries_to_build ?? 5,
     queueTimeout: mq.check_response_timeout_minutes ?? 60,
-    forkApproval: wp.fork_approval ?? "all_untrusted",
     agentApproval: wp.agent_approval ?? "never",
     agentPaths: join(wp.agent_approval_paths),
-    agentOidc: !!wp.agent_oidc,
-    agentWrite: Object.entries(wp.agent_token_permissions ?? {}).filter(([, v]) => v === "write").map(([k]) => k),
     required: rw.workflows?.length ? rw.workflows.map((w) => ({ ...w })) : f.required,
     bypass: r.bypass_actors.map((b) => ({ ...b })),
   };
@@ -151,11 +140,8 @@ export function fromForm(f: RulesetForm, org: boolean): CreateRuleset {
       return {
         type: r.type,
         parameters: {
-          fork_approval: f.forkApproval,
           agent_approval: f.agentApproval,
           ...(f.agentApproval === "paths" ? { agent_approval_paths: lines(f.agentPaths) } : {}),
-          agent_oidc: f.agentOidc,
-          ...(f.agentWrite.length ? { agent_token_permissions: Object.fromEntries(f.agentWrite.map((k) => [k, "write" as const])) } : {}),
         },
       };
     return { type: r.type };

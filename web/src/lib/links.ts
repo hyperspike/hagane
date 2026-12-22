@@ -49,7 +49,7 @@ export const compareLink = (r: RepoRef, base: string, head: string): RouteLocati
 export const settingsLink = (r: RepoRef): RouteLocationRaw => ({ name: "settings", params: { owner: r.owner, repo: r.repo } });
 export const queueLink = (r: RepoRef, branch: string): RouteLocationRaw => ({ name: "merge-queue", params: { owner: r.owner, repo: r.repo }, query: { branch } });
 export const newOrgLink: RouteLocationRaw = { name: "new-org" };
-export const orgSettingsLink = (org: string, section: "" | "members" | "teams" | "bots" | "agents" | "rules" | "runners" | "secrets" | "hooks" | "audit" = ""): RouteLocationRaw => ({
+export const orgSettingsLink = (org: string, section: "" | "members" | "teams" | "bots" | "agents" | "rules" | "actions-policy" | "runners" | "secrets" | "hooks" | "audit" = ""): RouteLocationRaw => ({
   name: section ? `org-${section}` : "org-settings",
   params: { org },
 });
