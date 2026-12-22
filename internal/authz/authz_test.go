@@ -7,7 +7,9 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -18,6 +20,7 @@ import (
 	"google.golang.org/grpc"
 
 	"github.com/hyperspike/hagane/client"
+	"github.com/hyperspike/hagane/internal/actions"
 	"github.com/hyperspike/hagane/internal/authz"
 	"github.com/hyperspike/hagane/internal/fixture"
 	"github.com/hyperspike/hagane/internal/gitdb"
@@ -80,6 +83,7 @@ func TestDecide(t *testing.T) {
 // gitdb org acme. Hagane serves over plain HTTP, which gitdb fetches the
 // issuer's keys over in tests.
 type stack struct {
+	runs *actions.Service
 	g    *gitdbtest.GitDB
 	git  *gitdb.Git
 	prov *authz.Provider
@@ -152,8 +156,16 @@ func newStackOpts(t *testing.T, o stackOptions) *stack {
 		t.Fatal(err)
 	}
 	is.Register(mux)
-	mux.Handle("/api/", server.New(server.NewServer(&store.Store{Pool: d.App}, git, server.Options{Issuer: is})))
-	return &stack{g: g, git: git, prov: prov, db: d, ts: ts}
+	srv := server.NewServer(&store.Store{Pool: d.App}, git, server.Options{Issuer: is})
+	mux.Handle("/api/", server.New(srv))
+	runs := actions.NewService(&store.Store{Pool: d.App}, actions.Options{URL: ts.URL})
+	mux.Handle(actions.Prefix+"/", runs.Handler())
+	gitURL, err := url.Parse(strings.TrimSuffix(g.RemoteURL("x", ""), "/x.git"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	mux.Handle("/", srv.GitProxy(gitURL))
+	return &stack{g: g, git: git, prov: prov, db: d, ts: ts, runs: runs}
 }
 
 func (s *stack) client(t *testing.T, token string) *client.ClientWithResponses {

@@ -38,6 +38,9 @@
 //	HAGANE_GITDB_TOKEN           the forge service account's gitdb credential
 //	HAGANE_GITDB_INSECURE        "1" dials gRPC without TLS
 //	HAGANE_GITDB_FORGE_ID        the forge service account's gitdb principal id
+//	HAGANE_GITDB_GIT_URL         gitdb's smart-HTTP router: Hagane serves git at
+//	                             /{owner}/{repo}.git by proxy, where Actions jobs'
+//	                             tokens work; unset serves no git
 //	HAGANE_AUTHZ_LISTEN          the AuthzProvider's address: unix:///path, or
 //	                             host:port with HAGANE_AUTHZ_TLS_CERT and _KEY
 //	                             (gitdb refuses plaintext except on a socket);
@@ -85,6 +88,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
 	"strconv"
@@ -278,8 +282,25 @@ func serve(ctx context.Context, args []string) error {
 		return err
 	}
 	mux.Handle("/mcp", mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return gw }, nil))
-	// The SPA owns every path the mounts above don't claim.
-	mux.Handle("/", web.Handler())
+	// The SPA owns every path the mounts above don't claim, but git's
+	// (/{owner}/{repo}.git/...), proxied to gitdb's router when it's set.
+	spa := web.Handler()
+	if u := os.Getenv("HAGANE_GITDB_GIT_URL"); u != "" {
+		target, err := url.Parse(u)
+		if err != nil || target.Scheme == "" || target.Host == "" {
+			return fmt.Errorf("HAGANE_GITDB_GIT_URL: %q isn't a URL", u)
+		}
+		gp := srv.GitProxy(target)
+		mux.Handle("/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if server.IsGitPath(r) {
+				gp.ServeHTTP(w, r)
+				return
+			}
+			spa.ServeHTTP(w, r)
+		}))
+	} else {
+		mux.Handle("/", spa)
+	}
 
 	if l := os.Getenv("HAGANE_AUTHZ_LISTEN"); l != "" {
 		stopAuthz, err := serveAuthz(ctx, pool, l, git)

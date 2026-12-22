@@ -62,6 +62,21 @@ func (q *Queries) ActionsAdvance(ctx context.Context, arg ActionsAdvanceParams) 
 	return err
 }
 
+const actionsBotGitdb = `-- name: ActionsBotGitdb :exec
+SELECT hagane_actions_bot_gitdb($1::uuid, $2::bigint, $3::text)
+`
+
+type ActionsBotGitdbParams struct {
+	Bot     uuid.UUID
+	GitdbID int64
+	Issuer  string
+}
+
+func (q *Queries) ActionsBotGitdb(ctx context.Context, arg ActionsBotGitdbParams) error {
+	_, err := q.db.Exec(ctx, actionsBotGitdb, arg.Bot, arg.GitdbID, arg.Issuer)
+	return err
+}
+
 const actionsCreateRun = `-- name: ActionsCreateRun :many
 SELECT id::bigint AS id, number::bigint AS number FROM hagane_actions_create_run($1::uuid, $2::text,
   $3::text, $4::text, $5::text, $6::text, $7::text,
@@ -170,6 +185,44 @@ func (q *Queries) ActionsEvents(ctx context.Context, lim int32) ([]ActionsEvents
 		return nil, err
 	}
 	return items, nil
+}
+
+const actionsGit = `-- name: ActionsGit :one
+SELECT bot::uuid AS bot, bot_login::text AS bot_login, bot_gitdb::bigint AS bot_gitdb, bot_issuer::text AS bot_issuer,
+  repo_id::uuid AS repo_id, repo_gitdb::bigint AS repo_gitdb, repo_path::text AS repo_path, perms::text[] AS perms
+FROM hagane_actions_git($1::bytea, $2::timestamptz)
+`
+
+type ActionsGitParams struct {
+	Secret []byte
+	Now    time.Time
+}
+
+type ActionsGitRow struct {
+	Bot       uuid.UUID
+	BotLogin  string
+	BotGitdb  int64
+	BotIssuer string
+	RepoID    uuid.UUID
+	RepoGitdb int64
+	RepoPath  string
+	Perms     []string
+}
+
+func (q *Queries) ActionsGit(ctx context.Context, arg ActionsGitParams) (ActionsGitRow, error) {
+	row := q.db.QueryRow(ctx, actionsGit, arg.Secret, arg.Now)
+	var i ActionsGitRow
+	err := row.Scan(
+		&i.Bot,
+		&i.BotLogin,
+		&i.BotGitdb,
+		&i.BotIssuer,
+		&i.RepoID,
+		&i.RepoGitdb,
+		&i.RepoPath,
+		&i.Perms,
+	)
+	return i, err
 }
 
 const actionsJobToken = `-- name: ActionsJobToken :one

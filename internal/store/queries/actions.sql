@@ -89,3 +89,11 @@ FROM hagane_task_needs(sqlc.arg(runner)::bigint, sqlc.arg(task)::bigint);
 
 -- name: ActionsJobToken :one
 SELECT hagane_actions_job_token(sqlc.arg(runner)::bigint, sqlc.arg(task)::bigint, sqlc.arg(secret)::bytea, sqlc.arg(now)::timestamptz)::uuid AS id;
+
+-- name: ActionsGit :one
+SELECT bot::uuid AS bot, bot_login::text AS bot_login, bot_gitdb::bigint AS bot_gitdb, bot_issuer::text AS bot_issuer,
+  repo_id::uuid AS repo_id, repo_gitdb::bigint AS repo_gitdb, repo_path::text AS repo_path, perms::text[] AS perms
+FROM hagane_actions_git(sqlc.arg(secret)::bytea, sqlc.arg(now)::timestamptz);
+
+-- name: ActionsBotGitdb :exec
+SELECT hagane_actions_bot_gitdb(sqlc.arg(bot)::uuid, sqlc.arg(gitdb_id)::bigint, sqlc.arg(issuer)::text);
