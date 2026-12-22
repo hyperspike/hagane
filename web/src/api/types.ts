@@ -61,3 +61,4 @@ export type BypassActor = S["BypassActor"];
 export type Runner = S["Runner"];
 export type RunnerToken = S["RunnerToken"];
 export type CreateRunnerToken = S["CreateRunnerToken"];
+export type Approval = S["Approval"];
