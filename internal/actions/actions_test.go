@@ -33,18 +33,24 @@ type env struct {
 	c   runnerv1connect.RunnerServiceClient
 }
 
-func newEnv(t *testing.T) *env {
+func newEnv(t *testing.T) *env { return newEnvWith(t, actions.Options{}) }
+
+// newEnvWith is newEnv with o, whose URL is the test server's.
+func newEnvWith(t *testing.T, o actions.Options) *env {
 	t.Helper()
 	d := pgtest.Shared(t).NewDB(t)
 	if err := fixture.Seed(ctx, d.Super, specmeta.Scopes); err != nil {
 		t.Fatal(err)
 	}
 	st := &store.Store{Pool: d.App}
-	svc := actions.NewService(st, actions.Options{URL: "https://hagane.test"})
+	var handler http.Handler
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { handler.ServeHTTP(w, r) }))
+	t.Cleanup(ts.Close)
+	o.URL = ts.URL
+	svc := actions.NewService(st, o)
 	mux := http.NewServeMux()
 	mux.Handle(actions.Prefix+"/", svc.Handler())
-	ts := httptest.NewServer(mux)
-	t.Cleanup(ts.Close)
+	handler = mux
 	return &env{t: t, d: d, st: st, svc: svc, url: ts.URL,
 		c: runnerv1connect.NewRunnerServiceClient(ts.Client(), ts.URL+actions.Prefix)}
 }
@@ -172,7 +178,7 @@ func TestRunnerProtocol(t *testing.T) {
 	}
 	task := got.Task
 	c := task.Context.AsMap()
-	if c["repository"] != "acme/widgets" || c["sha"] != "abc123" || c["ref_name"] != "main" || c["server_url"] != "https://hagane.test" ||
+	if c["repository"] != "acme/widgets" || c["sha"] != "abc123" || c["ref_name"] != "main" || c["server_url"] != e.url ||
 		c["run_number"] != "1" {
 		t.Fatalf("context %v", c)
 	}

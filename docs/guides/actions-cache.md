@@ -1,0 +1,79 @@
+# Actions: the cache
+
+Hagane serves the cache that `actions/cache` saves to and restores
+from, so the trust table decides what a job may restore, whichever
+runner takes the job. It's `@actions/cache`'s REST API (the one both
+runners' own cache servers speak) at `<url>/api/actions/_apis/artifactcache/`,
+and a job's credential is its runtime token (`ACTIONS_RUNTIME_TOKEN`),
+good while its task runs.
+
+## Setting it up
+
+Entries are kept in the blob store, as artifacts are: set
+`HAGANE_BLOB_URL` ([the artifacts guide](actions-artifacts.md) has the
+values). Each repo may keep `HAGANE_ACTIONS_CACHE_QUOTA` bytes of cache
+(default 10 GiB). Past that, housekeeping drops the entries used least
+recently, and it drops entries no run has restored for 7 days.
+
+Then point each runner at Hagane, with its own cache off. The same
+configuration works for forgejo-runner and gitea-runner:
+
+```yaml
+cache:
+  enabled: false
+runner:
+  envs:
+    ACTIONS_CACHE_URL: https://hagane.example.com/api/actions/
+```
+
+Keep the trailing slash: the client appends `_apis/artifactcache/`. Don't
+use gitea-runner's `cache.external_server` for this. It needs an
+`external_secret` and a cache server that takes its registrations, which
+Hagane's doesn't.
+
+**A runner left on its own cache still runs jobs, without these
+guarantees.** gitea-runner's cache keeps only repositories apart, so on
+it a fork's run can save an entry that a `main` build restores later.
+Hagane can't tell which cache a job used.
+
+## What a job may restore
+
+An entry belongs to a repo, a ref and a tier. Runs of trust `trusted`
+(pushes, and pull requests from inside the repo) and `default`
+(`pull_request_target`, `schedule`, `workflow_dispatch`, and so on) write
+`trusted` entries. Fork pull requests' runs and agents' runs write
+`isolated` ones.
+
+A run saves only at its own ref and tier. It restores from, in order:
+
+1. its own ref and tier;
+2. the `trusted` entries of its pull request's base branch;
+3. the `trusted` entries of the default branch.
+
+So a fork's pull request starts from `main`'s cache, and what it saves
+stays with that pull request (`refs/pull/N/head`). No trusted run
+restores an isolated entry, and that includes an agent's push to `main`.
+An entry never changes once it's saved: a second save of the same key
+and version, in the same scope, is skipped, as on GitHub.
+
+**`pull_request_target` writes `trusted` entries at the default branch**,
+as on GitHub. A `pull_request_target` workflow that checks out the pull
+request's head and caches what it built lets that pull request poison
+the default branch's cache. Don't cache in such a workflow, or give its
+keys a prefix no other workflow restores.
+
+## In a workflow
+
+```yaml
+steps:
+  - uses: actions/checkout@v4
+  - uses: actions/cache@v4
+    with:
+      path: ~/.cache/go-build
+      key: go-${{ hashFiles('go.sum') }}
+      restore-keys: go-
+```
+
+The toolkit talks to the REST API on any host other than github.com and
+`*.ghe.com`. The v2 cache service (`ACTIONS_CACHE_SERVICE_V2`) isn't
+served. Downloads are at signed URLs that end with the task.

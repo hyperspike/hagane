@@ -18,8 +18,11 @@ import (
 // HousekeepLimit is the most of each kind one round handles.
 const HousekeepLimit = 500
 
-// Housekept is what a round did.
-type Housekept = db.ActionsHousekeepRow
+// Housekept is what a round did: the runs' and the cache's.
+type Housekept struct {
+	db.ActionsHousekeepRow
+	Cache db.ActionsCacheHousekeepRow
+}
 
 // Housekeep runs one round.
 func (s *Service) Housekeep(ctx context.Context) (Housekept, error) {
@@ -29,7 +32,10 @@ func (s *Service) Housekeep(ctx context.Context) (Housekept, error) {
 	}
 	var out Housekept
 	if len(rows) == 1 {
-		out = rows[0]
+		out.ActionsHousekeepRow = rows[0]
+	}
+	if out.Cache, err = s.cacheHousekeep(ctx); err != nil {
+		return out, err
 	}
 	return out, s.collectBlobs(ctx)
 }
@@ -75,7 +81,8 @@ func (s *Service) RunHousekeeping(ctx context.Context, every time.Duration) {
 			slog.Warn("actions: housekeeping", "err", err)
 		case n != (Housekept{}):
 			slog.Info("actions: housekeeping", "zombies", n.Zombies, "timed_out", n.TimedOut, "abandoned", n.Abandoned,
-				"runners", n.Runners, "artifacts", n.Artifacts, "runs", n.Runs)
+				"runners", n.Runners, "artifacts", n.Artifacts, "runs", n.Runs,
+				"caches_abandoned", n.Cache.Abandoned, "caches_unused", n.Cache.Unused, "caches_evicted", n.Cache.Evicted)
 		}
 		select {
 		case <-ctx.Done():

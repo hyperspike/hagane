@@ -11,6 +11,23 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type ActionsCach struct {
+	ID           int64
+	EnterpriseID uuid.UUID
+	OrgID        uuid.UUID
+	RepoID       uuid.UUID
+	Ref          string
+	Tier         string
+	Key          string
+	Version      string
+	Status       string
+	TaskID       *int64
+	Size         int64
+	CreatedAt    time.Time
+	CommittedAt  *time.Time
+	UsedAt       time.Time
+}
+
 type ActionsCursor struct {
 	EnterpriseID uuid.UUID
 	Seq          int64
@@ -146,6 +163,13 @@ type Avatar struct {
 type BlobGarbage struct {
 	Key string
 	At  time.Time
+}
+
+type CacheChunk struct {
+	CacheID int64
+	Start   int64
+	Size    int64
+	BlobKey string
 }
 
 type CommitSigningKey struct {

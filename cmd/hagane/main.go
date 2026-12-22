@@ -74,6 +74,8 @@
 //	HAGANE_BLOB_S3_PATH_STYLE    "1" addresses the bucket in the path
 //	HAGANE_ACTIONS_ARTIFACT_QUOTA
 //	                             an org's artifact bytes (default 10 GiB)
+//	HAGANE_ACTIONS_CACHE_QUOTA   a repo's Actions cache bytes (default 10 GiB);
+//	                             the cache keeps its entries in the blob store
 //	HAGANE_GITDB_POLICY_HOOK     "1" once gitdb's policy_hook_addr names that
 //	                             address: rulesets' creation and update rules
 //	                             are then decided by the hook, exactly; unset,
@@ -305,6 +307,12 @@ func serve(ctx context.Context, args []string) error {
 			return fmt.Errorf("HAGANE_ACTIONS_ARTIFACT_QUOTA %q isn't a number of bytes", v)
 		}
 	}
+	var cacheQuota int64
+	if v := os.Getenv("HAGANE_ACTIONS_CACHE_QUOTA"); v != "" {
+		if cacheQuota, err = strconv.ParseInt(v, 10, 64); err != nil || cacheQuota <= 0 {
+			return fmt.Errorf("HAGANE_ACTIONS_CACHE_QUOTA %q isn't a number of bytes", v)
+		}
+	}
 	srv := server.NewServer(&store.Store{Pool: pool}, git, server.Options{Issuer: is, SPIFFE: sv, Secrets: seal, GitURL: gitURL,
 		Blobs: blobs})
 	mux := http.NewServeMux()
@@ -316,7 +324,7 @@ func serve(ctx context.Context, args []string) error {
 	}
 	slog.Info("actions issuer", "url", oidc.URL(), "keys", oidc.Backend())
 	runs := actions.NewService(&store.Store{Pool: pool}, actions.Options{URL: base, Secrets: seal, OIDC: oidc, Blobs: blobs,
-		ArtifactQuota: quota})
+		ArtifactQuota: quota, CacheQuota: cacheQuota})
 	mux.Handle(actions.Prefix+"/", runs.Handler())
 	mux.Handle(actions.ArtifactPath, runs.ArtifactHandler()) // ACTIONS_RESULTS_URL is Hagane's URL
 	login.New(pool, login.Options{BaseURL: base, Secrets: seal}).Register(mux)

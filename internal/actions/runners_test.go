@@ -3,8 +3,10 @@ package actions_test
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"os"
 	"os/exec"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -13,6 +15,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/hyperspike/hagane/internal/actions"
+	"github.com/hyperspike/hagane/internal/blobstore"
 	"github.com/hyperspike/hagane/internal/fixture"
 )
 
@@ -54,25 +57,7 @@ func TestRealRunners(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			dir := t.TempDir()
-			cmd := func(ctx context.Context, args ...string) *exec.Cmd {
-				x := exec.CommandContext(ctx, bin, args...)
-				x.Dir = dir
-				x.Env = append(os.Environ(), "HOME="+dir)
-				return x
-			}
-			if out, err := cmd(ctx, "register", "--no-interactive", "--instance", e.url, "--token", tok,
-				"--name", c.name, "--labels", "hagane-test:host").CombinedOutput(); err != nil {
-				t.Fatalf("register: %v\n%s", err, out)
-			}
-			dctx, stop := context.WithCancel(ctx)
-			var out syncBuffer
-			d := cmd(dctx, "daemon")
-			d.Stdout, d.Stderr = &out, &out
-			if err := d.Start(); err != nil {
-				t.Fatal(err)
-			}
-			t.Cleanup(func() { stop(); _ = d.Wait() })
+			out := startRunner(t, e, bin, c.name, tok, "")
 
 			// A push, then a pull request: forgejo-runner's cache (on by
 			// default) write-isolates a pull_request job by its ref, and
@@ -91,11 +76,44 @@ func TestRealRunners(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				text := e.awaitLog(t, run, marker, &out)
+				text := e.awaitLog(t, run, marker, out)
 				t.Logf("%s log:\n%s", ev.event, text)
 			}
 		})
 	}
+}
+
+// startRunner registers a runner at e with tok, labelled hagane-test:host,
+// with config (YAML) if it's not "", and runs its daemon for the test.
+func startRunner(t *testing.T, e *env, bin, name, tok, config string) *syncBuffer {
+	t.Helper()
+	dir := t.TempDir()
+	var cfg []string
+	if config != "" {
+		if err := os.WriteFile(dir+"/config.yaml", []byte(config), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		cfg = []string{"--config", dir + "/config.yaml"}
+	}
+	cmd := func(ctx context.Context, args ...string) *exec.Cmd {
+		x := exec.CommandContext(ctx, bin, append(cfg, args...)...)
+		x.Dir = dir
+		x.Env = append(os.Environ(), "HOME="+dir)
+		return x
+	}
+	if out, err := cmd(ctx, "register", "--no-interactive", "--instance", e.url, "--token", tok,
+		"--name", name, "--labels", "hagane-test:host").CombinedOutput(); err != nil {
+		t.Fatalf("register: %v\n%s", err, out)
+	}
+	dctx, stop := context.WithCancel(ctx)
+	out := &syncBuffer{}
+	d := cmd(dctx, "daemon")
+	d.Stdout, d.Stderr = out, out
+	if err := d.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { stop(); _ = d.Wait() })
+	return out
 }
 
 // awaitLog waits for run to succeed and its log to hold marker, and
@@ -135,4 +153,87 @@ func (e *env) awaitLog(t *testing.T, run int64, marker string, out *syncBuffer) 
 	}
 	t.Fatalf("the log has no %q:\n%s\n--- runner:\n%s", marker, text, out.String())
 	return ""
+}
+
+// cacheStep is a host step that speaks the cache API as @actions/cache
+// does, with curl: it restores restore (printing "restored: " and the
+// entry, or none), then saves data at save, if they're not "".
+func cacheStep(restore, save, data string) string {
+	var b strings.Builder
+	b.WriteString(`c="${ACTIONS_CACHE_URL}_apis/artifactcache"; auth="Authorization: Bearer $ACTIONS_RUNTIME_TOKEN"` + "\n")
+	if restore != "" {
+		// A lookup's status is 200 or 204; anything else fails the step.
+		b.WriteString(`r=$(curl -s -w '\n%{http_code}' -H "$auth" "$c/cache?keys=` + restore + `&version=v1"); code=${r##*$'\n'}` + "\n")
+		b.WriteString(`[ "$code" = 200 ] || [ "$code" = 204 ] || { echo "lookup: $code"; exit 1; }` + "\n")
+		b.WriteString(`loc=$(printf '%s' "${r%$'\n'*}" | sed -n 's/.*"archiveLocation":"\([^"]*\)".*/\1/p')` + "\n")
+		b.WriteString(`if [ -n "$loc" ]; then echo "restored: $(curl -sf "$loc")"; else echo "restored: none"; fi` + "\n")
+	}
+	if save != "" {
+		n := strconv.Itoa(len(data))
+		b.WriteString(`id=$(curl -sf -H "$auth" -H 'Content-Type: application/json' -d '{"key":"` + save + `","version":"v1","cacheSize":` + n +
+			`}' "$c/caches" | sed 's/.*"cacheId":\([0-9]*\).*/\1/')` + "\n")
+		b.WriteString(`printf '` + data + `' | curl -sf -X PATCH -H "$auth" -H 'Content-Type: application/octet-stream' -H 'Content-Range: bytes 0-` +
+			strconv.Itoa(len(data)-1) + `/*' --data-binary @- "$c/caches/$id"` + "\n")
+		b.WriteString(`curl -sf -H "$auth" -H 'Content-Type: application/json' -d '{"size":` + n + `}' "$c/caches/$id" && echo "saved: ` + save + `"` + "\n")
+	}
+	return b.String()
+}
+
+// TestRealRunnersCache (S4 A9, design §8.1): both runners, configured to
+// leave the cache to Hagane, give jobs Hagane's; a fork's pull request
+// restores main's entry, and main's next run doesn't restore the fork's.
+func TestRealRunnersCache(t *testing.T) {
+	// The same for both: gitea-runner's external_server needs a secret,
+	// and a cache server that takes its registrations, which Hagane's has
+	// no use for (the runtime token is the job's credential).
+	const config = "cache:\n  enabled: false\nrunner:\n  envs:\n    ACTIONS_CACHE_URL: %s\n"
+	for _, c := range []struct{ name, env string }{
+		{"forgejo-runner", "HAGANE_FORGEJO_RUNNER"},
+		{"gitea-runner", "HAGANE_GITEA_RUNNER"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			bin := os.Getenv(c.env)
+			if bin == "" {
+				t.Skipf("%s is unset (make runners)", c.env)
+			}
+			blobs, err := blobstore.NewDir(t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			e := newEnvWith(t, actions.Options{Blobs: blobs})
+			widgets := uuid.MustParse(fixture.RepoWidgets)
+			tok, err := e.token(fixture.Alice, nil, &widgets, "standard")
+			if err != nil {
+				t.Fatal(err)
+			}
+			out := startRunner(t, e, bin, c.name, tok, fmt.Sprintf(config, actions.CacheURL(e.url)))
+			sha := strings.Repeat("a", 40)
+			for _, s := range []struct{ event, ref, trust, script, want string }{
+				{"push", "refs/heads/main", "trusted", cacheStep("", "deps", "main-built"), "saved: deps"},
+				{"pull_request", "refs/pull/1/head", "fork", cacheStep("deps", "tools", "poison"), "restored: main-built"},
+				{"push", "refs/heads/main", "trusted", cacheStep("tools", "", ""), "restored: none"},
+			} {
+				var step strings.Builder
+				for l := range strings.SplitSeq(strings.TrimSpace(s.script), "\n") {
+					step.WriteString("          " + l + "\n")
+				}
+				r := actions.Run{Repo: widgets, Workflow: ".github/workflows/cache.yml", Name: "cache", Event: s.event, Ref: s.ref,
+					Sha: sha, Source: sha, Trust: s.trust, Jobs: []actions.Job{{Key: "cache", Name: "cache", Class: "standard",
+						RunsOn: []string{"hagane-test"}, Payload: []byte("name: cache\non: [push, pull_request]\njobs:\n  cache:\n    name: cache\n" +
+							"    runs-on: hagane-test\n    steps:\n      - run: |\n" + step.String())}}}
+				if s.event == "pull_request" {
+					r.Payload = map[string]any{"action": "opened", "number": 1, "pull_request": map[string]any{"number": 1,
+						"head": map[string]any{"ref": "feature/x", "sha": sha}, "base": map[string]any{"ref": "main"}}}
+				}
+				run, _, err := e.svc.Enqueue(ctx, r)
+				if err != nil {
+					t.Fatal(err)
+				}
+				text := e.awaitLog(t, run, s.want, out)
+				if s.event == "pull_request" && !strings.Contains(text, "saved: tools") {
+					t.Errorf("the fork's save:\n%s", text)
+				}
+			}
+		})
+	}
 }

@@ -128,6 +128,213 @@ func (q *Queries) ActionsBotGitdb(ctx context.Context, arg ActionsBotGitdbParams
 	return err
 }
 
+const actionsCacheChunk = `-- name: ActionsCacheChunk :one
+SELECT hagane_actions_cache_chunk($1::bigint, $2::bigint, $3::bigint, $4::bigint,
+  $5::text, $6::bigint)::text AS problem
+`
+
+type ActionsCacheChunkParams struct {
+	Task    int64
+	Cache   int64
+	Start   int64
+	Size    int64
+	BlobKey string
+	Quota   int64
+}
+
+func (q *Queries) ActionsCacheChunk(ctx context.Context, arg ActionsCacheChunkParams) (string, error) {
+	row := q.db.QueryRow(ctx, actionsCacheChunk,
+		arg.Task,
+		arg.Cache,
+		arg.Start,
+		arg.Size,
+		arg.BlobKey,
+		arg.Quota,
+	)
+	var problem string
+	err := row.Scan(&problem)
+	return problem, err
+}
+
+const actionsCacheChunks = `-- name: ActionsCacheChunks :many
+SELECT size::bigint AS size, starts::bigint[] AS starts, sizes::bigint[] AS sizes, keys::text[] AS keys
+FROM hagane_actions_cache_chunks($1::bigint, $2::bigint)
+`
+
+type ActionsCacheChunksParams struct {
+	Task  int64
+	Cache int64
+}
+
+type ActionsCacheChunksRow struct {
+	Size   int64
+	Starts []int64
+	Sizes  []int64
+	Keys   []string
+}
+
+func (q *Queries) ActionsCacheChunks(ctx context.Context, arg ActionsCacheChunksParams) ([]ActionsCacheChunksRow, error) {
+	rows, err := q.db.Query(ctx, actionsCacheChunks, arg.Task, arg.Cache)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ActionsCacheChunksRow{}
+	for rows.Next() {
+		var i ActionsCacheChunksRow
+		if err := rows.Scan(
+			&i.Size,
+			&i.Starts,
+			&i.Sizes,
+			&i.Keys,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const actionsCacheCommit = `-- name: ActionsCacheCommit :one
+SELECT hagane_actions_cache_commit($1::bigint, $2::bigint, $3::bigint, $4::timestamptz)::text AS problem
+`
+
+type ActionsCacheCommitParams struct {
+	Task  int64
+	Cache int64
+	Size  int64
+	Now   time.Time
+}
+
+func (q *Queries) ActionsCacheCommit(ctx context.Context, arg ActionsCacheCommitParams) (string, error) {
+	row := q.db.QueryRow(ctx, actionsCacheCommit,
+		arg.Task,
+		arg.Cache,
+		arg.Size,
+		arg.Now,
+	)
+	var problem string
+	err := row.Scan(&problem)
+	return problem, err
+}
+
+const actionsCacheFind = `-- name: ActionsCacheFind :many
+SELECT id::bigint AS id, key::text AS key, size::bigint AS size
+FROM hagane_actions_cache_find($1::bigint, $2::text[], $3::text, $4::timestamptz)
+`
+
+type ActionsCacheFindParams struct {
+	Task    int64
+	Keys    []string
+	Version string
+	Now     time.Time
+}
+
+type ActionsCacheFindRow struct {
+	ID   int64
+	Key  string
+	Size int64
+}
+
+func (q *Queries) ActionsCacheFind(ctx context.Context, arg ActionsCacheFindParams) ([]ActionsCacheFindRow, error) {
+	rows, err := q.db.Query(ctx, actionsCacheFind,
+		arg.Task,
+		arg.Keys,
+		arg.Version,
+		arg.Now,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ActionsCacheFindRow{}
+	for rows.Next() {
+		var i ActionsCacheFindRow
+		if err := rows.Scan(&i.ID, &i.Key, &i.Size); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const actionsCacheHousekeep = `-- name: ActionsCacheHousekeep :many
+SELECT abandoned::int AS abandoned, unused::int AS unused, evicted::int AS evicted
+FROM hagane_actions_cache_housekeep($1::bigint, $2::timestamptz, $3::int)
+`
+
+type ActionsCacheHousekeepParams struct {
+	Quota        int64
+	UnusedBefore time.Time
+	Lim          int32
+}
+
+type ActionsCacheHousekeepRow struct {
+	Abandoned int32
+	Unused    int32
+	Evicted   int32
+}
+
+func (q *Queries) ActionsCacheHousekeep(ctx context.Context, arg ActionsCacheHousekeepParams) ([]ActionsCacheHousekeepRow, error) {
+	rows, err := q.db.Query(ctx, actionsCacheHousekeep, arg.Quota, arg.UnusedBefore, arg.Lim)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ActionsCacheHousekeepRow{}
+	for rows.Next() {
+		var i ActionsCacheHousekeepRow
+		if err := rows.Scan(&i.Abandoned, &i.Unused, &i.Evicted); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const actionsCacheReserve = `-- name: ActionsCacheReserve :one
+SELECT id::bigint AS id, problem::text AS problem
+FROM hagane_actions_cache_reserve($1::bigint, $2::text, $3::text, $4::bigint,
+  $5::bigint, $6::timestamptz)
+`
+
+type ActionsCacheReserveParams struct {
+	Task    int64
+	Key     string
+	Version string
+	Size    int64
+	Quota   int64
+	Now     time.Time
+}
+
+type ActionsCacheReserveRow struct {
+	ID      int64
+	Problem string
+}
+
+func (q *Queries) ActionsCacheReserve(ctx context.Context, arg ActionsCacheReserveParams) (ActionsCacheReserveRow, error) {
+	row := q.db.QueryRow(ctx, actionsCacheReserve,
+		arg.Task,
+		arg.Key,
+		arg.Version,
+		arg.Size,
+		arg.Quota,
+		arg.Now,
+	)
+	var i ActionsCacheReserveRow
+	err := row.Scan(&i.ID, &i.Problem)
+	return i, err
+}
+
 const actionsCancel = `-- name: ActionsCancel :one
 SELECT coalesce(hagane_actions_cancel($1::uuid, $2::bigint, $3::timestamptz), '')::text AS result
 `

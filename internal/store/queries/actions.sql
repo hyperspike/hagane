@@ -332,3 +332,27 @@ FROM hagane_actions_policy_repo(sqlc.arg(repo)::uuid);
 
 -- name: ActionsPolicyGuards :one
 SELECT hagane_actions_policy_guards(sqlc.arg(repo)::uuid)::uuid[] AS guards;
+
+-- name: ActionsCacheFind :many
+SELECT id::bigint AS id, key::text AS key, size::bigint AS size
+FROM hagane_actions_cache_find(sqlc.arg(task)::bigint, sqlc.arg(keys)::text[], sqlc.arg(version)::text, sqlc.arg(now)::timestamptz);
+
+-- name: ActionsCacheReserve :one
+SELECT id::bigint AS id, problem::text AS problem
+FROM hagane_actions_cache_reserve(sqlc.arg(task)::bigint, sqlc.arg(key)::text, sqlc.arg(version)::text, sqlc.arg(size)::bigint,
+  sqlc.arg(quota)::bigint, sqlc.arg(now)::timestamptz);
+
+-- name: ActionsCacheChunk :one
+SELECT hagane_actions_cache_chunk(sqlc.arg(task)::bigint, sqlc.arg(cache)::bigint, sqlc.arg(start)::bigint, sqlc.arg(size)::bigint,
+  sqlc.arg(blob_key)::text, sqlc.arg(quota)::bigint)::text AS problem;
+
+-- name: ActionsCacheCommit :one
+SELECT hagane_actions_cache_commit(sqlc.arg(task)::bigint, sqlc.arg(cache)::bigint, sqlc.arg(size)::bigint, sqlc.arg(now)::timestamptz)::text AS problem;
+
+-- name: ActionsCacheChunks :many
+SELECT size::bigint AS size, starts::bigint[] AS starts, sizes::bigint[] AS sizes, keys::text[] AS keys
+FROM hagane_actions_cache_chunks(sqlc.arg(task)::bigint, sqlc.arg(cache)::bigint);
+
+-- name: ActionsCacheHousekeep :many
+SELECT abandoned::int AS abandoned, unused::int AS unused, evicted::int AS evicted
+FROM hagane_actions_cache_housekeep(sqlc.arg(quota)::bigint, sqlc.arg(unused_before)::timestamptz, sqlc.arg(lim)::int);

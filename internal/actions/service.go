@@ -53,6 +53,8 @@ type Service struct {
 	// org's artifact bytes.
 	blobs blobstore.Store
 	quota int64
+	// cacheQuota is a repo's cache bytes.
+	cacheQuota int64
 	// masks are each running task's secret values, which its log lines
 	// are masked of before they're stored (the runner masks them first).
 	mu    sync.Mutex
@@ -76,6 +78,8 @@ type Options struct {
 	// ArtifactQuota is an org's artifact bytes; DefaultArtifactQuota by
 	// default.
 	ArtifactQuota int64
+	// CacheQuota is a repo's cache bytes; DefaultCacheQuota by default.
+	CacheQuota int64
 }
 
 // NewService serves the runner protocol on st (as hagane_app, with no
@@ -90,8 +94,11 @@ func NewService(st *store.Store, o Options) *Service {
 	if o.ArtifactQuota <= 0 {
 		o.ArtifactQuota = DefaultArtifactQuota
 	}
+	if o.CacheQuota <= 0 {
+		o.CacheQuota = DefaultCacheQuota
+	}
 	return &Service{store: st, url: strings.TrimSuffix(o.URL, "/"), now: o.Now, seal: o.Secrets, oidc: o.OIDC,
-		blobs: o.Blobs, quota: o.ArtifactQuota, masks: map[int64][]string{}}
+		blobs: o.Blobs, quota: o.ArtifactQuota, cacheQuota: o.CacheQuota, masks: map[int64][]string{}}
 }
 
 // Handler serves the runner and ping services under Prefix.
@@ -101,6 +108,7 @@ func (s *Service) Handler() http.Handler {
 	mux.Handle(runnerv1connect.NewRunnerServiceHandler(s, limit))
 	mux.Handle(pingv1connect.NewPingServiceHandler(ping{}, limit))
 	mux.HandleFunc("GET /_apis/pipelines/workflows/{run}/idtoken", s.idToken)
+	s.cacheRoutes(mux) // ACTIONS_CACHE_URL is CacheURL
 	if s.oidc != nil {
 		s.oidc.Register(mux) // its discovery and JWKS, under Prefix
 	}

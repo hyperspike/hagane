@@ -232,10 +232,32 @@ Two new rule types join the rulesets, next to required_status_checks and the com
 - **Cache:** **the runner's**, since both runners ship a cache server. Hagane only puts the `ac` scope claim in the runtime token, so caches don't cross repos, or cross trust levels within one.
   - *As found (2026-12-22):* neither runner reads `ac`. Both scope entries by the task's `repository`, so caches don't cross repos. forgejo-runner also write-isolates a `pull_request` job by its `ref`: the job reads the repo's cache, but what it writes only its own pull request's later runs see. It fails a `pull_request` job whose ref isn't `refs/pull/…` before it starts. gitea-runner has no isolation, so on it a fork's approved run can write an entry a `main` build later restores. Agent runs take only `agent` runners, whose caches are their own, unless an operator points both classes at one external cache server: forge-operator must not.
   - *As changed:* every pull request's run is at `refs/pull/N/head`, a same-repo head mirrored there as a fork's is (with `ref_name` `N/head`, as GitHub's `N/merge`), so forgejo-runner isolates each one. `TestRealRunners` runs a `pull_request` job on both runners with their cache on.
-  - **Next:** Hagane serves the cache itself, as it does artifacts. It finds a request's run by the runtime token's hash, and isolates writes by trust level, whichever runner took the job. Runners then run with their cache off and `ACTIONS_CACHE_URL` at Hagane, set by forge-operator.
+  - **Next:** Hagane serves the cache itself (§8.1, A9).
 - **Logs:**
   - The API serves a running log from Postgres (`?offset=`) and a finished one from the blob store, with Range support.
   - The SPA tails by polling with an ETag, like the other pages.
+
+### 8.1 The cache, served by Hagane
+
+*Decided 2026-12-22.* Neither runner's cache can be trusted to keep trust levels apart (§8), so Hagane serves the cache itself, as it does artifacts. Then the trust table decides what a job may restore, whichever runner takes it.
+
+- **The protocol is `@actions/cache`'s v1 REST API**, the one both runners' cache servers speak. The toolkit uses it on any host other than github.com, and Forgejo's `actions/cache` fork speaks it too. It's served at `/api/actions_cache/`, under `_apis/artifactcache/`:
+  - `GET cache?keys=&version=` looks an entry up: 200 with its `archiveLocation`, or 204.
+  - `POST caches` reserves a key and version, and `PATCH caches/{id}` uploads a chunk at its `Content-Range`.
+  - `POST caches/{id}` commits the entry once its chunks cover `[0, size)`.
+  - `archiveLocation` is a signed URL, HMAC-SHA256 keyed by the task's runtime-token hash as artifacts' are. So it ends with the task. It takes `Range`, because the toolkit downloads in parallel ranges.
+- **Requests carry the runtime token** as a bearer credential (the toolkit sends `ACTIONS_RUNTIME_TOKEN`). Hagane finds the running task by the token's hash, and from it the run's repo, ref, trust and pull request base.
+- **Scopes follow GitHub's, plus a trust tier.** An entry belongs to a repo, a ref and a tier. The tier is `trusted` for runs of trust `trusted` and `default`, and `isolated` for `fork`, `untrusted` and `agent`.
+  - A run **writes** only at its own ref and tier.
+  - A run **reads**, in order: its own ref and tier, then `trusted` entries at its pull request's base branch, then `trusted` entries at the default branch. In each scope it tries the exact key, then the key and restore keys as prefixes, newest first, as both runners do. The version must match.
+  - So a fork's, an untrusted poster's or an agent's write is never restored by a trusted run, not even at the same ref (an agent's push to `main`). A pull request's own writes stay with that pull request (`refs/pull/N/head`).
+  - `pull_request_target` runs are `trusted` at the default branch, as on GitHub. A workflow there that checks out the pull request's head and caches what it built poisons the default branch's cache. That's the known `pull_request_target` hazard, and the guide says so.
+- **Entries don't change once committed.** Reserving a key and version that are already there, in the same scope, gets 409. The toolkit treats that as another job making the entry, and skips the save.
+- **Chunks are blobs** in the blob store, as artifact blocks are, keyed `caches/<repo>/<entry>/<offset>`. A commit checks that the chunks tile the entry exactly. A chunk is at most 64 MiB, and an entry at most the repo's quota.
+- **Quota and eviction:** each repo gets `HAGANE_ACTIONS_CACHE_QUOTA` bytes (10 GiB by default, as GitHub's), not counted against the artifacts' quota. Housekeeping evicts the least recently used entries past the quota, and entries unused for 7 days. It drops reservations whose task has ended, and their chunks go through `blob_garbage`.
+- **The runners are pointed at Hagane** by configuration, with no patches: `cache.enabled: false`, and `ACTIONS_CACHE_URL` in `runner.envs`. forge-operator's driver writes it. A runner left on its own cache still works, without these guarantees, and the guide says so. Hagane can't see which cache a job used.
+- *As built (A9, 00071):* the API is served under `/api/actions/`, so `ACTIONS_CACHE_URL` is `<url>/api/actions/` (`actions.CacheURL`). Both runners take the same configuration. gitea-runner 1.0.8 refuses `cache.external_server` without an `external_secret`, and then registers each job's token with the cache server, which Hagane has no use for. With its cache off, it passes `runner.envs` through, as forgejo-runner does. The scopes are `hagane_actions_cache_scope`. Housekeeping evicts past `HAGANE_ACTIONS_CACHE_QUOTA` by each repo's running total, newest used first. `TestActionsCache` covers the scopes and the refusals. `TestRealRunnersCache` has both stock runners give a host step Hagane's cache, which it drives with curl: a fork's pull request restores main's entry, and main's next run doesn't restore the fork's. `actions/cache` itself isn't run in the tests, which have no network. [The guide](../guides/actions-cache.md) has the configuration.
+- **Not in v1:** the v2 Twirp cache service (`ACTIONS_CACHE_SERVICE_V2`), which uploads with Azure's blob SDK; a cache API or page for people (listing, deleting); and per-entry audit records, which would be noise.
 
 ## 9. API
 
@@ -280,6 +302,7 @@ Each is one or more commits on main, with tests against real gitdb and, from A2 
 | **A6** | OIDC (after the key-type check), artifacts v4 | A job gets a token a cloud trust policy accepts; upload and download an artifact |
 | **A7** | Schedules, dispatch, concurrency, housekeeping, retention | Cron and dispatch runs; cancel-in-progress; zombie cleanup |
 | **A8** | `required_workflows` and `workflow_policy` rules; `workflow_*` webhooks; the forge-operator driver | An org's required workflow runs on every repo's PRs and blocks merge |
+| **A9** | The cache, served by Hagane (§8.1) | On both runners, a trusted run restores a trusted entry but never one a fork's run wrote |
 
 ## 12. Open questions
 
