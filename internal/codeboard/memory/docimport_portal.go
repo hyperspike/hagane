@@ -13,7 +13,7 @@ import (
 // caller cannot read is ErrNotFound.
 func (s *Service) ImportedMemoryIDs(ctx context.Context, p Principal, scope string) (map[uuid.UUID]bool, error) {
 	out := map[uuid.UUID]bool{}
-	err := postgres.WithActorReadTx(ctx, s.pool, p.actor(), func(tx postgres.Tx) error {
+	err := postgres.WithActorReadTx(ctx, s.pool, actorOf(p), func(tx postgres.Tx) error {
 		sc, err := resolveScope(ctx, tx.Q, scope)
 		if err != nil {
 			return err

@@ -1,4 +1,4 @@
-package memory
+package access
 
 import (
 	"context"
@@ -12,7 +12,7 @@ func TestAttributionBoundsAndRedaction(t *testing.T) {
 	if len([]rune(a.ClientName)) != 200 || strings.Contains(a.ClientName, "\n") {
 		t.Fatal("unbounded client")
 	}
-	public := string(attributionJSON(ctx))
+	public := string(AttributionJSON(ctx))
 	for _, s := range []string{"secret-reference", "private label", "app-id", "request", "trace"} {
 		if strings.Contains(public, s) {
 			t.Fatalf("public attribution leaked %s", s)

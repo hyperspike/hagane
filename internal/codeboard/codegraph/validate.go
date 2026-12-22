@@ -9,7 +9,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/hyperspike/hagane/internal/codeboard/memory"
+	"github.com/hyperspike/hagane/internal/codeboard/access"
 	"github.com/hyperspike/hagane/internal/codeboard/secrets"
 )
 
@@ -35,7 +35,7 @@ const (
 )
 
 func invalidf(format string, args ...any) error {
-	return &memory.ValidationError{Msg: fmt.Sprintf(format, args...)}
+	return &access.ValidationError{Msg: fmt.Sprintf(format, args...)}
 }
 
 // validated is an IngestInput whose fields have been checked and whose

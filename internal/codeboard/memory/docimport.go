@@ -120,7 +120,7 @@ func docGate(ctx context.Context, q *db.Queries, p Principal, scopeRef, repo str
 // the documents imported so far.
 func (s *Service) DocLinks(ctx context.Context, p Principal, scope, repo string, mode SourceModeFunc) ([]DocLink, error) {
 	var out []DocLink
-	err := postgres.WithActorReadTx(ctx, s.pool, p.actor(), func(tx postgres.Tx) error {
+	err := postgres.WithActorReadTx(ctx, s.pool, actorOf(p), func(tx postgres.Tx) error {
 		_, r, err := docGate(ctx, tx.Q, p, scope, repo, mode)
 		if err != nil {
 			return err
@@ -150,7 +150,7 @@ func (s *Service) ImportDocuments(ctx context.Context, p Principal, in DocImport
 	}
 	// Check access once up front, so a refused caller gets one error rather
 	// than one per document.
-	if err := postgres.WithActorReadTx(ctx, s.pool, p.actor(), func(tx postgres.Tx) error {
+	if err := postgres.WithActorReadTx(ctx, s.pool, actorOf(p), func(tx postgres.Tx) error {
 		_, _, err := docGate(ctx, tx.Q, p, in.Scope, in.Repo, mode)
 		return err
 	}); err != nil {
@@ -223,7 +223,7 @@ func (s *Service) importOne(ctx context.Context, p Principal, in DocImportInput,
 		return failure(d.Path, err)
 	}
 	res := DocImportResult{Path: d.Path}
-	err := postgres.WithActorTx(ctx, s.pool, p.actor(), func(tx postgres.Tx) error {
+	err := postgres.WithActorTx(ctx, s.pool, actorOf(p), func(tx postgres.Tx) error {
 		sc, r, err := docGate(ctx, tx.Q, p, in.Scope, in.Repo, mode)
 		if err != nil {
 			return err
@@ -323,7 +323,7 @@ func reviseImported(ctx context.Context, tx postgres.Tx, p Principal, id uuid.UU
 
 func (s *Service) removeOne(ctx context.Context, p Principal, in DocImportInput, path string, mode SourceModeFunc) DocImportResult {
 	res := DocImportResult{Path: path, Action: DocRemoved}
-	err := postgres.WithActorTx(ctx, s.pool, p.actor(), func(tx postgres.Tx) error {
+	err := postgres.WithActorTx(ctx, s.pool, actorOf(p), func(tx postgres.Tx) error {
 		_, r, err := docGate(ctx, tx.Q, p, in.Scope, in.Repo, mode)
 		if err != nil {
 			return err
@@ -356,7 +356,7 @@ const supersedeReason = "superseded in the repository"
 // pending for a maintainer. It reports nothing when there is nothing to do.
 func (s *Service) supersedeOne(ctx context.Context, p Principal, in DocImportInput, d ImportDocument, mode SourceModeFunc) (DocImportResult, bool) {
 	res := DocImportResult{Path: d.Path}
-	err := postgres.WithActorTx(ctx, s.pool, p.actor(), func(tx postgres.Tx) error {
+	err := postgres.WithActorTx(ctx, s.pool, actorOf(p), func(tx postgres.Tx) error {
 		sc, r, err := docGate(ctx, tx.Q, p, in.Scope, in.Repo, mode)
 		if err != nil {
 			return err
@@ -443,7 +443,7 @@ func supersedeWithInTx(ctx context.Context, tx postgres.Tx, p Principal, id, rep
 // DocLinkOf returns the document memory id was imported from; found is
 // false for a memory written by hand.
 func (s *Service) DocLinkOf(ctx context.Context, p Principal, id uuid.UUID) (link DocLink, found bool, err error) {
-	err = postgres.WithActorReadTx(ctx, s.pool, p.actor(), func(tx postgres.Tx) error {
+	err = postgres.WithActorReadTx(ctx, s.pool, actorOf(p), func(tx postgres.Tx) error {
 		l, err := tx.Q.GetDocLinkByMemory(ctx, id)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
@@ -473,7 +473,7 @@ func (s *Service) PendingDocSupersessions(ctx context.Context, p Principal, scop
 		limit = 200
 	}
 	var out []PendingSupersession
-	err := postgres.WithActorReadTx(ctx, s.pool, p.actor(), func(tx postgres.Tx) error {
+	err := postgres.WithActorReadTx(ctx, s.pool, actorOf(p), func(tx postgres.Tx) error {
 		sc, err := resolveScope(ctx, tx.Q, scope)
 		if err != nil {
 			return err
@@ -497,7 +497,7 @@ func (s *Service) PendingDocSupersessions(ctx context.Context, p Principal, scop
 // ApplyDocSupersession applies the supersession pending on memory id's
 // link, as p, a maintainer of its scope.
 func (s *Service) ApplyDocSupersession(ctx context.Context, p Principal, id uuid.UUID) (Memory, error) {
-	err := postgres.WithActorTx(ctx, s.pool, p.actor(), func(tx postgres.Tx) error {
+	err := postgres.WithActorTx(ctx, s.pool, actorOf(p), func(tx postgres.Tx) error {
 		l, err := tx.Q.GetDocLinkByMemory(ctx, id)
 		if err != nil {
 			return mapDBError(err)

@@ -9,7 +9,6 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/hyperspike/hagane/internal/codeboard/postgres"
@@ -34,27 +33,6 @@ func toScope(s db.Scope) Scope {
 		ID: s.ID, OrgID: s.OrgID, ParentID: s.ParentID, Level: s.Level,
 		Slug: s.Slug, Name: s.Name, Depth: int(s.Depth), Path: s.Path,
 	}
-}
-
-// mapDBError converts database constraint failures into domain errors.
-func mapDBError(err error) error {
-	if errors.Is(err, pgx.ErrNoRows) {
-		return ErrNotFound
-	}
-	var pgErr *pgconn.PgError
-	if errors.As(err, &pgErr) {
-		switch pgErr.Code {
-		case "23514": // check_violation, including trigger-raised tree rules
-			return &ValidationError{Msg: pgErr.Message}
-		case "23505": // unique_violation
-			return &ValidationError{Msg: "already exists: " + pgErr.ConstraintName}
-		case "23503": // foreign_key_violation
-			return &ValidationError{Msg: "referenced record does not exist"}
-		case "42501": // insufficient_privilege: an RLS policy or guard trigger refused
-			return ErrForbidden
-		}
-	}
-	return err
 }
 
 func resolveScope(ctx context.Context, q *db.Queries, ref string) (db.Scope, error) {
@@ -375,7 +353,7 @@ func VisibleScopesTx(ctx context.Context, q *db.Queries, p Principal, scopeRef s
 // ErrNotFound if the principal cannot read the scope.
 func (s *Service) VisibleScopes(ctx context.Context, p Principal, scopeRef string) ([]VisibleScope, error) {
 	var out []VisibleScope
-	err := postgres.WithActorReadTx(ctx, s.pool, p.actor(), func(tx postgres.Tx) error {
+	err := postgres.WithActorReadTx(ctx, s.pool, actorOf(p), func(tx postgres.Tx) error {
 		var err error
 		out, err = visibleScopes(ctx, tx.Q, p, scopeRef)
 		return err
@@ -387,7 +365,7 @@ func (s *Service) VisibleScopes(ctx context.Context, p Principal, scopeRef strin
 // with a membership and the descendants of cascading grants.
 func (s *Service) BrowsableScopes(ctx context.Context, p Principal) ([]Scope, error) {
 	var out []Scope
-	err := postgres.WithActorReadTx(ctx, s.pool, p.actor(), func(tx postgres.Tx) error {
+	err := postgres.WithActorReadTx(ctx, s.pool, actorOf(p), func(tx postgres.Tx) error {
 		rows, err := tx.Q.ReadableScopes(ctx, p.ID)
 		if err != nil {
 			return err

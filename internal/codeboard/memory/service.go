@@ -276,7 +276,7 @@ func (s *Service) Create(ctx context.Context, p Principal, in CreateInput) (Memo
 	}
 	var id uuid.UUID
 	var scopeID uuid.UUID
-	err = postgres.WithActorTx(ctx, s.pool, p.actor(), func(tx postgres.Tx) error {
+	err = postgres.WithActorTx(ctx, s.pool, actorOf(p), func(tx postgres.Tx) error {
 		sc, err := resolveScope(ctx, tx.Q, in.Scope)
 		if err != nil {
 			return err
@@ -366,7 +366,7 @@ func (s *Service) Update(ctx context.Context, p Principal, in UpdateInput) (Memo
 	if in.ExpectedRevision < 1 {
 		return Memory{}, invalidf("expected_revision is required")
 	}
-	err := postgres.WithActorTx(ctx, s.pool, p.actor(), func(tx postgres.Tx) error {
+	err := postgres.WithActorTx(ctx, s.pool, actorOf(p), func(tx postgres.Tx) error {
 		m, err := lockForChange(ctx, tx, p, in.ID, in.Scope, RoleWriter)
 		if err != nil {
 			return err
@@ -458,7 +458,7 @@ func (s *Service) Supersede(ctx context.Context, p Principal, in SupersedeInput)
 		reason = "replaced"
 	}
 	var newID uuid.UUID
-	err = postgres.WithActorTx(ctx, s.pool, p.actor(), func(tx postgres.Tx) error {
+	err = postgres.WithActorTx(ctx, s.pool, actorOf(p), func(tx postgres.Tx) error {
 		m, err := lockForChange(ctx, tx, p, in.ID, in.Scope, RoleMaintainer)
 		if err != nil {
 			return err
@@ -521,7 +521,7 @@ func (s *Service) Archive(ctx context.Context, p Principal, in ArchiveInput) (Me
 	if err := checkText("reason", in.Reason, 0, MaxChangeNoteLen); err != nil {
 		return Memory{}, err
 	}
-	err := postgres.WithActorTx(ctx, s.pool, p.actor(), func(tx postgres.Tx) error {
+	err := postgres.WithActorTx(ctx, s.pool, actorOf(p), func(tx postgres.Tx) error {
 		m, err := lockForChange(ctx, tx, p, in.ID, "", RoleMaintainer)
 		if err != nil {
 			return err
@@ -567,7 +567,7 @@ func overridesAt(ctx context.Context, q *db.Queries, id uuid.UUID, rev int32) ([
 // scope or one of its ancestors, and Inherited reports which.
 func (s *Service) Get(ctx context.Context, p Principal, id uuid.UUID, scopeRef string) (Memory, error) {
 	var out Memory
-	err := postgres.WithActorReadTx(ctx, s.pool, p.actor(), func(tx postgres.Tx) error {
+	err := postgres.WithActorReadTx(ctx, s.pool, actorOf(p), func(tx postgres.Tx) error {
 		var viewFrom uuid.UUID
 		if scopeRef != "" {
 			// Resolved as the principal: an unreadable scope is not found.
@@ -589,7 +589,7 @@ func (s *Service) Get(ctx context.Context, p Principal, id uuid.UUID, scopeRef s
 
 func (s *Service) getAs(ctx context.Context, p Principal, id, viewFrom uuid.UUID) (Memory, error) {
 	var out Memory
-	err := postgres.WithActorReadTx(ctx, s.pool, p.actor(), func(tx postgres.Tx) error {
+	err := postgres.WithActorReadTx(ctx, s.pool, actorOf(p), func(tx postgres.Tx) error {
 		var err error
 		out, err = getInTx(ctx, tx.Q, p, id, viewFrom)
 		return err
@@ -695,7 +695,7 @@ func getInTx(ctx context.Context, q *db.Queries, p Principal, id, viewFrom uuid.
 // History returns every content revision and lifecycle event of a memory.
 func (s *Service) History(ctx context.Context, p Principal, id uuid.UUID) (History, error) {
 	var out History
-	err := postgres.WithActorReadTx(ctx, s.pool, p.actor(), func(tx postgres.Tx) error {
+	err := postgres.WithActorReadTx(ctx, s.pool, actorOf(p), func(tx postgres.Tx) error {
 		m, err := getInTx(ctx, tx.Q, p, id, uuid.Nil)
 		if err != nil {
 			return err
@@ -757,7 +757,7 @@ func (s *Service) Recent(ctx context.Context, p Principal, scopeRef string, kind
 		return nil, err
 	}
 	out := []SearchResult{}
-	err = postgres.WithActorReadTx(ctx, s.pool, p.actor(), func(tx postgres.Tx) error {
+	err = postgres.WithActorReadTx(ctx, s.pool, actorOf(p), func(tx postgres.Tx) error {
 		vs, err := visibleScopes(ctx, tx.Q, p, scopeRef)
 		if err != nil {
 			return err

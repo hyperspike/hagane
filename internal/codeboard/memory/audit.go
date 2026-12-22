@@ -107,7 +107,7 @@ func (s *Service) auditDenial(ctx context.Context, p Principal, action, targetTy
 	case errors.Is(cause, ErrBrowserReviewRequired):
 		reason = "browser_review_required"
 	}
-	err := postgres.WithActorTx(context.WithoutCancel(ctx), s.pool, p.actor(), func(tx postgres.Tx) error {
+	err := postgres.WithActorTx(context.WithoutCancel(ctx), s.pool, actorOf(p), func(tx postgres.Tx) error {
 		actor := p.ID
 		return InsertAudit(ctx, tx.Q, AuditEvent{ActorID: &actor, Action: action, TargetType: targetType, TargetID: targetID,
 			Outcome: "denied", Details: map[string]any{"reason": reason, "auth_method": p.AuthMethod}})

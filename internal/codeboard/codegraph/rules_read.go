@@ -9,7 +9,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
-	"github.com/hyperspike/hagane/internal/codeboard/memory"
+	"github.com/hyperspike/hagane/internal/codeboard/access"
 	"github.com/hyperspike/hagane/internal/codeboard/postgres/db"
 )
 
@@ -34,7 +34,7 @@ type RulesReport struct {
 // whose graph gives the violations that already exist ("main" for the
 // default branch's); only violations it lacks count as new. limit bounds
 // the violations listed per rule.
-func (s *Service) Rules(ctx context.Context, p memory.Principal, ref GraphRef, baseline *string, limit int) (RulesReport, error) {
+func (s *Service) Rules(ctx context.Context, p access.Caller, ref GraphRef, baseline *string, limit int) (RulesReport, error) {
 	var rep RulesReport
 	limit = clamp(limit, DefaultLimit, MaxLimit)
 	g, err := s.read(ctx, p, ref, func(q *db.Queries, _ pgx.Tx, g Graph) error {

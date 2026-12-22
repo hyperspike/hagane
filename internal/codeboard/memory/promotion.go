@@ -93,12 +93,12 @@ func (s *Service) SubmitPromotion(ctx context.Context, p Principal, in Promotion
 	if err := checkText("rationale", in.Rationale, 0, 2000); err != nil {
 		return PromotionRequest{}, err
 	}
-	if !p.browserReview() {
+	if !browserReview(p) {
 		s.auditDenial(ctx, p, "promotion.submit", "memory", in.ID.String(), ErrBrowserReviewRequired)
 		return PromotionRequest{}, ErrBrowserReviewRequired
 	}
 	var out PromotionRequest
-	err := postgres.WithActorTx(ctx, s.pool, p.actor(), func(tx postgres.Tx) error {
+	err := postgres.WithActorTx(ctx, s.pool, actorOf(p), func(tx postgres.Tx) error {
 		m, err := lockForChange(ctx, tx, p, in.ID, "", RoleMaintainer)
 		if err != nil {
 			return err
@@ -173,12 +173,12 @@ func (s *Service) FinalizePromotion(ctx context.Context, p Principal, requestID 
 	if err := checkText("note", note, 0, 2000); err != nil {
 		return Memory{}, err
 	}
-	if !p.browserReview() {
+	if !browserReview(p) {
 		s.auditDenial(ctx, p, "promotion.finalize", "promotion_request", requestID.String(), ErrBrowserReviewRequired)
 		return Memory{}, ErrBrowserReviewRequired
 	}
 	var resultID uuid.UUID
-	err := postgres.WithActorTx(ctx, s.pool, p.actor(), func(tx postgres.Tx) error {
+	err := postgres.WithActorTx(ctx, s.pool, actorOf(p), func(tx postgres.Tx) error {
 		r, err := tx.Q.LockPromotionRequest(ctx, requestID)
 		if err != nil {
 			return mapDBError(err)
@@ -277,7 +277,7 @@ func mapPromotionError(err error) error {
 // markStale records that a request can no longer be finalized. It runs
 // after the finalization transaction rolled back.
 func (s *Service) markStale(ctx context.Context, p Principal, requestID uuid.UUID) {
-	err := postgres.WithActorTx(context.WithoutCancel(ctx), s.pool, p.actor(), func(tx postgres.Tx) error {
+	err := postgres.WithActorTx(context.WithoutCancel(ctx), s.pool, actorOf(p), func(tx postgres.Tx) error {
 		r, err := tx.Q.DecidePromotionRequest(ctx, db.DecidePromotionRequestParams{ID: requestID, Status: "stale", DecidedBy: &p.ID})
 		if err != nil {
 			return err
@@ -292,7 +292,7 @@ func (s *Service) markStale(ctx context.Context, p Principal, requestID uuid.UUI
 // RejectPromotion declines a pending request as a destination maintainer
 // (portal only). The source memory is unaffected.
 func (s *Service) RejectPromotion(ctx context.Context, p Principal, requestID uuid.UUID) (PromotionRequest, error) {
-	if !p.browserReview() {
+	if !browserReview(p) {
 		s.auditDenial(ctx, p, "promotion.reject", "promotion_request", requestID.String(), ErrBrowserReviewRequired)
 		return PromotionRequest{}, ErrBrowserReviewRequired
 	}
@@ -308,7 +308,7 @@ func (s *Service) CancelPromotion(ctx context.Context, p Principal, requestID uu
 
 func (s *Service) closePromotion(ctx context.Context, p Principal, requestID uuid.UUID, status, action string) (PromotionRequest, error) {
 	var out PromotionRequest
-	err := postgres.WithActorTx(ctx, s.pool, p.actor(), func(tx postgres.Tx) error {
+	err := postgres.WithActorTx(ctx, s.pool, actorOf(p), func(tx postgres.Tx) error {
 		r, err := tx.Q.LockPromotionRequest(ctx, requestID)
 		if err != nil {
 			return mapDBError(err)
@@ -348,7 +348,7 @@ func (s *Service) closePromotion(ctx context.Context, p Principal, requestID uui
 // source maintainer or destination maintainer).
 func (s *Service) GetPromotion(ctx context.Context, p Principal, requestID uuid.UUID) (PromotionRequest, error) {
 	var out PromotionRequest
-	err := postgres.WithActorReadTx(ctx, s.pool, p.actor(), func(tx postgres.Tx) error {
+	err := postgres.WithActorReadTx(ctx, s.pool, actorOf(p), func(tx postgres.Tx) error {
 		r, err := tx.Q.GetPromotionRequest(ctx, requestID)
 		if err != nil {
 			return mapDBError(err)
@@ -363,7 +363,7 @@ func (s *Service) GetPromotion(ctx context.Context, p Principal, requestID uuid.
 // scopeRef.
 func (s *Service) PendingPromotions(ctx context.Context, p Principal, scopeRef string) ([]PromotionRequest, error) {
 	var out []PromotionRequest
-	err := postgres.WithActorReadTx(ctx, s.pool, p.actor(), func(tx postgres.Tx) error {
+	err := postgres.WithActorReadTx(ctx, s.pool, actorOf(p), func(tx postgres.Tx) error {
 		sc, err := resolveScope(ctx, tx.Q, scopeRef)
 		if err != nil {
 			return err

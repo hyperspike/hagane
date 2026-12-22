@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 
+	"github.com/hyperspike/hagane/internal/codeboard/access"
 	"github.com/hyperspike/hagane/internal/codeboard/memory"
 	"github.com/hyperspike/hagane/internal/codeboard/postgres"
 	"github.com/hyperspike/hagane/internal/codeboard/postgres/db"
@@ -27,7 +28,7 @@ type DropResult struct {
 // the state version, then audits the drop. The ingest history stays: it
 // is append-only. A client that syncs the branch again sends a full
 // extraction and the graph comes back.
-func (s *Service) DropGraphs(ctx context.Context, p memory.Principal, scope, repo, ref string) (DropResult, error) {
+func (s *Service) DropGraphs(ctx context.Context, p access.Caller, scope, repo, ref string) (DropResult, error) {
 	repo, ref = strings.TrimSpace(repo), strings.TrimSpace(ref)
 	if repo == "" {
 		return DropResult{}, invalidf("repo is required")
@@ -42,43 +43,43 @@ func (s *Service) DropGraphs(ctx context.Context, p memory.Principal, scope, rep
 		if err := memory.RequireRoleTx(ctx, q, p, sc.ID, memory.RoleMaintainer); err != nil {
 			if errors.Is(err, memory.ErrInherited) {
 				// Graphs are dropped only in their own scope, as they are written.
-				return memory.ErrForbidden
+				return access.ErrForbidden
 			}
 			return err
 		}
 		graphs, err := q.LockCodeGraphsToDrop(ctx, db.LockCodeGraphsToDropParams{ScopeID: sc.ID, Repo: repo, Ref: ref})
 		if err != nil {
-			return memory.MapDBError(err)
+			return access.MapDBError(err)
 		}
 		if len(graphs) == 0 {
-			return memory.ErrNotFound
+			return access.ErrNotFound
 		}
 		scopeID := sc.ID
 		for _, g := range graphs {
 			// Edges, external references and embeddings go with their nodes.
 			n, err := q.DeleteCodeNodesNotIn(ctx, db.DeleteCodeNodesNotInParams{GraphID: g.ID, Keep: []string{}})
 			if err != nil {
-				return memory.MapDBError(err)
+				return access.MapDBError(err)
 			}
 			sv, err := q.ClearCodeGraph(ctx, g.ID)
 			if err != nil {
-				return memory.MapDBError(err)
+				return access.MapDBError(err)
 			}
 			// After clearing: the database deletes the layout and the stored
 			// report of an empty graph only.
 			if _, err := q.DropCodeGraphLayout(ctx, g.ID); err != nil {
-				return memory.MapDBError(err)
+				return access.MapDBError(err)
 			}
 			if _, err := q.DropCodeGraphReport(ctx, g.ID); err != nil {
-				return memory.MapDBError(err)
+				return access.MapDBError(err)
 			}
 			// Imported findings describe the branch's code; they go too.
 			if _, err := q.DeleteBranchFindings(ctx, db.DeleteBranchFindingsParams{ScopeID: sc.ID, Repo: repo, Ref: g.Ref}); err != nil {
-				return memory.MapDBError(err)
+				return access.MapDBError(err)
 			}
 			if _, err := q.DeleteBranchFindingUploads(ctx, db.DeleteBranchFindingUploadsParams{ScopeID: sc.ID, Repo: repo,
 				Ref: g.Ref}); err != nil {
-				return memory.MapDBError(err)
+				return access.MapDBError(err)
 			}
 			res.Refs = append(res.Refs, g.Ref)
 			res.NodesDeleted += n

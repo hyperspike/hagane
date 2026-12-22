@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/hyperspike/hagane/internal/codeboard/access"
 	"github.com/hyperspike/hagane/internal/codeboard/codegraph"
 	"github.com/hyperspike/hagane/internal/codeboard/memory"
 	"github.com/hyperspike/hagane/internal/codeboard/postgres"
@@ -62,7 +63,7 @@ type Within struct {
 // readable runs fn when p may read the branch's findings (writer on the
 // scope), and reports whether it did. A scope p cannot write is not an
 // error: those tools are for readers, who just see no findings.
-func (s *Service) readable(ctx context.Context, p memory.Principal, b Branch, fn func(q *db.Queries, sc db.Scope) error) (bool, error) {
+func (s *Service) readable(ctx context.Context, p access.Caller, b Branch, fn func(q *db.Queries, sc db.Scope) error) (bool, error) {
 	ok := false
 	err := postgres.WithActorTx(ctx, s.pool, p.Actor(), func(tx postgres.Tx) error {
 		sc, err := memory.ResolveScopeTx(ctx, tx.Q, b.Scope)
@@ -70,7 +71,7 @@ func (s *Service) readable(ctx context.Context, p memory.Principal, b Branch, fn
 			return err
 		}
 		if err := memory.RequireRoleTx(ctx, tx.Q, p, sc.ID, memory.RoleWriter); err != nil {
-			if errors.Is(err, memory.ErrForbidden) || errors.Is(err, memory.ErrInherited) || errors.Is(err, memory.ErrNotFound) {
+			if errors.Is(err, access.ErrForbidden) || errors.Is(err, memory.ErrInherited) || errors.Is(err, access.ErrNotFound) {
 				return nil
 			}
 			return err
@@ -78,7 +79,7 @@ func (s *Service) readable(ctx context.Context, p memory.Principal, b Branch, fn
 		ok = true
 		return fn(tx.Q, sc)
 	})
-	if errors.Is(err, memory.ErrNotFound) {
+	if errors.Is(err, access.ErrNotFound) {
 		return false, nil
 	}
 	return ok, err
@@ -87,7 +88,7 @@ func (s *Service) readable(ctx context.Context, p memory.Principal, b Branch, fn
 // Overview summarises a branch's unsuppressed findings, or returns nil
 // when p may not read them or there are none. hotspots are the report's
 // hotspot keys.
-func (s *Service) Overview(ctx context.Context, p memory.Principal, b Branch, hotspots []string) (*Overview, error) {
+func (s *Service) Overview(ctx context.Context, p access.Caller, b Branch, hotspots []string) (*Overview, error) {
 	o := &Overview{BySeverity: map[string]int{}, ByCategory: map[string]int{}, Rules: []Count{}, Nodes: []NodeCount{}}
 	ok, err := s.readable(ctx, p, b, func(q *db.Queries, sc db.Scope) error {
 		totals, err := q.FindingTotals(ctx, db.FindingTotalsParams{ScopeID: sc.ID, Repo: b.Repo, Ref: b.Ref})
@@ -146,7 +147,7 @@ const maxScan = 2000
 // Within lists the unsuppressed findings inside the declarations nodes or
 // the spans, errors first, at most MaxWithin with the total, or returns
 // nil when p may not read them or there are none.
-func (s *Service) Within(ctx context.Context, p memory.Principal, b Branch, nodes []string, spans []Span) (*Within, error) {
+func (s *Service) Within(ctx context.Context, p access.Caller, b Branch, nodes []string, spans []Span) (*Within, error) {
 	if len(nodes)+len(spans) == 0 {
 		return nil, nil
 	}

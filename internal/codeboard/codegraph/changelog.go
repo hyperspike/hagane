@@ -8,7 +8,7 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/hyperspike/hagane/internal/codeboard/memory"
+	"github.com/hyperspike/hagane/internal/codeboard/access"
 	"github.com/hyperspike/hagane/internal/codeboard/postgres"
 	"github.com/hyperspike/hagane/internal/codeboard/postgres/db"
 )
@@ -136,13 +136,13 @@ func (c *changeLog) readNodes(ctx context.Context, q *db.Queries, graph uuid.UUI
 		for _, r := range rows {
 			put(r.Key, r.Kind, r.FilePath, r.Signature)
 		}
-		return memory.MapDBError(err)
+		return access.MapDBError(err)
 	}
 	rows, err := q.CodeNodesForChangeLog(ctx, db.CodeNodesForChangeLogParams{GraphID: graph, Paths: sum.paths, Keys: sum.keep})
 	for _, r := range rows {
 		put(r.Key, r.Kind, r.FilePath, r.Signature)
 	}
-	return memory.MapDBError(err)
+	return access.MapDBError(err)
 }
 
 // readEdges logs the edges the ingest removes: those into or out of a
@@ -157,7 +157,7 @@ func (c *changeLog) readEdges(ctx context.Context, tx postgres.Tx, graph uuid.UU
 	}
 	rows, err := tx.Query(ctx, sql, args...)
 	if err != nil {
-		return memory.MapDBError(err)
+		return access.MapDBError(err)
 	}
 	defer rows.Close()
 	var src, kind, dst, origin, prov string
@@ -177,7 +177,7 @@ func (c *changeLog) readEdges(ctx context.Context, tx postgres.Tx, graph uuid.UU
 			c.add("removed", "edge", kind, src, dst, origin, prov, line, "")
 		}
 	}
-	return memory.MapDBError(rows.Err())
+	return access.MapDBError(rows.Err())
 }
 
 // node records an upserted node as added or changed.
@@ -245,7 +245,7 @@ func (c *changeLog) write(ctx context.Context, q *db.Queries, commit, org, scope
 			Keys: all.Keys[lo:hi], DstKeys: all.DstKeys[lo:hi], FilePaths: all.FilePaths[lo:hi],
 			Provenances: all.Provenances[lo:hi], Lines: all.Lines[lo:hi], Fields: all.Fields[lo:hi],
 		}); err != nil {
-			return memory.MapDBError(err)
+			return access.MapDBError(err)
 		}
 	}
 	return nil

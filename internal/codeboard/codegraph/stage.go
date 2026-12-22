@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/hyperspike/hagane/internal/codeboard/access"
 	"github.com/hyperspike/hagane/internal/codeboard/memory"
 	"github.com/hyperspike/hagane/internal/codeboard/postgres"
 	"github.com/hyperspike/hagane/internal/codeboard/postgres/db"
@@ -44,7 +45,7 @@ type stagedPart struct {
 // part, which starts an upload and returns its id; later parts must repeat
 // the first part's scope, repo, ref, commits, extractor and Full exactly.
 // It returns the upload id and how many parts are staged.
-func (s *Service) Stage(ctx context.Context, p memory.Principal, upload uuid.UUID, part IngestInput) (uuid.UUID, int, error) {
+func (s *Service) Stage(ctx context.Context, p access.Caller, upload uuid.UUID, part IngestInput) (uuid.UUID, int, error) {
 	v, err := validate(part)
 	if err != nil {
 		return uuid.Nil, 0, err
@@ -67,7 +68,7 @@ func (s *Service) Stage(ctx context.Context, p memory.Principal, upload uuid.UUI
 			}
 			if err := memory.RequireRoleTx(ctx, q, p, sc.ID, memory.RoleWriter); err != nil {
 				if errors.Is(err, memory.ErrInherited) {
-					return memory.ErrForbidden
+					return access.ErrForbidden
 				}
 				return err
 			}
@@ -79,7 +80,7 @@ func (s *Service) Stage(ctx context.Context, p memory.Principal, upload uuid.UUI
 			if upload, err = q.InsertIngestUpload(ctx, db.InsertIngestUploadParams{OrgID: sc.OrgID, ScopeID: sc.ID,
 				PrincipalID: p.ID, Repo: part.Repo, Ref: part.Ref, CommitSha: part.Commit, BaseCommit: base,
 				FullExtract: part.Full, Extractor: part.Extractor}); err != nil {
-				return memory.MapDBError(err)
+				return access.MapDBError(err)
 			}
 		}
 		if up, err = lockUpload(ctx, q, upload); err != nil {
@@ -102,7 +103,7 @@ func (s *Service) Stage(ctx context.Context, p memory.Principal, upload uuid.UUI
 		}
 		if err := q.InsertIngestPart(ctx, db.InsertIngestPartParams{UploadID: upload, N: up.Parts + 1,
 			PrincipalID: p.ID, ScopeID: up.ScopeID, Payload: payload}); err != nil {
-			return memory.MapDBError(err)
+			return access.MapDBError(err)
 		}
 		staged = int(up.Parts) + 1
 		return q.AddIngestUploadTotals(ctx, db.AddIngestUploadTotalsParams{ID: upload,
@@ -116,7 +117,7 @@ func (s *Service) Stage(ctx context.Context, p memory.Principal, upload uuid.UUI
 // which may be empty) as one ingest, exactly like Ingest, and removes the
 // upload. On any refusal, including a conflict, the upload is removed too:
 // the client starts again from its new base.
-func (s *Service) IngestUpload(ctx context.Context, p memory.Principal, upload uuid.UUID, last IngestInput) (IngestResult, error) {
+func (s *Service) IngestUpload(ctx context.Context, p access.Caller, upload uuid.UUID, last IngestInput) (IngestResult, error) {
 	lastV, err := validate(last)
 	if err != nil {
 		return IngestResult{}, err
@@ -137,7 +138,7 @@ func (s *Service) IngestUpload(ctx context.Context, p memory.Principal, upload u
 			}
 			raw, err := tx.Q.GetIngestPart(ctx, db.GetIngestPartParams{UploadID: upload, N: int32(i + 1)})
 			if err != nil {
-				return nil, memory.MapDBError(err)
+				return nil, access.MapDBError(err)
 			}
 			var sp stagedPart
 			if err := json.Unmarshal(raw, &sp); err != nil {
@@ -190,7 +191,7 @@ func (s *Service) RunPurges(ctx context.Context, interval time.Duration) {
 	}
 }
 
-func (s *Service) dropUpload(ctx context.Context, p memory.Principal, upload uuid.UUID) {
+func (s *Service) dropUpload(ctx context.Context, p access.Caller, upload uuid.UUID) {
 	_ = postgres.WithActorTx(ctx, s.pool, p.Actor(), func(tx postgres.Tx) error {
 		return tx.Q.DeleteIngestUpload(ctx, upload)
 	})
@@ -205,7 +206,7 @@ func lockUpload(ctx context.Context, q *db.Queries, id uuid.UUID) (db.LockIngest
 		return up, ErrUploadNotFound
 	}
 	if err != nil {
-		return up, memory.MapDBError(err)
+		return up, access.MapDBError(err)
 	}
 	if time.Now().After(up.ExpiresAt) {
 		return up, ErrUploadNotFound

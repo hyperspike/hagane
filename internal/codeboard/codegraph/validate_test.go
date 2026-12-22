@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hyperspike/hagane/internal/codeboard/memory"
+	"github.com/hyperspike/hagane/internal/codeboard/access"
 )
 
 const sha = "0123456789abcdef0123456789abcdef01234567"
@@ -84,7 +84,7 @@ func TestValidateRejects(t *testing.T) {
 			in := validInput()
 			mutate(&in)
 			_, err := validate(in)
-			var ve *memory.ValidationError
+			var ve *access.ValidationError
 			if !errors.As(err, &ve) {
 				t.Fatalf("got %v, want a validation error", err)
 			}

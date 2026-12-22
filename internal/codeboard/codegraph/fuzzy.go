@@ -8,7 +8,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
-	"github.com/hyperspike/hagane/internal/codeboard/memory"
+	"github.com/hyperspike/hagane/internal/codeboard/access"
 	"github.com/hyperspike/hagane/internal/codeboard/postgres/db"
 )
 
@@ -28,7 +28,7 @@ func fuzzyQueryOK(query string) bool { return utf8.RuneCountInString(query) >= M
 // File nodes are named by their path, so path fragments find files.
 // Results are ordered by similarity, then degree, and carry a Similarity.
 // FindNodes uses the same search as its fallback.
-func (s *Service) FuzzyFindNodes(ctx context.Context, p memory.Principal, ref GraphRef, query string, kinds []string, pathPrefix string, limit int) (Graph, []NodeView, error) {
+func (s *Service) FuzzyFindNodes(ctx context.Context, p access.Caller, ref GraphRef, query string, kinds []string, pathPrefix string, limit int) (Graph, []NodeView, error) {
 	query = strings.TrimSpace(query)
 	if !fuzzyQueryOK(query) {
 		return Graph{}, nil, invalidf("query must be at least %d characters", MinFuzzyQueryLen)

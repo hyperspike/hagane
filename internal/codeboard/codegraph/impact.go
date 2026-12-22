@@ -11,7 +11,7 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/hyperspike/hagane/internal/codeboard/memory"
+	"github.com/hyperspike/hagane/internal/codeboard/access"
 	"github.com/hyperspike/hagane/internal/codeboard/postgres"
 	"github.com/hyperspike/hagane/internal/codeboard/postgres/db"
 )
@@ -104,7 +104,7 @@ type CommunityImpact struct {
 // Impact reports what a change touches in base and what depends on it,
 // along DependencyKinds backwards, as graphify's get_pr_impact does (which
 // counts nodes and communities of the changed files only).
-func (s *Service) Impact(ctx context.Context, p memory.Principal, in ImpactInput) (ChangeImpact, error) {
+func (s *Service) Impact(ctx context.Context, p access.Caller, in ImpactInput) (ChangeImpact, error) {
 	var out ChangeImpact
 	if len(in.Files) > MaxImpactFiles {
 		return out, invalidf("at most %d files", MaxImpactFiles)
@@ -131,7 +131,7 @@ func (s *Service) Impact(ctx context.Context, p memory.Principal, in ImpactInput
 				if out.Rules, err = rulesDiff(ctx, q, out.Base, h); err != nil {
 					return err
 				}
-			case !errors.Is(err, memory.ErrNotFound):
+			case !errors.Is(err, access.ErrNotFound):
 				return err
 			}
 		}

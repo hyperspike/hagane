@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 
+	"github.com/hyperspike/hagane/internal/codeboard/access"
 	"github.com/hyperspike/hagane/internal/codeboard/memory"
 	"github.com/hyperspike/hagane/internal/codeboard/postgres"
 	"github.com/hyperspike/hagane/internal/codeboard/postgres/db"
@@ -23,7 +24,7 @@ type RepoSettings struct {
 // owns the repository, and is audited. Turning it off stops new fetches
 // for the repository; the dependency graphs already fetched stay, and its
 // uses still resolve into them.
-func (s *Service) SetFetchDependencies(ctx context.Context, p memory.Principal, scope, repo string, on bool) (RepoSettings, error) {
+func (s *Service) SetFetchDependencies(ctx context.Context, p access.Caller, scope, repo string, on bool) (RepoSettings, error) {
 	repo = strings.TrimSpace(repo)
 	if repo == "" {
 		return RepoSettings{}, invalidf("repo is required")
@@ -36,14 +37,14 @@ func (s *Service) SetFetchDependencies(ctx context.Context, p memory.Principal, 
 		if err := memory.RequireRoleTx(ctx, tx.Q, p, sc.ID, memory.RoleMaintainer); err != nil {
 			if errors.Is(err, memory.ErrInherited) {
 				// A repository's settings change only in its own scope.
-				return memory.ErrForbidden
+				return access.ErrForbidden
 			}
 			return err
 		}
 		id, err := tx.Q.SetCodeRepoFetchDependencies(ctx, db.SetCodeRepoFetchDependenciesParams{
 			FetchDependencies: on, ScopeID: sc.ID, Repo: repo})
 		if err != nil {
-			return memory.MapDBError(err)
+			return access.MapDBError(err)
 		}
 		scopeID := sc.ID
 		return memory.AuditTx(ctx, tx, sc.OrgID, p.ID, "code_repo.fetch_dependencies", "code_repo", id.String(), &scopeID,

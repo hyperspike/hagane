@@ -15,7 +15,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
-	"github.com/hyperspike/hagane/internal/codeboard/memory"
+	"github.com/hyperspike/hagane/internal/codeboard/access"
 	"github.com/hyperspike/hagane/internal/codeboard/postgres/db"
 )
 
@@ -193,7 +193,7 @@ type Question struct {
 // was built from the graph's state, also while analytics are due again
 // without a new ingest (Report.Refreshing), and otherwise builds one.
 // Report.Tag says which.
-func (s *Service) GraphReport(ctx context.Context, p memory.Principal, ref GraphRef) (Graph, Report, error) {
+func (s *Service) GraphReport(ctx context.Context, p access.Caller, ref GraphRef) (Graph, Report, error) {
 	var r Report
 	g, err := s.read(ctx, p, ref, func(q *db.Queries, _ pgx.Tx, g Graph) error {
 		sctx, sp := span(ctx, "graph.report_snapshot")

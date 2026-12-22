@@ -13,8 +13,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/hyperspike/hagane/internal/codeboard/access"
 	"github.com/hyperspike/hagane/internal/codeboard/advisory"
-	"github.com/hyperspike/hagane/internal/codeboard/memory"
 	"github.com/hyperspike/hagane/internal/codeboard/postgres"
 	"github.com/hyperspike/hagane/internal/codeboard/postgres/db"
 )
@@ -187,7 +187,7 @@ type depVersion struct {
 
 // Advisories reports the advisories affecting the dependencies of the
 // graph ref selects, as p.
-func (s *Service) Advisories(ctx context.Context, p memory.Principal, ref GraphRef, in AdvisoryInput) (Graph, AdvisoryReport, error) {
+func (s *Service) Advisories(ctx context.Context, p access.Caller, ref GraphRef, in AdvisoryInput) (Graph, AdvisoryReport, error) {
 	out := AdvisoryReport{Matches: []AdvisoryMatch{}}
 	minRank := 1
 	if in.MinLevel != "" {
@@ -422,7 +422,7 @@ func (s *Service) Advisories(ctx context.Context, p memory.Principal, ref GraphR
 			for _, r := range requests {
 				if err := tx.Q.FileReferenceRequest(ctx, db.FileReferenceRequestParams{Ecosystem: r.eco, Package: r.name,
 					Version: r.version, Dirs: r.dirs}); err != nil {
-					return memory.MapDBError(err)
+					return access.MapDBError(err)
 				}
 			}
 			return nil

@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"go.opentelemetry.io/otel/attribute"
 
+	"github.com/hyperspike/hagane/internal/codeboard/access"
 	"github.com/hyperspike/hagane/internal/codeboard/codegraph/lookup"
 	"github.com/hyperspike/hagane/internal/codeboard/memory"
 	"github.com/hyperspike/hagane/internal/codeboard/postgres"
@@ -167,7 +168,7 @@ func (e *AmbiguousError) Error() string {
 }
 
 // read runs fn in a read-only snapshot as p and resolves the graph first.
-func (s *Service) read(ctx context.Context, p memory.Principal, ref GraphRef, fn func(q *db.Queries, tx pgx.Tx, g Graph) error) (Graph, error) {
+func (s *Service) read(ctx context.Context, p access.Caller, ref GraphRef, fn func(q *db.Queries, tx pgx.Tx, g Graph) error) (Graph, error) {
 	var g Graph
 	limit := s.queryTimeout()
 	if limit > 0 {
@@ -249,7 +250,7 @@ func isBusy(err error) bool {
 }
 
 // ListGraphs lists the repository graphs owned by a scope.
-func (s *Service) ListGraphs(ctx context.Context, p memory.Principal, scope string) ([]Graph, error) {
+func (s *Service) ListGraphs(ctx context.Context, p access.Caller, scope string) ([]Graph, error) {
 	var out []Graph
 	err := postgres.WithActorReadTx(ctx, s.pool, p.Actor(), func(tx postgres.Tx) error {
 		sc, err := memory.ResolveScopeTx(ctx, tx.Q, scope)
@@ -307,7 +308,7 @@ func resolveGraph(ctx context.Context, q *db.Queries, ref GraphRef) (Graph, erro
 	}
 	switch len(cands) {
 	case 0:
-		return Graph{}, memory.ErrNotFound
+		return Graph{}, access.ErrNotFound
 	case 1:
 		return withScope(graphView(cands[0]), sc), nil
 	}
@@ -335,7 +336,7 @@ func resolveNodeTier(ctx context.Context, q *db.Queries, graph uuid.UUID, sel st
 	ctx, sp := span(ctx, "graph.resolve_node")
 	defer func() {
 		switch {
-		case errors.Is(err, memory.ErrNotFound):
+		case errors.Is(err, access.ErrNotFound):
 			tier = "none"
 		case errors.As(err, new(*AmbiguousError)):
 			tier = "ambiguous"
@@ -379,7 +380,7 @@ func resolveNodeOnce(ctx context.Context, q *db.Queries, graph uuid.UUID, sel st
 	}
 	switch len(exact) {
 	case 0:
-		return db.CodeNode{}, memory.ErrNotFound
+		return db.CodeNode{}, access.ErrNotFound
 	case 1:
 		return exact[0], nil
 	}
@@ -395,7 +396,7 @@ func resolveNodeOnce(ctx context.Context, q *db.Queries, graph uuid.UUID, sel st
 // enough, it falls back to approximate (trigram) matches, which carry a
 // Similarity. pathPrefix, when set, keeps nodes in files under it: a
 // common name ("run") found where the caller is working.
-func (s *Service) FindNodes(ctx context.Context, p memory.Principal, ref GraphRef, query string, kinds []string, pathPrefix string, limit int) (Graph, []NodeView, error) {
+func (s *Service) FindNodes(ctx context.Context, p access.Caller, ref GraphRef, query string, kinds []string, pathPrefix string, limit int) (Graph, []NodeView, error) {
 	query = strings.ToLower(strings.TrimSpace(query))
 	if query == "" {
 		return Graph{}, nil, invalidf("query is required")
@@ -473,7 +474,7 @@ type NodeDetail struct {
 
 // Node returns one node (by key or unique name) and up to limit neighbours
 // in each direction.
-func (s *Service) Node(ctx context.Context, p memory.Principal, ref GraphRef, sel string, limit int) (Graph, NodeDetail, error) {
+func (s *Service) Node(ctx context.Context, p access.Caller, ref GraphRef, sel string, limit int) (Graph, NodeDetail, error) {
 	var d NodeDetail
 	g, err := s.read(ctx, p, ref, func(q *db.Queries, _ pgx.Tx, g Graph) error {
 		n, err := resolveNode(ctx, q, g.ID, sel)
@@ -508,7 +509,7 @@ func (s *Service) Node(ctx context.Context, p memory.Principal, ref GraphRef, se
 }
 
 // Neighbors lists a node's direct neighbours. direction is out, in or any.
-func (s *Service) Neighbors(ctx context.Context, p memory.Principal, ref GraphRef, sel, direction string, kinds []string, limit int) (Graph, NodeView, []Neighbor, error) {
+func (s *Service) Neighbors(ctx context.Context, p access.Caller, ref GraphRef, sel, direction string, kinds []string, limit int) (Graph, NodeView, []Neighbor, error) {
 	direction, err := parseDirection(direction)
 	if err != nil {
 		return Graph{}, NodeView{}, nil, err
@@ -568,7 +569,7 @@ type Subgraph struct {
 // Traverse walks the graph from a node with pgGraph, up to depth hops in
 // direction (out, in or any) along the given edge kinds (all if empty), and
 // returns at most limit nodes nearest first, with the edges among them.
-func (s *Service) Traverse(ctx context.Context, p memory.Principal, ref GraphRef, sel string, depth int, direction string, kinds []string, limit int) (Graph, Subgraph, error) {
+func (s *Service) Traverse(ctx context.Context, p access.Caller, ref GraphRef, sel string, depth int, direction string, kinds []string, limit int) (Graph, Subgraph, error) {
 	direction, err := parseDirection(direction)
 	if err != nil {
 		return Graph{}, Subgraph{}, err
@@ -741,7 +742,7 @@ FROM cb_graph_shortest_path($1::uuid, $2::uuid, $3::uuid, $4::integer, $5::text[
 // along the given edge kinds (all if empty), trying the reverse direction
 // when there is none, and then, unless directed, a path that turns once
 // (mixedpath.go).
-func (s *Service) ShortestPath(ctx context.Context, p memory.Principal, ref GraphRef, from, to string, maxDepth int, kinds []string, directed bool) (Graph, Path, error) {
+func (s *Service) ShortestPath(ctx context.Context, p access.Caller, ref GraphRef, from, to string, maxDepth int, kinds []string, directed bool) (Graph, Path, error) {
 	var path Path
 	g, err := s.read(ctx, p, ref, func(q *db.Queries, tx pgx.Tx, g Graph) error {
 		a, err := resolveNode(ctx, q, g.ID, from)
@@ -927,7 +928,7 @@ type FileImpact struct {
 
 // Affected follows dependency edges backwards from a node: who calls,
 // imports, inherits from or references it, up to depth hops.
-func (s *Service) Affected(ctx context.Context, p memory.Principal, ref GraphRef, sel string, depth, limit int) (Graph, Impact, error) {
+func (s *Service) Affected(ctx context.Context, p access.Caller, ref GraphRef, sel string, depth, limit int) (Graph, Impact, error) {
 	var im Impact
 	g, err := s.read(ctx, p, ref, func(q *db.Queries, tx pgx.Tx, g Graph) error {
 		n, err := resolveNode(ctx, q, g.ID, sel)
@@ -999,7 +1000,7 @@ func (s *Service) Affected(ctx context.Context, p memory.Principal, ref GraphRef
 // test and generated code unless
 // includePlumbing: generated stubs and a sqlc Queries struct otherwise fill
 // the top ranks.
-func (s *Service) Hubs(ctx context.Context, p memory.Principal, ref GraphRef, limit int, includeFiles, includePlumbing, byDegree bool) (Graph, []NodeView, error) {
+func (s *Service) Hubs(ctx context.Context, p access.Caller, ref GraphRef, limit int, includeFiles, includePlumbing, byDegree bool) (Graph, []NodeView, error) {
 	exclude := []string{"file", ChangePairKind, DocLinkKind, FlowKind, ChangeSetKind, ChurnKind, DependencyNodeKind}
 	if includeFiles {
 		exclude = []string{ChangePairKind, DocLinkKind, FlowKind, ChangeSetKind, ChurnKind, DependencyNodeKind}
@@ -1037,7 +1038,7 @@ type EdgeCount struct {
 }
 
 // GraphStats counts a graph's files, nodes and edges.
-func (s *Service) GraphStats(ctx context.Context, p memory.Principal, ref GraphRef) (Graph, Stats, error) {
+func (s *Service) GraphStats(ctx context.Context, p access.Caller, ref GraphRef) (Graph, Stats, error) {
 	var st Stats
 	g, err := s.read(ctx, p, ref, func(q *db.Queries, _ pgx.Tx, g Graph) error {
 		var err error

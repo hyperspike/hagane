@@ -11,7 +11,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
-	"github.com/hyperspike/hagane/internal/codeboard/memory"
+	"github.com/hyperspike/hagane/internal/codeboard/access"
 	"github.com/hyperspike/hagane/internal/codeboard/postgres/db"
 )
 
@@ -29,7 +29,7 @@ var commitPrefix = regexp.MustCompile(`^[0-9a-f]{7,64}$`)
 // netted across the range: a node added and then removed is not listed.
 // Old signatures are not kept, so changed nodes say which fields changed
 // and give the current signature only.
-func (s *Service) History(ctx context.Context, p memory.Principal, ref GraphRef, since string, limit int) (GraphDiff, error) {
+func (s *Service) History(ctx context.Context, p access.Caller, ref GraphRef, since string, limit int) (GraphDiff, error) {
 	since = strings.ToLower(strings.TrimSpace(since))
 	if !commitPrefix.MatchString(since) {
 		return GraphDiff{}, invalidf("since must be a commit SHA or a prefix of at least 7 hex digits")

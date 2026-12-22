@@ -106,7 +106,7 @@ func (s *Service) ScopePage(ctx context.Context, p Principal, scopeRef string, f
 	trusts := append([]string{}, f.Trusts...) // never nil: a NULL array would match nothing
 	limit := ClampLimit(f.Limit)
 	var out ScopePage
-	err = postgres.WithActorReadTx(ctx, s.pool, p.actor(), func(tx postgres.Tx) error {
+	err = postgres.WithActorReadTx(ctx, s.pool, actorOf(p), func(tx postgres.Tx) error {
 		vs, err := visibleScopes(ctx, tx.Q, p, scopeRef)
 		if err != nil {
 			return err
@@ -229,7 +229,7 @@ LIMIT 10`
 // only when readable, so a candidate never reveals a hidden scope.
 func (s *Service) ConflictsFor(ctx context.Context, p Principal, id uuid.UUID) ([]ConflictCandidate, error) {
 	var out []ConflictCandidate
-	err := postgres.WithActorReadTx(ctx, s.pool, p.actor(), func(tx postgres.Tx) error {
+	err := postgres.WithActorReadTx(ctx, s.pool, actorOf(p), func(tx postgres.Tx) error {
 		if _, err := getInTx(ctx, tx.Q, p, id, uuid.Nil); err != nil {
 			return err
 		}
@@ -292,7 +292,7 @@ func (s *Service) SecretScan(ctx context.Context, p Principal, id uuid.UUID) ([]
 func (s *Service) EffectiveRoleOn(ctx context.Context, p Principal, scopeRef string) (Role, Scope, error) {
 	var role Role
 	var sc Scope
-	err := postgres.WithActorReadTx(ctx, s.pool, p.actor(), func(tx postgres.Tx) error {
+	err := postgres.WithActorReadTx(ctx, s.pool, actorOf(p), func(tx postgres.Tx) error {
 		d, err := resolveScope(ctx, tx.Q, scopeRef)
 		if err != nil {
 			return err
@@ -314,7 +314,7 @@ func (s *Service) EffectiveRoleOn(ctx context.Context, p Principal, scopeRef str
 // (authors, reviewers) to display names. Unknown ids are omitted.
 func (s *Service) DisplayNames(ctx context.Context, p Principal, ids []uuid.UUID) map[uuid.UUID]string {
 	out := map[uuid.UUID]string{}
-	_ = postgres.WithActorReadTx(ctx, s.pool, p.actor(), func(tx postgres.Tx) error {
+	_ = postgres.WithActorReadTx(ctx, s.pool, actorOf(p), func(tx postgres.Tx) error {
 		for _, id := range ids {
 			if _, ok := out[id]; ok || id == uuid.Nil {
 				continue
@@ -332,7 +332,7 @@ func (s *Service) DisplayNames(ctx context.Context, p Principal, ids []uuid.UUID
 // settings of an organization they can read.
 func (s *Service) IsOrgOwner(ctx context.Context, p Principal) bool {
 	var ok bool
-	_ = postgres.WithActorReadTx(ctx, s.pool, p.actor(), func(tx postgres.Tx) error {
+	_ = postgres.WithActorReadTx(ctx, s.pool, actorOf(p), func(tx postgres.Tx) error {
 		return tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM org_settings WHERE owner_principal_id = $1)`, p.ID).Scan(&ok)
 	})
 	return ok

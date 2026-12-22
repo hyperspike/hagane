@@ -6,55 +6,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-
-	"github.com/hyperspike/hagane/internal/codeboard/postgres"
 )
-
-// Authentication methods recorded on a Principal.
-const (
-	// AuthPAT is a personal access token (CLI, CI, agents).
-	AuthPAT = "pat"
-	// AuthOAuth is a Codeboard OAuth access token (MCP clients).
-	AuthOAuth = "oauth"
-	// AuthPortal is an authenticated browser session with CSRF protection
-	// (stage 05). Only it may complete reviews and promotions.
-	AuthPortal = "portal"
-)
-
-// Principal is an authenticated actor. Adapters construct it from a verified
-// credential; the memory service never authenticates by itself.
-type Principal struct {
-	ID          uuid.UUID `json:"id"`
-	Kind        string    `json:"kind"` // human | service
-	DisplayName string    `json:"display_name"`
-	// AuthMethod records how the principal authenticated: AuthPAT,
-	// AuthOAuth or AuthPortal. Review completion requires AuthPortal, so
-	// MCP and API bearer calls can never approve or promote, even for a
-	// human maintainer's token.
-	AuthMethod  string      `json:"auth_method"`
-	Attribution Attribution `json:"-"`
-	// AgentID and SessionID identify the calling agent and session when the
-	// call carried a verified agent credential (docs/decisions/
-	// client-identity.md). They never add scope permissions; RLS uses the
-	// agent only to isolate agent-private data.
-	AgentID   uuid.UUID `json:"-"`
-	SessionID uuid.UUID `json:"-"`
-	// OrgID is the organization the credential acts in (docs/decisions/
-	// portal-admin.md, "Credentials belong to one organization"); uuid.Nil
-	// when the caller is not bound to one.
-	OrgID uuid.UUID `json:"-"`
-}
-
-func (p Principal) actor() postgres.Actor {
-	return postgres.Actor{ID: p.ID, AuthMethod: p.AuthMethod, AgentID: p.AgentID, OrgID: p.OrgID}
-}
-
-// browserReview reports whether p may complete a review: a human principal
-// in an authenticated portal session. A principal kind alone does not prove
-// human involvement; the browser interaction is the workflow boundary.
-func (p Principal) browserReview() bool {
-	return p.AuthMethod == AuthPortal && p.Kind == "human"
-}
 
 type Kind string
 

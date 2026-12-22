@@ -12,7 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"go.opentelemetry.io/otel/attribute"
 
-	"github.com/hyperspike/hagane/internal/codeboard/memory"
+	"github.com/hyperspike/hagane/internal/codeboard/access"
 	"github.com/hyperspike/hagane/internal/codeboard/postgres/db"
 	"github.com/hyperspike/hagane/internal/codeboard/sourcepolicy"
 )
@@ -60,7 +60,7 @@ type GrepResult struct {
 // lines matching a literal or a regular expression, each with the
 // declaration it falls in. It needs what Source needs: the scope in full
 // mode and a role on the scope itself.
-func (s *Service) Grep(ctx context.Context, p memory.Principal, ref GraphRef, in GrepInput) (Graph, GrepResult, error) {
+func (s *Service) Grep(ctx context.Context, p access.Caller, ref GraphRef, in GrepInput) (Graph, GrepResult, error) {
 	out := GrepResult{Matches: []GrepMatch{}}
 	pat := in.Pattern
 	switch {

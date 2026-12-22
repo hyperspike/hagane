@@ -7,8 +7,8 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/hyperspike/hagane/internal/codeboard/access"
 	"github.com/hyperspike/hagane/internal/codeboard/codegraph"
-	"github.com/hyperspike/hagane/internal/codeboard/memory"
 	"github.com/hyperspike/hagane/internal/codeboard/postgres/db"
 )
 
@@ -137,17 +137,17 @@ func branchTools(ctx context.Context, q *db.Queries, sc db.Scope, b Branch, rows
 // Branches compares two branches' findings, tool by tool, for the tools
 // that uploaded to both. It returns nil when p may not read findings or
 // neither branch has any.
-func (s *Service) Branches(ctx context.Context, p memory.Principal, base, head Branch) (*Diff, error) {
+func (s *Service) Branches(ctx context.Context, p access.Caller, base, head Branch) (*Diff, error) {
 	return s.branches(ctx, p, base, head, MaxDiffListed)
 }
 
 // BranchesAll is Branches without the cap on its lists, for a check that
 // must see every introduced finding to filter them.
-func (s *Service) BranchesAll(ctx context.Context, p memory.Principal, base, head Branch) (*Diff, error) {
+func (s *Service) BranchesAll(ctx context.Context, p access.Caller, base, head Branch) (*Diff, error) {
 	return s.branches(ctx, p, base, head, maxDiffRows)
 }
 
-func (s *Service) branches(ctx context.Context, p memory.Principal, base, head Branch, limit int) (*Diff, error) {
+func (s *Service) branches(ctx context.Context, p access.Caller, base, head Branch, limit int) (*Diff, error) {
 	d := &Diff{Introduced: []DiffFinding{}, Fixed: []DiffFinding{}, Tools: []string{}}
 	ok, err := s.readable(ctx, p, head, func(q *db.Queries, sc db.Scope) error {
 		read := func(b Branch) ([]db.CodeFinding, map[string]bool, error) {
@@ -214,7 +214,7 @@ func (s *Service) branches(ctx context.Context, p memory.Principal, base, head B
 // introduced and then fixed again is neither). graph is the branch's
 // graph and sinceVersion the state version of the commit's ingest.
 // It returns nil when p may not read findings or the branch has none.
-func (s *Service) Since(ctx context.Context, p memory.Principal, b Branch, graph uuid.UUID, sinceVersion int64, since string) (*Diff, error) {
+func (s *Service) Since(ctx context.Context, p access.Caller, b Branch, graph uuid.UUID, sinceVersion int64, since string) (*Diff, error) {
 	d := &Diff{Introduced: []DiffFinding{}, Fixed: []DiffFinding{}, Tools: []string{}}
 	ok, err := s.readable(ctx, p, b, func(q *db.Queries, sc db.Scope) error {
 		ingests, err := q.CodeGraphCommitsAfter(ctx, db.CodeGraphCommitsAfterParams{GraphID: graph, After: 0})

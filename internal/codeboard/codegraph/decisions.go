@@ -9,7 +9,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
-	"github.com/hyperspike/hagane/internal/codeboard/memory"
+	"github.com/hyperspike/hagane/internal/codeboard/access"
 	"github.com/hyperspike/hagane/internal/codeboard/postgres/db"
 )
 
@@ -109,7 +109,7 @@ func supersededTarget(file, summary string) string {
 
 // DecisionGraph returns ref's decision records and the links between
 // them, as p sees them.
-func (s *Service) DecisionGraph(ctx context.Context, p memory.Principal, ref GraphRef) (Graph, DecisionGraph, error) {
+func (s *Service) DecisionGraph(ctx context.Context, p access.Caller, ref GraphRef) (Graph, DecisionGraph, error) {
 	var out DecisionGraph
 	g, err := s.read(ctx, p, ref, func(q *db.Queries, _ pgx.Tx, g Graph) error {
 		rows, err := q.DecisionRecordNodes(ctx, db.DecisionRecordNodesParams{GraphID: g.ID, MaxRows: MaxDecisionRecords + 1})

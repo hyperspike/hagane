@@ -9,7 +9,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
-	"github.com/hyperspike/hagane/internal/codeboard/memory"
+	"github.com/hyperspike/hagane/internal/codeboard/access"
 	"github.com/hyperspike/hagane/internal/codeboard/postgres/db"
 )
 
@@ -76,11 +76,11 @@ func resolveDependencyGraph(ctx context.Context, q *db.Queries, dep string) (Gra
 }
 
 // DependencyNotFoundError is a dependency version the tier has no graph
-// for; it is memory.ErrNotFound with a message saying why that may be.
+// for; it is access.ErrNotFound with a message saying why that may be.
 type DependencyNotFoundError struct{ Msg string }
 
 func (e *DependencyNotFoundError) Error() string { return e.Msg }
-func (e *DependencyNotFoundError) Unwrap() error { return memory.ErrNotFound }
+func (e *DependencyNotFoundError) Unwrap() error { return access.ErrNotFound }
 
 // ExternalUse is a node's use of a symbol in a dependency outside its
 // repository, and the dependency graph's node it resolved to.

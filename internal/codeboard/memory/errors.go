@@ -11,12 +11,6 @@ import (
 )
 
 var (
-	// ErrNotFound is also returned when the principal may not read the target,
-	// so callers cannot probe for the existence of hidden scopes or memories.
-	ErrNotFound = errors.New("not found")
-	// ErrForbidden means the principal can see the target but lacks the role
-	// needed for the action.
-	ErrForbidden = errors.New("forbidden")
 	// ErrInherited means a change was attempted from a descendant scope on a
 	// memory owned by an ancestor. Inherited memories are read-only.
 	ErrInherited = errors.New("inherited memories can only be changed from their owning scope")
@@ -52,11 +46,6 @@ func (e *SecretError) Error() string {
 	}
 	return "possible secret detected (" + strings.Join(parts, ", ") + "); remove it, rotate the credential if it was real, and retry"
 }
-
-// ValidationError describes invalid input.
-type ValidationError struct{ Msg string }
-
-func (e *ValidationError) Error() string { return "invalid input: " + e.Msg }
 
 func invalidf(format string, args ...any) error {
 	return &ValidationError{Msg: fmt.Sprintf(format, args...)}

@@ -62,7 +62,7 @@ func (s *Service) CreateScopeAs(ctx context.Context, p Principal, parentRef, lev
 		return Scope{}, err
 	}
 	id := uuid.New()
-	err := postgres.WithActorTx(ctx, s.pool, p.actor(), func(tx postgres.Tx) error {
+	err := postgres.WithActorTx(ctx, s.pool, actorOf(p), func(tx postgres.Tx) error {
 		parent, err := resolveScope(ctx, tx.Q, parentRef)
 		if err != nil {
 			return err
@@ -84,7 +84,7 @@ func (s *Service) CreateScopeAs(ctx context.Context, p Principal, parentRef, lev
 		return Scope{}, err
 	}
 	var out Scope
-	err = postgres.WithActorReadTx(ctx, s.pool, p.actor(), func(tx postgres.Tx) error {
+	err = postgres.WithActorReadTx(ctx, s.pool, actorOf(p), func(tx postgres.Tx) error {
 		sc, err := tx.Q.GetScopeByID(ctx, id)
 		out = toScope(sc)
 		return mapDBError(err)
@@ -100,7 +100,7 @@ func (s *Service) GrantMember(ctx context.Context, p Principal, scopeRef string,
 	if role.rank() == 0 {
 		return invalidf("invalid role")
 	}
-	err := postgres.WithActorTx(ctx, s.pool, p.actor(), func(tx postgres.Tx) error {
+	err := postgres.WithActorTx(ctx, s.pool, actorOf(p), func(tx postgres.Tx) error {
 		sc, err := resolveScope(ctx, tx.Q, scopeRef)
 		if err != nil {
 			return err
@@ -144,7 +144,7 @@ func (s *Service) GrantMember(ctx context.Context, p Principal, scopeRef string,
 // change is visible to the revoked principal's next transaction: access is
 // precomputed in the same transaction and nothing caches it.
 func (s *Service) RevokeMember(ctx context.Context, p Principal, scopeRef string, principal uuid.UUID) error {
-	err := postgres.WithActorTx(ctx, s.pool, p.actor(), func(tx postgres.Tx) error {
+	err := postgres.WithActorTx(ctx, s.pool, actorOf(p), func(tx postgres.Tx) error {
 		sc, err := resolveScope(ctx, tx.Q, scopeRef)
 		if err != nil {
 			return err
@@ -173,7 +173,7 @@ func (s *Service) RevokeMember(ctx context.Context, p Principal, scopeRef string
 // ListMembers lists a scope's direct memberships. Requires maintainer.
 func (s *Service) ListMembers(ctx context.Context, p Principal, scopeRef string) ([]Member, error) {
 	var out []Member
-	err := postgres.WithActorReadTx(ctx, s.pool, p.actor(), func(tx postgres.Tx) error {
+	err := postgres.WithActorReadTx(ctx, s.pool, actorOf(p), func(tx postgres.Tx) error {
 		sc, err := resolveScope(ctx, tx.Q, scopeRef)
 		if err != nil {
 			return err
@@ -225,7 +225,7 @@ func (s *Service) AuditLog(ctx context.Context, p Principal, scopeRef string, li
 // FilteredAuditLog applies exact filters within the same scope authorization and RLS.
 func (s *Service) FilteredAuditLog(ctx context.Context, p Principal, scopeRef string, limit int, f AuditFilter) ([]AuditEntry, error) {
 	var out []AuditEntry
-	err := postgres.WithActorReadTx(ctx, s.pool, p.actor(), func(tx postgres.Tx) error {
+	err := postgres.WithActorReadTx(ctx, s.pool, actorOf(p), func(tx postgres.Tx) error {
 		sc, err := resolveScope(ctx, tx.Q, scopeRef)
 		if err != nil {
 			return err

@@ -6,7 +6,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/hyperspike/hagane/internal/codeboard/memory"
+	"github.com/hyperspike/hagane/internal/codeboard/access"
 	"github.com/hyperspike/hagane/internal/codeboard/postgres/db"
 )
 
@@ -25,7 +25,7 @@ type NodeStats struct {
 // NodeStats returns every node's degree, hub score and community. It needs
 // reader on the graph's scope, as the other graph reads do; the keys are
 // already visible to every reader.
-func (s *Service) NodeStats(ctx context.Context, p memory.Principal, ref GraphRef) (Graph, NodeStats, error) {
+func (s *Service) NodeStats(ctx context.Context, p access.Caller, ref GraphRef) (Graph, NodeStats, error) {
 	var out NodeStats
 	g, err := s.read(ctx, p, ref, func(q *db.Queries, _ pgx.Tx, g Graph) error {
 		rows, err := q.CodeNodeStats(ctx, g.ID)

@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"golang.org/x/mod/module"
 
+	"github.com/hyperspike/hagane/internal/codeboard/access"
 	"github.com/hyperspike/hagane/internal/codeboard/memory"
 	"github.com/hyperspike/hagane/internal/codeboard/postgres"
 	"github.com/hyperspike/hagane/internal/codeboard/postgres/db"
@@ -31,16 +32,16 @@ func NormalizePatterns(s string) (string, error) {
 			continue
 		}
 		if strings.ContainsFunc(p, func(r rune) bool { return r <= ' ' || r == 0x7f }) {
-			return "", &memory.ValidationError{Msg: "a module pattern has no spaces or control characters"}
+			return "", &access.ValidationError{Msg: "a module pattern has no spaces or control characters"}
 		}
 		if _, err := path.Match(p, ""); err != nil {
-			return "", &memory.ValidationError{Msg: "invalid module pattern " + p}
+			return "", &access.ValidationError{Msg: "invalid module pattern " + p}
 		}
 		out = append(out, p)
 	}
 	joined := strings.Join(out, ",")
 	if len(joined) > 4096 {
-		return "", &memory.ValidationError{Msg: "module patterns take at most 4096 characters"}
+		return "", &access.ValidationError{Msg: "module patterns take at most 4096 characters"}
 	}
 	return joined, nil
 }
@@ -83,7 +84,7 @@ func NewPrivateModulesSettings(pool *pgxpool.Pool) *PrivateModulesSettings {
 }
 
 // Get returns org's patterns ("" when unset), read as p (nil: operator).
-func (s *PrivateModulesSettings) Get(ctx context.Context, p *memory.Principal, org string) (string, error) {
+func (s *PrivateModulesSettings) Get(ctx context.Context, p *access.Caller, org string) (string, error) {
 	var out string
 	err := postgres.WithActorTx(ctx, s.pool, actorOf(p), func(tx postgres.Tx) error {
 		sc, err := rootScope(ctx, tx.Q, org)
@@ -101,7 +102,7 @@ func (s *PrivateModulesSettings) Get(ctx context.Context, p *memory.Principal, o
 
 // Set replaces org's patterns; an empty list removes them. p (nil: the
 // operator) must maintain the organization root itself. Audited.
-func (s *PrivateModulesSettings) Set(ctx context.Context, p *memory.Principal, org, patterns string) (string, error) {
+func (s *PrivateModulesSettings) Set(ctx context.Context, p *access.Caller, org, patterns string) (string, error) {
 	norm, err := NormalizePatterns(patterns)
 	if err != nil {
 		return "", err
@@ -116,7 +117,7 @@ func (s *PrivateModulesSettings) Set(ctx context.Context, p *memory.Principal, o
 		if p != nil {
 			if err := memory.RequireRoleTx(ctx, tx.Q, *p, sc.ID, memory.RoleMaintainer); err != nil {
 				if errors.Is(err, memory.ErrInherited) {
-					return memory.ErrForbidden
+					return access.ErrForbidden
 				}
 				return err
 			}
@@ -125,14 +126,14 @@ func (s *PrivateModulesSettings) Set(ctx context.Context, p *memory.Principal, o
 		}
 		before, err := tx.Q.GetPrivateModules(ctx, sc.ID)
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-			return memory.MapDBError(err)
+			return access.MapDBError(err)
 		}
 		if norm == "" {
 			if _, err := tx.Q.DeletePrivateModules(ctx, sc.ID); err != nil {
-				return memory.MapDBError(err)
+				return access.MapDBError(err)
 			}
 		} else if err := tx.Q.UpsertPrivateModules(ctx, db.UpsertPrivateModulesParams{OrgID: sc.ID, Patterns: norm, UpdatedBy: by}); err != nil {
-			return memory.MapDBError(err)
+			return access.MapDBError(err)
 		}
 		scopeID := sc.ID
 		return memory.AuditTx(ctx, tx, sc.OrgID, actor, "reference.private_modules", "scope", sc.ID.String(), &scopeID,
@@ -141,7 +142,7 @@ func (s *PrivateModulesSettings) Set(ctx context.Context, p *memory.Principal, o
 	return norm, err
 }
 
-func actorOf(p *memory.Principal) postgres.Actor {
+func actorOf(p *access.Caller) postgres.Actor {
 	if p == nil {
 		return postgres.Actor{}
 	}
@@ -155,7 +156,7 @@ func rootScope(ctx context.Context, q *db.Queries, org string) (db.Scope, error)
 		return db.Scope{}, err
 	}
 	if sc.Depth != 0 {
-		return db.Scope{}, &memory.ValidationError{Msg: "private module patterns belong to an organization root"}
+		return db.Scope{}, &access.ValidationError{Msg: "private module patterns belong to an organization root"}
 	}
 	return sc, nil
 }

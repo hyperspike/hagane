@@ -56,7 +56,7 @@ As decided in §8: the graph keeps its own database, because pgGraph is an untru
 
 ## 2. The seam
 
-Codeboard's graph code took a `memory.Principal` and resolved a scope path. After G1 it takes an `access.Caller`:
+Codeboard's graph code took a `memory.Principal` and resolved a scope path. It now takes an `access.Caller`, which until G2 is Codeboard's principal under a new name. After G2 it is:
 
 ```go
 type Caller struct {
@@ -67,7 +67,7 @@ type Caller struct {
 ```
 
 - A graph is named by repo id and ref, not by scope path and repo name. Hagane resolves `owner/repo` itself.
-- The domain errors (`ErrNotFound`, `ErrForbidden`, validation) move from `memory` to `access`, so `codegraph`, `findings` and `reference` no longer import `memory`.
+- The domain errors (`ErrNotFound`, `ErrForbidden`, validation) and the client attribution move from `memory` to `access`. The scope calls that remain (`ResolveScopeTx`, `RequireRoleTx`, `AuditTx`) go in G2, after which `codegraph`, `findings` and `reference` no longer import `memory`.
 - A repo the caller can't read is `ErrNotFound`, never `ErrForbidden`, as in Hagane's API (404, not 403).
 
 ## 3. API and MCP
@@ -80,7 +80,7 @@ type Caller struct {
 
 | # | What | Done when |
 |---|---|---|
-| G1 | **The seam.** `access.Caller` and the domain errors; `codegraph`, `findings` and `reference` stop importing `memory`. Behaviour unchanged. | The graph packages build without `memory`; every test passes as before. |
+| G1 | **The seam.** `access.Caller`, its attribution and the domain errors move out of `memory`; the graph packages use them. Behaviour unchanged. | Only the scope calls G2 replaces tie the graph to `memory`; every test passes as before. |
 | G2 | **The schema.** Forward migrations: repo-keyed tables, `cb_can_read`/`cb_can_write`, the reader functions re-created, the builder's role. The test harness grants repos instead of scopes. | The graph security suite passes against repo grants, including reads across repos refused. |
 | G3 | **The drops.** Memories, search, document imports, agents, signals, todos, the portal, the OAuth server, source uploads, the client's uploads and inbox, and their tables. | `go list` shows none of them; the daemon's tests pass without them. |
 | G4 | **Hagane serves the graph.** The graph database pool in `hagane serve`, the spec operations, generated MCP tools, the client on Hagane tokens. | An agent asks Hagane's MCP for a repo's dependents with its own token, and is refused another org's repo. |

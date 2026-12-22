@@ -13,9 +13,6 @@ import (
 // their own transactions but must apply the same scope resolution, role
 // checks, attribution and audit rules as memories.
 
-// Actor is the transaction identity for p.
-func (p Principal) Actor() postgres.Actor { return p.actor() }
-
 // ResolveScopeTx resolves a scope path or id inside q's transaction.
 func ResolveScopeTx(ctx context.Context, q *db.Queries, ref string) (db.Scope, error) {
 	return resolveScope(ctx, q, ref)

@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/hyperspike/hagane/internal/codeboard/memory"
+	"github.com/hyperspike/hagane/internal/codeboard/access"
 	"github.com/hyperspike/hagane/internal/codeboard/postgres"
 	"github.com/hyperspike/hagane/internal/codeboard/postgres/db"
 )
@@ -407,7 +407,7 @@ func appendOnce(s []string, v string) []string {
 // both branches' module graphs, with the files Diff finds changed plus
 // files, the paths a pull request names (body-only edits change no
 // declaration, so the graph alone cannot see them).
-func (s *Service) ModuleDiff(ctx context.Context, p memory.Principal, scope, repo, base, head string, files []string, maxModules int) (ModuleDiff, error) {
+func (s *Service) ModuleDiff(ctx context.Context, p access.Caller, scope, repo, base, head string, files []string, maxModules int) (ModuleDiff, error) {
 	head = strings.TrimSpace(head)
 	if head == "" {
 		return ModuleDiff{}, invalidf("head is required (the branch to compare)")

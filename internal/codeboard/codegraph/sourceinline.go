@@ -10,7 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"go.opentelemetry.io/otel/attribute"
 
-	"github.com/hyperspike/hagane/internal/codeboard/memory"
+	"github.com/hyperspike/hagane/internal/codeboard/access"
 	"github.com/hyperspike/hagane/internal/codeboard/postgres/db"
 )
 
@@ -35,7 +35,7 @@ const MinInlineSourceChars = minInlineChars
 // scope's mode, inherited access, files never uploaded, the budget), and
 // the caller's result stands without it. Packages span files and are
 // skipped.
-func (s *Service) NodeSources(ctx context.Context, p memory.Principal, ref GraphRef, graph uuid.UUID, keys []string,
+func (s *Service) NodeSources(ctx context.Context, p access.Caller, ref GraphRef, graph uuid.UUID, keys []string,
 	maxChars int) (map[string]SourceText, string, error) {
 	if len(keys) == 0 {
 		return nil, "", nil

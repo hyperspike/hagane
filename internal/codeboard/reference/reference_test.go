@@ -12,10 +12,11 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"github.com/hyperspike/hagane/internal/codeboard/codegraph"
 
 	"golang.org/x/mod/sumdb"
 	"golang.org/x/mod/sumdb/note"
+
+	"github.com/hyperspike/hagane/internal/codeboard/codegraph"
 )
 
 func TestParseConfig(t *testing.T) {

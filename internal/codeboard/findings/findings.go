@@ -24,6 +24,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/hyperspike/hagane/internal/codeboard/access"
 	"github.com/hyperspike/hagane/internal/codeboard/codegraph"
 	"github.com/hyperspike/hagane/internal/codeboard/memory"
 	"github.com/hyperspike/hagane/internal/codeboard/postgres"
@@ -49,7 +50,7 @@ type Service struct {
 	graphs *codegraph.Service
 	// AfterUpload, when set, runs after an upload commits (todos re-check
 	// the findings they cite). It must not fail the upload.
-	AfterUpload func(ctx context.Context, p memory.Principal, scope, repo, ref string)
+	AfterUpload func(ctx context.Context, p access.Caller, scope, repo, ref string)
 }
 
 // New returns the service.
@@ -95,14 +96,14 @@ var commitRE = regexp.MustCompile(`^[0-9a-f]{7,64}$`)
 // Upload replaces, per tool, the branch's findings with the upload's. The
 // branch's graph must exist: it names the repository and maps findings to
 // declarations. Needs writer on the scope.
-func (s *Service) Upload(ctx context.Context, p memory.Principal, in UploadInput) (UploadResult, error) {
+func (s *Service) Upload(ctx context.Context, p access.Caller, in UploadInput) (UploadResult, error) {
 	var out UploadResult
 	in.Commit = strings.ToLower(strings.TrimSpace(in.Commit))
 	if !commitRE.MatchString(in.Commit) {
-		return out, &memory.ValidationError{Msg: "commit must be a hexadecimal commit hash"}
+		return out, &access.ValidationError{Msg: "commit must be a hexadecimal commit hash"}
 	}
 	if len(in.Runs) == 0 || len(in.Runs) > MaxRuns {
-		return out, &memory.ValidationError{Msg: fmt.Sprintf("an upload has 1 to %d runs", MaxRuns)}
+		return out, &access.ValidationError{Msg: fmt.Sprintf("an upload has 1 to %d runs", MaxRuns)}
 	}
 	// One run per tool: SARIF may split a tool across runs.
 	byTool := map[string]*Run{}
@@ -111,7 +112,7 @@ func (s *Service) Upload(ctx context.Context, p memory.Principal, in UploadInput
 	for _, r := range in.Runs {
 		tool := strings.TrimSpace(r.Tool)
 		if tool == "" || len(tool) > maxTool || strings.ContainsFunc(tool, func(c rune) bool { return c == '|' || unicode.IsControl(c) }) {
-			return out, &memory.ValidationError{Msg: fmt.Sprintf("tool name %q: 1 to %d characters, no '|' or control characters", tool, maxTool)}
+			return out, &access.ValidationError{Msg: fmt.Sprintf("tool name %q: 1 to %d characters, no '|' or control characters", tool, maxTool)}
 		}
 		run, ok := byTool[tool]
 		if !ok {
@@ -129,7 +130,7 @@ func (s *Service) Upload(ctx context.Context, p memory.Principal, in UploadInput
 		}
 	}
 	if total > MaxFindings {
-		return out, &memory.ValidationError{Msg: fmt.Sprintf("an upload has at most %d findings; this has %d", MaxFindings, total)}
+		return out, &access.ValidationError{Msg: fmt.Sprintf("an upload has at most %d findings; this has %d", MaxFindings, total)}
 	}
 	g, locate, err := s.graphs.Locate(ctx, p, codegraph.GraphRef{Scope: in.Scope, Repo: in.Repo, Ref: in.Ref}, keys(paths))
 	if err != nil {
@@ -221,7 +222,7 @@ func (s *Service) Upload(ctx context.Context, p memory.Principal, in UploadInput
 			}
 			if len(params.RuleIds) > 0 {
 				if res.Stored, err = tx.Q.InsertFindings(ctx, params); err != nil {
-					return memory.MapDBError(err)
+					return access.MapDBError(err)
 				}
 			}
 			if err := logUpload(ctx, tx.Q, sc, g, tool, in.Commit, p, &res, changes); err != nil {
@@ -353,17 +354,17 @@ type Count struct {
 
 // List returns a branch's findings, errors first. Needs writer on the
 // scope.
-func (s *Service) List(ctx context.Context, p memory.Principal, in ListInput) (Listed, error) {
+func (s *Service) List(ctx context.Context, p access.Caller, in ListInput) (Listed, error) {
 	out := Listed{Findings: []Stored{}, Counts: []Count{}}
 	switch in.Severity {
 	case "", LevelError, LevelWarn, LevelNote:
 	default:
-		return out, &memory.ValidationError{Msg: "severity must be error, warning or note"}
+		return out, &access.ValidationError{Msg: "severity must be error, warning or note"}
 	}
 	switch in.Category {
 	case "", Security, Correctness, Style:
 	default:
-		return out, &memory.ValidationError{Msg: "category must be security, correctness or style"}
+		return out, &access.ValidationError{Msg: "category must be security, correctness or style"}
 	}
 	limit := in.Limit
 	if limit <= 0 {
@@ -528,7 +529,7 @@ type change struct {
 
 // logUpload records one tool's upload and what it introduced and fixed,
 // and drops the branch's oldest uploads of the tool past keepUploads.
-func logUpload(ctx context.Context, q *db.Queries, sc db.Scope, g codegraph.Graph, tool, commit string, p memory.Principal,
+func logUpload(ctx context.Context, q *db.Queries, sc db.Scope, g codegraph.Graph, tool, commit string, p access.Caller,
 	res *ToolResult, changes []change) error {
 	for _, c := range changes {
 		if c.kind == Introduced {
@@ -541,7 +542,7 @@ func logUpload(ctx context.Context, q *db.Queries, sc db.Scope, g codegraph.Grap
 		Tool: tool, CommitSha: commit, Findings: int32(res.Stored), Introduced: int32(res.Introduced), Fixed: int32(res.Fixed),
 		Baseline: res.Baseline, UploadedBy: p.ID})
 	if err != nil {
-		return memory.MapDBError(err)
+		return access.MapDBError(err)
 	}
 	if len(changes) > 0 {
 		args := db.InsertFindingChangesParams{UploadID: id, OrgID: sc.OrgID, ScopeID: sc.ID}
@@ -559,7 +560,7 @@ func logUpload(ctx context.Context, q *db.Queries, sc db.Scope, g codegraph.Grap
 			args.Suppressed = append(args.Suppressed, r.suppressed)
 		}
 		if _, err := q.InsertFindingChanges(ctx, args); err != nil {
-			return memory.MapDBError(err)
+			return access.MapDBError(err)
 		}
 	}
 	_, err = q.PruneFindingUploads(ctx, db.PruneFindingUploadsParams{ScopeID: sc.ID, Repo: g.Repo, Ref: g.Ref, Tool: tool,

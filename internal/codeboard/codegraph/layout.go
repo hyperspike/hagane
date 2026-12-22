@@ -10,7 +10,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
-	"github.com/hyperspike/hagane/internal/codeboard/memory"
+	"github.com/hyperspike/hagane/internal/codeboard/access"
 	"github.com/hyperspike/hagane/internal/codeboard/postgres/db"
 )
 
@@ -91,7 +91,7 @@ type Layout struct {
 // Layout returns the whole-graph view with up to limit nodes
 // (DefaultLayoutNodes when zero, at most MaxLayoutNodes). It is empty until
 // the graph worker has laid the graph out (Graph.AnalyticsPending).
-func (s *Service) Layout(ctx context.Context, p memory.Principal, ref GraphRef, limit int) (Graph, Layout, error) {
+func (s *Service) Layout(ctx context.Context, p access.Caller, ref GraphRef, limit int) (Graph, Layout, error) {
 	limit = clamp(limit, DefaultLayoutNodes, MaxLayoutNodes)
 	out := Layout{Nodes: []LayoutNode{}, Edges: []LayoutEdge{}, Kinds: []string{}, Communities: []Community{}}
 	g, err := s.read(ctx, p, ref, func(q *db.Queries, _ pgx.Tx, g Graph) error {

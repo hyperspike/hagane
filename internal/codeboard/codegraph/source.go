@@ -11,8 +11,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"go.opentelemetry.io/otel/attribute"
 
+	"github.com/hyperspike/hagane/internal/codeboard/access"
 	"github.com/hyperspike/hagane/internal/codeboard/codegraph/lookup"
-	"github.com/hyperspike/hagane/internal/codeboard/memory"
 	"github.com/hyperspike/hagane/internal/codeboard/postgres/db"
 	"github.com/hyperspike/hagane/internal/codeboard/sourcepolicy"
 )
@@ -61,7 +61,7 @@ type SourceInput struct {
 // Source returns a node's text, or a Markdown section's, from stored
 // source. It needs the graph's scope in full source mode and a role on
 // that scope itself: inherited reading does not reach source.
-func (s *Service) Source(ctx context.Context, p memory.Principal, ref GraphRef, in SourceInput) (Graph, SourceText, error) {
+func (s *Service) Source(ctx context.Context, p access.Caller, ref GraphRef, in SourceInput) (Graph, SourceText, error) {
 	if s.Policy == nil {
 		return Graph{}, SourceText{}, &ErrSourceUnavailable{Msg: "this server does not store source"}
 	}
@@ -180,7 +180,7 @@ func resolveSection(ctx context.Context, q *db.Queries, g Graph, sel string) (db
 	if strings.Contains(sel, "::") || isMD {
 		n, err := q.GetCodeNodeByKey(ctx, db.GetCodeNodeByKeyParams{GraphID: g.ID, Key: sel})
 		if errors.Is(err, pgx.ErrNoRows) {
-			return n, false, memory.ErrNotFound
+			return n, false, access.ErrNotFound
 		}
 		return n, isMD && n.Kind == "file", err
 	}
@@ -190,7 +190,7 @@ func resolveSection(ctx context.Context, q *db.Queries, g Graph, sel string) (db
 	}
 	switch len(keys) {
 	case 0:
-		return db.CodeNode{}, false, memory.ErrNotFound
+		return db.CodeNode{}, false, access.ErrNotFound
 	case 1:
 		n, err := q.GetCodeNodeByKey(ctx, db.GetCodeNodeByKeyParams{GraphID: g.ID, Key: keys[0]})
 		return n, false, err

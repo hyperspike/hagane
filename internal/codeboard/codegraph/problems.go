@@ -7,6 +7,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/hyperspike/hagane/internal/codeboard/access"
 	"github.com/hyperspike/hagane/internal/codeboard/memory"
 	"github.com/hyperspike/hagane/internal/codeboard/postgres/db"
 )
@@ -67,7 +68,7 @@ type Problem struct {
 // Problems looks up problems in ref's graph. Each kind is computed once
 // per call, however many problems of it are asked for. A problem the
 // graph does not have comes back with Found false.
-func (s *Service) Problems(ctx context.Context, p memory.Principal, ref GraphRef, refs []ProblemRef) (Graph, []Problem, error) {
+func (s *Service) Problems(ctx context.Context, p access.Caller, ref GraphRef, refs []ProblemRef) (Graph, []Problem, error) {
 	out := make([]Problem, len(refs))
 	for i, r := range refs {
 		out[i].ProblemRef = r
@@ -212,7 +213,7 @@ func findingProblem(f db.CodeFinding) Problem {
 // Locate maps file lines to the innermost declaration of ref's graph that
 // contains them: the node a finding at that line is about. It returns ""
 // for a line no declaration contains, or a file the graph does not have.
-func (s *Service) Locate(ctx context.Context, p memory.Principal, ref GraphRef, paths []string) (Graph, func(path string, line int) string, error) {
+func (s *Service) Locate(ctx context.Context, p access.Caller, ref GraphRef, paths []string) (Graph, func(path string, line int) string, error) {
 	type span struct {
 		key        string
 		start, end int

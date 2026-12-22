@@ -6,7 +6,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
-	"github.com/hyperspike/hagane/internal/codeboard/memory"
+	"github.com/hyperspike/hagane/internal/codeboard/access"
 	"github.com/hyperspike/hagane/internal/codeboard/postgres/db"
 )
 
@@ -61,7 +61,7 @@ const MaxExportCommunities = 5000
 // Export streams a whole graph to sink inside one read-only snapshot, so
 // nodes and edges are consistent with each other. It runs as p under
 // row-level security like every other read.
-func (s *Service) Export(ctx context.Context, p memory.Principal, ref GraphRef, opt ExportOptions, sink ExportSink) (Graph, error) {
+func (s *Service) Export(ctx context.Context, p access.Caller, ref GraphRef, opt ExportOptions, sink ExportSink) (Graph, error) {
 	maxNodes := opt.MaxNodes
 	if maxNodes <= 0 {
 		maxNodes = DefaultExportMaxNodes

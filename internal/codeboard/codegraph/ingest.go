@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/hyperspike/hagane/internal/codeboard/access"
 	"github.com/hyperspike/hagane/internal/codeboard/memory"
 	"github.com/hyperspike/hagane/internal/codeboard/postgres"
 	"github.com/hyperspike/hagane/internal/codeboard/postgres/db"
@@ -38,12 +39,12 @@ type Service struct {
 	// commits, as the ingesting principal (todos re-check the problems they
 	// cite and tell claimants, docs/decisions/todos.md). It must not fail
 	// the ingest: it logs its own errors.
-	AfterIngest func(ctx context.Context, p memory.Principal, scope string, res IngestResult)
+	AfterIngest func(ctx context.Context, p access.Caller, scope string, res IngestResult)
 }
 
 // afterIngest runs AfterIngest, detached from the caller's cancellation
 // and bounded, so a slow check cannot hold the ingest's caller forever.
-func (s *Service) afterIngest(ctx context.Context, p memory.Principal, scope string, res IngestResult) {
+func (s *Service) afterIngest(ctx context.Context, p access.Caller, scope string, res IngestResult) {
 	if s.AfterIngest == nil {
 		return
 	}
@@ -80,7 +81,7 @@ func NewService(pool *pgxpool.Pool, mem *memory.Service) *Service {
 // With in.Full, steps 3 and 5 apply to the whole graph. Every ingest after
 // the first also records which nodes and edges it added, removed or
 // changed (changelog.go), for graph_diff between two commits.
-func (s *Service) Ingest(ctx context.Context, p memory.Principal, in IngestInput) (IngestResult, error) {
+func (s *Service) Ingest(ctx context.Context, p access.Caller, in IngestInput) (IngestResult, error) {
 	v, err := validate(in)
 	if err != nil {
 		return IngestResult{}, err
@@ -174,12 +175,12 @@ func summarize(ctx context.Context, src parts) (partSummary, error) {
 }
 
 // writerOf authorizes an ingest by p as a writer on the scope itself.
-func writerOf(p memory.Principal) func(context.Context, *db.Queries, db.Scope) error {
+func writerOf(p access.Caller) func(context.Context, *db.Queries, db.Scope) error {
 	return func(ctx context.Context, q *db.Queries, sc db.Scope) error {
 		if err := memory.RequireRoleTx(ctx, q, p, sc.ID, memory.RoleWriter); err != nil {
 			if errors.Is(err, memory.ErrInherited) {
 				// Graphs, like memories, are written only in their own scope.
-				return memory.ErrForbidden
+				return access.ErrForbidden
 			}
 			return err
 		}
@@ -201,10 +202,10 @@ func (s *Service) IngestReference(ctx context.Context, p uuid.UUID, org uuid.UUI
 	var res IngestResult
 	err = postgres.WithTx(ctx, s.pool, p, func(tx postgres.Tx) error {
 		var err error
-		res, err = ingest(ctx, tx, memory.Principal{ID: p, Kind: "service"}, in, onePart(v),
+		res, err = ingest(ctx, tx, access.Caller{ID: p, Kind: "service"}, in, onePart(v),
 			func(_ context.Context, _ *db.Queries, sc db.Scope) error {
 				if sc.ID != org {
-					return memory.ErrForbidden
+					return access.ErrForbidden
 				}
 				return nil
 			})
@@ -216,7 +217,7 @@ func (s *Service) IngestReference(ctx context.Context, p uuid.UUID, org uuid.UUI
 // ingest applies hdr's commit from src's parts, once authorize accepts the
 // scope. hdr carries the scope, repository, ref, commits, extractor and
 // Full; its Files are ignored.
-func ingest(ctx context.Context, tx postgres.Tx, p memory.Principal, hdr IngestInput, src parts,
+func ingest(ctx context.Context, tx postgres.Tx, p access.Caller, hdr IngestInput, src parts,
 	authorize func(context.Context, *db.Queries, db.Scope) error) (IngestResult, error) {
 	q := tx.Q
 	sum, err := summarize(ctx, src)
@@ -233,20 +234,20 @@ func ingest(ctx context.Context, tx postgres.Tx, p memory.Principal, hdr IngestI
 	}
 
 	if err := q.EnsureCodeRepo(ctx, db.EnsureCodeRepoParams{OrgID: sc.OrgID, ScopeID: sc.ID, Name: v.Repo, CreatedBy: p.ID}); err != nil {
-		return IngestResult{}, memory.MapDBError(err)
+		return IngestResult{}, access.MapDBError(err)
 	}
 	repo, err := q.GetCodeRepo(ctx, db.GetCodeRepoParams{ScopeID: sc.ID, Name: v.Repo})
 	if err != nil {
-		return IngestResult{}, memory.MapDBError(err)
+		return IngestResult{}, access.MapDBError(err)
 	}
 	if err := q.EnsureCodeGraph(ctx, db.EnsureCodeGraphParams{
 		OrgID: sc.OrgID, ScopeID: sc.ID, RepoID: repo.ID, Ref: v.Ref, CreatedBy: p.ID,
 	}); err != nil {
-		return IngestResult{}, memory.MapDBError(err)
+		return IngestResult{}, access.MapDBError(err)
 	}
 	g, err := q.LockCodeGraph(ctx, db.LockCodeGraphParams{RepoID: repo.ID, Ref: v.Ref})
 	if err != nil {
-		return IngestResult{}, memory.MapDBError(err)
+		return IngestResult{}, access.MapDBError(err)
 	}
 	head := ""
 	if g.HeadCommit != nil {
@@ -311,7 +312,7 @@ func ingest(ctx context.Context, tx postgres.Tx, p memory.Principal, hdr IngestI
 		}
 	}
 	if err != nil {
-		return IngestResult{}, memory.MapDBError(err)
+		return IngestResult{}, access.MapDBError(err)
 	}
 
 	// Every part's nodes before any part's edges, so an edge into a later
@@ -333,7 +334,7 @@ func ingest(ctx context.Context, tx postgres.Tx, p memory.Principal, hdr IngestI
 		res.NodesDeleted, err = q.DeleteStaleCodeNodes(ctx, db.DeleteStaleCodeNodesParams{GraphID: g.ID, Paths: paths, Keep: keep})
 	}
 	if err != nil {
-		return IngestResult{}, memory.MapDBError(err)
+		return IngestResult{}, access.MapDBError(err)
 	}
 
 	for i := range src.n {
@@ -363,13 +364,13 @@ func ingest(ctx context.Context, tx postgres.Tx, p memory.Principal, hdr IngestI
 	commit, extractor := v.Commit, v.Extractor
 	res.StateVersion, err = q.AdvanceCodeGraph(ctx, db.AdvanceCodeGraphParams{HeadCommit: &commit, Extractor: &extractor, ID: g.ID})
 	if err != nil {
-		return IngestResult{}, memory.MapDBError(err)
+		return IngestResult{}, access.MapDBError(err)
 	}
 	// Outbox: the embedding worker brings the graph's symbol vectors up to
 	// this version (docs/decisions/code-embeddings.md).
 	if err := q.EnqueueCodeEmbedJobs(ctx, db.EnqueueCodeEmbedJobsParams{
 		OrgID: sc.OrgID, GraphID: g.ID, StateVersion: res.StateVersion}); err != nil {
-		return IngestResult{}, memory.MapDBError(err)
+		return IngestResult{}, access.MapDBError(err)
 	}
 	var base *string
 	if v.BaseCommit != "" {
@@ -380,7 +381,7 @@ func ingest(ctx context.Context, tx postgres.Tx, p memory.Principal, hdr IngestI
 		OrgID: sc.OrgID, ScopeID: sc.ID, GraphID: g.ID, CommitSha: v.Commit, BaseCommit: base, FullExtract: v.Full,
 		FilesChanged: int32(res.FilesChanged), FilesRemoved: int32(res.FilesRemoved),
 		NodesWritten: int32(res.NodesWritten), EdgesWritten: int32(res.EdgesWritten),
-		Extractor: v.Extractor, Attribution: memory.AttributionJSON(ctx), IngestedBy: p.ID,
+		Extractor: v.Extractor, Attribution: access.AttributionJSON(ctx), IngestedBy: p.ID,
 		StateVersion: &res.StateVersion,
 	}
 	if cl != nil {
@@ -391,7 +392,7 @@ func ingest(ctx context.Context, tx postgres.Tx, p memory.Principal, hdr IngestI
 	}
 	commitID, err := q.InsertCodeGraphCommit(ctx, cp)
 	if err != nil {
-		return IngestResult{}, memory.MapDBError(err)
+		return IngestResult{}, access.MapDBError(err)
 	}
 	if cl != nil {
 		if err := cl.write(ctx, q, commitID, sc.OrgID, sc.ID, g.ID); err != nil {
@@ -419,7 +420,7 @@ func upsertNodes(ctx context.Context, q *db.Queries, org, scope, graph uuid.UUID
 			return nil
 		}
 		if err := q.UpsertCodeNodes(ctx, b); err != nil {
-			return memory.MapDBError(err)
+			return access.MapDBError(err)
 		}
 		reset()
 		return nil
@@ -473,7 +474,7 @@ func insertEdges(ctx context.Context, q *db.Queries, org, scope, graph uuid.UUID
 		}
 		rows, err := q.CodeNodeIDsByKey(ctx, db.CodeNodeIDsByKeyParams{GraphID: graph, Keys: keys})
 		if err != nil {
-			return memory.MapDBError(err)
+			return access.MapDBError(err)
 		}
 		for _, r := range rows {
 			ids[r.Key] = r.ID
@@ -508,7 +509,7 @@ func insertEdges(ctx context.Context, q *db.Queries, org, scope, graph uuid.UUID
 		}
 		rows, err := q.InsertCodeEdges(ctx, b)
 		if err != nil {
-			return memory.MapDBError(err)
+			return access.MapDBError(err)
 		}
 		written += int64(len(rows))
 		if cl != nil {
@@ -560,7 +561,7 @@ func insertExternalRefs(ctx context.Context, q *db.Queries, org, scope, graph uu
 		}
 		rows, err := q.CodeNodeIDsByKey(ctx, db.CodeNodeIDsByKeyParams{GraphID: graph, Keys: keys})
 		if err != nil {
-			return memory.MapDBError(err)
+			return access.MapDBError(err)
 		}
 		for _, r := range rows {
 			ids[r.Key] = r.ID
@@ -602,7 +603,7 @@ func insertExternalRefs(ctx context.Context, q *db.Queries, org, scope, graph uu
 		}
 		n, err := q.InsertCodeExternalRefs(ctx, b)
 		if err != nil {
-			return memory.MapDBError(err)
+			return access.MapDBError(err)
 		}
 		written += n
 		reset()

@@ -1,4 +1,4 @@
-package memory
+package access
 
 import (
 	"context"
@@ -73,11 +73,15 @@ func (a Attribution) Public() Attribution {
 	a.SessionID = ""
 	return a
 }
-func attributionJSON(ctx context.Context) []byte {
+
+// AttributionJSON is the public attribution in ctx, encoded for storage.
+func AttributionJSON(ctx context.Context) []byte {
 	b, _ := json.Marshal(AttributionFrom(ctx).Public())
 	return b
 }
-func decodeAttribution(b []byte) Attribution {
+
+// DecodeAttribution reads a stored attribution, keeping its public part.
+func DecodeAttribution(b []byte) Attribution {
 	var a Attribution
 	_ = json.Unmarshal(b, &a)
 	return a.Public()
@@ -107,7 +111,8 @@ func (a Attribution) ClientNameLabel() string {
 	return "client-reported"
 }
 
-func withPublicAttribution(ctx context.Context, extra map[string]any) map[string]any {
+// WithPublicAttribution copies extra and adds the public attribution in ctx.
+func WithPublicAttribution(ctx context.Context, extra map[string]any) map[string]any {
 	out := map[string]any{}
 	for k, v := range extra {
 		out[k] = v

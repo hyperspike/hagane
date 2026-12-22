@@ -5,7 +5,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/hyperspike/hagane/internal/codeboard/memory"
+	"github.com/hyperspike/hagane/internal/codeboard/access"
 	"github.com/hyperspike/hagane/internal/codeboard/postgres/db"
 )
 
@@ -32,7 +32,7 @@ const maxCommunityLinks = 2000
 // CommunityOverview returns the largest communities (up to limit, default
 // 60, at most MaxLimit) and the edge counts between them. It is empty until
 // the graph worker has processed the graph (Graph.AnalyticsPending).
-func (s *Service) CommunityOverview(ctx context.Context, p memory.Principal, ref GraphRef, limit int) (Graph, CommunityGraph, error) {
+func (s *Service) CommunityOverview(ctx context.Context, p access.Caller, ref GraphRef, limit int) (Graph, CommunityGraph, error) {
 	out := CommunityGraph{Communities: []Community{}, Links: []CommunityLink{}}
 	g, err := s.read(ctx, p, ref, func(q *db.Queries, _ pgx.Tx, g Graph) error {
 		cs, err := communitySummaries(ctx, q, g.ID, nil, clamp(limit, 60, MaxLimit))

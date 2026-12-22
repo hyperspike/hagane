@@ -6,6 +6,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/hyperspike/hagane/internal/codeboard/access"
 	"github.com/hyperspike/hagane/internal/codeboard/memory"
 	"github.com/hyperspike/hagane/internal/codeboard/postgres"
 	"github.com/hyperspike/hagane/internal/codeboard/postgres/db"
@@ -24,7 +25,7 @@ type StyleSetting struct {
 
 // Style reports whether scope stores style findings, as p, a member of it,
 // sees it.
-func (s *Service) Style(ctx context.Context, p memory.Principal, scope string) (StyleSetting, error) {
+func (s *Service) Style(ctx context.Context, p access.Caller, scope string) (StyleSetting, error) {
 	var out StyleSetting
 	err := postgres.WithActorTx(ctx, s.pool, p.Actor(), func(tx postgres.Tx) error {
 		sc, err := memory.ResolveScopeTx(ctx, tx.Q, scope)
@@ -41,7 +42,7 @@ func (s *Service) Style(ctx context.Context, p memory.Principal, scope string) (
 // SetStyle turns storing style findings on or off for scope, as p, who
 // must maintain the scope itself (an inherited role is not enough).
 // Turning it off deletes the scope's stored style findings.
-func (s *Service) SetStyle(ctx context.Context, p memory.Principal, scope string, on bool) (StyleSetting, error) {
+func (s *Service) SetStyle(ctx context.Context, p access.Caller, scope string, on bool) (StyleSetting, error) {
 	return s.setStyle(ctx, &p, scope, on)
 }
 
@@ -66,7 +67,7 @@ func (s *Service) StyleOperator(ctx context.Context, scope string) (StyleSetting
 	return out, err
 }
 
-func (s *Service) setStyle(ctx context.Context, p *memory.Principal, scope string, on bool) (StyleSetting, error) {
+func (s *Service) setStyle(ctx context.Context, p *access.Caller, scope string, on bool) (StyleSetting, error) {
 	out := StyleSetting{Style: on}
 	actor, actorID := postgres.Actor{}, uuid.Nil
 	var by *uuid.UUID
@@ -83,7 +84,7 @@ func (s *Service) setStyle(ctx context.Context, p *memory.Principal, scope strin
 		if p != nil {
 			if err := memory.RequireRoleTx(ctx, tx.Q, *p, sc.ID, memory.RoleMaintainer); err != nil {
 				if errors.Is(err, memory.ErrInherited) {
-					return memory.ErrForbidden
+					return access.ErrForbidden
 				}
 				return err
 			}
@@ -91,15 +92,15 @@ func (s *Service) setStyle(ctx context.Context, p *memory.Principal, scope strin
 		details := map[string]any{"style": on}
 		if on {
 			if err := tx.Q.EnableFindingStyle(ctx, db.EnableFindingStyleParams{ScopeID: sc.ID, OrgID: sc.OrgID, EnabledBy: by}); err != nil {
-				return memory.MapDBError(err)
+				return access.MapDBError(err)
 			}
 		} else {
 			if _, err := tx.Q.DisableFindingStyle(ctx, sc.ID); err != nil {
-				return memory.MapDBError(err)
+				return access.MapDBError(err)
 			}
 			n, err := tx.Q.DeleteScopeStyleFindings(ctx, sc.ID)
 			if err != nil {
-				return memory.MapDBError(err)
+				return access.MapDBError(err)
 			}
 			details["style_findings_deleted"] = n
 		}

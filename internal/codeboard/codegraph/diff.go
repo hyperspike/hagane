@@ -4,7 +4,7 @@ import (
 	"context"
 	"strings"
 
-	"github.com/hyperspike/hagane/internal/codeboard/memory"
+	"github.com/hyperspike/hagane/internal/codeboard/access"
 	"github.com/hyperspike/hagane/internal/codeboard/postgres"
 	"github.com/hyperspike/hagane/internal/codeboard/postgres/db"
 )
@@ -107,7 +107,7 @@ type EdgeChange struct {
 // between branches, not between two ingests of one branch. Both graphs
 // must be visible to p; contains and method edges are left out, since
 // they follow from node changes.
-func (s *Service) Diff(ctx context.Context, p memory.Principal, scope, repo, base, head string, limit int) (GraphDiff, error) {
+func (s *Service) Diff(ctx context.Context, p access.Caller, scope, repo, base, head string, limit int) (GraphDiff, error) {
 	head = strings.TrimSpace(head)
 	if head == "" {
 		return GraphDiff{}, invalidf("head is required (the branch to compare)")

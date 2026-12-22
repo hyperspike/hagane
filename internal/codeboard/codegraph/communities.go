@@ -10,7 +10,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
-	"github.com/hyperspike/hagane/internal/codeboard/memory"
+	"github.com/hyperspike/hagane/internal/codeboard/access"
 	"github.com/hyperspike/hagane/internal/codeboard/postgres/db"
 )
 
@@ -222,7 +222,7 @@ const (
 
 // Communities lists a graph's communities, largest first. It is empty until
 // the graph worker has processed the graph (Graph.AnalyticsPending).
-func (s *Service) Communities(ctx context.Context, p memory.Principal, ref GraphRef, limit int) (Graph, []Community, error) {
+func (s *Service) Communities(ctx context.Context, p access.Caller, ref GraphRef, limit int) (Graph, []Community, error) {
 	var out []Community
 	g, err := s.read(ctx, p, ref, func(q *db.Queries, _ pgx.Tx, g Graph) error {
 		var err error
@@ -238,7 +238,7 @@ func (s *Service) Communities(ctx context.Context, p memory.Principal, ref Graph
 // Community describes one community, chosen by number or as the community
 // of a node: its most-connected members (up to limit) and the communities
 // it has most edges to.
-func (s *Service) Community(ctx context.Context, p memory.Principal, ref GraphRef, id *int, node string, limit int) (Graph, CommunityDetail, error) {
+func (s *Service) Community(ctx context.Context, p access.Caller, ref GraphRef, id *int, node string, limit int) (Graph, CommunityDetail, error) {
 	d := CommunityDetail{Members: []NodeView{}, Linked: []LinkedCommunity{}}
 	g, err := s.read(ctx, p, ref, func(q *db.Queries, _ pgx.Tx, g Graph) error {
 		var c int32
@@ -270,7 +270,7 @@ func (s *Service) Community(ctx context.Context, p memory.Principal, ref GraphRe
 			return err
 		}
 		if len(sums) == 0 {
-			return memory.ErrNotFound
+			return access.ErrNotFound
 		}
 		d.Community = sums[0]
 		limit = clamp(limit, DefaultLimit, MaxLimit)

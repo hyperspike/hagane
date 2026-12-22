@@ -8,7 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/hyperspike/hagane/internal/codeboard/memory"
+	"github.com/hyperspike/hagane/internal/codeboard/access"
 	"github.com/hyperspike/hagane/internal/codeboard/postgres/db"
 )
 
@@ -38,7 +38,7 @@ type CycleHop struct {
 //     tests importing what they test is not a design problem;
 //   - Rust: modules of one crate may use each other freely, and Cargo
 //     already rejects cycles between crates.
-func (s *Service) Cycles(ctx context.Context, p memory.Principal, ref GraphRef, limit int) (Graph, []ImportCycle, int, error) {
+func (s *Service) Cycles(ctx context.Context, p access.Caller, ref GraphRef, limit int) (Graph, []ImportCycle, int, error) {
 	var out []ImportCycle
 	total := 0
 	g, err := s.read(ctx, p, ref, func(q *db.Queries, _ pgx.Tx, g Graph) error {

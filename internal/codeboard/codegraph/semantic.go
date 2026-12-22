@@ -13,8 +13,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/pgvector/pgvector-go"
 
+	"github.com/hyperspike/hagane/internal/codeboard/access"
 	"github.com/hyperspike/hagane/internal/codeboard/embeddings"
-	"github.com/hyperspike/hagane/internal/codeboard/memory"
 	"github.com/hyperspike/hagane/internal/codeboard/postgres/db"
 )
 
@@ -54,7 +54,7 @@ type SemanticMeta struct {
 // natural-language query ("where are rate limits enforced?"), most similar
 // first, each with its cosine Similarity, with documents ranked below code
 // (SearchNodesOpts). File nodes are not embedded.
-func (s *Service) SearchNodes(ctx context.Context, p memory.Principal, ref GraphRef, query string, kinds []string, limit int) (Graph, []NodeView, SemanticMeta, error) {
+func (s *Service) SearchNodes(ctx context.Context, p access.Caller, ref GraphRef, query string, kinds []string, limit int) (Graph, []NodeView, SemanticMeta, error) {
 	return s.SearchNodesOpts(ctx, p, ref, SearchOptions{Query: query, Kinds: kinds, Limit: limit})
 }
 
@@ -86,7 +86,7 @@ const searchNamesPerTerm = 10
 const docSearchFactor = 0.90
 
 // SearchNodesOpts is SearchNodes with options.
-func (s *Service) SearchNodesOpts(ctx context.Context, p memory.Principal, ref GraphRef, o SearchOptions) (Graph, []NodeView, SemanticMeta, error) {
+func (s *Service) SearchNodesOpts(ctx context.Context, p access.Caller, ref GraphRef, o SearchOptions) (Graph, []NodeView, SemanticMeta, error) {
 	query, kinds, limit := strings.TrimSpace(o.Query), o.Kinds, o.Limit
 	if query == "" {
 		return Graph{}, nil, SemanticMeta{}, invalidf("query is required")

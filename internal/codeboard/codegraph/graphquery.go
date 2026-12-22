@@ -12,7 +12,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
-	"github.com/hyperspike/hagane/internal/codeboard/memory"
+	"github.com/hyperspike/hagane/internal/codeboard/access"
 	"github.com/hyperspike/hagane/internal/codeboard/postgres/db"
 )
 
@@ -129,7 +129,7 @@ type queryNode struct {
 // Hubs, and file and package nodes that are not seeds, are listed but not
 // walked through, so one Queries struct or one widely imported package
 // does not pull in the whole graph.
-func (s *Service) Query(ctx context.Context, p memory.Principal, ref GraphRef, in QueryInput) (Graph, QueryResult, error) {
+func (s *Service) Query(ctx context.Context, p access.Caller, ref GraphRef, in QueryInput) (Graph, QueryResult, error) {
 	in.Query = strings.TrimSpace(in.Query)
 	if in.Query == "" {
 		return Graph{}, QueryResult{}, invalidf("query is required")

@@ -12,7 +12,7 @@ import (
 	"golang.org/x/mod/module"
 	"golang.org/x/mod/semver"
 
-	"github.com/hyperspike/hagane/internal/codeboard/memory"
+	"github.com/hyperspike/hagane/internal/codeboard/access"
 	"github.com/hyperspike/hagane/internal/codeboard/postgres"
 	"github.com/hyperspike/hagane/internal/codeboard/postgres/db"
 )
@@ -106,7 +106,7 @@ type APIChange struct {
 // UpgradeImpact reports what moving in.Dependency to in.To touches in the
 // graph ref selects, as p. A version the tier lacks is requested from the
 // reference worker and the result is Pending.
-func (s *Service) UpgradeImpact(ctx context.Context, p memory.Principal, ref GraphRef, in UpgradeInput) (Graph, UpgradeImpact, error) {
+func (s *Service) UpgradeImpact(ctx context.Context, p access.Caller, ref GraphRef, in UpgradeInput) (Graph, UpgradeImpact, error) {
 	eco, name, ok := strings.Cut(strings.TrimSpace(in.Dependency), ":")
 	if !ok || !DependencyRepoName(eco+":"+name) || strings.Contains(name, "@") {
 		return Graph{}, UpgradeImpact{}, invalidf("dependency must be ecosystem:name, e.g. go:github.com/spf13/cobra (the version goes in to)")
@@ -211,7 +211,7 @@ func (s *Service) UpgradeImpact(ctx context.Context, p memory.Principal, ref Gra
 			for _, m := range missing {
 				if err := tx.Q.FileReferenceRequest(ctx, db.FileReferenceRequestParams{Ecosystem: eco, Package: name,
 					Version: m.version, Dirs: m.dirs}); err != nil {
-					return memory.MapDBError(err)
+					return access.MapDBError(err)
 				}
 			}
 			return nil

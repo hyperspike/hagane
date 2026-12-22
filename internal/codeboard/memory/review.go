@@ -46,7 +46,7 @@ func (s *Service) RequestReview(ctx context.Context, p Principal, id uuid.UUID, 
 		return ReviewRequest{}, invalidf("revision is required")
 	}
 	out := ReviewRequest{MemoryID: id, Revision: revision, Note: reviewRequestNote}
-	err := postgres.WithActorTx(ctx, s.pool, p.actor(), func(tx postgres.Tx) error {
+	err := postgres.WithActorTx(ctx, s.pool, actorOf(p), func(tx postgres.Tx) error {
 		m, err := lockForChange(ctx, tx, p, id, "", RoleMaintainer)
 		if err != nil {
 			return err
@@ -122,11 +122,11 @@ func (s *Service) decide(ctx context.Context, p Principal, in ReviewInput, decis
 	if err := checkText("note", in.Note, 0, 2000); err != nil {
 		return Memory{}, err
 	}
-	if !p.browserReview() {
+	if !browserReview(p) {
 		s.auditDenial(ctx, p, action, "memory", in.ID.String(), ErrBrowserReviewRequired)
 		return Memory{}, ErrBrowserReviewRequired
 	}
-	err := postgres.WithActorTx(ctx, s.pool, p.actor(), func(tx postgres.Tx) error {
+	err := postgres.WithActorTx(ctx, s.pool, actorOf(p), func(tx postgres.Tx) error {
 		m, err := lockForChange(ctx, tx, p, in.ID, "", RoleMaintainer)
 		if err != nil {
 			return err
@@ -223,7 +223,7 @@ type QueueItem struct {
 // Requires maintainer on it.
 func (s *Service) ReviewQueue(ctx context.Context, p Principal, scopeRef string, limit int) ([]QueueItem, error) {
 	var out []QueueItem
-	err := postgres.WithActorReadTx(ctx, s.pool, p.actor(), func(tx postgres.Tx) error {
+	err := postgres.WithActorReadTx(ctx, s.pool, actorOf(p), func(tx postgres.Tx) error {
 		sc, err := resolveScope(ctx, tx.Q, scopeRef)
 		if err != nil {
 			return err
