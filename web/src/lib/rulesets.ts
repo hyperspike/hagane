@@ -42,7 +42,7 @@ export interface RulesetForm {
   queueMethod: "merge" | "squash" | "rebase";
   queueBatch: number;
   queueTimeout: number;
-  agentApproval: "never" | "paths" | "always";
+  agentApproval: "never" | "paths" | "tier" | "always";
   agentPaths: string;
   required: RequiredWorkflow[];
   bypass: BypassActor[];

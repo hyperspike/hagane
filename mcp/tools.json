@@ -4546,6 +4546,61 @@
     }
   },
   {
+    "name": "get_pull_review_tier",
+    "title": "Get a pull request's review tier",
+    "description": "Get a pull request's review tier. How closely the pull request needs reviewing: low, medium or high.\nThe review_tier rules of the rulesets on its base branch set a floor\nby the paths it changes, and its impact on the base branch's code\ngraph can only raise it:\n  - medium when a changed declaration is used from another file, or\n    the change touches two or more communities;\n  - high at 25 or more dependents, 10 or more dependent files or four\n    or more communities, or when it deletes a test file.\n\nThe tier is computed whether or not a review_tier rule applies:\n`rulesets` is empty when none does, and then nothing enforces it.\n`required_approvals` is what merging needs at this tier (the most of\nthe review_tier rules' count for it and the pull_request rules'), and\n`approvals` what it has, counted as the merge check counts them.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "number",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "number": {
+          "in": "path",
+          "name": "number"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "getPullReviewTier",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/pulls/{number}/review-tier"
+    }
+  },
+  {
     "name": "get_raw_blob",
     "title": "Get a file's bytes",
     "description": "Get a file's bytes. Streams the file (gitdb `BlobService.GetBlob`), for downloads and files\nover getBlob's cap. Served with `Content-Disposition: attachment` and a\nsandboxing CSP until the user-content domain exists (README §4.7).",

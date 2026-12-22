@@ -1,0 +1,34 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/IssueNumberParam'}
+get:
+  operationId: getPullReviewTier
+  summary: Get a pull request's review tier
+  description: |
+    How closely the pull request needs reviewing: low, medium or high.
+    The review_tier rules of the rulesets on its base branch set a floor
+    by the paths it changes, and its impact on the base branch's code
+    graph can only raise it:
+      - medium when a changed declaration is used from another file, or
+        the change touches two or more communities;
+      - high at 25 or more dependents, 10 or more dependent files or four
+        or more communities, or when it deletes a test file.
+
+    The tier is computed whether or not a review_tier rule applies:
+    `rulesets` is empty when none does, and then nothing enforces it.
+    `required_approvals` is what merging needs at this tier (the most of
+    the review_tier rules' count for it and the pull_request rules'), and
+    `approvals` what it has, counted as the merge check counts them.
+  tags: [pulls]
+  x-permission: repo.pulls.read
+  x-surface: both
+  x-agent: allow
+  responses:
+    '200':
+      description: The review tier.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/PullReviewTier'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

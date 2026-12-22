@@ -81,24 +81,12 @@ func (s *Server) ownerSet(ctx context.Context, sc scope, owners []string, logins
 }
 
 // mergeBlockers are what the base's pull_request rules still need.
-func (s *Server) mergeBlockers(ctx context.Context, sc scope, i db.Issue, p db.Pull, head, base string, behind int, files []string) ([]api.MergeBlocker, error) {
-	rows, err := q(ctx).RepoRulesets(ctx, sc.rid)
-	if err != nil {
-		return nil, internalError(err)
-	}
-	sets, rrepo := repoRulesets(rows), rules.Repo{Name: sc.repo.Name, DefaultBranch: sc.repo.DefaultBranch}
-	prs := rules.PullRequests(sets, rrepo, fullRef(p.BaseRef))
-	required := rules.RequiredFor(sets, rrepo, fullRef(p.BaseRef))
-	if len(prs) == 0 && len(required) == 0 {
-		return []api.MergeBlocker{}, nil
-	}
-	wbs, err := requiredBlockers(ctx, sc, head, required)
-	if err != nil {
-		return nil, err
-	}
+// reviewsOf are a pull request's reviews, which of their authors may
+// merge, and who they are.
+func (s *Server) reviewsOf(ctx context.Context, sc scope, i db.Issue) ([]db.PullReview, map[uuid.UUID]bool, map[uuid.UUID]api.PrincipalRef, error) {
 	reviews, err := q(ctx).ListPullReviews(ctx, i.ID)
 	if err != nil {
-		return nil, internalError(err)
+		return nil, nil, nil, internalError(err)
 	}
 	who := idSet{}
 	for _, r := range reviews {
@@ -109,7 +97,7 @@ func (s *Server) mergeBlockers(ctx context.Context, sc scope, i db.Issue, p db.P
 	if len(ids) > 0 {
 		ms, err := q(ctx).PrincipalsWithRepoPerm(ctx, db.PrincipalsWithRepoPermParams{RepoID: sc.rid, Ids: ids, Perm: "repo.pulls.merge"})
 		if err != nil {
-			return nil, internalError(err)
+			return nil, nil, nil, internalError(err)
 		}
 		for _, m := range ms {
 			mergers[m] = true
@@ -117,14 +105,77 @@ func (s *Server) mergeBlockers(ctx context.Context, sc scope, i db.Issue, p db.P
 	}
 	by, err := refs(ctx, ids)
 	if err != nil {
+		return nil, nil, nil, internalError(err)
+	}
+	return reviews, mergers, by, nil
+}
+
+// countApprovals are the approvals that count for merging at head: each
+// reviewer's latest, from those who may merge, not the author, and (with
+// dismissStale) of head itself. asked are those whose latest requested
+// changes.
+func countApprovals(i db.Issue, reviews []db.PullReview, mergers map[uuid.UUID]bool, by map[uuid.UUID]api.PrincipalRef,
+	head string, dismissStale bool) (map[uuid.UUID]bool, []string) {
+	author := func(id uuid.UUID) bool {
+		return (i.AuthorID != nil && *i.AuthorID == id) || (i.OnBehalfOf != nil && *i.OnBehalfOf == id)
+	}
+	latest := map[uuid.UUID]db.PullReview{}
+	for _, r := range reviews {
+		if r.AuthorID == nil || r.DismissedAt != nil || r.State == "commented" || author(*r.AuthorID) || !mergers[*r.AuthorID] {
+			continue
+		}
+		latest[*r.AuthorID] = r
+	}
+	approvers := map[uuid.UUID]bool{}
+	var asked []string
+	for id, r := range latest {
+		switch {
+		case r.State == "changes_requested":
+			asked = append(asked, by[id].Login)
+		case !dismissStale || r.CommitSha == head:
+			approvers[id] = true
+		}
+	}
+	return approvers, asked
+}
+
+// approvers are the approvals that count at head (countApprovals).
+func (s *Server) approvers(ctx context.Context, sc scope, i db.Issue, head string, dismissStale bool) (map[uuid.UUID]bool, []string, error) {
+	reviews, mergers, by, err := s.reviewsOf(ctx, sc, i)
+	if err != nil {
+		return nil, nil, err
+	}
+	a, asked := countApprovals(i, reviews, mergers, by, head, dismissStale)
+	return a, asked, nil
+}
+
+func (s *Server) mergeBlockers(ctx context.Context, sc scope, i db.Issue, p db.Pull, head, base string, behind int, changes []api.FileStat) ([]api.MergeBlocker, error) {
+	files := make([]string, len(changes))
+	for n, f := range changes {
+		files[n] = f.Path
+	}
+	rows, err := q(ctx).RepoRulesets(ctx, sc.rid)
+	if err != nil {
 		return nil, internalError(err)
+	}
+	sets, rrepo := repoRulesets(rows), rules.Repo{Name: sc.repo.Name, DefaultBranch: sc.repo.DefaultBranch}
+	prs := rules.PullRequests(sets, rrepo, fullRef(p.BaseRef))
+	required := rules.RequiredFor(sets, rrepo, fullRef(p.BaseRef))
+	tierRules := rules.TierRules(sets, rrepo, fullRef(p.BaseRef))
+	if len(prs) == 0 && len(required) == 0 && len(tierRules) == 0 {
+		return []api.MergeBlocker{}, nil
+	}
+	wbs, err := requiredBlockers(ctx, sc, head, required)
+	if err != nil {
+		return nil, err
+	}
+	reviews, mergers, by, err := s.reviewsOf(ctx, sc, i)
+	if err != nil {
+		return nil, err
 	}
 	logins := map[string]uuid.UUID{}
 	for id, r := range by {
 		logins[strings.ToLower(r.Login)] = id
-	}
-	author := func(id uuid.UUID) bool {
-		return (i.AuthorID != nil && *i.AuthorID == id) || (i.OnBehalfOf != nil && *i.OnBehalfOf == id)
 	}
 	var owners *codeowners.File
 	var statuses map[string]string // the head's latest state by context
@@ -153,24 +204,7 @@ func (s *Server) mergeBlockers(ctx context.Context, sc scope, i db.Issue, p db.P
 			}
 			continue
 		}
-		// Each reviewer's latest approval or request for changes.
-		latest := map[uuid.UUID]db.PullReview{}
-		for _, r := range reviews {
-			if r.AuthorID == nil || r.DismissedAt != nil || r.State == "commented" || author(*r.AuthorID) || !mergers[*r.AuthorID] {
-				continue
-			}
-			latest[*r.AuthorID] = r
-		}
-		approvers := map[uuid.UUID]bool{}
-		var asked []string
-		for id, r := range latest {
-			switch {
-			case r.State == "changes_requested":
-				asked = append(asked, by[id].Login)
-			case !pr.Params.DismissStale || r.CommitSha == head:
-				approvers[id] = true
-			}
-		}
+		approvers, asked := countApprovals(i, reviews, mergers, by, head, pr.Params.DismissStale)
 		if n := len(approvers); n < pr.Params.RequiredApprovals {
 			add(api.BlockerApprovals, fmt.Sprintf("%d of %d required approvals.", n, pr.Params.RequiredApprovals))
 		}
@@ -221,6 +255,29 @@ func (s *Server) mergeBlockers(ctx context.Context, sc scope, i db.Issue, p db.P
 			}
 			if n > 0 {
 				add(api.BlockerThreads, fmt.Sprintf("%d unresolved conversation(s).", n))
+			}
+		}
+	}
+	if len(tierRules) > 0 {
+		t := tierTarget{graph: graphRepo(ctx, sc.repo), sets: sets, repo: rrepo, baseRef: p.BaseRef, baseSha: base, headSha: head,
+			files: changes}
+		if !p.CrossRepo {
+			t.headRef = p.HeadRef
+		}
+		tier, err := s.reviewTier(ctx, t)
+		if err != nil {
+			return nil, err
+		}
+		dismiss := false
+		for _, r := range prs {
+			dismiss = dismiss || (r.Checks == nil && !r.Evaluate && r.Params.DismissStale)
+		}
+		approvers, _ := countApprovals(i, reviews, mergers, by, head, dismiss)
+		for _, r := range tierRules {
+			if need := r.Params.Approvals.For(string(tier.Tier)); len(approvers) < need {
+				out = append(out, api.MergeBlocker{Kind: api.BlockerReviewTier, Ruleset: r.Ruleset, RulesetId: uuid.MustParse(r.RulesetID),
+					Evaluate: r.Evaluate, Bypassed: r.Bypassed,
+					Message: fmt.Sprintf("Review tier %s: %d of %d required approvals.", tier.Tier, len(approvers), need)})
 			}
 		}
 	}

@@ -11,3 +11,10 @@ FROM hagane_graph_claim(sqlc.arg(now)::timestamptz, sqlc.arg(lease)::interval) A
 -- name: GraphDone :exec
 SELECT hagane_graph_done(sqlc.arg(repo_id)::uuid, sqlc.arg(branch)::text, sqlc.arg(commit_id)::text, sqlc.arg(err)::text,
   sqlc.arg(now)::timestamptz);
+
+-- name: GraphBuildsOf :many
+-- started_at and failed_at are the epoch when unset.
+SELECT b.branch::text AS branch, b.commit_id::text AS commit_id, b.state::text AS state, b.attempts::int AS attempts,
+  b.last_error::text AS last_error, b.queued_at::timestamptz AS queued_at, coalesce(b.started_at, 'epoch')::timestamptz AS started_at,
+  coalesce(b.failed_at, 'epoch')::timestamptz AS failed_at
+FROM hagane_graph_builds_of(sqlc.arg(repo_id)::uuid, sqlc.arg(now)::timestamptz) AS b;

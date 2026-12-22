@@ -510,6 +510,8 @@ paths:
     $ref: paths/graph-search.yaml
   /repos/{owner}/{repo}/pulls/{number}/impact:
     $ref: paths/repo-pull-impact.yaml
+  /repos/{owner}/{repo}/pulls/{number}/review-tier:
+    $ref: paths/repo-pull-review-tier.yaml
   /user/approvals:
     $ref: paths/user-approvals.yaml
   /user/git-tokens:
@@ -977,6 +979,10 @@ components:
       $ref: components/rulesets.yaml#/RequiredStatusCheck
     RequiredWorkflow:
       $ref: components/rulesets.yaml#/RequiredWorkflow
+    TierPaths:
+      $ref: components/rulesets.yaml#/TierPaths
+    TierApprovals:
+      $ref: components/rulesets.yaml#/TierApprovals
     StatusState:
       $ref: components/statuses.yaml#/StatusState
     CreateCommitStatus:
@@ -987,6 +993,14 @@ components:
       $ref: components/statuses.yaml#/CombinedStatus
     MergeBlocker:
       $ref: components/pulls.yaml#/MergeBlocker
+    ReviewTier:
+      $ref: components/pulls.yaml#/ReviewTier
+    PullReviewTier:
+      $ref: components/pulls.yaml#/PullReviewTier
+    ReviewTierReason:
+      $ref: components/pulls.yaml#/ReviewTierReason
+    ReviewTierGraph:
+      $ref: components/pulls.yaml#/ReviewTierGraph
     PullTeamRef:
       $ref: components/pulls.yaml#/PullTeamRef
     SubmitPullReview:
@@ -1337,6 +1351,8 @@ components:
       $ref: components/graph.yaml#/GraphBranch
     GraphBranchList:
       $ref: components/graph.yaml#/GraphBranchList
+    GraphBuild:
+      $ref: components/graph.yaml#/GraphBuild
     GraphNodeList:
       $ref: components/graph.yaml#/GraphNodeList
     GraphNeighborList:

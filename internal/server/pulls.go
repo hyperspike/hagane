@@ -245,11 +245,7 @@ func (s *Server) pullsAPI(ctx context.Context, sc scope, issues []db.Issue, lv m
 					if open {
 						m := view.Mergeable.Mergeable
 						a.Mergeable, a.ConflictedPaths = &m, view.Mergeable.ConflictedPaths
-						files := make([]string, len(view.Files))
-						for n, f := range view.Files {
-							files[n] = f.Path
-						}
-						if a.MergeBlockers, err = s.mergeBlockers(ctx, sc, i, p, a.Head.Sha, a.Base.Sha, a.Behind, files); err != nil {
+						if a.MergeBlockers, err = s.mergeBlockers(ctx, sc, i, p, a.Head.Sha, a.Base.Sha, a.Behind, view.Files); err != nil {
 							return nil, err
 						}
 					}

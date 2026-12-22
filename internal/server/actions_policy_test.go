@@ -315,3 +315,52 @@ func TestActionsPolicyRepo(t *testing.T) {
 	want(t, "none", sp, err, 200)
 	state("none", "no policy repo")
 }
+
+// TestActionsTierApproval (S5, G6): under agent_approval tier, an agent's
+// pull request runs CI at once when its review tier is low, and waits for
+// approval when a review_tier rule's paths make it high.
+func TestActionsTierApproval(t *testing.T) {
+	r := newActionsRig(t)
+	h, git := r.h, r.h.srv.Git
+	alice, agent := h.as(fixture.TokenAlice), h.as(fixture.TokenAgentBob)
+	for id, gid := range map[string]int{fixture.Bob: 42, fixture.AgentBob: 43} {
+		if _, err := h.srv.DB.Super.Exec(ctx, `UPDATE principals SET gitdb_id = $1 WHERE id = $2`, gid, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	git.UserIDs = map[string]int64{"bob": 42, "agent-bob": 43}
+	r.drain(t)
+	git.PushAs(fixture.RepoWidgets, "main", "CI", map[string]string{".github/workflows/build.yml": strings.Replace(agentCI, "on: push", "on: pull_request", 1)}, 42)
+	r.drain(t)
+	tier := client.AgentApprovalTier
+	rs, err := alice.CreateRepoRulesetWithResponse(ctx, "acme", "widgets", client.CreateRuleset{Name: "tiers",
+		Conditions: client.RulesetConditions{RefName: client.PatternCondition{Include: []string{"~DEFAULT_BRANCH"}}},
+		Rules: []client.RulesetRule{
+			{Type: client.RuleWorkflowPolicy, Parameters: &client.PullRequestRuleParameters{AgentApproval: &tier}},
+			{Type: client.RuleReviewTier, Parameters: &client.PullRequestRuleParameters{
+				TierPaths: &[]client.TierPaths{{Tier: client.TierPathsHigh, Paths: []string{"infra/**"}}}}}}})
+	want(t, "the ruleset", rs, err, 201)
+	run := func(branch, file string) client.WorkflowRunStatus {
+		t.Helper()
+		br, err := agent.CreateBranchWithResponse(ctx, "acme", "widgets", client.CreateBranch{Name: branch, From: "main"})
+		want(t, "branch "+branch, br, err, 201)
+		git.PushAs(fixture.RepoWidgets, branch, branch, map[string]string{file: "x"}, 43)
+		r.drain(t)
+		cr, err := agent.CreatePullWithResponse(ctx, "acme", "widgets", client.CreatePull{Title: branch, Head: branch, Base: "main"})
+		want(t, "open "+branch, cr, err, 201)
+		r.drain(t)
+		runs, err := alice.ListWorkflowRunsWithResponse(ctx, "acme", "widgets", nil)
+		want(t, "runs", runs, err, 200)
+		w := runs.JSON200.Items[0]
+		if w.Event != "pull_request" || w.Trust != client.TrustAgent {
+			t.Fatalf("%s's run: %s %s", branch, w.Event, w.Trust)
+		}
+		return w.Status
+	}
+	if s := run("agent/low", "src/x.go"); s != client.RunQueued {
+		t.Fatalf("a low-tier agent pull request's run: %s", s)
+	}
+	if s := run("agent/high", "infra/main.tf"); s != client.RunWaiting {
+		t.Fatalf("a high-tier agent pull request's run: %s", s)
+	}
+}

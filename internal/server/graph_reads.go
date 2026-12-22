@@ -3,6 +3,8 @@ package server
 import (
 	"context"
 
+	"github.com/google/uuid"
+
 	"github.com/hyperspike/hagane/internal/api"
 )
 
@@ -129,6 +131,11 @@ func (s *Server) ListGraphBranches(ctx context.Context, req api.ListGraphBranche
 			return nil, err
 		}
 	}
+	builds, err := s.graphBuilds(ctx, uuid.MustParse(r.ID))
+	if err != nil {
+		return nil, err
+	}
+	body.Builds = builds
 	etag, same, err := graphETag("graph-branches", body, req.Params.IfNoneMatch)
 	if err != nil || same {
 		return api.ListGraphBranches304Response{Headers: api.NotModifiedResponseResponseHeaders{ETag: etag}}, err

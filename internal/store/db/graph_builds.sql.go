@@ -13,6 +13,59 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const graphBuildsOf = `-- name: GraphBuildsOf :many
+SELECT b.branch::text AS branch, b.commit_id::text AS commit_id, b.state::text AS state, b.attempts::int AS attempts,
+  b.last_error::text AS last_error, b.queued_at::timestamptz AS queued_at, coalesce(b.started_at, 'epoch')::timestamptz AS started_at,
+  coalesce(b.failed_at, 'epoch')::timestamptz AS failed_at
+FROM hagane_graph_builds_of($1::uuid, $2::timestamptz) AS b
+`
+
+type GraphBuildsOfParams struct {
+	RepoID uuid.UUID
+	Now    time.Time
+}
+
+type GraphBuildsOfRow struct {
+	Branch    string
+	CommitID  string
+	State     string
+	Attempts  int32
+	LastError string
+	QueuedAt  time.Time
+	StartedAt time.Time
+	FailedAt  time.Time
+}
+
+// started_at and failed_at are the epoch when unset.
+func (q *Queries) GraphBuildsOf(ctx context.Context, arg GraphBuildsOfParams) ([]GraphBuildsOfRow, error) {
+	rows, err := q.db.Query(ctx, graphBuildsOf, arg.RepoID, arg.Now)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []GraphBuildsOfRow{}
+	for rows.Next() {
+		var i GraphBuildsOfRow
+		if err := rows.Scan(
+			&i.Branch,
+			&i.CommitID,
+			&i.State,
+			&i.Attempts,
+			&i.LastError,
+			&i.QueuedAt,
+			&i.StartedAt,
+			&i.FailedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const graphClaim = `-- name: GraphClaim :many
 SELECT c.repo_id::uuid AS repo_id, c.org_id::uuid AS org_id, c.gitdb_id::bigint AS gitdb_id, c.owner::text AS owner,
   c.name::text AS name, c.branch::text AS branch, c.commit_id::text AS commit_id, c.attempts::int AS attempts

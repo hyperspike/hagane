@@ -283,6 +283,8 @@ type GraphBuild struct {
 	LeasedUntil *time.Time
 	Attempts    int32
 	LastError   string
+	StartedAt   *time.Time
+	FailedAt    *time.Time
 }
 
 type GraphCursor struct {

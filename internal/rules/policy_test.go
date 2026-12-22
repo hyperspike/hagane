@@ -23,7 +23,7 @@ func TestPolicy(t *testing.T) {
 		known   bool
 		want    bool
 	}{{[]string{"src/a.go"}, true, false}, {[]string{"infra/k8s/a.yaml"}, true, true}, {nil, false, true}, {nil, true, false}} {
-		if got := org.NeedsApproval(c.changed, c.known); got != c.want {
+		if got := org.NeedsApproval(c.changed, c.known, ""); got != c.want {
 			t.Errorf("%v %v: %v", c.changed, c.known, got)
 		}
 	}

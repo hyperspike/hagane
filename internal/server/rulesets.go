@@ -95,11 +95,13 @@ func onlyParams(p api.PullRequestRuleParameters, rule string) error {
 		rules.MergeQueue:           p.MergeMethod != nil || p.MaxEntriesToBuild != 0 || p.CheckResponseTimeoutMinutes != 0,
 		rules.WorkflowPolicy:       p.AgentApproval != nil || len(p.AgentApprovalPaths) > 0,
 		rules.RequiredWorkflows:    len(p.Workflows) > 0,
+		rules.ReviewTier:           len(p.TierPaths) > 0 || p.TierApprovals != nil,
 	}
 	for r, on := range set {
 		if on && r != rule {
 			return invalid("rules", "a pull_request rule takes the review parameters, required_status_checks the check ones, "+
-				"merge_queue the queue ones, workflow_policy the agent_approval ones and required_workflows workflows")
+				"merge_queue the queue ones, workflow_policy the agent_approval ones, required_workflows workflows and review_tier "+
+				"tier_paths and tier_approvals")
 		}
 	}
 	return nil
@@ -148,6 +150,38 @@ func policyParams(p api.PullRequestRuleParameters) (rules.PolicyParams, error) {
 	return out, nil
 }
 
+func tierParamsAPI(p rules.TierParams) *api.PullRequestRuleParameters {
+	out := &api.PullRequestRuleParameters{TierPaths: []api.TierPaths{},
+		TierApprovals: &api.TierApprovals{Medium: p.Approvals.Medium, High: p.Approvals.High}}
+	for _, tp := range p.Paths {
+		out.TierPaths = append(out.TierPaths, api.TierPaths{Tier: api.TierPathsTier(tp.Tier), Paths: tp.Paths})
+	}
+	return out
+}
+
+// tierParams are a review_tier rule's: globs per tier, and approvals.
+func tierParams(p api.PullRequestRuleParameters) (rules.TierParams, error) {
+	out := rules.TierParams{Paths: []rules.TierPaths{}}
+	if p.TierApprovals != nil {
+		out.Approvals = rules.TierApprovals{Medium: p.TierApprovals.Medium, High: p.TierApprovals.High}
+	}
+	for _, tp := range p.TierPaths {
+		if !tp.Tier.Valid() {
+			return out, invalid("rules", "tier_paths' tier is medium or high")
+		}
+		for _, g := range tp.Paths {
+			if !rules.ValidPattern(g) {
+				return out, invalid("rules", "not a path pattern: "+g)
+			}
+		}
+		out.Paths = append(out.Paths, rules.TierPaths{Tier: string(tp.Tier), Paths: tp.Paths})
+	}
+	if len(out.Paths) == 0 && out.Approvals == (rules.TierApprovals{}) {
+		return out, invalid("rules", "review_tier sets parameters.tier_paths, parameters.tier_approvals or both")
+	}
+	return out, nil
+}
+
 func prParams(p api.PullRequestRuleParameters) rules.PullRequestParams {
 	return rules.PullRequestParams{RequiredApprovals: p.RequiredApprovingReviewCount, DismissStale: p.DismissStaleReviewsOnPush,
 		CodeOwners: p.RequireCodeOwnerReview, Threads: p.RequiredReviewThreadResolution}
@@ -182,6 +216,8 @@ func rulesetAPI(l layer, r db.Ruleset) api.Ruleset {
 			rule.Parameters = queueParamsAPI(*ps.MergeQueue)
 		case t == rules.WorkflowPolicy && ps.Policy != nil:
 			rule.Parameters = policyParamsAPI(*ps.Policy)
+		case t == rules.ReviewTier && ps.Tiers != nil:
+			rule.Parameters = tierParamsAPI(*ps.Tiers)
 		case t == rules.RequiredWorkflows && ps.Workflows != nil:
 			out := &api.PullRequestRuleParameters{Workflows: []api.RequiredWorkflow{}}
 			for _, w := range ps.Workflows.Workflows {
@@ -372,9 +408,27 @@ func (f *rulesetFields) set(ctx context.Context, l layer, cond *api.RulesetCondi
 					p = ps.Policy.Merge(p)
 				}
 				ps.Policy = &p
+			case rules.ReviewTier:
+				if r.Parameters == nil {
+					return invalid("rules", "review_tier sets parameters.tier_paths, parameters.tier_approvals or both")
+				}
+				if err := onlyParams(*r.Parameters, rules.ReviewTier); err != nil {
+					return err
+				}
+				p, err := tierParams(*r.Parameters)
+				if err != nil {
+					return err
+				}
+				if ps.Tiers != nil { // one ruleset's rules: combined
+					p.Paths = append(ps.Tiers.Paths, p.Paths...)
+					p.Approvals = rules.TierApprovals{Medium: max(p.Approvals.Medium, ps.Tiers.Approvals.Medium),
+						High: max(p.Approvals.High, ps.Tiers.Approvals.High)}
+				}
+				ps.Tiers = &p
 			default:
 				if r.Parameters != nil {
-					return invalid("rules", "only pull_request, required_status_checks, merge_queue, workflow_policy and required_workflows rules have parameters")
+					return invalid("rules", "only pull_request, required_status_checks, merge_queue, workflow_policy, required_workflows "+
+						"and review_tier rules have parameters")
 				}
 			}
 			if !slices.Contains(types, string(r.Type)) {

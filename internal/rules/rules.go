@@ -87,11 +87,15 @@ const (
 	// every push to a matching branch and every pull request into one; a
 	// pull request merges only once they've succeeded on its head.
 	RequiredWorkflows = "required_workflows"
+	// ReviewTier gives a pull request into a matching branch a review
+	// tier (S5, G6): its paths set a floor, the code graph can raise it,
+	// and merging needs the tier's approvals. It refuses no write.
+	ReviewTier = "review_tier"
 )
 
 // Types are the rule types, for validation.
 var Types = []string{Creation, UpdateRule, Deletion, NonFastForward, Agents, PullRequest, RequiredStatusChecks, MergeQueue,
-	RequiredLinearHistory, RequiredSignatures, WorkflowPolicy, RequiredWorkflows}
+	RequiredLinearHistory, RequiredSignatures, WorkflowPolicy, RequiredWorkflows, ReviewTier}
 
 // Ruleset is a ruleset as it applies to one caller on one repo.
 type Ruleset struct {
@@ -106,13 +110,110 @@ type Ruleset struct {
 	MergeQueue               *QueueParams
 	Policy                   *PolicyParams
 	Workflows                *WorkflowParams
+	Tiers                    *TierParams
 	Bypassed                 bool // the caller is one of its bypass actors
 }
 
 // SetParams sets the parameters of its rules that have them.
 func (rs *Ruleset) SetParams(ps Params) {
 	rs.PullRequest, rs.StatusChecks, rs.MergeQueue, rs.Policy = ps.PullRequest, ps.StatusChecks, ps.MergeQueue, ps.Policy
-	rs.Workflows = ps.Workflows
+	rs.Workflows, rs.Tiers = ps.Workflows, ps.Tiers
+}
+
+// Review tiers, least to most.
+const (
+	TierLow    = "low"
+	TierMedium = "medium"
+	TierHigh   = "high"
+)
+
+// TierRank orders the tiers: low 0, medium 1, high 2.
+func TierRank(t string) int {
+	switch t {
+	case TierMedium:
+		return 1
+	case TierHigh:
+		return 2
+	}
+	return 0
+}
+
+// TierParams are the review_tier rule's.
+type TierParams struct {
+	Paths     []TierPaths   `json:"tier_paths"`
+	Approvals TierApprovals `json:"tier_approvals"`
+}
+
+// TierPaths are the globs that set a pull request's tier to Tier at
+// least.
+type TierPaths struct {
+	Tier  string   `json:"tier"`
+	Paths []string `json:"paths"`
+}
+
+// TierApprovals are the approvals merging needs at each tier.
+type TierApprovals struct {
+	Medium int `json:"medium,omitempty"`
+	High   int `json:"high,omitempty"`
+}
+
+// For is the approvals at tier t.
+func (a TierApprovals) For(t string) int {
+	switch t {
+	case TierMedium:
+		return a.Medium
+	case TierHigh:
+		return a.High
+	}
+	return 0
+}
+
+// Floor is the highest tier whose globs match a changed path (low when
+// none does), and the paths that match each tier.
+func (p TierParams) Floor(changed []string) (string, map[string][]string) {
+	tier, matched := TierLow, map[string][]string{}
+	for _, f := range changed {
+		best := ""
+		for _, tp := range p.Paths {
+			if TierRank(tp.Tier) <= TierRank(best) {
+				continue
+			}
+			for _, g := range tp.Paths {
+				if Match(g, f) {
+					best = tp.Tier
+					break
+				}
+			}
+		}
+		if best == "" {
+			continue
+		}
+		matched[best] = append(matched[best], f)
+		if TierRank(best) > TierRank(tier) {
+			tier = best
+		}
+	}
+	return tier, matched
+}
+
+// TierRule is a review_tier rule that applies to a merge.
+type TierRule struct {
+	Hit
+	Params   TierParams
+	Bypassed bool
+}
+
+// TierRules are the review_tier rules that apply to a merge into ref.
+func TierRules(sets []Ruleset, repo Repo, ref string) []TierRule {
+	var out []TierRule
+	for _, rs := range sets {
+		if rs.Tiers == nil || !Applies(rs, repo, ref) {
+			continue
+		}
+		out = append(out, TierRule{Hit: Hit{RulesetID: rs.ID, Ruleset: rs.Name, Level: rs.Level, Rule: ReviewTier,
+			Evaluate: rs.Enforcement == "evaluate"}, Params: *rs.Tiers, Bypassed: rs.Bypassed})
+	}
+	return out
 }
 
 // WorkflowParams are the required_workflows rule's.
@@ -170,7 +271,7 @@ func RequiredFor(sets []Ruleset, repo Repo, ref string) []Required {
 type PolicyParams struct {
 	// AgentApproval is which agent runs wait for approval: never (the
 	// default), paths (those whose change touches AgentApprovalPaths) or
-	// always. Review tiers (S5) will refine paths.
+	// tier (all but runs of a low-tier pull request) or always.
 	AgentApproval      string   `json:"agent_approval,omitempty"`
 	AgentApprovalPaths []string `json:"agent_approval_paths,omitempty"`
 	// AgentOIDC lets an agent run's jobs ask for OIDC tokens (subject
@@ -187,7 +288,7 @@ type PolicyParams struct {
 }
 
 // Approval levels, least to most.
-var approvalLevel = map[string]int{"": 0, "never": 0, "paths": 1, "always": 2}
+var approvalLevel = map[string]int{"": 0, "never": 0, "paths": 1, "tier": 2, "always": 3}
 
 // Merge combines two policies, most restrictive: the stricter approval
 // (paths combined), OIDC and write permissions only if both grant them,
@@ -215,11 +316,15 @@ func (p PolicyParams) Merge(o PolicyParams) PolicyParams {
 }
 
 // NeedsApproval says an agent run whose change touches changed (all
-// unknown when !known) waits for approval under p.
-func (p PolicyParams) NeedsApproval(changed []string, known bool) bool {
+// unknown when !known), of a pull request at review tier tier ("" for a
+// run of no pull request, or one whose tier isn't known), waits for
+// approval under p.
+func (p PolicyParams) NeedsApproval(changed []string, known bool, tier string) bool {
 	switch p.AgentApproval {
 	case "always":
 		return true
+	case "tier":
+		return tier != TierLow
 	case "paths":
 		if !known {
 			return true
@@ -355,6 +460,7 @@ type Params struct {
 	MergeQueue   *QueueParams
 	Policy       *PolicyParams
 	Workflows    *WorkflowParams
+	Tiers        *TierParams
 }
 
 // ParseRules reads a ruleset's stored rules: their types, and the
@@ -394,6 +500,10 @@ func ParseRules(raw []byte) (types []string, ps Params) {
 			p := WorkflowParams{}
 			_ = json.Unmarshal(r.Parameters, &p)
 			ps.Workflows = &p
+		case ReviewTier:
+			p := TierParams{}
+			_ = json.Unmarshal(r.Parameters, &p)
+			ps.Tiers = &p
 		}
 	}
 	return types, ps
@@ -433,6 +543,12 @@ func EncodeRules(types []string, ps Params) []byte {
 			p := WorkflowParams{Workflows: []RequiredWorkflow{}}
 			if ps.Workflows != nil {
 				p = *ps.Workflows
+			}
+			params = p
+		case ReviewTier:
+			p := TierParams{Paths: []TierPaths{}}
+			if ps.Tiers != nil {
+				p = *ps.Tiers
 			}
 			params = p
 		default:

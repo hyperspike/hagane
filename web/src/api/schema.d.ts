@@ -5246,6 +5246,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/repos/{owner}/{repo}/pulls/{number}/review-tier": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Get a pull request's review tier
+         * @description How closely the pull request needs reviewing: low, medium or high.
+         *     The review_tier rules of the rulesets on its base branch set a floor
+         *     by the paths it changes, and its impact on the base branch's code
+         *     graph can only raise it:
+         *       - medium when a changed declaration is used from another file, or
+         *         the change touches two or more communities;
+         *       - high at 25 or more dependents, 10 or more dependent files or four
+         *         or more communities, or when it deletes a test file.
+         *
+         *     The tier is computed whether or not a review_tier rule applies:
+         *     `rulesets` is empty when none does, and then nothing enforces it.
+         *     `required_approvals` is what merging needs at this tier (the most of
+         *     the review_tier rules' count for it and the pull_request rules'), and
+         *     `approvals` what it has, counted as the merge check counts them.
+         */
+        get: operations["getPullReviewTier"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/user/approvals": {
         parameters: {
             query?: never;
@@ -5391,12 +5429,16 @@ export interface components {
             /** @description required_workflows' workflows. */
             workflows?: components["schemas"]["RequiredWorkflow"][];
             /**
-             * @description workflow_policy's: which agent runs wait for approval (repo.actions.approve), like an untrusted fork's. never (the default); paths, those whose push or pull request changes a path matching agent_approval_paths (or whose change isn't known, such as a new branch's first push); always. An agent run is approved once; a rerun of one that wasn't waits again.
+             * @description workflow_policy's: which agent runs wait for approval (repo.actions.approve), like an untrusted fork's. never (the default); paths, those whose push or pull request changes a path matching agent_approval_paths (or whose change isn't known, such as a new branch's first push); tier, all but those of a pull request whose review tier is low (getPullReviewTier), so an agent's push with no pull request waits; always. Combined, the stricter wins: never, paths, tier, always. An agent run is approved once; a rerun of one that wasn't waits again.
              * @enum {string}
              */
-            agent_approval?: "never" | "paths" | "always";
+            agent_approval?: "never" | "paths" | "tier" | "always";
             /** @description workflow_policy's, for agent_approval paths: globs (* within a segment, ** across). */
             agent_approval_paths?: string[];
+            /** @description review_tier's: the floor of a pull request's tier is the highest whose paths match a path it changes; low when none does. */
+            tier_paths?: components["schemas"]["TierPaths"][];
+            /** @description review_tier's: the approvals a pull request needs to merge at each tier. The most of these and a pull_request rule's count applies; a low pull request needs only the pull_request rule's. */
+            tier_approvals?: components["schemas"]["TierApprovals"];
         };
         RequiredStatusCheck: {
             /** @description A commit status's context. */
@@ -5410,6 +5452,16 @@ export interface components {
             path: string;
             /** @description A commit's full sha, or a tag as refs/tags/NAME; never a branch, so what runs can't change without the rule changing (a tag can be moved, by whoever may write the source repo's tags). */
             ref: string;
+        };
+        TierPaths: {
+            /** @enum {string} */
+            tier: "medium" | "high";
+            /** @description Globs, as agent_approval_paths': * within a segment, ** across. */
+            paths: string[];
+        };
+        TierApprovals: {
+            medium?: number;
+            high?: number;
         };
         /** @enum {string} */
         StatusState: "pending" | "success" | "failure" | "error";
@@ -5441,10 +5493,10 @@ export interface components {
         };
         MergeBlocker: {
             /**
-             * @description New kinds may be added: show an unknown one by its message. status_checks: a required status hasn't succeeded on the head; behind: a strict required_status_checks rule needs the head up to date with the base.
+             * @description New kinds may be added: show an unknown one by its message. status_checks: a required status hasn't succeeded on the head; behind: a strict required_status_checks rule needs the head up to date with the base; review_tier: a review_tier rule needs more approvals at the pull request's tier (getPullReviewTier).
              * @enum {string}
              */
-            kind: "approvals" | "changes_requested" | "code_owners" | "threads" | "status_checks" | "behind";
+            kind: "approvals" | "changes_requested" | "code_owners" | "threads" | "status_checks" | "behind" | "review_tier";
             message: string;
             ruleset: string;
             /** Format: uuid */
@@ -5453,6 +5505,66 @@ export interface components {
             evaluate: boolean;
             /** @description You are one of its bypass actors; this doesn't block you. */
             bypassed: boolean;
+        };
+        /**
+         * @description How closely a change needs reviewing, least to most.
+         * @enum {string}
+         */
+        ReviewTier: "low" | "medium" | "high";
+        /** @description A pull request's review tier, and why (getPullReviewTier). */
+        PullReviewTier: {
+            /** @description The tier: the floor, or higher if the graph raised it. */
+            tier: components["schemas"]["ReviewTier"];
+            /** @description What the review_tier rules' paths set: low when none matches. */
+            floor: components["schemas"]["ReviewTier"];
+            /** @description The rulesets whose review_tier rule applies to the base branch, by name. Empty: none does, and the tier is advisory. */
+            rulesets: string[];
+            /** @description What set or raised the tier, highest first. */
+            reasons: components["schemas"]["ReviewTierReason"][];
+            graph: components["schemas"]["ReviewTierGraph"];
+            /** @description Approvals merging needs at this tier: the most of the applicable review_tier rules' count for it and the pull_request rules' count. */
+            required_approvals: number;
+            /** @description Approvals it has, counted as the merge check counts them. */
+            approvals: number;
+            base_sha: string;
+            head_sha: string;
+        };
+        ReviewTierReason: {
+            /** @enum {string} */
+            source: "path" | "graph";
+            tier: components["schemas"]["ReviewTier"];
+            summary: string;
+            /** @description The ruleset whose tier_paths matched, for a path reason. */
+            ruleset?: string;
+            /** @description The changed paths behind it, at most 20. */
+            paths?: string[];
+            /** @description How many there are in all. */
+            paths_count?: number;
+        };
+        /** @description The graph's part in the tier. */
+        ReviewTierGraph: {
+            /**
+             * @description used: the base branch's graph was read. not_built: it has none,
+             *     so the graph raised nothing. building: a build of the base or head
+             *     branch is queued or running, so the tier may change. failed: the
+             *     newest build of one of them failed (build_ref, build_error).
+             * @enum {string}
+             */
+            state: "used" | "not_built" | "building" | "failed";
+            /**
+             * @description As GraphImpact's.
+             * @enum {string}
+             */
+            mode?: "graph" | "files";
+            base_commit_id?: string;
+            /** @description The branch whose build is queued, running or failed. */
+            build_ref?: string;
+            build_error?: string;
+            dependents: number;
+            dependent_files: number;
+            communities: number;
+            /** @description Test files the change deletes, at most 20. */
+            deleted_tests: string[];
         };
         PullTeamRef: {
             slug: string;
@@ -7322,6 +7434,33 @@ export interface components {
         };
         GraphBranchList: {
             branches: components["schemas"]["GraphBranch"][];
+            /** @description Branches whose graph is queued, building or failed: a graph listed in branches trails its branch until its build is done. */
+            builds: components["schemas"]["GraphBuild"][];
+        };
+        /** @description A branch's graph build that isn't done. */
+        GraphBuild: {
+            ref: string;
+            /** @description The branch head being built; empty when the branch is gone and its graph is being dropped. */
+            commit_id: string;
+            /**
+             * @description failed: it is retried later, with backoff, and after six failures waits for the next push.
+             * @enum {string}
+             */
+            state: "queued" | "building" | "failed";
+            attempts: number;
+            last_error: string;
+            /** Format: date-time */
+            queued_at: string;
+            /**
+             * Format: date-time
+             * @description While building.
+             */
+            started_at?: string;
+            /**
+             * Format: date-time
+             * @description When failed.
+             */
+            failed_at?: string;
         };
         /** @description Nodes of a branch's graph, best first. */
         GraphNodeList: {
@@ -7734,7 +7873,7 @@ export interface components {
             ref: string;
             commit_id: string;
             findings: components["schemas"]["GraphFinding"][];
-            /** @description Per tool and rule, every finding that matched, not only those listed. */
+            /** @description Per tool and rule, the branch's unsuppressed findings, whatever the request's filters: the whole branch beside the page listed. */
             counts: components["schemas"]["GraphFindingCount"][];
             baseline_ref?: string;
             /** @description With a baseline: the matching findings it doesn't have. */
@@ -8014,13 +8153,16 @@ export interface components {
              *     workflows its parameters name run, from their own repositories at
              *     their pinned refs, on every push to a matching branch and every pull
              *     request into one, whatever the repo's files say; a pull request
-             *     merges only once each has succeeded on its head. Over git, creation and update are told apart
+             *     merges only once each has succeeded on its head. review_tier: a
+             *     pull request into a matching branch gets a review tier
+             *     (getPullReviewTier), whose floor its tier_paths set, and needs
+             *     tier_approvals' approvals at that tier to merge; it refuses no push. Over git, creation and update are told apart
              *     only when gitdb runs Hagane's policy hook; without it, either
              *     refuses any write to a matching ref.
              * @enum {string}
              */
-            type: "creation" | "update" | "deletion" | "non_fast_forward" | "agents" | "pull_request" | "required_status_checks" | "merge_queue" | "required_linear_history" | "required_signatures" | "workflow_policy" | "required_workflows";
-            /** @description The pull_request rule's (the review fields), the required_status_checks rule's (the check fields), the merge_queue rule's (the queue fields), the workflow_policy rule's (agent_approval and agent_approval_paths) or the required_workflows rule's (workflows); no other rule has any. */
+            type: "creation" | "update" | "deletion" | "non_fast_forward" | "agents" | "pull_request" | "required_status_checks" | "merge_queue" | "required_linear_history" | "required_signatures" | "workflow_policy" | "required_workflows" | "review_tier";
+            /** @description The pull_request rule's (the review fields), the required_status_checks rule's (the check fields), the merge_queue rule's (the queue fields), the workflow_policy rule's (agent_approval and agent_approval_paths) or the required_workflows rule's (workflows) or the review_tier rule's (tier_paths, tier_approvals); no other rule has any. */
             parameters?: components["schemas"]["PullRequestRuleParameters"];
         };
         /** @description Exempt from this ruleset. Agents never are. */
@@ -17961,6 +18103,33 @@ export interface operations {
                 };
             };
             304: components["responses"]["NotModifiedResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getPullReviewTier: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The review tier. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PullReviewTier"];
+                };
+            };
             404: components["responses"]["NotFoundResponse"];
             default: components["responses"]["ErrorResponse"];
         };

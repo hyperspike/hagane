@@ -131,6 +131,31 @@ type Grants struct {
   - removing a deleted repo's graphs;
   - a build's status in the API.
 
+### 3.3 What G6 decided: review tiers
+
+*Backend done; the UI is the UI session's, on its own branch.*
+
+A pull request's **review tier** is `low`, `medium` or `high` (architecture §5, row 11). Path rules set the floor, and the graph can only raise it.
+
+- **Path rules are a ruleset rule,** `review_tier`, on the base branch:
+  - `tier_paths`: globs per tier, as `agent_approval_paths` has them (`*` within a segment, `**` across). The floor is the highest tier whose globs match a changed path; with none, it's `low`.
+  - `tier_approvals`: the approvals a `medium` or `high` pull request needs to merge. Approval counts combine by max: a tier's count raises a `pull_request` rule's count and never lowers it, and a `low` pull request needs only the `pull_request` rule's.
+- **The graph raises,** from the pull request's impact on the base branch's graph:
+  - `medium` when a declaration in another file depends on what it changes, or the change touches two or more communities;
+  - `high` at 25 or more dependents, 10 or more dependent files, or four or more communities, or when the change deletes a test file.
+  
+  Nodes don't record what's exported, so "an exported symbol changed" is counted as a dependent in another file.
+- **Reading it:** `getPullReviewTier` (`repo.pulls.read`; agents may call it, and it's an MCP tool). It returns:
+  - the tier and the floor;
+  - `rulesets`, naming the rules that apply. It's always computed, and is advisory when `rulesets` is empty;
+  - the reasons, highest first, with at most 20 paths each and a `paths_count`;
+  - the graph's figures, with a `state`: `used`, `not_built`, `building` (a build of the base or head is still to come, so the tier may change) or `failed`, with the build's error;
+  - `required_approvals`, and `approvals`, counted by the same code as the merge check.
+- **Using it:**
+  - Merging enforces `tier_approvals`, as a `review_tier` merge blocker.
+  - `workflow_policy` gains `agent_approval: tier`: an agent's runs wait unless its pull request is `low`, and an agent's push with no pull request waits. When policies combine, the stricter wins: never, paths, tier, always.
+- **Build status:** `listGraphBranches` gains `builds`: the branches queued, building or failed, each with its attempts, last error, and when it was queued, started and failed (00075).
+
 ## 4. Milestones
 
 | # | What | Done when |
@@ -141,7 +166,7 @@ type Grants struct {
 | G4 | **Hagane serves the graph.** The graph database pool in `hagane serve`, the spec operations and generated MCP tools (porting the wording and formatting of Codeboard's graph tools, in its history). **The client is redone on Hagane:** Hagane tokens, no uploads, no agent identity or signal inbox, and its local index for unpushed work. Until then the client's server features have no server. | An agent asks Hagane's MCP for a repo's dependents with its own token, and is refused another org's repo. |
 | G4s | **Code search.** Grep and semantic search over a branch's graph, as operations and MCP tools (§3.1). | Grep finds a line at the graph's commit in its declaration; semantic search ranks embedded symbols once G5 writes their embeddings. |
 | G5 | **The builder.** On push events from the outbox: read the tree from gitdb, extract, write the graph, and embed its symbols for semantic search (§3.2). | A push to Hagane shows up in the graph within a minute, with no client. |
-| G6 | **Review tiers and the UI.** The classifier on `graph_impact`; the graph pages in the SPA. | Architecture §5, row 11. |
+| G6 | **Review tiers and the UI.** The classifier on `graph_impact`; the graph pages in the SPA (§3.3). | Architecture §5, row 11. |
 
 ## 5. Open questions
 

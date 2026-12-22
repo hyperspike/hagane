@@ -314,7 +314,11 @@ func (s *Server) triggerRuns(ctx context.Context, svc *actions.Service, ev db.Ac
 					return err
 				}
 			}
-			approval = pol.NeedsApproval(files, known)
+			tier := ""
+			if pol.AgentApproval == "tier" && t.event == "pull_request" {
+				tier = s.runTier(ctx, ev.RepoID, key, ev.DefaultBranch, t)
+			}
+			approval = pol.NeedsApproval(files, known, tier)
 		}
 	}
 	planned, err := actions.PlanGranted(wfs, actions.Event{Name: t.event, Action: t.action, Ref: matchRef, Git: gh,

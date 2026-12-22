@@ -429,6 +429,27 @@ func (e FileStatStatus) Valid() bool {
 	}
 }
 
+// Defines values for GraphBuildState.
+const (
+	BuildBuilding GraphBuildState = "building"
+	BuildFailed   GraphBuildState = "failed"
+	BuildQueued   GraphBuildState = "queued"
+)
+
+// Valid indicates whether the value is a known member of the GraphBuildState enum.
+func (e GraphBuildState) Valid() bool {
+	switch e {
+	case BuildBuilding:
+		return true
+	case BuildFailed:
+		return true
+	case BuildQueued:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for GraphEdgeProvenance.
 const (
 	GraphEdgeProvenanceAmbiguous GraphEdgeProvenance = "ambiguous"
@@ -684,6 +705,7 @@ const (
 	BlockerBehind           MergeBlockerKind = "behind"
 	BlockerChangesRequested MergeBlockerKind = "changes_requested"
 	BlockerCodeOwners       MergeBlockerKind = "code_owners"
+	BlockerReviewTier       MergeBlockerKind = "review_tier"
 	BlockerStatusChecks     MergeBlockerKind = "status_checks"
 	BlockerThreads          MergeBlockerKind = "threads"
 )
@@ -698,6 +720,8 @@ func (e MergeBlockerKind) Valid() bool {
 	case BlockerChangesRequested:
 		return true
 	case BlockerCodeOwners:
+		return true
+	case BlockerReviewTier:
 		return true
 	case BlockerStatusChecks:
 		return true
@@ -908,6 +932,7 @@ const (
 	AgentApprovalAlways PullRequestRuleParametersAgentApproval = "always"
 	AgentApprovalNever  PullRequestRuleParametersAgentApproval = "never"
 	AgentApprovalPaths  PullRequestRuleParametersAgentApproval = "paths"
+	AgentApprovalTier   PullRequestRuleParametersAgentApproval = "tier"
 )
 
 // Valid indicates whether the value is a known member of the PullRequestRuleParametersAgentApproval enum.
@@ -918,6 +943,8 @@ func (e PullRequestRuleParametersAgentApproval) Valid() bool {
 	case AgentApprovalNever:
 		return true
 	case AgentApprovalPaths:
+		return true
+	case AgentApprovalTier:
 		return true
 	default:
 		return false
@@ -1062,6 +1089,87 @@ func (e ReviewDecision) Valid() bool {
 	}
 }
 
+// Defines values for ReviewTier.
+const (
+	TierHigh   ReviewTier = "high"
+	TierLow    ReviewTier = "low"
+	TierMedium ReviewTier = "medium"
+)
+
+// Valid indicates whether the value is a known member of the ReviewTier enum.
+func (e ReviewTier) Valid() bool {
+	switch e {
+	case TierHigh:
+		return true
+	case TierLow:
+		return true
+	case TierMedium:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ReviewTierGraphMode.
+const (
+	TierModeFiles ReviewTierGraphMode = "files"
+	TierModeGraph ReviewTierGraphMode = "graph"
+)
+
+// Valid indicates whether the value is a known member of the ReviewTierGraphMode enum.
+func (e ReviewTierGraphMode) Valid() bool {
+	switch e {
+	case TierModeFiles:
+		return true
+	case TierModeGraph:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ReviewTierGraphState.
+const (
+	TierGraphBuilding ReviewTierGraphState = "building"
+	TierGraphFailed   ReviewTierGraphState = "failed"
+	TierGraphNotBuilt ReviewTierGraphState = "not_built"
+	TierGraphUsed     ReviewTierGraphState = "used"
+)
+
+// Valid indicates whether the value is a known member of the ReviewTierGraphState enum.
+func (e ReviewTierGraphState) Valid() bool {
+	switch e {
+	case TierGraphBuilding:
+		return true
+	case TierGraphFailed:
+		return true
+	case TierGraphNotBuilt:
+		return true
+	case TierGraphUsed:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ReviewTierReasonSource.
+const (
+	TierByGraph ReviewTierReasonSource = "graph"
+	TierByPath  ReviewTierReasonSource = "path"
+)
+
+// Valid indicates whether the value is a known member of the ReviewTierReasonSource enum.
+func (e ReviewTierReasonSource) Valid() bool {
+	switch e {
+	case TierByGraph:
+		return true
+	case TierByPath:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for RoleLevel.
 const (
 	RoleLevelEnterprise RoleLevel = "enterprise"
@@ -1140,6 +1248,7 @@ const (
 	RequiredStatusChecks  RulesetRuleType = "required_status_checks"
 	RuleMergeQueue        RulesetRuleType = "merge_queue"
 	RuleRequiredWorkflows RulesetRuleType = "required_workflows"
+	RuleReviewTier        RulesetRuleType = "review_tier"
 	RuleWorkflowPolicy    RulesetRuleType = "workflow_policy"
 	Update                RulesetRuleType = "update"
 )
@@ -1166,6 +1275,8 @@ func (e RulesetRuleType) Valid() bool {
 	case RuleMergeQueue:
 		return true
 	case RuleRequiredWorkflows:
+		return true
+	case RuleReviewTier:
 		return true
 	case RuleWorkflowPolicy:
 		return true
@@ -1371,6 +1482,24 @@ func (e TeamRole) Valid() bool {
 	case Maintainer:
 		return true
 	case Member:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TierPathsTier.
+const (
+	TierPathsHigh   TierPathsTier = "high"
+	TierPathsMedium TierPathsTier = "medium"
+)
+
+// Valid indicates whether the value is a known member of the TierPathsTier enum.
+func (e TierPathsTier) Valid() bool {
+	switch e {
+	case TierPathsHigh:
+		return true
+	case TierPathsMedium:
 		return true
 	default:
 		return false
@@ -3667,7 +3796,33 @@ type GraphBranch struct {
 // GraphBranchList defines model for GraphBranchList.
 type GraphBranchList struct {
 	Branches []GraphBranch `json:"branches"`
+
+	// Builds Branches whose graph is queued, building or failed: a graph listed in branches trails its branch until its build is done.
+	Builds []GraphBuild `json:"builds"`
 }
+
+// GraphBuild A branch's graph build that isn't done.
+type GraphBuild struct {
+	Attempts int `json:"attempts"`
+
+	// CommitId The branch head being built; empty when the branch is gone and its graph is being dropped.
+	CommitId string `json:"commit_id"`
+
+	// FailedAt When failed.
+	FailedAt  *time.Time `json:"failed_at,omitempty"`
+	LastError string     `json:"last_error"`
+	QueuedAt  time.Time  `json:"queued_at"`
+	Ref       string     `json:"ref"`
+
+	// StartedAt While building.
+	StartedAt *time.Time `json:"started_at,omitempty"`
+
+	// State failed: it is retried later, with backoff, and after six failures waits for the next push.
+	State GraphBuildState `json:"state"`
+}
+
+// GraphBuildState failed: it is retried later, with backoff, and after six failures waits for the next push.
+type GraphBuildState string
 
 // GraphChangePartner A file that usually changes with a changed one, which the change leaves alone.
 type GraphChangePartner struct {
@@ -3937,7 +4092,7 @@ type GraphFindingList struct {
 	BaselineRef *string `json:"baseline_ref,omitempty"`
 	CommitId    string  `json:"commit_id"`
 
-	// Counts Per tool and rule, every finding that matched, not only those listed.
+	// Counts Per tool and rule, the branch's unsuppressed findings, whatever the request's filters: the whole branch beside the page listed.
 	Counts   []GraphFindingCount `json:"counts"`
 	Findings []GraphFinding      `json:"findings"`
 
@@ -4808,14 +4963,14 @@ type MergeBlocker struct {
 	// Evaluate The ruleset is in evaluate mode; this only reports.
 	Evaluate bool `json:"evaluate"`
 
-	// Kind New kinds may be added: show an unknown one by its message. status_checks: a required status hasn't succeeded on the head; behind: a strict required_status_checks rule needs the head up to date with the base.
+	// Kind New kinds may be added: show an unknown one by its message. status_checks: a required status hasn't succeeded on the head; behind: a strict required_status_checks rule needs the head up to date with the base; review_tier: a review_tier rule needs more approvals at the pull request's tier (getPullReviewTier).
 	Kind      MergeBlockerKind   `json:"kind"`
 	Message   string             `json:"message"`
 	Ruleset   string             `json:"ruleset"`
 	RulesetId openapi_types.UUID `json:"ruleset_id"`
 }
 
-// MergeBlockerKind New kinds may be added: show an unknown one by its message. status_checks: a required status hasn't succeeded on the head; behind: a strict required_status_checks rule needs the head up to date with the base.
+// MergeBlockerKind New kinds may be added: show an unknown one by its message. status_checks: a required status hasn't succeeded on the head; behind: a strict required_status_checks rule needs the head up to date with the base; review_tier: a review_tier rule needs more approvals at the pull request's tier (getPullReviewTier).
 type MergeBlockerKind string
 
 // MergeMethod merge: a merge commit. squash: one commit of the change. rebase: the
@@ -5217,7 +5372,7 @@ type PullPage struct {
 
 // PullRequestRuleParameters defines model for PullRequestRuleParameters.
 type PullRequestRuleParameters struct {
-	// AgentApproval workflow_policy's: which agent runs wait for approval (repo.actions.approve), like an untrusted fork's. never (the default); paths, those whose push or pull request changes a path matching agent_approval_paths (or whose change isn't known, such as a new branch's first push); always. An agent run is approved once; a rerun of one that wasn't waits again.
+	// AgentApproval workflow_policy's: which agent runs wait for approval (repo.actions.approve), like an untrusted fork's. never (the default); paths, those whose push or pull request changes a path matching agent_approval_paths (or whose change isn't known, such as a new branch's first push); tier, all but those of a pull request whose review tier is low (getPullReviewTier), so an agent's push with no pull request waits; always. Combined, the stricter wins: never, paths, tier, always. An agent run is approved once; a rerun of one that wasn't waits again.
 	AgentApproval *PullRequestRuleParametersAgentApproval `json:"agent_approval,omitempty"`
 
 	// AgentApprovalPaths workflow_policy's, for agent_approval paths: globs (* within a segment, ** across).
@@ -5250,11 +5405,17 @@ type PullRequestRuleParameters struct {
 	// StrictRequiredStatusChecksPolicy required_status_checks': the head must also have every commit of the base, so the checks ran on what will merge.
 	StrictRequiredStatusChecksPolicy *bool `json:"strict_required_status_checks_policy,omitempty"`
 
+	// TierApprovals review_tier's: the approvals a pull request needs to merge at each tier. The most of these and a pull_request rule's count applies; a low pull request needs only the pull_request rule's.
+	TierApprovals *TierApprovals `json:"tier_approvals,omitempty"`
+
+	// TierPaths review_tier's: the floor of a pull request's tier is the highest whose paths match a path it changes; low when none does.
+	TierPaths *[]TierPaths `json:"tier_paths,omitempty"`
+
 	// Workflows required_workflows' workflows.
 	Workflows *[]RequiredWorkflow `json:"workflows,omitempty"`
 }
 
-// PullRequestRuleParametersAgentApproval workflow_policy's: which agent runs wait for approval (repo.actions.approve), like an untrusted fork's. never (the default); paths, those whose push or pull request changes a path matching agent_approval_paths (or whose change isn't known, such as a new branch's first push); always. An agent run is approved once; a rerun of one that wasn't waits again.
+// PullRequestRuleParametersAgentApproval workflow_policy's: which agent runs wait for approval (repo.actions.approve), like an untrusted fork's. never (the default); paths, those whose push or pull request changes a path matching agent_approval_paths (or whose change isn't known, such as a new branch's first push); tier, all but those of a pull request whose review tier is low (getPullReviewTier), so an agent's push with no pull request waits; always. Combined, the stricter wins: never, paths, tier, always. An agent run is approved once; a rerun of one that wasn't waits again.
 type PullRequestRuleParametersAgentApproval string
 
 // PullReview defines model for PullReview.
@@ -5349,6 +5510,32 @@ type PullReviewPage struct {
 
 // PullReviewState pending: not yet submitted, and seen only by its author.
 type PullReviewState string
+
+// PullReviewTier A pull request's review tier, and why (getPullReviewTier).
+type PullReviewTier struct {
+	// Approvals Approvals it has, counted as the merge check counts them.
+	Approvals int    `json:"approvals"`
+	BaseSha   string `json:"base_sha"`
+
+	// Floor What the review_tier rules' paths set: low when none matches.
+	Floor ReviewTier `json:"floor"`
+
+	// Graph The graph's part in the tier.
+	Graph   ReviewTierGraph `json:"graph"`
+	HeadSha string          `json:"head_sha"`
+
+	// Reasons What set or raised the tier, highest first.
+	Reasons []ReviewTierReason `json:"reasons"`
+
+	// RequiredApprovals Approvals merging needs at this tier: the most of the applicable review_tier rules' count for it and the pull_request rules' count.
+	RequiredApprovals int `json:"required_approvals"`
+
+	// Rulesets The rulesets whose review_tier rule applies to the base branch, by name. Empty: none does, and the tier is advisory.
+	Rulesets []string `json:"rulesets"`
+
+	// Tier The tier: the floor, or higher if the graph raised it.
+	Tier ReviewTier `json:"tier"`
+}
 
 // PullReviewerLogins At least one reviewer or team.
 type PullReviewerLogins struct {
@@ -5512,6 +5699,62 @@ type ReviewCommentDraftSide string
 // approves.
 type ReviewDecision string
 
+// ReviewTier How closely a change needs reviewing, least to most.
+type ReviewTier string
+
+// ReviewTierGraph The graph's part in the tier.
+type ReviewTierGraph struct {
+	BaseCommitId *string `json:"base_commit_id,omitempty"`
+	BuildError   *string `json:"build_error,omitempty"`
+
+	// BuildRef The branch whose build is queued, running or failed.
+	BuildRef    *string `json:"build_ref,omitempty"`
+	Communities int     `json:"communities"`
+
+	// DeletedTests Test files the change deletes, at most 20.
+	DeletedTests   []string `json:"deleted_tests"`
+	DependentFiles int      `json:"dependent_files"`
+	Dependents     int      `json:"dependents"`
+
+	// Mode As GraphImpact's.
+	Mode *ReviewTierGraphMode `json:"mode,omitempty"`
+
+	// State used: the base branch's graph was read. not_built: it has none,
+	// so the graph raised nothing. building: a build of the base or head
+	// branch is queued or running, so the tier may change. failed: the
+	// newest build of one of them failed (build_ref, build_error).
+	State ReviewTierGraphState `json:"state"`
+}
+
+// ReviewTierGraphMode As GraphImpact's.
+type ReviewTierGraphMode string
+
+// ReviewTierGraphState used: the base branch's graph was read. not_built: it has none,
+// so the graph raised nothing. building: a build of the base or head
+// branch is queued or running, so the tier may change. failed: the
+// newest build of one of them failed (build_ref, build_error).
+type ReviewTierGraphState string
+
+// ReviewTierReason defines model for ReviewTierReason.
+type ReviewTierReason struct {
+	// Paths The changed paths behind it, at most 20.
+	Paths *[]string `json:"paths,omitempty"`
+
+	// PathsCount How many there are in all.
+	PathsCount *int `json:"paths_count,omitempty"`
+
+	// Ruleset The ruleset whose tier_paths matched, for a path reason.
+	Ruleset *string                `json:"ruleset,omitempty"`
+	Source  ReviewTierReasonSource `json:"source"`
+	Summary string                 `json:"summary"`
+
+	// Tier How closely a change needs reviewing, least to most.
+	Tier ReviewTier `json:"tier"`
+}
+
+// ReviewTierReasonSource defines model for ReviewTierReason.Source.
+type ReviewTierReasonSource string
+
 // Role defines model for Role.
 type Role struct {
 	// Builtin A preset from the spec: it can't be changed or deleted.
@@ -5588,7 +5831,7 @@ type RulesetPage struct {
 
 // RulesetRule defines model for RulesetRule.
 type RulesetRule struct {
-	// Parameters The pull_request rule's (the review fields), the required_status_checks rule's (the check fields), the merge_queue rule's (the queue fields), the workflow_policy rule's (agent_approval and agent_approval_paths) or the required_workflows rule's (workflows); no other rule has any.
+	// Parameters The pull_request rule's (the review fields), the required_status_checks rule's (the check fields), the merge_queue rule's (the queue fields), the workflow_policy rule's (agent_approval and agent_approval_paths) or the required_workflows rule's (workflows) or the review_tier rule's (tier_paths, tier_approvals); no other rule has any.
 	Parameters *PullRequestRuleParameters `json:"parameters,omitempty"`
 
 	// Type creation: nobody may create a matching ref. update: nobody may move
@@ -5613,7 +5856,10 @@ type RulesetRule struct {
 	// workflows its parameters name run, from their own repositories at
 	// their pinned refs, on every push to a matching branch and every pull
 	// request into one, whatever the repo's files say; a pull request
-	// merges only once each has succeeded on its head. Over git, creation and update are told apart
+	// merges only once each has succeeded on its head. review_tier: a
+	// pull request into a matching branch gets a review tier
+	// (getPullReviewTier), whose floor its tier_paths set, and needs
+	// tier_approvals' approvals at that tier to merge; it refuses no push. Over git, creation and update are told apart
 	// only when gitdb runs Hagane's policy hook; without it, either
 	// refuses any write to a matching ref.
 	Type RulesetRuleType `json:"type"`
@@ -5641,7 +5887,10 @@ type RulesetRule struct {
 // workflows its parameters name run, from their own repositories at
 // their pinned refs, on every push to a matching branch and every pull
 // request into one, whatever the repo's files say; a pull request
-// merges only once each has succeeded on its head. Over git, creation and update are told apart
+// merges only once each has succeeded on its head. review_tier: a
+// pull request into a matching branch gets a review tier
+// (getPullReviewTier), whose floor its tier_paths set, and needs
+// tier_approvals' approvals at that tier to merge; it refuses no push. Over git, creation and update are told apart
 // only when gitdb runs Hagane's policy hook; without it, either
 // refuses any write to a matching ref.
 type RulesetRuleType string
@@ -5894,6 +6143,22 @@ type TeamRepositoryPage struct {
 
 // TeamRole A maintainer manages the team's members, name and description. Members from an IdP group are members.
 type TeamRole string
+
+// TierApprovals defines model for TierApprovals.
+type TierApprovals struct {
+	High   *int `json:"high,omitempty"`
+	Medium *int `json:"medium,omitempty"`
+}
+
+// TierPaths defines model for TierPaths.
+type TierPaths struct {
+	// Paths Globs, as agent_approval_paths': * within a segment, ** across.
+	Paths []string      `json:"paths"`
+	Tier  TierPathsTier `json:"tier"`
+}
+
+// TierPathsTier defines model for TierPaths.Tier.
+type TierPathsTier string
 
 // TimelineItem One entry in an issue's history, oldest first. kind comment carries
 // comment; the others carry actor and what changed in data:
@@ -11372,6 +11637,26 @@ type ClientInterface interface {
 	//
 	// Corresponds with DELETE /repos/{owner}/{repo}/pulls/{number}/requested-teams/{team} (the `RemovePullTeamReviewRequest` operationId).
 	RemovePullTeamReviewRequest(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, team TeamParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetPullReviewTier Get a pull request's review tier
+	//
+	// How closely the pull request needs reviewing: low, medium or high.
+	// The review_tier rules of the rulesets on its base branch set a floor
+	// by the paths it changes, and its impact on the base branch's code
+	// graph can only raise it:
+	//   - medium when a changed declaration is used from another file, or
+	//     the change touches two or more communities;
+	//   - high at 25 or more dependents, 10 or more dependent files or four
+	//     or more communities, or when it deletes a test file.
+	//
+	// The tier is computed whether or not a review_tier rule applies:
+	// `rulesets` is empty when none does, and then nothing enforces it.
+	// `required_approvals` is what merging needs at this tier (the most of
+	// the review_tier rules' count for it and the pull_request rules'), and
+	// `approvals` what it has, counted as the merge check counts them.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/pulls/{number}/review-tier (the `GetPullReviewTier` operationId).
+	GetPullReviewTier(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListPullReviews List a pull request's reviews
 	//
@@ -18237,6 +18522,36 @@ func (c *Client) RemovePullReviewRequest(ctx context.Context, owner OwnerParam, 
 // Corresponds with DELETE /repos/{owner}/{repo}/pulls/{number}/requested-teams/{team} (the `RemovePullTeamReviewRequest` operationId).
 func (c *Client) RemovePullTeamReviewRequest(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, team TeamParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewRemovePullTeamReviewRequestRequest(c.Server, owner, repo, number, team)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetPullReviewTier Get a pull request's review tier
+//
+// How closely the pull request needs reviewing: low, medium or high.
+// The review_tier rules of the rulesets on its base branch set a floor
+// by the paths it changes, and its impact on the base branch's code
+// graph can only raise it:
+//   - medium when a changed declaration is used from another file, or
+//     the change touches two or more communities;
+//   - high at 25 or more dependents, 10 or more dependent files or four
+//     or more communities, or when it deletes a test file.
+//
+// The tier is computed whether or not a review_tier rule applies:
+// `rulesets` is empty when none does, and then nothing enforces it.
+// `required_approvals` is what merging needs at this tier (the most of
+// the review_tier rules' count for it and the pull_request rules'), and
+// `approvals` what it has, counted as the merge check counts them.
+//
+// Corresponds with GET /repos/{owner}/{repo}/pulls/{number}/review-tier (the `GetPullReviewTier` operationId).
+func (c *Client) GetPullReviewTier(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetPullReviewTierRequest(c.Server, owner, repo, number)
 	if err != nil {
 		return nil, err
 	}
@@ -36069,6 +36384,54 @@ func NewRemovePullTeamReviewRequestRequest(server string, owner OwnerParam, repo
 	return req, nil
 }
 
+// NewGetPullReviewTierRequest constructs an http.Request for the GetPullReviewTier method
+func NewGetPullReviewTierRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "number", number, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/pulls/" + pathParam2 + "/review-tier"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewListPullReviewsRequest constructs an http.Request for the ListPullReviews method
 func NewListPullReviewsRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, params *ListPullReviewsParams) (*http.Request, error) {
 	var err error
@@ -41513,6 +41876,28 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with DELETE /repos/{owner}/{repo}/pulls/{number}/requested-teams/{team} (the `RemovePullTeamReviewRequest` operationId).
 	RemovePullTeamReviewRequestWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, team TeamParam, reqEditors ...RequestEditorFn) (*RemovePullTeamReviewRequestResponse, error)
+
+	// GetPullReviewTierWithResponse Get a pull request's review tier
+	//
+	// How closely the pull request needs reviewing: low, medium or high.
+	// The review_tier rules of the rulesets on its base branch set a floor
+	// by the paths it changes, and its impact on the base branch's code
+	// graph can only raise it:
+	//   - medium when a changed declaration is used from another file, or
+	//     the change touches two or more communities;
+	//   - high at 25 or more dependents, 10 or more dependent files or four
+	//     or more communities, or when it deletes a test file.
+	//
+	// The tier is computed whether or not a review_tier rule applies:
+	// `rulesets` is empty when none does, and then nothing enforces it.
+	// `required_approvals` is what merging needs at this tier (the most of
+	// the review_tier rules' count for it and the pull_request rules'), and
+	// `approvals` what it has, counted as the merge check counts them.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/pulls/{number}/review-tier (the `GetPullReviewTier` operationId).
+	GetPullReviewTierWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reqEditors ...RequestEditorFn) (*GetPullReviewTierResponse, error)
 
 	// ListPullReviewsWithResponse List a pull request's reviews
 	//
@@ -58243,6 +58628,61 @@ func (r RemovePullTeamReviewRequestResponse) ContentType() string {
 	return ""
 }
 
+type GetPullReviewTierResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *PullReviewTier
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetPullReviewTierResponse) GetJSON200() *PullReviewTier {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetPullReviewTierResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetPullReviewTierResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetPullReviewTierResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetPullReviewTierResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetPullReviewTierResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetPullReviewTierResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListPullReviewsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -65826,6 +66266,34 @@ func (c *ClientWithResponses) RemovePullTeamReviewRequestWithResponse(ctx contex
 		return nil, err
 	}
 	return ParseRemovePullTeamReviewRequestResponse(rsp)
+}
+
+// GetPullReviewTierWithResponse Get a pull request's review tier
+//
+// How closely the pull request needs reviewing: low, medium or high.
+// The review_tier rules of the rulesets on its base branch set a floor
+// by the paths it changes, and its impact on the base branch's code
+// graph can only raise it:
+//   - medium when a changed declaration is used from another file, or
+//     the change touches two or more communities;
+//   - high at 25 or more dependents, 10 or more dependent files or four
+//     or more communities, or when it deletes a test file.
+//
+// The tier is computed whether or not a review_tier rule applies:
+// `rulesets` is empty when none does, and then nothing enforces it.
+// `required_approvals` is what merging needs at this tier (the most of
+// the review_tier rules' count for it and the pull_request rules'), and
+// `approvals` what it has, counted as the merge check counts them.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/pulls/{number}/review-tier (the `GetPullReviewTier` operationId).
+func (c *ClientWithResponses) GetPullReviewTierWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reqEditors ...RequestEditorFn) (*GetPullReviewTierResponse, error) {
+	rsp, err := c.GetPullReviewTier(ctx, owner, repo, number, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetPullReviewTierResponse(rsp)
 }
 
 // ListPullReviewsWithResponse List a pull request's reviews
@@ -79592,6 +80060,46 @@ func ParseRemovePullTeamReviewRequestResponse(rsp *http.Response) (*RemovePullTe
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest Pull
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetPullReviewTierResponse parses an HTTP response from a GetPullReviewTierWithResponse call
+func ParseGetPullReviewTierResponse(rsp *http.Response) (*GetPullReviewTierResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetPullReviewTierResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest PullReviewTier
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}

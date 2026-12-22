@@ -195,6 +195,18 @@ func (g *FakeGit) push(repo, branch, message string, set map[string]string, who 
 	return r.branches[branch]
 }
 
+// PushDelete is Push deleting files.
+func (g *FakeGit) PushDelete(repo, branch, message string, del ...string) string {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	r := g.repos[repo]
+	old := r.branches[branch]
+	r.commit(fakeChange{branch: branch, message: message, del: del}, time.Date(2026, 12, 21, 0, 0, 0, 0, time.UTC))
+	r.gen++
+	g.record(repo, r, "git", 0, RefUpdate{Name: "refs/heads/" + branch, Old: old, New: r.branches[branch]})
+	return r.branches[branch]
+}
+
 // MoveAs points a branch at a commit it has, as a push by who would.
 func (g *FakeGit) MoveAs(repo, branch, to string, who int64) {
 	g.mu.Lock()

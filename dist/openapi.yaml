@@ -9915,6 +9915,45 @@ paths:
           $ref: '#/components/responses/NotFoundResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/pulls/{number}/review-tier:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/IssueNumberParam'
+    get:
+      operationId: getPullReviewTier
+      summary: Get a pull request's review tier
+      description: |
+        How closely the pull request needs reviewing: low, medium or high.
+        The review_tier rules of the rulesets on its base branch set a floor
+        by the paths it changes, and its impact on the base branch's code
+        graph can only raise it:
+          - medium when a changed declaration is used from another file, or
+            the change touches two or more communities;
+          - high at 25 or more dependents, 10 or more dependent files or four
+            or more communities, or when it deletes a test file.
+
+        The tier is computed whether or not a review_tier rule applies:
+        `rulesets` is empty when none does, and then nothing enforces it.
+        `required_approvals` is what merging needs at this tier (the most of
+        the review_tier rules' count for it and the pull_request rules'), and
+        `approvals` what it has, counted as the merge check counts them.
+      tags:
+        - pulls
+      x-permission: repo.pulls.read
+      x-surface: both
+      x-agent: allow
+      responses:
+        '200':
+          description: The review tier.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PullReviewTier'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /user/approvals:
     get:
       operationId: listMyApprovals
@@ -10787,13 +10826,15 @@ components:
           enum:
             - never
             - paths
+            - tier
             - always
           x-enum-varnames:
             - AgentApprovalNever
             - AgentApprovalPaths
+            - AgentApprovalTier
             - AgentApprovalAlways
           x-go-type-skip-optional-pointer: false
-          description: 'workflow_policy''s: which agent runs wait for approval (repo.actions.approve), like an untrusted fork''s. never (the default); paths, those whose push or pull request changes a path matching agent_approval_paths (or whose change isn''t known, such as a new branch''s first push); always. An agent run is approved once; a rerun of one that wasn''t waits again.'
+          description: 'workflow_policy''s: which agent runs wait for approval (repo.actions.approve), like an untrusted fork''s. never (the default); paths, those whose push or pull request changes a path matching agent_approval_paths (or whose change isn''t known, such as a new branch''s first push); tier, all but those of a pull request whose review tier is low (getPullReviewTier), so an agent''s push with no pull request waits; always. Combined, the stricter wins: never, paths, tier, always. An agent run is approved once; a rerun of one that wasn''t waits again.'
         agent_approval_paths:
           type: array
           maxItems: 50
@@ -10802,6 +10843,17 @@ components:
             minLength: 1
             maxLength: 255
           description: 'workflow_policy''s, for agent_approval paths: globs (* within a segment, ** across).'
+        tier_paths:
+          type: array
+          maxItems: 20
+          items:
+            $ref: '#/components/schemas/TierPaths'
+          description: 'review_tier''s: the floor of a pull request''s tier is the highest whose paths match a path it changes; low when none does.'
+        tier_approvals:
+          allOf:
+            - $ref: '#/components/schemas/TierApprovals'
+          x-go-type-skip-optional-pointer: false
+          description: 'review_tier''s: the approvals a pull request needs to merge at each tier. The most of these and a pull_request rule''s count applies; a low pull request needs only the pull_request rule''s.'
     RequiredStatusCheck:
       type: object
       required:
@@ -10832,6 +10884,40 @@ components:
           type: string
           pattern: ^([0-9a-f]{40}([0-9a-f]{24})?|refs/tags/[A-Za-z0-9._/-]{1,240})$
           description: A commit's full sha, or a tag as refs/tags/NAME; never a branch, so what runs can't change without the rule changing (a tag can be moved, by whoever may write the source repo's tags).
+    TierPaths:
+      type: object
+      required:
+        - tier
+        - paths
+      properties:
+        tier:
+          type: string
+          enum:
+            - medium
+            - high
+          x-enum-varnames:
+            - TierPathsMedium
+            - TierPathsHigh
+        paths:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            type: string
+            minLength: 1
+            maxLength: 255
+          description: 'Globs, as agent_approval_paths'': * within a segment, ** across.'
+    TierApprovals:
+      type: object
+      properties:
+        medium:
+          type: integer
+          minimum: 0
+          maximum: 10
+        high:
+          type: integer
+          minimum: 0
+          maximum: 10
     StatusState:
       type: string
       enum:
@@ -10926,6 +11012,7 @@ components:
             - threads
             - status_checks
             - behind
+            - review_tier
           x-enum-varnames:
             - BlockerApprovals
             - BlockerChangesRequested
@@ -10933,7 +11020,8 @@ components:
             - BlockerThreads
             - BlockerStatusChecks
             - BlockerBehind
-          description: 'New kinds may be added: show an unknown one by its message. status_checks: a required status hasn''t succeeded on the head; behind: a strict required_status_checks rule needs the head up to date with the base.'
+            - BlockerReviewTier
+          description: 'New kinds may be added: show an unknown one by its message. status_checks: a required status hasn''t succeeded on the head; behind: a strict required_status_checks rule needs the head up to date with the base; review_tier: a review_tier rule needs more approvals at the pull request''s tier (getPullReviewTier).'
         message:
           type: string
         ruleset:
@@ -10947,6 +11035,153 @@ components:
         bypassed:
           type: boolean
           description: You are one of its bypass actors; this doesn't block you.
+    ReviewTier:
+      type: string
+      enum:
+        - low
+        - medium
+        - high
+      x-enum-varnames:
+        - TierLow
+        - TierMedium
+        - TierHigh
+      description: How closely a change needs reviewing, least to most.
+    PullReviewTier:
+      type: object
+      description: A pull request's review tier, and why (getPullReviewTier).
+      required:
+        - tier
+        - floor
+        - rulesets
+        - reasons
+        - graph
+        - required_approvals
+        - approvals
+        - base_sha
+        - head_sha
+      properties:
+        tier:
+          allOf:
+            - $ref: '#/components/schemas/ReviewTier'
+          description: 'The tier: the floor, or higher if the graph raised it.'
+        floor:
+          allOf:
+            - $ref: '#/components/schemas/ReviewTier'
+          description: 'What the review_tier rules'' paths set: low when none matches.'
+        rulesets:
+          type: array
+          items:
+            type: string
+          description: 'The rulesets whose review_tier rule applies to the base branch, by name. Empty: none does, and the tier is advisory.'
+        reasons:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReviewTierReason'
+          description: What set or raised the tier, highest first.
+        graph:
+          $ref: '#/components/schemas/ReviewTierGraph'
+        required_approvals:
+          type: integer
+          minimum: 0
+          description: 'Approvals merging needs at this tier: the most of the applicable review_tier rules'' count for it and the pull_request rules'' count.'
+        approvals:
+          type: integer
+          minimum: 0
+          description: Approvals it has, counted as the merge check counts them.
+        base_sha:
+          type: string
+        head_sha:
+          type: string
+    ReviewTierReason:
+      type: object
+      required:
+        - source
+        - tier
+        - summary
+      properties:
+        source:
+          type: string
+          enum:
+            - path
+            - graph
+          x-enum-varnames:
+            - TierByPath
+            - TierByGraph
+        tier:
+          $ref: '#/components/schemas/ReviewTier'
+        summary:
+          type: string
+        ruleset:
+          type: string
+          description: The ruleset whose tier_paths matched, for a path reason.
+        paths:
+          type: array
+          maxItems: 20
+          items:
+            type: string
+          description: The changed paths behind it, at most 20.
+        paths_count:
+          type: integer
+          minimum: 0
+          description: How many there are in all.
+    ReviewTierGraph:
+      type: object
+      required:
+        - state
+        - dependents
+        - dependent_files
+        - communities
+        - deleted_tests
+      description: The graph's part in the tier.
+      properties:
+        state:
+          type: string
+          enum:
+            - used
+            - not_built
+            - building
+            - failed
+          x-enum-varnames:
+            - TierGraphUsed
+            - TierGraphNotBuilt
+            - TierGraphBuilding
+            - TierGraphFailed
+          description: |
+            used: the base branch's graph was read. not_built: it has none,
+            so the graph raised nothing. building: a build of the base or head
+            branch is queued or running, so the tier may change. failed: the
+            newest build of one of them failed (build_ref, build_error).
+        mode:
+          type: string
+          enum:
+            - graph
+            - files
+          x-enum-varnames:
+            - TierModeGraph
+            - TierModeFiles
+          description: As GraphImpact's.
+        base_commit_id:
+          type: string
+        build_ref:
+          type: string
+          description: The branch whose build is queued, running or failed.
+        build_error:
+          type: string
+        dependents:
+          type: integer
+          minimum: 0
+        dependent_files:
+          type: integer
+          minimum: 0
+        communities:
+          type: integer
+          minimum: 0
+        deleted_tests:
+          type: array
+          maxItems: 20
+          items:
+            type: string
+          description: Test files the change deletes, at most 20.
     PullTeamRef:
       type: object
       required:
@@ -15098,11 +15333,60 @@ components:
       type: object
       required:
         - branches
+        - builds
       properties:
         branches:
           type: array
           items:
             $ref: '#/components/schemas/GraphBranch'
+        builds:
+          type: array
+          items:
+            $ref: '#/components/schemas/GraphBuild'
+          description: 'Branches whose graph is queued, building or failed: a graph listed in branches trails its branch until its build is done.'
+    GraphBuild:
+      type: object
+      description: A branch's graph build that isn't done.
+      required:
+        - ref
+        - commit_id
+        - state
+        - attempts
+        - last_error
+        - queued_at
+      properties:
+        ref:
+          type: string
+        commit_id:
+          type: string
+          description: The branch head being built; empty when the branch is gone and its graph is being dropped.
+        state:
+          type: string
+          enum:
+            - queued
+            - building
+            - failed
+          x-enum-varnames:
+            - BuildQueued
+            - BuildBuilding
+            - BuildFailed
+          description: 'failed: it is retried later, with backoff, and after six failures waits for the next push.'
+        attempts:
+          type: integer
+          minimum: 0
+        last_error:
+          type: string
+        queued_at:
+          type: string
+          format: date-time
+        started_at:
+          type: string
+          format: date-time
+          description: While building.
+        failed_at:
+          type: string
+          format: date-time
+          description: When failed.
     GraphNodeList:
       type: object
       description: Nodes of a branch's graph, best first.
@@ -16052,7 +16336,7 @@ components:
             $ref: '#/components/schemas/GraphFinding'
         counts:
           type: array
-          description: Per tool and rule, every finding that matched, not only those listed.
+          description: 'Per tool and rule, the branch''s unsuppressed findings, whatever the request''s filters: the whole branch beside the page listed.'
           items:
             $ref: '#/components/schemas/GraphFindingCount'
         baseline_ref:
@@ -16675,6 +16959,7 @@ components:
             - required_signatures
             - workflow_policy
             - required_workflows
+            - review_tier
           x-enum-varnames:
             - Creation
             - Update
@@ -16688,6 +16973,7 @@ components:
             - RequiredSignatures
             - RuleWorkflowPolicy
             - RuleRequiredWorkflows
+            - RuleReviewTier
           description: |
             creation: nobody may create a matching ref. update: nobody may move
             an existing one (merging included). deletion: nobody may delete one.
@@ -16711,13 +16997,16 @@ components:
             workflows its parameters name run, from their own repositories at
             their pinned refs, on every push to a matching branch and every pull
             request into one, whatever the repo's files say; a pull request
-            merges only once each has succeeded on its head. Over git, creation and update are told apart
+            merges only once each has succeeded on its head. review_tier: a
+            pull request into a matching branch gets a review tier
+            (getPullReviewTier), whose floor its tier_paths set, and needs
+            tier_approvals' approvals at that tier to merge; it refuses no push. Over git, creation and update are told apart
             only when gitdb runs Hagane's policy hook; without it, either
             refuses any write to a matching ref.
         parameters:
           allOf:
             - $ref: '#/components/schemas/PullRequestRuleParameters'
-          description: The pull_request rule's (the review fields), the required_status_checks rule's (the check fields), the merge_queue rule's (the queue fields), the workflow_policy rule's (agent_approval and agent_approval_paths) or the required_workflows rule's (workflows); no other rule has any.
+          description: The pull_request rule's (the review fields), the required_status_checks rule's (the check fields), the merge_queue rule's (the queue fields), the workflow_policy rule's (agent_approval and agent_approval_paths) or the required_workflows rule's (workflows) or the review_tier rule's (tier_paths, tier_approvals); no other rule has any.
           x-go-type-skip-optional-pointer: false
     BypassActor:
       type: object

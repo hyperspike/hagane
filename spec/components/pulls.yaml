@@ -339,9 +339,9 @@ MergeBlocker:
   properties:
     kind:
       type: string
-      enum: [approvals, changes_requested, code_owners, threads, status_checks, behind]
-      x-enum-varnames: [BlockerApprovals, BlockerChangesRequested, BlockerCodeOwners, BlockerThreads, BlockerStatusChecks, BlockerBehind]
-      description: 'New kinds may be added: show an unknown one by its message. status_checks: a required status hasn''t succeeded on the head; behind: a strict required_status_checks rule needs the head up to date with the base.'
+      enum: [approvals, changes_requested, code_owners, threads, status_checks, behind, review_tier]
+      x-enum-varnames: [BlockerApprovals, BlockerChangesRequested, BlockerCodeOwners, BlockerThreads, BlockerStatusChecks, BlockerBehind, BlockerReviewTier]
+      description: 'New kinds may be added: show an unknown one by its message. status_checks: a required status hasn''t succeeded on the head; behind: a strict required_status_checks rule needs the head up to date with the base; review_tier: a review_tier rule needs more approvals at the pull request''s tier (getPullReviewTier).'
     message: {type: string}
     ruleset: {type: string}
     ruleset_id: {type: string, format: uuid}
@@ -383,3 +383,79 @@ AppliedSuggestions:
   properties:
     commit_sha: {type: string, description: The head's new tip.}
     comments: {type: array, items: {$ref: '#/PullReviewComment'}}
+ReviewTier:
+  type: string
+  enum: [low, medium, high]
+  x-enum-varnames: [TierLow, TierMedium, TierHigh]
+  description: How closely a change needs reviewing, least to most.
+PullReviewTier:
+  type: object
+  description: A pull request's review tier, and why (getPullReviewTier).
+  required: [tier, floor, rulesets, reasons, graph, required_approvals, approvals, base_sha, head_sha]
+  properties:
+    tier:
+      allOf: [{$ref: '#/ReviewTier'}]
+      description: 'The tier: the floor, or higher if the graph raised it.'
+    floor:
+      allOf: [{$ref: '#/ReviewTier'}]
+      description: 'What the review_tier rules'' paths set: low when none matches.'
+    rulesets:
+      type: array
+      items: {type: string}
+      description: 'The rulesets whose review_tier rule applies to the base branch, by name. Empty: none does, and the tier is advisory.'
+    reasons:
+      type: array
+      items: {$ref: '#/ReviewTierReason'}
+      description: What set or raised the tier, highest first.
+    graph: {$ref: '#/ReviewTierGraph'}
+    required_approvals: {type: integer, minimum: 0, description: 'Approvals merging needs at this tier: the most of the applicable review_tier rules'' count for it and the pull_request rules'' count.'}
+    approvals: {type: integer, minimum: 0, description: 'Approvals it has, counted as the merge check counts them.'}
+    base_sha: {type: string}
+    head_sha: {type: string}
+ReviewTierReason:
+  type: object
+  required: [source, tier, summary]
+  properties:
+    source:
+      type: string
+      enum: [path, graph]
+      x-enum-varnames: [TierByPath, TierByGraph]
+    tier: {$ref: '#/ReviewTier'}
+    summary: {type: string}
+    ruleset: {type: string, description: 'The ruleset whose tier_paths matched, for a path reason.'}
+    paths:
+      type: array
+      maxItems: 20
+      items: {type: string}
+      description: The changed paths behind it, at most 20.
+    paths_count: {type: integer, minimum: 0, description: 'How many there are in all.'}
+ReviewTierGraph:
+  type: object
+  required: [state, dependents, dependent_files, communities, deleted_tests]
+  description: The graph's part in the tier.
+  properties:
+    state:
+      type: string
+      enum: [used, not_built, building, failed]
+      x-enum-varnames: [TierGraphUsed, TierGraphNotBuilt, TierGraphBuilding, TierGraphFailed]
+      description: |
+        used: the base branch's graph was read. not_built: it has none,
+        so the graph raised nothing. building: a build of the base or head
+        branch is queued or running, so the tier may change. failed: the
+        newest build of one of them failed (build_ref, build_error).
+    mode:
+      type: string
+      enum: [graph, files]
+      x-enum-varnames: [TierModeGraph, TierModeFiles]
+      description: As GraphImpact's.
+    base_commit_id: {type: string}
+    build_ref: {type: string, description: 'The branch whose build is queued, running or failed.'}
+    build_error: {type: string}
+    dependents: {type: integer, minimum: 0}
+    dependent_files: {type: integer, minimum: 0}
+    communities: {type: integer, minimum: 0}
+    deleted_tests:
+      type: array
+      maxItems: 20
+      items: {type: string}
+      description: Test files the change deletes, at most 20.

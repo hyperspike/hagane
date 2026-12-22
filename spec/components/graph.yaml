@@ -308,11 +308,32 @@ GraphBranch:
     analytics_pending: {type: boolean, description: 'Hubs and communities have not been computed for the latest build yet.'}
 GraphBranchList:
   type: object
-  required: [branches]
+  required: [branches, builds]
   properties:
     branches:
       type: array
       items: {$ref: '#/GraphBranch'}
+    builds:
+      type: array
+      items: {$ref: '#/GraphBuild'}
+      description: 'Branches whose graph is queued, building or failed: a graph listed in branches trails its branch until its build is done.'
+GraphBuild:
+  type: object
+  description: A branch's graph build that isn't done.
+  required: [ref, commit_id, state, attempts, last_error, queued_at]
+  properties:
+    ref: {type: string}
+    commit_id: {type: string, description: 'The branch head being built; empty when the branch is gone and its graph is being dropped.'}
+    state:
+      type: string
+      enum: [queued, building, failed]
+      x-enum-varnames: [BuildQueued, BuildBuilding, BuildFailed]
+      description: 'failed: it is retried later, with backoff, and after six failures waits for the next push.'
+    attempts: {type: integer, minimum: 0}
+    last_error: {type: string}
+    queued_at: {type: string, format: date-time}
+    started_at: {type: string, format: date-time, description: 'While building.'}
+    failed_at: {type: string, format: date-time, description: 'When failed.'}
 GraphNodeList:
   type: object
   description: Nodes of a branch's graph, best first.
@@ -774,7 +795,7 @@ GraphFindingList:
       items: {$ref: '#/GraphFinding'}
     counts:
       type: array
-      description: 'Per tool and rule, every finding that matched, not only those listed.'
+      description: 'Per tool and rule, the branch''s unsuppressed findings, whatever the request''s filters: the whole branch beside the page listed.'
       items: {$ref: '#/GraphFindingCount'}
     baseline_ref: {type: string}
     new:

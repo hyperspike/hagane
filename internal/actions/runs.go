@@ -91,7 +91,8 @@ func (s *Service) Enqueue(ctx context.Context, r Run) (id, number int64, err err
 	}
 	run := runs[0]
 	if r.Trust == "agent" && (r.Approval || len(r.Grants) > 0 || r.OIDC) {
-		if err := q.ActionsRunPolicy(ctx, db.ActionsRunPolicyParams{Run: run.ID, Approval: r.Approval, Grants: r.Grants,
+		// None is an empty array, not NULL: a run held for approval may hold no grants.
+		if err := q.ActionsRunPolicy(ctx, db.ActionsRunPolicyParams{Run: run.ID, Approval: r.Approval, Grants: append([]string{}, r.Grants...),
 			Oidc: r.OIDC}); err != nil {
 			return 0, 0, fmt.Errorf("actions: a run's policy: %w", err)
 		}
