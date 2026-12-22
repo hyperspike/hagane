@@ -114,6 +114,9 @@ func TestDeleteAndPurgeOrg(t *testing.T) {
 	if a := h.srv.Last(t); a.Event != "org.deleted" {
 		t.Fatalf("audit %+v", a)
 	}
+	if n := auditOrgCount(t, h, "org.deleted", "labs"); n != 1 {
+		t.Fatalf("org.deleted records under labs: %d", n)
+	}
 	gone := func(what string) {
 		t.Helper()
 		l, err := alice.ListOrgRepositoriesWithResponse(ctx, "labs", nil)
@@ -138,6 +141,9 @@ func TestDeleteAndPurgeOrg(t *testing.T) {
 	want(t, "restore labs", rs, err, 204)
 	if a := h.srv.Last(t); a.Event != "org.restored" {
 		t.Fatalf("audit %+v", a)
+	}
+	if n := auditOrgCount(t, h, "org.restored", "labs"); n != 1 {
+		t.Fatalf("org.restored records under labs: %d", n)
 	}
 	gr, err := alice.GetRepositoryWithResponse(ctx, "labs", "lab")
 	want(t, "its repo is back", gr, err, 200)
@@ -192,4 +198,16 @@ func TestDeleteAndPurgeOrg(t *testing.T) {
 		uuid.NewString(), fixture.EnterpriseAcme); err != nil {
 		t.Fatalf("reuse the name: %v", err)
 	}
+}
+
+// auditOrgCount counts records of event about org (by its org_id), as the
+// audit log's org filter finds them.
+func auditOrgCount(t *testing.T, h *harness, event, org string) int {
+	t.Helper()
+	var n int
+	if err := h.srv.DB.Super.QueryRow(ctx, `SELECT count(*) FROM audit_log a JOIN orgs o ON o.id = a.org_id
+		WHERE a.event = $1 AND o.login = $2`, event, org).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
 }

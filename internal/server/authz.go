@@ -115,6 +115,9 @@ type requestState struct {
 	events   []outEvent     // for the outbox, written after the audit record
 	// From the request, for the audit record.
 	sourceIP, userAgent, org string
+	// orgID is the org the record is about, when its login no longer
+	// finds it (it was deleted) or the path doesn't name it.
+	orgID uuid.UUID
 }
 
 func stateFrom(ctx context.Context) *requestState {
@@ -266,6 +269,8 @@ func (s *Server) record(ctx context.Context, rec AuditRecord, approvedBy string)
 	// path, so the org's owners can read it.
 	if repo, ok := ctx.Value(repoKey).(*repoRow); ok {
 		arg.OrgID = uuidPtr(repo.OrgID)
+	} else if st.orgID != nilID {
+		arg.OrgID = &st.orgID
 	} else if st.org != "" {
 		if o, err := q(ctx).AuthorizeOrg(ctx, st.org); err == nil {
 			arg.OrgID = &o.OrgID

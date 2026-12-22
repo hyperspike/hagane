@@ -29,7 +29,7 @@ func (s *Server) DeleteOrganization(ctx context.Context, req api.DeleteOrganizat
 		return nil, problem(http.StatusForbidden, "forbidden", "Only the org's owners delete it.")
 	}
 	st := stateFrom(ctx)
-	st.resource = "org:" + req.Org
+	st.resource, st.orgID = "org:"+req.Org, oid
 	st.detail = map[string]any{"org": req.Org}
 	return api.DeleteOrganization204Response{}, nil
 }
@@ -70,7 +70,7 @@ func (s *Server) RestoreOrganization(ctx context.Context, req api.RestoreOrganiz
 		return nil, problem(http.StatusForbidden, "forbidden", "Only the enterprise's owners restore orgs.")
 	}
 	st := stateFrom(ctx)
-	st.resource = "org:" + req.DeletedOrg
+	st.resource, st.orgID = "org:"+req.DeletedOrg, r.OrgID
 	st.detail = map[string]any{"org": req.DeletedOrg, "org_id": r.OrgID}
 	return api.RestoreOrganization204Response{}, nil
 }
