@@ -28,10 +28,11 @@ const sections = computed(() =>
     { key: "rules", label: "Rulesets", icon: "shield-lock", show: can("org.rulesets.read") },
     { key: "runners", label: "Runners", icon: "cpu", show: can("org.runners.write") },
     { key: "hooks", label: "Webhooks", icon: "webhook", show: can("org.webhooks.read") },
+    { key: "audit", label: "Audit log", icon: "log", show: can("org.audit.read") },
   ].filter((s) => s.show) as {
-    key: "" | "members" | "teams" | "bots" | "agents" | "rules" | "runners" | "hooks";
+    key: "" | "members" | "teams" | "bots" | "agents" | "rules" | "runners" | "hooks" | "audit";
     label: string;
-    icon: "gear" | "person" | "people" | "hubot" | "cpu" | "shield-lock" | "webhook";
+    icon: "gear" | "person" | "people" | "hubot" | "cpu" | "shield-lock" | "webhook" | "log";
   }[],
 );
 const section = computed(() => {

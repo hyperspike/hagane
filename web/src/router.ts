@@ -34,6 +34,7 @@ export const router = createRouter({
         { path: "hooks", name: "org-hooks", component: () => import("@/pages/org/OrgHooks.vue") },
         { path: "hooks/new", name: "org-hook-new", component: () => import("@/pages/org/OrgHook.vue") },
         { path: "hooks/:id", name: "org-hook", component: () => import("@/pages/org/OrgHook.vue") },
+        { path: "audit", name: "org-audit", component: () => import("@/pages/org/OrgAudit.vue") },
       ],
     },
     { path: "/:owner", name: "owner", component: () => import("@/pages/OwnerPage.vue") },
