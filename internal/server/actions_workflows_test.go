@@ -185,3 +185,69 @@ func TestActionsWorkflows(t *testing.T) {
 		t.Fatalf("schedules left: %d", n)
 	}
 }
+
+// TestFixtureWorkflows: serve -fixture's workflows list as the UI expects,
+// a dispatch of one makes a run on the fake git, and listWorkflowRuns
+// filters by workflow.
+func TestFixtureWorkflows(t *testing.T) {
+	r := newActionsRig(t)
+	h, git := r.h, r.h.srv.Git
+	if _, err := h.srv.DB.Super.Exec(ctx, `UPDATE principals SET gitdb_id = 42 WHERE id = $1`, fixture.Bob); err != nil {
+		t.Fatal(err)
+	}
+	git.UserIDs = map[string]int64{"bob": 42}
+	r.drain(t)
+	git.SeedWorkflows(fixture.RepoWidgets, 42)
+	r.drain(t)
+
+	bob := h.as(fixture.TokenBob)
+	ls, err := bob.ListWorkflowsWithResponse(ctx, "acme", "widgets")
+	want(t, "list", ls, err, 200)
+	byFile := map[string]client.Workflow{}
+	for _, w := range ls.JSON200.Items {
+		byFile[w.File] = w
+	}
+	ci, lint, broken := byFile["ci.yml"], byFile["lint.yml"], byFile["broken.yml"]
+	if len(byFile) != 3 || ci.Name != "CI" || ci.Dispatch == nil || len(ci.Dispatch.Inputs) != 5 || len(ci.Schedules) != 2 {
+		t.Fatalf("ci: %+v", ci)
+	}
+	types := []client.WorkflowInputType{}
+	for _, in := range ci.Dispatch.Inputs {
+		types = append(types, in.Type)
+	}
+	if !slices.Equal(types, []client.WorkflowInputType{client.WorkflowInputString, client.WorkflowInputBoolean,
+		client.WorkflowInputChoice, client.WorkflowInputNumber, client.WorkflowInputEnvironment}) {
+		t.Errorf("input types: %v", types)
+	}
+	if lint.Name != "Lint" || lint.Dispatch != nil || lint.Error != nil {
+		t.Errorf("lint: %+v", lint)
+	}
+	if broken.Error == nil || *broken.Error == "" {
+		t.Errorf("broken: %+v", broken)
+	}
+
+	d, err := bob.DispatchWorkflowWithResponse(ctx, "acme", "widgets", "ci.yml",
+		client.DispatchWorkflow{Inputs: &map[string]string{"level": "full"}})
+	want(t, "dispatch", d, err, 204)
+	r.drain(t)
+	for _, c := range []struct {
+		workflow string
+		events   []string
+	}{
+		{"ci.yml", []string{"workflow_dispatch", "push"}},
+		{".github/workflows/ci.yml", []string{"workflow_dispatch", "push"}},
+		{"lint.yml", []string{"push"}},
+		{"workflows/ci.yml", nil},
+		{"nope.yml", nil},
+	} {
+		runs, err := bob.ListWorkflowRunsWithResponse(ctx, "acme", "widgets", &client.ListWorkflowRunsParams{Workflow: &c.workflow})
+		want(t, "runs of "+c.workflow, runs, err, 200)
+		var got []string
+		for _, run := range runs.JSON200.Items {
+			got = append(got, run.Event)
+		}
+		if !slices.Equal(got, c.events) {
+			t.Errorf("runs of %s: %v, want %v", c.workflow, got, c.events)
+		}
+	}
+}

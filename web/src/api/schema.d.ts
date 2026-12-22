@@ -12836,6 +12836,8 @@ export interface operations {
                 limit?: components["parameters"]["LimitParam"];
                 status?: components["schemas"]["WorkflowRunStatus"];
                 event?: string;
+                /** @description One workflow's runs: its file name (ci.yml, as the workflow operations take it), or its path (.github/workflows/ci.yml). */
+                workflow?: string;
                 sha?: string;
             };
             header?: never;

@@ -7108,6 +7108,11 @@
             "skipped"
           ],
           "type": "string"
+        },
+        "workflow": {
+          "description": "One workflow's runs: its file name (ci.yml, as the workflow operations take it), or its path (.github/workflows/ci.yml).",
+          "pattern": "^[A-Za-z0-9._/-]{1,255}$",
+          "type": "string"
         }
       },
       "required": [
@@ -7151,6 +7156,10 @@
         "status": {
           "in": "query",
           "name": "status"
+        },
+        "workflow": {
+          "in": "query",
+          "name": "workflow"
         }
       },
       "id": "listWorkflowRuns",

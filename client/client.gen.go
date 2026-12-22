@@ -5627,7 +5627,10 @@ type ListWorkflowRunsParams struct {
 	Limit  *LimitParam        `form:"limit,omitempty" json:"limit,omitempty"`
 	Status *WorkflowRunStatus `form:"status,omitempty" json:"status,omitempty"`
 	Event  *string            `form:"event,omitempty" json:"event,omitempty"`
-	Sha    *string            `form:"sha,omitempty" json:"sha,omitempty"`
+
+	// Workflow One workflow's runs: its file name (ci.yml, as the workflow operations take it), or its path (.github/workflows/ci.yml).
+	Workflow *string `form:"workflow,omitempty" json:"workflow,omitempty"`
+	Sha      *string `form:"sha,omitempty" json:"sha,omitempty"`
 }
 
 // DisableWorkflowParams defines parameters for DisableWorkflow.
@@ -23846,6 +23849,18 @@ func NewListWorkflowRunsRequest(server string, owner OwnerParam, repo RepoParam,
 		if params.Event != nil {
 
 			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "event", *params.Event, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Workflow != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "workflow", *params.Workflow, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
 				return nil, err
 			} else {
 				for _, qp := range strings.Split(queryFrag, "&") {

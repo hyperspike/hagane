@@ -18,6 +18,12 @@ get:
     - name: event
       in: query
       schema: {type: string, maxLength: 64}
+    - name: workflow
+      in: query
+      description: >-
+        One workflow's runs: its file name (ci.yml, as the workflow
+        operations take it), or its path (.github/workflows/ci.yml).
+      schema: {type: string, pattern: '^[A-Za-z0-9._/-]{1,255}$'}
     - name: sha
       in: query
       schema: {type: string, pattern: '^[0-9a-f]{40}([0-9a-f]{24})?$'}

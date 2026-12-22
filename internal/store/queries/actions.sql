@@ -107,6 +107,8 @@ WHERE repo_id = sqlc.arg(repo)::uuid AND (sqlc.arg(before)::bigint = 0 OR number
   AND (sqlc.arg(status)::text = '' OR status = sqlc.arg(status)::text)
   AND (sqlc.arg(event)::text = '' OR event = sqlc.arg(event)::text)
   AND (sqlc.arg(sha)::text = '' OR sha = sqlc.arg(sha)::text)
+  AND (sqlc.arg(workflow)::text = '' OR workflow = sqlc.arg(workflow)::text
+       OR (position('/' in sqlc.arg(workflow)::text) = 0 AND substring(workflow from '[^/]+$') = sqlc.arg(workflow)::text))
 ORDER BY number DESC LIMIT sqlc.arg(lim)::int;
 
 -- name: GetWorkflowRun :one

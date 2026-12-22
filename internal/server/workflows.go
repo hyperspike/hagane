@@ -60,7 +60,7 @@ func (s *Server) ListWorkflowRuns(ctx context.Context, req api.ListWorkflowRunsR
 	}
 	n := limitOr(req.Params.Limit)
 	rows, err := q(ctx).ListWorkflowRuns(ctx, db.ListWorkflowRunsParams{Repo: rid, Before: before, Status: string(req.Params.Status),
-		Event: req.Params.Event, Sha: req.Params.Sha, Lim: int32(n + 1)})
+		Event: req.Params.Event, Sha: req.Params.Sha, Workflow: req.Params.Workflow, Lim: int32(n + 1)})
 	if err != nil {
 		return nil, internalError(err)
 	}

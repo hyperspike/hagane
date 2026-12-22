@@ -1616,16 +1616,19 @@ WHERE repo_id = $1::uuid AND ($2::bigint = 0 OR number < $2::bigint)
   AND ($3::text = '' OR status = $3::text)
   AND ($4::text = '' OR event = $4::text)
   AND ($5::text = '' OR sha = $5::text)
-ORDER BY number DESC LIMIT $6::int
+  AND ($6::text = '' OR workflow = $6::text
+       OR (position('/' in $6::text) = 0 AND substring(workflow from '[^/]+$') = $6::text))
+ORDER BY number DESC LIMIT $7::int
 `
 
 type ListWorkflowRunsParams struct {
-	Repo   uuid.UUID
-	Before int64
-	Status string
-	Event  string
-	Sha    string
-	Lim    int32
+	Repo     uuid.UUID
+	Before   int64
+	Status   string
+	Event    string
+	Sha      string
+	Workflow string
+	Lim      int32
 }
 
 type ListWorkflowRunsRow struct {
@@ -1657,6 +1660,7 @@ func (q *Queries) ListWorkflowRuns(ctx context.Context, arg ListWorkflowRunsPara
 		arg.Status,
 		arg.Event,
 		arg.Sha,
+		arg.Workflow,
 		arg.Lim,
 	)
 	if err != nil {

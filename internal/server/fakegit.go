@@ -1420,3 +1420,61 @@ func (g *FakeGit) ListCommits(_ context.Context, key RepoKey, ref, p, token stri
 	}
 	return out, "", Pin{Generation: r.gen}, nil
 }
+
+// FixtureWorkflows are the workflow files SeedWorkflows pushes: one with
+// every kind of workflow_dispatch input and two schedules, one on push
+// only, and one that doesn't parse.
+var FixtureWorkflows = map[string]string{
+	".github/workflows/ci.yml": `name: CI
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '0 3 * * *'
+    - cron: '30 */6 * * 1-5'
+  workflow_dispatch:
+    inputs:
+      greeting:
+        description: What to say
+        type: string
+        required: true
+        default: hello
+      verbose:
+        description: Log more
+        type: boolean
+        default: false
+      level:
+        description: How hard to test
+        type: choice
+        options: [quick, full, exhaustive]
+        default: quick
+      shards:
+        description: How many shards
+        type: number
+        default: 4
+      deploy_to:
+        description: Where to deploy
+        type: environment
+jobs:
+  test:
+    runs-on: linux
+    steps:
+      - run: echo "${{ inputs.greeting }}"
+      - run: go test ./...
+`,
+	".github/workflows/lint.yml": `name: Lint
+on: push
+jobs:
+  lint:
+    runs-on: linux
+    steps:
+      - run: go vet ./...
+`,
+	".github/workflows/broken.yml": "name: Broken\non: push\njobs:\n  oops: [\n",
+}
+
+// SeedWorkflows pushes FixtureWorkflows to repo's main as the gitdb user
+// who (for serve -fixture, so the workflows UI has something to show).
+func (g *FakeGit) SeedWorkflows(repo string, who int64) {
+	g.PushAs(repo, "main", "Add workflows", FixtureWorkflows, who)
+}

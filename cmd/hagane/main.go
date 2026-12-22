@@ -201,6 +201,9 @@ func migrate(ctx context.Context) error {
 	return nil
 }
 
+// fixtureAliceGitdb is alice's gitdb id with the fake git.
+const fixtureAliceGitdb = 1
+
 func serve(ctx context.Context, args []string) error {
 	fs := flag.NewFlagSet("serve", flag.ExitOnError)
 	seed := fs.Bool("fixture", false, "migrate and seed the development fixture into an empty database")
@@ -216,6 +219,11 @@ func serve(ctx context.Context, args []string) error {
 			return err
 		}
 		err = fixture.Seed(ctx, pool, specmeta.Scopes)
+		if err == nil {
+			// alice pushes the fake git's fixture workflows (below), so she
+			// needs a gitdb id for their runs and schedules to be hers.
+			_, err = pool.Exec(ctx, `UPDATE principals SET gitdb_id = $1 WHERE id = $2 AND gitdb_id IS NULL`, fixtureAliceGitdb, fixture.Alice)
+		}
 		pool.Close()
 		if err != nil {
 			return fmt.Errorf("seed the fixture (into an empty database only): %w", err)
@@ -245,7 +253,10 @@ func serve(ctx context.Context, args []string) error {
 		defer g.Close()
 		git, gitdbName = g, a
 	} else {
-		git = server.NewFakeGit(fixture.Now, fixture.Branches, fixture.RepoWidgets, fixture.RepoSite, fixture.RepoHandbook)
+		fake := server.NewFakeGit(fixture.Now, fixture.Branches, fixture.RepoWidgets, fixture.RepoSite, fixture.RepoHandbook)
+		fake.UserIDs = map[string]int64{"alice": fixtureAliceGitdb}
+		fake.SeedWorkflows(fixture.RepoWidgets, fixtureAliceGitdb)
+		git = fake
 	}
 	base := baseURL(addr)
 	if g, ok := git.(*gitdb.Git); ok {
