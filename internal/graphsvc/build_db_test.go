@@ -18,7 +18,8 @@ import (
 	"github.com/hyperspike/hagane/internal/server"
 )
 
-// treeGit serves Archive from trees by commit, and nothing else.
+// treeGit serves Archive from trees by commit, an empty history, and
+// nothing else.
 type treeGit struct {
 	server.Git
 	trees map[string]map[string]string
@@ -34,6 +35,11 @@ func (g treeGit) Archive(_ context.Context, _ server.RepoKey, rev string) (io.Re
 	}
 	_ = tw.Close()
 	return io.NopCloser(&b), rev, nil
+}
+
+// History is none: these trees have no history to read.
+func (treeGit) History(context.Context, server.RepoKey, string, int, bool) ([]server.HistoryCommit, error) {
+	return nil, nil
 }
 
 // graphRows is a graph's nodes, edges and external references as text,
