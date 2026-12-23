@@ -8,6 +8,7 @@ import (
 	"io"
 	"log/slog"
 	"path"
+	"slices"
 	"strings"
 	"testing/fstest"
 	"time"
@@ -52,9 +53,14 @@ func builder(r server.GraphRepo, admin bool) (access.Caller, uuid.UUID, error) {
 	return c, repo, nil
 }
 
-// Build replaces the branch's graph with one extracted from the commit's
-// tree, read from gitdb. A graph at the commit already, from this
-// extractor, is left alone.
+// Build brings the branch's graph to the commit's tree, read from gitdb.
+// A graph at the commit already, from this extractor, is left alone.
+//
+// Every build extracts the whole tree, because references resolve across
+// files. When the graph is at the extraction the builder stored with it
+// last (codegraph.Extraction), the ingest is incremental: only the files
+// whose extraction changed, and the paths that went. Otherwise, or when
+// most files changed, it's full.
 func (s *Service) Build(ctx context.Context, b server.GraphBuild) (server.GraphBuilt, error) {
 	c, repo, err := builder(b.Repo, false)
 	if err != nil {
@@ -88,13 +94,26 @@ func (s *Service) Build(ctx context.Context, b server.GraphBuild) (server.GraphB
 	if err != nil {
 		return server.GraphBuilt{}, fmt.Errorf("graph: extract: %w", err)
 	}
-	in := codegraph.IngestInput{RepoID: repo, OrgID: org, Repo: b.Name, Ref: b.Branch, Commit: b.Commit,
+	extracted := time.Now()
+	hashes := codegraph.FileHashes(res.Files)
+	full := codegraph.IngestInput{RepoID: repo, OrgID: org, Repo: b.Name, Ref: b.Branch, Commit: b.Commit,
 		BaseCommit: head, Full: true, Extractor: extract.Version, Files: res.Files}
+	in := full
+	if head != "" && cur == extract.Version {
+		last, ok, err := s.graph.LastExtraction(ctx, c, repo, b.Branch)
+		if err != nil {
+			return server.GraphBuilt{}, err
+		}
+		if ok && last.Commit == head && last.Extractor == extract.Version {
+			in = incremental(full, last.Files, hashes)
+		}
+	}
 	_, err = s.graph.Ingest(ctx, c, in)
 	// The builder is the graph's only writer, so a head it didn't expect
 	// (a build that raced it, or a graph from before the builder) is one
-	// to replace.
-	if ce := (*codegraph.ConflictError)(nil); errors.As(err, &ce) && ce.CurrentHead != head {
+	// to replace, in full.
+	if ce := (*codegraph.ConflictError)(nil); errors.As(err, &ce) && (ce.CurrentHead != head || !in.Full) {
+		in = full
 		in.BaseCommit = ce.CurrentHead
 		_, err = s.graph.Ingest(ctx, c, in)
 	}
@@ -106,13 +125,48 @@ func (s *Service) Build(ctx context.Context, b server.GraphBuild) (server.GraphB
 	if _, err := s.graph.IndexText(ctx, c, repo, b.Branch, b.Commit, fsys); err != nil {
 		return server.GraphBuilt{}, fmt.Errorf("graph: %w", err)
 	}
-	out := server.GraphBuilt{Files: len(res.Files), Warnings: len(res.Warnings), Moved: moved}
+	// Without it, the next build is full: no harm but time.
+	if err := s.graph.SaveExtraction(ctx, c, repo, b.Branch, codegraph.Extraction{Commit: b.Commit,
+		Extractor: extract.Version, Files: hashes}); err != nil {
+		slog.Warn("graph: store the extraction", "repo", b.Repo.ID, "branch", b.Branch, "err", err)
+	}
+	out := server.GraphBuilt{Files: len(res.Files), Warnings: len(res.Warnings), Moved: moved, Full: in.Full,
+		Ingested: len(in.Files) + len(in.Removed)}
 	for _, f := range res.Files {
 		out.Nodes += len(f.Nodes)
 	}
 	slog.Info("graph: built", "repo", b.Repo.ID, "branch", b.Branch, "commit", b.Commit, "files", out.Files,
-		"nodes", out.Nodes, "warnings", out.Warnings, "took", time.Since(start).Round(time.Millisecond).String())
+		"nodes", out.Nodes, "warnings", out.Warnings, "full", in.Full, "ingested", out.Ingested,
+		"extract", extracted.Sub(start).Round(time.Millisecond).String(),
+		"took", time.Since(start).Round(time.Millisecond).String())
 	return out, nil
+}
+
+// Above this share of the tree's files changed, an ingest is full: it
+// writes about as much, and leaves nothing of the old graph to doubt.
+const maxIncrementalShare = 0.5
+
+// incremental is full as an incremental ingest on top of the extraction
+// whose file hashes are last: the files whose extraction changed, and the
+// paths gone. Too many changes keep it full.
+func incremental(full codegraph.IngestInput, last, now map[string]string) codegraph.IngestInput {
+	in := full
+	in.Full, in.Files = false, nil
+	for _, f := range full.Files {
+		if last[f.Path] != now[f.Path] {
+			in.Files = append(in.Files, f)
+		}
+	}
+	for p := range last {
+		if _, ok := now[p]; !ok {
+			in.Removed = append(in.Removed, p)
+		}
+	}
+	slices.Sort(in.Removed)
+	if float64(len(in.Files)+len(in.Removed)) > maxIncrementalShare*float64(max(len(full.Files), 1)) {
+		return full
+	}
+	return in
 }
 
 // DropBranch empties the branch's graph, if it has one.

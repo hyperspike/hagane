@@ -260,6 +260,16 @@ type CodeGraphCommit struct {
 	ChangesTruncated bool
 }
 
+type CodeGraphExtraction struct {
+	GraphID   uuid.UUID
+	RepoID    uuid.UUID
+	OrgID     uuid.UUID
+	CommitID  string
+	Extractor string
+	Files     []byte
+	UpdatedAt time.Time
+}
+
 type CodeGraphLayout struct {
 	GraphID   uuid.UUID
 	OrgID     uuid.UUID

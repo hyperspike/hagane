@@ -285,6 +285,10 @@ type GraphBuilt struct {
 	Files    int
 	Nodes    int
 	Warnings int
+	// Full says the ingest replaced the whole graph; Ingested counts the
+	// files it wrote or removed.
+	Full     bool
+	Ingested int
 	// Moved are the repo's other branches whose graphs the build removed,
 	// because the repo had moved to another org: they're to build again.
 	Moved []string
