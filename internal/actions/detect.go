@@ -197,7 +197,19 @@ func jobsOf(content []byte, git *model.GithubContext, class, trust string, g Gra
 		j := Job{Key: key, Name: name, Payload: payload, RunsOn: job.RunsOn(), Class: class,
 			Needs: job.Needs(), If: strings.TrimSpace(job.If.Value), Permissions: perms,
 			IDToken: idToken, Timeout: timeoutOf(job.TimeoutMinutes), Concurrency: cc}
+		if j.Environment, j.EnvironmentURL, err = job.Environment(); err != nil {
+			return nil, fmt.Errorf("job %s: %w", id, err)
+		}
+		if err := checkEnvironment(j.Environment); err != nil {
+			return nil, fmt.Errorf("job %s: %w", id, err)
+		}
+		if strings.Contains(j.EnvironmentURL, "${{") || !strings.HasPrefix(j.EnvironmentURL, "https://") && !strings.HasPrefix(j.EnvironmentURL, "http://") {
+			j.EnvironmentURL = "" // known only to the runner, or not a link the SPA should show
+		}
 		if job.Uses != "" {
+			if j.Environment != "" {
+				return nil, fmt.Errorf("job %s: a job that calls a workflow has no environment; give its jobs one", id)
+			}
 			j.Uses, j.RunsOn, j.Timeout = strings.TrimSpace(job.Uses), nil, 0 // Hagane's, not a runner's
 		}
 		jobs = append(jobs, j)
@@ -206,6 +218,20 @@ func jobsOf(content []byte, git *model.GithubContext, class, trust string, g Gra
 		return nil, fmt.Errorf("no jobs")
 	}
 	return jobs, checkNeeds(jobs)
+}
+
+// checkEnvironment refuses an environment name the store can't keep:
+// at most 255 characters, none a comma, backslash or control character,
+// and not starting with a slash.
+func checkEnvironment(name string) error {
+	if name == "" {
+		return nil
+	}
+	if len(name) > 255 || strings.HasPrefix(name, "/") || strings.ContainsAny(name, ",\\") ||
+		strings.ContainsFunc(name, func(r rune) bool { return r < 0x20 || r == 0x7f }) {
+		return fmt.Errorf("environment %q isn't a name an environment can have (255 characters at most, no commas, backslashes or control characters)", name)
+	}
+	return nil
 }
 
 // checkNeeds refuses needs on jobs that don't exist, and cycles: either

@@ -35,7 +35,7 @@ cloud's side (S4 A6; the design is in [S4: Actions §5.3](../design/s4-actions.m
 
   | Claim | Example |
   |---|---|
-  | `sub` | `repo:acme/widgets:ref:refs/heads/main`, or `repo:acme/widgets:pull_request`; an agent run's has `agent:` after the repo |
+  | `sub` | `repo:acme/widgets:ref:refs/heads/main`, or `repo:acme/widgets:pull_request`; a deployment's `repo:acme/widgets:environment:production`; an agent run's has `agent:` after the repo |
   | `repository`, `repository_owner` | `acme/widgets`, `acme` |
   | `repository_id`, `repository_owner_id` | UUIDs, stable across renames |
   | `repository_visibility` | `private`, `internal` or `public` |
@@ -45,8 +45,12 @@ cloud's side (S4 A6; the design is in [S4: Actions §5.3](../design/s4-actions.m
   | `run_id`, `run_number`, `run_attempt` | strings |
   | `actor`, `actor_id`, `event_name` | `alice`, a UUID, `push` |
   | `runner_environment` | `self-hosted` |
+  | `environment` | `production`, only for a job deploying to it |
 
-  There are no environments yet, so no `:environment:` subjects.
+  A job with `environment:` gets the environment's subject only once its
+  deployment is approved, and it can't run before then, so a trust policy
+  naming `repo:acme/widgets:environment:production` takes only deployments
+  that the environment's reviewers approved, from the refs it allows.
 
 The workflow side is as on GitHub:
 

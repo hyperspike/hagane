@@ -120,9 +120,12 @@ FROM workflow_runs WHERE repo_id = sqlc.arg(repo)::uuid AND number = sqlc.arg(nu
 -- name: ListRunJobs :many
 -- Each job with its latest task's runner, times and steps.
 SELECT j.id, j.job_key, j.name, j.status, j.runs_on, j.needs, j.attempts, j.parent_id, j.uses, j.error,
-  coalesce(t.runner_id, 0)::bigint AS runner_id, t.started_at, t.stopped_at, coalesce(t.steps, '[]')::jsonb AS steps
+  coalesce(t.runner_id, 0)::bigint AS runner_id, t.started_at, t.stopped_at, coalesce(t.steps, '[]')::jsonb AS steps,
+  coalesce(d.id, 0)::bigint AS deployment_id, coalesce(d.environment, '')::text AS environment,
+  coalesce(d.state, '')::text AS deployment_state
 FROM workflow_jobs j
 LEFT JOIN job_tasks t ON t.job_id = j.id AND t.attempt = (SELECT max(x.attempt) FROM job_tasks x WHERE x.job_id = j.id)
+LEFT JOIN deployments d ON d.id = j.deployment_id
 WHERE j.run_id = sqlc.arg(run)::bigint ORDER BY j.id;
 
 -- name: JobTaskFor :one
@@ -164,7 +167,7 @@ SELECT coalesce(hagane_actions_delete(sqlc.arg(kind)::text, sqlc.arg(org)::uuid,
   sqlc.arg(name)::text)::text, '')::text AS deleted;
 
 -- name: TaskInputs :many
-SELECT kind::text AS kind, name::text AS name, value::text AS value, scope::uuid AS scope
+SELECT kind::text AS kind, name::text AS name, value::text AS value, scope::uuid AS scope, environment::boolean AS environment
 FROM hagane_task_inputs(sqlc.arg(runner)::bigint, sqlc.arg(task)::bigint);
 
 -- name: ActionsDelivered :exec
@@ -197,7 +200,7 @@ SELECT sub::text AS sub, repository::text AS repository, repository_owner::text 
   run_attempt::int AS run_attempt, workflow::text AS workflow, workflow_path::text AS workflow_path, event_name::text AS event_name,
   ref::text AS ref, sha::text AS sha, source_sha::text AS source_sha, actor::text AS actor, coalesce(actor_id, '00000000-0000-0000-0000-000000000000')::uuid AS actor_id, job::text AS job,
   trust::text AS trust, default_branch::text AS default_branch, job_workflow_ref::text AS job_workflow_ref,
-  job_workflow_sha::text AS job_workflow_sha
+  job_workflow_sha::text AS job_workflow_sha, environment::text AS environment
 FROM hagane_actions_oidc(sqlc.arg(secret)::bytea, sqlc.arg(run)::bigint, sqlc.arg(audience)::text, sqlc.arg(now)::timestamptz);
 
 -- name: RunnerTaskJob :one

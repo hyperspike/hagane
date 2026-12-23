@@ -1,0 +1,104 @@
+Environment:
+  type: object
+  required: [name, prevent_self_review, ref_patterns, reviewers, protected, created_at, updated_at]
+  properties:
+    name: {type: string}
+    protected: {type: boolean, description: 'Whether a deployment to it waits for a review: it has reviewers.'}
+    reviewers:
+      type: array
+      description: 'People and teams, one of whom approves each deployment; none, and deployments go ahead.'
+      items: {$ref: '../openapi.yaml#/components/schemas/EnvironmentReviewer'}
+    prevent_self_review: {type: boolean, description: 'Whoever started a run (or the person an agent''s run acts for) can''t approve its deployments.'}
+    ref_patterns:
+      type: array
+      items: {type: string}
+      description: >-
+        The refs it may be deployed from, as globs over the whole ref (* any run but /, ** any run, ? one character but /); a
+        pattern not starting refs/ is a branch's name, and ~DEFAULT_BRANCH the default branch. None: any ref.
+    created_at: {type: string, format: date-time}
+    updated_at: {type: string, format: date-time}
+EnvironmentReviewer:
+  type: object
+  required: [kind, name]
+  properties:
+    kind:
+      type: string
+      enum: [user, team]
+      x-enum-varnames: [EnvironmentReviewerUser, EnvironmentReviewerTeam]
+    name: {type: string, description: 'A login, or a team''s slug in the repo''s org.'}
+EnvironmentPage:
+  type: object
+  required: [items]
+  properties:
+    items:
+      type: array
+      items: {$ref: '../openapi.yaml#/components/schemas/Environment'}
+PutEnvironment:
+  type: object
+  properties:
+    reviewers:
+      type: array
+      maxItems: 20
+      items: {$ref: '../openapi.yaml#/components/schemas/EnvironmentReviewer'}
+    prevent_self_review: {type: boolean}
+    ref_patterns:
+      type: array
+      maxItems: 50
+      items: {type: string, minLength: 1, maxLength: 255}
+Deployment:
+  type: object
+  required: [id, environment, run_number, job_id, job_name, ref, sha, creator, state, reviews, created_at, updated_at]
+  properties:
+    id: {type: integer, format: int64}
+    environment: {type: string}
+    run_number: {type: integer, format: int64}
+    job_id: {type: integer, format: int64}
+    job_name: {type: string}
+    ref: {type: string}
+    sha: {type: string}
+    url: {type: string, description: 'The job''s environment url:, as its workflow gives it.'}
+    creator: {type: string, description: 'Who started the run; "" when no one did, or they''re gone.'}
+    state: {$ref: '../openapi.yaml#/components/schemas/DeploymentState'}
+    reason:
+      type: string
+      enum: [reviewer, ref, timeout]
+      x-enum-varnames: [DeploymentRejectedByReviewer, DeploymentRejectedForRef, DeploymentRejectedForTimeout]
+      description: 'Why it was rejected: by a reviewer (or its environment going), its ref, or 30 days waiting.'
+    reviews:
+      type: array
+      items: {$ref: '../openapi.yaml#/components/schemas/DeploymentReview'}
+    created_at: {type: string, format: date-time}
+    updated_at: {type: string, format: date-time}
+DeploymentState:
+  type: string
+  enum: [waiting, approved, rejected, running, success, failure, cancelled]
+  x-enum-varnames: [DeploymentWaiting, DeploymentApproved, DeploymentRejected, DeploymentRunning, DeploymentSuccess, DeploymentFailure, DeploymentCancelled]
+  description: 'waiting for a review; approved (its job may run); rejected; then its job''s running and outcome.'
+DeploymentReview:
+  type: object
+  required: [reviewer, state, comment, created_at]
+  properties:
+    reviewer: {type: string}
+    state:
+      type: string
+      enum: [approved, rejected]
+      x-enum-varnames: [DeploymentReviewApproved, DeploymentReviewRejected]
+    comment: {type: string}
+    created_at: {type: string, format: date-time}
+DeploymentPage:
+  type: object
+  required: [items]
+  properties:
+    items:
+      type: array
+      items: {$ref: '../openapi.yaml#/components/schemas/Deployment'}
+    next_cursor: {type: string}
+ReviewDeployment:
+  type: object
+  required: [state]
+  properties:
+    state:
+      type: string
+      enum: [approved, rejected]
+      x-enum-varnames: [ReviewApprove, ReviewReject]
+    comment: {type: string, maxLength: 2000}

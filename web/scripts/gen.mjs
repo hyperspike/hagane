@@ -80,6 +80,8 @@ const ICONS = [
   "pulse",
   // The inbox.
   "bell", "paperclip",
+  // Environments and deployments.
+  "rocket",
 ];
 const data = JSON.parse(fs.readFileSync(path.join(root, "node_modules/@primer/octicons/build/data.json"), "utf8"));
 const pkg = JSON.parse(fs.readFileSync(path.join(root, "node_modules/@primer/octicons/package.json"), "utf8"));

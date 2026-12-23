@@ -1,0 +1,19 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+get:
+  operationId: listRepoEnvironments
+  summary: List the repo's environments
+  description: 'Where its jobs deploy, with who must approve a deployment and from which refs. A workflow naming one that doesn''t exist makes it, unprotected.'
+  tags: [actions]
+  x-permission: repo.actions.read
+  x-surface: both
+  x-agent: allow
+  responses:
+    '200':
+      description: The environments.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/EnvironmentPage'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

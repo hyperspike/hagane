@@ -5,6 +5,7 @@ package jobparser
 
 import (
 	"fmt"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -85,6 +86,22 @@ func Parse(content []byte, options ...ParseOption) ([]*SingleWorkflow, error) {
 			job.RawRunsOn = encodeRunsOn(runsOn)
 			if err := evaluator.EvaluateYamlNode(&job.RawContinueOnError); err != nil {
 				return nil, fmt.Errorf("evaluate continue-on-error for job %q: %w", id, err)
+			}
+			// The environment's name may use the matrix and inputs. So may
+			// its url, which is then known now; one using what only the
+			// runner knows (often a step's output) is left to it.
+			if name, url, err := job.Environment(); err != nil {
+				return nil, fmt.Errorf("job %q: %w", id, err)
+			} else if name != "" {
+				if name, err = evaluator.interpolate(name); err != nil {
+					return nil, fmt.Errorf("interpolate environment for job %q: %w", id, err)
+				}
+				if strings.Contains(url, "${{") && !runtimeContext.MatchString(url) {
+					if u, err := evaluator.interpolate(url); err == nil {
+						url = u
+					}
+				}
+				job.RawEnvironment = encodeEnvironment(name, url)
 			}
 			swf := &SingleWorkflow{
 				Name:           workflow.Name,
@@ -245,4 +262,18 @@ func matrixName(m map[string]any) string {
 	}
 
 	return fmt.Sprintf("(%s)", strings.Join(vs, ", "))
+}
+
+// runtimeContext finds an expression's use of a context only a runner
+// has.
+var runtimeContext = regexp.MustCompile(`\b(steps|job|jobs|needs|env|runner|secrets|strategy)\b`)
+
+func encodeEnvironment(name, url string) yaml.Node {
+	var n yaml.Node
+	v := map[string]string{"name": name}
+	if url != "" {
+		v["url"] = url
+	}
+	_ = n.Encode(v)
+	return n
 }

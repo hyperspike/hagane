@@ -126,7 +126,10 @@ WorkflowJob:
       description: >-
         The reusable workflow the job calls. Such a job has no steps or log: the jobs it called name it in parent_id, and its status is
         theirs together.
-    error: {type: string, description: 'Why its workflow couldn''t be called, when it couldn''t.'}
+    error: {type: string, description: 'Why its workflow couldn''t be called, or its deployment failed it, when either did.'}
+    environment: {type: string, description: 'The environment it deploys to, when it does.'}
+    deployment_id: {type: integer, format: int64, description: 'Its current deployment, when it deploys.'}
+    deployment_state: {$ref: '../openapi.yaml#/components/schemas/DeploymentState'}
     attempt: {type: integer, description: 'Its latest task''s; 0 before it first ran.'}
     runner_id: {type: integer, format: int64}
     started_at: {type: string, format: date-time}

@@ -44,3 +44,16 @@ export function orgValues(org: string): ValuesScope {
     deleteVariable: (name) => done(api.DELETE("/orgs/{org}/actions/variables/{name}", { params: { path: { org, name } } })),
   };
 }
+
+export function environmentValues(owner: string, repo: string, environment: string): ValuesScope {
+  const p = { owner, repo, environment };
+  return {
+    noun: "environment",
+    secrets: async () => (await call(api.GET("/repos/{owner}/{repo}/environments/{environment}/secrets", { params: { path: p } }))).items,
+    variables: async () => (await call(api.GET("/repos/{owner}/{repo}/environments/{environment}/variables", { params: { path: p } }))).items,
+    putSecret: (name, value) => done(api.PUT("/repos/{owner}/{repo}/environments/{environment}/secrets/{name}", { params: { path: { ...p, name } }, body: { value } })),
+    putVariable: (name, value) => done(api.PUT("/repos/{owner}/{repo}/environments/{environment}/variables/{name}", { params: { path: { ...p, name } }, body: { value } })),
+    deleteSecret: (name) => done(api.DELETE("/repos/{owner}/{repo}/environments/{environment}/secrets/{name}", { params: { path: { ...p, name } } })),
+    deleteVariable: (name) => done(api.DELETE("/repos/{owner}/{repo}/environments/{environment}/variables/{name}", { params: { path: { ...p, name } } })),
+  };
+}

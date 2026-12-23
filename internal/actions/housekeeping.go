@@ -37,6 +37,10 @@ func (s *Service) Housekeep(ctx context.Context) (Housekept, error) {
 	if out.Cache, err = s.cacheHousekeep(ctx); err != nil {
 		return out, err
 	}
+	// Deployments rejected since (or waiting 30 days) fail their jobs.
+	if _, err := s.q().DeploymentsSettle(ctx, db.DeploymentsSettleParams{Now: s.now()}); err != nil {
+		return out, err
+	}
 	// LFS files that only a pull request closed long ago brought.
 	for {
 		n, err := s.q().LFSExpire(ctx, db.LFSExpireParams{Now: s.now(), Lim: HousekeepLimit})

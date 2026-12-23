@@ -61,6 +61,7 @@ async function remove(kind: Kind, name: string) {
         Workflows read them as <span class="mono">${{ "{{" }} secrets.NAME }}</span> and <span class="mono">${{ "{{" }} vars.NAME }}</span>. Only trusted runs get them: not runs from
         forks or other untrusted changes.
         <template v-if="scope.noun === 'organization'">A repository's own secret or variable wins over the organization's of the same name.</template>
+        <template v-else-if="scope.noun === 'environment'">Only jobs deploying to this environment get them, once their deployment is approved; they win over the repository's of the same name.</template>
       </p>
     </div>
     <p v-if="listError" class="text-danger" role="alert">{{ listError }}</p>

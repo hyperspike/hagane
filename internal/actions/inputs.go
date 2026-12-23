@@ -15,7 +15,8 @@ import (
 )
 
 // A task's secrets and variables (S4 A4): its run's, the repo's over its
-// org's, for a trusted run only. Secrets are opened as the task is handed
+// org's, and its environment's over both once its deployment is approved
+// (00125), for a trusted run only. Secrets are opened as the task is handed
 // out, and the delivery audited by name; their values are kept, while the
 // task runs, to mask its log.
 
@@ -23,6 +24,12 @@ import (
 // repo's id) and its name.
 func SecretAAD(scope uuid.UUID, name string) string {
 	return secrets.AAD("actions_secrets", "sealed", scope.String()+"/"+name)
+}
+
+// EnvironmentSecretAAD is what an environment's secret is sealed under:
+// the environment's id and the secret's name.
+func EnvironmentSecretAAD(env uuid.UUID, name string) string {
+	return secrets.AAD("environment_inputs", "value", env.String()+"/"+name)
 }
 
 // minMask is the shortest secret value masked in logs: shorter ones would
@@ -68,7 +75,11 @@ func (s *Service) inputs(ctx context.Context, r runner, task int64, deliver bool
 				continue
 			}
 		}
-		v, err := s.seal.Open(ctx, in.Value, SecretAAD(in.Scope, in.Name))
+		aad := SecretAAD(in.Scope, in.Name)
+		if in.Environment {
+			aad = EnvironmentSecretAAD(in.Scope, in.Name)
+		}
+		v, err := s.seal.Open(ctx, in.Value, aad)
 		if errors.Is(err, secrets.ErrNoStore) {
 			continue // no secret store: secrets can't have been set
 		}

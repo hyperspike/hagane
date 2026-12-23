@@ -6457,6 +6457,118 @@
     }
   },
   {
+    "name": "get_repo_deployment",
+    "title": "Get a deployment",
+    "description": "Get a deployment.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "deployment_id": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "deployment_id",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "deployment_id": {
+          "in": "path",
+          "name": "deployment_id"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "getRepoDeployment",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/deployments/{deployment_id}"
+    }
+  },
+  {
+    "name": "get_repo_environment",
+    "title": "Get an environment",
+    "description": "Get an environment.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "environment": {
+          "description": "An environment's name, matched without regard to case.",
+          "maxLength": 255,
+          "minLength": 1,
+          "pattern": "^[^\\s,/\\\\][^,\\\\]*$",
+          "type": "string"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "environment",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "environment": {
+          "in": "path",
+          "name": "environment"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "getRepoEnvironment",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/environments/{environment}"
+    }
+  },
+  {
     "name": "get_repo_ruleset",
     "title": "Get one of the repo's rulesets",
     "description": "Get one of the repo's rulesets.",
@@ -10595,6 +10707,124 @@
       "id": "listRepoActivity",
       "method": "GET",
       "path": "/repos/{owner}/{repo}/activity"
+    }
+  },
+  {
+    "name": "list_repo_deployments",
+    "title": "List the repo's deployments",
+    "description": "List the repo's deployments. Newest first; each is a job's attempt to deploy to an environment, with its reviews.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "cursor": {
+          "description": "Opaque cursor from a previous page's `next_cursor`.",
+          "maxLength": 512,
+          "type": "string"
+        },
+        "environment": {
+          "description": "One environment's.",
+          "maxLength": 255,
+          "type": "string"
+        },
+        "limit": {
+          "default": 30,
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "cursor": {
+          "in": "query",
+          "name": "cursor"
+        },
+        "environment": {
+          "in": "query",
+          "name": "environment"
+        },
+        "limit": {
+          "in": "query",
+          "name": "limit"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "listRepoDeployments",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/deployments"
+    }
+  },
+  {
+    "name": "list_repo_environments",
+    "title": "List the repo's environments",
+    "description": "List the repo's environments. Where its jobs deploy, with who must approve a deployment and from which refs. A workflow naming one that doesn't exist makes it, unprotected.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "listRepoEnvironments",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/environments"
     }
   },
   {

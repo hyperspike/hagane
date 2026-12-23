@@ -4304,6 +4304,242 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/repos/{owner}/{repo}/environments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List the repo's environments
+         * @description Where its jobs deploy, with who must approve a deployment and from which refs. A workflow naming one that doesn't exist makes it, unprotected.
+         */
+        get: operations["listRepoEnvironments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/environments/{environment}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                /** @description An environment's name, matched without regard to case. */
+                environment: components["parameters"]["EnvironmentParam"];
+            };
+            cookie?: never;
+        };
+        /** Get an environment */
+        get: operations["getRepoEnvironment"];
+        /**
+         * Make or change an environment
+         * @description Its protection: the people and teams one of whom must approve each deployment (none: deployments go ahead), whether whoever started a run (or the person an agent's run acts for) may approve it, and the refs it may be deployed from (none: any). Reviewers must be able to read the repo; teams are the repo's org's.
+         */
+        put: operations["putRepoEnvironment"];
+        post?: never;
+        /**
+         * Remove an environment
+         * @description Its secrets and variables go with it; its deployments stay, by name, and those waiting for a review fail their jobs.
+         */
+        delete: operations["deleteRepoEnvironment"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/environments/{environment}/secrets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                /** @description An environment's name, matched without regard to case. */
+                environment: components["parameters"]["EnvironmentParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List an environment's secrets
+         * @description Names only: a secret's value is never shown.
+         */
+        get: operations["listRepoEnvironmentSecrets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/environments/{environment}/secrets/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                /** @description An environment's name, matched without regard to case. */
+                environment: components["parameters"]["EnvironmentParam"];
+                /** @description A secret's or variable's name; matched without regard to case, kept uppercase. */
+                name: components["parameters"]["ActionsNameParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set an environment's secret
+         * @description Sets it; its value is sealed, and only the environment's deployments' jobs get it, over the repo's and the org's by name.
+         */
+        put: operations["putRepoEnvironmentSecret"];
+        post?: never;
+        /** Remove an environment's secret */
+        delete: operations["deleteRepoEnvironmentSecret"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/environments/{environment}/variables": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                /** @description An environment's name, matched without regard to case. */
+                environment: components["parameters"]["EnvironmentParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List an environment's variables
+         * @description The environment's variables, which only its deployments' jobs get.
+         */
+        get: operations["listRepoEnvironmentVariables"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/environments/{environment}/variables/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                /** @description An environment's name, matched without regard to case. */
+                environment: components["parameters"]["EnvironmentParam"];
+                /** @description A secret's or variable's name; matched without regard to case, kept uppercase. */
+                name: components["parameters"]["ActionsNameParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set an environment's variable
+         * @description Sets it; the environment's deployments' jobs get it in vars, over the repo's and the org's by name.
+         */
+        put: operations["putRepoEnvironmentVariable"];
+        post?: never;
+        /** Remove an environment's variable */
+        delete: operations["deleteRepoEnvironmentVariable"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/deployments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List the repo's deployments
+         * @description Newest first; each is a job's attempt to deploy to an environment, with its reviews.
+         */
+        get: operations["listRepoDeployments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/deployments/{deployment_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                deployment_id: components["parameters"]["DeploymentIDParam"];
+            };
+            cookie?: never;
+        };
+        /** Get a deployment */
+        get: operations["getRepoDeployment"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/deployments/{deployment_id}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                deployment_id: components["parameters"]["DeploymentIDParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve or reject a waiting deployment
+         * @description For one of its environment's reviewers, a person: an approved deployment's job runs, with the environment's secrets; a rejected one's fails. 403 for someone who isn't a reviewer, or who started the run when the environment prevents self-review; 409 when it isn't waiting.
+         */
+        post: operations["reviewRepoDeployment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/orgs/{org}/actions/secrets": {
         parameters: {
             query?: never;
@@ -8166,8 +8402,16 @@ export interface components {
             parent_id?: number;
             /** @description The reusable workflow the job calls. Such a job has no steps or log: the jobs it called name it in parent_id, and its status is theirs together. */
             uses?: string;
-            /** @description Why its workflow couldn't be called, when it couldn't. */
+            /** @description Why its workflow couldn't be called, or its deployment failed it, when either did. */
             error?: string;
+            /** @description The environment it deploys to, when it does. */
+            environment?: string;
+            /**
+             * Format: int64
+             * @description Its current deployment, when it deploys.
+             */
+            deployment_id?: number;
+            deployment_state?: components["schemas"]["DeploymentState"];
             /** @description Its latest task's; 0 before it first ran. */
             attempt: number;
             /** Format: int64 */
@@ -8407,6 +8651,84 @@ export interface components {
         };
         ActionsSecretPage: {
             items: components["schemas"]["ActionsSecret"][];
+        };
+        Environment: {
+            name: string;
+            /** @description Whether a deployment to it waits for a review: it has reviewers. */
+            protected: boolean;
+            /** @description People and teams, one of whom approves each deployment; none, and deployments go ahead. */
+            reviewers: components["schemas"]["EnvironmentReviewer"][];
+            /** @description Whoever started a run (or the person an agent's run acts for) can't approve its deployments. */
+            prevent_self_review: boolean;
+            /** @description The refs it may be deployed from, as globs over the whole ref (* any run but /, ** any run, ? one character but /); a pattern not starting refs/ is a branch's name, and ~DEFAULT_BRANCH the default branch. None: any ref. */
+            ref_patterns: string[];
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        EnvironmentReviewer: {
+            /** @enum {string} */
+            kind: "user" | "team";
+            /** @description A login, or a team's slug in the repo's org. */
+            name: string;
+        };
+        EnvironmentPage: {
+            items: components["schemas"]["Environment"][];
+        };
+        PutEnvironment: {
+            reviewers?: components["schemas"]["EnvironmentReviewer"][];
+            prevent_self_review?: boolean;
+            ref_patterns?: string[];
+        };
+        Deployment: {
+            /** Format: int64 */
+            id: number;
+            environment: string;
+            /** Format: int64 */
+            run_number: number;
+            /** Format: int64 */
+            job_id: number;
+            job_name: string;
+            ref: string;
+            sha: string;
+            /** @description The job's environment url:, as its workflow gives it. */
+            url?: string;
+            /** @description Who started the run; "" when no one did, or they're gone. */
+            creator: string;
+            state: components["schemas"]["DeploymentState"];
+            /**
+             * @description Why it was rejected: by a reviewer (or its environment going), its ref, or 30 days waiting.
+             * @enum {string}
+             */
+            reason?: "reviewer" | "ref" | "timeout";
+            reviews: components["schemas"]["DeploymentReview"][];
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        /**
+         * @description waiting for a review; approved (its job may run); rejected; then its job's running and outcome.
+         * @enum {string}
+         */
+        DeploymentState: "waiting" | "approved" | "rejected" | "running" | "success" | "failure" | "cancelled";
+        DeploymentReview: {
+            reviewer: string;
+            /** @enum {string} */
+            state: "approved" | "rejected";
+            comment: string;
+            /** Format: date-time */
+            created_at: string;
+        };
+        DeploymentPage: {
+            items: components["schemas"]["Deployment"][];
+            next_cursor?: string;
+        };
+        ReviewDeployment: {
+            /** @enum {string} */
+            state: "approved" | "rejected";
+            comment?: string;
         };
         PutActionsSecret: {
             /** @description Sealed by the server; nothing shows it again. */
@@ -12739,6 +13061,9 @@ export interface components {
         WorkflowParam: string;
         ArtifactIDParam: number;
         JobIDParam: number;
+        /** @description An environment's name, matched without regard to case. */
+        EnvironmentParam: string;
+        DeploymentIDParam: number;
         /** @description A secret's or variable's name; matched without regard to case, kept uppercase. */
         ActionsNameParam: string;
         WebhookIDParam: string;
@@ -20313,6 +20638,415 @@ export interface operations {
                 content?: never;
             };
             404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listRepoEnvironments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The environments. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvironmentPage"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getRepoEnvironment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                /** @description An environment's name, matched without regard to case. */
+                environment: components["parameters"]["EnvironmentParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The environment. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Environment"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    putRepoEnvironment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                /** @description An environment's name, matched without regard to case. */
+                environment: components["parameters"]["EnvironmentParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PutEnvironment"];
+            };
+        };
+        responses: {
+            /** @description Changed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Environment"];
+                };
+            };
+            /** @description Made. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Environment"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    deleteRepoEnvironment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                /** @description An environment's name, matched without regard to case. */
+                environment: components["parameters"]["EnvironmentParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listRepoEnvironmentSecrets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                /** @description An environment's name, matched without regard to case. */
+                environment: components["parameters"]["EnvironmentParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The secrets. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActionsSecretPage"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    putRepoEnvironmentSecret: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                /** @description An environment's name, matched without regard to case. */
+                environment: components["parameters"]["EnvironmentParam"];
+                /** @description A secret's or variable's name; matched without regard to case, kept uppercase. */
+                name: components["parameters"]["ActionsNameParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PutActionsSecret"];
+            };
+        };
+        responses: {
+            /** @description Made. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Replaced. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            503: components["responses"]["ErrorResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    deleteRepoEnvironmentSecret: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                /** @description An environment's name, matched without regard to case. */
+                environment: components["parameters"]["EnvironmentParam"];
+                /** @description A secret's or variable's name; matched without regard to case, kept uppercase. */
+                name: components["parameters"]["ActionsNameParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listRepoEnvironmentVariables: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                /** @description An environment's name, matched without regard to case. */
+                environment: components["parameters"]["EnvironmentParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The variables. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActionsVariablePage"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    putRepoEnvironmentVariable: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                /** @description An environment's name, matched without regard to case. */
+                environment: components["parameters"]["EnvironmentParam"];
+                /** @description A secret's or variable's name; matched without regard to case, kept uppercase. */
+                name: components["parameters"]["ActionsNameParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PutActionsVariable"];
+            };
+        };
+        responses: {
+            /** @description Made. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Replaced. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            503: components["responses"]["ErrorResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    deleteRepoEnvironmentVariable: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                /** @description An environment's name, matched without regard to case. */
+                environment: components["parameters"]["EnvironmentParam"];
+                /** @description A secret's or variable's name; matched without regard to case, kept uppercase. */
+                name: components["parameters"]["ActionsNameParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listRepoDeployments: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["CursorParam"];
+                limit?: components["parameters"]["LimitParam"];
+                /** @description One environment's. */
+                environment?: string;
+            };
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The deployments. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeploymentPage"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getRepoDeployment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                deployment_id: components["parameters"]["DeploymentIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The deployment. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Deployment"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    reviewRepoDeployment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                deployment_id: components["parameters"]["DeploymentIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewDeployment"];
+            };
+        };
+        responses: {
+            /** @description Reviewed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Deployment"];
+                };
+            };
+            403: components["responses"]["ErrorResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
             default: components["responses"]["ErrorResponse"];
         };
     };

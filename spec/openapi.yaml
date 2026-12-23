@@ -451,6 +451,24 @@ paths:
     $ref: paths/repo-variables.yaml
   /repos/{owner}/{repo}/actions/variables/{name}:
     $ref: paths/repo-variable.yaml
+  /repos/{owner}/{repo}/environments:
+    $ref: paths/repo-environments.yaml
+  /repos/{owner}/{repo}/environments/{environment}:
+    $ref: paths/repo-environment.yaml
+  /repos/{owner}/{repo}/environments/{environment}/secrets:
+    $ref: paths/repo-environment-secrets.yaml
+  /repos/{owner}/{repo}/environments/{environment}/secrets/{name}:
+    $ref: paths/repo-environment-secret.yaml
+  /repos/{owner}/{repo}/environments/{environment}/variables:
+    $ref: paths/repo-environment-variables.yaml
+  /repos/{owner}/{repo}/environments/{environment}/variables/{name}:
+    $ref: paths/repo-environment-variable.yaml
+  /repos/{owner}/{repo}/deployments:
+    $ref: paths/repo-deployments.yaml
+  /repos/{owner}/{repo}/deployments/{deployment_id}:
+    $ref: paths/repo-deployment.yaml
+  /repos/{owner}/{repo}/deployments/{deployment_id}/review:
+    $ref: paths/repo-deployment-review.yaml
   /orgs/{org}/actions/secrets:
     $ref: paths/org-secrets.yaml
   /orgs/{org}/actions/secrets/{name}:
@@ -1141,6 +1159,17 @@ components:
       in: path
       required: true
       schema: {type: integer, format: int64, minimum: 1}
+    EnvironmentParam:
+      name: environment
+      in: path
+      required: true
+      description: An environment's name, matched without regard to case.
+      schema: {type: string, minLength: 1, maxLength: 255, pattern: '^[^\s,/\\][^,\\]*$'}
+    DeploymentIDParam:
+      name: deployment_id
+      in: path
+      required: true
+      schema: {type: integer, format: int64, minimum: 1}
     ActionsNameParam:
       name: name
       in: path
@@ -1397,6 +1426,24 @@ components:
       $ref: components/actions.yaml#/ActionsSecret
     ActionsSecretPage:
       $ref: components/actions.yaml#/ActionsSecretPage
+    Environment:
+      $ref: components/environments.yaml#/Environment
+    EnvironmentReviewer:
+      $ref: components/environments.yaml#/EnvironmentReviewer
+    EnvironmentPage:
+      $ref: components/environments.yaml#/EnvironmentPage
+    PutEnvironment:
+      $ref: components/environments.yaml#/PutEnvironment
+    Deployment:
+      $ref: components/environments.yaml#/Deployment
+    DeploymentState:
+      $ref: components/environments.yaml#/DeploymentState
+    DeploymentReview:
+      $ref: components/environments.yaml#/DeploymentReview
+    DeploymentPage:
+      $ref: components/environments.yaml#/DeploymentPage
+    ReviewDeployment:
+      $ref: components/environments.yaml#/ReviewDeployment
     PutActionsSecret:
       $ref: components/actions.yaml#/PutActionsSecret
     ActionsVariable:

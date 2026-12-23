@@ -1,0 +1,63 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/EnvironmentParam'}
+get:
+  operationId: getRepoEnvironment
+  summary: Get an environment
+  tags: [actions]
+  x-permission: repo.actions.read
+  x-surface: both
+  x-agent: allow
+  responses:
+    '200':
+      description: The environment.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/Environment'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+put:
+  operationId: putRepoEnvironment
+  summary: Make or change an environment
+  description: >-
+    Its protection: the people and teams one of whom must approve each deployment (none: deployments go ahead), whether whoever
+    started a run (or the person an agent's run acts for) may approve it, and the refs it may be deployed from (none: any).
+    Reviewers must be able to read the repo; teams are the repo's org's.
+  tags: [actions]
+  x-permission: repo.environments.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: environment.set}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/PutEnvironment'}
+  responses:
+    '200':
+      description: Changed.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/Environment'}
+    '201':
+      description: Made.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/Environment'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+delete:
+  operationId: deleteRepoEnvironment
+  summary: Remove an environment
+  description: Its secrets and variables go with it; its deployments stay, by name, and those waiting for a review fail their jobs.
+  tags: [actions]
+  x-permission: repo.environments.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: environment.deleted}
+  responses:
+    '204': {description: Removed.}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

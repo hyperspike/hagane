@@ -474,6 +474,96 @@ func (e CreateRoleLevel) Valid() bool {
 	}
 }
 
+// Defines values for DeploymentReason.
+const (
+	DeploymentRejectedByReviewer DeploymentReason = "reviewer"
+	DeploymentRejectedForRef     DeploymentReason = "ref"
+	DeploymentRejectedForTimeout DeploymentReason = "timeout"
+)
+
+// Valid indicates whether the value is a known member of the DeploymentReason enum.
+func (e DeploymentReason) Valid() bool {
+	switch e {
+	case DeploymentRejectedByReviewer:
+		return true
+	case DeploymentRejectedForRef:
+		return true
+	case DeploymentRejectedForTimeout:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DeploymentReviewState.
+const (
+	DeploymentReviewApproved DeploymentReviewState = "approved"
+	DeploymentReviewRejected DeploymentReviewState = "rejected"
+)
+
+// Valid indicates whether the value is a known member of the DeploymentReviewState enum.
+func (e DeploymentReviewState) Valid() bool {
+	switch e {
+	case DeploymentReviewApproved:
+		return true
+	case DeploymentReviewRejected:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DeploymentState.
+const (
+	DeploymentApproved  DeploymentState = "approved"
+	DeploymentCancelled DeploymentState = "cancelled"
+	DeploymentFailure   DeploymentState = "failure"
+	DeploymentRejected  DeploymentState = "rejected"
+	DeploymentRunning   DeploymentState = "running"
+	DeploymentSuccess   DeploymentState = "success"
+	DeploymentWaiting   DeploymentState = "waiting"
+)
+
+// Valid indicates whether the value is a known member of the DeploymentState enum.
+func (e DeploymentState) Valid() bool {
+	switch e {
+	case DeploymentApproved:
+		return true
+	case DeploymentCancelled:
+		return true
+	case DeploymentFailure:
+		return true
+	case DeploymentRejected:
+		return true
+	case DeploymentRunning:
+		return true
+	case DeploymentSuccess:
+		return true
+	case DeploymentWaiting:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for EnvironmentReviewerKind.
+const (
+	EnvironmentReviewerTeam EnvironmentReviewerKind = "team"
+	EnvironmentReviewerUser EnvironmentReviewerKind = "user"
+)
+
+// Valid indicates whether the value is a known member of the EnvironmentReviewerKind enum.
+func (e EnvironmentReviewerKind) Valid() bool {
+	switch e {
+	case EnvironmentReviewerTeam:
+		return true
+	case EnvironmentReviewerUser:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for FileContentEncoding.
 const (
 	Base64 FileContentEncoding = "base64"
@@ -1641,6 +1731,24 @@ func (e ReviewDecision) Valid() bool {
 	case DecisionChangesRequested:
 		return true
 	case DecisionNone:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ReviewDeploymentState.
+const (
+	ReviewApprove ReviewDeploymentState = "approved"
+	ReviewReject  ReviewDeploymentState = "rejected"
+)
+
+// Valid indicates whether the value is a known member of the ReviewDeploymentState enum.
+func (e ReviewDeploymentState) Valid() bool {
+	switch e {
+	case ReviewApprove:
+		return true
+	case ReviewReject:
 		return true
 	default:
 		return false
@@ -5070,6 +5178,55 @@ type DeployKeyList struct {
 	Items []DeployKey `json:"items"`
 }
 
+// Deployment defines model for Deployment.
+type Deployment struct {
+	CreatedAt time.Time `json:"created_at"`
+
+	// Creator Who started the run; "" when no one did, or they're gone.
+	Creator     string `json:"creator"`
+	Environment string `json:"environment"`
+	Id          int64  `json:"id"`
+	JobId       int64  `json:"job_id"`
+	JobName     string `json:"job_name"`
+
+	// Reason Why it was rejected: by a reviewer (or its environment going), its ref, or 30 days waiting.
+	Reason    *DeploymentReason  `json:"reason,omitempty"`
+	Ref       string             `json:"ref"`
+	Reviews   []DeploymentReview `json:"reviews"`
+	RunNumber int64              `json:"run_number"`
+	Sha       string             `json:"sha"`
+
+	// State waiting for a review; approved (its job may run); rejected; then its job's running and outcome.
+	State     DeploymentState `json:"state"`
+	UpdatedAt time.Time       `json:"updated_at"`
+
+	// Url The job's environment url:, as its workflow gives it.
+	Url *string `json:"url,omitempty"`
+}
+
+// DeploymentReason Why it was rejected: by a reviewer (or its environment going), its ref, or 30 days waiting.
+type DeploymentReason string
+
+// DeploymentPage defines model for DeploymentPage.
+type DeploymentPage struct {
+	Items      []Deployment `json:"items"`
+	NextCursor *string      `json:"next_cursor,omitempty"`
+}
+
+// DeploymentReview defines model for DeploymentReview.
+type DeploymentReview struct {
+	Comment   string                `json:"comment"`
+	CreatedAt time.Time             `json:"created_at"`
+	Reviewer  string                `json:"reviewer"`
+	State     DeploymentReviewState `json:"state"`
+}
+
+// DeploymentReviewState defines model for DeploymentReview.State.
+type DeploymentReviewState string
+
+// DeploymentState waiting for a review; approved (its job may run); rejected; then its job's running and outcome.
+type DeploymentState string
+
 // DismissPullReview defines model for DismissPullReview.
 type DismissPullReview struct {
 	Message string `json:"message"`
@@ -5164,6 +5321,41 @@ type EnterpriseIdentityProvider struct {
 type EnterpriseIdentityProviderPage struct {
 	Items []EnterpriseIdentityProvider `json:"items"`
 }
+
+// Environment defines model for Environment.
+type Environment struct {
+	CreatedAt time.Time `json:"created_at"`
+	Name      string    `json:"name"`
+
+	// PreventSelfReview Whoever started a run (or the person an agent's run acts for) can't approve its deployments.
+	PreventSelfReview bool `json:"prevent_self_review"`
+
+	// Protected Whether a deployment to it waits for a review: it has reviewers.
+	Protected bool `json:"protected"`
+
+	// RefPatterns The refs it may be deployed from, as globs over the whole ref (* any run but /, ** any run, ? one character but /); a pattern not starting refs/ is a branch's name, and ~DEFAULT_BRANCH the default branch. None: any ref.
+	RefPatterns []string `json:"ref_patterns"`
+
+	// Reviewers People and teams, one of whom approves each deployment; none, and deployments go ahead.
+	Reviewers []EnvironmentReviewer `json:"reviewers"`
+	UpdatedAt time.Time             `json:"updated_at"`
+}
+
+// EnvironmentPage defines model for EnvironmentPage.
+type EnvironmentPage struct {
+	Items []Environment `json:"items"`
+}
+
+// EnvironmentReviewer defines model for EnvironmentReviewer.
+type EnvironmentReviewer struct {
+	Kind EnvironmentReviewerKind `json:"kind"`
+
+	// Name A login, or a team's slug in the repo's org.
+	Name string `json:"name"`
+}
+
+// EnvironmentReviewerKind defines model for EnvironmentReviewer.Kind.
+type EnvironmentReviewerKind string
 
 // Event An event from the outbox. seq orders an enterprise's events; it is
 // gapless in commit order, so resume with after=<the last seq you
@@ -8267,6 +8459,13 @@ type PutActionsVariable struct {
 	Value string `json:"value"`
 }
 
+// PutEnvironment defines model for PutEnvironment.
+type PutEnvironment struct {
+	PreventSelfReview *bool                  `json:"prevent_self_review,omitempty"`
+	RefPatterns       *[]string              `json:"ref_patterns,omitempty"`
+	Reviewers         *[]EnvironmentReviewer `json:"reviewers,omitempty"`
+}
+
 // ReactionContent defines model for ReactionContent.
 type ReactionContent string
 
@@ -8543,6 +8742,15 @@ type ReviewCommentDraftSide string
 // count): changes_requested if any requests changes, else approved if any
 // approves.
 type ReviewDecision string
+
+// ReviewDeployment defines model for ReviewDeployment.
+type ReviewDeployment struct {
+	Comment *string               `json:"comment,omitempty"`
+	State   ReviewDeploymentState `json:"state"`
+}
+
+// ReviewDeploymentState defines model for ReviewDeployment.State.
+type ReviewDeploymentState string
 
 // ReviewTier How closely a change needs reviewing, least to most.
 type ReviewTier string
@@ -9846,7 +10054,16 @@ type WorkflowJob struct {
 	// Attempt Its latest task's; 0 before it first ran.
 	Attempt int `json:"attempt"`
 
-	// Error Why its workflow couldn't be called, when it couldn't.
+	// DeploymentId Its current deployment, when it deploys.
+	DeploymentId *int64 `json:"deployment_id,omitempty"`
+
+	// DeploymentState waiting for a review; approved (its job may run); rejected; then its job's running and outcome.
+	DeploymentState *DeploymentState `json:"deployment_state,omitempty"`
+
+	// Environment The environment it deploys to, when it does.
+	Environment *string `json:"environment,omitempty"`
+
+	// Error Why its workflow couldn't be called, or its deployment failed it, when either did.
 	Error      *string    `json:"error,omitempty"`
 	FinishedAt *time.Time `json:"finished_at,omitempty"`
 	Id         int64      `json:"id"`
@@ -10020,6 +10237,9 @@ type DeletedOrgParam = string
 // DeliveryIDParam defines model for DeliveryIDParam.
 type DeliveryIDParam = openapi_types.UUID
 
+// DeploymentIDParam defines model for DeploymentIDParam.
+type DeploymentIDParam = int64
+
 // DirPathParam defines model for DirPathParam.
 type DirPathParam = string
 
@@ -10028,6 +10248,9 @@ type DirectionParam string
 
 // EnterpriseParam defines model for EnterpriseParam.
 type EnterpriseParam = string
+
+// EnvironmentParam defines model for EnvironmentParam.
+type EnvironmentParam = string
 
 // EventAfterParam defines model for EventAfterParam.
 type EventAfterParam = int64
@@ -10763,6 +10986,16 @@ type ListCompareFilesParams struct {
 
 	// IfNoneMatch An `ETag` from an earlier read; 304 when it still holds.
 	IfNoneMatch *IfNoneMatchParam `json:"If-None-Match,omitempty"`
+}
+
+// ListRepoDeploymentsParams defines parameters for ListRepoDeployments.
+type ListRepoDeploymentsParams struct {
+	// Cursor Opaque cursor from a previous page's `next_cursor`.
+	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Environment One environment's.
+	Environment *string `form:"environment,omitempty" json:"environment,omitempty"`
 }
 
 // ListRepoEventsParams defines parameters for ListRepoEvents.
@@ -12118,8 +12351,20 @@ type CommitFilesJSONRequestBody = CreateCommit
 // AddDeployKeyJSONRequestBody defines body for AddDeployKey for application/json ContentType.
 type AddDeployKeyJSONRequestBody = AddDeployKey
 
+// ReviewRepoDeploymentJSONRequestBody defines body for ReviewRepoDeployment for application/json ContentType.
+type ReviewRepoDeploymentJSONRequestBody = ReviewDeployment
+
 // DispatchRepositoryJSONRequestBody defines body for DispatchRepository for application/json ContentType.
 type DispatchRepositoryJSONRequestBody = DispatchRepository
+
+// PutRepoEnvironmentJSONRequestBody defines body for PutRepoEnvironment for application/json ContentType.
+type PutRepoEnvironmentJSONRequestBody = PutEnvironment
+
+// PutRepoEnvironmentSecretJSONRequestBody defines body for PutRepoEnvironmentSecret for application/json ContentType.
+type PutRepoEnvironmentSecretJSONRequestBody = PutActionsSecret
+
+// PutRepoEnvironmentVariableJSONRequestBody defines body for PutRepoEnvironmentVariable for application/json ContentType.
+type PutRepoEnvironmentVariableJSONRequestBody = PutActionsVariable
 
 // CreateForkJSONRequestBody defines body for CreateFork for application/json ContentType.
 type CreateForkJSONRequestBody = CreateFork
@@ -14933,6 +15178,36 @@ type ClientInterface interface {
 	// Corresponds with DELETE /repos/{owner}/{repo}/deploy-keys/{key_id} (the `DeleteDeployKey` operationId).
 	DeleteDeployKey(ctx context.Context, owner OwnerParam, repo RepoParam, keyId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ListRepoDeployments List the repo's deployments
+	//
+	// Newest first; each is a job's attempt to deploy to an environment, with its reviews.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/deployments (the `ListRepoDeployments` operationId).
+	ListRepoDeployments(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListRepoDeploymentsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetRepoDeployment Get a deployment
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/deployments/{deployment_id} (the `GetRepoDeployment` operationId).
+	GetRepoDeployment(ctx context.Context, owner OwnerParam, repo RepoParam, deploymentId DeploymentIDParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ReviewRepoDeploymentWithBody Approve or reject a waiting deployment
+	//
+	// For one of its environment's reviewers, a person: an approved deployment's job runs, with the environment's secrets; a rejected one's fails. 403 for someone who isn't a reviewer, or who started the run when the environment prevents self-review; 409 when it isn't waiting.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/deployments/{deployment_id}/review (the `ReviewRepoDeployment` operationId).
+	ReviewRepoDeploymentWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, deploymentId DeploymentIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ReviewRepoDeployment Approve or reject a waiting deployment
+	//
+	// For one of its environment's reviewers, a person: an approved deployment's job runs, with the environment's secrets; a rejected one's fails. 403 for someone who isn't a reviewer, or who started the run when the environment prevents self-review; 409 when it isn't waiting.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/deployments/{deployment_id}/review (the `ReviewRepoDeployment` operationId).
+	ReviewRepoDeployment(ctx context.Context, owner OwnerParam, repo RepoParam, deploymentId DeploymentIDParam, body ReviewRepoDeploymentJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// DispatchRepositoryWithBody Run the workflows for an outside event
 	//
 	// Runs the default branch's `on: repository_dispatch` workflows, those
@@ -14960,6 +15235,103 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /repos/{owner}/{repo}/dispatches (the `DispatchRepository` operationId).
 	DispatchRepository(ctx context.Context, owner OwnerParam, repo RepoParam, body DispatchRepositoryJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListRepoEnvironments List the repo's environments
+	//
+	// Where its jobs deploy, with who must approve a deployment and from which refs. A workflow naming one that doesn't exist makes it, unprotected.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/environments (the `ListRepoEnvironments` operationId).
+	ListRepoEnvironments(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteRepoEnvironment Remove an environment
+	//
+	// Its secrets and variables go with it; its deployments stay, by name, and those waiting for a review fail their jobs.
+	//
+	// Corresponds with DELETE /repos/{owner}/{repo}/environments/{environment} (the `DeleteRepoEnvironment` operationId).
+	DeleteRepoEnvironment(ctx context.Context, owner OwnerParam, repo RepoParam, environment EnvironmentParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetRepoEnvironment Get an environment
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/environments/{environment} (the `GetRepoEnvironment` operationId).
+	GetRepoEnvironment(ctx context.Context, owner OwnerParam, repo RepoParam, environment EnvironmentParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PutRepoEnvironmentWithBody Make or change an environment
+	//
+	// Its protection: the people and teams one of whom must approve each deployment (none: deployments go ahead), whether whoever started a run (or the person an agent's run acts for) may approve it, and the refs it may be deployed from (none: any). Reviewers must be able to read the repo; teams are the repo's org's.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/environments/{environment} (the `PutRepoEnvironment` operationId).
+	PutRepoEnvironmentWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, environment EnvironmentParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PutRepoEnvironment Make or change an environment
+	//
+	// Its protection: the people and teams one of whom must approve each deployment (none: deployments go ahead), whether whoever started a run (or the person an agent's run acts for) may approve it, and the refs it may be deployed from (none: any). Reviewers must be able to read the repo; teams are the repo's org's.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/environments/{environment} (the `PutRepoEnvironment` operationId).
+	PutRepoEnvironment(ctx context.Context, owner OwnerParam, repo RepoParam, environment EnvironmentParam, body PutRepoEnvironmentJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListRepoEnvironmentSecrets List an environment's secrets
+	//
+	// Names only: a secret's value is never shown.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/environments/{environment}/secrets (the `ListRepoEnvironmentSecrets` operationId).
+	ListRepoEnvironmentSecrets(ctx context.Context, owner OwnerParam, repo RepoParam, environment EnvironmentParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteRepoEnvironmentSecret Remove an environment's secret
+	//
+	// Corresponds with DELETE /repos/{owner}/{repo}/environments/{environment}/secrets/{name} (the `DeleteRepoEnvironmentSecret` operationId).
+	DeleteRepoEnvironmentSecret(ctx context.Context, owner OwnerParam, repo RepoParam, environment EnvironmentParam, name ActionsNameParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PutRepoEnvironmentSecretWithBody Set an environment's secret
+	//
+	// Sets it; its value is sealed, and only the environment's deployments' jobs get it, over the repo's and the org's by name.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/environments/{environment}/secrets/{name} (the `PutRepoEnvironmentSecret` operationId).
+	PutRepoEnvironmentSecretWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, environment EnvironmentParam, name ActionsNameParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PutRepoEnvironmentSecret Set an environment's secret
+	//
+	// Sets it; its value is sealed, and only the environment's deployments' jobs get it, over the repo's and the org's by name.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/environments/{environment}/secrets/{name} (the `PutRepoEnvironmentSecret` operationId).
+	PutRepoEnvironmentSecret(ctx context.Context, owner OwnerParam, repo RepoParam, environment EnvironmentParam, name ActionsNameParam, body PutRepoEnvironmentSecretJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListRepoEnvironmentVariables List an environment's variables
+	//
+	// The environment's variables, which only its deployments' jobs get.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/environments/{environment}/variables (the `ListRepoEnvironmentVariables` operationId).
+	ListRepoEnvironmentVariables(ctx context.Context, owner OwnerParam, repo RepoParam, environment EnvironmentParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteRepoEnvironmentVariable Remove an environment's variable
+	//
+	// Corresponds with DELETE /repos/{owner}/{repo}/environments/{environment}/variables/{name} (the `DeleteRepoEnvironmentVariable` operationId).
+	DeleteRepoEnvironmentVariable(ctx context.Context, owner OwnerParam, repo RepoParam, environment EnvironmentParam, name ActionsNameParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PutRepoEnvironmentVariableWithBody Set an environment's variable
+	//
+	// Sets it; the environment's deployments' jobs get it in vars, over the repo's and the org's by name.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/environments/{environment}/variables/{name} (the `PutRepoEnvironmentVariable` operationId).
+	PutRepoEnvironmentVariableWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, environment EnvironmentParam, name ActionsNameParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PutRepoEnvironmentVariable Set an environment's variable
+	//
+	// Sets it; the environment's deployments' jobs get it in vars, over the repo's and the org's by name.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/environments/{environment}/variables/{name} (the `PutRepoEnvironmentVariable` operationId).
+	PutRepoEnvironmentVariable(ctx context.Context, owner OwnerParam, repo RepoParam, environment EnvironmentParam, name ActionsNameParam, body PutRepoEnvironmentVariableJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListRepoEvents Read the repo's events
 	//
@@ -22549,6 +22921,76 @@ func (c *Client) DeleteDeployKey(ctx context.Context, owner OwnerParam, repo Rep
 	return c.Client.Do(req)
 }
 
+// ListRepoDeployments List the repo's deployments
+//
+// Newest first; each is a job's attempt to deploy to an environment, with its reviews.
+//
+// Corresponds with GET /repos/{owner}/{repo}/deployments (the `ListRepoDeployments` operationId).
+func (c *Client) ListRepoDeployments(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListRepoDeploymentsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListRepoDeploymentsRequest(c.Server, owner, repo, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetRepoDeployment Get a deployment
+//
+// Corresponds with GET /repos/{owner}/{repo}/deployments/{deployment_id} (the `GetRepoDeployment` operationId).
+func (c *Client) GetRepoDeployment(ctx context.Context, owner OwnerParam, repo RepoParam, deploymentId DeploymentIDParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetRepoDeploymentRequest(c.Server, owner, repo, deploymentId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ReviewRepoDeploymentWithBody Approve or reject a waiting deployment
+//
+// For one of its environment's reviewers, a person: an approved deployment's job runs, with the environment's secrets; a rejected one's fails. 403 for someone who isn't a reviewer, or who started the run when the environment prevents self-review; 409 when it isn't waiting.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /repos/{owner}/{repo}/deployments/{deployment_id}/review (the `ReviewRepoDeployment` operationId).
+func (c *Client) ReviewRepoDeploymentWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, deploymentId DeploymentIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewReviewRepoDeploymentRequestWithBody(c.Server, owner, repo, deploymentId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ReviewRepoDeployment Approve or reject a waiting deployment
+//
+// For one of its environment's reviewers, a person: an approved deployment's job runs, with the environment's secrets; a rejected one's fails. 403 for someone who isn't a reviewer, or who started the run when the environment prevents self-review; 409 when it isn't waiting.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /repos/{owner}/{repo}/deployments/{deployment_id}/review (the `ReviewRepoDeployment` operationId).
+func (c *Client) ReviewRepoDeployment(ctx context.Context, owner OwnerParam, repo RepoParam, deploymentId DeploymentIDParam, body ReviewRepoDeploymentJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewReviewRepoDeploymentRequest(c.Server, owner, repo, deploymentId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // DispatchRepositoryWithBody Run the workflows for an outside event
 //
 // Runs the default branch's `on: repository_dispatch` workflows, those
@@ -22587,6 +23029,233 @@ func (c *Client) DispatchRepositoryWithBody(ctx context.Context, owner OwnerPara
 // Corresponds with POST /repos/{owner}/{repo}/dispatches (the `DispatchRepository` operationId).
 func (c *Client) DispatchRepository(ctx context.Context, owner OwnerParam, repo RepoParam, body DispatchRepositoryJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewDispatchRepositoryRequest(c.Server, owner, repo, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListRepoEnvironments List the repo's environments
+//
+// Where its jobs deploy, with who must approve a deployment and from which refs. A workflow naming one that doesn't exist makes it, unprotected.
+//
+// Corresponds with GET /repos/{owner}/{repo}/environments (the `ListRepoEnvironments` operationId).
+func (c *Client) ListRepoEnvironments(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListRepoEnvironmentsRequest(c.Server, owner, repo)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteRepoEnvironment Remove an environment
+//
+// Its secrets and variables go with it; its deployments stay, by name, and those waiting for a review fail their jobs.
+//
+// Corresponds with DELETE /repos/{owner}/{repo}/environments/{environment} (the `DeleteRepoEnvironment` operationId).
+func (c *Client) DeleteRepoEnvironment(ctx context.Context, owner OwnerParam, repo RepoParam, environment EnvironmentParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteRepoEnvironmentRequest(c.Server, owner, repo, environment)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetRepoEnvironment Get an environment
+//
+// Corresponds with GET /repos/{owner}/{repo}/environments/{environment} (the `GetRepoEnvironment` operationId).
+func (c *Client) GetRepoEnvironment(ctx context.Context, owner OwnerParam, repo RepoParam, environment EnvironmentParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetRepoEnvironmentRequest(c.Server, owner, repo, environment)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PutRepoEnvironmentWithBody Make or change an environment
+//
+// Its protection: the people and teams one of whom must approve each deployment (none: deployments go ahead), whether whoever started a run (or the person an agent's run acts for) may approve it, and the refs it may be deployed from (none: any). Reviewers must be able to read the repo; teams are the repo's org's.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /repos/{owner}/{repo}/environments/{environment} (the `PutRepoEnvironment` operationId).
+func (c *Client) PutRepoEnvironmentWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, environment EnvironmentParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPutRepoEnvironmentRequestWithBody(c.Server, owner, repo, environment, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PutRepoEnvironment Make or change an environment
+//
+// Its protection: the people and teams one of whom must approve each deployment (none: deployments go ahead), whether whoever started a run (or the person an agent's run acts for) may approve it, and the refs it may be deployed from (none: any). Reviewers must be able to read the repo; teams are the repo's org's.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /repos/{owner}/{repo}/environments/{environment} (the `PutRepoEnvironment` operationId).
+func (c *Client) PutRepoEnvironment(ctx context.Context, owner OwnerParam, repo RepoParam, environment EnvironmentParam, body PutRepoEnvironmentJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPutRepoEnvironmentRequest(c.Server, owner, repo, environment, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListRepoEnvironmentSecrets List an environment's secrets
+//
+// Names only: a secret's value is never shown.
+//
+// Corresponds with GET /repos/{owner}/{repo}/environments/{environment}/secrets (the `ListRepoEnvironmentSecrets` operationId).
+func (c *Client) ListRepoEnvironmentSecrets(ctx context.Context, owner OwnerParam, repo RepoParam, environment EnvironmentParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListRepoEnvironmentSecretsRequest(c.Server, owner, repo, environment)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteRepoEnvironmentSecret Remove an environment's secret
+//
+// Corresponds with DELETE /repos/{owner}/{repo}/environments/{environment}/secrets/{name} (the `DeleteRepoEnvironmentSecret` operationId).
+func (c *Client) DeleteRepoEnvironmentSecret(ctx context.Context, owner OwnerParam, repo RepoParam, environment EnvironmentParam, name ActionsNameParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteRepoEnvironmentSecretRequest(c.Server, owner, repo, environment, name)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PutRepoEnvironmentSecretWithBody Set an environment's secret
+//
+// Sets it; its value is sealed, and only the environment's deployments' jobs get it, over the repo's and the org's by name.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /repos/{owner}/{repo}/environments/{environment}/secrets/{name} (the `PutRepoEnvironmentSecret` operationId).
+func (c *Client) PutRepoEnvironmentSecretWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, environment EnvironmentParam, name ActionsNameParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPutRepoEnvironmentSecretRequestWithBody(c.Server, owner, repo, environment, name, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PutRepoEnvironmentSecret Set an environment's secret
+//
+// Sets it; its value is sealed, and only the environment's deployments' jobs get it, over the repo's and the org's by name.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /repos/{owner}/{repo}/environments/{environment}/secrets/{name} (the `PutRepoEnvironmentSecret` operationId).
+func (c *Client) PutRepoEnvironmentSecret(ctx context.Context, owner OwnerParam, repo RepoParam, environment EnvironmentParam, name ActionsNameParam, body PutRepoEnvironmentSecretJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPutRepoEnvironmentSecretRequest(c.Server, owner, repo, environment, name, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListRepoEnvironmentVariables List an environment's variables
+//
+// The environment's variables, which only its deployments' jobs get.
+//
+// Corresponds with GET /repos/{owner}/{repo}/environments/{environment}/variables (the `ListRepoEnvironmentVariables` operationId).
+func (c *Client) ListRepoEnvironmentVariables(ctx context.Context, owner OwnerParam, repo RepoParam, environment EnvironmentParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListRepoEnvironmentVariablesRequest(c.Server, owner, repo, environment)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteRepoEnvironmentVariable Remove an environment's variable
+//
+// Corresponds with DELETE /repos/{owner}/{repo}/environments/{environment}/variables/{name} (the `DeleteRepoEnvironmentVariable` operationId).
+func (c *Client) DeleteRepoEnvironmentVariable(ctx context.Context, owner OwnerParam, repo RepoParam, environment EnvironmentParam, name ActionsNameParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteRepoEnvironmentVariableRequest(c.Server, owner, repo, environment, name)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PutRepoEnvironmentVariableWithBody Set an environment's variable
+//
+// Sets it; the environment's deployments' jobs get it in vars, over the repo's and the org's by name.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /repos/{owner}/{repo}/environments/{environment}/variables/{name} (the `PutRepoEnvironmentVariable` operationId).
+func (c *Client) PutRepoEnvironmentVariableWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, environment EnvironmentParam, name ActionsNameParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPutRepoEnvironmentVariableRequestWithBody(c.Server, owner, repo, environment, name, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PutRepoEnvironmentVariable Set an environment's variable
+//
+// Sets it; the environment's deployments' jobs get it in vars, over the repo's and the org's by name.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /repos/{owner}/{repo}/environments/{environment}/variables/{name} (the `PutRepoEnvironmentVariable` operationId).
+func (c *Client) PutRepoEnvironmentVariable(ctx context.Context, owner OwnerParam, repo RepoParam, environment EnvironmentParam, name ActionsNameParam, body PutRepoEnvironmentVariableJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPutRepoEnvironmentVariableRequest(c.Server, owner, repo, environment, name, body)
 	if err != nil {
 		return nil, err
 	}
@@ -39462,6 +40131,207 @@ func NewDeleteDeployKeyRequest(server string, owner OwnerParam, repo RepoParam, 
 	return req, nil
 }
 
+// NewListRepoDeploymentsRequest constructs an http.Request for the ListRepoDeployments method
+func NewListRepoDeploymentsRequest(server string, owner OwnerParam, repo RepoParam, params *ListRepoDeploymentsParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/deployments"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Environment != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "environment", *params.Environment, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetRepoDeploymentRequest constructs an http.Request for the GetRepoDeployment method
+func NewGetRepoDeploymentRequest(server string, owner OwnerParam, repo RepoParam, deploymentId DeploymentIDParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "deployment_id", deploymentId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/deployments/" + pathParam2
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewReviewRepoDeploymentRequest calls the generic ReviewRepoDeployment builder with application/json body
+func NewReviewRepoDeploymentRequest(server string, owner OwnerParam, repo RepoParam, deploymentId DeploymentIDParam, body ReviewRepoDeploymentJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewReviewRepoDeploymentRequestWithBody(server, owner, repo, deploymentId, "application/json", bodyReader)
+}
+
+// NewReviewRepoDeploymentRequestWithBody constructs an http.Request for the ReviewRepoDeployment method, with any body, and a specified content type
+func NewReviewRepoDeploymentRequestWithBody(server string, owner OwnerParam, repo RepoParam, deploymentId DeploymentIDParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "deployment_id", deploymentId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/deployments/" + pathParam2 + "/review"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewDispatchRepositoryRequest calls the generic DispatchRepository builder with application/json body
 func NewDispatchRepositoryRequest(server string, owner OwnerParam, repo RepoParam, body DispatchRepositoryJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -39507,6 +40377,546 @@ func NewDispatchRepositoryRequestWithBody(server string, owner OwnerParam, repo 
 	}
 
 	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewListRepoEnvironmentsRequest constructs an http.Request for the ListRepoEnvironments method
+func NewListRepoEnvironmentsRequest(server string, owner OwnerParam, repo RepoParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/environments"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewDeleteRepoEnvironmentRequest constructs an http.Request for the DeleteRepoEnvironment method
+func NewDeleteRepoEnvironmentRequest(server string, owner OwnerParam, repo RepoParam, environment EnvironmentParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "environment", environment, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/environments/" + pathParam2
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetRepoEnvironmentRequest constructs an http.Request for the GetRepoEnvironment method
+func NewGetRepoEnvironmentRequest(server string, owner OwnerParam, repo RepoParam, environment EnvironmentParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "environment", environment, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/environments/" + pathParam2
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewPutRepoEnvironmentRequest calls the generic PutRepoEnvironment builder with application/json body
+func NewPutRepoEnvironmentRequest(server string, owner OwnerParam, repo RepoParam, environment EnvironmentParam, body PutRepoEnvironmentJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewPutRepoEnvironmentRequestWithBody(server, owner, repo, environment, "application/json", bodyReader)
+}
+
+// NewPutRepoEnvironmentRequestWithBody constructs an http.Request for the PutRepoEnvironment method, with any body, and a specified content type
+func NewPutRepoEnvironmentRequestWithBody(server string, owner OwnerParam, repo RepoParam, environment EnvironmentParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "environment", environment, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/environments/" + pathParam2
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewListRepoEnvironmentSecretsRequest constructs an http.Request for the ListRepoEnvironmentSecrets method
+func NewListRepoEnvironmentSecretsRequest(server string, owner OwnerParam, repo RepoParam, environment EnvironmentParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "environment", environment, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/environments/" + pathParam2 + "/secrets"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewDeleteRepoEnvironmentSecretRequest constructs an http.Request for the DeleteRepoEnvironmentSecret method
+func NewDeleteRepoEnvironmentSecretRequest(server string, owner OwnerParam, repo RepoParam, environment EnvironmentParam, name ActionsNameParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "environment", environment, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam3 string
+
+	pathParam3, err = runtime.StyleParamWithOptions("simple", false, "name", name, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/environments/" + pathParam2 + "/secrets/" + pathParam3
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewPutRepoEnvironmentSecretRequest calls the generic PutRepoEnvironmentSecret builder with application/json body
+func NewPutRepoEnvironmentSecretRequest(server string, owner OwnerParam, repo RepoParam, environment EnvironmentParam, name ActionsNameParam, body PutRepoEnvironmentSecretJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewPutRepoEnvironmentSecretRequestWithBody(server, owner, repo, environment, name, "application/json", bodyReader)
+}
+
+// NewPutRepoEnvironmentSecretRequestWithBody constructs an http.Request for the PutRepoEnvironmentSecret method, with any body, and a specified content type
+func NewPutRepoEnvironmentSecretRequestWithBody(server string, owner OwnerParam, repo RepoParam, environment EnvironmentParam, name ActionsNameParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "environment", environment, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam3 string
+
+	pathParam3, err = runtime.StyleParamWithOptions("simple", false, "name", name, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/environments/" + pathParam2 + "/secrets/" + pathParam3
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewListRepoEnvironmentVariablesRequest constructs an http.Request for the ListRepoEnvironmentVariables method
+func NewListRepoEnvironmentVariablesRequest(server string, owner OwnerParam, repo RepoParam, environment EnvironmentParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "environment", environment, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/environments/" + pathParam2 + "/variables"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewDeleteRepoEnvironmentVariableRequest constructs an http.Request for the DeleteRepoEnvironmentVariable method
+func NewDeleteRepoEnvironmentVariableRequest(server string, owner OwnerParam, repo RepoParam, environment EnvironmentParam, name ActionsNameParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "environment", environment, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam3 string
+
+	pathParam3, err = runtime.StyleParamWithOptions("simple", false, "name", name, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/environments/" + pathParam2 + "/variables/" + pathParam3
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewPutRepoEnvironmentVariableRequest calls the generic PutRepoEnvironmentVariable builder with application/json body
+func NewPutRepoEnvironmentVariableRequest(server string, owner OwnerParam, repo RepoParam, environment EnvironmentParam, name ActionsNameParam, body PutRepoEnvironmentVariableJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewPutRepoEnvironmentVariableRequestWithBody(server, owner, repo, environment, name, "application/json", bodyReader)
+}
+
+// NewPutRepoEnvironmentVariableRequestWithBody constructs an http.Request for the PutRepoEnvironmentVariable method, with any body, and a specified content type
+func NewPutRepoEnvironmentVariableRequestWithBody(server string, owner OwnerParam, repo RepoParam, environment EnvironmentParam, name ActionsNameParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "environment", environment, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam3 string
+
+	pathParam3, err = runtime.StyleParamWithOptions("simple", false, "name", name, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/environments/" + pathParam2 + "/variables/" + pathParam3
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
 	if err != nil {
 		return nil, err
 	}
@@ -54935,6 +56345,40 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with DELETE /repos/{owner}/{repo}/deploy-keys/{key_id} (the `DeleteDeployKey` operationId).
 	DeleteDeployKeyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, keyId openapi_types.UUID, reqEditors ...RequestEditorFn) (*DeleteDeployKeyResponse, error)
 
+	// ListRepoDeploymentsWithResponse List the repo's deployments
+	//
+	// Newest first; each is a job's attempt to deploy to an environment, with its reviews.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/deployments (the `ListRepoDeployments` operationId).
+	ListRepoDeploymentsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListRepoDeploymentsParams, reqEditors ...RequestEditorFn) (*ListRepoDeploymentsResponse, error)
+
+	// GetRepoDeploymentWithResponse Get a deployment
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/deployments/{deployment_id} (the `GetRepoDeployment` operationId).
+	GetRepoDeploymentWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, deploymentId DeploymentIDParam, reqEditors ...RequestEditorFn) (*GetRepoDeploymentResponse, error)
+
+	// ReviewRepoDeploymentWithBodyWithResponse Approve or reject a waiting deployment
+	//
+	// For one of its environment's reviewers, a person: an approved deployment's job runs, with the environment's secrets; a rejected one's fails. 403 for someone who isn't a reviewer, or who started the run when the environment prevents self-review; 409 when it isn't waiting.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/deployments/{deployment_id}/review (the `ReviewRepoDeployment` operationId).
+	ReviewRepoDeploymentWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, deploymentId DeploymentIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ReviewRepoDeploymentResponse, error)
+
+	// ReviewRepoDeploymentWithResponse Approve or reject a waiting deployment
+	//
+	// For one of its environment's reviewers, a person: an approved deployment's job runs, with the environment's secrets; a rejected one's fails. 403 for someone who isn't a reviewer, or who started the run when the environment prevents self-review; 409 when it isn't waiting.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/deployments/{deployment_id}/review (the `ReviewRepoDeployment` operationId).
+	ReviewRepoDeploymentWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, deploymentId DeploymentIDParam, body ReviewRepoDeploymentJSONRequestBody, reqEditors ...RequestEditorFn) (*ReviewRepoDeploymentResponse, error)
+
 	// DispatchRepositoryWithBodyWithResponse Run the workflows for an outside event
 	//
 	// Runs the default branch's `on: repository_dispatch` workflows, those
@@ -54962,6 +56406,117 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /repos/{owner}/{repo}/dispatches (the `DispatchRepository` operationId).
 	DispatchRepositoryWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, body DispatchRepositoryJSONRequestBody, reqEditors ...RequestEditorFn) (*DispatchRepositoryResponse, error)
+
+	// ListRepoEnvironmentsWithResponse List the repo's environments
+	//
+	// Where its jobs deploy, with who must approve a deployment and from which refs. A workflow naming one that doesn't exist makes it, unprotected.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/environments (the `ListRepoEnvironments` operationId).
+	ListRepoEnvironmentsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*ListRepoEnvironmentsResponse, error)
+
+	// DeleteRepoEnvironmentWithResponse Remove an environment
+	//
+	// Its secrets and variables go with it; its deployments stay, by name, and those waiting for a review fail their jobs.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /repos/{owner}/{repo}/environments/{environment} (the `DeleteRepoEnvironment` operationId).
+	DeleteRepoEnvironmentWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, environment EnvironmentParam, reqEditors ...RequestEditorFn) (*DeleteRepoEnvironmentResponse, error)
+
+	// GetRepoEnvironmentWithResponse Get an environment
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/environments/{environment} (the `GetRepoEnvironment` operationId).
+	GetRepoEnvironmentWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, environment EnvironmentParam, reqEditors ...RequestEditorFn) (*GetRepoEnvironmentResponse, error)
+
+	// PutRepoEnvironmentWithBodyWithResponse Make or change an environment
+	//
+	// Its protection: the people and teams one of whom must approve each deployment (none: deployments go ahead), whether whoever started a run (or the person an agent's run acts for) may approve it, and the refs it may be deployed from (none: any). Reviewers must be able to read the repo; teams are the repo's org's.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/environments/{environment} (the `PutRepoEnvironment` operationId).
+	PutRepoEnvironmentWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, environment EnvironmentParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PutRepoEnvironmentResponse, error)
+
+	// PutRepoEnvironmentWithResponse Make or change an environment
+	//
+	// Its protection: the people and teams one of whom must approve each deployment (none: deployments go ahead), whether whoever started a run (or the person an agent's run acts for) may approve it, and the refs it may be deployed from (none: any). Reviewers must be able to read the repo; teams are the repo's org's.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/environments/{environment} (the `PutRepoEnvironment` operationId).
+	PutRepoEnvironmentWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, environment EnvironmentParam, body PutRepoEnvironmentJSONRequestBody, reqEditors ...RequestEditorFn) (*PutRepoEnvironmentResponse, error)
+
+	// ListRepoEnvironmentSecretsWithResponse List an environment's secrets
+	//
+	// Names only: a secret's value is never shown.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/environments/{environment}/secrets (the `ListRepoEnvironmentSecrets` operationId).
+	ListRepoEnvironmentSecretsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, environment EnvironmentParam, reqEditors ...RequestEditorFn) (*ListRepoEnvironmentSecretsResponse, error)
+
+	// DeleteRepoEnvironmentSecretWithResponse Remove an environment's secret
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /repos/{owner}/{repo}/environments/{environment}/secrets/{name} (the `DeleteRepoEnvironmentSecret` operationId).
+	DeleteRepoEnvironmentSecretWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, environment EnvironmentParam, name ActionsNameParam, reqEditors ...RequestEditorFn) (*DeleteRepoEnvironmentSecretResponse, error)
+
+	// PutRepoEnvironmentSecretWithBodyWithResponse Set an environment's secret
+	//
+	// Sets it; its value is sealed, and only the environment's deployments' jobs get it, over the repo's and the org's by name.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/environments/{environment}/secrets/{name} (the `PutRepoEnvironmentSecret` operationId).
+	PutRepoEnvironmentSecretWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, environment EnvironmentParam, name ActionsNameParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PutRepoEnvironmentSecretResponse, error)
+
+	// PutRepoEnvironmentSecretWithResponse Set an environment's secret
+	//
+	// Sets it; its value is sealed, and only the environment's deployments' jobs get it, over the repo's and the org's by name.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/environments/{environment}/secrets/{name} (the `PutRepoEnvironmentSecret` operationId).
+	PutRepoEnvironmentSecretWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, environment EnvironmentParam, name ActionsNameParam, body PutRepoEnvironmentSecretJSONRequestBody, reqEditors ...RequestEditorFn) (*PutRepoEnvironmentSecretResponse, error)
+
+	// ListRepoEnvironmentVariablesWithResponse List an environment's variables
+	//
+	// The environment's variables, which only its deployments' jobs get.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/environments/{environment}/variables (the `ListRepoEnvironmentVariables` operationId).
+	ListRepoEnvironmentVariablesWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, environment EnvironmentParam, reqEditors ...RequestEditorFn) (*ListRepoEnvironmentVariablesResponse, error)
+
+	// DeleteRepoEnvironmentVariableWithResponse Remove an environment's variable
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /repos/{owner}/{repo}/environments/{environment}/variables/{name} (the `DeleteRepoEnvironmentVariable` operationId).
+	DeleteRepoEnvironmentVariableWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, environment EnvironmentParam, name ActionsNameParam, reqEditors ...RequestEditorFn) (*DeleteRepoEnvironmentVariableResponse, error)
+
+	// PutRepoEnvironmentVariableWithBodyWithResponse Set an environment's variable
+	//
+	// Sets it; the environment's deployments' jobs get it in vars, over the repo's and the org's by name.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/environments/{environment}/variables/{name} (the `PutRepoEnvironmentVariable` operationId).
+	PutRepoEnvironmentVariableWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, environment EnvironmentParam, name ActionsNameParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PutRepoEnvironmentVariableResponse, error)
+
+	// PutRepoEnvironmentVariableWithResponse Set an environment's variable
+	//
+	// Sets it; the environment's deployments' jobs get it in vars, over the repo's and the org's by name.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/environments/{environment}/variables/{name} (the `PutRepoEnvironmentVariable` operationId).
+	PutRepoEnvironmentVariableWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, environment EnvironmentParam, name ActionsNameParam, body PutRepoEnvironmentVariableJSONRequestBody, reqEditors ...RequestEditorFn) (*PutRepoEnvironmentVariableResponse, error)
 
 	// ListRepoEventsWithResponse Read the repo's events
 	//
@@ -70654,6 +72209,192 @@ func (r DeleteDeployKeyResponse) ContentType() string {
 	return ""
 }
 
+type ListRepoDeploymentsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *DeploymentPage
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListRepoDeploymentsResponse) GetJSON200() *DeploymentPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ListRepoDeploymentsResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListRepoDeploymentsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListRepoDeploymentsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListRepoDeploymentsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListRepoDeploymentsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListRepoDeploymentsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListRepoDeploymentsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetRepoDeploymentResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Deployment
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetRepoDeploymentResponse) GetJSON200() *Deployment {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetRepoDeploymentResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetRepoDeploymentResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetRepoDeploymentResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetRepoDeploymentResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetRepoDeploymentResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetRepoDeploymentResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ReviewRepoDeploymentResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Deployment
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *ErrorResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ReviewRepoDeploymentResponse) GetJSON200() *Deployment {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r ReviewRepoDeploymentResponse) GetApplicationproblemJSON403() *ErrorResponse {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ReviewRepoDeploymentResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r ReviewRepoDeploymentResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ReviewRepoDeploymentResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ReviewRepoDeploymentResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ReviewRepoDeploymentResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ReviewRepoDeploymentResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ReviewRepoDeploymentResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type DispatchRepositoryResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -70710,6 +72451,563 @@ func (r DispatchRepositoryResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r DispatchRepositoryResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListRepoEnvironmentsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *EnvironmentPage
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListRepoEnvironmentsResponse) GetJSON200() *EnvironmentPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListRepoEnvironmentsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListRepoEnvironmentsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListRepoEnvironmentsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListRepoEnvironmentsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListRepoEnvironmentsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListRepoEnvironmentsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeleteRepoEnvironmentResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DeleteRepoEnvironmentResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DeleteRepoEnvironmentResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteRepoEnvironmentResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteRepoEnvironmentResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteRepoEnvironmentResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteRepoEnvironmentResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetRepoEnvironmentResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Environment
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetRepoEnvironmentResponse) GetJSON200() *Environment {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetRepoEnvironmentResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetRepoEnvironmentResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetRepoEnvironmentResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetRepoEnvironmentResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetRepoEnvironmentResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetRepoEnvironmentResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type PutRepoEnvironmentResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Environment
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *Environment
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r PutRepoEnvironmentResponse) GetJSON200() *Environment {
+	return r.JSON200
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r PutRepoEnvironmentResponse) GetJSON201() *Environment {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r PutRepoEnvironmentResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r PutRepoEnvironmentResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r PutRepoEnvironmentResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r PutRepoEnvironmentResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r PutRepoEnvironmentResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PutRepoEnvironmentResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r PutRepoEnvironmentResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListRepoEnvironmentSecretsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ActionsSecretPage
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListRepoEnvironmentSecretsResponse) GetJSON200() *ActionsSecretPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListRepoEnvironmentSecretsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListRepoEnvironmentSecretsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListRepoEnvironmentSecretsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListRepoEnvironmentSecretsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListRepoEnvironmentSecretsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListRepoEnvironmentSecretsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeleteRepoEnvironmentSecretResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DeleteRepoEnvironmentSecretResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DeleteRepoEnvironmentSecretResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteRepoEnvironmentSecretResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteRepoEnvironmentSecretResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteRepoEnvironmentSecretResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteRepoEnvironmentSecretResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type PutRepoEnvironmentSecretResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ErrorResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r PutRepoEnvironmentSecretResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r PutRepoEnvironmentSecretResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r PutRepoEnvironmentSecretResponse) GetApplicationproblemJSON503() *ErrorResponse {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r PutRepoEnvironmentSecretResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r PutRepoEnvironmentSecretResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r PutRepoEnvironmentSecretResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PutRepoEnvironmentSecretResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r PutRepoEnvironmentSecretResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListRepoEnvironmentVariablesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ActionsVariablePage
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListRepoEnvironmentVariablesResponse) GetJSON200() *ActionsVariablePage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListRepoEnvironmentVariablesResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListRepoEnvironmentVariablesResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListRepoEnvironmentVariablesResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListRepoEnvironmentVariablesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListRepoEnvironmentVariablesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListRepoEnvironmentVariablesResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeleteRepoEnvironmentVariableResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DeleteRepoEnvironmentVariableResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DeleteRepoEnvironmentVariableResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteRepoEnvironmentVariableResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteRepoEnvironmentVariableResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteRepoEnvironmentVariableResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteRepoEnvironmentVariableResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type PutRepoEnvironmentVariableResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ErrorResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r PutRepoEnvironmentVariableResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r PutRepoEnvironmentVariableResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r PutRepoEnvironmentVariableResponse) GetApplicationproblemJSON503() *ErrorResponse {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r PutRepoEnvironmentVariableResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r PutRepoEnvironmentVariableResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r PutRepoEnvironmentVariableResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PutRepoEnvironmentVariableResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r PutRepoEnvironmentVariableResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -86601,6 +88899,64 @@ func (c *ClientWithResponses) DeleteDeployKeyWithResponse(ctx context.Context, o
 	return ParseDeleteDeployKeyResponse(rsp)
 }
 
+// ListRepoDeploymentsWithResponse List the repo's deployments
+//
+// Newest first; each is a job's attempt to deploy to an environment, with its reviews.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/deployments (the `ListRepoDeployments` operationId).
+func (c *ClientWithResponses) ListRepoDeploymentsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListRepoDeploymentsParams, reqEditors ...RequestEditorFn) (*ListRepoDeploymentsResponse, error) {
+	rsp, err := c.ListRepoDeployments(ctx, owner, repo, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListRepoDeploymentsResponse(rsp)
+}
+
+// GetRepoDeploymentWithResponse Get a deployment
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/deployments/{deployment_id} (the `GetRepoDeployment` operationId).
+func (c *ClientWithResponses) GetRepoDeploymentWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, deploymentId DeploymentIDParam, reqEditors ...RequestEditorFn) (*GetRepoDeploymentResponse, error) {
+	rsp, err := c.GetRepoDeployment(ctx, owner, repo, deploymentId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetRepoDeploymentResponse(rsp)
+}
+
+// ReviewRepoDeploymentWithBodyWithResponse Approve or reject a waiting deployment
+//
+// For one of its environment's reviewers, a person: an approved deployment's job runs, with the environment's secrets; a rejected one's fails. 403 for someone who isn't a reviewer, or who started the run when the environment prevents self-review; 409 when it isn't waiting.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/deployments/{deployment_id}/review (the `ReviewRepoDeployment` operationId).
+func (c *ClientWithResponses) ReviewRepoDeploymentWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, deploymentId DeploymentIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ReviewRepoDeploymentResponse, error) {
+	rsp, err := c.ReviewRepoDeploymentWithBody(ctx, owner, repo, deploymentId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseReviewRepoDeploymentResponse(rsp)
+}
+
+// ReviewRepoDeploymentWithResponse Approve or reject a waiting deployment
+//
+// For one of its environment's reviewers, a person: an approved deployment's job runs, with the environment's secrets; a rejected one's fails. 403 for someone who isn't a reviewer, or who started the run when the environment prevents self-review; 409 when it isn't waiting.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/deployments/{deployment_id}/review (the `ReviewRepoDeployment` operationId).
+func (c *ClientWithResponses) ReviewRepoDeploymentWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, deploymentId DeploymentIDParam, body ReviewRepoDeploymentJSONRequestBody, reqEditors ...RequestEditorFn) (*ReviewRepoDeploymentResponse, error) {
+	rsp, err := c.ReviewRepoDeployment(ctx, owner, repo, deploymentId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseReviewRepoDeploymentResponse(rsp)
+}
+
 // DispatchRepositoryWithBodyWithResponse Run the workflows for an outside event
 //
 // Runs the default branch's `on: repository_dispatch` workflows, those
@@ -86639,6 +88995,195 @@ func (c *ClientWithResponses) DispatchRepositoryWithResponse(ctx context.Context
 		return nil, err
 	}
 	return ParseDispatchRepositoryResponse(rsp)
+}
+
+// ListRepoEnvironmentsWithResponse List the repo's environments
+//
+// Where its jobs deploy, with who must approve a deployment and from which refs. A workflow naming one that doesn't exist makes it, unprotected.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/environments (the `ListRepoEnvironments` operationId).
+func (c *ClientWithResponses) ListRepoEnvironmentsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*ListRepoEnvironmentsResponse, error) {
+	rsp, err := c.ListRepoEnvironments(ctx, owner, repo, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListRepoEnvironmentsResponse(rsp)
+}
+
+// DeleteRepoEnvironmentWithResponse Remove an environment
+//
+// Its secrets and variables go with it; its deployments stay, by name, and those waiting for a review fail their jobs.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /repos/{owner}/{repo}/environments/{environment} (the `DeleteRepoEnvironment` operationId).
+func (c *ClientWithResponses) DeleteRepoEnvironmentWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, environment EnvironmentParam, reqEditors ...RequestEditorFn) (*DeleteRepoEnvironmentResponse, error) {
+	rsp, err := c.DeleteRepoEnvironment(ctx, owner, repo, environment, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteRepoEnvironmentResponse(rsp)
+}
+
+// GetRepoEnvironmentWithResponse Get an environment
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/environments/{environment} (the `GetRepoEnvironment` operationId).
+func (c *ClientWithResponses) GetRepoEnvironmentWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, environment EnvironmentParam, reqEditors ...RequestEditorFn) (*GetRepoEnvironmentResponse, error) {
+	rsp, err := c.GetRepoEnvironment(ctx, owner, repo, environment, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetRepoEnvironmentResponse(rsp)
+}
+
+// PutRepoEnvironmentWithBodyWithResponse Make or change an environment
+//
+// Its protection: the people and teams one of whom must approve each deployment (none: deployments go ahead), whether whoever started a run (or the person an agent's run acts for) may approve it, and the refs it may be deployed from (none: any). Reviewers must be able to read the repo; teams are the repo's org's.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /repos/{owner}/{repo}/environments/{environment} (the `PutRepoEnvironment` operationId).
+func (c *ClientWithResponses) PutRepoEnvironmentWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, environment EnvironmentParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PutRepoEnvironmentResponse, error) {
+	rsp, err := c.PutRepoEnvironmentWithBody(ctx, owner, repo, environment, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePutRepoEnvironmentResponse(rsp)
+}
+
+// PutRepoEnvironmentWithResponse Make or change an environment
+//
+// Its protection: the people and teams one of whom must approve each deployment (none: deployments go ahead), whether whoever started a run (or the person an agent's run acts for) may approve it, and the refs it may be deployed from (none: any). Reviewers must be able to read the repo; teams are the repo's org's.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /repos/{owner}/{repo}/environments/{environment} (the `PutRepoEnvironment` operationId).
+func (c *ClientWithResponses) PutRepoEnvironmentWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, environment EnvironmentParam, body PutRepoEnvironmentJSONRequestBody, reqEditors ...RequestEditorFn) (*PutRepoEnvironmentResponse, error) {
+	rsp, err := c.PutRepoEnvironment(ctx, owner, repo, environment, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePutRepoEnvironmentResponse(rsp)
+}
+
+// ListRepoEnvironmentSecretsWithResponse List an environment's secrets
+//
+// Names only: a secret's value is never shown.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/environments/{environment}/secrets (the `ListRepoEnvironmentSecrets` operationId).
+func (c *ClientWithResponses) ListRepoEnvironmentSecretsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, environment EnvironmentParam, reqEditors ...RequestEditorFn) (*ListRepoEnvironmentSecretsResponse, error) {
+	rsp, err := c.ListRepoEnvironmentSecrets(ctx, owner, repo, environment, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListRepoEnvironmentSecretsResponse(rsp)
+}
+
+// DeleteRepoEnvironmentSecretWithResponse Remove an environment's secret
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /repos/{owner}/{repo}/environments/{environment}/secrets/{name} (the `DeleteRepoEnvironmentSecret` operationId).
+func (c *ClientWithResponses) DeleteRepoEnvironmentSecretWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, environment EnvironmentParam, name ActionsNameParam, reqEditors ...RequestEditorFn) (*DeleteRepoEnvironmentSecretResponse, error) {
+	rsp, err := c.DeleteRepoEnvironmentSecret(ctx, owner, repo, environment, name, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteRepoEnvironmentSecretResponse(rsp)
+}
+
+// PutRepoEnvironmentSecretWithBodyWithResponse Set an environment's secret
+//
+// Sets it; its value is sealed, and only the environment's deployments' jobs get it, over the repo's and the org's by name.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /repos/{owner}/{repo}/environments/{environment}/secrets/{name} (the `PutRepoEnvironmentSecret` operationId).
+func (c *ClientWithResponses) PutRepoEnvironmentSecretWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, environment EnvironmentParam, name ActionsNameParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PutRepoEnvironmentSecretResponse, error) {
+	rsp, err := c.PutRepoEnvironmentSecretWithBody(ctx, owner, repo, environment, name, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePutRepoEnvironmentSecretResponse(rsp)
+}
+
+// PutRepoEnvironmentSecretWithResponse Set an environment's secret
+//
+// Sets it; its value is sealed, and only the environment's deployments' jobs get it, over the repo's and the org's by name.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /repos/{owner}/{repo}/environments/{environment}/secrets/{name} (the `PutRepoEnvironmentSecret` operationId).
+func (c *ClientWithResponses) PutRepoEnvironmentSecretWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, environment EnvironmentParam, name ActionsNameParam, body PutRepoEnvironmentSecretJSONRequestBody, reqEditors ...RequestEditorFn) (*PutRepoEnvironmentSecretResponse, error) {
+	rsp, err := c.PutRepoEnvironmentSecret(ctx, owner, repo, environment, name, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePutRepoEnvironmentSecretResponse(rsp)
+}
+
+// ListRepoEnvironmentVariablesWithResponse List an environment's variables
+//
+// The environment's variables, which only its deployments' jobs get.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/environments/{environment}/variables (the `ListRepoEnvironmentVariables` operationId).
+func (c *ClientWithResponses) ListRepoEnvironmentVariablesWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, environment EnvironmentParam, reqEditors ...RequestEditorFn) (*ListRepoEnvironmentVariablesResponse, error) {
+	rsp, err := c.ListRepoEnvironmentVariables(ctx, owner, repo, environment, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListRepoEnvironmentVariablesResponse(rsp)
+}
+
+// DeleteRepoEnvironmentVariableWithResponse Remove an environment's variable
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /repos/{owner}/{repo}/environments/{environment}/variables/{name} (the `DeleteRepoEnvironmentVariable` operationId).
+func (c *ClientWithResponses) DeleteRepoEnvironmentVariableWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, environment EnvironmentParam, name ActionsNameParam, reqEditors ...RequestEditorFn) (*DeleteRepoEnvironmentVariableResponse, error) {
+	rsp, err := c.DeleteRepoEnvironmentVariable(ctx, owner, repo, environment, name, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteRepoEnvironmentVariableResponse(rsp)
+}
+
+// PutRepoEnvironmentVariableWithBodyWithResponse Set an environment's variable
+//
+// Sets it; the environment's deployments' jobs get it in vars, over the repo's and the org's by name.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /repos/{owner}/{repo}/environments/{environment}/variables/{name} (the `PutRepoEnvironmentVariable` operationId).
+func (c *ClientWithResponses) PutRepoEnvironmentVariableWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, environment EnvironmentParam, name ActionsNameParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PutRepoEnvironmentVariableResponse, error) {
+	rsp, err := c.PutRepoEnvironmentVariableWithBody(ctx, owner, repo, environment, name, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePutRepoEnvironmentVariableResponse(rsp)
+}
+
+// PutRepoEnvironmentVariableWithResponse Set an environment's variable
+//
+// Sets it; the environment's deployments' jobs get it in vars, over the repo's and the org's by name.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /repos/{owner}/{repo}/environments/{environment}/variables/{name} (the `PutRepoEnvironmentVariable` operationId).
+func (c *ClientWithResponses) PutRepoEnvironmentVariableWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, environment EnvironmentParam, name ActionsNameParam, body PutRepoEnvironmentVariableJSONRequestBody, reqEditors ...RequestEditorFn) (*PutRepoEnvironmentVariableResponse, error) {
+	rsp, err := c.PutRepoEnvironmentVariable(ctx, owner, repo, environment, name, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePutRepoEnvironmentVariableResponse(rsp)
 }
 
 // ListRepoEventsWithResponse Read the repo's events
@@ -100780,6 +103325,147 @@ func ParseDeleteDeployKeyResponse(rsp *http.Response) (*DeleteDeployKeyResponse,
 	return response, nil
 }
 
+// ParseListRepoDeploymentsResponse parses an HTTP response from a ListRepoDeploymentsWithResponse call
+func ParseListRepoDeploymentsResponse(rsp *http.Response) (*ListRepoDeploymentsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListRepoDeploymentsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest DeploymentPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetRepoDeploymentResponse parses an HTTP response from a GetRepoDeploymentWithResponse call
+func ParseGetRepoDeploymentResponse(rsp *http.Response) (*GetRepoDeploymentResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetRepoDeploymentResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Deployment
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseReviewRepoDeploymentResponse parses an HTTP response from a ReviewRepoDeploymentWithResponse call
+func ParseReviewRepoDeploymentResponse(rsp *http.Response) (*ReviewRepoDeploymentResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ReviewRepoDeploymentResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Deployment
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseDispatchRepositoryResponse parses an HTTP response from a DispatchRepositoryWithResponse call
 func ParseDispatchRepositoryResponse(rsp *http.Response) (*DispatchRepositoryResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -100817,6 +103503,434 @@ func ParseDispatchRepositoryResponse(rsp *http.Response) (*DispatchRepositoryRes
 			return nil, err
 		}
 		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListRepoEnvironmentsResponse parses an HTTP response from a ListRepoEnvironmentsWithResponse call
+func ParseListRepoEnvironmentsResponse(rsp *http.Response) (*ListRepoEnvironmentsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListRepoEnvironmentsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest EnvironmentPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteRepoEnvironmentResponse parses an HTTP response from a DeleteRepoEnvironmentWithResponse call
+func ParseDeleteRepoEnvironmentResponse(rsp *http.Response) (*DeleteRepoEnvironmentResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteRepoEnvironmentResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetRepoEnvironmentResponse parses an HTTP response from a GetRepoEnvironmentWithResponse call
+func ParseGetRepoEnvironmentResponse(rsp *http.Response) (*GetRepoEnvironmentResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetRepoEnvironmentResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Environment
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParsePutRepoEnvironmentResponse parses an HTTP response from a PutRepoEnvironmentWithResponse call
+func ParsePutRepoEnvironmentResponse(rsp *http.Response) (*PutRepoEnvironmentResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &PutRepoEnvironmentResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Environment
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest Environment
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListRepoEnvironmentSecretsResponse parses an HTTP response from a ListRepoEnvironmentSecretsWithResponse call
+func ParseListRepoEnvironmentSecretsResponse(rsp *http.Response) (*ListRepoEnvironmentSecretsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListRepoEnvironmentSecretsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ActionsSecretPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteRepoEnvironmentSecretResponse parses an HTTP response from a DeleteRepoEnvironmentSecretWithResponse call
+func ParseDeleteRepoEnvironmentSecretResponse(rsp *http.Response) (*DeleteRepoEnvironmentSecretResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteRepoEnvironmentSecretResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParsePutRepoEnvironmentSecretResponse parses an HTTP response from a PutRepoEnvironmentSecretWithResponse call
+func ParsePutRepoEnvironmentSecretResponse(rsp *http.Response) (*PutRepoEnvironmentSecretResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &PutRepoEnvironmentSecretResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 201:
+		break // No content-type
+
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListRepoEnvironmentVariablesResponse parses an HTTP response from a ListRepoEnvironmentVariablesWithResponse call
+func ParseListRepoEnvironmentVariablesResponse(rsp *http.Response) (*ListRepoEnvironmentVariablesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListRepoEnvironmentVariablesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ActionsVariablePage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteRepoEnvironmentVariableResponse parses an HTTP response from a DeleteRepoEnvironmentVariableWithResponse call
+func ParseDeleteRepoEnvironmentVariableResponse(rsp *http.Response) (*DeleteRepoEnvironmentVariableResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteRepoEnvironmentVariableResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParsePutRepoEnvironmentVariableResponse parses an HTTP response from a PutRepoEnvironmentVariableWithResponse call
+func ParsePutRepoEnvironmentVariableResponse(rsp *http.Response) (*PutRepoEnvironmentVariableResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &PutRepoEnvironmentVariableResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 201:
+		break // No content-type
+
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest ErrorResponse

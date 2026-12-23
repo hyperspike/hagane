@@ -39,7 +39,7 @@ const OIDCTTL = 10 * time.Minute
 // registered ones.
 var OIDCClaims = []string{"repository", "repository_owner", "repository_id", "repository_owner_id", "repository_visibility",
 	"ref", "ref_type", "sha", "workflow", "workflow_ref", "workflow_sha", "job_workflow_ref", "job_workflow_sha", "run_id",
-	"run_number", "run_attempt", "actor", "actor_id", "event_name", "runner_environment"}
+	"run_number", "run_attempt", "actor", "actor_id", "event_name", "runner_environment", "environment"}
 
 // NewOIDCIssuer is the Actions issuer, for Hagane at url: keys (RS256)
 // in Transit, or signing_keys's 'actions' in development (keys nil).
@@ -140,6 +140,9 @@ func oidcClaims(c db.ActionsOIDCRow) map[string]any {
 	}
 	if refType != "" {
 		out["ref_type"] = refType
+	}
+	if c.Environment != "" { // an approved deployment's job
+		out["environment"] = c.Environment
 	}
 	if c.ActorID != uuid.Nil {
 		out["actor_id"] = c.ActorID.String()

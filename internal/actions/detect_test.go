@@ -104,3 +104,38 @@ func TestTimeoutOf(t *testing.T) {
 		}
 	}
 }
+
+// TestPlanEnvironment: a job's environment, as a name or a mapping, per
+// matrix combination; a bad name, or one on a uses: job, fails the run.
+func TestPlanEnvironment(t *testing.T) {
+	ev := Event{Name: "push", Ref: "refs/heads/main"}
+	ps, err := Plan([]Workflow{{Path: "d.yml", Content: []byte("on: push\njobs:\n" +
+		"  a:\n    runs-on: x\n    environment: staging\n    steps: [{run: echo}]\n" +
+		"  b:\n    runs-on: x\n    strategy:\n      matrix:\n        region: [eu, us]\n" +
+		"    environment:\n      name: prod-${{ matrix.region }}\n      url: https://${{ matrix.region }}.example\n    steps: [{run: echo}]\n" +
+		"  c:\n    runs-on: x\n    steps: [{run: echo}]\n" +
+		"  d:\n    runs-on: x\n    environment: {name: later, url: '${{ steps.s.outputs.url }}'}\n    steps: [{id: s, run: echo}]\n")}}, ev, "standard", "trusted")
+	if err != nil || len(ps) != 1 || ps[0].Err != nil {
+		t.Fatalf("plan %+v %v", ps, err)
+	}
+	got := map[string]string{}
+	for _, j := range ps[0].Jobs {
+		got[j.Name] = j.Environment + " " + j.EnvironmentURL
+	}
+	for name, want := range map[string]string{"a": "staging ", "b (eu)": "prod-eu https://eu.example",
+		"b (us)": "prod-us https://us.example", "c": " ", "d": "later "} {
+		if got[name] != want {
+			t.Errorf("%s: %q, want %q (%v)", name, got[name], want, got)
+		}
+	}
+	for name, content := range map[string]string{
+		"comma": "on: push\njobs:\n  a:\n    runs-on: x\n    environment: 'a,b'\n    steps: [{run: echo}]\n",
+		"slash": "on: push\njobs:\n  a:\n    runs-on: x\n    environment: /prod\n    steps: [{run: echo}]\n",
+		"uses":  "on: push\njobs:\n  a:\n    uses: ./.github/workflows/w.yml\n    environment: prod\n",
+	} {
+		ps, err := Plan([]Workflow{{Path: "w.yml", Content: []byte(content)}}, ev, "standard", "trusted")
+		if err != nil || len(ps) != 1 || ps[0].Err == nil {
+			t.Errorf("%s: %+v %v", name, ps, err)
+		}
+	}
+}

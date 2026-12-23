@@ -1,0 +1,38 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/EnvironmentParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/ActionsNameParam'}
+put:
+  operationId: putRepoEnvironmentVariable
+  summary: Set an environment's variable
+  description: "Sets it; the environment's deployments' jobs get it in vars, over the repo's and the org's by name."
+  tags: [actions]
+  x-permission: repo.secrets.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: environment.variable.set}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/PutActionsVariable'}
+  responses:
+    '201': {description: Made.}
+    '204': {description: Replaced.}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '503': {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+delete:
+  operationId: deleteRepoEnvironmentVariable
+  summary: Remove an environment's variable
+  tags: [actions]
+  x-permission: repo.secrets.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: environment.variable.deleted}
+  responses:
+    '204': {description: Removed.}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

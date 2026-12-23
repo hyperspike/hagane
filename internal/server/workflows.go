@@ -124,6 +124,7 @@ func (s *Server) ListRunJobs(ctx context.Context, req api.ListRunJobsRequestObje
 		out := api.WorkflowJob{Id: j.ID, Key: j.JobKey, Name: j.Name, Status: api.WorkflowJobStatus(j.Status), RunsOn: j.RunsOn,
 			Needs: j.Needs, Attempt: int(j.Attempts), RunnerId: j.RunnerID}
 		out.Uses, out.Error = j.Uses, j.Error
+		out.Environment, out.DeploymentId, out.DeploymentState = j.Environment, j.DeploymentID, api.DeploymentState(j.DeploymentState)
 		if j.ParentID != nil {
 			out.ParentId = *j.ParentID
 		}
@@ -264,6 +265,11 @@ func (s *Server) rerun(ctx context.Context, number int64, failed bool) (api.Work
 	out, err := s.runChange(ctx, number, res, err)
 	if err == nil {
 		stateFrom(ctx).detail["failed_only"] = failed
+		// A job run again deploys again: one its environment won't take
+		// fails now.
+		if _, err := q(ctx).DeploymentsSettle(ctx, db.DeploymentsSettleParams{Now: s.now()}); err != nil {
+			return out, internalError(err)
+		}
 	}
 	return out, err
 }

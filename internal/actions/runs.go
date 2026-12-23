@@ -69,6 +69,9 @@ type Job struct {
 	Timeout int
 	// Concurrency is the job's concurrency: group, if any.
 	Concurrency Concurrency
+	// Environment is the environment it deploys to, if any (its
+	// environment: with the matrix in), and EnvironmentURL its url:.
+	Environment, EnvironmentURL string
 	// Uses is the workflow a call calls (calls.go); no runner runs it.
 	Uses string
 }
@@ -132,6 +135,11 @@ func (s *Service) Enqueue(ctx context.Context, r Run) (id, number int64, err err
 				return 0, 0, err
 			}
 		}
+		// A deployment its environment won't take fails its job, once
+		// they're all there.
+		if _, err := q.DeploymentsSettle(ctx, db.DeploymentsSettleParams{Run: &run.ID, Now: now}); err != nil {
+			return 0, 0, fmt.Errorf("actions: a run's deployments: %w", err)
+		}
 	}
 	return run.ID, run.Number, tx.Commit(ctx)
 }
@@ -153,6 +161,12 @@ func addJob(ctx context.Context, q *db.Queries, run int64, j Job, c called, now 
 	}
 	if j.Timeout > 0 && j.Timeout < MaxTimeout {
 		if err := q.ActionsJobTimeout(ctx, db.ActionsJobTimeoutParams{Job: jid, Minutes: int32(j.Timeout)}); err != nil {
+			return 0, fmt.Errorf("actions: job %s: %w", j.Key, err)
+		}
+	}
+	if j.Environment != "" {
+		if err := q.ActionsJobEnvironment(ctx, db.ActionsJobEnvironmentParams{Job: jid, Environment: j.Environment,
+			Url: j.EnvironmentURL, Now: now}); err != nil {
 			return 0, fmt.Errorf("actions: job %s: %w", j.Key, err)
 		}
 	}

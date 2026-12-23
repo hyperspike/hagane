@@ -114,6 +114,34 @@ const trustWords: Record<string, string> = {
   agent: "From a bot or agent: the default branch's workflows, no secrets, a read-only token, agent runners only.",
 };
 
+// A job deploying to a protected environment waits for one of its
+// reviewers; the server says whether you're one.
+const waiting = computed(() => jobs.value.filter((j) => j.deployment_id && j.deployment_state === "waiting"));
+const reviewComment = ref("");
+async function review(j: WorkflowJob, state: "approved" | "rejected") {
+  busy.value = true;
+  actError.value = "";
+  try {
+    const body = reviewComment.value.trim() ? { state, comment: reviewComment.value.trim() } : { state };
+    await call(api.POST("/repos/{owner}/{repo}/deployments/{deployment_id}/review", { params: { path: { ...repoRef.value, deployment_id: j.deployment_id! } }, body }));
+    reviewComment.value = "";
+    await load();
+  } catch (e) {
+    actError.value = failure(e);
+  } finally {
+    busy.value = false;
+  }
+}
+const deploymentWords: Record<string, string> = {
+  waiting: "waiting for review",
+  approved: "approved",
+  rejected: "rejected",
+  running: "deploying",
+  success: "deployed",
+  failure: "failed",
+  cancelled: "cancelled",
+};
+
 // A fork pull request's run from someone not trusted here waits for a writer.
 const canApprove = computed(() => !!repo.data?.viewer_permissions?.includes("repo.actions.approve"));
 async function decide(what: "approve" | "always" | "deny") {
@@ -196,6 +224,24 @@ async function decide(what: "approve" | "always" | "deny") {
       </p>
       <p v-if="actError" class="text-danger" role="alert">{{ actError }}</p>
       <p v-if="run.error" class="box flash text-danger" role="alert"><Icon name="alert" /> This workflow couldn't run: {{ run.error }}</p>
+      <section v-if="waiting.length" class="box review" aria-labelledby="rv-h">
+        <h3 id="rv-h" class="box-header hh"><Icon name="shield-lock" /> Waiting for review</h3>
+        <div class="pad stack-sm">
+          <p class="small secondary">
+            These jobs deploy to protected environments, and run once one of each environment's reviewers approves. Until then they get none of its secrets.
+          </p>
+          <ul class="called">
+            <li v-for="j in waiting" :key="j.id" class="waitrow">
+              <Icon name="rocket" />
+              <span class="grow"><RouterLink :to="runLink(repoRef, run.number, j.id)" replace>{{ j.name }}</RouterLink> deploys to <strong>{{ j.environment }}</strong></span>
+              <button type="button" class="btn btn-small btn-primary" :disabled="busy" @click="review(j, 'approved')"><Icon name="check" />Approve</button>
+              <button type="button" class="btn btn-small btn-danger" :disabled="busy" @click="review(j, 'rejected')"><Icon name="x" />Reject</button>
+            </li>
+          </ul>
+          <label for="rv-c" class="sr-only">Comment</label>
+          <input id="rv-c" v-model="reviewComment" class="input" maxlength="2000" placeholder="A comment for the record (optional)" />
+        </div>
+      </section>
 
       <div class="body">
         <nav class="box jobs" aria-label="Jobs">
@@ -222,6 +268,7 @@ async function decide(what: "approve" | "always" | "deny") {
               {{ job.name }}
               <span class="small secondary normal">
                 {{ statusWords[job.status] }}<template v-if="job.needs.length"> · needs {{ job.needs.join(", ") }}</template>
+                <template v-if="job.environment"> · deploys to <strong>{{ job.environment }}</strong><template v-if="job.deployment_state"> ({{ deploymentWords[job.deployment_state] }})</template></template>
                 <template v-if="job.uses"> · calls <span class="mono">{{ job.uses }}</span></template>
                 <template v-else> · runs on <span class="mono">{{ job.runs_on.join(", ") }}</span></template>
               </span>
@@ -248,7 +295,10 @@ async function decide(what: "approve" | "always" | "deny") {
               {{ finished(job.status) ? "The workflow it calls wasn't run." : "The workflow it calls is read once what this job needs has finished." }}
             </p>
           </div>
-          <JobLog v-else :repo="repoRef" :job="job" :attempt="attempt" />
+          <template v-else>
+            <p v-if="job.error" class="callpad text-danger" role="alert"><Icon name="alert" /> {{ job.error }}</p>
+            <JobLog :repo="repoRef" :job="job" :attempt="attempt" />
+          </template>
         </div>
       </div>
       <RunSummaries :repo="repoRef" :run="run.number" :state="`${run.attempt} ${jobs.map((j) => j.status).join()}`" />
@@ -258,6 +308,22 @@ async function decide(what: "approve" | "always" | "deny") {
 </template>
 
 <style scoped>
+.review .pad {
+  padding: var(--space-3) var(--space-4);
+}
+
+.stack-sm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.waitrow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
 .back {
   margin: 0;
 }

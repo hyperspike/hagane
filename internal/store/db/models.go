@@ -265,6 +265,32 @@ type DeployKey struct {
 	DeletedAt    *time.Time
 }
 
+type Deployment struct {
+	ID            int64
+	EnterpriseID  uuid.UUID
+	RepoID        uuid.UUID
+	EnvironmentID *uuid.UUID
+	Environment   string
+	RunID         int64
+	JobID         int64
+	Ref           string
+	Sha           string
+	Url           string
+	CreatorID     *uuid.UUID
+	State         string
+	Reason        string
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
+}
+
+type DeploymentReview struct {
+	DeploymentID int64
+	ReviewerID   *uuid.UUID
+	State        string
+	Comment      string
+	CreatedAt    time.Time
+}
+
 type EmailPreference struct {
 	PrincipalID uuid.UUID
 	Reasons     []string
@@ -305,6 +331,34 @@ type EnterpriseMember struct {
 	EnterpriseID uuid.UUID
 	PrincipalID  uuid.UUID
 	RoleID       uuid.UUID
+}
+
+type Environment struct {
+	ID                uuid.UUID
+	EnterpriseID      uuid.UUID
+	RepoID            uuid.UUID
+	Name              string
+	PreventSelfReview bool
+	RefPatterns       []string
+	CreatedAt         time.Time
+	UpdatedAt         time.Time
+	UpdatedBy         *uuid.UUID
+}
+
+type EnvironmentInput struct {
+	EnvironmentID uuid.UUID
+	Kind          string
+	Name          string
+	Value         string
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
+	UpdatedBy     *uuid.UUID
+}
+
+type EnvironmentReviewer struct {
+	EnvironmentID uuid.UUID
+	PrincipalID   *uuid.UUID
+	TeamID        *uuid.UUID
 }
 
 type Event struct {
@@ -1373,6 +1427,9 @@ type WorkflowJob struct {
 	SecretNames       []byte
 	CallOutputs       []byte
 	Error             string
+	EnvironmentID     *uuid.UUID
+	EnvironmentUrl    string
+	DeploymentID      *int64
 }
 
 type WorkflowRun struct {

@@ -7889,6 +7889,360 @@ paths:
           $ref: '#/components/responses/NotFoundResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/environments:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+    get:
+      operationId: listRepoEnvironments
+      summary: List the repo's environments
+      description: Where its jobs deploy, with who must approve a deployment and from which refs. A workflow naming one that doesn't exist makes it, unprotected.
+      tags:
+        - actions
+      x-permission: repo.actions.read
+      x-surface: both
+      x-agent: allow
+      responses:
+        '200':
+          description: The environments.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvironmentPage'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/environments/{environment}:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/EnvironmentParam'
+    get:
+      operationId: getRepoEnvironment
+      summary: Get an environment
+      tags:
+        - actions
+      x-permission: repo.actions.read
+      x-surface: both
+      x-agent: allow
+      responses:
+        '200':
+          description: The environment.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Environment'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    put:
+      operationId: putRepoEnvironment
+      summary: Make or change an environment
+      description: 'Its protection: the people and teams one of whom must approve each deployment (none: deployments go ahead), whether whoever started a run (or the person an agent''s run acts for) may approve it, and the refs it may be deployed from (none: any). Reviewers must be able to read the repo; teams are the repo''s org''s.'
+      tags:
+        - actions
+      x-permission: repo.environments.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: environment.set
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PutEnvironment'
+      responses:
+        '200':
+          description: Changed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Environment'
+        '201':
+          description: Made.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Environment'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    delete:
+      operationId: deleteRepoEnvironment
+      summary: Remove an environment
+      description: Its secrets and variables go with it; its deployments stay, by name, and those waiting for a review fail their jobs.
+      tags:
+        - actions
+      x-permission: repo.environments.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: environment.deleted
+      responses:
+        '204':
+          description: Removed.
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/environments/{environment}/secrets:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/EnvironmentParam'
+    get:
+      operationId: listRepoEnvironmentSecrets
+      summary: List an environment's secrets
+      description: 'Names only: a secret''s value is never shown.'
+      tags:
+        - actions
+      x-permission: repo.secrets.write
+      x-surface: both
+      x-agent: deny
+      responses:
+        '200':
+          description: The secrets.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActionsSecretPage'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/environments/{environment}/secrets/{name}:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/EnvironmentParam'
+      - $ref: '#/components/parameters/ActionsNameParam'
+    put:
+      operationId: putRepoEnvironmentSecret
+      summary: Set an environment's secret
+      description: Sets it; its value is sealed, and only the environment's deployments' jobs get it, over the repo's and the org's by name.
+      tags:
+        - actions
+      x-permission: repo.secrets.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: environment.secret.set
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PutActionsSecret'
+      responses:
+        '201':
+          description: Made.
+        '204':
+          description: Replaced.
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '503':
+          $ref: '#/components/responses/ErrorResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    delete:
+      operationId: deleteRepoEnvironmentSecret
+      summary: Remove an environment's secret
+      tags:
+        - actions
+      x-permission: repo.secrets.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: environment.secret.deleted
+      responses:
+        '204':
+          description: Removed.
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/environments/{environment}/variables:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/EnvironmentParam'
+    get:
+      operationId: listRepoEnvironmentVariables
+      summary: List an environment's variables
+      description: The environment's variables, which only its deployments' jobs get.
+      tags:
+        - actions
+      x-permission: repo.secrets.write
+      x-surface: both
+      x-agent: deny
+      responses:
+        '200':
+          description: The variables.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActionsVariablePage'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/environments/{environment}/variables/{name}:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/EnvironmentParam'
+      - $ref: '#/components/parameters/ActionsNameParam'
+    put:
+      operationId: putRepoEnvironmentVariable
+      summary: Set an environment's variable
+      description: Sets it; the environment's deployments' jobs get it in vars, over the repo's and the org's by name.
+      tags:
+        - actions
+      x-permission: repo.secrets.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: environment.variable.set
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PutActionsVariable'
+      responses:
+        '201':
+          description: Made.
+        '204':
+          description: Replaced.
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '503':
+          $ref: '#/components/responses/ErrorResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    delete:
+      operationId: deleteRepoEnvironmentVariable
+      summary: Remove an environment's variable
+      tags:
+        - actions
+      x-permission: repo.secrets.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: environment.variable.deleted
+      responses:
+        '204':
+          description: Removed.
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/deployments:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+    get:
+      operationId: listRepoDeployments
+      summary: List the repo's deployments
+      description: Newest first; each is a job's attempt to deploy to an environment, with its reviews.
+      tags:
+        - actions
+      x-permission: repo.actions.read
+      x-surface: both
+      x-agent: allow
+      parameters:
+        - $ref: '#/components/parameters/CursorParam'
+        - $ref: '#/components/parameters/LimitParam'
+        - name: environment
+          in: query
+          description: One environment's.
+          schema:
+            type: string
+            maxLength: 255
+      responses:
+        '200':
+          description: The deployments.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeploymentPage'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/deployments/{deployment_id}:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/DeploymentIDParam'
+    get:
+      operationId: getRepoDeployment
+      summary: Get a deployment
+      tags:
+        - actions
+      x-permission: repo.actions.read
+      x-surface: both
+      x-agent: allow
+      responses:
+        '200':
+          description: The deployment.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Deployment'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/deployments/{deployment_id}/review:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/DeploymentIDParam'
+    post:
+      operationId: reviewRepoDeployment
+      summary: Approve or reject a waiting deployment
+      description: 'For one of its environment''s reviewers, a person: an approved deployment''s job runs, with the environment''s secrets; a rejected one''s fails. 403 for someone who isn''t a reviewer, or who started the run when the environment prevents self-review; 409 when it isn''t waiting.'
+      tags:
+        - actions
+      x-permission: repo.actions.read
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: deployment.reviewed
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReviewDeployment'
+      responses:
+        '200':
+          description: Reviewed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Deployment'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /orgs/{org}/actions/secrets:
     parameters:
       - $ref: '#/components/parameters/OrgParam'
@@ -14252,6 +14606,24 @@ components:
         type: integer
         format: int64
         minimum: 1
+    EnvironmentParam:
+      name: environment
+      in: path
+      required: true
+      description: An environment's name, matched without regard to case.
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 255
+        pattern: ^[^\s,/\\][^,\\]*$
+    DeploymentIDParam:
+      name: deployment_id
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int64
+        minimum: 1
     ActionsNameParam:
       name: name
       in: path
@@ -16129,7 +16501,16 @@ components:
           description: 'The reusable workflow the job calls. Such a job has no steps or log: the jobs it called name it in parent_id, and its status is theirs together.'
         error:
           type: string
-          description: Why its workflow couldn't be called, when it couldn't.
+          description: Why its workflow couldn't be called, or its deployment failed it, when either did.
+        environment:
+          type: string
+          description: The environment it deploys to, when it does.
+        deployment_id:
+          type: integer
+          format: int64
+          description: Its current deployment, when it deploys.
+        deployment_state:
+          $ref: '#/components/schemas/DeploymentState'
         attempt:
           type: integer
           description: Its latest task's; 0 before it first ran.
@@ -16584,6 +16965,215 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/ActionsSecret'
+    Environment:
+      type: object
+      required:
+        - name
+        - prevent_self_review
+        - ref_patterns
+        - reviewers
+        - protected
+        - created_at
+        - updated_at
+      properties:
+        name:
+          type: string
+        protected:
+          type: boolean
+          description: 'Whether a deployment to it waits for a review: it has reviewers.'
+        reviewers:
+          type: array
+          description: People and teams, one of whom approves each deployment; none, and deployments go ahead.
+          items:
+            $ref: '#/components/schemas/EnvironmentReviewer'
+        prevent_self_review:
+          type: boolean
+          description: Whoever started a run (or the person an agent's run acts for) can't approve its deployments.
+        ref_patterns:
+          type: array
+          items:
+            type: string
+          description: 'The refs it may be deployed from, as globs over the whole ref (* any run but /, ** any run, ? one character but /); a pattern not starting refs/ is a branch''s name, and ~DEFAULT_BRANCH the default branch. None: any ref.'
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    EnvironmentReviewer:
+      type: object
+      required:
+        - kind
+        - name
+      properties:
+        kind:
+          type: string
+          enum:
+            - user
+            - team
+          x-enum-varnames:
+            - EnvironmentReviewerUser
+            - EnvironmentReviewerTeam
+        name:
+          type: string
+          description: A login, or a team's slug in the repo's org.
+    EnvironmentPage:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Environment'
+    PutEnvironment:
+      type: object
+      properties:
+        reviewers:
+          type: array
+          maxItems: 20
+          items:
+            $ref: '#/components/schemas/EnvironmentReviewer'
+        prevent_self_review:
+          type: boolean
+        ref_patterns:
+          type: array
+          maxItems: 50
+          items:
+            type: string
+            minLength: 1
+            maxLength: 255
+    Deployment:
+      type: object
+      required:
+        - id
+        - environment
+        - run_number
+        - job_id
+        - job_name
+        - ref
+        - sha
+        - creator
+        - state
+        - reviews
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: integer
+          format: int64
+        environment:
+          type: string
+        run_number:
+          type: integer
+          format: int64
+        job_id:
+          type: integer
+          format: int64
+        job_name:
+          type: string
+        ref:
+          type: string
+        sha:
+          type: string
+        url:
+          type: string
+          description: The job's environment url:, as its workflow gives it.
+        creator:
+          type: string
+          description: Who started the run; "" when no one did, or they're gone.
+        state:
+          $ref: '#/components/schemas/DeploymentState'
+        reason:
+          type: string
+          enum:
+            - reviewer
+            - ref
+            - timeout
+          x-enum-varnames:
+            - DeploymentRejectedByReviewer
+            - DeploymentRejectedForRef
+            - DeploymentRejectedForTimeout
+          description: 'Why it was rejected: by a reviewer (or its environment going), its ref, or 30 days waiting.'
+        reviews:
+          type: array
+          items:
+            $ref: '#/components/schemas/DeploymentReview'
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    DeploymentState:
+      type: string
+      enum:
+        - waiting
+        - approved
+        - rejected
+        - running
+        - success
+        - failure
+        - cancelled
+      x-enum-varnames:
+        - DeploymentWaiting
+        - DeploymentApproved
+        - DeploymentRejected
+        - DeploymentRunning
+        - DeploymentSuccess
+        - DeploymentFailure
+        - DeploymentCancelled
+      description: waiting for a review; approved (its job may run); rejected; then its job's running and outcome.
+    DeploymentReview:
+      type: object
+      required:
+        - reviewer
+        - state
+        - comment
+        - created_at
+      properties:
+        reviewer:
+          type: string
+        state:
+          type: string
+          enum:
+            - approved
+            - rejected
+          x-enum-varnames:
+            - DeploymentReviewApproved
+            - DeploymentReviewRejected
+        comment:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+    DeploymentPage:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Deployment'
+        next_cursor:
+          type: string
+    ReviewDeployment:
+      type: object
+      required:
+        - state
+      properties:
+        state:
+          type: string
+          enum:
+            - approved
+            - rejected
+          x-enum-varnames:
+            - ReviewApprove
+            - ReviewReject
+        comment:
+          type: string
+          maxLength: 2000
     PutActionsSecret:
       type: object
       required:

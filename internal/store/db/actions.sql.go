@@ -1046,7 +1046,7 @@ SELECT sub::text AS sub, repository::text AS repository, repository_owner::text 
   run_attempt::int AS run_attempt, workflow::text AS workflow, workflow_path::text AS workflow_path, event_name::text AS event_name,
   ref::text AS ref, sha::text AS sha, source_sha::text AS source_sha, actor::text AS actor, coalesce(actor_id, '00000000-0000-0000-0000-000000000000')::uuid AS actor_id, job::text AS job,
   trust::text AS trust, default_branch::text AS default_branch, job_workflow_ref::text AS job_workflow_ref,
-  job_workflow_sha::text AS job_workflow_sha
+  job_workflow_sha::text AS job_workflow_sha, environment::text AS environment
 FROM hagane_actions_oidc($1::bytea, $2::bigint, $3::text, $4::timestamptz)
 `
 
@@ -1080,6 +1080,7 @@ type ActionsOIDCRow struct {
 	DefaultBranch        string
 	JobWorkflowRef       string
 	JobWorkflowSha       string
+	Environment          string
 }
 
 func (q *Queries) ActionsOIDC(ctx context.Context, arg ActionsOIDCParams) ([]ActionsOIDCRow, error) {
@@ -1119,6 +1120,7 @@ func (q *Queries) ActionsOIDC(ctx context.Context, arg ActionsOIDCParams) ([]Act
 			&i.DefaultBranch,
 			&i.JobWorkflowRef,
 			&i.JobWorkflowSha,
+			&i.Environment,
 		); err != nil {
 			return nil, err
 		}
@@ -2438,27 +2440,33 @@ func (q *Queries) ListRepoRunners(ctx context.Context, arg ListRepoRunnersParams
 
 const listRunJobs = `-- name: ListRunJobs :many
 SELECT j.id, j.job_key, j.name, j.status, j.runs_on, j.needs, j.attempts, j.parent_id, j.uses, j.error,
-  coalesce(t.runner_id, 0)::bigint AS runner_id, t.started_at, t.stopped_at, coalesce(t.steps, '[]')::jsonb AS steps
+  coalesce(t.runner_id, 0)::bigint AS runner_id, t.started_at, t.stopped_at, coalesce(t.steps, '[]')::jsonb AS steps,
+  coalesce(d.id, 0)::bigint AS deployment_id, coalesce(d.environment, '')::text AS environment,
+  coalesce(d.state, '')::text AS deployment_state
 FROM workflow_jobs j
 LEFT JOIN job_tasks t ON t.job_id = j.id AND t.attempt = (SELECT max(x.attempt) FROM job_tasks x WHERE x.job_id = j.id)
+LEFT JOIN deployments d ON d.id = j.deployment_id
 WHERE j.run_id = $1::bigint ORDER BY j.id
 `
 
 type ListRunJobsRow struct {
-	ID        int64
-	JobKey    string
-	Name      string
-	Status    string
-	RunsOn    []string
-	Needs     []string
-	Attempts  int32
-	ParentID  *int64
-	Uses      string
-	Error     string
-	RunnerID  int64
-	StartedAt *time.Time
-	StoppedAt *time.Time
-	Steps     []byte
+	ID              int64
+	JobKey          string
+	Name            string
+	Status          string
+	RunsOn          []string
+	Needs           []string
+	Attempts        int32
+	ParentID        *int64
+	Uses            string
+	Error           string
+	RunnerID        int64
+	StartedAt       *time.Time
+	StoppedAt       *time.Time
+	Steps           []byte
+	DeploymentID    int64
+	Environment     string
+	DeploymentState string
 }
 
 // Each job with its latest task's runner, times and steps.
@@ -2486,6 +2494,9 @@ func (q *Queries) ListRunJobs(ctx context.Context, run int64) ([]ListRunJobsRow,
 			&i.StartedAt,
 			&i.StoppedAt,
 			&i.Steps,
+			&i.DeploymentID,
+			&i.Environment,
+			&i.DeploymentState,
 		); err != nil {
 			return nil, err
 		}
@@ -3238,7 +3249,7 @@ func (q *Queries) TaskIDToken(ctx context.Context, arg TaskIDTokenParams) (bool,
 }
 
 const taskInputs = `-- name: TaskInputs :many
-SELECT kind::text AS kind, name::text AS name, value::text AS value, scope::uuid AS scope
+SELECT kind::text AS kind, name::text AS name, value::text AS value, scope::uuid AS scope, environment::boolean AS environment
 FROM hagane_task_inputs($1::bigint, $2::bigint)
 `
 
@@ -3248,10 +3259,11 @@ type TaskInputsParams struct {
 }
 
 type TaskInputsRow struct {
-	Kind  string
-	Name  string
-	Value string
-	Scope uuid.UUID
+	Kind        string
+	Name        string
+	Value       string
+	Scope       uuid.UUID
+	Environment bool
 }
 
 func (q *Queries) TaskInputs(ctx context.Context, arg TaskInputsParams) ([]TaskInputsRow, error) {
@@ -3268,6 +3280,7 @@ func (q *Queries) TaskInputs(ctx context.Context, arg TaskInputsParams) ([]TaskI
 			&i.Name,
 			&i.Value,
 			&i.Scope,
+			&i.Environment,
 		); err != nil {
 			return nil, err
 		}

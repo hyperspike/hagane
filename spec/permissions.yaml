@@ -142,7 +142,10 @@ permissions:
     description: Approve, or deny, the runs of pull requests from forks by people the repo doesn't trust yet, and say whom it trusts.
   repo.secrets.write:
     resource: repo
-    description: Set and remove the repo's Actions secrets (seeing only their names) and variables.
+    description: Set and remove the repo's Actions secrets (seeing only their names) and variables, and its environments'.
+  repo.environments.write:
+    resource: repo
+    description: Make, change and remove the repo's environments, and say who approves their deployments and from which refs.
   org.read:
     resource: org
     description: See the org's profile.
@@ -413,7 +416,8 @@ scopes:
     extends: repo:write
     permissions: [repo.settings.write, repo.delete, repo.restore, repo.transfer,
                   repo.properties.write, repo.collaborators.write, repo.rulesets.write, repo.graph.settings.write,
-                  repo.deploykeys.read, repo.deploykeys.write, repo.secretalerts.read, repo.secretalerts.write]
+                  repo.deploykeys.read, repo.deploykeys.write, repo.secretalerts.read, repo.secretalerts.write,
+                  repo.environments.write]
   org:repos:
     permissions: [org.read, org.repos.list, org.repos.create, org.transfers.respond]
   org:members:read:
@@ -498,7 +502,8 @@ roles:
       permissions: [repo.delete, repo.restore, repo.transfer, repo.packages.delete,
                     repo.properties.write, repo.collaborators.write, repo.rulesets.write, repo.issues.delete,
                     repo.webhooks.read, repo.webhooks.write, repo.runners.write, repo.secrets.write,
-                    repo.graph.settings.write, repo.deploykeys.read, repo.deploykeys.write, repo.secretalerts.read, repo.secretalerts.write]
+                    repo.graph.settings.write, repo.deploykeys.read, repo.deploykeys.write, repo.secretalerts.read, repo.secretalerts.write,
+                    repo.environments.write]
   org:
     # Everyone, signed in or not, holds viewer on every org; what they can
     # see in a listing is still filtered by each repo's visibility.

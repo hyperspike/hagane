@@ -117,6 +117,27 @@ type Job struct {
 	RawSecrets         yaml.Node                 `yaml:"secrets,omitempty"`
 	RawConcurrency     *model.RawConcurrency     `yaml:"concurrency,omitempty"`
 	RawPermissions     yaml.Node                 `yaml:"permissions,omitempty"`
+	RawEnvironment     yaml.Node                 `yaml:"environment,omitempty"`
+}
+
+// Environment is the job's environment: a name, or a name and a URL.
+func (j *Job) Environment() (name, url string, err error) {
+	switch j.RawEnvironment.Kind {
+	case 0:
+		return "", "", nil
+	case yaml.ScalarNode:
+		return strings.TrimSpace(j.RawEnvironment.Value), "", nil
+	case yaml.MappingNode:
+		var e struct {
+			Name string `yaml:"name"`
+			URL  string `yaml:"url"`
+		}
+		if err := j.RawEnvironment.Decode(&e); err != nil {
+			return "", "", fmt.Errorf("environment: %w", err)
+		}
+		return strings.TrimSpace(e.Name), strings.TrimSpace(e.URL), nil
+	}
+	return "", "", fmt.Errorf("environment must be a name, or a name and a url")
 }
 
 // GetContinueOnError decodes the continue-on-error field to a bool.
@@ -155,6 +176,7 @@ func (j *Job) Clone() *Job {
 		RawSecrets:         j.RawSecrets,
 		RawConcurrency:     j.RawConcurrency,
 		RawPermissions:     j.RawPermissions,
+		RawEnvironment:     j.RawEnvironment,
 	}
 }
 
