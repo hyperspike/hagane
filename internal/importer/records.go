@@ -31,7 +31,8 @@ type Milestone struct {
 // Issue is an issue, or what a pull request has in common with one.
 type Issue struct {
 	ID     string
-	Number int64 // as the forge has it; GitLab counts each kind from 1
+	Node   string // how its client asks for it again, where that isn't by number
+	Number int64  // as the forge has it; GitLab counts each kind from 1
 	Pull   bool
 	// Confidential is true too when the forge doesn't say.
 	Confidential     bool
@@ -45,15 +46,18 @@ type Issue struct {
 	Locked           bool
 	LockReason       string
 	Comments         int // how many it says it has
+	Reactions        int
 	Created, Updated time.Time
 	ClosedAt         *time.Time
 }
 
 // Comment is one in a conversation.
 type Comment struct {
-	ID, Body         string
+	ID, Node, Body   string
+	Number           int64 // of what it is on; 0 if that isn't said
 	By               Account
 	Created, Updated time.Time
+	Reactions        int
 }
 
 // Pull is what a pull request has that an issue hasn't.
@@ -114,10 +118,15 @@ type Event struct {
 	At     time.Time
 	By     Account
 	Reason string // why it was closed or locked
-	// What closed it: a pull request of this repo, by ID, or a commit.
+	// What closed it: a pull request of this repo, by its ID or by its
+	// number, or a commit.
 	CloserPull, CloserCommit string
+	CloserNumber             int64
 	Label, Color             string
 	Milestone                string
+	From, To                 string  // titles, or branches
+	Whom                     Account // assigned, or asked for a review
+	Review, Message          string  // the review dismissed, and why
 }
 
 // Reaction is one, by Hagane's name for it.

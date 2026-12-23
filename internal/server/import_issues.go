@@ -12,6 +12,7 @@ import (
 	"unicode"
 
 	"github.com/hyperspike/hagane/internal/api"
+	"github.com/hyperspike/hagane/internal/importer"
 	"github.com/hyperspike/hagane/internal/importer/github"
 	"github.com/hyperspike/hagane/internal/store/db"
 )
@@ -101,7 +102,7 @@ type (
 	}
 )
 
-func importWhoOf(a github.Account) *importWho {
+func importWhoOf(a importer.Account) *importWho {
 	if a.ID == 0 || a.Login == "" {
 		return nil
 	}
@@ -220,7 +221,7 @@ func (m *issueJob) labels(ctx context.Context) error {
 		if !importColor.MatchString(color) {
 			color = "ededed"
 		}
-		labels[i] = importLabel{ID: strconv.FormatInt(l.ID, 10), Name: line(l.Name, 50, "label"), Color: "#" + color, Description: line(l.Description, 200, "")}
+		labels[i] = importLabel{ID: l.ID, Name: line(l.Name, 50, "label"), Color: "#" + color, Description: line(l.Description, 200, "")}
 	}
 	ms, err := m.src.Milestones(ctx, m.owner, m.name)
 	if err != nil && github.Status(err) != http.StatusGone {
@@ -228,14 +229,13 @@ func (m *issueJob) labels(ctx context.Context) error {
 	}
 	milestones := make([]importMilestone, len(ms))
 	for i, x := range ms {
-		y := importMilestone{ID: strconv.FormatInt(x.ID, 10), Title: line(x.Title, 100, "Milestone"), Description: cut(strings.ReplaceAll(x.Description, "\x00", ""), 10000),
-			State: "open", CreatedAt: x.CreatedAt, UpdatedAt: x.UpdatedAt}
-		if x.DueOn != nil {
-			d := x.DueOn.UTC().Format(time.DateOnly)
-			y.DueOn = &d
+		y := importMilestone{ID: x.ID, Title: line(x.Title, 100, "Milestone"), Description: cut(strings.ReplaceAll(x.Description, "\x00", ""), 10000),
+			State: "open", CreatedAt: x.Created, UpdatedAt: x.Updated}
+		if x.Due != "" {
+			y.DueOn = &x.Due
 		}
-		if x.State == "closed" {
-			y.State, y.ClosedAt = "closed", or(x.ClosedAt, x.UpdatedAt)
+		if x.Closed {
+			y.State, y.ClosedAt = "closed", or(x.ClosedAt, x.Updated)
 		}
 		milestones[i] = y
 	}
@@ -268,24 +268,20 @@ func or(t *time.Time, other time.Time) *time.Time {
 
 // --- issues ---
 
-func (m *issueJob) writeIssues(ctx context.Context, is []github.Issue, cursor string) error {
+func (m *issueJob) writeIssues(ctx context.Context, is []importer.Issue, cursor string) error {
 	rows := []importIssue{}
 	for _, i := range is {
-		r := importIssue{ID: strconv.FormatInt(i.ID, 10), Node: i.NodeID, Number: i.Number, Pull: i.IsPull(), Title: line(i.Title, 256, "Untitled"), Body: m.text(i.Body, i.Number),
-			State: "open", StateReason: oneOf(i.StateReason, importReasons), Author: importWhoOf(i.User), Labels: []string{}, Assignees: []*importWho{},
-			Locked: i.Locked, CreatedAt: i.CreatedAt, UpdatedAt: i.UpdatedAt, Comments: i.Comments, Reactions: i.Reactions.Total}
-		if i.State == "closed" {
-			r.State, r.ClosedAt, r.ClosedBy = "closed", or(i.ClosedAt, i.UpdatedAt), importWhoOf(i.ClosedBy)
+		r := importIssue{ID: i.ID, Node: i.Node, Number: i.Number, Pull: i.Pull, Title: line(i.Title, 256, "Untitled"), Body: m.text(i.Body, i.Number),
+			State: "open", StateReason: oneOf(i.Reason, importReasons), Author: importWhoOf(i.Author), Labels: append([]string{}, i.Labels...), Assignees: []*importWho{},
+			Locked: i.Locked, CreatedAt: i.Created, UpdatedAt: i.Updated, Comments: i.Comments, Reactions: i.Reactions}
+		if i.Closed {
+			r.State, r.ClosedAt, r.ClosedBy = "closed", or(i.ClosedAt, i.Updated), importWhoOf(i.ClosedBy)
 		}
 		if i.Locked {
 			r.LockReason = oneOf(i.LockReason, importLocks)
 		}
-		for _, l := range i.Labels {
-			r.Labels = append(r.Labels, strconv.FormatInt(l.ID, 10))
-		}
-		if i.Milestone != nil {
-			id := strconv.FormatInt(i.Milestone.ID, 10)
-			r.Milestone = &id
+		if i.Milestone != "" {
+			r.Milestone = &i.Milestone
 		}
 		for _, a := range i.Assignees {
 			if w := importWhoOf(a); w != nil {
@@ -307,7 +303,7 @@ func (m *issueJob) issues(ctx context.Context) error {
 		return err
 	}
 	for next := p.Cursor; ; {
-		var is []github.Issue
+		var is []importer.Issue
 		if is, next, err = m.src.IssuesPage(ctx, m.owner, m.name, next); err != nil {
 			return err
 		}
@@ -370,7 +366,7 @@ func (m *issueJob) unseen(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		if err := m.writeIssues(ctx, []github.Issue{i}, ""); err != nil {
+		if err := m.writeIssues(ctx, []importer.Issue{i}, ""); err != nil {
 			return err
 		}
 	}
@@ -393,20 +389,19 @@ func (m *issueJob) unseen(ctx context.Context) error {
 
 // writeComments writes a page. number is the issue's, or 0 when each
 // comment says its own.
-func (m *issueJob) writeComments(ctx context.Context, cs []github.Comment, number int64, cursor string) ([]string, error) {
+func (m *issueJob) writeComments(ctx context.Context, cs []importer.Comment, number int64, cursor string) ([]string, error) {
 	rows, ids := make([]importComment, len(cs)), make([]string, len(cs))
 	for k, c := range cs {
 		n := number
 		if n == 0 {
-			n = c.Number()
+			n = c.Number
 		}
 		body := m.text(c.Body, n)
 		if strings.TrimSpace(body) == "" {
 			body = "*No text.*" // a comment has some here
 		}
-		ids[k] = strconv.FormatInt(c.ID, 10)
-		rows[k] = importComment{ID: ids[k], Node: c.NodeID, Number: n, Body: body, Author: importWhoOf(c.User), CreatedAt: c.CreatedAt, UpdatedAt: c.UpdatedAt,
-			Reactions: c.Reactions.Total}
+		ids[k] = c.ID
+		rows[k] = importComment{ID: ids[k], Node: c.Node, Number: n, Body: body, Author: importWhoOf(c.By), CreatedAt: c.Created, UpdatedAt: c.Updated, Reactions: c.Reactions}
 	}
 	b, err := json.Marshal(rows)
 	if err != nil {
@@ -423,7 +418,7 @@ func (m *issueJob) comments(ctx context.Context) error {
 		return err
 	}
 	for next := p.Cursor; ; {
-		var cs []github.Comment
+		var cs []importer.Comment
 		cs, next, err = m.src.CommentsPage(ctx, m.owner, m.name, next)
 		if github.Status(err) == http.StatusNotFound && p.CommentsSource == 0 {
 			break // neither issues nor pull requests are turned on

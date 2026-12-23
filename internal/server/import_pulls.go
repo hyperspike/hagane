@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/hyperspike/hagane/internal/api"
+	"github.com/hyperspike/hagane/internal/importer"
 	"github.com/hyperspike/hagane/internal/importer/github"
 	"github.com/hyperspike/hagane/internal/store/db"
 )
@@ -99,7 +100,7 @@ func hunk(s string) string {
 	return s
 }
 
-func (m *issueJob) pullRow(key string, number int64, p *github.Pull) importPull {
+func (m *issueJob) pullRow(key string, number int64, p *importer.Pull) importPull {
 	r := importPull{Key: key, HeadRef: cut(p.HeadRef, 255), BaseRef: cut(p.BaseRef, 255), HeadSHA: p.HeadSHA, BaseSHA: p.BaseSHA, Draft: p.Draft,
 		MergedAt: p.MergedAt, MergedBy: importWhoOf(p.MergedBy), Cross: p.Cross || p.HeadRef == p.BaseRef, HeadRepo: p.HeadRepo,
 		Reviewers: []*importWho{}, Reviews: []importReview{}, Lines: []importLine{}, ReviewCount: len(p.Reviews)}
@@ -145,8 +146,8 @@ func (m *issueJob) pullRow(key string, number int64, p *github.Pull) importPull 
 			}
 			if i == 0 {
 				x.Hunk = hunk(t.Hunk)
-				if t.Resolved { // GitHub doesn't say when
-					x.ResolvedAt, x.ResolvedBy = &t.Comments[len(t.Comments)-1].Updated, importWhoOf(t.ResolvedBy)
+				if t.Resolved {
+					x.ResolvedAt, x.ResolvedBy = or(t.ResolvedAt, t.Comments[len(t.Comments)-1].Updated), importWhoOf(t.ResolvedBy)
 				}
 			} else {
 				x.Root = t.Comments[0].ID
@@ -270,7 +271,7 @@ func (m *issueJob) heads(ctx context.Context) (*api.ImportRefCount, error) {
 
 func (m *issueJob) events(ctx context.Context) error {
 	err := m.walk(ctx, false, github.MaxTimelines, func(rows []db.ImportNodesRow, nodes []string, cursor string) error {
-		ts, err := m.src.Timelines(ctx, nodes)
+		ts, err := m.src.Timelines(ctx, m.repo(), nodes)
 		if err != nil {
 			return err
 		}
@@ -297,8 +298,8 @@ func (m *issueJob) events(ctx context.Context) error {
 
 // event is e as the timeline here has it. A person in it is named apart
 // from those here, as in a byline.
-func (m *issueJob) event(e github.Event) (importEvent, bool) {
-	x := importEvent{At: e.At, By: importWhoOf(e.By), Data: map[string]any{}}
+func (m *issueJob) event(e importer.Event) (importEvent, bool) {
+	x := importEvent{Kind: e.Kind, At: e.At, By: importWhoOf(e.By), Data: map[string]any{}}
 	whom := func(k string) bool {
 		x.Data[k] = cut(e.Whom.Login, 100)
 		return e.Whom.Login != "" // a team, or an account since deleted
@@ -311,63 +312,34 @@ func (m *issueJob) event(e github.Event) (importEvent, bool) {
 		x.Data["label"] = map[string]any{"name": line(e.Label, 50, "label"), "color": "#" + c}
 	}
 	switch e.Kind {
-	case "ClosedEvent":
-		x.Kind = "closed"
+	case "closed":
 		if r := oneOf(strings.ToLower(e.Reason), importReasons); r != nil {
 			x.Data["state_reason"] = *r
 		}
-		if strings.EqualFold(e.CloserRepo, m.repo()) {
-			if e.CloserPull > 0 {
-				x.Data["pull"] = e.CloserPull
-			} else if e.CloserCommit != "" {
-				x.Data["commit"] = e.CloserCommit
-			}
+		if e.CloserNumber > 0 {
+			x.Data["pull"] = e.CloserNumber
+		} else if e.CloserCommit != "" {
+			x.Data["commit"] = e.CloserCommit
 		}
-	case "ReopenedEvent":
-		x.Kind = "reopened"
-	case "LabeledEvent", "UnlabeledEvent":
-		x.Kind = "labeled"
-		if e.Kind == "UnlabeledEvent" {
-			x.Kind = "unlabeled"
-		}
+	case "reopened", "unlocked", "ready_for_review", "converted_to_draft":
+	case "labeled", "unlabeled":
 		label()
-	case "RenamedTitleEvent":
-		x.Kind = "renamed"
+	case "renamed":
 		x.Data["from"], x.Data["to"] = line(e.From, 256, "Untitled"), line(e.To, 256, "Untitled")
-	case "AssignedEvent":
-		x.Kind = "assigned"
+	case "assigned", "unassigned":
 		return x, whom("imported_assignee")
-	case "UnassignedEvent":
-		x.Kind = "unassigned"
-		return x, whom("imported_assignee")
-	case "MilestonedEvent":
-		x.Kind = "milestoned"
+	case "milestoned", "demilestoned":
 		x.Data["milestone"] = line(e.Milestone, 100, "Milestone")
-	case "DemilestonedEvent":
-		x.Kind = "demilestoned"
-		x.Data["milestone"] = line(e.Milestone, 100, "Milestone")
-	case "LockedEvent":
-		x.Kind = "locked"
+	case "locked":
 		if r := oneOf(strings.ToLower(strings.ReplaceAll(e.Reason, "_", " ")), map[string]string{"off topic": "off_topic", "too heated": "too_heated", "resolved": "resolved", "spam": "spam"}); r != nil {
 			x.Data["reason"] = *r
 		}
-	case "UnlockedEvent":
-		x.Kind = "unlocked"
-	case "BaseRefChangedEvent":
-		x.Kind = "base_changed"
+	case "base_changed":
 		x.Data["from"], x.Data["to"] = cut(e.From, 255), cut(e.To, 255)
-	case "ReadyForReviewEvent":
-		x.Kind = "ready_for_review"
-	case "ConvertToDraftEvent":
-		x.Kind = "converted_to_draft"
-	case "ReviewRequestedEvent":
-		x.Kind = "review_requested"
+	case "review_requested", "review_request_removed":
 		return x, whom("imported_reviewer")
-	case "ReviewRequestRemovedEvent":
-		x.Kind = "review_request_removed"
-		return x, whom("imported_reviewer")
-	case "ReviewDismissedEvent":
-		x.Kind, x.Review = "review_dismissed", e.Review
+	case "review_dismissed":
+		x.Review = e.Review
 		x.Data["message"] = cut(strings.ReplaceAll(e.Message, "\x00", ""), 1000)
 	default:
 		return x, false

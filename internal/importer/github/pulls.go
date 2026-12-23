@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/hyperspike/hagane/internal/importer"
 )
 
 // Pull requests' own parts, and timelines, over GraphQL: REST gives reviews
@@ -166,55 +168,15 @@ type gqlPull struct {
 	Dismissals list[gqlEvent]  `json:"dismissals"`
 }
 
-// Pull is what a pull request has that an issue hasn't.
-type Pull struct {
-	Draft            bool
-	MergedAt         *time.Time
-	MergedBy         Account
-	MergeCommit      string
-	HeadRef, HeadSHA string
-	BaseRef, BaseSHA string
-	Cross            bool   // its head is in a fork
-	HeadRepo         string // owner/name, "" once that is gone
-	Reviewers        []Account
-	Reviews          []Review
-	Threads          []Thread
-}
-
-// Review is one that was submitted.
-type Review struct {
-	ID, State, Body, Commit string // State is APPROVED, CHANGES_REQUESTED or COMMENTED
-	By                      Account
-	At, Updated             time.Time
-	Reactions               int
-	Dismissed               *Dismissal
-}
-
-// Dismissal is how a review was dismissed.
-type Dismissal struct {
-	At      time.Time
-	By      Account
-	Message string
-}
-
-// Thread is a conversation about lines of a diff. Commit is the one whose
-// diff Line is in. A thread about a file as a whole has no Line.
-type Thread struct {
-	Path, Commit, Hunk string
-	Line, Start        int
-	Left               bool // of the side before the change
-	Resolved           bool
-	ResolvedBy         Account
-	Comments           []LineComment
-}
-
-// LineComment is one in a thread.
-type LineComment struct {
-	ID, Body, Review string // Review is its review's ID
-	By               Account
-	At, Updated      time.Time
-	Reactions        int
-}
+// What a pull request comes as.
+type (
+	Pull        = importer.Pull
+	Review      = importer.Review
+	Dismissal   = importer.Dismissal
+	Thread      = importer.Thread
+	LineComment = importer.LineComment
+	Event       = importer.Event
+)
 
 // halves asks for some, and when GitHub can't answer (it gives a query ten
 // seconds) for each half of them.
@@ -400,33 +362,23 @@ type gqlEvent struct {
 	} `json:"review"`
 }
 
-// Event is one entry in a timeline: Kind is GraphQL's name for it, and the
-// rest what that kind has.
-type Event struct {
-	Kind   string
-	At     time.Time
-	By     Account
-	Reason string // why it was closed or locked
-	// What closed it: a pull request or a commit, of repo CloserRepo.
-	CloserPull               int64
-	CloserCommit, CloserRepo string
-	Label, Color             string
-	From, To                 string  // titles, or branches
-	Whom                     Account // assigned, or asked for a review
-	Milestone                string
-	Review, Message          string // the review dismissed, and why
-}
+var eventKinds = map[string]string{"ClosedEvent": "closed", "ReopenedEvent": "reopened", "LabeledEvent": "labeled", "UnlabeledEvent": "unlabeled",
+	"RenamedTitleEvent": "renamed", "AssignedEvent": "assigned", "UnassignedEvent": "unassigned", "MilestonedEvent": "milestoned",
+	"DemilestonedEvent": "demilestoned", "LockedEvent": "locked", "UnlockedEvent": "unlocked", "BaseRefChangedEvent": "base_changed",
+	"ReadyForReviewEvent": "ready_for_review", "ConvertToDraftEvent": "converted_to_draft", "ReviewRequestedEvent": "review_requested",
+	"ReviewRequestRemovedEvent": "review_request_removed", "ReviewDismissedEvent": "review_dismissed"}
 
-func (g gqlEvent) event() Event {
-	e := Event{Kind: g.Type, At: g.At, By: g.Actor.account(), Reason: g.Reason, From: g.From, To: g.To, Milestone: g.Milestone, Message: g.Message}
+// event is g as repo's timeline has it. A closer in another repo is left out.
+func (g gqlEvent) event(repo string) Event {
+	e := Event{Kind: eventKinds[g.Type], At: g.At, By: g.Actor.account(), Reason: g.Reason, From: g.From, To: g.To, Milestone: g.Milestone, Message: g.Message}
 	if g.Lock != "" {
 		e.Reason = g.Lock
 	}
 	if g.FromRef != "" {
 		e.From, e.To = g.FromRef, g.ToRef
 	}
-	if g.Closer != nil {
-		e.CloserPull, e.CloserCommit, e.CloserRepo = g.Closer.Number, g.Closer.OID, g.Closer.Repo.Name
+	if g.Closer != nil && strings.EqualFold(g.Closer.Repo.Name, repo) {
+		e.CloserNumber, e.CloserCommit = g.Closer.Number, g.Closer.OID
 	}
 	if g.Label != nil {
 		e.Label, e.Color = g.Label.Name, g.Label.Color
@@ -440,10 +392,10 @@ func (g gqlEvent) event() Event {
 	return e
 }
 
-// Timelines reads the timelines of issues and pull requests by their node
+// Timelines reads the timelines of repo's issues and pull requests by their node
 // ids, without their comments, reviews and references. One that is gone
 // has none.
-func (c *Client) Timelines(ctx context.Context, nodes []string) ([][]Event, error) {
+func (c *Client) Timelines(ctx context.Context, repo string, nodes []string) ([][]Event, error) {
 	return halves(ctx, nodes, func(ctx context.Context, nodes []string) ([][]Event, error) {
 		var a struct {
 			Nodes []*struct {
@@ -476,7 +428,7 @@ func (c *Client) Timelines(ctx context.Context, nodes []string) ([][]Event, erro
 				return nil, err
 			}
 			for _, e := range es {
-				out[i] = append(out[i], e.event())
+				out[i] = append(out[i], e.event(repo))
 			}
 		}
 		return out, nil

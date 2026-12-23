@@ -9,25 +9,30 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/hyperspike/hagane/internal/importer"
 )
 
 // Account is who did something. A zero one is an account since deleted.
-type Account struct {
+type Account = importer.Account
+
+// account, and the types after it, are as REST has them.
+type account struct {
 	ID    int64  `json:"id"`
 	Login string `json:"login"`
 	URL   string `json:"html_url"`
 }
 
-// Label is one of a repo's.
-type Label struct {
+func (a account) neutral() Account { return Account{ID: a.ID, Login: a.Login, URL: a.URL} }
+
+type label struct {
 	ID          int64  `json:"id"`
 	Name        string `json:"name"`
 	Color       string `json:"color"` // six hex digits, without a #
 	Description string `json:"description"`
 }
 
-// Milestone is one of a repo's.
-type Milestone struct {
+type milestone struct {
 	ID          int64      `json:"id"`
 	Title       string     `json:"title"`
 	Description string     `json:"description"`
@@ -38,13 +43,24 @@ type Milestone struct {
 	UpdatedAt   time.Time  `json:"updated_at"`
 }
 
+func (l label) neutral() importer.Label {
+	return importer.Label{ID: id(l.ID), Name: l.Name, Color: l.Color, Description: l.Description}
+}
+
+func (m milestone) neutral() importer.Milestone {
+	out := importer.Milestone{ID: id(m.ID), Title: m.Title, Description: m.Description, Closed: m.State == "closed", ClosedAt: m.ClosedAt, Created: m.CreatedAt, Updated: m.UpdatedAt}
+	if m.DueOn != nil {
+		out.Due = m.DueOn.UTC().Format(time.DateOnly)
+	}
+	return out
+}
+
 type reactionCount struct {
 	Total int `json:"total_count"`
 }
 
-// Issue is an issue, or a pull request where IsPull says so: GitHub lists
-// them together.
-type Issue struct {
+// issue is an issue or a pull request: GitHub lists them together.
+type issue struct {
 	ID          int64         `json:"id"`
 	NodeID      string        `json:"node_id"`
 	Number      int64         `json:"number"`
@@ -52,11 +68,11 @@ type Issue struct {
 	Body        string        `json:"body"`
 	State       string        `json:"state"`
 	StateReason string        `json:"state_reason"`
-	User        Account       `json:"user"`
-	ClosedBy    Account       `json:"closed_by"`
-	Labels      []Label       `json:"labels"`
-	Milestone   *Milestone    `json:"milestone"`
-	Assignees   []Account     `json:"assignees"`
+	User        account       `json:"user"`
+	ClosedBy    account       `json:"closed_by"`
+	Labels      []label       `json:"labels"`
+	Milestone   *milestone    `json:"milestone"`
+	Assignees   []account     `json:"assignees"`
 	Locked      bool          `json:"locked"`
 	LockReason  string        `json:"active_lock_reason"`
 	Comments    int           `json:"comments"`
@@ -67,25 +83,53 @@ type Issue struct {
 	Pull        *struct{}     `json:"pull_request"`
 }
 
-// IsPull says whether it is a pull request.
-func (i Issue) IsPull() bool { return i.Pull != nil }
+func id(n int64) string { return strconv.FormatInt(n, 10) }
 
-// Comment is one on an issue or a pull request.
-type Comment struct {
+func (i issue) neutral() importer.Issue {
+	out := importer.Issue{ID: id(i.ID), Node: i.NodeID, Number: i.Number, Pull: i.Pull != nil, Title: i.Title, Body: i.Body, Closed: i.State == "closed",
+		Reason: i.StateReason, Author: i.User.neutral(), Locked: i.Locked, LockReason: i.LockReason, Comments: i.Comments, Reactions: i.Reactions.Total,
+		Created: i.CreatedAt, Updated: i.UpdatedAt}
+	if out.Closed {
+		out.ClosedAt, out.ClosedBy = i.ClosedAt, i.ClosedBy.neutral()
+	}
+	for _, l := range i.Labels {
+		out.Labels = append(out.Labels, id(l.ID))
+	}
+	if i.Milestone != nil {
+		out.Milestone = id(i.Milestone.ID)
+	}
+	for _, a := range i.Assignees {
+		out.Assignees = append(out.Assignees, a.neutral())
+	}
+	return out
+}
+
+type comment struct {
 	ID        int64         `json:"id"`
 	NodeID    string        `json:"node_id"`
 	IssueURL  string        `json:"issue_url"`
 	Body      string        `json:"body"`
-	User      Account       `json:"user"`
+	User      account       `json:"user"`
 	Reactions reactionCount `json:"reactions"`
 	CreatedAt time.Time     `json:"created_at"`
 	UpdatedAt time.Time     `json:"updated_at"`
 }
 
-// Number is that of the issue it is on, 0 if GitHub doesn't say.
-func (c Comment) Number() int64 {
+func (c comment) neutral() importer.Comment {
 	n, _ := strconv.ParseInt(c.IssueURL[strings.LastIndexByte(c.IssueURL, '/')+1:], 10, 64)
-	return n
+	return importer.Comment{ID: id(c.ID), Node: c.NodeID, Number: n, Body: c.Body, By: c.User.neutral(), Created: c.CreatedAt, Updated: c.UpdatedAt,
+		Reactions: c.Reactions.Total}
+}
+
+func neutral[T interface{ neutral() N }, N any](in []T, err error) ([]N, error) {
+	if err != nil {
+		return nil, err
+	}
+	out := make([]N, len(in))
+	for i, x := range in {
+		out[i] = x.neutral()
+	}
+	return out, nil
 }
 
 func all[T any](ctx context.Context, c *Client, path string, most int) (out []T, err error) {
@@ -99,13 +143,13 @@ func all[T any](ctx context.Context, c *Client, path string, most int) (out []T,
 }
 
 // Labels lists a repo's labels.
-func (c *Client) Labels(ctx context.Context, owner, name string) ([]Label, error) {
-	return all[Label](ctx, c, repoPath(owner, name)+"/labels?per_page=100", 20000)
+func (c *Client) Labels(ctx context.Context, owner, name string) ([]importer.Label, error) {
+	return neutral(all[label](ctx, c, repoPath(owner, name)+"/labels?per_page=100", 20000))
 }
 
 // Milestones lists a repo's milestones, closed ones too.
-func (c *Client) Milestones(ctx context.Context, owner, name string) ([]Milestone, error) {
-	return all[Milestone](ctx, c, repoPath(owner, name)+"/milestones?state=all&per_page=100", 20000)
+func (c *Client) Milestones(ctx context.Context, owner, name string) ([]importer.Milestone, error) {
+	return neutral(all[milestone](ctx, c, repoPath(owner, name)+"/milestones?state=all&per_page=100", 20000))
 }
 
 // listing is one page of a long listing. next, "" at first, is what the
@@ -121,27 +165,31 @@ func listing[T any](ctx context.Context, c *Client, first, next string) ([]T, st
 
 // IssuesPage reads a page of a repo's issues and pull requests, the oldest
 // first, so that what is made meanwhile comes last.
-func (c *Client) IssuesPage(ctx context.Context, owner, name, next string) ([]Issue, string, error) {
-	return listing[Issue](ctx, c, repoPath(owner, name)+"/issues?state=all&sort=created&direction=asc&per_page=100", next)
+func (c *Client) IssuesPage(ctx context.Context, owner, name, next string) ([]importer.Issue, string, error) {
+	is, next, err := listing[issue](ctx, c, repoPath(owner, name)+"/issues?state=all&sort=created&direction=asc&per_page=100", next)
+	out, err := neutral(is, err)
+	return out, next, err
 }
 
 // Issue reads one. One that was deleted or moved elsewhere is an *Error of
 // status 301, 404 or 410.
-func (c *Client) Issue(ctx context.Context, owner, name string, number int64) (Issue, error) {
-	var i Issue
+func (c *Client) Issue(ctx context.Context, owner, name string, number int64) (importer.Issue, error) {
+	var i issue
 	_, err := c.do(ctx, http.MethodGet, repoPath(owner, name)+"/issues/"+strconv.FormatInt(number, 10), nil, &i)
-	return i, err
+	return i.neutral(), err
 }
 
 // CommentsPage reads a page of the comments on all a repo's issues and pull
 // requests, the oldest first.
-func (c *Client) CommentsPage(ctx context.Context, owner, name, next string) ([]Comment, string, error) {
-	return listing[Comment](ctx, c, repoPath(owner, name)+"/issues/comments?sort=created&direction=asc&per_page=100", next)
+func (c *Client) CommentsPage(ctx context.Context, owner, name, next string) ([]importer.Comment, string, error) {
+	cs, next, err := listing[comment](ctx, c, repoPath(owner, name)+"/issues/comments?sort=created&direction=asc&per_page=100", next)
+	out, err := neutral(cs, err)
+	return out, next, err
 }
 
 // IssueComments lists the comments on one.
-func (c *Client) IssueComments(ctx context.Context, owner, name string, number int64) ([]Comment, error) {
-	return all[Comment](ctx, c, repoPath(owner, name)+"/issues/"+strconv.FormatInt(number, 10)+"/comments?per_page=100", 100000)
+func (c *Client) IssueComments(ctx context.Context, owner, name string, number int64) ([]importer.Comment, error) {
+	return neutral(all[comment](ctx, c, repoPath(owner, name)+"/issues/"+strconv.FormatInt(number, 10)+"/comments?per_page=100", 100000))
 }
 
 // --- GraphQL, for what REST gives an item at a time, or not at all ---
@@ -229,12 +277,8 @@ func (c *Client) Counts(ctx context.Context, owner, name string) (Counts, error)
 	return n, nil
 }
 
-// Reaction is one, in REST's words for its content.
-type Reaction struct {
-	Content string
-	By      Account
-	At      time.Time
-}
+// Reaction is one.
+type Reaction = importer.Reaction
 
 var reactionNames = map[string]string{"THUMBS_UP": "+1", "THUMBS_DOWN": "-1", "LAUGH": "laugh", "HOORAY": "hooray",
 	"CONFUSED": "confused", "HEART": "heart", "ROCKET": "rocket", "EYES": "eyes"}
