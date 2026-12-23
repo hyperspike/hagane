@@ -703,6 +703,51 @@ func (q *Queries) ActionsJobToken(ctx context.Context, arg ActionsJobTokenParams
 	return id, err
 }
 
+const actionsMergeGroup = `-- name: ActionsMergeGroup :many
+SELECT number::bigint AS number, sha::text AS sha, ref::text AS ref, actor_id::uuid AS actor_id, actor_kind::text AS actor_kind
+FROM hagane_actions_merge_group($1::uuid, $2::text, $3::text[])
+`
+
+type ActionsMergeGroupParams struct {
+	Repo uuid.UUID
+	Base string
+	Shas []string
+}
+
+type ActionsMergeGroupRow struct {
+	Number    int64
+	Sha       string
+	Ref       string
+	ActorID   uuid.UUID
+	ActorKind string
+}
+
+func (q *Queries) ActionsMergeGroup(ctx context.Context, arg ActionsMergeGroupParams) ([]ActionsMergeGroupRow, error) {
+	rows, err := q.db.Query(ctx, actionsMergeGroup, arg.Repo, arg.Base, arg.Shas)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ActionsMergeGroupRow{}
+	for rows.Next() {
+		var i ActionsMergeGroupRow
+		if err := rows.Scan(
+			&i.Number,
+			&i.Sha,
+			&i.Ref,
+			&i.ActorID,
+			&i.ActorKind,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const actionsOIDC = `-- name: ActionsOIDC :many
 SELECT sub::text AS sub, repository::text AS repository, repository_owner::text AS repository_owner,
   repository_id::uuid AS repository_id, repository_owner_id::uuid AS repository_owner_id,
@@ -2170,6 +2215,43 @@ func (q *Queries) OrgPolicyRepoSet(ctx context.Context, arg OrgPolicyRepoSetPara
 	var column_1 string
 	err := row.Scan(&column_1)
 	return column_1, err
+}
+
+const queueRequired = `-- name: QueueRequired :many
+SELECT sha::text AS sha, workflow::text AS workflow, status::text AS status
+FROM hagane_queue_required($1::uuid, $2::text[], $3::text[])
+`
+
+type QueueRequiredParams struct {
+	Repo      uuid.UUID
+	Shas      []string
+	Workflows []string
+}
+
+type QueueRequiredRow struct {
+	Sha      string
+	Workflow string
+	Status   string
+}
+
+func (q *Queries) QueueRequired(ctx context.Context, arg QueueRequiredParams) ([]QueueRequiredRow, error) {
+	rows, err := q.db.Query(ctx, queueRequired, arg.Repo, arg.Shas, arg.Workflows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []QueueRequiredRow{}
+	for rows.Next() {
+		var i QueueRequiredRow
+		if err := rows.Scan(&i.Sha, &i.Workflow, &i.Status); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const removeActionsCaches = `-- name: RemoveActionsCaches :many

@@ -266,6 +266,12 @@ func (s *Server) workQueue(ctx context.Context, es []db.QueueStateRow) error {
 			}
 		}
 	}
+	var workflows []string
+	for _, w := range rules.RequiredFor(sets, repo, ref) {
+		if !w.Evaluate && !slices.Contains(workflows, w.Key()) {
+			workflows = append(workflows, w.Key())
+		}
+	}
 	// Entries whose pull request changed leave; a batch they were in ends.
 	ended := map[uuid.UUID]bool{}
 	live := es[:0:0]
@@ -307,7 +313,7 @@ func (s *Server) workQueue(ctx context.Context, es []db.QueueStateRow) error {
 				batch = append(batch, e)
 			}
 		}
-		return s.testBatch(ctx, key, batch, contexts)
+		return s.testBatch(ctx, key, batch, contexts, workflows)
 	}
 	return s.buildBatch(ctx, key, live, qr.Params)
 }
@@ -373,10 +379,25 @@ func queueMessage(e db.QueueStateRow) string {
 	return "Merge pull request #" + n + " from " + e.HeadRef + "\n\n" + e.Title + "\n"
 }
 
+// queueStatus is the state of a required context on a candidate, given its
+// statuses by context. An Actions job's context ends in its event, and a
+// candidate's jobs run for merge_group: "CI / test (pull_request)", which
+// gated the pull request, is "CI / test (merge_group)" there.
+func queueStatus(statuses map[string]string, context string) string {
+	for _, ev := range []string{" (pull_request)", " (pull_request_target)"} {
+		if job, ok := strings.CutSuffix(context, ev); ok {
+			if st := statuses[job+" (merge_group)"]; st != "" {
+				return st
+			}
+		}
+	}
+	return statuses[context]
+}
+
 // testBatch lands the longest prefix of a batch whose candidate passed the
-// required checks, once that's known: a failed entry (or one timed out)
+// required checks and required workflows, once that's known: a failed entry (or one timed out)
 // leaves the queue, and those after it are batched again.
-func (s *Server) testBatch(ctx context.Context, key RepoKey, es []db.QueueStateRow, contexts []string) error {
+func (s *Server) testBatch(ctx context.Context, key RepoKey, es []db.QueueStateRow, contexts, workflows []string) error {
 	qs := s.store.Queries()
 	now := s.now()
 	shas := make([]string, len(es))
@@ -394,12 +415,26 @@ func (s *Server) testBatch(ctx context.Context, key RepoKey, es []db.QueueStateR
 		}
 		latest[r.Sha][r.Context] = r.State
 	}
+	// Required workflows go by their runs, not statuses, as for a merge.
+	ran := map[string]map[string]string{}
+	if len(workflows) > 0 {
+		rows, err := qs.QueueRequired(ctx, db.QueueRequiredParams{Repo: es[0].RepoID, Shas: shas, Workflows: workflows})
+		if err != nil {
+			return err
+		}
+		for _, r := range rows {
+			if ran[r.Sha] == nil {
+				ran[r.Sha] = map[string]string{}
+			}
+			ran[r.Sha][r.Workflow] = r.Status
+		}
+	}
 	timedOut := now.After(es[0].Deadline)
 	failed, failReason, passed := -1, "", -1
 	for n, e := range es {
 		pending, bad := false, ""
 		for _, c := range contexts {
-			switch st := latest[e.CandidateSha][c]; st {
+			switch st := queueStatus(latest[e.CandidateSha], c); st {
 			case "success":
 			case "failure", "error":
 				bad = c + " is " + st
@@ -408,6 +443,18 @@ func (s *Server) testBatch(ctx context.Context, key RepoKey, es []db.QueueStateR
 			}
 			if bad != "" {
 				break
+			}
+		}
+		for _, w := range workflows {
+			if bad != "" {
+				break
+			}
+			switch st := ran[e.CandidateSha][w]; st {
+			case "success", "skipped":
+			case "", "waiting", "queued", "running":
+				pending = true
+			default:
+				bad = "required workflow " + w + " ended " + st
 			}
 		}
 		if bad == "" && pending && timedOut {

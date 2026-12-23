@@ -7230,7 +7230,7 @@ type WorkflowRun struct {
 	// Status waiting is a fork pull request's run waiting for approval.
 	Status WorkflowRunStatus `json:"status"`
 
-	// Trust What the run was trusted with. trusted: a push, or a pull request within the repo (secrets, a token as its workflow asks). fork: a fork's pull request from someone who writes here or is trusted (no secrets, a reading token). untrusted: anyone else's (its base's workflows, after approval). default: pull_request_target (the default branch's workflows, with secrets). agent: a bot's or agent's (the default branch's workflows, no secrets, a reading token, agent runners only).
+	// Trust What the run was trusted with. trusted: a push, a pull request within the repo, or a merge group (secrets, a token as its workflow asks). fork: a fork's pull request from someone who writes here or is trusted (no secrets, a reading token). untrusted: anyone else's (its base's workflows, after approval). default: pull_request_target (the default branch's workflows, with secrets). agent: a bot's or agent's (the default branch's workflows, no secrets, a reading token, agent runners only).
 	Trust WorkflowRunTrust `json:"trust"`
 
 	// Workflow The workflow file, such as .github/workflows/ci.yml.
@@ -7240,7 +7240,7 @@ type WorkflowRun struct {
 // WorkflowRunApproval An untrusted fork's run: approved, or denied (it was cancelled unrun). Absent while it waits.
 type WorkflowRunApproval string
 
-// WorkflowRunTrust What the run was trusted with. trusted: a push, or a pull request within the repo (secrets, a token as its workflow asks). fork: a fork's pull request from someone who writes here or is trusted (no secrets, a reading token). untrusted: anyone else's (its base's workflows, after approval). default: pull_request_target (the default branch's workflows, with secrets). agent: a bot's or agent's (the default branch's workflows, no secrets, a reading token, agent runners only).
+// WorkflowRunTrust What the run was trusted with. trusted: a push, a pull request within the repo, or a merge group (secrets, a token as its workflow asks). fork: a fork's pull request from someone who writes here or is trusted (no secrets, a reading token). untrusted: anyone else's (its base's workflows, after approval). default: pull_request_target (the default branch's workflows, with secrets). agent: a bot's or agent's (the default branch's workflows, no secrets, a reading token, agent runners only).
 type WorkflowRunTrust string
 
 // WorkflowRunPage defines model for WorkflowRunPage.

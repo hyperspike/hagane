@@ -41,6 +41,11 @@ func TestPlan(t *testing.T) {
 		{"pr closed", "  pull_request:", Event{Name: "pull_request", Action: "closed", Ref: "refs/heads/main"}, false},
 		{"pr types", "  pull_request:\n    types: [opened]", Event{Name: "pull_request", Action: "reopened", Ref: "refs/heads/main"}, false},
 		{"pr base branch", "  pull_request:\n    branches: [main]", Event{Name: "pull_request", Action: "opened", Ref: "refs/heads/dev"}, false},
+		{"merge group", "  merge_group:", Event{Name: "merge_group", Action: "checks_requested", Ref: "refs/heads/main"}, true},
+		{"merge group, list form", "  [pull_request, merge_group]", Event{Name: "merge_group", Action: "checks_requested", Ref: "refs/heads/main"}, true},
+		{"merge group types", "  merge_group:\n    types: [checks_requested]", Event{Name: "merge_group", Action: "checks_requested", Ref: "refs/heads/main"}, true},
+		{"merge group base branch", "  merge_group:\n    branches: [main]", Event{Name: "merge_group", Action: "checks_requested", Ref: "refs/heads/dev"}, false},
+		{"merge group, only pull_request", "  pull_request:", Event{Name: "merge_group", Action: "checks_requested", Ref: "refs/heads/main"}, false},
 	} {
 		ps, err := Plan(wf(c.on), c.ev, "standard", "trusted")
 		if err != nil {

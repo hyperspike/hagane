@@ -370,3 +370,11 @@ ORDER BY id DESC LIMIT sqlc.arg(lim);
 SELECT id::bigint AS id, key::text AS key, version::text AS version, ref::text AS ref, tier::text AS tier, size::bigint AS size,
   created_at::timestamptz AS created_at, used_at::timestamptz AS used_at
 FROM hagane_actions_cache_remove(sqlc.arg(repo)::uuid, sqlc.narg(id)::bigint, sqlc.narg(key)::text, sqlc.narg(ref)::text);
+
+-- name: ActionsMergeGroup :many
+SELECT number::bigint AS number, sha::text AS sha, ref::text AS ref, actor_id::uuid AS actor_id, actor_kind::text AS actor_kind
+FROM hagane_actions_merge_group(sqlc.arg(repo)::uuid, sqlc.arg(base)::text, sqlc.arg(shas)::text[]);
+
+-- name: QueueRequired :many
+SELECT sha::text AS sha, workflow::text AS workflow, status::text AS status
+FROM hagane_queue_required(sqlc.arg(repo)::uuid, sqlc.arg(shas)::text[], sqlc.arg(workflows)::text[]);

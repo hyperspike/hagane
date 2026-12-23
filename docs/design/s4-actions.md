@@ -81,6 +81,7 @@ The **trigger worker** is a consumer of the event outbox (00035), like webhooks,
 1. **Events:**
    - `push` and `create`/`delete` (from 00044's push events)
    - `pull_request` (opened, synchronize, reopened, closed, labeled and so on) and `pull_request_target`
+   - `merge_group` (00089: a merge queue's candidates, for whoever queued them)
    - `pull_request_review` and `pull_request_review_comment`
    - `issues` and `issue_comment`
    - `release` (later)

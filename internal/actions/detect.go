@@ -39,11 +39,14 @@ type Workflow struct {
 
 // Event is what happened, for matching workflows' on: against.
 type Event struct {
-	// Name is the GitHub event: push, pull_request or pull_request_target.
+	// Name is the GitHub event: push, pull_request, pull_request_target or
+	// merge_group.
 	Name string
-	// Action is a pull_request's: opened, synchronize, reopened.
+	// Action is a pull_request's (opened, synchronize, reopened) or a
+	// merge_group's (checks_requested).
 	Action string
-	// Ref is the full ref: a push's, or a pull request's base branch.
+	// Ref is the full ref: a push's, or a pull request's or merge group's
+	// base branch.
 	Ref string
 	// Changed lists the paths the push or pull request changes; ok false
 	// when that isn't known (a new branch, a diff too large), when paths
@@ -273,6 +276,12 @@ func matches(e *jobparser.Event, ev Event) (bool, error) {
 		if !refFilter(acts, "branches", branch) {
 			return false, nil
 		}
+	case "merge_group":
+		// No paths filters, as on GitHub: the queue waits for the checks.
+		if types := acts["types"]; len(types) > 0 && !slices.Contains(types, ev.Action) {
+			return false, nil
+		}
+		return refFilter(acts, "branches", branch), nil
 	default:
 		return false, nil
 	}

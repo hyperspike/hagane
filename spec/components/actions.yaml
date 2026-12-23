@@ -73,8 +73,8 @@ WorkflowRun:
     trust:
       type: string
       description: >-
-        What the run was trusted with. trusted: a push, or a pull request within the repo (secrets, a token as its workflow
-        asks). fork: a fork's pull request from someone who writes here or is trusted (no secrets, a reading token). untrusted:
+        What the run was trusted with. trusted: a push, a pull request within the repo, or a merge group (secrets, a token as its
+        workflow asks). fork: a fork's pull request from someone who writes here or is trusted (no secrets, a reading token). untrusted:
         anyone else's (its base's workflows, after approval). default: pull_request_target (the default branch's workflows, with
         secrets). agent: a bot's or agent's (the default branch's workflows, no secrets, a reading token, agent runners only).
       enum: [trusted, fork, untrusted, default, agent]

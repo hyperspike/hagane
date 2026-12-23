@@ -92,7 +92,8 @@ type trigger struct {
 	number        int64
 	headRef       string
 	baseRef       string
-	fork          bool // a pull request from another repo of the network
+	fork          bool   // a pull request from another repo of the network
+	onto          string // a merge group's base, as a full ref
 	// workflow is the only workflow a schedule or a dispatch runs; nonce
 	// tells its runs apart (the fire time, the dispatch's event).
 	workflow, nonce string
@@ -102,6 +103,9 @@ type trigger struct {
 func (s *Server) triggerEvent(ctx context.Context, svc *actions.Service, ev db.ActionsEventsRow) error {
 	if ev.RepoID == uuid.Nil || ev.GitdbID == 0 && ev.DefaultBranch == "" {
 		return nil // not a repo's, or the repo is gone or archived
+	}
+	if ev.Type == "merge_group.checks_requested" {
+		return s.triggerMergeGroup(ctx, svc, ev) // Hagane's, for those who queued
 	}
 	if ev.ActorID == uuid.Nil {
 		return nil // Hagane itself, for no one: nothing runs
@@ -154,18 +158,7 @@ func (s *Server) triggerEvent(ctx context.Context, svc *actions.Service, ev db.A
 	key := RepoKey{ID: ev.RepoID.String(), GitdbID: ev.GitdbID}
 	ctx = AsService(ctx)
 
-	// Lazily: the default branch's tip, and what the actor may do here.
-	var tip string
-	defaultTip := func() (string, error) {
-		if tip == "" {
-			t, ok, err := s.git.Branch(ctx, key, ev.DefaultBranch)
-			if err != nil || !ok {
-				return "", err
-			}
-			tip = t
-		}
-		return tip, nil
-	}
+	defaultTip := s.lazyTip(ctx, key, ev.DefaultBranch)
 	// Who the actor is here, and whether a pull request is a fork's, come
 	// from the database: an event's payload doesn't decide trust.
 	a, err := s.store.Queries().ActionsActor(ctx, db.ActionsActorParams{Repo: ev.RepoID, Actor: ev.ActorID, Number: ts[0].number})
@@ -217,6 +210,59 @@ func (s *Server) triggerEvent(ctx context.Context, svc *actions.Service, ev db.A
 	return nil
 }
 
+// lazyTip reads branch's tip once, when it's first asked for: "" when
+// there's no such branch.
+func (s *Server) lazyTip(ctx context.Context, key RepoKey, branch string) func() (string, error) {
+	var tip string
+	return func() (string, error) {
+		if tip == "" {
+			t, ok, err := s.git.Branch(ctx, key, branch)
+			if err != nil || !ok {
+				return "", err
+			}
+			tip = t
+		}
+		return tip, nil
+	}
+}
+
+// triggerMergeGroup runs the merge_group workflows for a merge queue's
+// new batch, on each candidate still being tested: the queue wants the
+// required checks on every one. Who each run is for, and so its trust,
+// comes from the queue (hagane_actions_merge_group): whoever queued the
+// entry, as the push its landing makes is theirs.
+func (s *Server) triggerMergeGroup(ctx context.Context, svc *actions.Service, ev db.ActionsEventsRow) error {
+	var p struct {
+		BaseRef    string `json:"base_ref"`
+		BaseSha    string `json:"base_sha"`
+		Candidates []struct{ Sha string }
+	}
+	if err := json.Unmarshal(ev.Payload, &p); err != nil || p.BaseRef == "" {
+		return nil
+	}
+	shas := make([]string, len(p.Candidates))
+	for i, c := range p.Candidates {
+		shas[i] = c.Sha
+	}
+	rows, err := s.store.Queries().ActionsMergeGroup(ctx, db.ActionsMergeGroupParams{Repo: ev.RepoID, Base: p.BaseRef, Shas: shas})
+	if err != nil {
+		return err
+	}
+	key := RepoKey{ID: ev.RepoID.String(), GitdbID: ev.GitdbID}
+	ctx = AsService(ctx)
+	tip := s.lazyTip(ctx, key, ev.DefaultBranch)
+	for _, r := range rows {
+		ev.ActorID, ev.ActorKind = r.ActorID, r.ActorKind
+		t := trigger{event: "merge_group", action: "checks_requested", ref: r.Ref, sha: r.Sha, before: p.BaseSha, onto: fullRef(p.BaseRef),
+			payload: map[string]any{"action": "checks_requested", "merge_group": map[string]any{"head_sha": r.Sha, "head_ref": r.Ref,
+				"base_sha": p.BaseSha, "base_ref": fullRef(p.BaseRef)}}}
+		if err := s.triggerRuns(ctx, svc, ev, key, t, actions.Trust(t.event, false, actions.Actor{Kind: r.ActorKind}), tip); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // triggerRuns makes the runs t triggers, with trust d.
 func (s *Server) triggerRuns(ctx context.Context, svc *actions.Service, ev db.ActionsEventsRow, key RepoKey, t trigger,
 	d actions.Decision, defaultTip func() (string, error)) error {
@@ -257,10 +303,15 @@ func (s *Server) triggerRuns(ctx context.Context, svc *actions.Service, ev db.Ac
 	if t.number != 0 {
 		matchRef = "refs/heads/" + t.baseRef
 	}
+	if t.onto != "" {
+		matchRef = t.onto
+	}
 	// The rulesets' required workflows, read from their own repos, on
-	// every push and pull request: the repo's files don't decide them.
+	// every push, pull request and merge group: the repo's files don't
+	// decide them.
+	changes := t.event == "push" || t.event == "pull_request" || t.event == "merge_group"
 	var required []requiredWorkflow
-	if t.event == "push" || t.event == "pull_request" {
+	if changes {
 		if required, err = s.requiredWorkflows(ctx, ev, matchRef); err != nil {
 			return err
 		}
@@ -309,7 +360,7 @@ func (s *Server) triggerRuns(ctx context.Context, svc *actions.Service, ev db.Ac
 		if pol.AgentApproval != "" && pol.AgentApproval != "never" {
 			var files []string
 			known := true
-			if t.event == "push" || t.event == "pull_request" {
+			if changes {
 				if files, known, err = changed(); err != nil {
 					return err
 				}

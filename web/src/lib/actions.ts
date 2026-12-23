@@ -36,7 +36,7 @@ export const statusWords: Record<JobStatus, string> = {
 };
 export const finished = (s: string) => s === "success" || s === "failure" || s === "cancelled" || s === "skipped";
 
-const events: Record<string, string> = { push: "Push", pull_request: "Pull request", pull_request_target: "Pull request", workflow_dispatch: "Manual", schedule: "Schedule" };
+const events: Record<string, string> = { push: "Push", pull_request: "Pull request", pull_request_target: "Pull request", merge_group: "Merge queue", workflow_dispatch: "Manual", schedule: "Schedule" };
 export const eventWords = (e: string) => events[e] ?? e;
 
 /** refs/heads/main → main; refs/tags/v1 → v1; refs/pull/3/head → #3. */
