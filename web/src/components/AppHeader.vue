@@ -1,18 +1,35 @@
 <script setup lang="ts">
-// The 49px chrome bar: the brand, search, agents' requests waiting on you,
-// and Sign in or the user's menu.
+// The 49px chrome bar: the brand, search, your inbox, agents' requests
+// waiting on you, and Sign in or the user's menu.
 import { onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import Icon from "./Icon.vue";
 import UserMenu from "./UserMenu.vue";
 import { pending, refreshPending } from "@/lib/approvalCount";
 import { queryParam } from "@/lib/graphref";
+import { refreshUnread, unread } from "@/lib/notifications";
 import { searchLink, type SearchType } from "@/lib/links";
 import { session } from "@/lib/session";
 
 const route = useRoute();
 const router = useRouter();
-watch([() => route.fullPath, () => session.user?.login], () => void refreshPending(), { immediate: true });
+watch([() => route.fullPath, () => session.user?.login], () => {
+  void refreshPending();
+  void refreshUnread();
+}, { immediate: true });
+// And each minute, and when the tab comes back into view.
+let poll: ReturnType<typeof setInterval> | undefined;
+const visible = () => {
+  if (document.visibilityState === "visible") void refreshUnread();
+};
+onMounted(() => {
+  poll = setInterval(visible, 60_000);
+  document.addEventListener("visibilitychange", visible);
+});
+onBeforeUnmount(() => {
+  clearInterval(poll);
+  document.removeEventListener("visibilitychange", visible);
+});
 
 // Search from anywhere: on the search page it keeps the tab shown, and
 // shows what was asked. "/" focuses it, as on most forges.
@@ -53,6 +70,9 @@ onBeforeUnmount(() => window.removeEventListener("keydown", slash));
         <input id="header-q" ref="box" v-model="text" class="input" type="search" placeholder="Search" autocomplete="off" maxlength="256" aria-keyshortcuts="/" />
       </form>
       <RouterLink :to="searchLink('')" class="search-link" aria-label="Search"><Icon name="search" /></RouterLink>
+      <RouterLink v-if="session.user" :to="{ name: 'inbox' }" class="waiting" :aria-label="unread.count ? `Notifications: ${unread.count}${unread.more ? '+' : ''} unread` : 'Notifications'">
+        <Icon name="bell" /><span v-if="unread.count" class="count">{{ unread.count }}{{ unread.more ? "+" : "" }}</span>
+      </RouterLink>
       <RouterLink
         v-if="session.user?.kind === 'user' && pending.count"
         :to="{ name: 'approvals' }"

@@ -1,0 +1,47 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/IssueNumberParam'}
+get:
+  operationId: getIssueSubscription
+  summary: See whether you follow an issue or pull request
+  description: |
+    Your own choice, and the state of your notification of it, if you have one.
+  tags: [notifications]
+  x-permission: repo.issues.read
+  x-surface: both
+  x-agent: deny
+  responses:
+    '200':
+      description: Your subscription.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/IssueSubscriptionState'}
+    '401': {$ref: '../openapi.yaml#/components/responses/UnauthorizedResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+put:
+  operationId: setIssueSubscription
+  summary: Subscribe to or mute an issue or pull request
+  description: |
+    For yourself. Only users subscribe.
+  tags: [notifications]
+  x-permission: repo.issues.read
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: user.subscription.updated}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/IssueSubscription'}
+  responses:
+    '200':
+      description: Your subscription.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/IssueSubscriptionState'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '401': {$ref: '../openapi.yaml#/components/responses/UnauthorizedResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

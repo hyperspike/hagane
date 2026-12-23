@@ -45,6 +45,10 @@ tags:
       The code graph: files, symbols and the edges between them, built by
       Hagane for each branch head (docs/design/s5-graph.md). Reads need
       read access to the repo's contents, as the code pages do.
+  - name: notifications
+    description: |
+      Your inbox: the issues and pull requests that name you, ask for you, or
+      that you take part in or follow (docs/design/collaboration.md §3).
   - name: teams
     description: |
       Teams in an org. A team's members are members of the org, and the
@@ -7292,6 +7296,298 @@ paths:
           $ref: '#/components/responses/UnauthorizedResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /user/notifications:
+    get:
+      operationId: listNotifications
+      summary: Read your inbox
+      description: |
+        The issues and pull requests something happened on that you should know
+        of, newest first, each once. Titles and states are as they are now, and
+        a thread you can no longer read isn't listed.
+      tags:
+        - notifications
+      x-permission: user.notifications.read
+      x-surface: both
+      x-agent: allow
+      parameters:
+        - name: state
+          in: query
+          description: 'inbox (the default) is what isn''t done: unread and read.'
+          schema:
+            type: string
+            enum:
+              - inbox
+              - unread
+              - done
+            default: inbox
+            x-enum-varnames:
+              - ListInbox
+              - ListUnread
+              - ListDone
+        - $ref: '#/components/parameters/CursorParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: A page of your inbox.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationPage'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    put:
+      operationId: markNotifications
+      summary: Mark your whole inbox read or done
+      description: |
+        All of it that had happened by seen.
+      tags:
+        - notifications
+      x-permission: user.notifications.write
+      x-surface: both
+      x-agent: allow
+      x-audit:
+        event: user.notifications.marked
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MarkNotification'
+      responses:
+        '200':
+          description: How many were marked.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Marked'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /user/notifications/count:
+    get:
+      operationId: countNotifications
+      summary: Count your unread notifications
+      description: |
+        For a badge. It counts to 99.
+      tags:
+        - notifications
+      x-permission: user.notifications.read
+      x-surface: both
+      x-agent: allow
+      responses:
+        '200':
+          description: How many are unread.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationCount'
+        '401':
+          $ref: '#/components/responses/UnauthorizedResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /user/notifications/{notification_id}:
+    parameters:
+      - name: notification_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    patch:
+      operationId: markNotification
+      summary: Mark a notification read or done
+      description: |
+        Marks nothing (0) if something has happened since seen, or it isn't in your inbox.
+      tags:
+        - notifications
+      x-permission: user.notifications.write
+      x-surface: both
+      x-agent: allow
+      x-audit:
+        event: user.notifications.marked
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MarkNotification'
+      responses:
+        '200':
+          description: Whether it was marked.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Marked'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/subscription:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+    get:
+      operationId: getRepoSubscription
+      summary: See what of a repository you are told of
+      description: |
+        Your own choice; nobody else sees it.
+      tags:
+        - notifications
+      x-permission: repo.metadata.read
+      x-surface: both
+      x-agent: deny
+      responses:
+        '200':
+          description: Your subscription.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RepoSubscription'
+        '401':
+          $ref: '#/components/responses/UnauthorizedResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    put:
+      operationId: setRepoSubscription
+      summary: Watch or ignore a repository
+      description: |
+        For yourself. Only users subscribe.
+      tags:
+        - notifications
+      x-permission: repo.metadata.read
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: user.subscription.updated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RepoSubscription'
+      responses:
+        '200':
+          description: Your subscription.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RepoSubscription'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/issues/{number}/subscription:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/IssueNumberParam'
+    get:
+      operationId: getIssueSubscription
+      summary: See whether you follow an issue or pull request
+      description: |
+        Your own choice, and the state of your notification of it, if you have one.
+      tags:
+        - notifications
+      x-permission: repo.issues.read
+      x-surface: both
+      x-agent: deny
+      responses:
+        '200':
+          description: Your subscription.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IssueSubscriptionState'
+        '401':
+          $ref: '#/components/responses/UnauthorizedResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    put:
+      operationId: setIssueSubscription
+      summary: Subscribe to or mute an issue or pull request
+      description: |
+        For yourself. Only users subscribe.
+      tags:
+        - notifications
+      x-permission: repo.issues.read
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: user.subscription.updated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IssueSubscription'
+      responses:
+        '200':
+          description: Your subscription.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IssueSubscriptionState'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/mentionable:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+    get:
+      operationId: listMentionable
+      summary: Complete a mention
+      description: |
+        Whom you could mention here: people, bots and agents of the repo's
+        enterprise that can read it, then teams of its org, by the start of a
+        login or of a word of a name. Empty for anyone outside the enterprise.
+      tags:
+        - notifications
+      x-permission: repo.issues.read
+      x-surface: both
+      x-agent: deny
+      parameters:
+        - name: q
+          in: query
+          schema:
+            type: string
+            maxLength: 100
+            default: ''
+      responses:
+        '200':
+          description: A few matches, by login.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MentionableList'
+        '401':
+          $ref: '#/components/responses/UnauthorizedResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /user/activity:
     get:
       operationId: listMyActivity
@@ -11202,6 +11498,7 @@ components:
             user:read: See who you are signed in as.
             user:profile: Set or remove your avatar.
             user:keys: See, add and remove your commit signing keys.
+            user:notifications: Read your inbox and mark what is in it.
             user:repos: Create your own repositories.
             user:tokens: See and revoke your personal tokens.
             approvals: See and decide agent approval requests.
@@ -15073,6 +15370,254 @@ components:
               type: boolean
             delete:
               type: boolean
+    NotificationReason:
+      type: string
+      description: |
+        Why you were told, the most personal first: you were named; a team of
+        yours was; you, or a team of yours, were asked for a review; you were
+        assigned; you opened it; you commented, reviewed or are assigned; you
+        subscribed to it; you watch the repo.
+      enum:
+        - mention
+        - team_mention
+        - review_requested
+        - assigned
+        - author
+        - participating
+        - subscribed
+        - watching
+      x-enum-varnames:
+        - ReasonMention
+        - ReasonTeamMention
+        - ReasonReviewRequested
+        - ReasonAssigned
+        - ReasonAuthor
+        - ReasonParticipating
+        - ReasonSubscribed
+        - ReasonWatching
+    NotificationState:
+      type: string
+      enum:
+        - unread
+        - read
+        - done
+      x-enum-varnames:
+        - NotificationUnread
+        - NotificationRead
+        - NotificationDone
+    Notification:
+      type: object
+      description: |
+        An issue or pull request something happened on, once however much did.
+        New activity makes it unread again and moves it to the top.
+      required:
+        - id
+        - reason
+        - state
+        - event
+        - actor
+        - updated_at
+        - repository
+        - number
+        - title
+        - pull_request
+        - issue_state
+        - merged
+        - draft
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: The issue's or pull request's id.
+        reason:
+          $ref: '#/components/schemas/NotificationReason'
+        state:
+          $ref: '#/components/schemas/NotificationState'
+        event:
+          type: string
+          description: The newest event's type, as in listRepoEvents.
+          example: issue_comment.created
+        actor:
+          $ref: '#/components/schemas/PrincipalRef'
+        updated_at:
+          type: string
+          format: date-time
+          description: When the newest event happened.
+        comment_id:
+          type: string
+          format: uuid
+          description: The comment it was, if one.
+        review_id:
+          type: string
+          format: uuid
+          description: The review it was, if one.
+        review_comment_id:
+          type: string
+          format: uuid
+          description: The line comment it was, if one.
+        repository:
+          type: string
+          example: acme/widgets
+        number:
+          type: integer
+          format: int64
+        title:
+          type: string
+          description: As it is now.
+        pull_request:
+          type: boolean
+        issue_state:
+          $ref: '#/components/schemas/IssueState'
+        state_reason:
+          $ref: '#/components/schemas/StateReason'
+        merged:
+          type: boolean
+        draft:
+          type: boolean
+    NotificationPage:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Notification'
+        next_cursor:
+          type: string
+    NotificationCount:
+      type: object
+      required:
+        - unread
+        - more
+      properties:
+        unread:
+          type: integer
+          description: At most 99.
+        more:
+          type: boolean
+          description: There are more than that.
+    MarkNotification:
+      type: object
+      required:
+        - state
+        - seen
+      properties:
+        state:
+          type: string
+          enum:
+            - read
+            - done
+          x-enum-varnames:
+            - MarkRead
+            - MarkDone
+        seen:
+          type: string
+          format: date-time
+          description: |
+            The updated_at you saw (for all of them, the newest one's). What
+            happened since stays unread.
+    Marked:
+      type: object
+      required:
+        - marked
+      properties:
+        marked:
+          type: integer
+          format: int64
+          description: How many were marked.
+    RepoSubscription:
+      type: object
+      required:
+        - level
+      properties:
+        level:
+          type: string
+          description: |
+            participating, the default: you're told when you're named, assigned
+            or asked for a review, and of threads you take part in. watching:
+            of every thread. ignored: of nothing here, except threads you
+            subscribed to.
+          enum:
+            - participating
+            - watching
+            - ignored
+          x-enum-varnames:
+            - RepoParticipating
+            - RepoWatching
+            - RepoIgnored
+    IssueSubscription:
+      type: object
+      required:
+        - level
+      properties:
+        level:
+          type: string
+          description: |
+            default: as the repo's subscription says. subscribed: you're told of
+            all that happens on it. muted: of nothing, even when you're named.
+          enum:
+            - default
+            - subscribed
+            - muted
+          x-enum-varnames:
+            - ThreadDefault
+            - ThreadSubscribed
+            - ThreadMuted
+    IssueSubscriptionState:
+      type: object
+      required:
+        - level
+      properties:
+        level:
+          type: string
+          enum:
+            - default
+            - subscribed
+            - muted
+          x-enum-varnames:
+            - ThreadStateDefault
+            - ThreadStateSubscribed
+            - ThreadStateMuted
+        notification:
+          $ref: '#/components/schemas/NotificationState'
+        notified_at:
+          type: string
+          format: date-time
+          description: Your notification's updated_at, to mark it read with.
+    Mentionable:
+      type: object
+      required:
+        - login
+        - name
+        - kind
+      properties:
+        login:
+          type: string
+          description: What to write after the @; org/slug for a team.
+        name:
+          type: string
+        kind:
+          type: string
+          enum:
+            - user
+            - bot
+            - agent
+            - team
+          x-enum-varnames:
+            - MentionUser
+            - MentionBot
+            - MentionAgent
+            - MentionTeam
+    MentionableList:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Mentionable'
     IssueLink:
       type: object
       description: An issue or a pull request, of this repo or another.

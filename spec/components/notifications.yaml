@@ -1,0 +1,112 @@
+NotificationReason:
+  type: string
+  description: |
+    Why you were told, the most personal first: you were named; a team of
+    yours was; you, or a team of yours, were asked for a review; you were
+    assigned; you opened it; you commented, reviewed or are assigned; you
+    subscribed to it; you watch the repo.
+  enum: [mention, team_mention, review_requested, assigned, author, participating, subscribed, watching]
+  x-enum-varnames: [ReasonMention, ReasonTeamMention, ReasonReviewRequested, ReasonAssigned, ReasonAuthor, ReasonParticipating,
+                    ReasonSubscribed, ReasonWatching]
+NotificationState:
+  type: string
+  enum: [unread, read, done]
+  x-enum-varnames: [NotificationUnread, NotificationRead, NotificationDone]
+Notification:
+  type: object
+  description: |
+    An issue or pull request something happened on, once however much did.
+    New activity makes it unread again and moves it to the top.
+  required: [id, reason, state, event, actor, updated_at, repository, number, title, pull_request, issue_state, merged, draft]
+  properties:
+    id: {type: string, format: uuid, description: The issue's or pull request's id.}
+    reason: {$ref: '#/NotificationReason'}
+    state: {$ref: '#/NotificationState'}
+    event: {type: string, description: 'The newest event''s type, as in listRepoEvents.', example: issue_comment.created}
+    actor: {$ref: 'issues.yaml#/PrincipalRef'}
+    updated_at: {type: string, format: date-time, description: When the newest event happened.}
+    comment_id: {type: string, format: uuid, description: 'The comment it was, if one.'}
+    review_id: {type: string, format: uuid, description: 'The review it was, if one.'}
+    review_comment_id: {type: string, format: uuid, description: 'The line comment it was, if one.'}
+    repository: {type: string, example: acme/widgets}
+    number: {type: integer, format: int64}
+    title: {type: string, description: As it is now.}
+    pull_request: {type: boolean}
+    issue_state: {$ref: 'issues.yaml#/IssueState'}
+    state_reason: {$ref: 'issues.yaml#/StateReason'}
+    merged: {type: boolean}
+    draft: {type: boolean}
+NotificationPage:
+  type: object
+  required: [items]
+  properties:
+    items: {type: array, items: {$ref: '#/Notification'}}
+    next_cursor: {type: string}
+NotificationCount:
+  type: object
+  required: [unread, more]
+  properties:
+    unread: {type: integer, description: 'At most 99.'}
+    more: {type: boolean, description: There are more than that.}
+MarkNotification:
+  type: object
+  required: [state, seen]
+  properties:
+    state: {type: string, enum: [read, done], x-enum-varnames: [MarkRead, MarkDone]}
+    seen:
+      type: string
+      format: date-time
+      description: |
+        The updated_at you saw (for all of them, the newest one's). What
+        happened since stays unread.
+Marked:
+  type: object
+  required: [marked]
+  properties:
+    marked: {type: integer, format: int64, description: How many were marked.}
+RepoSubscription:
+  type: object
+  required: [level]
+  properties:
+    level:
+      type: string
+      description: |
+        participating, the default: you're told when you're named, assigned
+        or asked for a review, and of threads you take part in. watching:
+        of every thread. ignored: of nothing here, except threads you
+        subscribed to.
+      enum: [participating, watching, ignored]
+      x-enum-varnames: [RepoParticipating, RepoWatching, RepoIgnored]
+IssueSubscription:
+  type: object
+  required: [level]
+  properties:
+    level:
+      type: string
+      description: |
+        default: as the repo's subscription says. subscribed: you're told of
+        all that happens on it. muted: of nothing, even when you're named.
+      enum: [default, subscribed, muted]
+      x-enum-varnames: [ThreadDefault, ThreadSubscribed, ThreadMuted]
+IssueSubscriptionState:
+  type: object
+  required: [level]
+  properties:
+    level:
+      type: string
+      enum: [default, subscribed, muted]
+      x-enum-varnames: [ThreadStateDefault, ThreadStateSubscribed, ThreadStateMuted]
+    notification: {$ref: '#/NotificationState'}
+    notified_at: {type: string, format: date-time, description: 'Your notification''s updated_at, to mark it read with.'}
+Mentionable:
+  type: object
+  required: [login, name, kind]
+  properties:
+    login: {type: string, description: 'What to write after the @; org/slug for a team.'}
+    name: {type: string}
+    kind: {type: string, enum: [user, bot, agent, team], x-enum-varnames: [MentionUser, MentionBot, MentionAgent, MentionTeam]}
+MentionableList:
+  type: object
+  required: [items]
+  properties:
+    items: {type: array, items: {$ref: '#/Mentionable'}}

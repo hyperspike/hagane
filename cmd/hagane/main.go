@@ -853,6 +853,8 @@ func serve(ctx context.Context, args []string) error {
 	go srv.RunMergeQueue(ctx, 5*time.Second)
 	// Restacks: pull requests stacked on one the queue or a push merged move onto its base.
 	go srv.RunRestacks(ctx, 2*time.Second)
+	// Notifications: people's inboxes, from the outbox.
+	go srv.RunNotifications(ctx, 2*time.Second)
 	// Actions: workflows run for pushes and pull requests.
 	go srv.RunActions(ctx, runs, 2*time.Second)
 	// Actions housekeeping: zombie and timed-out tasks, abandoned jobs,

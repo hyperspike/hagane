@@ -11,6 +11,7 @@ export const router = createRouter({
     { path: "/login", name: "login", component: () => import("@/pages/LoginPage.vue") },
     { path: "/new", name: "new-repo", component: () => import("@/pages/NewRepoPage.vue") },
     { path: "/search", name: "search", component: () => import("@/pages/SearchPage.vue") },
+    { path: "/notifications", name: "inbox", component: () => import("@/pages/InboxPage.vue") },
     { path: "/approvals", name: "approvals", component: () => import("@/pages/ApprovalsPage.vue") },
     { path: "/approvals/:id", name: "approval", component: () => import("@/pages/ApprovalPage.vue") },
     { path: "/settings/tokens", name: "user-tokens", component: () => import("@/pages/UserTokensPage.vue") },

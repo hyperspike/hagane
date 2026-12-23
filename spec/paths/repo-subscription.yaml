@@ -1,0 +1,46 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+get:
+  operationId: getRepoSubscription
+  summary: See what of a repository you are told of
+  description: |
+    Your own choice; nobody else sees it.
+  tags: [notifications]
+  x-permission: repo.metadata.read
+  x-surface: both
+  x-agent: deny
+  responses:
+    '200':
+      description: Your subscription.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/RepoSubscription'}
+    '401': {$ref: '../openapi.yaml#/components/responses/UnauthorizedResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+put:
+  operationId: setRepoSubscription
+  summary: Watch or ignore a repository
+  description: |
+    For yourself. Only users subscribe.
+  tags: [notifications]
+  x-permission: repo.metadata.read
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: user.subscription.updated}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/RepoSubscription'}
+  responses:
+    '200':
+      description: Your subscription.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/RepoSubscription'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '401': {$ref: '../openapi.yaml#/components/responses/UnauthorizedResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

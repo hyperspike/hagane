@@ -414,6 +414,13 @@ type IssueRef struct {
 	Pos           int64
 }
 
+type IssueSubscription struct {
+	PrincipalID uuid.UUID
+	IssueID     uuid.UUID
+	Level       string
+	At          time.Time
+}
+
 type JobLogLine struct {
 	TaskID  int64
 	Idx     int64
@@ -526,6 +533,23 @@ type Namespace struct {
 	Name    string
 	Kind    string
 	OwnerID uuid.UUID
+}
+
+type Notification struct {
+	PrincipalID uuid.UUID
+	IssueID     uuid.UUID
+	Reason      string
+	State       string
+	Event       string
+	ActorID     *uuid.UUID
+	Part        string
+	PartID      *uuid.UUID
+	UpdatedAt   time.Time
+}
+
+type NotificationCursor struct {
+	EnterpriseID uuid.UUID
+	Seq          int64
 }
 
 type Org struct {
@@ -718,6 +742,13 @@ type RepoGrant struct {
 	RepoID      uuid.UUID
 	PrincipalID uuid.UUID
 	RoleID      uuid.UUID
+}
+
+type RepoSubscription struct {
+	PrincipalID uuid.UUID
+	RepoID      uuid.UUID
+	Level       string
+	At          time.Time
 }
 
 type RepoTransfer struct {

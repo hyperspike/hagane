@@ -701,6 +701,28 @@
     }
   },
   {
+    "name": "count_notifications",
+    "title": "Count your unread notifications",
+    "description": "Count your unread notifications. For a badge. It counts to 99.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {},
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {},
+      "id": "countNotifications",
+      "method": "GET",
+      "path": "/user/notifications/count"
+    }
+  },
+  {
     "name": "create_branch",
     "title": "Create a branch",
     "description": "Create a branch.",
@@ -7990,6 +8012,63 @@
     }
   },
   {
+    "name": "list_notifications",
+    "title": "Read your inbox",
+    "description": "Read your inbox. The issues and pull requests something happened on that you should know\nof, newest first, each once. Titles and states are as they are now, and\na thread you can no longer read isn't listed.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "cursor": {
+          "description": "Opaque cursor from a previous page's `next_cursor`.",
+          "maxLength": 512,
+          "type": "string"
+        },
+        "limit": {
+          "default": 30,
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "state": {
+          "default": "inbox",
+          "description": "inbox (the default) is what isn't done: unread and read.",
+          "enum": [
+            "inbox",
+            "unread",
+            "done"
+          ],
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "cursor": {
+          "in": "query",
+          "name": "cursor"
+        },
+        "limit": {
+          "in": "query",
+          "name": "limit"
+        },
+        "state": {
+          "in": "query",
+          "name": "state"
+        }
+      },
+      "id": "listNotifications",
+      "method": "GET",
+      "path": "/user/notifications"
+    }
+  },
+  {
     "name": "list_org_activity",
     "title": "Read an org's activity",
     "description": "Read an org's activity. What happened in the org's repos, newest first: issues and pull\nrequests opened, closed and merged, comments, reviews and pushes. You\nsee an item only if you may read what it is about, so the feed is\nyours. Filter by category (`types`), repo and actor. Pages can be short\n(see ActivityPage); go on while `next_before` is set.",
@@ -10155,6 +10234,110 @@
       "id": "lookupGraph",
       "method": "GET",
       "path": "/repos/{owner}/{repo}/graph/lookup"
+    }
+  },
+  {
+    "name": "mark_notification",
+    "title": "Mark a notification read or done",
+    "description": "Mark a notification read or done. Marks nothing (0) if something has happened since seen, or it isn't in your inbox.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "properties": {
+            "seen": {
+              "description": "The updated_at you saw (for all of them, the newest one's). What\nhappened since stays unread.\n",
+              "format": "date-time",
+              "type": "string"
+            },
+            "state": {
+              "enum": [
+                "read",
+                "done"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "state",
+            "seen"
+          ],
+          "type": "object"
+        },
+        "notification_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "body",
+        "notification_id"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "notification_id": {
+          "in": "path",
+          "name": "notification_id"
+        }
+      },
+      "id": "markNotification",
+      "method": "PATCH",
+      "path": "/user/notifications/{notification_id}"
+    }
+  },
+  {
+    "name": "mark_notifications",
+    "title": "Mark your whole inbox read or done",
+    "description": "Mark your whole inbox read or done. All of it that had happened by seen.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "properties": {
+            "seen": {
+              "description": "The updated_at you saw (for all of them, the newest one's). What\nhappened since stays unread.\n",
+              "format": "date-time",
+              "type": "string"
+            },
+            "state": {
+              "enum": [
+                "read",
+                "done"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "state",
+            "seen"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "body"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {},
+      "id": "markNotifications",
+      "method": "PUT",
+      "path": "/user/notifications"
     }
   },
   {

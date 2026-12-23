@@ -9,6 +9,7 @@ import { groupThreads } from "@/lib/reviews";
 import { computed, reactive, ref, watch } from "vue";
 import { api } from "@/api/client";
 import type { FileDiff, Pull, PullReview, PullReviewComment } from "@/api/types";
+import MarkdownInput from "@/components/MarkdownInput.vue";
 import DiffFile from "@/components/DiffFile.vue";
 import ErrorState from "@/components/ErrorState.vue";
 import Icon from "@/components/Icon.vue";
@@ -145,7 +146,7 @@ const needsBody = computed(() => reviewing.event !== "approve" && !pendingCount.
     </div>
     <form v-if="reviewing.open" class="box review-form" @submit.prevent="submit">
       <label for="rv-body" class="label">Your review</label>
-      <textarea id="rv-body" v-model="reviewing.body" class="input" rows="4" placeholder="Markdown is supported" />
+      <MarkdownInput id="rv-body" v-model="reviewing.body" rows="4" placeholder="Markdown is supported" />
       <fieldset class="field">
         <legend class="sr-only">Your verdict</legend>
         <label class="choice"><input v-model="reviewing.event" type="radio" value="comment" /><span><strong>Comment</strong> <span class="help">Feedback, without a verdict.</span></span></label>
@@ -213,7 +214,7 @@ const needsBody = computed(() => reviewing.event !== "approve" && !pendingCount.
           />
           <form v-if="form.path === f.path && formKey === `${side}:${line}`" class="line-form" @submit.prevent="now">
             <label :for="`lf-${f.path}`" class="sr-only">Comment on line {{ line }}</label>
-            <textarea :id="`lf-${f.path}`" v-model="form.body" class="input" rows="3" placeholder="Leave a comment" />
+            <MarkdownInput :id="`lf-${f.path}`" v-model="form.body" rows="3" placeholder="Leave a comment" />
             <div class="form-actions">
               <button v-if="side === 'right'" type="button" class="btn btn-small" title="Propose new text for this line" @click="suggest">Suggest a change</button>
               <span class="spacer" />

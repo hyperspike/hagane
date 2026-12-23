@@ -1,0 +1,27 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+get:
+  operationId: listMentionable
+  summary: Complete a mention
+  description: |
+    Whom you could mention here: people, bots and agents of the repo's
+    enterprise that can read it, then teams of its org, by the start of a
+    login or of a word of a name. Empty for anyone outside the enterprise.
+  tags: [notifications]
+  x-permission: repo.issues.read
+  x-surface: both
+  x-agent: deny
+  parameters:
+    - name: q
+      in: query
+      schema: {type: string, maxLength: 100, default: ''}
+  responses:
+    '200':
+      description: A few matches, by login.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/MentionableList'}
+    '401': {$ref: '../openapi.yaml#/components/responses/UnauthorizedResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

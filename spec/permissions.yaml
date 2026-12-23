@@ -260,6 +260,12 @@ permissions:
   user.profile.write:
     resource: self
     description: Set or remove your avatar.
+  user.notifications.read:
+    resource: self
+    description: Read your inbox.
+  user.notifications.write:
+    resource: self
+    description: Mark your notifications read or done.
   user.keys.read:
     resource: self
     description: See your commit signing keys.
@@ -376,6 +382,8 @@ scopes:
     permissions: [user.profile.write]
   user:keys:
     permissions: [user.keys.read, user.keys.write]
+  user:notifications:
+    permissions: [user.notifications.read, user.notifications.write]
   user:repos:
     permissions: [user.repos.create]
   user:tokens:

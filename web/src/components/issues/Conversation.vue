@@ -6,6 +6,8 @@
 // adds #sidebar-bottom, for issues like it.
 import { computed, reactive, ref } from "vue";
 import type { IssueComment, TimelineItem } from "@/api/types";
+import MarkdownInput from "@/components/MarkdownInput.vue";
+import FollowThread from "./FollowThread.vue";
 import Avatar from "@/components/Avatar.vue";
 import ErrorState from "@/components/ErrorState.vue";
 import Icon from "@/components/Icon.vue";
@@ -171,7 +173,7 @@ const c = (t: TimelineItem) => t.comment as IssueComment;
         <div class="composer-body">
           <p v-if="i.locked && can.comment" class="small secondary"><Icon name="lock" :size="12" /> Locked: only those who triage may comment.</p>
           <label for="ic-body" class="sr-only">Comment</label>
-          <textarea id="ic-body" v-model="draft" class="input" rows="6" placeholder="Markdown is supported" :disabled="!t.canComment" />
+          <MarkdownInput id="ic-body" v-model="draft" rows="6" placeholder="Markdown is supported" :disabled="!t.canComment" />
           <div class="form-actions">
             <template v-if="closable && can.close">
               <template v-if="i.state === 'open'">
@@ -262,6 +264,7 @@ const c = (t: TimelineItem) => t.comment as IssueComment;
         </RouterLink>
       </section>
       <slot name="sidebar-bottom" />
+      <FollowThread v-if="session.user?.kind === 'user'" :id="i.id" :repo="repo" :number="i.number" />
       <section v-if="can.triage || can.delete" class="side-section" aria-label="Actions">
         <template v-if="can.triage">
           <button v-if="i.locked" type="button" class="link-button" :disabled="t.busy" @click="t.unlock()"><Icon name="unlock" />Unlock conversation</button>

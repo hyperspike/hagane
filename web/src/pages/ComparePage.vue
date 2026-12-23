@@ -4,6 +4,7 @@ import { computed, reactive, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { api } from "@/api/client";
 import type { FileDiff } from "@/api/types";
+import MarkdownInput from "@/components/MarkdownInput.vue";
 import Avatar from "@/components/Avatar.vue";
 import DiffFile from "@/components/DiffFile.vue";
 import ErrorState from "@/components/ErrorState.vue";
@@ -142,7 +143,7 @@ async function openPR() {
           </div>
           <div class="field">
             <label for="pr-body">Description</label>
-            <textarea id="pr-body" v-model="pr.body" class="input" rows="8" placeholder="Markdown is supported" />
+            <MarkdownInput id="pr-body" v-model="pr.body" rows="8" placeholder="Markdown is supported" />
           </div>
           <label class="choice"><input v-model="pr.draft" type="checkbox" /><span><strong>Draft</strong> <span class="help">Not ready to merge yet.</span></span></label>
           <div class="form-actions">

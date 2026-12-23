@@ -4,6 +4,7 @@
 import { computed, ref } from "vue";
 import { useRouter } from "vue-router";
 import { api } from "@/api/client";
+import MarkdownInput from "@/components/MarkdownInput.vue";
 import ErrorState from "@/components/ErrorState.vue";
 import { issueLink } from "@/lib/links";
 import { ApiError } from "@/lib/load";
@@ -46,7 +47,7 @@ async function create() {
       </div>
       <div class="field">
         <label for="ni-body">Description</label>
-        <textarea id="ni-body" v-model="body" class="input" rows="12" maxlength="65536" placeholder="Markdown is supported" />
+        <MarkdownInput id="ni-body" v-model="body" rows="12" maxlength="65536" placeholder="Markdown is supported" />
       </div>
       <div class="form-actions">
         <button type="submit" class="btn btn-primary" :disabled="busy || !title.trim()">Open issue</button>

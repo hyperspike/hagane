@@ -1,0 +1,17 @@
+get:
+  operationId: countNotifications
+  summary: Count your unread notifications
+  description: |
+    For a badge. It counts to 99.
+  tags: [notifications]
+  x-permission: user.notifications.read
+  x-surface: both
+  x-agent: allow
+  responses:
+    '200':
+      description: How many are unread.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/NotificationCount'}
+    '401': {$ref: '../openapi.yaml#/components/responses/UnauthorizedResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

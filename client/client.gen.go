@@ -792,6 +792,48 @@ func (e IssueState) Valid() bool {
 	}
 }
 
+// Defines values for IssueSubscriptionLevel.
+const (
+	ThreadDefault    IssueSubscriptionLevel = "default"
+	ThreadMuted      IssueSubscriptionLevel = "muted"
+	ThreadSubscribed IssueSubscriptionLevel = "subscribed"
+)
+
+// Valid indicates whether the value is a known member of the IssueSubscriptionLevel enum.
+func (e IssueSubscriptionLevel) Valid() bool {
+	switch e {
+	case ThreadDefault:
+		return true
+	case ThreadMuted:
+		return true
+	case ThreadSubscribed:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for IssueSubscriptionStateLevel.
+const (
+	ThreadStateDefault    IssueSubscriptionStateLevel = "default"
+	ThreadStateMuted      IssueSubscriptionStateLevel = "muted"
+	ThreadStateSubscribed IssueSubscriptionStateLevel = "subscribed"
+)
+
+// Valid indicates whether the value is a known member of the IssueSubscriptionStateLevel enum.
+func (e IssueSubscriptionStateLevel) Valid() bool {
+	switch e {
+	case ThreadStateDefault:
+		return true
+	case ThreadStateMuted:
+		return true
+	case ThreadStateSubscribed:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for LegalHoldScope.
 const (
 	LegalHoldScopeEnterprise LegalHoldScope = "enterprise"
@@ -834,6 +876,48 @@ func (e LockReason) Valid() bool {
 	case Spam:
 		return true
 	case TooHeated:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for MarkNotificationState.
+const (
+	MarkDone MarkNotificationState = "done"
+	MarkRead MarkNotificationState = "read"
+)
+
+// Valid indicates whether the value is a known member of the MarkNotificationState enum.
+func (e MarkNotificationState) Valid() bool {
+	switch e {
+	case MarkDone:
+		return true
+	case MarkRead:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for MentionableKind.
+const (
+	MentionAgent MentionableKind = "agent"
+	MentionBot   MentionableKind = "bot"
+	MentionTeam  MentionableKind = "team"
+	MentionUser  MentionableKind = "user"
+)
+
+// Valid indicates whether the value is a known member of the MentionableKind enum.
+func (e MentionableKind) Valid() bool {
+	switch e {
+	case MentionAgent:
+		return true
+	case MentionBot:
+		return true
+	case MentionTeam:
+		return true
+	case MentionUser:
 		return true
 	default:
 		return false
@@ -909,6 +993,63 @@ func (e MergeQueueEntryState) Valid() bool {
 	case QueueBatched:
 		return true
 	case QueueQueued:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for NotificationReason.
+const (
+	ReasonAssigned        NotificationReason = "assigned"
+	ReasonAuthor          NotificationReason = "author"
+	ReasonMention         NotificationReason = "mention"
+	ReasonParticipating   NotificationReason = "participating"
+	ReasonReviewRequested NotificationReason = "review_requested"
+	ReasonSubscribed      NotificationReason = "subscribed"
+	ReasonTeamMention     NotificationReason = "team_mention"
+	ReasonWatching        NotificationReason = "watching"
+)
+
+// Valid indicates whether the value is a known member of the NotificationReason enum.
+func (e NotificationReason) Valid() bool {
+	switch e {
+	case ReasonAssigned:
+		return true
+	case ReasonAuthor:
+		return true
+	case ReasonMention:
+		return true
+	case ReasonParticipating:
+		return true
+	case ReasonReviewRequested:
+		return true
+	case ReasonSubscribed:
+		return true
+	case ReasonTeamMention:
+		return true
+	case ReasonWatching:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for NotificationState.
+const (
+	NotificationDone   NotificationState = "done"
+	NotificationRead   NotificationState = "read"
+	NotificationUnread NotificationState = "unread"
+)
+
+// Valid indicates whether the value is a known member of the NotificationState enum.
+func (e NotificationState) Valid() bool {
+	switch e {
+	case NotificationDone:
+		return true
+	case NotificationRead:
+		return true
+	case NotificationUnread:
 		return true
 	default:
 		return false
@@ -1167,6 +1308,27 @@ func (e ReactionContent) Valid() bool {
 	case ReactionPlusOne:
 		return true
 	case ReactionRocket:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RepoSubscriptionLevel.
+const (
+	RepoIgnored       RepoSubscriptionLevel = "ignored"
+	RepoParticipating RepoSubscriptionLevel = "participating"
+	RepoWatching      RepoSubscriptionLevel = "watching"
+)
+
+// Valid indicates whether the value is a known member of the RepoSubscriptionLevel enum.
+func (e RepoSubscriptionLevel) Valid() bool {
+	switch e {
+	case RepoIgnored:
+		return true
+	case RepoParticipating:
+		return true
+	case RepoWatching:
 		return true
 	default:
 		return false
@@ -2757,6 +2919,27 @@ func (e ListMyApprovalsParamsState) Valid() bool {
 	case ListMyApprovalsParamsStateRejected:
 		return true
 	case ListMyApprovalsParamsStateUsed:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ListNotificationsParamsState.
+const (
+	ListDone   ListNotificationsParamsState = "done"
+	ListInbox  ListNotificationsParamsState = "inbox"
+	ListUnread ListNotificationsParamsState = "unread"
+)
+
+// Valid indicates whether the value is a known member of the ListNotificationsParamsState enum.
+func (e ListNotificationsParamsState) Valid() bool {
+	switch e {
+	case ListDone:
+		return true
+	case ListInbox:
+		return true
+	case ListUnread:
 		return true
 	default:
 		return false
@@ -5770,6 +5953,29 @@ type IssueSearchPage struct {
 // IssueState defines model for IssueState.
 type IssueState string
 
+// IssueSubscription defines model for IssueSubscription.
+type IssueSubscription struct {
+	// Level default: as the repo's subscription says. subscribed: you're told of
+	// all that happens on it. muted: of nothing, even when you're named.
+	Level IssueSubscriptionLevel `json:"level"`
+}
+
+// IssueSubscriptionLevel default: as the repo's subscription says. subscribed: you're told of
+// all that happens on it. muted: of nothing, even when you're named.
+type IssueSubscriptionLevel string
+
+// IssueSubscriptionState defines model for IssueSubscriptionState.
+type IssueSubscriptionState struct {
+	Level        IssueSubscriptionStateLevel `json:"level"`
+	Notification *NotificationState          `json:"notification,omitempty"`
+
+	// NotifiedAt Your notification's updated_at, to mark it read with.
+	NotifiedAt *time.Time `json:"notified_at,omitempty"`
+}
+
+// IssueSubscriptionStateLevel defines model for IssueSubscriptionState.Level.
+type IssueSubscriptionStateLevel string
+
 // JWKS A JWK set or a SPIFFE bundle: public keys only. Keys whose use is x509-svid are ignored.
 type JWKS struct {
 	Keys                 []map[string]any `json:"keys"`
@@ -5872,6 +6078,40 @@ type LockIssue struct {
 
 // LockReason defines model for LockReason.
 type LockReason string
+
+// MarkNotification defines model for MarkNotification.
+type MarkNotification struct {
+	// Seen The updated_at you saw (for all of them, the newest one's). What
+	// happened since stays unread.
+	Seen  time.Time             `json:"seen"`
+	State MarkNotificationState `json:"state"`
+}
+
+// MarkNotificationState defines model for MarkNotification.State.
+type MarkNotificationState string
+
+// Marked defines model for Marked.
+type Marked struct {
+	// Marked How many were marked.
+	Marked int64 `json:"marked"`
+}
+
+// Mentionable defines model for Mentionable.
+type Mentionable struct {
+	Kind MentionableKind `json:"kind"`
+
+	// Login What to write after the @; org/slug for a team.
+	Login string `json:"login"`
+	Name  string `json:"name"`
+}
+
+// MentionableKind defines model for Mentionable.Kind.
+type MentionableKind string
+
+// MentionableList defines model for MentionableList.
+type MentionableList struct {
+	Items []Mentionable `json:"items"`
+}
 
 // MergeBlocker defines model for MergeBlocker.
 type MergeBlocker struct {
@@ -6001,6 +6241,78 @@ type NewWorkloadToken struct {
 	// Token The bearer token. It is shown once.
 	Token string `json:"token"`
 }
+
+// Notification An issue or pull request something happened on, once however much did.
+// New activity makes it unread again and moves it to the top.
+type Notification struct {
+	// Actor Who did something. Absent fields are empty, as for a principal that was purged (login "ghost").
+	Actor PrincipalRef `json:"actor"`
+
+	// CommentId The comment it was, if one.
+	CommentId *openapi_types.UUID `json:"comment_id,omitempty"`
+	Draft     bool                `json:"draft"`
+
+	// Event The newest event's type, as in listRepoEvents.
+	//
+	// Example: issue_comment.created
+	Event string `json:"event"`
+
+	// Id The issue's or pull request's id.
+	Id          openapi_types.UUID `json:"id"`
+	IssueState  IssueState         `json:"issue_state"`
+	Merged      bool               `json:"merged"`
+	Number      int64              `json:"number"`
+	PullRequest bool               `json:"pull_request"`
+
+	// Reason Why you were told, the most personal first: you were named; a team of
+	// yours was; you, or a team of yours, were asked for a review; you were
+	// assigned; you opened it; you commented, reviewed or are assigned; you
+	// subscribed to it; you watch the repo.
+	Reason NotificationReason `json:"reason"`
+
+	// Repository Example: acme/widgets
+	Repository string `json:"repository"`
+
+	// ReviewCommentId The line comment it was, if one.
+	ReviewCommentId *openapi_types.UUID `json:"review_comment_id,omitempty"`
+
+	// ReviewId The review it was, if one.
+	ReviewId *openapi_types.UUID `json:"review_id,omitempty"`
+	State    NotificationState   `json:"state"`
+
+	// StateReason Why the issue is in its state; reopened after a reopen.
+	StateReason *StateReason `json:"state_reason,omitempty"`
+
+	// Title As it is now.
+	Title string `json:"title"`
+
+	// UpdatedAt When the newest event happened.
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+// NotificationCount defines model for NotificationCount.
+type NotificationCount struct {
+	// More There are more than that.
+	More bool `json:"more"`
+
+	// Unread At most 99.
+	Unread int `json:"unread"`
+}
+
+// NotificationPage defines model for NotificationPage.
+type NotificationPage struct {
+	Items      []Notification `json:"items"`
+	NextCursor *string        `json:"next_cursor,omitempty"`
+}
+
+// NotificationReason Why you were told, the most personal first: you were named; a team of
+// yours was; you, or a team of yours, were asked for a review; you were
+// assigned; you opened it; you commented, reviewed or are assigned; you
+// subscribed to it; you watch the repo.
+type NotificationReason string
+
+// NotificationState defines model for NotificationState.
+type NotificationState string
 
 // OrgGraphSettings An org's code graph settings.
 type OrgGraphSettings struct {
@@ -6611,6 +6923,21 @@ type RenderedFile struct {
 	Html string `json:"html"`
 	Path string `json:"path"`
 }
+
+// RepoSubscription defines model for RepoSubscription.
+type RepoSubscription struct {
+	// Level participating, the default: you're told when you're named, assigned
+	// or asked for a review, and of threads you take part in. watching:
+	// of every thread. ignored: of nothing here, except threads you
+	// subscribed to.
+	Level RepoSubscriptionLevel `json:"level"`
+}
+
+// RepoSubscriptionLevel participating, the default: you're told when you're named, assigned
+// or asked for a review, and of threads you take part in. watching:
+// of every thread. ignored: of nothing here, except threads you
+// subscribed to.
+type RepoSubscriptionLevel string
 
 // Repository defines model for Repository.
 type Repository struct {
@@ -9298,6 +9625,11 @@ type ListLabelsParams struct {
 	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
+// ListMentionableParams defines parameters for ListMentionable.
+type ListMentionableParams struct {
+	Q *string `form:"q,omitempty" json:"q,omitempty"`
+}
+
 // ListMergeQueueParams defines parameters for ListMergeQueue.
 type ListMergeQueueParams struct {
 	// Branch The base branch; default the repo's default branch.
@@ -9532,6 +9864,19 @@ type ListMyApprovalsParams struct {
 
 // ListMyApprovalsParamsState defines parameters for ListMyApprovals.
 type ListMyApprovalsParamsState string
+
+// ListNotificationsParams defines parameters for ListNotifications.
+type ListNotificationsParams struct {
+	// State inbox (the default) is what isn't done: unread and read.
+	State *ListNotificationsParamsState `form:"state,omitempty" json:"state,omitempty"`
+
+	// Cursor Opaque cursor from a previous page's `next_cursor`.
+	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// ListNotificationsParamsState defines parameters for ListNotifications.
+type ListNotificationsParamsState string
 
 // ListAuthenticatedUserOrgsParams defines parameters for ListAuthenticatedUserOrgs.
 type ListAuthenticatedUserOrgsParams struct {
@@ -9797,6 +10142,9 @@ type LockIssueJSONRequestBody = LockIssue
 // AddIssueReactionJSONRequestBody defines body for AddIssueReaction for application/json ContentType.
 type AddIssueReactionJSONRequestBody = CreateReaction
 
+// SetIssueSubscriptionJSONRequestBody defines body for SetIssueSubscription for application/json ContentType.
+type SetIssueSubscriptionJSONRequestBody = IssueSubscription
+
 // CreateLabelJSONRequestBody defines body for CreateLabel for application/json ContentType.
 type CreateLabelJSONRequestBody = CreateLabel
 
@@ -9863,6 +10211,9 @@ type UpdateRepoRulesetJSONRequestBody = UpdateRuleset
 // CreateCommitStatusJSONRequestBody defines body for CreateCommitStatus for application/json ContentType.
 type CreateCommitStatusJSONRequestBody = CreateCommitStatus
 
+// SetRepoSubscriptionJSONRequestBody defines body for SetRepoSubscription for application/json ContentType.
+type SetRepoSubscriptionJSONRequestBody = RepoSubscription
+
 // ReplaceTopicsJSONRequestBody defines body for ReplaceTopics for application/json ContentType.
 type ReplaceTopicsJSONRequestBody = Topics
 
@@ -9871,6 +10222,12 @@ type TransferRepositoryJSONRequestBody = CreateTransfer
 
 // CreateGitTokenJSONRequestBody defines body for CreateGitToken for application/json ContentType.
 type CreateGitTokenJSONRequestBody = CreateGitToken
+
+// MarkNotificationsJSONRequestBody defines body for MarkNotifications for application/json ContentType.
+type MarkNotificationsJSONRequestBody = MarkNotification
+
+// MarkNotificationJSONRequestBody defines body for MarkNotification for application/json ContentType.
+type MarkNotificationJSONRequestBody = MarkNotification
 
 // CreateUserRepositoryJSONRequestBody defines body for CreateUserRepository for application/json ContentType.
 type CreateUserRepositoryJSONRequestBody = CreateRepository
@@ -12853,6 +13210,31 @@ type ClientInterface interface {
 	// Corresponds with GET /repos/{owner}/{repo}/issues/{number}/similar (the `ListSimilarIssues` operationId).
 	ListSimilarIssues(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, params *ListSimilarIssuesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetIssueSubscription See whether you follow an issue or pull request
+	//
+	// Your own choice, and the state of your notification of it, if you have one.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/issues/{number}/subscription (the `GetIssueSubscription` operationId).
+	GetIssueSubscription(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetIssueSubscriptionWithBody Subscribe to or mute an issue or pull request
+	//
+	// For yourself. Only users subscribe.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/issues/{number}/subscription (the `SetIssueSubscription` operationId).
+	SetIssueSubscriptionWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetIssueSubscription Subscribe to or mute an issue or pull request
+	//
+	// For yourself. Only users subscribe.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/issues/{number}/subscription (the `SetIssueSubscription` operationId).
+	SetIssueSubscription(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, body SetIssueSubscriptionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListIssueTimeline An issue's timeline
 	//
 	// Comments and changes (closed, labeled, assigned, ...), oldest first.
@@ -12905,6 +13287,15 @@ type ClientInterface interface {
 	//
 	// Corresponds with PATCH /repos/{owner}/{repo}/labels/{label_id} (the `UpdateLabel` operationId).
 	UpdateLabel(ctx context.Context, owner OwnerParam, repo RepoParam, labelId LabelIDParam, body UpdateLabelJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListMentionable Complete a mention
+	//
+	// Whom you could mention here: people, bots and agents of the repo's
+	// enterprise that can read it, then teams of its org, by the start of a
+	// login or of a word of a name. Empty for anyone outside the enterprise.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/mentionable (the `ListMentionable` operationId).
+	ListMentionable(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListMentionableParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListMergeQueue List a branch's merge queue
 	//
@@ -13571,6 +13962,31 @@ type ClientInterface interface {
 	// Corresponds with POST /repos/{owner}/{repo}/statuses/{sha} (the `CreateCommitStatus` operationId).
 	CreateCommitStatus(ctx context.Context, owner OwnerParam, repo RepoParam, sha CommitIDParam, body CreateCommitStatusJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetRepoSubscription See what of a repository you are told of
+	//
+	// Your own choice; nobody else sees it.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/subscription (the `GetRepoSubscription` operationId).
+	GetRepoSubscription(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetRepoSubscriptionWithBody Watch or ignore a repository
+	//
+	// For yourself. Only users subscribe.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/subscription (the `SetRepoSubscription` operationId).
+	SetRepoSubscriptionWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetRepoSubscription Watch or ignore a repository
+	//
+	// For yourself. Only users subscribe.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/subscription (the `SetRepoSubscription` operationId).
+	SetRepoSubscription(ctx context.Context, owner OwnerParam, repo RepoParam, body SetRepoSubscriptionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListTags List tags
 	//
 	// Tags, newest first or by name. gitdb `CommitService.ListTags`.
@@ -13778,6 +14194,58 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /user/git-tokens (the `CreateGitToken` operationId).
 	CreateGitToken(ctx context.Context, body CreateGitTokenJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListNotifications Read your inbox
+	//
+	// The issues and pull requests something happened on that you should know
+	// of, newest first, each once. Titles and states are as they are now, and
+	// a thread you can no longer read isn't listed.
+	//
+	// Corresponds with GET /user/notifications (the `ListNotifications` operationId).
+	ListNotifications(ctx context.Context, params *ListNotificationsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// MarkNotificationsWithBody Mark your whole inbox read or done
+	//
+	// All of it that had happened by seen.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /user/notifications (the `MarkNotifications` operationId).
+	MarkNotificationsWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// MarkNotifications Mark your whole inbox read or done
+	//
+	// All of it that had happened by seen.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /user/notifications (the `MarkNotifications` operationId).
+	MarkNotifications(ctx context.Context, body MarkNotificationsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CountNotifications Count your unread notifications
+	//
+	// For a badge. It counts to 99.
+	//
+	// Corresponds with GET /user/notifications/count (the `CountNotifications` operationId).
+	CountNotifications(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// MarkNotificationWithBody Mark a notification read or done
+	//
+	// Marks nothing (0) if something has happened since seen, or it isn't in your inbox.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PATCH /user/notifications/{notification_id} (the `MarkNotification` operationId).
+	MarkNotificationWithBody(ctx context.Context, notificationId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// MarkNotification Mark a notification read or done
+	//
+	// Marks nothing (0) if something has happened since seen, or it isn't in your inbox.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PATCH /user/notifications/{notification_id} (the `MarkNotification` operationId).
+	MarkNotification(ctx context.Context, notificationId openapi_types.UUID, body MarkNotificationJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListAuthenticatedUserOrgs List your organizations
 	//
@@ -19843,6 +20311,61 @@ func (c *Client) ListSimilarIssues(ctx context.Context, owner OwnerParam, repo R
 	return c.Client.Do(req)
 }
 
+// GetIssueSubscription See whether you follow an issue or pull request
+//
+// Your own choice, and the state of your notification of it, if you have one.
+//
+// Corresponds with GET /repos/{owner}/{repo}/issues/{number}/subscription (the `GetIssueSubscription` operationId).
+func (c *Client) GetIssueSubscription(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetIssueSubscriptionRequest(c.Server, owner, repo, number)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetIssueSubscriptionWithBody Subscribe to or mute an issue or pull request
+//
+// For yourself. Only users subscribe.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /repos/{owner}/{repo}/issues/{number}/subscription (the `SetIssueSubscription` operationId).
+func (c *Client) SetIssueSubscriptionWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetIssueSubscriptionRequestWithBody(c.Server, owner, repo, number, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetIssueSubscription Subscribe to or mute an issue or pull request
+//
+// For yourself. Only users subscribe.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /repos/{owner}/{repo}/issues/{number}/subscription (the `SetIssueSubscription` operationId).
+func (c *Client) SetIssueSubscription(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, body SetIssueSubscriptionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetIssueSubscriptionRequest(c.Server, owner, repo, number, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // ListIssueTimeline An issue's timeline
 //
 // Comments and changes (closed, labeled, assigned, ...), oldest first.
@@ -19956,6 +20479,25 @@ func (c *Client) UpdateLabelWithBody(ctx context.Context, owner OwnerParam, repo
 // Corresponds with PATCH /repos/{owner}/{repo}/labels/{label_id} (the `UpdateLabel` operationId).
 func (c *Client) UpdateLabel(ctx context.Context, owner OwnerParam, repo RepoParam, labelId LabelIDParam, body UpdateLabelJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewUpdateLabelRequest(c.Server, owner, repo, labelId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListMentionable Complete a mention
+//
+// Whom you could mention here: people, bots and agents of the repo's
+// enterprise that can read it, then teams of its org, by the start of a
+// login or of a word of a name. Empty for anyone outside the enterprise.
+//
+// Corresponds with GET /repos/{owner}/{repo}/mentionable (the `ListMentionable` operationId).
+func (c *Client) ListMentionable(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListMentionableParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListMentionableRequest(c.Server, owner, repo, params)
 	if err != nil {
 		return nil, err
 	}
@@ -21321,6 +21863,61 @@ func (c *Client) CreateCommitStatus(ctx context.Context, owner OwnerParam, repo 
 	return c.Client.Do(req)
 }
 
+// GetRepoSubscription See what of a repository you are told of
+//
+// Your own choice; nobody else sees it.
+//
+// Corresponds with GET /repos/{owner}/{repo}/subscription (the `GetRepoSubscription` operationId).
+func (c *Client) GetRepoSubscription(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetRepoSubscriptionRequest(c.Server, owner, repo)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetRepoSubscriptionWithBody Watch or ignore a repository
+//
+// For yourself. Only users subscribe.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /repos/{owner}/{repo}/subscription (the `SetRepoSubscription` operationId).
+func (c *Client) SetRepoSubscriptionWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetRepoSubscriptionRequestWithBody(c.Server, owner, repo, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetRepoSubscription Watch or ignore a repository
+//
+// For yourself. Only users subscribe.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /repos/{owner}/{repo}/subscription (the `SetRepoSubscription` operationId).
+func (c *Client) SetRepoSubscription(ctx context.Context, owner OwnerParam, repo RepoParam, body SetRepoSubscriptionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetRepoSubscriptionRequest(c.Server, owner, repo, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // ListTags List tags
 //
 // Tags, newest first or by name. gitdb `CommitService.ListTags`.
@@ -21729,6 +22326,118 @@ func (c *Client) CreateGitTokenWithBody(ctx context.Context, contentType string,
 // Corresponds with POST /user/git-tokens (the `CreateGitToken` operationId).
 func (c *Client) CreateGitToken(ctx context.Context, body CreateGitTokenJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewCreateGitTokenRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListNotifications Read your inbox
+//
+// The issues and pull requests something happened on that you should know
+// of, newest first, each once. Titles and states are as they are now, and
+// a thread you can no longer read isn't listed.
+//
+// Corresponds with GET /user/notifications (the `ListNotifications` operationId).
+func (c *Client) ListNotifications(ctx context.Context, params *ListNotificationsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListNotificationsRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// MarkNotificationsWithBody Mark your whole inbox read or done
+//
+// All of it that had happened by seen.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /user/notifications (the `MarkNotifications` operationId).
+func (c *Client) MarkNotificationsWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewMarkNotificationsRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// MarkNotifications Mark your whole inbox read or done
+//
+// All of it that had happened by seen.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /user/notifications (the `MarkNotifications` operationId).
+func (c *Client) MarkNotifications(ctx context.Context, body MarkNotificationsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewMarkNotificationsRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CountNotifications Count your unread notifications
+//
+// For a badge. It counts to 99.
+//
+// Corresponds with GET /user/notifications/count (the `CountNotifications` operationId).
+func (c *Client) CountNotifications(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCountNotificationsRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// MarkNotificationWithBody Mark a notification read or done
+//
+// Marks nothing (0) if something has happened since seen, or it isn't in your inbox.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PATCH /user/notifications/{notification_id} (the `MarkNotification` operationId).
+func (c *Client) MarkNotificationWithBody(ctx context.Context, notificationId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewMarkNotificationRequestWithBody(c.Server, notificationId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// MarkNotification Mark a notification read or done
+//
+// Marks nothing (0) if something has happened since seen, or it isn't in your inbox.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PATCH /user/notifications/{notification_id} (the `MarkNotification` operationId).
+func (c *Client) MarkNotification(ctx context.Context, notificationId openapi_types.UUID, body MarkNotificationJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewMarkNotificationRequest(c.Server, notificationId, body)
 	if err != nil {
 		return nil, err
 	}
@@ -37988,6 +38697,115 @@ func NewListSimilarIssuesRequest(server string, owner OwnerParam, repo RepoParam
 	return req, nil
 }
 
+// NewGetIssueSubscriptionRequest constructs an http.Request for the GetIssueSubscription method
+func NewGetIssueSubscriptionRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "number", number, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/issues/" + pathParam2 + "/subscription"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewSetIssueSubscriptionRequest calls the generic SetIssueSubscription builder with application/json body
+func NewSetIssueSubscriptionRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, body SetIssueSubscriptionJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewSetIssueSubscriptionRequestWithBody(server, owner, repo, number, "application/json", bodyReader)
+}
+
+// NewSetIssueSubscriptionRequestWithBody constructs an http.Request for the SetIssueSubscription method, with any body, and a specified content type
+func NewSetIssueSubscriptionRequestWithBody(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "number", number, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/issues/" + pathParam2 + "/subscription"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewListIssueTimelineRequest constructs an http.Request for the ListIssueTimeline method
 func NewListIssueTimelineRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, params *ListIssueTimelineParams) (*http.Request, error) {
 	var err error
@@ -38326,6 +39144,74 @@ func NewUpdateLabelRequestWithBody(server string, owner OwnerParam, repo RepoPar
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewListMentionableRequest constructs an http.Request for the ListMentionable method
+func NewListMentionableRequest(server string, owner OwnerParam, repo RepoParam, params *ListMentionableParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/mentionable"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Q != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "q", *params.Q, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
 
 	return req, nil
 }
@@ -41391,6 +42277,101 @@ func NewCreateCommitStatusRequestWithBody(server string, owner OwnerParam, repo 
 	return req, nil
 }
 
+// NewGetRepoSubscriptionRequest constructs an http.Request for the GetRepoSubscription method
+func NewGetRepoSubscriptionRequest(server string, owner OwnerParam, repo RepoParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/subscription"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewSetRepoSubscriptionRequest calls the generic SetRepoSubscription builder with application/json body
+func NewSetRepoSubscriptionRequest(server string, owner OwnerParam, repo RepoParam, body SetRepoSubscriptionJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewSetRepoSubscriptionRequestWithBody(server, owner, repo, "application/json", bodyReader)
+}
+
+// NewSetRepoSubscriptionRequestWithBody constructs an http.Request for the SetRepoSubscription method, with any body, and a specified content type
+func NewSetRepoSubscriptionRequestWithBody(server string, owner OwnerParam, repo RepoParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/subscription"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewListTagsRequest constructs an http.Request for the ListTags method
 func NewListTagsRequest(server string, owner OwnerParam, repo RepoParam, params *ListTagsParams) (*http.Request, error) {
 	var err error
@@ -42469,6 +43450,198 @@ func NewCreateGitTokenRequestWithBody(server string, contentType string, body io
 	}
 
 	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewListNotificationsRequest constructs an http.Request for the ListNotifications method
+func NewListNotificationsRequest(server string, params *ListNotificationsParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/user/notifications"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.State != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "state", *params.State, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewMarkNotificationsRequest calls the generic MarkNotifications builder with application/json body
+func NewMarkNotificationsRequest(server string, body MarkNotificationsJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewMarkNotificationsRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewMarkNotificationsRequestWithBody constructs an http.Request for the MarkNotifications method, with any body, and a specified content type
+func NewMarkNotificationsRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/user/notifications"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewCountNotificationsRequest constructs an http.Request for the CountNotifications method
+func NewCountNotificationsRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/user/notifications/count"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewMarkNotificationRequest calls the generic MarkNotification builder with application/json body
+func NewMarkNotificationRequest(server string, notificationId openapi_types.UUID, body MarkNotificationJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewMarkNotificationRequestWithBody(server, notificationId, "application/json", bodyReader)
+}
+
+// NewMarkNotificationRequestWithBody constructs an http.Request for the MarkNotification method, with any body, and a specified content type
+func NewMarkNotificationRequestWithBody(server string, notificationId openapi_types.UUID, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "notification_id", notificationId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/user/notifications/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
 	if err != nil {
 		return nil, err
 	}
@@ -46223,6 +47396,33 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /repos/{owner}/{repo}/issues/{number}/similar (the `ListSimilarIssues` operationId).
 	ListSimilarIssuesWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, params *ListSimilarIssuesParams, reqEditors ...RequestEditorFn) (*ListSimilarIssuesResponse, error)
 
+	// GetIssueSubscriptionWithResponse See whether you follow an issue or pull request
+	//
+	// Your own choice, and the state of your notification of it, if you have one.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/issues/{number}/subscription (the `GetIssueSubscription` operationId).
+	GetIssueSubscriptionWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reqEditors ...RequestEditorFn) (*GetIssueSubscriptionResponse, error)
+
+	// SetIssueSubscriptionWithBodyWithResponse Subscribe to or mute an issue or pull request
+	//
+	// For yourself. Only users subscribe.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/issues/{number}/subscription (the `SetIssueSubscription` operationId).
+	SetIssueSubscriptionWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetIssueSubscriptionResponse, error)
+
+	// SetIssueSubscriptionWithResponse Subscribe to or mute an issue or pull request
+	//
+	// For yourself. Only users subscribe.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/issues/{number}/subscription (the `SetIssueSubscription` operationId).
+	SetIssueSubscriptionWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, body SetIssueSubscriptionJSONRequestBody, reqEditors ...RequestEditorFn) (*SetIssueSubscriptionResponse, error)
+
 	// ListIssueTimelineWithResponse An issue's timeline
 	//
 	// Comments and changes (closed, labeled, assigned, ...), oldest first.
@@ -46281,6 +47481,17 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with PATCH /repos/{owner}/{repo}/labels/{label_id} (the `UpdateLabel` operationId).
 	UpdateLabelWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, labelId LabelIDParam, body UpdateLabelJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateLabelResponse, error)
+
+	// ListMentionableWithResponse Complete a mention
+	//
+	// Whom you could mention here: people, bots and agents of the repo's
+	// enterprise that can read it, then teams of its org, by the start of a
+	// login or of a word of a name. Empty for anyone outside the enterprise.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/mentionable (the `ListMentionable` operationId).
+	ListMentionableWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListMentionableParams, reqEditors ...RequestEditorFn) (*ListMentionableResponse, error)
 
 	// ListMergeQueueWithResponse List a branch's merge queue
 	//
@@ -47005,6 +48216,33 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /repos/{owner}/{repo}/statuses/{sha} (the `CreateCommitStatus` operationId).
 	CreateCommitStatusWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, sha CommitIDParam, body CreateCommitStatusJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateCommitStatusResponse, error)
 
+	// GetRepoSubscriptionWithResponse See what of a repository you are told of
+	//
+	// Your own choice; nobody else sees it.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/subscription (the `GetRepoSubscription` operationId).
+	GetRepoSubscriptionWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*GetRepoSubscriptionResponse, error)
+
+	// SetRepoSubscriptionWithBodyWithResponse Watch or ignore a repository
+	//
+	// For yourself. Only users subscribe.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/subscription (the `SetRepoSubscription` operationId).
+	SetRepoSubscriptionWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetRepoSubscriptionResponse, error)
+
+	// SetRepoSubscriptionWithResponse Watch or ignore a repository
+	//
+	// For yourself. Only users subscribe.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/subscription (the `SetRepoSubscription` operationId).
+	SetRepoSubscriptionWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, body SetRepoSubscriptionJSONRequestBody, reqEditors ...RequestEditorFn) (*SetRepoSubscriptionResponse, error)
+
 	// ListTagsWithResponse List tags
 	//
 	// Tags, newest first or by name. gitdb `CommitService.ListTags`.
@@ -47240,6 +48478,62 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /user/git-tokens (the `CreateGitToken` operationId).
 	CreateGitTokenWithResponse(ctx context.Context, body CreateGitTokenJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateGitTokenResponse, error)
+
+	// ListNotificationsWithResponse Read your inbox
+	//
+	// The issues and pull requests something happened on that you should know
+	// of, newest first, each once. Titles and states are as they are now, and
+	// a thread you can no longer read isn't listed.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /user/notifications (the `ListNotifications` operationId).
+	ListNotificationsWithResponse(ctx context.Context, params *ListNotificationsParams, reqEditors ...RequestEditorFn) (*ListNotificationsResponse, error)
+
+	// MarkNotificationsWithBodyWithResponse Mark your whole inbox read or done
+	//
+	// All of it that had happened by seen.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /user/notifications (the `MarkNotifications` operationId).
+	MarkNotificationsWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*MarkNotificationsResponse, error)
+
+	// MarkNotificationsWithResponse Mark your whole inbox read or done
+	//
+	// All of it that had happened by seen.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /user/notifications (the `MarkNotifications` operationId).
+	MarkNotificationsWithResponse(ctx context.Context, body MarkNotificationsJSONRequestBody, reqEditors ...RequestEditorFn) (*MarkNotificationsResponse, error)
+
+	// CountNotificationsWithResponse Count your unread notifications
+	//
+	// For a badge. It counts to 99.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /user/notifications/count (the `CountNotifications` operationId).
+	CountNotificationsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*CountNotificationsResponse, error)
+
+	// MarkNotificationWithBodyWithResponse Mark a notification read or done
+	//
+	// Marks nothing (0) if something has happened since seen, or it isn't in your inbox.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /user/notifications/{notification_id} (the `MarkNotification` operationId).
+	MarkNotificationWithBodyWithResponse(ctx context.Context, notificationId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*MarkNotificationResponse, error)
+
+	// MarkNotificationWithResponse Mark a notification read or done
+	//
+	// Marks nothing (0) if something has happened since seen, or it isn't in your inbox.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /user/notifications/{notification_id} (the `MarkNotification` operationId).
+	MarkNotificationWithResponse(ctx context.Context, notificationId openapi_types.UUID, body MarkNotificationJSONRequestBody, reqEditors ...RequestEditorFn) (*MarkNotificationResponse, error)
 
 	// ListAuthenticatedUserOrgsWithResponse List your organizations
 	//
@@ -62395,6 +63689,137 @@ func (r ListSimilarIssuesResponse) ContentType() string {
 	return ""
 }
 
+type GetIssueSubscriptionResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *IssueSubscriptionState
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *UnauthorizedResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetIssueSubscriptionResponse) GetJSON200() *IssueSubscriptionState {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r GetIssueSubscriptionResponse) GetApplicationproblemJSON401() *UnauthorizedResponse {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetIssueSubscriptionResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetIssueSubscriptionResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetIssueSubscriptionResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetIssueSubscriptionResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetIssueSubscriptionResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetIssueSubscriptionResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type SetIssueSubscriptionResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *IssueSubscriptionState
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *UnauthorizedResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SetIssueSubscriptionResponse) GetJSON200() *IssueSubscriptionState {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r SetIssueSubscriptionResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r SetIssueSubscriptionResponse) GetApplicationproblemJSON401() *UnauthorizedResponse {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r SetIssueSubscriptionResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r SetIssueSubscriptionResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r SetIssueSubscriptionResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SetIssueSubscriptionResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SetIssueSubscriptionResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SetIssueSubscriptionResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListIssueTimelineResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -62685,6 +64110,68 @@ func (r UpdateLabelResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r UpdateLabelResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListMentionableResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *MentionableList
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *UnauthorizedResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListMentionableResponse) GetJSON200() *MentionableList {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r ListMentionableResponse) GetApplicationproblemJSON401() *UnauthorizedResponse {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListMentionableResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListMentionableResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListMentionableResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListMentionableResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListMentionableResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListMentionableResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -65767,6 +67254,137 @@ func (r CreateCommitStatusResponse) ContentType() string {
 	return ""
 }
 
+type GetRepoSubscriptionResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *RepoSubscription
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *UnauthorizedResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetRepoSubscriptionResponse) GetJSON200() *RepoSubscription {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r GetRepoSubscriptionResponse) GetApplicationproblemJSON401() *UnauthorizedResponse {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetRepoSubscriptionResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetRepoSubscriptionResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetRepoSubscriptionResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetRepoSubscriptionResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetRepoSubscriptionResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetRepoSubscriptionResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type SetRepoSubscriptionResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *RepoSubscription
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *UnauthorizedResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SetRepoSubscriptionResponse) GetJSON200() *RepoSubscription {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r SetRepoSubscriptionResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r SetRepoSubscriptionResponse) GetApplicationproblemJSON401() *UnauthorizedResponse {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r SetRepoSubscriptionResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r SetRepoSubscriptionResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r SetRepoSubscriptionResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SetRepoSubscriptionResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SetRepoSubscriptionResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SetRepoSubscriptionResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListTagsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -66794,6 +68412,247 @@ func (r CreateGitTokenResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r CreateGitTokenResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListNotificationsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *NotificationPage
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *UnauthorizedResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListNotificationsResponse) GetJSON200() *NotificationPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ListNotificationsResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r ListNotificationsResponse) GetApplicationproblemJSON401() *UnauthorizedResponse {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListNotificationsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListNotificationsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListNotificationsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListNotificationsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListNotificationsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type MarkNotificationsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Marked
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *UnauthorizedResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r MarkNotificationsResponse) GetJSON200() *Marked {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r MarkNotificationsResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r MarkNotificationsResponse) GetApplicationproblemJSON401() *UnauthorizedResponse {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r MarkNotificationsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r MarkNotificationsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r MarkNotificationsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r MarkNotificationsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r MarkNotificationsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CountNotificationsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *NotificationCount
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *UnauthorizedResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r CountNotificationsResponse) GetJSON200() *NotificationCount {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r CountNotificationsResponse) GetApplicationproblemJSON401() *UnauthorizedResponse {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CountNotificationsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CountNotificationsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CountNotificationsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CountNotificationsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CountNotificationsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type MarkNotificationResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Marked
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *UnauthorizedResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r MarkNotificationResponse) GetJSON200() *Marked {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r MarkNotificationResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r MarkNotificationResponse) GetApplicationproblemJSON401() *UnauthorizedResponse {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r MarkNotificationResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r MarkNotificationResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r MarkNotificationResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r MarkNotificationResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r MarkNotificationResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -72491,6 +74350,51 @@ func (c *ClientWithResponses) ListSimilarIssuesWithResponse(ctx context.Context,
 	return ParseListSimilarIssuesResponse(rsp)
 }
 
+// GetIssueSubscriptionWithResponse See whether you follow an issue or pull request
+//
+// Your own choice, and the state of your notification of it, if you have one.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/issues/{number}/subscription (the `GetIssueSubscription` operationId).
+func (c *ClientWithResponses) GetIssueSubscriptionWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reqEditors ...RequestEditorFn) (*GetIssueSubscriptionResponse, error) {
+	rsp, err := c.GetIssueSubscription(ctx, owner, repo, number, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetIssueSubscriptionResponse(rsp)
+}
+
+// SetIssueSubscriptionWithBodyWithResponse Subscribe to or mute an issue or pull request
+//
+// For yourself. Only users subscribe.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /repos/{owner}/{repo}/issues/{number}/subscription (the `SetIssueSubscription` operationId).
+func (c *ClientWithResponses) SetIssueSubscriptionWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetIssueSubscriptionResponse, error) {
+	rsp, err := c.SetIssueSubscriptionWithBody(ctx, owner, repo, number, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetIssueSubscriptionResponse(rsp)
+}
+
+// SetIssueSubscriptionWithResponse Subscribe to or mute an issue or pull request
+//
+// For yourself. Only users subscribe.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /repos/{owner}/{repo}/issues/{number}/subscription (the `SetIssueSubscription` operationId).
+func (c *ClientWithResponses) SetIssueSubscriptionWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, body SetIssueSubscriptionJSONRequestBody, reqEditors ...RequestEditorFn) (*SetIssueSubscriptionResponse, error) {
+	rsp, err := c.SetIssueSubscription(ctx, owner, repo, number, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetIssueSubscriptionResponse(rsp)
+}
+
 // ListIssueTimelineWithResponse An issue's timeline
 //
 // Comments and changes (closed, labeled, assigned, ...), oldest first.
@@ -72590,6 +74494,23 @@ func (c *ClientWithResponses) UpdateLabelWithResponse(ctx context.Context, owner
 		return nil, err
 	}
 	return ParseUpdateLabelResponse(rsp)
+}
+
+// ListMentionableWithResponse Complete a mention
+//
+// Whom you could mention here: people, bots and agents of the repo's
+// enterprise that can read it, then teams of its org, by the start of a
+// login or of a word of a name. Empty for anyone outside the enterprise.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/mentionable (the `ListMentionable` operationId).
+func (c *ClientWithResponses) ListMentionableWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListMentionableParams, reqEditors ...RequestEditorFn) (*ListMentionableResponse, error) {
+	rsp, err := c.ListMentionable(ctx, owner, repo, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListMentionableResponse(rsp)
 }
 
 // ListMergeQueueWithResponse List a branch's merge queue
@@ -73729,6 +75650,51 @@ func (c *ClientWithResponses) CreateCommitStatusWithResponse(ctx context.Context
 	return ParseCreateCommitStatusResponse(rsp)
 }
 
+// GetRepoSubscriptionWithResponse See what of a repository you are told of
+//
+// Your own choice; nobody else sees it.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/subscription (the `GetRepoSubscription` operationId).
+func (c *ClientWithResponses) GetRepoSubscriptionWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*GetRepoSubscriptionResponse, error) {
+	rsp, err := c.GetRepoSubscription(ctx, owner, repo, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetRepoSubscriptionResponse(rsp)
+}
+
+// SetRepoSubscriptionWithBodyWithResponse Watch or ignore a repository
+//
+// For yourself. Only users subscribe.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /repos/{owner}/{repo}/subscription (the `SetRepoSubscription` operationId).
+func (c *ClientWithResponses) SetRepoSubscriptionWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetRepoSubscriptionResponse, error) {
+	rsp, err := c.SetRepoSubscriptionWithBody(ctx, owner, repo, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetRepoSubscriptionResponse(rsp)
+}
+
+// SetRepoSubscriptionWithResponse Watch or ignore a repository
+//
+// For yourself. Only users subscribe.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /repos/{owner}/{repo}/subscription (the `SetRepoSubscription` operationId).
+func (c *ClientWithResponses) SetRepoSubscriptionWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, body SetRepoSubscriptionJSONRequestBody, reqEditors ...RequestEditorFn) (*SetRepoSubscriptionResponse, error) {
+	rsp, err := c.SetRepoSubscription(ctx, owner, repo, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetRepoSubscriptionResponse(rsp)
+}
+
 // ListTagsWithResponse List tags
 //
 // Tags, newest first or by name. gitdb `CommitService.ListTags`.
@@ -74089,6 +76055,98 @@ func (c *ClientWithResponses) CreateGitTokenWithResponse(ctx context.Context, bo
 		return nil, err
 	}
 	return ParseCreateGitTokenResponse(rsp)
+}
+
+// ListNotificationsWithResponse Read your inbox
+//
+// The issues and pull requests something happened on that you should know
+// of, newest first, each once. Titles and states are as they are now, and
+// a thread you can no longer read isn't listed.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /user/notifications (the `ListNotifications` operationId).
+func (c *ClientWithResponses) ListNotificationsWithResponse(ctx context.Context, params *ListNotificationsParams, reqEditors ...RequestEditorFn) (*ListNotificationsResponse, error) {
+	rsp, err := c.ListNotifications(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListNotificationsResponse(rsp)
+}
+
+// MarkNotificationsWithBodyWithResponse Mark your whole inbox read or done
+//
+// All of it that had happened by seen.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /user/notifications (the `MarkNotifications` operationId).
+func (c *ClientWithResponses) MarkNotificationsWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*MarkNotificationsResponse, error) {
+	rsp, err := c.MarkNotificationsWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseMarkNotificationsResponse(rsp)
+}
+
+// MarkNotificationsWithResponse Mark your whole inbox read or done
+//
+// All of it that had happened by seen.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /user/notifications (the `MarkNotifications` operationId).
+func (c *ClientWithResponses) MarkNotificationsWithResponse(ctx context.Context, body MarkNotificationsJSONRequestBody, reqEditors ...RequestEditorFn) (*MarkNotificationsResponse, error) {
+	rsp, err := c.MarkNotifications(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseMarkNotificationsResponse(rsp)
+}
+
+// CountNotificationsWithResponse Count your unread notifications
+//
+// For a badge. It counts to 99.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /user/notifications/count (the `CountNotifications` operationId).
+func (c *ClientWithResponses) CountNotificationsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*CountNotificationsResponse, error) {
+	rsp, err := c.CountNotifications(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCountNotificationsResponse(rsp)
+}
+
+// MarkNotificationWithBodyWithResponse Mark a notification read or done
+//
+// Marks nothing (0) if something has happened since seen, or it isn't in your inbox.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /user/notifications/{notification_id} (the `MarkNotification` operationId).
+func (c *ClientWithResponses) MarkNotificationWithBodyWithResponse(ctx context.Context, notificationId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*MarkNotificationResponse, error) {
+	rsp, err := c.MarkNotificationWithBody(ctx, notificationId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseMarkNotificationResponse(rsp)
+}
+
+// MarkNotificationWithResponse Mark a notification read or done
+//
+// Marks nothing (0) if something has happened since seen, or it isn't in your inbox.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /user/notifications/{notification_id} (the `MarkNotification` operationId).
+func (c *ClientWithResponses) MarkNotificationWithResponse(ctx context.Context, notificationId openapi_types.UUID, body MarkNotificationJSONRequestBody, reqEditors ...RequestEditorFn) (*MarkNotificationResponse, error) {
+	rsp, err := c.MarkNotification(ctx, notificationId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseMarkNotificationResponse(rsp)
 }
 
 // ListAuthenticatedUserOrgsWithResponse List your organizations
@@ -86445,6 +88503,107 @@ func ParseListSimilarIssuesResponse(rsp *http.Response) (*ListSimilarIssuesRespo
 	return response, nil
 }
 
+// ParseGetIssueSubscriptionResponse parses an HTTP response from a GetIssueSubscriptionWithResponse call
+func ParseGetIssueSubscriptionResponse(rsp *http.Response) (*GetIssueSubscriptionResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetIssueSubscriptionResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest IssueSubscriptionState
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest UnauthorizedResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSetIssueSubscriptionResponse parses an HTTP response from a SetIssueSubscriptionWithResponse call
+func ParseSetIssueSubscriptionResponse(rsp *http.Response) (*SetIssueSubscriptionResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SetIssueSubscriptionResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest IssueSubscriptionState
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest UnauthorizedResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseListIssueTimelineResponse parses an HTTP response from a ListIssueTimelineWithResponse call
 func ParseListIssueTimelineResponse(rsp *http.Response) (*ListIssueTimelineResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -86656,6 +88815,53 @@ func ParseUpdateLabelResponse(rsp *http.Response) (*UpdateLabelResponse, error) 
 			return nil, err
 		}
 		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListMentionableResponse parses an HTTP response from a ListMentionableWithResponse call
+func ParseListMentionableResponse(rsp *http.Response) (*ListMentionableResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListMentionableResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest MentionableList
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest UnauthorizedResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest ErrorResponse
@@ -89097,6 +91303,107 @@ func ParseCreateCommitStatusResponse(rsp *http.Response) (*CreateCommitStatusRes
 	return response, nil
 }
 
+// ParseGetRepoSubscriptionResponse parses an HTTP response from a GetRepoSubscriptionWithResponse call
+func ParseGetRepoSubscriptionResponse(rsp *http.Response) (*GetRepoSubscriptionResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetRepoSubscriptionResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest RepoSubscription
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest UnauthorizedResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSetRepoSubscriptionResponse parses an HTTP response from a SetRepoSubscriptionWithResponse call
+func ParseSetRepoSubscriptionResponse(rsp *http.Response) (*SetRepoSubscriptionResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SetRepoSubscriptionResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest RepoSubscription
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest UnauthorizedResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseListTagsResponse parses an HTTP response from a ListTagsWithResponse call
 func ParseListTagsResponse(rsp *http.Response) (*ListTagsResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -89877,6 +92184,187 @@ func ParseCreateGitTokenResponse(rsp *http.Response) (*CreateGitTokenResponse, e
 			return nil, err
 		}
 		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListNotificationsResponse parses an HTTP response from a ListNotificationsWithResponse call
+func ParseListNotificationsResponse(rsp *http.Response) (*ListNotificationsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListNotificationsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest NotificationPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest UnauthorizedResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseMarkNotificationsResponse parses an HTTP response from a MarkNotificationsWithResponse call
+func ParseMarkNotificationsResponse(rsp *http.Response) (*MarkNotificationsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &MarkNotificationsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Marked
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest UnauthorizedResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCountNotificationsResponse parses an HTTP response from a CountNotificationsWithResponse call
+func ParseCountNotificationsResponse(rsp *http.Response) (*CountNotificationsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CountNotificationsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest NotificationCount
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest UnauthorizedResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseMarkNotificationResponse parses an HTTP response from a MarkNotificationWithResponse call
+func ParseMarkNotificationResponse(rsp *http.Response) (*MarkNotificationResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &MarkNotificationResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Marked
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest UnauthorizedResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest ErrorResponse

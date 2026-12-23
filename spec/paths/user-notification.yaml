@@ -1,0 +1,29 @@
+parameters:
+  - name: notification_id
+    in: path
+    required: true
+    schema: {type: string, format: uuid}
+patch:
+  operationId: markNotification
+  summary: Mark a notification read or done
+  description: |
+    Marks nothing (0) if something has happened since seen, or it isn't in your inbox.
+  tags: [notifications]
+  x-permission: user.notifications.write
+  x-surface: both
+  x-agent: allow
+  x-audit: {event: user.notifications.marked}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/MarkNotification'}
+  responses:
+    '200':
+      description: Whether it was marked.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/Marked'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '401': {$ref: '../openapi.yaml#/components/responses/UnauthorizedResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

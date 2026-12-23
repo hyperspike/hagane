@@ -45,6 +45,10 @@ tags:
       The code graph: files, symbols and the edges between them, built by
       Hagane for each branch head (docs/design/s5-graph.md). Reads need
       read access to the repo's contents, as the code pages do.
+  - name: notifications
+    description: |
+      Your inbox: the issues and pull requests that name you, ask for you, or
+      that you take part in or follow (docs/design/collaboration.md §3).
   - name: teams
     description: |
       Teams in an org. A team's members are members of the org, and the
@@ -421,6 +425,18 @@ paths:
     $ref: paths/user-avatar.yaml
   /user/orgs:
     $ref: paths/user-orgs.yaml
+  /user/notifications:
+    $ref: paths/user-notifications.yaml
+  /user/notifications/count:
+    $ref: paths/user-notifications-count.yaml
+  /user/notifications/{notification_id}:
+    $ref: paths/user-notification.yaml
+  /repos/{owner}/{repo}/subscription:
+    $ref: paths/repo-subscription.yaml
+  /repos/{owner}/{repo}/issues/{number}/subscription:
+    $ref: paths/repo-issue-subscription.yaml
+  /repos/{owner}/{repo}/mentionable:
+    $ref: paths/repo-mentionable.yaml
   /user/activity:
     $ref: paths/user-activity.yaml
   /users/{login}:
@@ -603,6 +619,7 @@ components:
             user:read: See who you are signed in as.
             user:profile: Set or remove your avatar.
             user:keys: See, add and remove your commit signing keys.
+            user:notifications: Read your inbox and mark what is in it.
             user:repos: Create your own repositories.
             user:tokens: See and revoke your personal tokens.
             approvals: See and decide agent approval requests.
@@ -1327,6 +1344,30 @@ components:
       $ref: components/issues.yaml#/UpdateMilestone
     Issue:
       $ref: components/issues.yaml#/Issue
+    NotificationReason:
+      $ref: components/notifications.yaml#/NotificationReason
+    NotificationState:
+      $ref: components/notifications.yaml#/NotificationState
+    Notification:
+      $ref: components/notifications.yaml#/Notification
+    NotificationPage:
+      $ref: components/notifications.yaml#/NotificationPage
+    NotificationCount:
+      $ref: components/notifications.yaml#/NotificationCount
+    MarkNotification:
+      $ref: components/notifications.yaml#/MarkNotification
+    Marked:
+      $ref: components/notifications.yaml#/Marked
+    RepoSubscription:
+      $ref: components/notifications.yaml#/RepoSubscription
+    IssueSubscription:
+      $ref: components/notifications.yaml#/IssueSubscription
+    IssueSubscriptionState:
+      $ref: components/notifications.yaml#/IssueSubscriptionState
+    Mentionable:
+      $ref: components/notifications.yaml#/Mentionable
+    MentionableList:
+      $ref: components/notifications.yaml#/MentionableList
     IssueLink:
       $ref: components/issues.yaml#/IssueLink
     IssuePage:

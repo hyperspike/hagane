@@ -1,6 +1,6 @@
 # Collaboration: references, mentions, notifications, templates, attachments, email
 
-*Design, 2026-12-23. C1 is built (00102, `internal/refs`, `internal/server/issue_refs.go`); the rest isn't yet. It fills the "Collaboration" row of the [gap document](../research/gitea-forgejo-gaps.md). Behaviour follows the [inventory](../research/inventory/issues.md) except where this says otherwise.*
+*Design, 2026-12-23. C1 (00102, `internal/refs`, `internal/server/issue_refs.go`) and C2 (00103, `internal/server/notifications.go`) are built; the rest isn't yet. It fills the "Collaboration" row of the [gap document](../research/gitea-forgejo-gaps.md). Behaviour follows the [inventory](../research/inventory/issues.md) except where this says otherwise.*
 
 ## 1. Decisions
 
@@ -40,18 +40,26 @@ References are read from issue and pull request bodies, comments, reviews and li
 | `mention`, `team_mention` | You, or a team you're in or that is above yours, are named |
 | `review_requested` | You or such a team are asked for a review |
 | `assigned` | You're assigned |
-| `author`, `participating` | Something happens on a thread you opened or commented on |
+| `author`, `participating` | Something happens on a thread you opened, or commented on, reviewed or are assigned to |
+| `subscribed` | You subscribed to the thread |
 | `watching` | You watch the repo |
 
 - **Who isn't notified:** whoever did it, anyone who can't read it, and anyone who has muted the thread.
+- **While a thread is unread it keeps its most personal reason,** in the table's order, however much happens after.
 - **Which events notify:** comments, reviews, closing, reopening, merging, assignment, review requests and mentions. Not label, milestone or title edits, and not pushes.
 - **An edit notifies only those it newly mentions.**
-- **Subscriptions:** a thread is subscribed or muted. A repo is `participating` (the default, decided 2026-12-23), `watching` or `ignored`. A direct mention unmutes nothing.
-- **Agents:** an agent has an inbox, read over the API and MCP, but gets only mentions, assignments and review requests. A post's mentions stop at 20 people and teams, and an agent's team mentions notify no one: an injected agent mustn't be able to page a company.
+- **Subscriptions:** a thread is subscribed or muted. A repo is `participating` (the default, decided 2026-12-23), `watching` or `ignored`. A direct mention unmutes nothing. A thread you subscribed to is heard of even in a repo you ignore.
+- **Teams:** only a team of the repo's own org can be mentioned, only by a person or bot of the repo's enterprise, and only the people in it (not bots or agents) are told.
+- **An agent's news goes to its person too:** what happens on a thread your agent opened reaches you, and so does what the agent itself does there.
+- **Agents:** an agent has an inbox, read over the API and MCP, but gets only mentions, assignments and review requests. A bot is the same. A post's mentions stop at 20 people and teams, and an agent's team mentions notify no one: an injected agent mustn't be able to page a company.
 
-**API:** `/user/notifications` (list, unread count, mark read, mark done) and `/repos/{owner}/{repo}/subscription` and `/issues/{number}/subscription`. Rows are visible only to their owner through RLS. Marking read is a write, so it declares `x-audit`, as every write must.
+**Who may read what** is one function, `hagane_reads_thread`, asked for each recipient as a notification is made. The inbox is then read under RLS, with the limits of the credential used, so a thread you can no longer read vanishes from it and from the count.
 
-**SPA:** a bell with an unread count, polled on focus and each minute like the activity feed; an inbox page; subscribe and mute in the sidebar; and completion for `@` and `#` in composers. `@` completion lists only people who can read the repo.
+**The worker** tells people and moves its cursor in one statement, so a crash or a second server tells nobody twice. It starts from the moment it is first run: nothing earlier is notified.
+
+**API:** `/user/notifications` (list, unread count, mark read, mark done) and `/repos/{owner}/{repo}/subscription` and `/issues/{number}/subscription`. Rows are visible only to their owner through RLS. Marking takes the time you had seen, so what came since stays unread. It is a write, so it declares `x-audit`, as every write must: opening an unread thread's page writes an audit record.
+
+**SPA:** a bell with an unread count, polled on focus and each minute like the activity feed; an inbox page; subscribe and mute in the sidebar; and completion for `@` and `#` in composers. `@` completion lists only people who can read the repo, and nobody to someone outside its enterprise.
 
 ## 4. Templates (C3)
 

@@ -4,6 +4,7 @@
 // folded. showPath heads it with the file and line (in the conversation).
 import { computed, ref, watch } from "vue";
 import type { PullReviewComment } from "@/api/types";
+import MarkdownInput from "@/components/MarkdownInput.vue";
 import Avatar from "@/components/Avatar.vue";
 import Icon from "@/components/Icon.vue";
 import RelTime from "@/components/RelTime.vue";
@@ -58,7 +59,7 @@ function reply() {
         </div>
         <form v-if="editing === c.id" class="edit" @submit.prevent="(emit('edit', c, edited), (editing = ''))">
           <label :for="`rce-${c.id}`" class="sr-only">Edit the comment</label>
-          <textarea :id="`rce-${c.id}`" v-model="edited" class="input" rows="3" />
+          <MarkdownInput :id="`rce-${c.id}`" v-model="edited" rows="3" />
           <div class="form-actions">
             <button type="submit" class="btn btn-small btn-primary" :disabled="busy || !edited.trim()">Save</button>
             <button type="button" class="btn btn-small" @click="editing = ''">Cancel</button>
@@ -74,7 +75,7 @@ function reply() {
       </article>
       <form v-if="canReply && !root.pending" class="reply" @submit.prevent="reply">
         <label :for="`rr-${root.id}`" class="sr-only">Reply</label>
-        <textarea :id="`rr-${root.id}`" v-model="draft" class="input" rows="2" placeholder="Reply" />
+        <MarkdownInput :id="`rr-${root.id}`" v-model="draft" rows="2" placeholder="Reply" />
         <div class="form-actions">
           <button type="submit" class="btn btn-small" :disabled="busy || !draft.trim()">Reply</button>
           <button v-if="root.viewer_can.resolve" type="button" class="btn btn-small" :disabled="busy" @click="emit('resolve', root, !root.resolved)">

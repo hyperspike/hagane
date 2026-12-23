@@ -4006,6 +4006,157 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/user/notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read your inbox
+         * @description The issues and pull requests something happened on that you should know
+         *     of, newest first, each once. Titles and states are as they are now, and
+         *     a thread you can no longer read isn't listed.
+         */
+        get: operations["listNotifications"];
+        /**
+         * Mark your whole inbox read or done
+         * @description All of it that had happened by seen.
+         */
+        put: operations["markNotifications"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/user/notifications/count": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Count your unread notifications
+         * @description For a badge. It counts to 99.
+         */
+        get: operations["countNotifications"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/user/notifications/{notification_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                notification_id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Mark a notification read or done
+         * @description Marks nothing (0) if something has happened since seen, or it isn't in your inbox.
+         */
+        patch: operations["markNotification"];
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/subscription": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * See what of a repository you are told of
+         * @description Your own choice; nobody else sees it.
+         */
+        get: operations["getRepoSubscription"];
+        /**
+         * Watch or ignore a repository
+         * @description For yourself. Only users subscribe.
+         */
+        put: operations["setRepoSubscription"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/issues/{number}/subscription": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * See whether you follow an issue or pull request
+         * @description Your own choice, and the state of your notification of it, if you have one.
+         */
+        get: operations["getIssueSubscription"];
+        /**
+         * Subscribe to or mute an issue or pull request
+         * @description For yourself. Only users subscribe.
+         */
+        put: operations["setIssueSubscription"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/mentionable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Complete a mention
+         * @description Whom you could mention here: people, bots and agents of the repo's
+         *     enterprise that can read it, then teams of its org, by the start of a
+         *     login or of a word of a name. Empty for anyone outside the enterprise.
+         */
+        get: operations["listMentionable"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/user/activity": {
         parameters: {
             query?: never;
@@ -7508,6 +7659,131 @@ export interface components {
                 comment: boolean;
                 delete: boolean;
             };
+        };
+        /**
+         * @description Why you were told, the most personal first: you were named; a team of
+         *     yours was; you, or a team of yours, were asked for a review; you were
+         *     assigned; you opened it; you commented, reviewed or are assigned; you
+         *     subscribed to it; you watch the repo.
+         * @enum {string}
+         */
+        NotificationReason: "mention" | "team_mention" | "review_requested" | "assigned" | "author" | "participating" | "subscribed" | "watching";
+        /** @enum {string} */
+        NotificationState: "unread" | "read" | "done";
+        /**
+         * @description An issue or pull request something happened on, once however much did.
+         *     New activity makes it unread again and moves it to the top.
+         */
+        Notification: {
+            /**
+             * Format: uuid
+             * @description The issue's or pull request's id.
+             */
+            id: string;
+            reason: components["schemas"]["NotificationReason"];
+            state: components["schemas"]["NotificationState"];
+            /**
+             * @description The newest event's type, as in listRepoEvents.
+             * @example issue_comment.created
+             */
+            event: string;
+            actor: components["schemas"]["PrincipalRef"];
+            /**
+             * Format: date-time
+             * @description When the newest event happened.
+             */
+            updated_at: string;
+            /**
+             * Format: uuid
+             * @description The comment it was, if one.
+             */
+            comment_id?: string;
+            /**
+             * Format: uuid
+             * @description The review it was, if one.
+             */
+            review_id?: string;
+            /**
+             * Format: uuid
+             * @description The line comment it was, if one.
+             */
+            review_comment_id?: string;
+            /** @example acme/widgets */
+            repository: string;
+            /** Format: int64 */
+            number: number;
+            /** @description As it is now. */
+            title: string;
+            pull_request: boolean;
+            issue_state: components["schemas"]["IssueState"];
+            state_reason?: components["schemas"]["StateReason"];
+            merged: boolean;
+            draft: boolean;
+        };
+        NotificationPage: {
+            items: components["schemas"]["Notification"][];
+            next_cursor?: string;
+        };
+        NotificationCount: {
+            /** @description At most 99. */
+            unread: number;
+            /** @description There are more than that. */
+            more: boolean;
+        };
+        MarkNotification: {
+            /** @enum {string} */
+            state: "read" | "done";
+            /**
+             * Format: date-time
+             * @description The updated_at you saw (for all of them, the newest one's). What
+             *     happened since stays unread.
+             */
+            seen: string;
+        };
+        Marked: {
+            /**
+             * Format: int64
+             * @description How many were marked.
+             */
+            marked: number;
+        };
+        RepoSubscription: {
+            /**
+             * @description participating, the default: you're told when you're named, assigned
+             *     or asked for a review, and of threads you take part in. watching:
+             *     of every thread. ignored: of nothing here, except threads you
+             *     subscribed to.
+             * @enum {string}
+             */
+            level: "participating" | "watching" | "ignored";
+        };
+        IssueSubscription: {
+            /**
+             * @description default: as the repo's subscription says. subscribed: you're told of
+             *     all that happens on it. muted: of nothing, even when you're named.
+             * @enum {string}
+             */
+            level: "default" | "subscribed" | "muted";
+        };
+        IssueSubscriptionState: {
+            /** @enum {string} */
+            level: "default" | "subscribed" | "muted";
+            notification?: components["schemas"]["NotificationState"];
+            /**
+             * Format: date-time
+             * @description Your notification's updated_at, to mark it read with.
+             */
+            notified_at?: string;
+        };
+        Mentionable: {
+            /** @description What to write after the @; org/slug for a team. */
+            login: string;
+            name: string;
+            /** @enum {string} */
+            kind: "user" | "bot" | "agent" | "team";
+        };
+        MentionableList: {
+            items: components["schemas"]["Mentionable"][];
         };
         /** @description An issue or a pull request, of this repo or another. */
         IssueLink: {
@@ -17488,6 +17764,262 @@ export interface operations {
             };
             400: components["responses"]["BadRequestResponse"];
             401: components["responses"]["UnauthorizedResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listNotifications: {
+        parameters: {
+            query?: {
+                /** @description inbox (the default) is what isn't done: unread and read. */
+                state?: "inbox" | "unread" | "done";
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["CursorParam"];
+                limit?: components["parameters"]["LimitParam"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of your inbox. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationPage"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            401: components["responses"]["UnauthorizedResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    markNotifications: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MarkNotification"];
+            };
+        };
+        responses: {
+            /** @description How many were marked. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Marked"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            401: components["responses"]["UnauthorizedResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    countNotifications: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description How many are unread. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationCount"];
+                };
+            };
+            401: components["responses"]["UnauthorizedResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    markNotification: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                notification_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MarkNotification"];
+            };
+        };
+        responses: {
+            /** @description Whether it was marked. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Marked"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            401: components["responses"]["UnauthorizedResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getRepoSubscription: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Your subscription. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepoSubscription"];
+                };
+            };
+            401: components["responses"]["UnauthorizedResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    setRepoSubscription: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RepoSubscription"];
+            };
+        };
+        responses: {
+            /** @description Your subscription. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepoSubscription"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            401: components["responses"]["UnauthorizedResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getIssueSubscription: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Your subscription. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueSubscriptionState"];
+                };
+            };
+            401: components["responses"]["UnauthorizedResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    setIssueSubscription: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IssueSubscription"];
+            };
+        };
+        responses: {
+            /** @description Your subscription. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueSubscriptionState"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            401: components["responses"]["UnauthorizedResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listMentionable: {
+        parameters: {
+            query?: {
+                q?: string;
+            };
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A few matches, by login. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MentionableList"];
+                };
+            };
+            401: components["responses"]["UnauthorizedResponse"];
+            404: components["responses"]["NotFoundResponse"];
             default: components["responses"]["ErrorResponse"];
         };
     };

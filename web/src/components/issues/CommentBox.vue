@@ -3,6 +3,7 @@
 // reactions, and edit and delete for those who may.
 import { ref } from "vue";
 import type { PrincipalRef, ReactionContent } from "@/api/types";
+import MarkdownInput from "@/components/MarkdownInput.vue";
 import Avatar from "@/components/Avatar.vue";
 import RelTime from "@/components/RelTime.vue";
 import SafeHtml from "@/components/SafeHtml.vue";
@@ -60,7 +61,7 @@ function save() {
     <div class="body">
       <form v-if="editing" class="edit" @submit.prevent="save">
         <label :for="`${id}-edit`" class="sr-only">Edit the text</label>
-        <textarea :id="`${id}-edit`" v-model="draft" class="input" rows="8" />
+        <MarkdownInput :id="`${id}-edit`" v-model="draft" rows="8" />
         <div class="form-actions">
           <button type="submit" class="btn btn-primary btn-small" :disabled="busy || !draft.trim()">Save</button>
           <button type="button" class="btn btn-small" @click="editing = false">Cancel</button>
