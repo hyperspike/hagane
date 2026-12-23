@@ -178,6 +178,10 @@ build: web ## Build bin/hagane, with the SPA, and the code graph's bin/codeboard
 	go build -o bin/codeboard ./cmd/codeboard
 	go build -o bin/codeboard-shim ./cmd/codeboard-shim
 
+.PHONY: build-onnx
+build-onnx: web ## Build bin/hagane able to embed in process (HAGANE_ONNX_MODEL_DIR): cgo, the onnx tag, and onnxruntime 1.31's shared library at run time.
+	CGO_ENABLED=1 go build -tags onnx -o bin/hagane ./cmd/hagane
+
 .PHONY: docs
 docs: ## Build the docs site (needs mdbook).
 	$(MAKE) -C docs docs

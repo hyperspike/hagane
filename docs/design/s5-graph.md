@@ -154,7 +154,7 @@ type Grants struct {
   - A node's `external_uses` (`getGraphNode`) names each dependency symbol it uses, and the node in the dependency's graph it resolved to.
 - **Analytics and embeddings run beside it,** as Codeboard's worker processes did, each when its role's DSN is set:
   - `HAGANE_GRAPH_ANALYTICS_DATABASE_URL`, as `codeboard_graph`, computes hub scores, communities and the stored report;
-  - `HAGANE_GRAPH_WORKER_DATABASE_URL`, as `codeboard_worker`, embeds symbols with `HAGANE_OLLAMA_URL`'s model. That model must be registered in the graph database first (`hagane graph add-model`, or codeboard's `embeddings add-model`), and each ingest then queues its embedding job. When the worker starts, it queues jobs for graphs built before that.
+  - `HAGANE_GRAPH_WORKER_DATABASE_URL`, as `codeboard_worker`, embeds symbols with `HAGANE_OLLAMA_URL`'s model. That model must be registered in the graph database first (`hagane graph add-model`, or codeboard's `embeddings add-model`), and each ingest then queues its embedding job. When the worker starts, it queues jobs for graphs built before that. Instead of an Ollama, `HAGANE_ONNX_MODEL_DIR` embeds in process with an ONNX model there (bge-small-en-v1.5 by default), in a binary from `make build-onnx` with onnxruntime 1.31's shared library; one provider then serves queries and the worker.
 - **Not yet:** extracting only what changed. Extractors resolve over the whole tree; caching each file's parse by blob would need every extractor split into a parse and a resolve step. It waits until builds of large repos are slow: extracting is the small part of a build today (above).
 
 ### 3.3 What G6 decided: review tiers

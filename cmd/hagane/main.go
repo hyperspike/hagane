@@ -44,6 +44,7 @@
 //	HAGANE_GRAPH_WORKER_DATABASE_URL
 //	                             the code graph's DSN as codeboard_worker, to
 //	                             embed symbols with HAGANE_OLLAMA_URL's model
+//	                             (or HAGANE_ONNX_MODEL_DIR's)
 //	HAGANE_GRAPH_REFERENCE_DATABASE_URL
 //	                             the code graph's DSN as codeboard_reference, to
 //	                             fetch the public packages repos use (Go, Cargo,
@@ -59,6 +60,11 @@
 //	                             OTEL_EXPORTER_OTLP_TRACES_ENDPOINT; with the
 //	                             other standard OTEL_ variables); unset, spans
 //	                             go nowhere (internal/tracing)
+//	HAGANE_ONNX_MODEL_DIR        instead of Ollama, embed in process with the
+//	                             ONNX model there (model.onnx, vocab.txt), in
+//	                             a binary built with make build-onnx; see
+//	                             cmd/hagane/embeddings.go for the HAGANE_ONNX_
+//	                             settings
 //	HAGANE_OLLAMA_URL            an Ollama for semantic code search's query
 //	                             embeddings; unset, searchGraphSemantic is 503
 //	HAGANE_EMBEDDING_MODEL       the model the graph's symbols were embedded
@@ -399,7 +405,7 @@ func graphWorkers(ctx context.Context, p embeddings.EmbeddingProvider, hagane *p
 	if os.Getenv("HAGANE_GRAPH_WORKER_DATABASE_URL") != "" {
 		if p == nil {
 			stop()
-			return nil, errors.New("HAGANE_GRAPH_WORKER_DATABASE_URL embeds symbols, and needs HAGANE_OLLAMA_URL")
+			return nil, errors.New("HAGANE_GRAPH_WORKER_DATABASE_URL embeds symbols, and needs HAGANE_OLLAMA_URL or HAGANE_ONNX_MODEL_DIR")
 		}
 		pool, err := open("HAGANE_GRAPH_WORKER_DATABASE_URL", graphdb.RoleWorker)
 		if err != nil {
@@ -557,46 +563,6 @@ func referenceWorker(ctx context.Context, pool *pgxpool.Pool) (*reference.Worker
 		}
 	}
 	return w, nil
-}
-
-// semantic embeds semantic search's queries with HAGANE_OLLAMA_URL's
-// HAGANE_EMBEDDING_MODEL, which must be the model the graph's symbols were
-// embedded with: no provider, and no semantic search, without the URL.
-// The second provider is the embedding worker's: uncached, since a
-// symbol's text is embedded once, and with longer to answer a batch.
-func semantic() (codegraph.Semantic, embeddings.EmbeddingProvider, error) {
-	url := os.Getenv("HAGANE_OLLAMA_URL")
-	if url == "" {
-		return codegraph.Semantic{}, nil, nil
-	}
-	name := os.Getenv("HAGANE_EMBEDDING_MODEL")
-	if name == "" {
-		name = "nomic-embed-text"
-	}
-	m, minSim := embeddings.Model{Name: name}, 0.0
-	if known, ok := embeddings.KnownModel(name); ok {
-		m, minSim = known.Model, known.CodeMinSimilarity
-	}
-	p, err := embeddings.NewOllama(url, m, &http.Client{Timeout: 30 * time.Second, Transport: tracing.Transport(nil)})
-	if err != nil {
-		return codegraph.Semantic{}, nil, fmt.Errorf("HAGANE_OLLAMA_URL: %w", err)
-	}
-	// 32 texts a call: on a busy CPU, such as the demo's, one takes a
-	// minute or more.
-	batches, err := embeddings.NewOllama(url, m, &http.Client{Timeout: 3 * time.Minute, Transport: tracing.Transport(nil)})
-	if err != nil {
-		return codegraph.Semantic{}, nil, fmt.Errorf("HAGANE_OLLAMA_URL: %w", err)
-	}
-	var wait time.Duration
-	if v := os.Getenv("HAGANE_EMBEDDING_QUERY_TIMEOUT"); v != "" {
-		if wait, err = time.ParseDuration(v); err != nil || wait <= 0 {
-			return codegraph.Semantic{}, nil, fmt.Errorf("HAGANE_EMBEDDING_QUERY_TIMEOUT: want a duration such as 10s, got %q", v)
-		}
-	}
-	slog.Info("semantic code search", "model", name)
-	// A search across repos asks for its query's embedding once per repo.
-	cached := embeddings.NewQueryCache(p, 1024, 10*time.Minute)
-	return codegraph.Semantic{Provider: cached, MinSimilarity: minSim, QueryTimeout: wait, Logger: slog.Default()}, batches, nil
 }
 
 // issueSimilarity is the least similarity a semantic issue match has to a
