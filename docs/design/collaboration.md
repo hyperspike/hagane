@@ -1,0 +1,91 @@
+# Collaboration: references, mentions, notifications, templates, attachments, email
+
+*Design, 2026-12-23. Nothing here is built yet. It fills the "Collaboration" row of the [gap document](../research/gitea-forgejo-gaps.md). Behaviour follows the [inventory](../research/inventory/issues.md) except where this says otherwise.*
+
+## 1. Decisions
+
+- **One parser.** `internal/refs` reads a Markdown body and returns its references, closing keywords and mentions. It walks goldmark's AST, so nothing inside code or an existing link counts. Links in rendered bodies, cross-references, closing and notifications all use it.
+- **Every derived thing is checked against its reader, when it is read.** A cross-reference, a notification, its title and an email are shown or sent only if the recipient can read the source at that moment. A reference to something you can't read looks exactly like a reference to something that doesn't exist: plain text.
+- **Mentioning gives no access.** Someone who can't read the repo isn't notified, and the author isn't told.
+- **Notifications come from the outbox,** through a worker with its own cursor, as webhooks and Actions do. A request never waits for its fan-out.
+- **Titles and excerpts are read live,** as in the [activity feed](activity.md), so deleted text doesn't live on in an inbox. Email can't be recalled; §6 deals with that.
+
+## 2. References and closing keywords (C1)
+
+**Syntax:** `#12`, `!12`, `owner/repo#12`, this server's own issue and pull request URLs, `@login` and `@org/team`. Closing: `close[sd]`, `fix(es|ed)` and `resolve[sd]`, in any case, with an optional colon, right before a reference.
+
+**Storage:** `issue_refs` has the source (an issue or pull request, and the comment if it was one), the target, who wrote it, whether it closes, and when. A row is written only if the author can read the target. Editing the source replaces its rows; deleting it removes them.
+
+**The target's timeline** gains a `referenced` entry, read from `issue_refs` rather than copied into `issue_events`: the author of a reference may have no write access to the target, and each viewer must be able to read the source.
+
+**Closing** happens when a pull request merges into the default branch, from its description and its commits' messages, and when a commit is pushed to the default branch.
+- It is authorized **when it closes, as whoever merges or pushes**: they need `repo.issues.triage` on the target's repo, or to be the issue's author. Otherwise the reference stays and nothing closes. What the pull request's author could do doesn't matter.
+- Auto-merge and the queue close as whoever enabled or queued it, with the limits of the credential they used.
+- Another repo's issue can be closed, by the same test there, but not one in another enterprise.
+- A failure to close never fails the merge.
+- `reopen` keywords are not supported. GitHub has none, and they surprise people.
+
+**A pull request lists what it will close,** and an issue lists the open pull requests that would close it.
+
+## 3. Notifications and mentions (C2)
+
+**An inbox thread is one row per person and issue or pull request,** moved to the top by new activity. It has a reason, unread or read, and done.
+
+| Reason | When |
+|---|---|
+| `mention`, `team_mention` | You, or a team you're in or that is above yours, are named |
+| `review_requested` | You or such a team are asked for a review |
+| `assigned` | You're assigned |
+| `author`, `participating` | Something happens on a thread you opened or commented on |
+| `watching` | You watch the repo |
+
+- **Who isn't notified:** whoever did it, anyone who can't read it, and anyone who has muted the thread.
+- **Which events notify:** comments, reviews, closing, reopening, merging, assignment, review requests and mentions. Not label, milestone or title edits, and not pushes.
+- **An edit notifies only those it newly mentions.**
+- **Subscriptions:** a thread is subscribed or muted. A repo is `participating` (the default), `watching` or `ignored`. A direct mention unmutes nothing.
+- **Agents:** an agent has an inbox, read over the API and MCP, but gets only mentions, assignments and review requests. A post's mentions stop at 20 people and teams, and an agent's team mentions notify no one: an injected agent mustn't be able to page a company.
+
+**API:** `/user/notifications` (list, unread count, mark read, mark done) and `/repos/{owner}/{repo}/subscription` and `/issues/{number}/subscription`. Rows are visible only to their owner through RLS. Marking read is a write, so it declares `x-audit`, as every write must.
+
+**SPA:** a bell with an unread count, polled on focus and each minute like the activity feed; an inbox page; subscribe and mute in the sidebar; and completion for `@` and `#` in composers. `@` completion lists only people who can read the repo.
+
+## 4. Templates (C3)
+
+- Read from the default branch, in the first of `.hagane`, `.forgejo`, `.gitea`, `.github`, the root and `docs` that has them.
+- **Issues:** Markdown with front matter (`name`, `about`, `title`, `labels`, `assignees`), YAML forms (`markdown`, `input`, `textarea`, `dropdown`, `checkboxes`), and `config.yml` (`blank_issues_enabled`, `contact_links`).
+- **Pull requests:** `PULL_REQUEST_TEMPLATE.md`, filled into the description.
+- A form's answers become a Markdown body in the SPA. The server parses and validates the template and returns it as data, so no template text is ever HTML.
+- A template's labels are applied even when the author can't triage, because someone with push access chose them. Its assignees are too, if they can read the repo.
+- A broken template is listed with its error, not hidden.
+
+## 5. Attachments (C4)
+
+- **Upload** to a repo, then link from the body. Bytes go to the blob store (`HAGANE_BLOB_URL`), and without one the feature is off.
+- **Who may read one:** whoever can read the issue it hangs on, checked on every request. There are no secret URLs. This is stricter than GitHub was for years, where an attachment's URL was enough.
+- **Before it is linked,** only its uploader can read it, and it is deleted after 24 hours.
+- **Serving:** the user-content domain doesn't exist yet, so attachments come from the forge's own origin, with raw files' headers (`sandbox`, `nosniff`). Only PNG, JPEG, GIF and WebP, checked by their bytes, are shown inline. Everything else, SVG and HTML included, is a download.
+- **Limits:** 25 MiB a file, 10 to a post, and a quota per repo.
+- Uploads are audited. A repo's purge takes its attachments, and legal hold keeps them.
+
+## 6. Email (C5)
+
+- **Last, because it only delivers what C2 decides.** An email is another way to receive an inbox thread, with the same rules.
+- **Transport:** SMTP (`HAGANE_SMTP_URL`), and off when unset. No provider APIs.
+- **Addresses** come from the identity provider: SCIM, which we store, and OIDC's `email` when `email_verified` is true, which we don't store yet. People can't type one in, so mail about private code can't be pointed at a personal account.
+- **Permission is checked again just before sending,** after a two-minute delay that also batches quick edits and drops anything read meanwhile.
+- **Content** is an org setting: `full` (the text), or `link` (who, where and why, with no title or text).
+- **Preferences:** by reason. Mentions, assignments and review requests are on by default; the rest are off.
+- `List-Unsubscribe` mutes the thread in one click with a signed link that can do only that. Threading headers keep a conversation together.
+- **Not in v1:** replying by email. It is a way to write to the forge with no sign-in.
+
+## 7. Build order
+
+| Slice | What | Depends on |
+|---|---|---|
+| **C1** | References, links, closing keywords | – |
+| **C2** | Mentions, inbox, subscriptions, completion | C1's parser |
+| **C3** | Issue and pull request templates | – |
+| **C4** | Attachments | The blob store |
+| **C5** | Email | C2, stored OIDC addresses |
+
+Each slice includes its API, SPA and tests, and lands on its own.
