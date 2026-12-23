@@ -286,6 +286,9 @@ func (t *translation) web(path string) string {
 }
 
 func (t *translation) api(path string) string {
+	if t.gitea {
+		return t.base + GiteaPath + "/api/v1/repos/" + t.ctx.Repo.fullName() + path
+	}
 	return t.base + "/api/v1/repos/" + t.ctx.Repo.fullName() + path
 }
 
@@ -296,9 +299,13 @@ func (t *translation) repo(r *repoInfo) obj {
 		kind = "user"
 	}
 	private := r.Visibility != "public"
+	api := t.base
+	if t.gitea {
+		api += GiteaPath
+	}
 	o := obj{"id": numID(r.ID), "name": r.Name, "full_name": r.fullName(), "owner": t.owner(r.Owner.Login, r.Owner.Name, kind),
 		"private": private, "description": r.Description, "fork": r.Fork, "html_url": html,
-		"url": t.base + "/api/v1/repos/" + r.fullName(), "clone_url": html + ".git", "default_branch": r.DefaultBranch,
+		"url": api + "/api/v1/repos/" + r.fullName(), "clone_url": html + ".git", "default_branch": r.DefaultBranch,
 		"archived": r.Archived, "created_at": optTime(r.CreatedAt), "updated_at": optTime(r.UpdatedAt)}
 	if t.gitea {
 		o["internal"], o["empty"], o["mirror"], o["template"] = r.Visibility == "internal", false, false, false
@@ -430,6 +437,13 @@ func (t *translation) release(action string) ([]message, error) {
 	if err := t.field("release", &r); err != nil {
 		return nil, err
 	}
+	if t.gitea && action == "edited" {
+		action = "updated"
+	}
+	return []message{t.event("release", "", obj{"action": action, "release": t.releaseObj(r)})}, nil
+}
+
+func (t *translation) releaseObj(r api.Release) obj {
 	name, target := r.Title, r.Target
 	if name == "" {
 		name = r.Tag
@@ -442,7 +456,10 @@ func (t *translation) release(action string) ([]message, error) {
 	for i, a := range r.Assets {
 		assets[i] = obj{"id": numID(a.Id.String()), "name": a.Name, "size": a.Size, "download_count": 0, "created_at": optTime(a.CreatedAt),
 			"browser_download_url": t.api("/tags/" + tag + "/release/assets/" + url.PathEscape(a.Name))}
-		if !t.gitea {
+		if t.gitea {
+			assets[i]["uuid"] = a.Id.String()
+			assets[i]["browser_download_url"] = t.base + GiteaPath + "/" + t.ctx.Repo.fullName() + "/releases/download/" + tag + "/" + url.PathEscape(a.Name)
+		} else {
 			assets[i]["digest"], assets[i]["state"] = "sha256:"+a.Sha256, "uploaded"
 			assets[i]["content_type"], assets[i]["uploader"] = "application/octet-stream", t.person(a.Uploader)
 		}
@@ -452,13 +469,10 @@ func (t *translation) release(action string) ([]message, error) {
 		"url": t.api("/releases/" + r.Id.String()), "html_url": t.web("/releases/tag/" + tag), "assets": assets,
 		"tarball_url": nil, "zipball_url": nil}
 	if !r.Draft {
-		src := t.api("/archive?ref=" + url.QueryEscape("refs/tags/"+r.Tag) + "&format=")
+		src := t.base + "/api/v1/repos/" + t.ctx.Repo.fullName() + "/archive?ref=" + url.QueryEscape("refs/tags/"+r.Tag) + "&format="
 		o["tarball_url"], o["zipball_url"] = src+"tar.gz", src+"zip"
 	}
-	if t.gitea && action == "edited" {
-		action = "updated"
-	}
-	return []message{t.event("release", "", obj{"action": action, "release": o})}, nil
+	return o
 }
 
 // --- issues and pull requests ---
@@ -739,6 +753,18 @@ func (t *translation) issueEvent(action string) ([]message, error) {
 	return []message{t.event("issues", typ("issue_"), extra)}, nil
 }
 
+func (t *translation) commentObj(c api.IssueComment, page string) obj {
+	o := obj{"id": numID(c.Id.String()), "body": c.Body, "user": t.person(c.Author), "created_at": optTime(c.CreatedAt),
+		"updated_at": optTime(c.UpdatedAt), "html_url": page + "#comment-" + c.Id.String()}
+	if t.gitea {
+		o["issue_url"], o["pull_request_url"] = page, ""
+		if t.ctx.IsPull {
+			o["issue_url"], o["pull_request_url"] = "", page
+		}
+	}
+	return o
+}
+
 func (t *translation) comment(action string) ([]message, error) {
 	var c api.IssueComment
 	if err := t.field("comment", &c); err != nil {
@@ -746,17 +772,16 @@ func (t *translation) comment(action string) ([]message, error) {
 	}
 	is := t.issueObj()
 	page := is["html_url"].(string)
-	o := obj{"id": numID(c.Id.String()), "body": c.Body, "user": t.person(c.Author), "created_at": optTime(c.CreatedAt),
-		"updated_at": optTime(c.UpdatedAt), "html_url": page + "#comment-" + c.Id.String()}
+	o := t.commentObj(c, page)
 	b := obj{"action": action, "issue": is, "comment": o}
 	if action == "edited" {
 		b["changes"] = t.changes()
 	}
 	typ := ""
 	if t.gitea {
-		b["is_pull"], o["issue_url"], o["pull_request_url"] = t.ctx.IsPull, page, ""
+		b["is_pull"] = t.ctx.IsPull
 		if t.ctx.IsPull {
-			typ, o["issue_url"], o["pull_request_url"] = "pull_request_comment", "", page
+			typ = "pull_request_comment"
 			if t.pull.Head.Ref != "" {
 				b["pull_request"] = t.pullObj()
 			}

@@ -1090,6 +1090,16 @@ components:
       in: query
       description: The head branch.
       schema: {type: string, maxLength: 255}
+    PullSortParam:
+      name: sort
+      in: query
+      description: Newest first, or the most recently updated first.
+      schema: {type: string, enum: [created, updated], default: created, x-enum-varnames: [PullSortCreated, PullSortUpdated]}
+    CountParam:
+      name: count
+      in: query
+      description: Also say how many match in all, as `total_count`.
+      schema: {type: boolean, default: false}
     PullDraftFilterParam:
       name: draft
       in: query

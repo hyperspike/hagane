@@ -9071,6 +9071,11 @@
           "description": "Only confidential issues (true), or only the others (false).",
           "type": "boolean"
         },
+        "count": {
+          "default": false,
+          "description": "Also say how many match in all, as `total_count`.",
+          "type": "boolean"
+        },
         "cursor": {
           "description": "Opaque cursor from a previous page's `next_cursor`.",
           "maxLength": 512,
@@ -9166,6 +9171,10 @@
         "confidential": {
           "in": "query",
           "name": "confidential"
+        },
+        "count": {
+          "in": "query",
+          "name": "count"
         },
         "cursor": {
           "in": "query",
@@ -10307,7 +10316,7 @@
   {
     "name": "list_pulls",
     "title": "List pull requests",
-    "description": "List pull requests. Newest first. Only getPull compares the branches: here commits, behind,\nchanged_files, additions and deletions are 0, and mergeable is absent.",
+    "description": "List pull requests. Newest first by default. Only getPull compares the branches: here commits, behind,\nchanged_files, additions and deletions are 0, and mergeable is absent.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -10320,6 +10329,11 @@
           "description": "The base branch.",
           "maxLength": 255,
           "type": "string"
+        },
+        "count": {
+          "default": false,
+          "description": "Also say how many match in all, as `total_count`.",
+          "type": "boolean"
         },
         "cursor": {
           "description": "Opaque cursor from a previous page's `next_cursor`.",
@@ -10348,6 +10362,15 @@
         },
         "repo": {
           "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        },
+        "sort": {
+          "default": "created",
+          "description": "Newest first, or the most recently updated first.",
+          "enum": [
+            "created",
+            "updated"
+          ],
           "type": "string"
         },
         "state": {
@@ -10383,6 +10406,10 @@
           "in": "query",
           "name": "base"
         },
+        "count": {
+          "in": "query",
+          "name": "count"
+        },
         "cursor": {
           "in": "query",
           "name": "cursor"
@@ -10406,6 +10433,10 @@
         "repo": {
           "in": "path",
           "name": "repo"
+        },
+        "sort": {
+          "in": "query",
+          "name": "sort"
         },
         "state": {
           "in": "query",

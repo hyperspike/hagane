@@ -2659,7 +2659,7 @@ export interface paths {
         };
         /**
          * List pull requests
-         * @description Newest first. Only getPull compares the branches: here commits, behind,
+         * @description Newest first by default. Only getPull compares the branches: here commits, behind,
          *     changed_files, additions and deletions are 0, and mergeable is absent.
          */
         get: operations["listPulls"];
@@ -7674,6 +7674,8 @@ export interface components {
         PullPage: {
             items: components["schemas"]["Pull"][];
             next_cursor?: string | null;
+            /** @description How many match in all: only with count. */
+            total_count?: number;
         };
         CreatePull: {
             title: string;
@@ -9134,6 +9136,8 @@ export interface components {
         IssuePage: {
             items: components["schemas"]["Issue"][];
             next_cursor?: string | null;
+            /** @description How many match in all: only with count. */
+            total_count?: number;
         };
         CreateIssue: {
             title: string;
@@ -12645,6 +12649,10 @@ export interface components {
         PullBaseFilterParam: string;
         /** @description The head branch. */
         PullHeadFilterParam: string;
+        /** @description Newest first, or the most recently updated first. */
+        PullSortParam: "created" | "updated";
+        /** @description Also say how many match in all, as `total_count`. */
+        CountParam: boolean;
         /** @description Only drafts (true) or only ready ones (false). */
         PullDraftFilterParam: boolean;
         RunnerIDParam: number;
@@ -16868,6 +16876,8 @@ export interface operations {
                 /** @description created and updated sort by time, comments by the number of comments. A text query sorts by relevance unless sort is given. */
                 sort?: components["parameters"]["IssueSortParam"];
                 direction?: components["parameters"]["DirectionParam"];
+                /** @description Also say how many match in all, as `total_count`. */
+                count?: components["parameters"]["CountParam"];
                 /** @description Opaque cursor from a previous page's `next_cursor`. */
                 cursor?: components["parameters"]["CursorParam"];
                 limit?: components["parameters"]["LimitParam"];
@@ -17879,6 +17889,10 @@ export interface operations {
                 author?: components["parameters"]["IssueAuthorFilterParam"];
                 /** @description Only drafts (true) or only ready ones (false). */
                 draft?: components["parameters"]["PullDraftFilterParam"];
+                /** @description Newest first, or the most recently updated first. */
+                sort?: components["parameters"]["PullSortParam"];
+                /** @description Also say how many match in all, as `total_count`. */
+                count?: components["parameters"]["CountParam"];
                 /** @description Opaque cursor from a previous page's `next_cursor`. */
                 cursor?: components["parameters"]["CursorParam"];
                 limit?: components["parameters"]["LimitParam"];

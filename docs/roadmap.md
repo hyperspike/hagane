@@ -43,8 +43,8 @@ What Hagane still lacks, and a proposed order for building it. It covers what Gi
 | Wiki | Both have it | M | Later; a repo plus Markdown |
 | Mermaid and maths in Markdown | Both have them | S | Later |
 | Pull and push mirrors of repos | Both have them | M | Later; imports already fetch through gitdb |
-| A REST API that Gitea's tools can call | Gitea's is what they call | M | Now ([design](design/tool-compat.md)): Renovate, Argo CD, Flux |
-| API tokens as git passwords | Both have it | S | Now, with the above |
+| A REST API that Gitea's tools can call | Gitea's is what they call | M | Built for Renovate, Argo CD, Flux and forgejo-release ([design](design/tool-compat.md)). Woodpecker, which needs OAuth apps, when someone asks |
+| API tokens as git passwords | Both have it | S | Built, with the above |
 | Release notifications, download counts | Counts, both | S | Later |
 | Confidential comments (P3) | Neither | S | With importers M5 |
 | Translations | Both have many | M | Later; no i18n plumbing found in the SPA, though the architecture called for it from day one |

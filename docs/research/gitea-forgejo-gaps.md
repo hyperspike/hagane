@@ -49,7 +49,7 @@ All three were fixed on 2026-12-22.
 
 **2. Users couldn't create API tokens.** They now do, at `/settings/tokens`: scoped, always expiring, and made only from a signed-in session (00097).
 
-**3. Webhooks sent only Hagane's own JSON.** A hook's `format` can now be `github` or `gitea` (00098). This covers tools that only receive webhooks, such as Argo CD. Woodpecker and Renovate also call Gitea's or GitHub's REST API, which Hagane doesn't serve, so they need drivers of their own or a compatible API. Commits in a push don't list their changed files yet.
+**3. Webhooks sent only Hagane's own JSON.** A hook's `format` can now be `github` or `gitea` (00098). This covers tools that only receive webhooks, such as Argo CD. Renovate, Argo CD, Flux and forgejo-release also call Gitea's REST API: Hagane serves the part they use at `/compat/gitea` (`docs/design/tool-compat.md`). Woodpecker needs OAuth sign-in too, which isn't built. Commits in a push don't list their changed files yet.
 
 ### Needed for daily use
 

@@ -169,6 +169,7 @@ IssuePage:
   properties:
     items: {type: array, items: {$ref: '#/Issue'}}
     next_cursor: {type: string, nullable: true}
+    total_count: {type: integer, description: 'How many match in all: only with count.', x-go-type-skip-optional-pointer: false}
 CreateIssue:
   type: object
   required: [title]

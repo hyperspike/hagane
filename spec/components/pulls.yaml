@@ -93,6 +93,7 @@ PullPage:
   properties:
     items: {type: array, items: {$ref: '#/Pull'}}
     next_cursor: {type: string, nullable: true}
+    total_count: {type: integer, description: 'How many match in all: only with count.', x-go-type-skip-optional-pointer: false}
 CreatePull:
   type: object
   required: [title, head, base]

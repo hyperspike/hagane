@@ -191,6 +191,12 @@ The enterprise's owners also keep **bots of the enterprise's own** (`/api/v1/ent
 
 **Git over HTTPS at Hagane's URL.** With `HAGANE_GITDB_GIT_URL` (gitdb's smart-HTTP router), Hagane serves git at `/{owner}/{repo}.git` (each repository's `clone_url`), or without `.git` as `actions/checkout` asks, by proxy. Credentials gitdb accepts pass through. A personal or bot API token works as the password, or as the user name with the password empty or `x-oauth-basic`: Hagane exchanges it, request by request, for a five-minute git token of its principal, scoped to that repo and read-only unless the token may push. Agents' tokens are refused. A job's token is exchanged, request by request, for a five-minute git token of the Actions bot, scoped to the task's repo and read-only unless the job may push; the job never holds it, so its git access ends with its task. gitdb asks Hagane about the bot as about anyone: on a repo, it may do what the tasks running there may, and pushes go through rulesets. The bot's gitdb user is made and linked on its first clone. `TestRealCheckout` runs `actions/checkout@v4` on both runners; it fetches the action from GitHub, so it runs only with `HAGANE_TEST_NETWORK=1`.
 
+**Tools made for Gitea.** `/compat/gitea/api/v1` serves the part of Gitea's API that Renovate, Argo CD's ApplicationSets, Flux's notifications and forgejo-release call, each call becoming Hagane's own with the caller's token (`internal/giteacompat`, `docs/design/tool-compat.md`).
+- **Renovate:** `RENOVATE_PLATFORM=gitea`, `RENOVATE_ENDPOINT=https://forge.example/compat/gitea/api/v1/`, and a person's or bot's API token. It needs git over HTTPS, above.
+- **Argo CD:** `api: https://forge.example/compat/gitea` in the `gitea` generator.
+- **forgejo-release:** `url: https://forge.example/compat/gitea`; the job needs `repo.releases.write`.
+- **Flux** can't be given a path. Set `HAGANE_GITEA_HOST=gitea.forge.example`, a second name for the same server, and give the `gitea` provider `address: https://gitea.forge.example/{owner}/{repo}`.
+
 **Transfers.** A repo moves to another org of its enterprise in two steps, as in gitdb:
 - its admin offers it (`POST /api/v1/repos/{owner}/{repo}/transfer` with `{"new_owner": "beta"}`), and can withdraw the offer (`DELETE` on the same path);
 - the new org's owners (`org.transfers.respond`) see the offer (`GET /api/v1/orgs/{org}/transfers`) and accept or decline it (`POST .../transfers/{id}/accept` or `/reject`). An offerer who may accept for the new org completes the transfer in one call.

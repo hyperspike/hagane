@@ -4466,6 +4466,7 @@ paths:
         - $ref: '#/components/parameters/IssueQueryParam'
         - $ref: '#/components/parameters/IssueSortParam'
         - $ref: '#/components/parameters/DirectionParam'
+        - $ref: '#/components/parameters/CountParam'
         - $ref: '#/components/parameters/CursorParam'
         - $ref: '#/components/parameters/LimitParam'
       responses:
@@ -5436,7 +5437,7 @@ paths:
       operationId: listPulls
       summary: List pull requests
       description: |
-        Newest first. Only getPull compares the branches: here commits, behind,
+        Newest first by default. Only getPull compares the branches: here commits, behind,
         changed_files, additions and deletions are 0, and mergeable is absent.
       tags:
         - pulls
@@ -5449,6 +5450,8 @@ paths:
         - $ref: '#/components/parameters/PullHeadFilterParam'
         - $ref: '#/components/parameters/IssueAuthorFilterParam'
         - $ref: '#/components/parameters/PullDraftFilterParam'
+        - $ref: '#/components/parameters/PullSortParam'
+        - $ref: '#/components/parameters/CountParam'
         - $ref: '#/components/parameters/CursorParam'
         - $ref: '#/components/parameters/LimitParam'
       responses:
@@ -14111,6 +14114,26 @@ components:
       schema:
         type: string
         maxLength: 255
+    PullSortParam:
+      name: sort
+      in: query
+      description: Newest first, or the most recently updated first.
+      schema:
+        type: string
+        enum:
+          - created
+          - updated
+        default: created
+        x-enum-varnames:
+          - PullSortCreated
+          - PullSortUpdated
+    CountParam:
+      name: count
+      in: query
+      description: Also say how many match in all, as `total_count`.
+      schema:
+        type: boolean
+        default: false
     PullDraftFilterParam:
       name: draft
       in: query
@@ -15005,6 +15028,10 @@ components:
         next_cursor:
           type: string
           nullable: true
+        total_count:
+          type: integer
+          description: 'How many match in all: only with count.'
+          x-go-type-skip-optional-pointer: false
     CreatePull:
       type: object
       required:
@@ -18151,6 +18178,10 @@ components:
         next_cursor:
           type: string
           nullable: true
+        total_count:
+          type: integer
+          description: 'How many match in all: only with count.'
+          x-go-type-skip-optional-pointer: false
     CreateIssue:
       type: object
       required:

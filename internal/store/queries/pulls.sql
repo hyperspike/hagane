@@ -19,7 +19,7 @@ WHERE p.repo_id = sqlc.arg(repo_id) AND p.head_ref = sqlc.arg(head_ref) AND p.ba
 LIMIT 1;
 
 -- name: ListPulls :many
--- One page of the repo's pull requests, newest first; offset paging.
+-- One page of the repo's pull requests, newest first, or the last updated; offset paging.
 SELECT i.* FROM issues i JOIN pulls p ON p.issue_id = i.id
 WHERE i.repo_id = sqlc.arg(repo_id) AND i.kind = 'pull' AND i.deleted_at IS NULL
   AND CASE sqlc.arg(state)::text
@@ -31,7 +31,7 @@ WHERE i.repo_id = sqlc.arg(repo_id) AND i.kind = 'pull' AND i.deleted_at IS NULL
   AND (sqlc.arg(head)::text = '' OR p.head_ref = sqlc.arg(head)::text)
   AND (sqlc.narg(author_id)::uuid IS NULL OR i.author_id = sqlc.narg(author_id)::uuid)
   AND (sqlc.narg(draft)::boolean IS NULL OR p.draft = sqlc.narg(draft)::boolean)
-ORDER BY i.number DESC
+ORDER BY CASE WHEN sqlc.arg(sort)::text = 'updated' THEN i.updated_at END DESC, i.number DESC
 LIMIT sqlc.arg(lim) OFFSET sqlc.arg(off);
 
 -- name: UpdatePull :exec
@@ -169,3 +169,17 @@ FROM hagane_pull_head_repos(sqlc.arg(ids)::uuid[]) AS h;
 
 -- name: ImportPullReviewers :many
 SELECT r.issue_id::uuid AS issue_id, r.identity_id::uuid AS identity_id FROM hagane_import_pull_reviewers(sqlc.arg(ids)::uuid[]) AS r;
+
+-- name: CountPulls :one
+-- How many ListPulls has in all.
+SELECT count(*)::int FROM issues i JOIN pulls p ON p.issue_id = i.id
+WHERE i.repo_id = sqlc.arg(repo_id) AND i.kind = 'pull' AND i.deleted_at IS NULL
+  AND CASE sqlc.arg(state)::text
+    WHEN 'open' THEN i.state = 'open'
+    WHEN 'closed' THEN i.state = 'closed'
+    WHEN 'merged' THEN p.merged_at IS NOT NULL
+    ELSE true END
+  AND (sqlc.arg(base)::text = '' OR p.base_ref = sqlc.arg(base)::text)
+  AND (sqlc.arg(head)::text = '' OR p.head_ref = sqlc.arg(head)::text)
+  AND (sqlc.narg(author_id)::uuid IS NULL OR i.author_id = sqlc.narg(author_id)::uuid)
+  AND (sqlc.narg(draft)::boolean IS NULL OR p.draft = sqlc.narg(draft)::boolean);

@@ -19,7 +19,7 @@ Read from each project's source on 2026-12-23, not observed on the wire.
 
 The first five overlap heavily: about 50 operations cover them all.
 
-**A sub-path works.** Gitea's Go SDK appends `/api/v1` to whatever address it's given, and Renovate joins the two as well. forgejo-release takes an address as its `url`. This matters because Hagane's own API is at `/api/v1`, with some of the same paths and different answers.
+**A sub-path works for all but Flux.** Gitea's Go SDK appends `/api/v1` to whatever address it's given, and Renovate joins the two as well. forgejo-release takes an address as its `url`. Flux takes only a host name, from the repo's address, so it needs one whose root is this API: `HAGANE_GITEA_HOST` (§3). This matters because Hagane's own API is at `/api/v1`, with some of the same paths and different answers.
 
 ## 2. Why not drivers
 
@@ -39,14 +39,14 @@ GitHub's API is the other candidate. It's larger, and tools often assume github.
 
 **Numbers.** Gitea's ids are integers and Hagane's are UUIDs. The `gitea` webhook format already derives a number from each UUID (`numID`), and the API must give the same ones, as Woodpecker matches them.
 - A label or hook is found by listing the repo's.
-- A comment, release, asset or repo is found by an indexed SQL function that computes the same number. It runs under the caller's row policies, so a guessed number finds nothing they can't see.
+- A comment or release is found by an indexed SQL function that computes the same number (`hagane_num_id`, 00123). It runs under the caller's row policies, so a guessed number finds nothing they can't see.
 
 **Differences to bridge:**
 
 | Gitea | Hagane | Bridge |
 |---|---|---|
 | `Authorization: token …`, also as `?token=` | `Bearer` | The header is accepted. The query form isn't, as addresses get logged |
-| Pages by number, with `X-Total-Count` and `Link` | Cursors, no totals | Walk the cursors, up to a limit. Totals come from a count in the native API where a tool stops without one |
+| Pages by number, with `X-Total-Count` and `Link` | Cursors, no totals | Issues, pull requests and repo search are read at the page's offset, with a `count` in the native API. Shorter lists are read whole, up to 10,000 |
 | Pull requests by latest update | Newest first | A `sort` on `listPulls` |
 | Merge styles as repo settings | Set by rulesets | Say what the default branch's rules allow |
 | `merge_when_checks_succeed` | Auto-merge, or the queue | `enableAutoMerge` |
@@ -55,9 +55,20 @@ GitHub's API is the other candidate. It's larger, and tools often assume github.
 
 **Version.** `/version` has to say something, because tools turn features on by it. It answers `1.25.0`: enough for Renovate's automerge (1.24) and Woodpecker's skipped status (1.25), and below 28, from which Woodpecker asks for Gitea's deploy tokens.
 
+**A host of its own, for Flux.** `HAGANE_GITEA_HOST` names a second host that reaches the same server, such as `gitea.forge.example`. Its root is the compatible API, and git works there too; pages redirect to Hagane's own address. Without the setting there is only `/compat/gitea`.
+
 **What isn't served is a 404**, with a message naming the operation. A log line counts them, so we learn what tools want.
 
-**The spec.** These operations stay out of `spec/`, which describes Hagane's own API. They get a small spec of their own, cut from Gitea's, and responses are checked against it in tests. They're no MCP tools.
+**The spec.** These operations stay out of `spec/`, which describes Hagane's own API, and they're no MCP tools. There is no spec of their own: `TestGiteaCompat` checks the answers' values, and the tools' own clients check their shapes (§6). On 2026-12-23 the answers it dumps (`HAGANE_TEST_DUMP_GITEA`) were also compared with Gitea 1.27.3's spec, and no field had the wrong type.
+
+**What's different for a tool's user:**
+
+- A body longer than 65,536 characters is cut short, with a note saying so. Renovate allows itself a million.
+- A draft pull request has `WIP: ` before its title, as in Gitea.
+- `issues` without a `type` lists issues alone, and pull requests can't be filtered by label.
+- There's no making or deleting a tag by itself. Publishing a release makes its tag, but forgejo-release makes the tag first, so its tag has to exist, as it does in a workflow that a tag starts.
+- An agent's action that needs approval is refused, as these tools can't wait for one.
+- Renovate doesn't find release notes of repos on Hagane: it expects an owner and a name right after the host.
 
 ## 4. API tokens as git passwords
 
@@ -84,12 +95,15 @@ This is security-sensitive and useful beyond Woodpecker, so it's a slice of its 
 | | What | Done when | Size |
 |---|---|---|---|
 | **T0** (built) | API tokens as git passwords | `git clone` and `git push` work with a personal or a bot's token, within its repos, and stop when it's revoked | S |
-| **T1** | The compatible API, for Renovate | Stock Renovate opens, updates and automerges a pull request, and keeps its dashboard issue | M |
-| **T2** | Argo CD, Flux, forgejo-release | Each project's own client passes against it; a job publishes a release | S |
+| **T1** (built) | The compatible API, for Renovate | Stock Renovate opens, updates and automerges a pull request, and keeps its dashboard issue | M |
+| **T2** (built) | Argo CD, Flux, forgejo-release | Each project's own client passes against it; a job publishes a release | S |
 | **T3** | OAuth apps, then Woodpecker | Stock Woodpecker signs someone in, runs a pipeline on a push and reports its status | M |
 | **T4** | tea: repos, issues, pull requests, releases | The everyday commands work. Administration isn't served | S |
 
-T1 is tested with the real Renovate in a container. The same goes for Woodpecker in T3.
+T1 and T2 are tested with the real tools, when asked for:
+
+- `HAGANE_TEST_RENOVATE=renovate/renovate:latest` runs `TestRenovate`. On 2026-12-23, Renovate 45.49.10 opened a pull request, updated it, kept its dashboard, merged it, and had Hagane merge the next one.
+- `HAGANE_TEST_GITEA_TOOLS` is a command that `TestGiteaTools` runs with a repo, an API token and a job's token. It has run Argo CD's own provider code, Flux's notifier and forgejo-release's script, which published, replaced and downloaded a release as a job.
 
 ## 7. Decided
 

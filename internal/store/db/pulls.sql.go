@@ -34,6 +34,44 @@ func (q *Queries) ApplySuggestion(ctx context.Context, arg ApplySuggestionParams
 	return err
 }
 
+const countPulls = `-- name: CountPulls :one
+SELECT count(*)::int FROM issues i JOIN pulls p ON p.issue_id = i.id
+WHERE i.repo_id = $1 AND i.kind = 'pull' AND i.deleted_at IS NULL
+  AND CASE $2::text
+    WHEN 'open' THEN i.state = 'open'
+    WHEN 'closed' THEN i.state = 'closed'
+    WHEN 'merged' THEN p.merged_at IS NOT NULL
+    ELSE true END
+  AND ($3::text = '' OR p.base_ref = $3::text)
+  AND ($4::text = '' OR p.head_ref = $4::text)
+  AND ($5::uuid IS NULL OR i.author_id = $5::uuid)
+  AND ($6::boolean IS NULL OR p.draft = $6::boolean)
+`
+
+type CountPullsParams struct {
+	RepoID   uuid.UUID
+	State    string
+	Base     string
+	Head     string
+	AuthorID *uuid.UUID
+	Draft    *bool
+}
+
+// How many ListPulls has in all.
+func (q *Queries) CountPulls(ctx context.Context, arg CountPullsParams) (int32, error) {
+	row := q.db.QueryRow(ctx, countPulls,
+		arg.RepoID,
+		arg.State,
+		arg.Base,
+		arg.Head,
+		arg.AuthorID,
+		arg.Draft,
+	)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const createPull = `-- name: CreatePull :exec
 INSERT INTO pulls (issue_id, repo_id, head_ref, base_ref, head_sha, base_sha, draft, head_repo_id, cross_repo)
 VALUES ($1, $2, $3, $4, $5, $6, $7,
@@ -448,8 +486,8 @@ WHERE i.repo_id = $1 AND i.kind = 'pull' AND i.deleted_at IS NULL
   AND ($4::text = '' OR p.head_ref = $4::text)
   AND ($5::uuid IS NULL OR i.author_id = $5::uuid)
   AND ($6::boolean IS NULL OR p.draft = $6::boolean)
-ORDER BY i.number DESC
-LIMIT $8 OFFSET $7
+ORDER BY CASE WHEN $7::text = 'updated' THEN i.updated_at END DESC, i.number DESC
+LIMIT $9 OFFSET $8
 `
 
 type ListPullsParams struct {
@@ -459,11 +497,12 @@ type ListPullsParams struct {
 	Head     string
 	AuthorID *uuid.UUID
 	Draft    *bool
+	Sort     string
 	Off      int32
 	Lim      int32
 }
 
-// One page of the repo's pull requests, newest first; offset paging.
+// One page of the repo's pull requests, newest first, or the last updated; offset paging.
 func (q *Queries) ListPulls(ctx context.Context, arg ListPullsParams) ([]Issue, error) {
 	rows, err := q.db.Query(ctx, listPulls,
 		arg.RepoID,
@@ -472,6 +511,7 @@ func (q *Queries) ListPulls(ctx context.Context, arg ListPullsParams) ([]Issue, 
 		arg.Head,
 		arg.AuthorID,
 		arg.Draft,
+		arg.Sort,
 		arg.Off,
 		arg.Lim,
 	)

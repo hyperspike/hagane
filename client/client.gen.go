@@ -2778,6 +2778,24 @@ func (e MilestoneStateFilterParam) Valid() bool {
 	}
 }
 
+// Defines values for PullSortParam.
+const (
+	PullSortParamPullSortCreated PullSortParam = "created"
+	PullSortParamPullSortUpdated PullSortParam = "updated"
+)
+
+// Valid indicates whether the value is a known member of the PullSortParam enum.
+func (e PullSortParam) Valid() bool {
+	switch e {
+	case PullSortParamPullSortCreated:
+		return true
+	case PullSortParamPullSortUpdated:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for PullStateFilterParam.
 const (
 	PullStateFilterParamPullStateAll    PullStateFilterParam = "all"
@@ -3309,6 +3327,24 @@ func (e ListPullsParamsState) Valid() bool {
 	case ListPullsParamsStatePullStateMerged:
 		return true
 	case ListPullsParamsStatePullStateOpen:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ListPullsParamsSort.
+const (
+	ListPullsParamsSortPullSortCreated ListPullsParamsSort = "created"
+	ListPullsParamsSortPullSortUpdated ListPullsParamsSort = "updated"
+)
+
+// Valid indicates whether the value is a known member of the ListPullsParamsSort enum.
+func (e ListPullsParamsSort) Valid() bool {
+	switch e {
+	case ListPullsParamsSortPullSortCreated:
+		return true
+	case ListPullsParamsSortPullSortUpdated:
 		return true
 	default:
 		return false
@@ -7137,6 +7173,9 @@ type IssueLink struct {
 type IssuePage struct {
 	Items      []Issue `json:"items"`
 	NextCursor *string `json:"next_cursor"`
+
+	// TotalCount How many match in all: only with count.
+	TotalCount *int `json:"total_count,omitempty"`
 }
 
 // IssueSearchHit An issue or pull request that matched. getIssue (or getPull) at the same number has the rest.
@@ -7949,6 +7988,9 @@ type PullConflictsReason string
 type PullPage struct {
 	Items      []Pull  `json:"items"`
 	NextCursor *string `json:"next_cursor"`
+
+	// TotalCount How many match in all: only with count.
+	TotalCount *int `json:"total_count,omitempty"`
 }
 
 // PullRequestRuleParameters defines model for PullRequestRuleParameters.
@@ -9936,6 +9978,9 @@ type BranchParam = string
 // CommitIDParam defines model for CommitIDParam.
 type CommitIDParam = string
 
+// CountParam defines model for CountParam.
+type CountParam = bool
+
 // CursorParam defines model for CursorParam.
 type CursorParam = string
 
@@ -10067,6 +10112,9 @@ type PullDraftFilterParam = bool
 
 // PullHeadFilterParam defines model for PullHeadFilterParam.
 type PullHeadFilterParam = string
+
+// PullSortParam defines model for PullSortParam.
+type PullSortParam string
 
 // PullStateFilterParam defines model for PullStateFilterParam.
 type PullStateFilterParam string
@@ -11309,6 +11357,9 @@ type ListIssuesParams struct {
 	Sort      *ListIssuesParamsSort      `form:"sort,omitempty" json:"sort,omitempty"`
 	Direction *ListIssuesParamsDirection `form:"direction,omitempty" json:"direction,omitempty"`
 
+	// Count Also say how many match in all, as `total_count`.
+	Count *CountParam `form:"count,omitempty" json:"count,omitempty"`
+
 	// Cursor Opaque cursor from a previous page's `next_cursor`.
 	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
 	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
@@ -11433,6 +11484,12 @@ type ListPullsParams struct {
 	// Draft Only drafts (true) or only ready ones (false).
 	Draft *PullDraftFilterParam `form:"draft,omitempty" json:"draft,omitempty"`
 
+	// Sort Newest first, or the most recently updated first.
+	Sort *ListPullsParamsSort `form:"sort,omitempty" json:"sort,omitempty"`
+
+	// Count Also say how many match in all, as `total_count`.
+	Count *CountParam `form:"count,omitempty" json:"count,omitempty"`
+
 	// Cursor Opaque cursor from a previous page's `next_cursor`.
 	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
 	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
@@ -11440,6 +11497,9 @@ type ListPullsParams struct {
 
 // ListPullsParamsState defines parameters for ListPulls.
 type ListPullsParamsState string
+
+// ListPullsParamsSort defines parameters for ListPulls.
+type ListPullsParamsSort string
 
 // ListPullReviewCommentsParams defines parameters for ListPullReviewComments.
 type ListPullReviewCommentsParams struct {
@@ -15819,7 +15879,7 @@ type ClientInterface interface {
 
 	// ListPulls List pull requests
 	//
-	// Newest first. Only getPull compares the branches: here commits, behind,
+	// Newest first by default. Only getPull compares the branches: here commits, behind,
 	// changed_files, additions and deletions are 0, and mergeable is absent.
 	//
 	// Corresponds with GET /repos/{owner}/{repo}/pulls (the `ListPulls` operationId).
@@ -24414,7 +24474,7 @@ func (c *Client) ReplaceProperties(ctx context.Context, owner OwnerParam, repo R
 
 // ListPulls List pull requests
 //
-// Newest first. Only getPull compares the branches: here commits, behind,
+// Newest first by default. Only getPull compares the branches: here commits, behind,
 // changed_files, additions and deletions are 0, and mergeable is absent.
 //
 // Corresponds with GET /repos/{owner}/{repo}/pulls (the `ListPulls` operationId).
@@ -43550,6 +43610,18 @@ func NewListIssuesRequest(server string, owner OwnerParam, repo RepoParam, param
 
 		}
 
+		if params.Count != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "count", *params.Count, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
 		if params.Cursor != nil {
 
 			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
@@ -46012,6 +46084,30 @@ func NewListPullsRequest(server string, owner OwnerParam, repo RepoParam, params
 		if params.Draft != nil {
 
 			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "draft", *params.Draft, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Sort != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "sort", *params.Sort, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Count != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "count", *params.Count, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
 				return nil, err
 			} else {
 				for _, qp := range strings.Split(queryFrag, "&") {
@@ -55737,7 +55833,7 @@ type ClientWithResponsesInterface interface {
 
 	// ListPullsWithResponse List pull requests
 	//
-	// Newest first. Only getPull compares the branches: here commits, behind,
+	// Newest first by default. Only getPull compares the branches: here commits, behind,
 	// changed_files, additions and deletions are 0, and mergeable is absent.
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -87811,7 +87907,7 @@ func (c *ClientWithResponses) ReplacePropertiesWithResponse(ctx context.Context,
 
 // ListPullsWithResponse List pull requests
 //
-// Newest first. Only getPull compares the branches: here commits, behind,
+// Newest first by default. Only getPull compares the branches: here commits, behind,
 // changed_files, additions and deletions are 0, and mergeable is absent.
 //
 // Returns a wrapper object for the known response body format(s).

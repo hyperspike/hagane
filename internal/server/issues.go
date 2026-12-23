@@ -610,6 +610,15 @@ func (s *Server) ListIssues(ctx context.Context, req api.ListIssuesRequestObject
 		return nil, internalError(err)
 	}
 	page := api.IssuePage{}
+	if pr.Count {
+		n, err := q(ctx).CountIssues(ctx, db.CountIssuesParams{RepoID: arg.RepoID, State: arg.State, Labels: arg.Labels, MilestoneMode: arg.MilestoneMode, MilestoneID: arg.MilestoneID,
+			AssigneeMode: arg.AssigneeMode, AssigneeID: arg.AssigneeID, AuthorID: arg.AuthorID, Confidential: arg.Confidential, Q: arg.Q})
+		if err != nil {
+			return nil, internalError(err)
+		}
+		total := int(n)
+		page.TotalCount = &total
+	}
 	if len(rows) > lim {
 		rows, page.NextCursor = rows[:lim], encodeCursor(strconv.Itoa(off+lim))
 	}

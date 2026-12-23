@@ -152,6 +152,60 @@ func (q *Queries) CommentsByID(ctx context.Context, ids []uuid.UUID) ([]IssueCom
 	return items, nil
 }
 
+const countIssues = `-- name: CountIssues :one
+SELECT count(*)::int FROM issues i
+WHERE i.repo_id = $1 AND i.kind = 'issue' AND i.deleted_at IS NULL
+  AND ($2::text = 'all' OR i.state = $2::text)
+  AND (cardinality($3::text[]) = 0 OR (
+    SELECT count(DISTINCT lower(l.name)) FROM issue_labels il JOIN labels l ON l.id = il.label_id
+    WHERE il.issue_id = i.id AND lower(l.name) = ANY($3::text[])) = cardinality($3::text[]))
+  AND CASE $4::text
+    WHEN 'none' THEN i.milestone_id IS NULL
+    WHEN 'any' THEN i.milestone_id IS NOT NULL
+    WHEN 'id' THEN i.milestone_id = $5::uuid
+    ELSE true END
+  AND CASE $6::text
+    WHEN 'none' THEN NOT EXISTS (SELECT 1 FROM issue_assignees a WHERE a.issue_id = i.id)
+    WHEN 'any' THEN EXISTS (SELECT 1 FROM issue_assignees a WHERE a.issue_id = i.id)
+    WHEN 'id' THEN EXISTS (SELECT 1 FROM issue_assignees a WHERE a.issue_id = i.id AND a.principal_id = $7::uuid)
+    ELSE true END
+  AND ($8::uuid IS NULL OR i.author_id = $8::uuid)
+  AND ($9::boolean IS NULL OR i.confidential = $9::boolean)
+  AND ($10::text = '' OR hagane_issue_search(i.title, i.body) @@ plainto_tsquery('simple', $10::text))
+`
+
+type CountIssuesParams struct {
+	RepoID        uuid.UUID
+	State         string
+	Labels        []string
+	MilestoneMode string
+	MilestoneID   *uuid.UUID
+	AssigneeMode  string
+	AssigneeID    *uuid.UUID
+	AuthorID      *uuid.UUID
+	Confidential  *bool
+	Q             string
+}
+
+// How many ListIssues has in all.
+func (q *Queries) CountIssues(ctx context.Context, arg CountIssuesParams) (int32, error) {
+	row := q.db.QueryRow(ctx, countIssues,
+		arg.RepoID,
+		arg.State,
+		arg.Labels,
+		arg.MilestoneMode,
+		arg.MilestoneID,
+		arg.AssigneeMode,
+		arg.AssigneeID,
+		arg.AuthorID,
+		arg.Confidential,
+		arg.Q,
+	)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const createComment = `-- name: CreateComment :one
 INSERT INTO issue_comments (issue_id, repo_id, author_id, on_behalf_of, body, created_at, updated_at)
 VALUES ($1, $2, $3, $4, $5, $6, $6)

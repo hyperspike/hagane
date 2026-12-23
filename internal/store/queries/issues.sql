@@ -236,3 +236,25 @@ ORDER BY seq LIMIT sqlc.arg(lim);
 
 -- name: ApplyIssueTemplate :one
 SELECT hagane_apply_issue_template(sqlc.arg(issue_id)::uuid, sqlc.arg(labels)::uuid[], sqlc.arg(assignees)::uuid[])::uuid[] AS assigned;
+
+-- name: CountIssues :one
+-- How many ListIssues has in all.
+SELECT count(*)::int FROM issues i
+WHERE i.repo_id = sqlc.arg(repo_id) AND i.kind = 'issue' AND i.deleted_at IS NULL
+  AND (sqlc.arg(state)::text = 'all' OR i.state = sqlc.arg(state)::text)
+  AND (cardinality(sqlc.arg(labels)::text[]) = 0 OR (
+    SELECT count(DISTINCT lower(l.name)) FROM issue_labels il JOIN labels l ON l.id = il.label_id
+    WHERE il.issue_id = i.id AND lower(l.name) = ANY(sqlc.arg(labels)::text[])) = cardinality(sqlc.arg(labels)::text[]))
+  AND CASE sqlc.arg(milestone_mode)::text
+    WHEN 'none' THEN i.milestone_id IS NULL
+    WHEN 'any' THEN i.milestone_id IS NOT NULL
+    WHEN 'id' THEN i.milestone_id = sqlc.narg(milestone_id)::uuid
+    ELSE true END
+  AND CASE sqlc.arg(assignee_mode)::text
+    WHEN 'none' THEN NOT EXISTS (SELECT 1 FROM issue_assignees a WHERE a.issue_id = i.id)
+    WHEN 'any' THEN EXISTS (SELECT 1 FROM issue_assignees a WHERE a.issue_id = i.id)
+    WHEN 'id' THEN EXISTS (SELECT 1 FROM issue_assignees a WHERE a.issue_id = i.id AND a.principal_id = sqlc.narg(assignee_id)::uuid)
+    ELSE true END
+  AND (sqlc.narg(author_id)::uuid IS NULL OR i.author_id = sqlc.narg(author_id)::uuid)
+  AND (sqlc.narg(confidential)::boolean IS NULL OR i.confidential = sqlc.narg(confidential)::boolean)
+  AND (sqlc.arg(q)::text = '' OR hagane_issue_search(i.title, i.body) @@ plainto_tsquery('simple', sqlc.arg(q)::text));

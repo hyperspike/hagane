@@ -109,6 +109,10 @@
 //	HAGANE_GITDB_TOKEN           the forge service account's gitdb credential
 //	HAGANE_GITDB_INSECURE        "1" dials gRPC without TLS
 //	HAGANE_GITDB_FORGE_ID        the forge service account's gitdb principal id
+//	HAGANE_GITEA_HOST            a second host name (with its port, if it has
+//	                             one) whose root serves the part of Gitea's API
+//	                             that tools use, for those that can't be given a
+//	                             path (Flux). It's always at /compat/gitea.
 //	HAGANE_GITDB_GIT_URL         gitdb's smart-HTTP router: Hagane serves git at
 //	                             /{owner}/{repo}.git by proxy, where Actions jobs'
 //	                             tokens work; unset serves no git
@@ -238,6 +242,7 @@ import (
 	"github.com/hyperspike/hagane/internal/egress"
 	"github.com/hyperspike/hagane/internal/fixture"
 	"github.com/hyperspike/hagane/internal/gitdb"
+	"github.com/hyperspike/hagane/internal/giteacompat"
 	"github.com/hyperspike/hagane/internal/issuer"
 	"github.com/hyperspike/hagane/internal/issuesem"
 	"github.com/hyperspike/hagane/internal/login"
@@ -870,7 +875,9 @@ func serve(ctx context.Context, args []string) error {
 	srv := server.NewServer(&store.Store{Pool: pool}, git, server.Options{Import: imports, Issuer: is, SPIFFE: sv, Secrets: seal, GitURL: gitURL, GitSSHURL: sshURL, BaseURL: base,
 		Blobs: blobs, AttachmentQuota: attachmentQuota, ReleaseQuota: releaseQuota, LFSQuota: lfsQuota, LFSMaxObject: lfsMaxObject, Mail: mailer, Graph: graph, IssueSemantic: issueSem, IssueIndex: issueIndex, Registry: registry})
 	mux := http.NewServeMux()
-	mux.Handle("/api/", server.New(srv))
+	native := server.New(srv)
+	mux.Handle("/api/", native)
+	mux.Handle(webhook.GiteaPath+"/", giteacompat.New(native, srv.NumLookup(), base)) // for tools made for Gitea
 	mux.Handle("/unsubscribe/", srv.Unsubscribe())
 	mux.Handle(server.RegistryTokenPath, srv.RegistryToken())
 	// The Actions runner protocol (S4), for forgejo-runner and gitea-runner.
@@ -981,7 +988,8 @@ func serve(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	hs := &http.Server{Addr: addr, Handler: tracing.Handler(proxies.Middleware(withRegistry(srv, mux))), ReadHeaderTimeout: 5 * time.Second}
+	root := giteacompat.OnHost(os.Getenv("HAGANE_GITEA_HOST"), func(r *http.Request) bool { return server.IsGitPath(r) || server.IsLFSPath(r) }, mux)
+	hs := &http.Server{Addr: addr, Handler: tracing.Handler(proxies.Middleware(withRegistry(srv, root))), ReadHeaderTimeout: 5 * time.Second}
 	go func() {
 		<-ctx.Done()
 		sctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)

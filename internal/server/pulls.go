@@ -352,7 +352,7 @@ func (s *Server) ListPulls(ctx context.Context, req api.ListPullsRequestObject) 
 	}
 	lim := limitOr(pr.Limit)
 	arg := db.ListPullsParams{RepoID: sc.rid, State: string(pr.State), Base: pr.Base, Head: pr.Head, Draft: pr.Draft,
-		Off: int32(off), Lim: int32(lim + 1)}
+		Sort: string(pr.Sort), Off: int32(off), Lim: int32(lim + 1)}
 	if arg.State == "" {
 		arg.State = "open"
 	}
@@ -371,6 +371,14 @@ func (s *Server) ListPulls(ctx context.Context, req api.ListPullsRequestObject) 
 		return nil, internalError(err)
 	}
 	page := api.PullPage{}
+	if pr.Count {
+		n, err := q(ctx).CountPulls(ctx, db.CountPullsParams{RepoID: arg.RepoID, State: arg.State, Base: arg.Base, Head: arg.Head, AuthorID: arg.AuthorID, Draft: arg.Draft})
+		if err != nil {
+			return nil, internalError(err)
+		}
+		total := int(n)
+		page.TotalCount = &total
+	}
 	if len(rows) > lim {
 		rows, page.NextCursor = rows[:lim], encodeCursor(strconv.Itoa(off+lim))
 	}

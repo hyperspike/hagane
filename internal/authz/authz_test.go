@@ -26,6 +26,7 @@ import (
 	"github.com/hyperspike/hagane/internal/egress"
 	"github.com/hyperspike/hagane/internal/fixture"
 	"github.com/hyperspike/hagane/internal/gitdb"
+	"github.com/hyperspike/hagane/internal/giteacompat"
 	"github.com/hyperspike/hagane/internal/issuer"
 	"github.com/hyperspike/hagane/internal/secrets"
 	"github.com/hyperspike/hagane/internal/server"
@@ -33,6 +34,7 @@ import (
 	"github.com/hyperspike/hagane/internal/store"
 	"github.com/hyperspike/hagane/internal/store/db"
 	"github.com/hyperspike/hagane/internal/store/pgtest"
+	"github.com/hyperspike/hagane/internal/webhook"
 )
 
 func TestMain(m *testing.M) {
@@ -159,7 +161,12 @@ func newStackOpts(t *testing.T, o stackOptions) *stack {
 	prov.SetHistory(git)
 
 	mux := http.NewServeMux()
-	ts := httptest.NewServer(mux)
+	// The same server, as another host whose root is Gitea's API.
+	var giteaHost string
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		giteacompat.OnHost(giteaHost, func(r *http.Request) bool { return server.IsGitPath(r) || server.IsLFSPath(r) }, mux).ServeHTTP(w, r)
+	}))
+	giteaHost = strings.Replace(strings.TrimPrefix(ts.URL, "http://"), "127.0.0.1", "localhost", 1)
 	t.Cleanup(ts.Close)
 	is := issuer.New(d.App, issuer.Options{URL: ts.URL})
 	if err := is.Init(ctx); err != nil {
@@ -172,7 +179,9 @@ func newStackOpts(t *testing.T, o stackOptions) *stack {
 	}
 	srv := server.NewServer(&store.Store{Pool: d.App}, git, server.Options{Issuer: is, Blobs: blobs, GitURL: ts.URL, GitSSHURL: g.SSHURL(), Secrets: secrets.RandomKey(),
 		Import: server.ImportOptions{HTTP: egress.Client(true, 10*time.Second), Handoff: secrets.FileHandoff{Dir: o.secretDir, Prefix: "mirrors"}, Insecure: true}})
-	mux.Handle("/api/", server.New(srv))
+	native := server.New(srv)
+	mux.Handle("/api/", native)
+	mux.Handle(webhook.GiteaPath+"/", giteacompat.New(native, srv.NumLookup(), ts.URL))
 	oidc := actions.NewOIDCIssuer(d.App, ts.URL, nil, nil)
 	if err := oidc.Init(ctx); err != nil {
 		t.Fatal(err)
