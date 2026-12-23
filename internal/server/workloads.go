@@ -513,7 +513,7 @@ func tokenRepo(ctx context.Context, h home, name string) (uuid.UUID, error) {
 	}
 	org, repo, ok := strings.Cut(name, "/")
 	if !ok {
-		return nilID, tokenField("repositories", "Name an enterprise bot's repositories as org/name: "+name+".")
+		return nilID, tokenField("repositories", "Name repositories as owner/name: "+name+".")
 	}
 	r, err := q(ctx).EnterpriseRepoID(ctx, db.EnterpriseRepoIDParams{EnterpriseID: h.eid, Org: org, Name: repo})
 	if store.NotFound(err) {
@@ -554,6 +554,74 @@ func tokenField(field, detail string) *Problem {
 		Errors: []FieldError{{Field: field, Message: detail}}}
 }
 
+// narrowToken is what a new token is narrowed to: scopes' permissions and
+// the named repositories (nil: not narrowed), within the caller's own
+// credential.
+func narrowToken(ctx context.Context, h home, scopes, repositories []string) ([]string, []uuid.UUID, error) {
+	var perms []string
+	if scopes != nil {
+		perms = []string{}
+		for _, sc := range scopes {
+			ps, ok := specmeta.Scopes[sc]
+			if !ok {
+				return nil, nil, tokenField("scopes", "No scope is called "+sc+".")
+			}
+			for _, p := range ps {
+				if !slices.Contains(perms, p) {
+					perms = append(perms, p)
+				}
+			}
+		}
+		slices.Sort(perms)
+	}
+	var repos []uuid.UUID
+	if repositories != nil {
+		repos = []uuid.UUID{}
+		for _, name := range repositories {
+			id, err := tokenRepo(ctx, h, name)
+			if err != nil {
+				return nil, nil, err
+			}
+			repos = append(repos, id)
+		}
+	}
+	if cred := credentialFrom(ctx); cred != nil {
+		if cred.Perms != nil {
+			if perms == nil {
+				perms = slices.Clone(cred.Perms)
+			} else {
+				perms = slices.DeleteFunc(perms, func(p string) bool { return !slices.Contains(cred.Perms, p) })
+				if len(perms) == 0 {
+					return nil, nil, tokenField("scopes", "Your token holds none of those scopes' permissions.")
+				}
+			}
+		}
+		if cred.Repos != nil {
+			if repos == nil {
+				for _, r := range cred.Repos {
+					repos = append(repos, uuid.MustParse(r))
+				}
+			} else {
+				for i, r := range repos {
+					if !slices.Contains(cred.Repos, r.String()) {
+						return nil, nil, tokenField("repositories", "Your token doesn't cover "+repositories[i]+".")
+					}
+				}
+			}
+		}
+	}
+	return perms, repos, nil
+}
+
+// newTokenSecret is a new token of kind's secret.
+func newTokenSecret(kind string) (string, error) {
+	b := make([]byte, 32)
+	if _, err := rand.Read(b); err != nil {
+		return "", internalError(err)
+	}
+	return "hg" + kind + "_" + base64.RawURLEncoding.EncodeToString(b), nil
+}
+
 // mintToken makes a token for a bot or agent. Scopes and
 // repositories narrow it. When the caller's own credential is narrowed,
 // what it mints is narrowed within it, so a narrowed token can't mint a
@@ -576,64 +644,14 @@ func (s *Server) mintToken(ctx context.Context, h home, kind, login string, body
 		return api.NewWorkloadToken{}, tokenField("expires_in", "A "+kind+"'s token lives at most "+max.String()+".")
 	}
 
-	var perms []string
-	if body.Scopes != nil {
-		perms = []string{}
-		for _, sc := range body.Scopes {
-			ps, ok := specmeta.Scopes[sc]
-			if !ok {
-				return api.NewWorkloadToken{}, tokenField("scopes", "No scope is called "+sc+".")
-			}
-			for _, p := range ps {
-				if !slices.Contains(perms, p) {
-					perms = append(perms, p)
-				}
-			}
-		}
-		slices.Sort(perms)
+	perms, repos, err := narrowToken(ctx, h, body.Scopes, body.Repositories)
+	if err != nil {
+		return api.NewWorkloadToken{}, err
 	}
-	var repos []uuid.UUID
-	if body.Repositories != nil {
-		repos = []uuid.UUID{}
-		for _, name := range body.Repositories {
-			id, err := tokenRepo(ctx, h, name)
-			if err != nil {
-				return api.NewWorkloadToken{}, err
-			}
-			repos = append(repos, id)
-		}
+	secret, err := newTokenSecret(kind)
+	if err != nil {
+		return api.NewWorkloadToken{}, err
 	}
-	if cred := credentialFrom(ctx); cred != nil {
-		if cred.Perms != nil {
-			if perms == nil {
-				perms = slices.Clone(cred.Perms)
-			} else {
-				perms = slices.DeleteFunc(perms, func(p string) bool { return !slices.Contains(cred.Perms, p) })
-				if len(perms) == 0 {
-					return api.NewWorkloadToken{}, tokenField("scopes", "Your token holds none of those scopes' permissions.")
-				}
-			}
-		}
-		if cred.Repos != nil {
-			if repos == nil {
-				for _, r := range cred.Repos {
-					repos = append(repos, uuid.MustParse(r))
-				}
-			} else {
-				for i, r := range repos {
-					if !slices.Contains(cred.Repos, r.String()) {
-						return api.NewWorkloadToken{}, tokenField("repositories", "Your token doesn't cover "+body.Repositories[i]+".")
-					}
-				}
-			}
-		}
-	}
-
-	b := make([]byte, 32)
-	if _, err := rand.Read(b); err != nil {
-		return api.NewWorkloadToken{}, internalError(err)
-	}
-	secret := "hg" + kind + "_" + base64.RawURLEncoding.EncodeToString(b)
 	now := s.now()
 	expires := now.Add(life)
 	id, err := q(ctx).MintWorkloadToken(ctx, db.MintWorkloadTokenParams{ID: w.ID, SecretHash: hashSecret(secret),

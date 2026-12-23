@@ -10551,6 +10551,81 @@ paths:
           $ref: '#/components/responses/BadRequestResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /user/tokens:
+    get:
+      operationId: listUserTokens
+      summary: List your personal tokens
+      description: Live, expired and revoked ones, never their secrets. Sessions aren't listed.
+      tags:
+        - users
+      x-permission: user.tokens.read
+      x-surface: both
+      x-agent: deny
+      responses:
+        '200':
+          description: Your tokens, newest first.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkloadTokenPage'
+        '401':
+          $ref: '#/components/responses/UnauthorizedResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    post:
+      operationId: createUserToken
+      summary: Create a personal token
+      description: |
+        A bearer token that acts as you, for scripts and other tools. It does
+        what you may, or less if you give it scopes or repositories, and always
+        expires. Only a signed-in session creates one: a token can't mint others.
+      tags:
+        - users
+      x-permission: user.tokens.write
+      x-surface: ui
+      x-agent: deny
+      x-audit:
+        event: user.token.created
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateUserToken'
+      responses:
+        '201':
+          description: The token, shown once.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NewWorkloadToken'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /user/tokens/{token_id}:
+    parameters:
+      - $ref: '#/components/parameters/TokenIDParam'
+    delete:
+      operationId: revokeUserToken
+      summary: Revoke one of your personal tokens
+      description: It stops working at once. A token may revoke itself.
+      tags:
+        - users
+      x-permission: user.tokens.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: user.token.revoked
+      responses:
+        '204':
+          description: Revoked.
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /approvals/{approval_id}:
     parameters:
       - $ref: '#/components/parameters/ApprovalIDParam'
@@ -10671,6 +10746,7 @@ components:
             user:profile: Set or remove your avatar.
             user:keys: See, add and remove your commit signing keys.
             user:repos: Create your own repositories.
+            user:tokens: See and revoke your personal tokens.
             approvals: See and decide agent approval requests.
             audit:read: Read the audit logs you may.
             audit:admin: Stream the enterprise's audit log and set its retention.
@@ -18973,6 +19049,36 @@ components:
         expires_at:
           type: string
           format: date-time
+    CreateUserToken:
+      type: object
+      required:
+        - name
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: What it is for.
+        expires_in:
+          type: integer
+          minimum: 60
+          description: Seconds, at most 366 days. 30 days by default.
+        scopes:
+          type: array
+          minItems: 1
+          maxItems: 30
+          items:
+            type: string
+            maxLength: 50
+          description: OAuth scopes to narrow it to. Without them it does everything you may.
+        repositories:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items:
+            type: string
+            maxLength: 201
+          description: 'Repositories to narrow it to, as owner/name (ones you can see). In others it does only what their visibility lets anyone in the enterprise do: read internal and public ones.'
     LegalHoldScope:
       type: string
       enum:

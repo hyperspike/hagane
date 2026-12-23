@@ -118,3 +118,11 @@ NewWorkloadToken:
     permissions: {type: array, nullable: true, items: {type: string}}
     repositories: {type: array, nullable: true, items: {type: string}}
     expires_at: {type: string, format: date-time}
+CreateUserToken:
+  type: object
+  required: [name]
+  properties:
+    name: {type: string, minLength: 1, maxLength: 100, description: 'What it is for.'}
+    expires_in: {type: integer, minimum: 60, description: 'Seconds, at most 366 days. 30 days by default.'}
+    scopes: {type: array, minItems: 1, maxItems: 30, items: {type: string, maxLength: 50}, description: 'OAuth scopes to narrow it to. Without them it does everything you may.'}
+    repositories: {type: array, minItems: 1, maxItems: 100, items: {type: string, maxLength: 201}, description: 'Repositories to narrow it to, as owner/name (ones you can see). In others it does only what their visibility lets anyone in the enterprise do: read internal and public ones.'}

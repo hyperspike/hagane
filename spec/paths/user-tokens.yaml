@@ -1,0 +1,42 @@
+get:
+  operationId: listUserTokens
+  summary: List your personal tokens
+  description: Live, expired and revoked ones, never their secrets. Sessions aren't listed.
+  tags: [users]
+  x-permission: user.tokens.read
+  x-surface: both
+  x-agent: deny
+  responses:
+    '200':
+      description: Your tokens, newest first.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/WorkloadTokenPage'}
+    '401': {$ref: '../openapi.yaml#/components/responses/UnauthorizedResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+post:
+  operationId: createUserToken
+  summary: Create a personal token
+  description: |
+    A bearer token that acts as you, for scripts and other tools. It does
+    what you may, or less if you give it scopes or repositories, and always
+    expires. Only a signed-in session creates one: a token can't mint others.
+  tags: [users]
+  x-permission: user.tokens.write
+  x-surface: ui
+  x-agent: deny
+  x-audit: {event: user.token.created}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/CreateUserToken'}
+  responses:
+    '201':
+      description: The token, shown once.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/NewWorkloadToken'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

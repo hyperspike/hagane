@@ -325,6 +325,35 @@ func (q *Queries) ListWorkloads(ctx context.Context, arg ListWorkloadsParams) ([
 	return items, nil
 }
 
+const mintUserToken = `-- name: MintUserToken :one
+SELECT coalesce(hagane_mint_user_token($1::bytea, $2::text, $3::text[],
+  $4::uuid[], $5::timestamptz, $6::timestamptz),
+  '00000000-0000-0000-0000-000000000000')::uuid AS id
+`
+
+type MintUserTokenParams struct {
+	SecretHash  []byte
+	Name        string
+	Permissions []string
+	RepoIds     []uuid.UUID
+	ExpiresAt   time.Time
+	At          time.Time
+}
+
+func (q *Queries) MintUserToken(ctx context.Context, arg MintUserTokenParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, mintUserToken,
+		arg.SecretHash,
+		arg.Name,
+		arg.Permissions,
+		arg.RepoIds,
+		arg.ExpiresAt,
+		arg.At,
+	)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const mintWorkloadToken = `-- name: MintWorkloadToken :one
 SELECT coalesce(hagane_mint_workload_token($1::uuid, $2::bytea, $3::text,
   $4::text[], $5::uuid[], $6::timestamptz,
@@ -439,6 +468,22 @@ func (q *Queries) RepoNames(ctx context.Context, ids []uuid.UUID) ([]RepoNamesRo
 	return items, nil
 }
 
+const revokeUserToken = `-- name: RevokeUserToken :one
+SELECT hagane_revoke_user_token($1::uuid, $2::timestamptz)::boolean AS ok
+`
+
+type RevokeUserTokenParams struct {
+	TokenID uuid.UUID
+	At      time.Time
+}
+
+func (q *Queries) RevokeUserToken(ctx context.Context, arg RevokeUserTokenParams) (bool, error) {
+	row := q.db.QueryRow(ctx, revokeUserToken, arg.TokenID, arg.At)
+	var ok bool
+	err := row.Scan(&ok)
+	return ok, err
+}
+
 const revokeWorkloadToken = `-- name: RevokeWorkloadToken :one
 SELECT hagane_revoke_workload_token($1::uuid, $2::uuid, $3::timestamptz)::boolean AS ok
 `
@@ -497,6 +542,54 @@ func (q *Queries) UpdateWorkload(ctx context.Context, arg UpdateWorkloadParams) 
 	var ok bool
 	err := row.Scan(&ok)
 	return ok, err
+}
+
+const userTokens = `-- name: UserTokens :many
+SELECT id, name, permissions, repo_ids, created_at, coalesce(expires_at, 'epoch')::timestamptz AS expires_at,
+  coalesce(last_used_at, 'epoch')::timestamptz AS last_used_at, (revoked_at IS NOT NULL)::boolean AS revoked
+FROM credentials WHERE principal_id = $1::uuid AND kind = 'token' AND expires_at IS NOT NULL
+ORDER BY created_at DESC, id
+`
+
+type UserTokensRow struct {
+	ID          uuid.UUID
+	Name        string
+	Permissions []string
+	RepoIds     []uuid.UUID
+	CreatedAt   time.Time
+	ExpiresAt   time.Time
+	LastUsedAt  time.Time
+	Revoked     bool
+}
+
+// The caller's own API tokens, newest first (RLS shows only the caller's).
+func (q *Queries) UserTokens(ctx context.Context, me uuid.UUID) ([]UserTokensRow, error) {
+	rows, err := q.db.Query(ctx, userTokens, me)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []UserTokensRow{}
+	for rows.Next() {
+		var i UserTokensRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Permissions,
+			&i.RepoIds,
+			&i.CreatedAt,
+			&i.ExpiresAt,
+			&i.LastUsedAt,
+			&i.Revoked,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const workloadTokens = `-- name: WorkloadTokens :many

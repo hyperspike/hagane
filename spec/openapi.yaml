@@ -546,6 +546,10 @@ paths:
     $ref: paths/user-approvals.yaml
   /user/git-tokens:
     $ref: paths/user-git-tokens.yaml
+  /user/tokens:
+    $ref: paths/user-tokens.yaml
+  /user/tokens/{token_id}:
+    $ref: paths/user-token.yaml
   /approvals/{approval_id}:
     $ref: paths/approval.yaml
   /approvals/{approval_id}/approve:
@@ -585,6 +589,7 @@ components:
             user:profile: Set or remove your avatar.
             user:keys: See, add and remove your commit signing keys.
             user:repos: Create your own repositories.
+            user:tokens: See and revoke your personal tokens.
             approvals: See and decide agent approval requests.
             audit:read: Read the audit logs you may.
             audit:admin: Stream the enterprise's audit log and set its retention.
@@ -1653,6 +1658,8 @@ components:
       $ref: components/workloads.yaml#/CreateWorkloadToken
     NewWorkloadToken:
       $ref: components/workloads.yaml#/NewWorkloadToken
+    CreateUserToken:
+      $ref: components/workloads.yaml#/CreateUserToken
     LegalHoldScope:
       $ref: components/legal.yaml#/LegalHoldScope
     LegalHold:

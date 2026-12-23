@@ -272,6 +272,12 @@ permissions:
   user.git.token:
     resource: self
     description: Get a short-lived token for git over HTTPS, within your access and your credential's.
+  user.tokens.read:
+    resource: self
+    description: See your personal tokens, never their secrets.
+  user.tokens.write:
+    resource: self
+    description: Revoke your personal tokens and, signed in, create them.
   approvals.read:
     resource: self
     description: See approval requests you made (agents) or must decide (humans).
@@ -361,6 +367,8 @@ scopes:
     permissions: [user.keys.read, user.keys.write]
   user:repos:
     permissions: [user.repos.create]
+  user:tokens:
+    permissions: [user.tokens.read, user.tokens.write]
   approvals:
     permissions: [approvals.read, approvals.decide]
   audit:read:

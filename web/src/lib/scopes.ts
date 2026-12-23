@@ -1,4 +1,4 @@
-// OAuth scopes a bot's or agent's token can be narrowed to, grouped, with
+// OAuth scopes a user's, bot's or agent's token can be narrowed to, grouped, with
 // what each lets it do. The spec's security scheme is the source; a test
 // keeps these in step with it.
 export const SCOPE_GROUPS: { label: string; scopes: { scope: string; help: string }[] }[] = [

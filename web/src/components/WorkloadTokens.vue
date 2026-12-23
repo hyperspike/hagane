@@ -1,7 +1,7 @@
 <script setup lang="ts">
-// A bot's or an agent's tokens: minting one (shown once), narrowed to
-// scopes and repositories if wanted, and revoking them. Every one expires:
-// a bot's within 30 days, an agent's within 7.
+// A bot's, an agent's or your own tokens: minting one (shown once),
+// narrowed to scopes and repositories if wanted, and revoking them. Every
+// one expires: a bot's within 30 days, an agent's within 7, yours within 366.
 import { computed, reactive, ref } from "vue";
 import type { CreateWorkloadToken, NewWorkloadToken, WorkloadToken } from "@/api/types";
 import ErrorState from "@/components/ErrorState.vue";
@@ -13,7 +13,7 @@ import { failure } from "@/lib/mutate";
 import { SCOPE_GROUPS } from "@/lib/scopes";
 
 const props = defineProps<{
-  kind: "bot" | "agent";
+  kind: "bot" | "agent" | "user";
   scopeKey: string;
   list: () => Promise<{ items: WorkloadToken[] }>;
   mint: (body: CreateWorkloadToken) => Promise<NewWorkloadToken>;
@@ -22,7 +22,9 @@ const props = defineProps<{
 
 const H = 3600, D = 24 * H;
 const lifetimes = computed(() =>
-  props.kind === "bot"
+  props.kind === "user"
+    ? [{ s: D, l: "1 day" }, { s: 7 * D, l: "7 days" }, { s: 30 * D, l: "30 days" }, { s: 90 * D, l: "90 days" }, { s: 365 * D, l: "1 year" }]
+    : props.kind === "bot"
     ? [{ s: H, l: "1 hour" }, { s: 8 * H, l: "8 hours" }, { s: D, l: "1 day" }, { s: 7 * D, l: "7 days" }, { s: 30 * D, l: "30 days" }]
     : [{ s: H, l: "1 hour" }, { s: 8 * H, l: "8 hours" }, { s: D, l: "1 day" }, { s: 7 * D, l: "7 days" }],
 );
@@ -30,8 +32,9 @@ const tokens = useLoad(() => props.scopeKey, props.list);
 const live = computed(() => (tokens.data?.items ?? []).filter((t) => !t.revoked && Date.parse(t.expires_at) > Date.now()));
 const past = computed(() => (tokens.data?.items ?? []).filter((t) => !live.value.includes(t)));
 
+const who = computed(() => (props.kind === "user" ? "you" : `the ${props.kind}`));
 const minting = ref(false);
-const blank = () => ({ name: "", expires_in: props.kind === "bot" ? D : 8 * H, run: "", repositories: "", scopes: [] as string[] });
+const blank = () => ({ name: "", expires_in: { user: 30 * D, bot: D, agent: 8 * H }[props.kind], run: "", repositories: "", scopes: [] as string[] });
 const form = reactive(blank());
 const busy = ref(false);
 const error = ref("");
@@ -79,7 +82,7 @@ async function revoke(id: string) {
 }
 const narrowed = (t: WorkloadToken) =>
   [t.permissions ? `${t.permissions.length} permission${t.permissions.length === 1 ? "" : "s"}` : "", t.repositories ? t.repositories.join(", ") : ""].filter(Boolean).join(" · ") ||
-  `Everything the ${props.kind} may do`;
+  `Everything ${who.value} may do`;
 </script>
 
 <template>
@@ -103,8 +106,8 @@ const narrowed = (t: WorkloadToken) =>
     <form v-if="minting" class="pad stack-sm note" aria-label="New token" @submit.prevent="mint">
       <div class="two">
         <div class="field">
-          <label for="wt-name">Name <span class="muted">(optional)</span></label>
-          <input id="wt-name" v-model="form.name" class="input" maxlength="100" autocomplete="off" />
+          <label for="wt-name">Name <span v-if="kind !== 'user'" class="muted">(optional)</span></label>
+          <input id="wt-name" v-model="form.name" class="input" maxlength="100" autocomplete="off" :required="kind === 'user'" />
         </div>
         <div class="field">
           <label for="wt-exp">Expires after</label>
@@ -113,18 +116,18 @@ const narrowed = (t: WorkloadToken) =>
           </select>
         </div>
       </div>
-      <div class="field">
+      <div v-if="kind !== 'user'" class="field">
         <label for="wt-run">Run <span class="muted">(optional)</span></label>
         <input id="wt-run" v-model="form.run" class="input mono" maxlength="200" autocomplete="off" spellcheck="false" placeholder="ci/build#1234" />
         <p class="help small secondary">The job or session it is for. A run gets one token, and its audit records carry the run.</p>
       </div>
       <div class="field">
         <label for="wt-repos">Only these repositories <span class="muted">(optional)</span></label>
-        <input id="wt-repos" v-model="form.repositories" class="input mono" autocomplete="off" spellcheck="false" placeholder="app, docs" />
-        <p class="help small secondary">Separated by commas or spaces. Empty: every repository the {{ kind }} can reach.</p>
+        <input id="wt-repos" v-model="form.repositories" class="input mono" autocomplete="off" spellcheck="false" :placeholder="kind === 'user' ? 'acme/app, acme/docs' : 'app, docs'" />
+        <p class="help small secondary">Separated by commas or spaces. Empty: every repository {{ who }} can reach. Internal and public ones stay readable either way.</p>
       </div>
       <fieldset class="plain scopes">
-        <legend>Only these scopes <span class="muted">(optional; none ticked is everything the {{ kind }} may do)</span></legend>
+        <legend>Only these scopes <span class="muted">(optional; none ticked is everything {{ who }} may do)</span></legend>
         <div v-for="g in SCOPE_GROUPS" :key="g.label" class="group">
           <p class="small strong">{{ g.label }}</p>
           <label v-for="s in g.scopes" :key="s.scope" class="choice">

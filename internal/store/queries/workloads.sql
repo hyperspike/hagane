@@ -90,3 +90,18 @@ WHERE r.enterprise_id = sqlc.arg(enterprise_id) AND lower(o.login) = lower(sqlc.
 -- name: RepoFullNames :many
 SELECT r.id, (o.login || '/' || r.name)::text AS name FROM repos r JOIN orgs o ON o.id = r.org_id
 WHERE r.id = ANY(sqlc.arg(ids)::uuid[]);
+
+-- name: MintUserToken :one
+SELECT coalesce(hagane_mint_user_token(sqlc.arg(secret_hash)::bytea, sqlc.arg(name)::text, sqlc.narg(permissions)::text[],
+  sqlc.narg(repo_ids)::uuid[], sqlc.arg(expires_at)::timestamptz, sqlc.arg(at)::timestamptz),
+  '00000000-0000-0000-0000-000000000000')::uuid AS id;
+
+-- name: RevokeUserToken :one
+SELECT hagane_revoke_user_token(sqlc.arg(token_id)::uuid, sqlc.arg(at)::timestamptz)::boolean AS ok;
+
+-- name: UserTokens :many
+-- The caller's own API tokens, newest first (RLS shows only the caller's).
+SELECT id, name, permissions, repo_ids, created_at, coalesce(expires_at, 'epoch')::timestamptz AS expires_at,
+  coalesce(last_used_at, 'epoch')::timestamptz AS last_used_at, (revoked_at IS NOT NULL)::boolean AS revoked
+FROM credentials WHERE principal_id = sqlc.arg(me)::uuid AND kind = 'token' AND expires_at IS NOT NULL
+ORDER BY created_at DESC, id;

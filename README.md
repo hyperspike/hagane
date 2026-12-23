@@ -182,6 +182,8 @@ How it behaves:
 - the forge's own account (`HAGANE_GITDB_FORGE_ID`) may do anything, since Hagane authorized the request first; acting for a user, it gets that user's answer;
 - gitdb caches answers for a minute. A change to a membership, grant, role or repo notifies `hagane_authz` from the database, and the provider streams it to gitdb (Watch), so it applies at once. gitdb re-checks every write uncached right before it commits, so a revoked push is refused even without a notice.
 
+**Personal API tokens** (00097). A person makes bearer tokens (`hguser_…`) for scripts and other tools at `/settings/tokens`. One acts as its user, on `/api/v1`, with everything they may do unless `scopes` or `repositories` (`owner/name`) narrow it; outside its repositories, a narrowed one can still read what is internal or public. It always expires: in 30 days by default, 366 at most. Its secret is shown once and stored as a hash. Only a signed-in session creates one (`POST /api/ui/user/tokens`), so a leaked token can't mint others. `GET /api/v1/user/tokens` and `DELETE .../{token_id}` list and revoke them, with the `user:tokens` scope if the token is narrowed. Creating and revoking are audited, and deprovisioning the user revokes them all. It isn't a git password itself: use it to get a git token.
+
 **Git tokens.** Hagane signs the tokens gitdb accepts for git over HTTPS. `POST /api/v1/user/git-tokens` returns a JWT (ES256, `aud: gitdb`, `sub`: the principal's id) to use as the git password. gitdb asks Hagane about everything it does, so it can do no more than its user. Its `gitdb_scope` claim also keeps it within the credential that asked: that credential's repositories, and read-only unless it may push. Agents don't get them. Setup, once per gitdb:
 
 ```sh
