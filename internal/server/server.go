@@ -111,8 +111,8 @@ func New(s *Server) http.Handler {
 	mux := http.NewServeMux()
 	for _, m := range []struct{ prefix, surface string }{{"/api/v1", "public"}, {"/api/ui", "ui"}} {
 		strict := api.NewStrictHandlerWithOptions(s,
-			// Run order is the reverse of this list: surface, tx, authorize, agentPolicy, audit.
-			[]StrictMiddlewareFunc{s.renderBodies, s.audit, s.agentPolicy, s.authorize, s.txMiddleware, surface(m.surface)},
+			// Run order is the reverse of this list: the span's name, surface, tx, authorize, agentPolicy, audit.
+			[]StrictMiddlewareFunc{s.renderBodies, s.audit, s.agentPolicy, s.authorize, s.txMiddleware, surface(m.surface), traceOperation},
 			api.StrictHTTPServerOptions{RequestErrorHandlerFunc: requestError, ResponseErrorHandlerFunc: responseError})
 		h := api.HandlerWithOptions(strict, api.StdHTTPServerOptions{
 			BaseURL:          m.prefix,

@@ -35,7 +35,9 @@ import (
 	adminv1 "github.com/hyperspike/gitdb/api/gen/gitdb/admin/v1"
 	gitv1 "github.com/hyperspike/gitdb/api/gen/gitdb/git/v1"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc"
 	"golang.org/x/sync/errgroup"
+	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/durationpb"
@@ -75,7 +77,9 @@ var _ server.Git = (*Git)(nil)
 
 // New dials gitdb lazily (the connection is made on the first call).
 func New(cfg Config) (*Git, error) {
-	opts := []client.Option{client.WithToken(cfg.Token)}
+	// Spans for every call, carrying the trace to gitdb's router.
+	opts := []client.Option{client.WithToken(cfg.Token),
+		client.WithDialOptions(grpc.WithStatsHandler(otelgrpc.NewClientHandler()))}
 	if cfg.Insecure {
 		opts = append(opts, client.WithInsecure())
 	}

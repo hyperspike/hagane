@@ -55,6 +55,10 @@
 //	HAGANE_GRAPH_ANALYSIS        off stops builds running Codeboard's analysers
 //	                             (Go vet, the security, source and graph rules)
 //	                             and storing their findings; default on
+//	OTEL_EXPORTER_OTLP_ENDPOINT  where to send traces over OTLP/HTTP (or
+//	                             OTEL_EXPORTER_OTLP_TRACES_ENDPOINT; with the
+//	                             other standard OTEL_ variables); unset, spans
+//	                             go nowhere (internal/tracing)
 //	HAGANE_OLLAMA_URL            an Ollama for semantic code search's query
 //	                             embeddings; unset, searchGraphSemantic is 503
 //	HAGANE_EMBEDDING_MODEL       the model the graph's symbols were embedded
@@ -143,15 +147,6 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"github.com/hyperspike/hagane/internal/actions"
-	"github.com/hyperspike/hagane/internal/blobstore"
-	"github.com/hyperspike/hagane/internal/codeboard/codegraph"
-	"github.com/hyperspike/hagane/internal/codeboard/embeddings"
-	"github.com/hyperspike/hagane/internal/codeboard/findings"
-	"github.com/hyperspike/hagane/internal/codeboard/jobs"
-	graphdb "github.com/hyperspike/hagane/internal/codeboard/postgres"
-	"github.com/hyperspike/hagane/internal/codeboard/reference"
-	"github.com/hyperspike/hagane/internal/graphsvc"
 	"log/slog"
 	"maps"
 	"net"
@@ -164,6 +159,18 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/hyperspike/hagane/internal/actions"
+	"github.com/hyperspike/hagane/internal/blobstore"
+	"github.com/hyperspike/hagane/internal/codeboard/codegraph"
+	"github.com/hyperspike/hagane/internal/codeboard/embeddings"
+	"github.com/hyperspike/hagane/internal/codeboard/findings"
+	"github.com/hyperspike/hagane/internal/codeboard/jobs"
+	graphdb "github.com/hyperspike/hagane/internal/codeboard/postgres"
+	"github.com/hyperspike/hagane/internal/codeboard/reference"
+	"github.com/hyperspike/hagane/internal/codeboard/telemetry"
+	"github.com/hyperspike/hagane/internal/graphsvc"
+	"github.com/hyperspike/hagane/internal/tracing"
 
 	"github.com/go-jose/go-jose/v4"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -310,7 +317,7 @@ func openGraph(ctx context.Context, git server.Git, hagane *pgxpool.Pool) (serve
 	// Row-level security keys every read to the transaction's principal,
 	// so a statement outside one sees nothing rather than failing: the
 	// guard logs any such statement, which the tests forbid.
-	pool, err := graphdb.OpenWithTracer(ctx, dsn, &graphdb.TxGuard{Logger: slog.Default()})
+	pool, err := graphdb.OpenWithTracer(ctx, dsn, telemetry.MultiTracer{&graphdb.TxGuard{Logger: slog.Default()}, tracing.Queries})
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("graph database: %w", err)
 	}
@@ -364,7 +371,7 @@ func graphWorkers(ctx context.Context, p embeddings.EmbeddingProvider, hagane *p
 		}
 	}
 	open := func(key, role string) (*pgxpool.Pool, error) {
-		pool, err := graphdb.Open(ctx, os.Getenv(key))
+		pool, err := graphdb.OpenWithTracer(ctx, os.Getenv(key), tracing.Queries)
 		if err == nil {
 			pools = append(pools, pool)
 			err = graphdb.CheckRuntimeRole(ctx, pool, role)
@@ -570,13 +577,13 @@ func semantic() (codegraph.Semantic, embeddings.EmbeddingProvider, error) {
 	if known, ok := embeddings.KnownModel(name); ok {
 		m, minSim = known.Model, known.CodeMinSimilarity
 	}
-	p, err := embeddings.NewOllama(url, m, &http.Client{Timeout: 30 * time.Second})
+	p, err := embeddings.NewOllama(url, m, &http.Client{Timeout: 30 * time.Second, Transport: tracing.Transport(nil)})
 	if err != nil {
 		return codegraph.Semantic{}, nil, fmt.Errorf("HAGANE_OLLAMA_URL: %w", err)
 	}
 	// 32 texts a call: on a busy CPU, such as the demo's, one takes a
 	// minute or more.
-	batches, err := embeddings.NewOllama(url, m, &http.Client{Timeout: 3 * time.Minute})
+	batches, err := embeddings.NewOllama(url, m, &http.Client{Timeout: 3 * time.Minute, Transport: tracing.Transport(nil)})
 	if err != nil {
 		return codegraph.Semantic{}, nil, fmt.Errorf("HAGANE_OLLAMA_URL: %w", err)
 	}
@@ -650,6 +657,16 @@ func serve(ctx context.Context, args []string) error {
 	fs := flag.NewFlagSet("serve", flag.ExitOnError)
 	seed := fs.Bool("fixture", false, "migrate and seed the development fixture into an empty database")
 	_ = fs.Parse(args)
+
+	stopTracing, err := tracing.Setup(ctx)
+	if err != nil {
+		return fmt.Errorf("tracing: %w", err)
+	}
+	defer func() {
+		sctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = stopTracing(sctx)
+	}()
 
 	if *seed {
 		if err := migrate(ctx); err != nil {
@@ -804,7 +821,7 @@ func serve(ctx context.Context, args []string) error {
 	}
 	scim.New(pool, so).Register(mux)
 	is.Register(mux)
-	gw, err := mcpgw.New("http://"+addr+"/api/v1", &http.Client{Timeout: 30 * time.Second})
+	gw, err := mcpgw.New("http://"+addr+"/api/v1", &http.Client{Timeout: 30 * time.Second, Transport: tracing.Transport(nil)})
 	if err != nil {
 		return err
 	}
@@ -881,7 +898,7 @@ func serve(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	hs := &http.Server{Addr: addr, Handler: proxies.Middleware(mux), ReadHeaderTimeout: 5 * time.Second}
+	hs := &http.Server{Addr: addr, Handler: tracing.Handler(proxies.Middleware(mux)), ReadHeaderTimeout: 5 * time.Second}
 	go func() {
 		<-ctx.Done()
 		sctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)

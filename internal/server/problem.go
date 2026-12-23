@@ -9,6 +9,8 @@ import (
 
 	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/getkin/kin-openapi/openapi3filter"
+
+	"github.com/hyperspike/hagane/internal/tracing"
 )
 
 // Problem is an RFC 9457 error. Handlers and middleware return it as an
@@ -47,8 +49,12 @@ func writeProblem(w http.ResponseWriter, r *http.Request, p *Problem) {
 		"detail": p.Detail,
 		"code":   p.Code,
 	}
+	// The occurrence: the request's id, or else its trace's, which an
+	// operator can look the request up by.
 	if id := r.Header.Get("X-Request-Id"); id != "" {
 		body["instance"] = id
+	} else if id := tracing.TraceID(r.Context()); id != "" && p.Status >= 500 {
+		body["instance"] = "trace:" + id
 	}
 	if len(p.Errors) > 0 {
 		body["errors"] = p.Errors
@@ -76,7 +82,10 @@ func responseError(w http.ResponseWriter, r *http.Request, err error) {
 		writeApprovalPending(w, pend)
 		return
 	}
-	writeProblem(w, r, internalError(err))
+	// Logged with the request's context, so the line carries its trace.
+	slog.ErrorContext(r.Context(), "internal error", "err", err)
+	tracing.Failed(r.Context(), err)
+	writeProblem(w, r, problem(http.StatusInternalServerError, "internal", "Internal error."))
 }
 
 // internalError logs err and is a 500 that says nothing about it.

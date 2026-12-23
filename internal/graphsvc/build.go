@@ -14,6 +14,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/trace"
 
 	"github.com/hyperspike/hagane/internal/codeboard/access"
 	"github.com/hyperspike/hagane/internal/codeboard/analyze"
@@ -22,6 +24,7 @@ import (
 	"github.com/hyperspike/hagane/internal/codeboard/extract/languages"
 	"github.com/hyperspike/hagane/internal/codeboard/findings"
 	"github.com/hyperspike/hagane/internal/server"
+	"github.com/hyperspike/hagane/internal/tracing"
 )
 
 var _ server.GraphBuilder = (*Service)(nil)
@@ -64,6 +67,18 @@ func builder(r server.GraphRepo, admin bool) (access.Caller, uuid.UUID, error) {
 // whose extraction changed, and the paths that went. Otherwise, or when
 // most files changed, it's full.
 func (s *Service) Build(ctx context.Context, b server.GraphBuild) (server.GraphBuilt, error) {
+	ctx, span := tracing.Tracer.Start(ctx, "graph build", trace.WithAttributes(
+		attribute.String("hagane.repo_id", b.Repo.ID), attribute.String("hagane.branch", b.Branch)))
+	defer span.End()
+	out, err := s.build(ctx, b)
+	if err != nil {
+		tracing.Failed(ctx, err)
+	}
+	span.SetAttributes(attribute.Bool("hagane.graph.skipped", out.Skipped), attribute.Int("hagane.graph.files", out.Files))
+	return out, err
+}
+
+func (s *Service) build(ctx context.Context, b server.GraphBuild) (server.GraphBuilt, error) {
 	c, repo, err := builder(b.Repo, false)
 	if err != nil {
 		return server.GraphBuilt{}, err
@@ -132,7 +147,7 @@ func (s *Service) Build(ctx context.Context, b server.GraphBuild) (server.GraphB
 	// Without it, the next build is full: no harm but time.
 	if err := s.graph.SaveExtraction(ctx, c, repo, b.Branch, codegraph.Extraction{Commit: b.Commit,
 		Extractor: extract.Version, Files: hashes}); err != nil {
-		slog.Warn("graph: store the extraction", "repo", b.Repo.ID, "branch", b.Branch, "err", err)
+		slog.WarnContext(ctx, "graph: store the extraction", "repo", b.Repo.ID, "branch", b.Branch, "err", err)
 	}
 	analysed := time.Now()
 	found := s.analyse(ctx, c, repo, b, opts, res.Files)
@@ -147,7 +162,7 @@ func (s *Service) Build(ctx context.Context, b server.GraphBuild) (server.GraphB
 	if found >= 0 {
 		attrs = append(attrs, "findings", found, "analyse", time.Since(analysed).Round(time.Millisecond).String())
 	}
-	slog.Info("graph: built", append(attrs, "took", time.Since(start).Round(time.Millisecond).String())...)
+	slog.InfoContext(ctx, "graph: built", append(attrs, "took", time.Since(start).Round(time.Millisecond).String())...)
 	return out, nil
 }
 
@@ -358,14 +373,16 @@ func (s *Service) analyse(ctx context.Context, c access.Caller, repo uuid.UUID, 
 	}
 	ctx, cancel := context.WithTimeout(ctx, analysisTimeout)
 	defer cancel()
+	ctx, span := tracing.Tracer.Start(ctx, "graph analysis")
+	defer span.End()
 	res, err := analyze.All(ctx, opts, analyze.Options{Files: files})
 	if err != nil {
-		slog.Warn("graph: analyse", "repo", b.Repo.ID, "branch", b.Branch, "commit", b.Commit, "err", err)
+		slog.WarnContext(ctx, "graph: analyse", "repo", b.Repo.ID, "branch", b.Branch, "commit", b.Commit, "err", err)
 		return -1
 	}
 	up, err := s.findings.Upload(ctx, c, findings.UploadInput{RepoID: repo, Ref: b.Branch, Commit: b.Commit, Runs: res.Runs})
 	if err != nil {
-		slog.Warn("graph: store findings", "repo", b.Repo.ID, "branch", b.Branch, "commit", b.Commit, "err", err)
+		slog.WarnContext(ctx, "graph: store findings", "repo", b.Repo.ID, "branch", b.Branch, "commit", b.Commit, "err", err)
 		return -1
 	}
 	n := 0

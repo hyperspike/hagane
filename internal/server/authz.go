@@ -13,6 +13,7 @@ import (
 	"github.com/hyperspike/hagane/internal/specmeta"
 	"github.com/hyperspike/hagane/internal/store"
 	"github.com/hyperspike/hagane/internal/store/db"
+	"github.com/hyperspike/hagane/internal/tracing"
 )
 
 // Principal is who is calling. An agent acts on behalf of a human: what it
@@ -344,6 +345,14 @@ func (s *Server) audit(f StrictHandlerFunc, operationID string) StrictHandlerFun
 }
 
 // surface rejects operations that the mount doesn't serve (x-surface).
+// traceOperation names the request's span by its operation id.
+func traceOperation(f StrictHandlerFunc, operationID string) StrictHandlerFunc {
+	return func(ctx context.Context, w http.ResponseWriter, r *http.Request, req any) (any, error) {
+		tracing.Operation(ctx, operationID)
+		return f(ctx, w, r, req)
+	}
+}
+
 func surface(mount string) StrictMiddlewareFunc {
 	return func(f StrictHandlerFunc, operationID string) StrictHandlerFunc {
 		served := slices.Contains([]string{"both", mount}, specmeta.ByHandler[operationID].Surface)
