@@ -1,11 +1,13 @@
 package server_test
 
 import (
+	"errors"
 	"testing"
 	"time"
 
 	"github.com/hyperspike/hagane/client"
 	"github.com/hyperspike/hagane/internal/fixture"
+	"github.com/hyperspike/hagane/internal/server"
 )
 
 // TestStackedPulls: pull requests stacked on one another (s1 on main, s2
@@ -255,4 +257,122 @@ func TestStackedPulls(t *testing.T) {
 	if code(t, ms.Body) != "draft" || get(r1.Number).Merged {
 		t.Fatalf("problem %s", ms.Body)
 	}
+}
+
+// TestStackStops: a stack merge that fails partway keeps what merged,
+// says which pull request stopped it, and leaves the rest open: when one's
+// own commits conflict with the base, when gitdb fails a merge, and when
+// it fails the restack between two (which the worker then does).
+func TestStackStops(t *testing.T) {
+	h := newHarness(t)
+	bob := h.as(fixture.TokenBob)
+	git, W := h.srv.Git, fixture.RepoWidgets
+	squash := client.MergeMethodSquash
+	get := func(n int64) client.Pull {
+		t.Helper()
+		r, err := bob.GetPullWithResponse(ctx, "acme", "widgets", n)
+		want(t, "get", r, err, 200)
+		return *r.JSON200
+	}
+	// stack opens name1 on main, name2 on name1 and name3 on name2, each
+	// adding a file of its own.
+	stack := func(name string) (out [3]int64) {
+		t.Helper()
+		base := "main"
+		for n := range out {
+			head := name + string(rune('1'+n))
+			b, err := bob.CreateBranchWithResponse(ctx, "acme", "widgets", client.CreateBranch{Name: head, From: base})
+			want(t, "branch "+head, b, err, 201)
+			git.Push(W, head, head, map[string]string{head + ".txt": head + "\n"})
+			p, err := bob.CreatePullWithResponse(ctx, "acme", "widgets", client.CreatePull{Title: head, Head: head, Base: base})
+			want(t, "open "+head, p, err, 201)
+			out[n], base = p.JSON201.Number, head
+		}
+		return out
+	}
+	// merge merges the stack, which must stop at the pull request stopped
+	// with only the first merged, in the database as in git.
+	merge := func(what string, s [3]int64, stopped int64, code string) {
+		t.Helper()
+		before := git.Tip(W, "main")
+		r, err := bob.MergePullStackWithResponse(ctx, "acme", "widgets", s[2], nil, client.MergePullStack{Method: &squash, DeleteBranches: ptr(true)})
+		want(t, what, r, err, 200)
+		if m := r.JSON200; len(m.Merged) != 1 || m.Merged[0].Number != s[0] || m.Stopped == nil || m.Stopped.Number != stopped || m.Stopped.Code != code {
+			t.Fatalf("%s: %s", what, r.Body)
+		}
+		one := get(s[0])
+		if !one.Merged || one.MergeCommitSha == nil || *one.MergeCommitSha != git.Tip(W, "main") || git.Tip(W, "main") == before {
+			t.Fatalf("%s: the first %+v", what, one)
+		}
+		for _, n := range s[1:] {
+			if g := get(n); g.Merged || g.Issue.State != client.Open {
+				t.Fatalf("%s: #%d %+v", what, n, g)
+			}
+		}
+		if a := h.srv.Last(t); a.Event != "pull.stack.merged" || a.Actor != "bob" {
+			t.Fatalf("%s: audit %+v", what, a)
+		}
+	}
+
+	// b2's own commit adds a file main has since added otherwise.
+	s := stack("b")
+	git.Push(W, "main", "meanwhile", map[string]string{"b2.txt": "main's\n"})
+	merge("a conflict", s, s[1], "restack_failed")
+	if g := get(s[1]); g.Base.Ref != "main" || git.Tip(W, "b1") != "" || git.Tip(W, "b2") == "" {
+		t.Fatalf("after the conflict %+v", g)
+	}
+
+	// gitdb fails the second merge into main.
+	s = stack("c")
+	merges := 0
+	git.FailMerge = func(m server.Merge) error {
+		if m.Target == "main" {
+			if merges++; merges == 2 {
+				return errors.New("gitdb is unavailable")
+			}
+		}
+		return nil
+	}
+	merge("a failed merge", s, s[1], "internal")
+	git.FailMerge = nil
+	if g := get(s[1]); g.Base.Ref != "main" || g.Head.Sha != git.Tip(W, "c2") {
+		t.Fatalf("c2 wasn't restacked: %+v", g)
+	}
+	// The rest merges when asked again.
+	r, err := bob.MergePullStackWithResponse(ctx, "acme", "widgets", s[2], nil, client.MergePullStack{Method: &squash})
+	want(t, "the rest", r, err, 200)
+	if m := r.JSON200; len(m.Merged) != 2 || m.Stopped != nil {
+		t.Fatalf("the rest %s", r.Body)
+	}
+
+	// gitdb fails d2's rebase, after d1 merged: the merge stands, and the
+	// worker restacks.
+	s = stack("d")
+	git.FailMerge = func(m server.Merge) error {
+		if m.Target == "d2" {
+			return errors.New("gitdb is unavailable")
+		}
+		return nil
+	}
+	merge("a failed restack", s, s[1], "not_restacked")
+	git.FailMerge = nil
+	if g := get(s[1]); g.Base.Ref != "d1" {
+		t.Fatalf("d2 moved: %+v", g)
+	}
+	if n, err := h.srv.Restacks(ctx); err != nil || n != 1 {
+		t.Fatalf("restacks %d, %v", n, err)
+	}
+	if g := get(s[1]); g.Base.Ref != "main" || g.Commits != 1 || g.Head.Sha != git.Tip(W, "d2") {
+		t.Fatalf("d2 after the worker %+v", g)
+	}
+	if g := get(s[2]); g.Base.Ref != "d2" || g.Commits != 1 {
+		t.Fatalf("d3 after the worker %+v", g)
+	}
+
+	// The first failing merges nothing, and fails the request.
+	s = stack("e")
+	git.FailMerge = func(server.Merge) error { return errors.New("gitdb is unavailable") }
+	r, err = bob.MergePullStackWithResponse(ctx, "acme", "widgets", s[2], nil, client.MergePullStack{Method: &squash})
+	want(t, "nothing merged", r, err, 500)
+	git.FailMerge = nil
 }

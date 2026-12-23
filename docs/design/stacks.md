@@ -45,3 +45,10 @@ merges through a merge queue is refused; queue the pull requests one by one
 instead. Each merge restacks the one above, which then merges at its new
 head. If one fails partway, the stack stops there and the response's
 `stopped` says which one and why. Those below it stay merged.
+
+A merge in git can't be undone, so each one has a savepoint of its own in the
+request's transaction. A later merge failing, even with gitdb down, stops the
+stack there and keeps the records of those already merged. Only when the first
+one fails that way does the request itself fail. A restack failing after a
+merge is undone the same way, for `mergePull` too, and the restack worker
+tries it again.

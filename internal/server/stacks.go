@@ -264,6 +264,9 @@ func (s *Server) rebaseHead(ctx context.Context, sc scope, number int64, p db.Pu
 // restackAbove restacks the open pull requests based on p's head after p
 // merged: mergePull's part, done as the merger. One that can't move (an
 // open pull request already goes from its head into the new base) stays.
+// The merge is in git by now, so a restack failing doesn't fail it: that
+// one is undone, and the restack worker, which the merge queued it for
+// (pull_restacks), tries it again.
 func (s *Server) restackAbove(ctx context.Context, sc scope, p db.Pull) ([]api.PullRestack, error) {
 	if p.CrossRepo {
 		return nil, nil
@@ -274,18 +277,17 @@ func (s *Server) restackAbove(ctx context.Context, sc scope, p db.Pull) ([]api.P
 	}
 	var out []api.PullRestack
 	for _, u := range x.onBase[p.HeadRef] {
-		ui, up, err := s.getPull(ctx, sc, u.Number)
-		if err != nil {
-			return nil, err
-		}
-		r, err := s.restack(ctx, sc, ui, up)
-		var prob *Problem
-		switch {
-		case errors.As(err, &prob) && prob.Status < 500:
-			slog.Info("pulls: a restack after a merge", "repo", sc.repo.ID, "pull", u.Number, "err", prob.Detail)
+		var r api.PullRestack
+		if err := savepoint(ctx, func(ctx context.Context) error {
+			ui, up, err := s.getPull(ctx, sc, u.Number)
+			if err != nil {
+				return err
+			}
+			r, err = s.restack(ctx, sc, ui, up)
+			return err
+		}); err != nil {
+			slog.Warn("pulls: a restack after a merge", "repo", sc.repo.ID, "pull", u.Number, "err", err)
 			continue
-		case err != nil:
-			return nil, err
 		}
 		out = append(out, r)
 	}
@@ -558,38 +560,39 @@ func (s *Server) MergePullStack(ctx context.Context, req api.MergePullStackReque
 	out := api.PullStackMerge{Merged: []api.Pull{}}
 	numbers := []int64{}
 	for n, c := range chain {
-		// Merged, the one below restacked this one: read it again.
-		ci, cp, err := s.getPull(ctx, sc, c.Number)
-		if err != nil {
-			return nil, err
-		}
-		stop := func(err error) error {
-			var prob *Problem
-			if !errors.As(err, &prob) || prob.Status >= 500 {
+		// Each merge is in git for good, so one failing, in whatever way,
+		// stops the stack there and keeps the records of those before it.
+		var merged api.Pull
+		var restacks []api.PullRestack
+		err := savepoint(ctx, func(ctx context.Context) error {
+			// Merged, the one below restacked this one: read it again.
+			ci, cp, err := s.getPull(ctx, sc, c.Number)
+			if err != nil {
 				return err
 			}
-			out.Stopped = api.StackStop{Number: c.Number, Code: prob.Code, Detail: prob.Detail}
-			return nil
-		}
-		if n > 0 && cp.BaseRef != onto {
-			out.Stopped = api.StackStop{Number: c.Number, Code: "not_restacked",
-				Detail: "It wasn't moved onto " + onto + " when #" + strconv.FormatInt(chain[n-1].Number, 10) + " merged."}
-			break
-		}
-		head, base, err := s.tips(ctx, sc, ci, cp)
-		if err != nil {
-			return nil, err
-		}
-		if base == "" {
-			out.Stopped = api.StackStop{Number: c.Number, Code: "base_missing", Detail: "The branch " + onto + " is gone."}
-			break
-		}
-		merged, restacks, err := s.mergeOne(ctx, sc, ci, cp, mergeArgs{method: method, deleteBranch: b.DeleteBranches,
-			head: head, base: base})
-		if err != nil {
-			if err := stop(err); err != nil {
-				return nil, err
+			if n > 0 && cp.BaseRef != onto {
+				return problem(http.StatusConflict, "not_restacked", "It wasn't moved onto "+onto+" when #"+
+					strconv.FormatInt(chain[n-1].Number, 10)+" merged.")
 			}
+			head, base, err := s.tips(ctx, sc, ci, cp)
+			if err != nil {
+				return err
+			}
+			if base == "" {
+				return problem(http.StatusConflict, "base_missing", "The branch "+onto+" is gone.")
+			}
+			merged, restacks, err = s.mergeOne(ctx, sc, ci, cp, mergeArgs{method: method, deleteBranch: b.DeleteBranches, head: head, base: base})
+			return err
+		})
+		if err != nil {
+			var prob *Problem
+			if !errors.As(err, &prob) {
+				prob = internalError(err)
+			}
+			if prob.Status >= 500 && len(out.Merged) == 0 {
+				return nil, err // nothing merged: the request failed
+			}
+			out.Stopped = api.StackStop{Number: c.Number, Code: prob.Code, Detail: prob.Detail}
 			break
 		}
 		out.Merged = append(out.Merged, merged)

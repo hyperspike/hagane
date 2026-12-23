@@ -254,6 +254,31 @@ func txFrom(ctx context.Context) *reqTx {
 // q is the request transaction's queries.
 func q(ctx context.Context) *db.Queries { return txFrom(ctx).q }
 
+// savepoint runs f in a savepoint of the request's transaction: when f
+// fails, what it wrote and the events it queued are undone, and the
+// transaction goes on. It's for a step whose git writes can't be undone
+// with the request's, so that its failure doesn't undo the records of the
+// steps before it.
+func savepoint(ctx context.Context, f func(ctx context.Context) error) error {
+	tx, err := txFrom(ctx).tx.Begin(ctx)
+	if err != nil {
+		return internalError(err)
+	}
+	st := stateFrom(ctx)
+	events := len(st.events)
+	if err := f(context.WithValue(ctx, txKey, &reqTx{tx: tx, q: db.New(tx)})); err != nil {
+		st.events = st.events[:events]
+		if rerr := tx.Rollback(context.WithoutCancel(ctx)); rerr != nil {
+			return internalError(errors.Join(err, rerr))
+		}
+		return err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return internalError(err)
+	}
+	return nil
+}
+
 // txMiddleware runs the rest of the request in one transaction, read-only
 // for GET and HEAD. It commits when the handler succeeds, and when an agent
 // is told to get an approval (the pending Approval and its audit record

@@ -56,6 +56,9 @@ type FakeGit struct {
 	// Transfers records transfer calls ("offer <id> -> to", "accept <id> ->
 	// to", "cancel <id>", by Hagane's repo id), for tests.
 	Transfers []string
+	// FailMerge, when set, is asked before each Merge: its error is the
+	// merge's, for tests of gitdb failing partway through a request.
+	FailMerge func(Merge) error
 }
 
 type fakeRepo struct {
@@ -1010,6 +1013,11 @@ func (r *fakeRepo) replay(onto *fakeCommit, cs []*fakeCommit, when time.Time) *f
 func (g *FakeGit) Merge(ctx context.Context, key RepoKey, m Merge) (string, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
+	if g.FailMerge != nil {
+		if err := g.FailMerge(m); err != nil {
+			return "", err
+		}
+	}
 	r, err := g.open(key.ID)
 	if err != nil {
 		return "", err
