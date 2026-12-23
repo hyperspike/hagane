@@ -149,3 +149,20 @@ AvatarRef:
   required: [avatar_url]
   properties:
     avatar_url: {type: string, description: "The new avatar's URL, which carries its hash."}
+UserSession:
+  type: object
+  required: [id, current, provider, source_ip, user_agent, created_at, last_used_at]
+  properties:
+    id: {type: string, format: uuid}
+    current: {type: boolean, description: The one asking.}
+    provider: {type: string, description: The identity provider that signed you in; empty when none did.}
+    source_ip: {type: string, description: The address that signed in; empty when it wasn't kept.}
+    user_agent: {type: string, description: 'The browser that signed in, as it named itself; empty when it wasn''t kept.'}
+    created_at: {type: string, format: date-time, description: When you signed in.}
+    last_used_at: {type: string, format: date-time, description: To the minute.}
+    ends_at: {type: string, format: date-time, description: When it ends if it isn't used again; absent when it doesn't.}
+UserSessionList:
+  type: object
+  required: [items]
+  properties:
+    items: {type: array, items: {$ref: '#/UserSession'}}

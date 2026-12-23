@@ -13436,6 +13436,70 @@ paths:
           $ref: '#/components/responses/NotFoundResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /user/sessions:
+    get:
+      operationId: listUserSessions
+      summary: List where you're signed in
+      description: Your sessions that still work, the one asking first. Only a signed-in session sees them.
+      tags:
+        - users
+      x-permission: user.tokens.read
+      x-surface: ui
+      x-agent: deny
+      responses:
+        '200':
+          description: Your sessions.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserSessionList'
+        '401':
+          $ref: '#/components/responses/UnauthorizedResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    delete:
+      operationId: revokeOtherUserSessions
+      summary: Sign out everywhere else
+      description: Ends every session of yours but the one asking, at once. Your tokens and keys keep working.
+      tags:
+        - users
+      x-permission: user.tokens.write
+      x-surface: ui
+      x-agent: deny
+      x-audit:
+        event: user.sessions.revoked
+      responses:
+        '204':
+          description: Signed out.
+        '401':
+          $ref: '#/components/responses/UnauthorizedResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /user/sessions/{session_id}:
+    parameters:
+      - $ref: '#/components/parameters/SessionIDParam'
+    delete:
+      operationId: revokeUserSession
+      summary: Sign out one of your sessions
+      description: It stops working at once. It may be the one asking.
+      tags:
+        - users
+      x-permission: user.tokens.write
+      x-surface: ui
+      x-agent: deny
+      x-audit:
+        event: user.session.revoked
+      responses:
+        '204':
+          description: Signed out.
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /approvals/{approval_id}:
     parameters:
       - $ref: '#/components/parameters/ApprovalIDParam'
@@ -13703,6 +13767,13 @@ components:
         pattern: ^[a-z0-9._-]{1,255}$
     StreamIDParam:
       name: stream_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    SessionIDParam:
+      name: session_id
       in: path
       required: true
       schema:
@@ -19128,6 +19199,53 @@ components:
           type: string
         branch:
           type: string
+    UserSession:
+      type: object
+      required:
+        - id
+        - current
+        - provider
+        - source_ip
+        - user_agent
+        - created_at
+        - last_used_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        current:
+          type: boolean
+          description: The one asking.
+        provider:
+          type: string
+          description: The identity provider that signed you in; empty when none did.
+        source_ip:
+          type: string
+          description: The address that signed in; empty when it wasn't kept.
+        user_agent:
+          type: string
+          description: The browser that signed in, as it named itself; empty when it wasn't kept.
+        created_at:
+          type: string
+          format: date-time
+          description: When you signed in.
+        last_used_at:
+          type: string
+          format: date-time
+          description: To the minute.
+        ends_at:
+          type: string
+          format: date-time
+          description: When it ends if it isn't used again; absent when it doesn't.
+    UserSessionList:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/UserSession'
     AuthenticatedUser:
       type: object
       required:

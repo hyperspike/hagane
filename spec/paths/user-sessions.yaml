@@ -1,0 +1,31 @@
+get:
+  operationId: listUserSessions
+  summary: List where you're signed in
+  description: Your sessions that still work, the one asking first. Only a signed-in session sees them.
+  tags: [users]
+  x-permission: user.tokens.read
+  x-surface: ui
+  x-agent: deny
+  responses:
+    '200':
+      description: Your sessions.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/UserSessionList'}
+    '401': {$ref: '../openapi.yaml#/components/responses/UnauthorizedResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+delete:
+  operationId: revokeOtherUserSessions
+  summary: Sign out everywhere else
+  description: Ends every session of yours but the one asking, at once. Your tokens and keys keep working.
+  tags: [users]
+  x-permission: user.tokens.write
+  x-surface: ui
+  x-agent: deny
+  x-audit: {event: user.sessions.revoked}
+  responses:
+    '204': {description: Signed out.}
+    '401': {$ref: '../openapi.yaml#/components/responses/UnauthorizedResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

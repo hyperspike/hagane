@@ -1,0 +1,15 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/SessionIDParam'
+delete:
+  operationId: revokeUserSession
+  summary: Sign out one of your sessions
+  description: It stops working at once. It may be the one asking.
+  tags: [users]
+  x-permission: user.tokens.write
+  x-surface: ui
+  x-agent: deny
+  x-audit: {event: user.session.revoked}
+  responses:
+    '204': {description: Signed out.}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

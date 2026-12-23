@@ -20,6 +20,7 @@ const all = [
   { name: "user-keys", label: "SSH and GPG keys", icon: "key", people: true },
   { name: "user-tokens", label: "API tokens", icon: "code", people: true },
   { name: "user-git", label: "Git over HTTPS", icon: "git-branch", people: true },
+  { name: "user-sessions", label: "Sessions", icon: "globe", people: true },
   { name: "user-deleted", label: "Deleted repositories", icon: "trash", people: true },
 ] as const;
 const sections = computed(() => all.filter((s) => !s.people || session.user?.kind === "user"));

@@ -673,6 +673,10 @@ paths:
     $ref: paths/user-tokens.yaml
   /user/tokens/{token_id}:
     $ref: paths/user-token.yaml
+  /user/sessions:
+    $ref: paths/user-sessions.yaml
+  /user/sessions/{session_id}:
+    $ref: paths/user-session.yaml
   /approvals/{approval_id}:
     $ref: paths/approval.yaml
   /approvals/{approval_id}/approve:
@@ -831,6 +835,11 @@ components:
       schema: {type: string, pattern: '^[a-z0-9._-]{1,255}$'}
     StreamIDParam:
       name: stream_id
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    SessionIDParam:
+      name: session_id
       in: path
       required: true
       schema: {type: string, format: uuid}
@@ -1620,6 +1629,10 @@ components:
       $ref: components/code.yaml#/CommitChange
     CommittedFiles:
       $ref: components/code.yaml#/CommittedFiles
+    UserSession:
+      $ref: components/users.yaml#/UserSession
+    UserSessionList:
+      $ref: components/users.yaml#/UserSessionList
     AuthenticatedUser:
       $ref: components/users.yaml#/AuthenticatedUser
     AvatarRef:

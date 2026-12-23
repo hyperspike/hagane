@@ -327,6 +327,12 @@ func (h *Handler) finish(w http.ResponseWriter, r *http.Request, ev *event, idp 
 	if err := h.q.LoginEmail(r.Context(), db.LoginEmailParams{ProviderID: idp.ID, Subject: p.subject, Email: p.email}); err != nil {
 		slog.Error("login: email", "idp", ev.idp, "err", err)
 	}
+	// Where they signed in, for their list of sessions; the audit record has
+	// it too, so without it they are still signed in.
+	if err := h.q.SessionOrigin(r.Context(), db.SessionOriginParams{CredentialID: res.CredentialID,
+		SourceIp: sourceIP(r), UserAgent: strings.ToValidUTF8(r.UserAgent(), "")}); err != nil {
+		slog.Error("login: session origin", "idp", ev.idp, "err", err)
+	}
 	if err := ev.record("auth.login", map[string]any{"outcome": res.Outcome}); err != nil {
 		fail(w, err)
 		return

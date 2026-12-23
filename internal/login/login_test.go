@@ -148,6 +148,12 @@ func TestSignInAndOut(t *testing.T) {
 		t.Errorf("session amr %v", amr)
 	}
 
+	var ip, ua string
+	_ = h.db.Super.QueryRow(ctx, `SELECT source_ip, user_agent FROM credentials WHERE principal_id = $1 AND provider_id IS NOT NULL`, fixture.Alice).Scan(&ip, &ua)
+	if ip != "127.0.0.1" || !strings.HasPrefix(ua, "Go-http-client") {
+		t.Errorf("session from %q, %q", ip, ua)
+	}
+
 	// The session cookie is for the SPA only: it isn't a bearer token.
 	var secret string
 	for _, c := range b.Jar.Cookies(mustURL(h.ts.URL)) {

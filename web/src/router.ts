@@ -23,6 +23,7 @@ export const router = createRouter({
         { path: "notifications", name: "user-email", component: () => import("@/pages/EmailSettingsPage.vue") },
         { path: "keys", name: "user-keys", component: () => import("@/pages/SigningKeysPage.vue") },
         { path: "tokens", name: "user-tokens", component: () => import("@/pages/UserTokensPage.vue") },
+        { path: "sessions", name: "user-sessions", component: () => import("@/pages/user/UserSessions.vue") },
         { path: "git", name: "user-git", component: () => import("@/pages/GitTokenPage.vue") },
         { path: "deleted-repositories", name: "user-deleted", component: () => import("@/pages/DeletedReposPage.vue") },
       ],

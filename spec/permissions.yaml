@@ -345,10 +345,10 @@ permissions:
     description: Get a short-lived token for git over HTTPS, within your access and your credential's.
   user.tokens.read:
     resource: self
-    description: See your personal tokens, never their secrets.
+    description: See your personal tokens, never their secrets, and, signed in, your sessions.
   user.tokens.write:
     resource: self
-    description: Revoke your personal tokens and, signed in, create them.
+    description: Revoke your personal tokens and, signed in, create them and end your sessions.
   approvals.read:
     resource: self
     description: See approval requests you made (agents) or must decide (humans).

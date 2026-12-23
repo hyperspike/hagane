@@ -240,6 +240,8 @@ type Credential struct {
 	CreatedBy   *uuid.UUID
 	Run         string
 	TaskID      *int64
+	SourceIp    string
+	UserAgent   string
 }
 
 type DeletedBranch struct {
