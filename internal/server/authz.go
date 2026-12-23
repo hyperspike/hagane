@@ -231,6 +231,11 @@ func (s *Server) authorize(f StrictHandlerFunc, operationID string) StrictHandle
 				return nil, internalError(err)
 			}
 			if !slices.Contains(a.Effective, meta.Permission) {
+				if slices.Contains(a.Held, meta.Permission) {
+					if out, err := q(ctx).EnterpriseIPRefused(ctx); err == nil && out {
+						return nil, ssoRequired("!ip")
+					}
+				}
 				return nil, denied(meta, slices.Contains(a.Held, meta.Permission))
 			}
 		case "anyone":

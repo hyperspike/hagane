@@ -3400,6 +3400,64 @@ paths:
           $ref: '#/components/responses/NotFoundResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /enterprises/{enterprise}/ip-allowlist:
+    parameters:
+      - $ref: '#/components/parameters/EnterpriseParam'
+    get:
+      operationId: getEnterpriseIPAllowlist
+      summary: Get the enterprise's IP allowlist
+      tags:
+        - users
+      x-permission: enterprise.ipallowlist.read
+      x-surface: both
+      x-agent: allow
+      responses:
+        '200':
+          description: The list.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IPAllowlist'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    put:
+      operationId: setEnterpriseIPAllowlist
+      summary: Replace the enterprise's IP allowlist
+      description: |
+        Sets the whole list at once. A list left on that doesn't hold the
+        caller's own address is refused (409 lockout), so nobody shuts
+        themselves out; `hagane ip-allowlist disable` turns a list off for an
+        owner who is shut out anyway.
+      tags:
+        - users
+      x-permission: enterprise.ipallowlist.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: enterprise.ipallowlist.updated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IPAllowlist'
+      responses:
+        '200':
+          description: The list.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IPAllowlist'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /enterprises/{enterprise}/bots:
     parameters:
       - $ref: '#/components/parameters/EnterpriseParam'
@@ -3897,6 +3955,64 @@ paths:
           description: Deleted.
         '404':
           $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/ip-allowlist:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+    get:
+      operationId: getOrgIPAllowlist
+      summary: Get the org's IP allowlist
+      tags:
+        - members
+      x-permission: org.ipallowlist.read
+      x-surface: both
+      x-agent: allow
+      responses:
+        '200':
+          description: The list.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IPAllowlist'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    put:
+      operationId: setOrgIPAllowlist
+      summary: Replace the org's IP allowlist
+      description: |
+        Sets the whole list at once. A list left on that doesn't hold the
+        caller's own address is refused (409 lockout), so nobody shuts
+        themselves out; `hagane ip-allowlist disable` turns a list off for an
+        owner who is shut out anyway.
+      tags:
+        - members
+      x-permission: org.ipallowlist.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: org.ipallowlist.updated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IPAllowlist'
+      responses:
+        '200':
+          description: The list.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IPAllowlist'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
   /orgs/{org}/actions/policy:
@@ -13304,7 +13420,7 @@ components:
             org:rulesets: See and manage an org's rulesets.
             org:bots: See and manage an org's bots and their tokens.
             enterprise:bots: See and manage the enterprise's own bots and their tokens.
-            enterprise:sso: Manage the enterprise's identity providers, and which one each org requires.
+            enterprise:sso: Manage the enterprise's identity providers, which one each org requires, and its IP allowlist.
             enterprise:imports: Manage the enterprise's connections to other forges.
             org:imports: Import repositories into orgs from other forges, and see how it goes.
             org:agents: See an org's agents; create and manage your own, or every one as an owner.
@@ -13342,6 +13458,7 @@ components:
             actions:write: Also cancel workflow runs and run them again.
             repo:secrets: Set and remove repositories' Actions secrets and variables.
             org:secrets: Set and remove orgs' Actions secrets and variables.
+            org:security: See and change orgs' IP allowlists.
     session:
       type: apiKey
       in: cookie
@@ -18906,6 +19023,44 @@ components:
         url:
           type: string
           description: 'Where sign-in starts: `/login/{slug}`.'
+    IPAllowlist:
+      type: object
+      required:
+        - enabled
+        - entries
+      properties:
+        enabled:
+          type: boolean
+          description: |
+            On, a request from outside every entry reaches nothing of the org's
+            (or, for the enterprise's list, of any of its orgs, nor the
+            enterprise's own settings) that the public can't: in the browser,
+            with a token, or over git. Actions' job tokens aren't held to it.
+        entries:
+          type: array
+          maxItems: 500
+          items:
+            $ref: '#/components/schemas/IPAllowlistEntry'
+        your_ip:
+          type: string
+          readOnly: true
+          description: The address this request came from, as Hagane sees it.
+    IPAllowlistEntry:
+      type: object
+      required:
+        - cidr
+      properties:
+        cidr:
+          type: string
+          maxLength: 64
+          description: An IPv4 or IPv6 network (203.0.113.0/24, 2001:db8::/32) or one address.
+        description:
+          type: string
+          maxLength: 255
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
     IdentityProviderList:
       type: object
       required:

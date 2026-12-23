@@ -171,6 +171,9 @@ type Store struct {
 type Caller struct {
 	PrincipalID  string
 	CredentialID string
+	// ClientIP is the request's address, for IP allowlists (00117); empty
+	// for work that isn't a request.
+	ClientIP string
 }
 
 // Tx begins the request transaction and sets the caller for RLS. Read-only
@@ -184,8 +187,8 @@ func (s *Store) Tx(ctx context.Context, c Caller, readOnly bool) (pgx.Tx, *db.Qu
 	if err != nil {
 		return nil, nil, err
 	}
-	if _, err := tx.Exec(ctx, `SELECT set_config('hagane.principal_id', $1, true), set_config('hagane.credential_id', $2, true)`,
-		c.PrincipalID, c.CredentialID); err != nil {
+	if _, err := tx.Exec(ctx, `SELECT set_config('hagane.principal_id', $1, true), set_config('hagane.credential_id', $2, true),
+		set_config('hagane.client_ip', $3, true)`, c.PrincipalID, c.CredentialID, c.ClientIP); err != nil {
 		_ = tx.Rollback(ctx)
 		return nil, nil, err
 	}

@@ -35,6 +35,15 @@ func (p *Provider) checkDeployKey(ctx context.Context, req *authzv1.CheckRequest
 	if !k.RepoOk {
 		return p.deny("this deploy key is another repository's"), nil
 	}
+	if ip := req.GetClientIp(); ip != "" {
+		ok, err := p.q.GitdbIPAllows(ctx, db.GitdbIPAllowsParams{Repo: req.GetRepositoryId(), Ip: clientIP(ip)})
+		if err != nil {
+			return nil, err
+		}
+		if !ok {
+			return p.deny(ipRefused(ip)), nil
+		}
+	}
 	op, ref := req.GetOp(), req.GetRef()
 	switch op {
 	case authzv1.Op_OP_READ:

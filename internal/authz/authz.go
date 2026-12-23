@@ -16,6 +16,7 @@ package authz
 import (
 	"context"
 	"encoding/json"
+	"net/netip"
 
 	"log/slog"
 	"slices"
@@ -140,18 +141,25 @@ func (p *Provider) Check(ctx context.Context, req *authzv1.CheckRequest) (*authz
 	if req.GetOp() == authzv1.Op_OP_IMPORT {
 		return p.checkImport(ctx, req)
 	}
+	// The caller's address, for IP allowlists (00117). Hagane acting for
+	// someone has none of theirs: the request it came from was checked.
+	ip := req.GetClientIp()
 	if who != 0 && who == p.forge.Load() {
 		if req.GetActingForPrincipalId() == 0 {
 			return p.allow(), nil
 		}
-		who = req.GetActingForPrincipalId()
+		who, ip = req.GetActingForPrincipalId(), ""
 	}
-	row, err := p.q.GitdbCheck(ctx, db.GitdbCheckParams{Principal: who, Repo: req.GetRepositoryId()})
+	from, err := p.q.GitdbCheckFrom(ctx, db.GitdbCheckFromParams{Principal: who, Repo: req.GetRepositoryId(), Ip: clientIP(ip)})
 	if err != nil {
 		slog.Error("authz: check", "err", err)
 		return nil, status.Error(codes.Unavailable, "authorization is unavailable")
 	}
+	row := db.GitdbCheckRow{Known: from.Known, Kind: from.Kind, DefaultBranch: from.DefaultBranch, RepoFound: from.RepoFound, Perms: from.Perms}
 	allow, reason := Decide(req.GetOp(), req.GetRef(), row)
+	if !allow && from.IpRefused {
+		reason = ipRefused(ip)
+	}
 	if allow {
 		allow, reason, err = p.rules(ctx, who, req, row)
 		if err != nil {
@@ -427,4 +435,23 @@ func (p *Provider) listen(ctx context.Context, missed bool) error {
 		}
 		p.Invalidate(&authzv1.Invalidation{All: msg.All, PrincipalIds: msg.Principals, RepositoryIds: msg.Repos})
 	}
+}
+
+// clientIP is gitdb's client_ip as Postgres takes it: "" when it's unknown,
+// and 0.0.0.0, in no allowlist but 0.0.0.0/0, when it doesn't parse, so a
+// garbled address fails closed.
+func clientIP(ip string) string {
+	if ip == "" {
+		return ""
+	}
+	a, err := netip.ParseAddr(ip)
+	if err != nil {
+		return "0.0.0.0"
+	}
+	return a.Unmap().String()
+}
+
+// ipRefused is why an address outside an org's IP allowlist is refused.
+func ipRefused(ip string) string {
+	return "your address (" + ip + ") isn't on this organization's IP allowlist"
 }

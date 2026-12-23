@@ -1641,6 +1641,33 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/enterprises/{enterprise}/ip-allowlist": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        /** Get the enterprise's IP allowlist */
+        get: operations["getEnterpriseIPAllowlist"];
+        /**
+         * Replace the enterprise's IP allowlist
+         * @description Sets the whole list at once. A list left on that doesn't hold the
+         *     caller's own address is refused (409 lockout), so nobody shuts
+         *     themselves out; `hagane ip-allowlist disable` turns a list off for an
+         *     owner who is shut out anyway.
+         */
+        put: operations["setEnterpriseIPAllowlist"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/enterprises/{enterprise}/bots": {
         parameters: {
             query?: never;
@@ -1866,6 +1893,32 @@ export interface paths {
         head?: never;
         /** Change one of the enterprise's rulesets */
         patch: operations["updateEnterpriseRuleset"];
+        trace?: never;
+    };
+    "/orgs/{org}/ip-allowlist": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        /** Get the org's IP allowlist */
+        get: operations["getOrgIPAllowlist"];
+        /**
+         * Replace the org's IP allowlist
+         * @description Sets the whole list at once. A list left on that doesn't hold the
+         *     caller's own address is refused (409 lockout), so nobody shuts
+         *     themselves out; `hagane ip-allowlist disable` turns a list off for an
+         *     owner who is shut out anyway.
+         */
+        put: operations["setOrgIPAllowlist"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/orgs/{org}/actions/policy": {
@@ -9487,6 +9540,25 @@ export interface components {
             /** @description Where sign-in starts: `/login/{slug}`. */
             url: string;
         };
+        IPAllowlist: {
+            /**
+             * @description On, a request from outside every entry reaches nothing of the org's
+             *     (or, for the enterprise's list, of any of its orgs, nor the
+             *     enterprise's own settings) that the public can't: in the browser,
+             *     with a token, or over git. Actions' job tokens aren't held to it.
+             */
+            enabled: boolean;
+            entries: components["schemas"]["IPAllowlistEntry"][];
+            /** @description The address this request came from, as Hagane sees it. */
+            readonly your_ip?: string;
+        };
+        IPAllowlistEntry: {
+            /** @description An IPv4 or IPv6 network (203.0.113.0/24, 2001:db8::/32) or one address. */
+            cidr: string;
+            description?: string;
+            /** Format: date-time */
+            readonly created_at?: string;
+        };
         IdentityProviderList: {
             items: components["schemas"]["IdentityProvider"][];
         };
@@ -15514,6 +15586,62 @@ export interface operations {
             default: components["responses"]["ErrorResponse"];
         };
     };
+    getEnterpriseIPAllowlist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The list. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IPAllowlist"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    setEnterpriseIPAllowlist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IPAllowlist"];
+            };
+        };
+        responses: {
+            /** @description The list. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IPAllowlist"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
     listEnterpriseBots: {
         parameters: {
             query?: {
@@ -16049,6 +16177,60 @@ export interface operations {
             };
             400: components["responses"]["BadRequestResponse"];
             404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getOrgIPAllowlist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The list. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IPAllowlist"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    setOrgIPAllowlist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IPAllowlist"];
+            };
+        };
+        responses: {
+            /** @description The list. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IPAllowlist"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
             default: components["responses"]["ErrorResponse"];
         };
     };

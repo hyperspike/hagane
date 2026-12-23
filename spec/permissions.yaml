@@ -203,6 +203,12 @@ permissions:
   org.imports.write:
     resource: org
     description: Import repos into the org from another forge, and see them until they open. More than org.repos.create, as an import writes text in other people's names.
+  org.ipallowlist.read:
+    resource: org
+    description: See the org's IP allowlist.
+  org.ipallowlist.write:
+    resource: org
+    description: Change the org's IP allowlist, and turn it on or off.
   org.webhooks.read:
     resource: org
     description: See the org's webhooks and their deliveries.
@@ -257,6 +263,12 @@ permissions:
   enterprise.retention.write:
     resource: enterprise
     description: Set how long deleted repos and branches stay restorable before they are purged.
+  enterprise.ipallowlist.read:
+    resource: enterprise
+    description: See the enterprise's IP allowlist, which holds for all its orgs.
+  enterprise.ipallowlist.write:
+    resource: enterprise
+    description: Change the enterprise's IP allowlist, and turn it on or off.
   enterprise.idps.read:
     resource: enterprise
     description: See the enterprise's identity providers (never their secrets) and which one each org requires.
@@ -399,7 +411,9 @@ scopes:
   enterprise:bots:
     permissions: [enterprise.bots.read, enterprise.bots.write]
   enterprise:sso:
-    permissions: [enterprise.idps.read, enterprise.idps.write]
+    permissions: [enterprise.idps.read, enterprise.idps.write, enterprise.ipallowlist.read, enterprise.ipallowlist.write]
+  org:security:
+    permissions: [org.ipallowlist.read, org.ipallowlist.write]
   enterprise:imports:
     permissions: [enterprise.imports.read, enterprise.imports.write]
   org:imports:
@@ -482,7 +496,8 @@ roles:
       permissions: [org.repos.create, org.teams.write, org.transfers.respond, org.members.write,
                     org.rulesets.read, org.rulesets.write, org.audit.read, org.bots.write, org.agents.write, org.delete,
                     org.profile.write, org.webhooks.read, org.webhooks.write, org.runners.write, org.secrets.write,
-                    org.graph.settings.read, org.graph.settings.write, org.email.write, org.imports.read, org.imports.write]
+                    org.graph.settings.read, org.graph.settings.write, org.email.write, org.imports.read, org.imports.write,
+                    org.ipallowlist.read, org.ipallowlist.write]
   team:
     # A team's maintainers, and the org's owners (org.teams.write) on every
     # team in the org.
@@ -499,4 +514,4 @@ roles:
                     enterprise.audit.write, enterprise.spiffe.read, enterprise.spiffe.write, enterprise.holds.read,
                     enterprise.holds.write, enterprise.retention.read, enterprise.retention.write, enterprise.orgs.restore,
                     enterprise.orgs.create, enterprise.properties.write, enterprise.bots.write, enterprise.idps.read, enterprise.idps.write,
-                    enterprise.imports.read, enterprise.imports.write]
+                    enterprise.imports.read, enterprise.imports.write, enterprise.ipallowlist.read, enterprise.ipallowlist.write]

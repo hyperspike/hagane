@@ -142,7 +142,7 @@ func (s *Server) lfsAuth(r *http.Request) (lfsCaller, error) {
 // lfsTx runs f in a transaction as c, once c holds perm in the repo.
 func (s *Server) lfsTx(r *http.Request, c lfsCaller, owner, name, perm string, f func(ctx context.Context, repo *repoRow, perms []string) error) error {
 	ctx := r.Context()
-	caller := store.Caller{}
+	caller := store.Caller{ClientIP: clientIP(r)}
 	if c.p != nil {
 		caller.PrincipalID = c.p.ID
 		ctx = context.WithValue(ctx, principalKey, c.p)
@@ -172,6 +172,9 @@ func (s *Server) lfsTx(r *http.Request, c lfsCaller, owner, name, perm string, f
 		return err
 	}
 	perms := a.Effective
+	if a.Sso == "!ip" && !slices.Contains(perms, perm) && slices.Contains(a.Held, perm) {
+		return lfsFail(http.StatusForbidden, "Your address isn't on this organization's IP allowlist.")
+	}
 	if a.Sso != "" && !slices.Contains(perms, perm) && slices.Contains(a.Held, perm) {
 		return lfsFail(http.StatusForbidden, "The organization needs you to sign in with its single sign-on first.")
 	}
@@ -185,16 +188,20 @@ func (s *Server) lfsTx(r *http.Request, c lfsCaller, owner, name, perm string, f
 	repo := fromGetRepo(row)
 	if c.scope != nil {
 		// What gitdb would let the token do: AuthorizeRepo knows no
-		// credential here, so nothing of the org's single sign-on.
+		// credential here, so nothing of the org's single sign-on; the
+		// address is held to the org's IP allowlist, as gitdb's is.
 		if c.scope.Repos != nil && !slices.Contains(c.scope.Repos, repo.GitdbID) || repo.GitdbID == 0 {
 			return hidden
 		}
-		g, err := qs.GitdbCheck(ctx, db.GitdbCheckParams{Principal: c.gid, Repo: repo.GitdbID})
+		g, err := qs.GitdbCheckFrom(ctx, db.GitdbCheckFromParams{Principal: c.gid, Repo: repo.GitdbID, Ip: caller.ClientIP})
 		if err != nil {
 			return err
 		}
 		if perms = g.Perms; !slices.Contains(perms, lfsRead) {
 			return hidden
+		}
+		if g.IpRefused && !slices.Contains(perms, perm) {
+			return lfsFail(http.StatusForbidden, "Your address isn't on this organization's IP allowlist.")
 		}
 		if c.scope.MaxRole != "" && c.scope.MaxRole != "write" {
 			perms = []string{lfsRead}

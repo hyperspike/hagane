@@ -1,0 +1,45 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/OrgParam'
+get:
+  operationId: getOrgIPAllowlist
+  summary: Get the org's IP allowlist
+  tags: [members]
+  x-permission: org.ipallowlist.read
+  x-surface: both
+  x-agent: allow
+  responses:
+    '200':
+      description: The list.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/IPAllowlist'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+put:
+  operationId: setOrgIPAllowlist
+  summary: Replace the org's IP allowlist
+  description: |
+    Sets the whole list at once. A list left on that doesn't hold the
+    caller's own address is refused (409 lockout), so nobody shuts
+    themselves out; `hagane ip-allowlist disable` turns a list off for an
+    owner who is shut out anyway.
+  tags: [members]
+  x-permission: org.ipallowlist.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: org.ipallowlist.updated}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/IPAllowlist'}
+  responses:
+    '200':
+      description: The list.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/IPAllowlist'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

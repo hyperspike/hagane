@@ -85,3 +85,29 @@ SetOrgSSO:
   required: [identity_provider]
   properties:
     identity_provider: {type: string, maxLength: 63, description: 'A provider of the enterprise; "" lifts the requirement.'}
+IPAllowlist:
+  type: object
+  required: [enabled, entries]
+  properties:
+    enabled:
+      type: boolean
+      description: |
+        On, a request from outside every entry reaches nothing of the org's
+        (or, for the enterprise's list, of any of its orgs, nor the
+        enterprise's own settings) that the public can't: in the browser,
+        with a token, or over git. Actions' job tokens aren't held to it.
+    entries:
+      type: array
+      maxItems: 500
+      items: {$ref: '#/IPAllowlistEntry'}
+    your_ip:
+      type: string
+      readOnly: true
+      description: The address this request came from, as Hagane sees it.
+IPAllowlistEntry:
+  type: object
+  required: [cidr]
+  properties:
+    cidr: {type: string, maxLength: 64, description: 'An IPv4 or IPv6 network (203.0.113.0/24, 2001:db8::/32) or one address.'}
+    description: {type: string, maxLength: 255}
+    created_at: {type: string, format: date-time, readOnly: true}

@@ -6548,6 +6548,27 @@ type GraphUpgradeUse struct {
 // HighlightRun [class, text]
 type HighlightRun = []string
 
+// IPAllowlist defines model for IPAllowlist.
+type IPAllowlist struct {
+	// Enabled On, a request from outside every entry reaches nothing of the org's
+	// (or, for the enterprise's list, of any of its orgs, nor the
+	// enterprise's own settings) that the public can't: in the browser,
+	// with a token, or over git. Actions' job tokens aren't held to it.
+	Enabled bool               `json:"enabled"`
+	Entries []IPAllowlistEntry `json:"entries"`
+
+	// YourIp The address this request came from, as Hagane sees it.
+	YourIp *string `json:"your_ip,omitempty"`
+}
+
+// IPAllowlistEntry defines model for IPAllowlistEntry.
+type IPAllowlistEntry struct {
+	// Cidr An IPv4 or IPv6 network (203.0.113.0/24, 2001:db8::/32) or one address.
+	Cidr        string     `json:"cidr"`
+	CreatedAt   *time.Time `json:"created_at,omitempty"`
+	Description *string    `json:"description,omitempty"`
+}
+
 // IdentityProvider defines model for IdentityProvider.
 type IdentityProvider struct {
 	// Name What the sign-in button says; the slug when the operator set no name.
@@ -11625,6 +11646,9 @@ type StartGithubAppJSONRequestBody = StartGithubApp
 // FinishGithubAppJSONRequestBody defines body for FinishGithubApp for application/json ContentType.
 type FinishGithubAppJSONRequestBody = FinishGithubApp
 
+// SetEnterpriseIPAllowlistJSONRequestBody defines body for SetEnterpriseIPAllowlist for application/json ContentType.
+type SetEnterpriseIPAllowlistJSONRequestBody = IPAllowlist
+
 // CreateLegalHoldJSONRequestBody defines body for CreateLegalHold for application/json ContentType.
 type CreateLegalHoldJSONRequestBody = CreateLegalHold
 
@@ -11717,6 +11741,9 @@ type CreateImportJSONRequestBody = CreateImport
 
 // UpdateImportJSONRequestBody defines body for UpdateImport for application/json ContentType.
 type UpdateImportJSONRequestBody = UpdateImport
+
+// SetOrgIPAllowlistJSONRequestBody defines body for SetOrgIPAllowlist for application/json ContentType.
+type SetOrgIPAllowlistJSONRequestBody = IPAllowlist
 
 // SetOrgMemberJSONRequestBody defines body for SetOrgMember for application/json ContentType.
 type SetOrgMemberJSONRequestBody = SetOrgMember
@@ -12610,6 +12637,35 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /enterprises/{enterprise}/import-github-app/finish (the `FinishGithubApp` operationId).
 	FinishGithubApp(ctx context.Context, enterprise EnterpriseParam, body FinishGithubAppJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetEnterpriseIPAllowlist Get the enterprise's IP allowlist
+	//
+	// Corresponds with GET /enterprises/{enterprise}/ip-allowlist (the `GetEnterpriseIPAllowlist` operationId).
+	GetEnterpriseIPAllowlist(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetEnterpriseIPAllowlistWithBody Replace the enterprise's IP allowlist
+	//
+	// Sets the whole list at once. A list left on that doesn't hold the
+	// caller's own address is refused (409 lockout), so nobody shuts
+	// themselves out; `hagane ip-allowlist disable` turns a list off for an
+	// owner who is shut out anyway.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /enterprises/{enterprise}/ip-allowlist (the `SetEnterpriseIPAllowlist` operationId).
+	SetEnterpriseIPAllowlistWithBody(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetEnterpriseIPAllowlist Replace the enterprise's IP allowlist
+	//
+	// Sets the whole list at once. A list left on that doesn't hold the
+	// caller's own address is refused (409 lockout), so nobody shuts
+	// themselves out; `hagane ip-allowlist disable` turns a list off for an
+	// owner who is shut out anyway.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /enterprises/{enterprise}/ip-allowlist (the `SetEnterpriseIPAllowlist` operationId).
+	SetEnterpriseIPAllowlist(ctx context.Context, enterprise EnterpriseParam, body SetEnterpriseIPAllowlistJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListLegalHolds List the enterprise's legal holds
 	//
@@ -13624,6 +13680,35 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /orgs/{org}/imports/{import_id}/sync (the `SyncImport` operationId).
 	SyncImport(ctx context.Context, org OrgParam, importId ImportParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetOrgIPAllowlist Get the org's IP allowlist
+	//
+	// Corresponds with GET /orgs/{org}/ip-allowlist (the `GetOrgIPAllowlist` operationId).
+	GetOrgIPAllowlist(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetOrgIPAllowlistWithBody Replace the org's IP allowlist
+	//
+	// Sets the whole list at once. A list left on that doesn't hold the
+	// caller's own address is refused (409 lockout), so nobody shuts
+	// themselves out; `hagane ip-allowlist disable` turns a list off for an
+	// owner who is shut out anyway.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /orgs/{org}/ip-allowlist (the `SetOrgIPAllowlist` operationId).
+	SetOrgIPAllowlistWithBody(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetOrgIPAllowlist Replace the org's IP allowlist
+	//
+	// Sets the whole list at once. A list left on that doesn't hold the
+	// caller's own address is refused (409 lockout), so nobody shuts
+	// themselves out; `hagane ip-allowlist disable` turns a list off for an
+	// owner who is shut out anyway.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /orgs/{org}/ip-allowlist (the `SetOrgIPAllowlist` operationId).
+	SetOrgIPAllowlist(ctx context.Context, org OrgParam, body SetOrgIPAllowlistJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListOrgMembers List an org's members
 	//
@@ -17683,6 +17768,65 @@ func (c *Client) FinishGithubApp(ctx context.Context, enterprise EnterpriseParam
 	return c.Client.Do(req)
 }
 
+// GetEnterpriseIPAllowlist Get the enterprise's IP allowlist
+//
+// Corresponds with GET /enterprises/{enterprise}/ip-allowlist (the `GetEnterpriseIPAllowlist` operationId).
+func (c *Client) GetEnterpriseIPAllowlist(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetEnterpriseIPAllowlistRequest(c.Server, enterprise)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetEnterpriseIPAllowlistWithBody Replace the enterprise's IP allowlist
+//
+// Sets the whole list at once. A list left on that doesn't hold the
+// caller's own address is refused (409 lockout), so nobody shuts
+// themselves out; `hagane ip-allowlist disable` turns a list off for an
+// owner who is shut out anyway.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /enterprises/{enterprise}/ip-allowlist (the `SetEnterpriseIPAllowlist` operationId).
+func (c *Client) SetEnterpriseIPAllowlistWithBody(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetEnterpriseIPAllowlistRequestWithBody(c.Server, enterprise, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetEnterpriseIPAllowlist Replace the enterprise's IP allowlist
+//
+// Sets the whole list at once. A list left on that doesn't hold the
+// caller's own address is refused (409 lockout), so nobody shuts
+// themselves out; `hagane ip-allowlist disable` turns a list off for an
+// owner who is shut out anyway.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /enterprises/{enterprise}/ip-allowlist (the `SetEnterpriseIPAllowlist` operationId).
+func (c *Client) SetEnterpriseIPAllowlist(ctx context.Context, enterprise EnterpriseParam, body SetEnterpriseIPAllowlistJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetEnterpriseIPAllowlistRequest(c.Server, enterprise, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // ListLegalHolds List the enterprise's legal holds
 //
 // Corresponds with GET /enterprises/{enterprise}/legal-holds (the `ListLegalHolds` operationId).
@@ -19907,6 +20051,65 @@ func (c *Client) StartImport(ctx context.Context, org OrgParam, importId ImportP
 // Corresponds with POST /orgs/{org}/imports/{import_id}/sync (the `SyncImport` operationId).
 func (c *Client) SyncImport(ctx context.Context, org OrgParam, importId ImportParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewSyncImportRequest(c.Server, org, importId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetOrgIPAllowlist Get the org's IP allowlist
+//
+// Corresponds with GET /orgs/{org}/ip-allowlist (the `GetOrgIPAllowlist` operationId).
+func (c *Client) GetOrgIPAllowlist(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetOrgIPAllowlistRequest(c.Server, org)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetOrgIPAllowlistWithBody Replace the org's IP allowlist
+//
+// Sets the whole list at once. A list left on that doesn't hold the
+// caller's own address is refused (409 lockout), so nobody shuts
+// themselves out; `hagane ip-allowlist disable` turns a list off for an
+// owner who is shut out anyway.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /orgs/{org}/ip-allowlist (the `SetOrgIPAllowlist` operationId).
+func (c *Client) SetOrgIPAllowlistWithBody(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetOrgIPAllowlistRequestWithBody(c.Server, org, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetOrgIPAllowlist Replace the org's IP allowlist
+//
+// Sets the whole list at once. A list left on that doesn't hold the
+// caller's own address is refused (409 lockout), so nobody shuts
+// themselves out; `hagane ip-allowlist disable` turns a list off for an
+// owner who is shut out anyway.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /orgs/{org}/ip-allowlist (the `SetOrgIPAllowlist` operationId).
+func (c *Client) SetOrgIPAllowlist(ctx context.Context, org OrgParam, body SetOrgIPAllowlistJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetOrgIPAllowlistRequest(c.Server, org, body)
 	if err != nil {
 		return nil, err
 	}
@@ -28337,6 +28540,87 @@ func NewFinishGithubAppRequestWithBody(server string, enterprise EnterpriseParam
 	return req, nil
 }
 
+// NewGetEnterpriseIPAllowlistRequest constructs an http.Request for the GetEnterpriseIPAllowlist method
+func NewGetEnterpriseIPAllowlistRequest(server string, enterprise EnterpriseParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/ip-allowlist"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewSetEnterpriseIPAllowlistRequest calls the generic SetEnterpriseIPAllowlist builder with application/json body
+func NewSetEnterpriseIPAllowlistRequest(server string, enterprise EnterpriseParam, body SetEnterpriseIPAllowlistJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewSetEnterpriseIPAllowlistRequestWithBody(server, enterprise, "application/json", bodyReader)
+}
+
+// NewSetEnterpriseIPAllowlistRequestWithBody constructs an http.Request for the SetEnterpriseIPAllowlist method, with any body, and a specified content type
+func NewSetEnterpriseIPAllowlistRequestWithBody(server string, enterprise EnterpriseParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/ip-allowlist"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewListLegalHoldsRequest constructs an http.Request for the ListLegalHolds method
 func NewListLegalHoldsRequest(server string, enterprise EnterpriseParam, params *ListLegalHoldsParams) (*http.Request, error) {
 	var err error
@@ -32978,6 +33262,87 @@ func NewSyncImportRequest(server string, org OrgParam, importId ImportParam) (*h
 	if err != nil {
 		return nil, err
 	}
+
+	return req, nil
+}
+
+// NewGetOrgIPAllowlistRequest constructs an http.Request for the GetOrgIPAllowlist method
+func NewGetOrgIPAllowlistRequest(server string, org OrgParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/ip-allowlist"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewSetOrgIPAllowlistRequest calls the generic SetOrgIPAllowlist builder with application/json body
+func NewSetOrgIPAllowlistRequest(server string, org OrgParam, body SetOrgIPAllowlistJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewSetOrgIPAllowlistRequestWithBody(server, org, "application/json", bodyReader)
+}
+
+// NewSetOrgIPAllowlistRequestWithBody constructs an http.Request for the SetOrgIPAllowlist method, with any body, and a specified content type
+func NewSetOrgIPAllowlistRequestWithBody(server string, org OrgParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/ip-allowlist"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -51462,6 +51827,37 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /enterprises/{enterprise}/import-github-app/finish (the `FinishGithubApp` operationId).
 	FinishGithubAppWithResponse(ctx context.Context, enterprise EnterpriseParam, body FinishGithubAppJSONRequestBody, reqEditors ...RequestEditorFn) (*FinishGithubAppResponse, error)
 
+	// GetEnterpriseIPAllowlistWithResponse Get the enterprise's IP allowlist
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /enterprises/{enterprise}/ip-allowlist (the `GetEnterpriseIPAllowlist` operationId).
+	GetEnterpriseIPAllowlistWithResponse(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*GetEnterpriseIPAllowlistResponse, error)
+
+	// SetEnterpriseIPAllowlistWithBodyWithResponse Replace the enterprise's IP allowlist
+	//
+	// Sets the whole list at once. A list left on that doesn't hold the
+	// caller's own address is refused (409 lockout), so nobody shuts
+	// themselves out; `hagane ip-allowlist disable` turns a list off for an
+	// owner who is shut out anyway.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /enterprises/{enterprise}/ip-allowlist (the `SetEnterpriseIPAllowlist` operationId).
+	SetEnterpriseIPAllowlistWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetEnterpriseIPAllowlistResponse, error)
+
+	// SetEnterpriseIPAllowlistWithResponse Replace the enterprise's IP allowlist
+	//
+	// Sets the whole list at once. A list left on that doesn't hold the
+	// caller's own address is refused (409 lockout), so nobody shuts
+	// themselves out; `hagane ip-allowlist disable` turns a list off for an
+	// owner who is shut out anyway.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /enterprises/{enterprise}/ip-allowlist (the `SetEnterpriseIPAllowlist` operationId).
+	SetEnterpriseIPAllowlistWithResponse(ctx context.Context, enterprise EnterpriseParam, body SetEnterpriseIPAllowlistJSONRequestBody, reqEditors ...RequestEditorFn) (*SetEnterpriseIPAllowlistResponse, error)
+
 	// ListLegalHoldsWithResponse List the enterprise's legal holds
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -52593,6 +52989,37 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /orgs/{org}/imports/{import_id}/sync (the `SyncImport` operationId).
 	SyncImportWithResponse(ctx context.Context, org OrgParam, importId ImportParam, reqEditors ...RequestEditorFn) (*SyncImportResponse, error)
+
+	// GetOrgIPAllowlistWithResponse Get the org's IP allowlist
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /orgs/{org}/ip-allowlist (the `GetOrgIPAllowlist` operationId).
+	GetOrgIPAllowlistWithResponse(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*GetOrgIPAllowlistResponse, error)
+
+	// SetOrgIPAllowlistWithBodyWithResponse Replace the org's IP allowlist
+	//
+	// Sets the whole list at once. A list left on that doesn't hold the
+	// caller's own address is refused (409 lockout), so nobody shuts
+	// themselves out; `hagane ip-allowlist disable` turns a list off for an
+	// owner who is shut out anyway.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /orgs/{org}/ip-allowlist (the `SetOrgIPAllowlist` operationId).
+	SetOrgIPAllowlistWithBodyWithResponse(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetOrgIPAllowlistResponse, error)
+
+	// SetOrgIPAllowlistWithResponse Replace the org's IP allowlist
+	//
+	// Sets the whole list at once. A list left on that doesn't hold the
+	// caller's own address is refused (409 lockout), so nobody shuts
+	// themselves out; `hagane ip-allowlist disable` turns a list off for an
+	// owner who is shut out anyway.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /orgs/{org}/ip-allowlist (the `SetOrgIPAllowlist` operationId).
+	SetOrgIPAllowlistWithResponse(ctx context.Context, org OrgParam, body SetOrgIPAllowlistJSONRequestBody, reqEditors ...RequestEditorFn) (*SetOrgIPAllowlistResponse, error)
 
 	// ListOrgMembersWithResponse List an org's members
 	//
@@ -58307,6 +58734,130 @@ func (r FinishGithubAppResponse) ContentType() string {
 	return ""
 }
 
+type GetEnterpriseIPAllowlistResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *IPAllowlist
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetEnterpriseIPAllowlistResponse) GetJSON200() *IPAllowlist {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetEnterpriseIPAllowlistResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetEnterpriseIPAllowlistResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetEnterpriseIPAllowlistResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetEnterpriseIPAllowlistResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetEnterpriseIPAllowlistResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetEnterpriseIPAllowlistResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type SetEnterpriseIPAllowlistResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *IPAllowlist
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SetEnterpriseIPAllowlistResponse) GetJSON200() *IPAllowlist {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r SetEnterpriseIPAllowlistResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r SetEnterpriseIPAllowlistResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r SetEnterpriseIPAllowlistResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r SetEnterpriseIPAllowlistResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r SetEnterpriseIPAllowlistResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SetEnterpriseIPAllowlistResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SetEnterpriseIPAllowlistResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SetEnterpriseIPAllowlistResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListLegalHoldsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -63650,6 +64201,130 @@ func (r SyncImportResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r SyncImportResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetOrgIPAllowlistResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *IPAllowlist
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetOrgIPAllowlistResponse) GetJSON200() *IPAllowlist {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetOrgIPAllowlistResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetOrgIPAllowlistResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetOrgIPAllowlistResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetOrgIPAllowlistResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetOrgIPAllowlistResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetOrgIPAllowlistResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type SetOrgIPAllowlistResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *IPAllowlist
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SetOrgIPAllowlistResponse) GetJSON200() *IPAllowlist {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r SetOrgIPAllowlistResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r SetOrgIPAllowlistResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r SetOrgIPAllowlistResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r SetOrgIPAllowlistResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r SetOrgIPAllowlistResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SetOrgIPAllowlistResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SetOrgIPAllowlistResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SetOrgIPAllowlistResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -80937,6 +81612,55 @@ func (c *ClientWithResponses) FinishGithubAppWithResponse(ctx context.Context, e
 	return ParseFinishGithubAppResponse(rsp)
 }
 
+// GetEnterpriseIPAllowlistWithResponse Get the enterprise's IP allowlist
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /enterprises/{enterprise}/ip-allowlist (the `GetEnterpriseIPAllowlist` operationId).
+func (c *ClientWithResponses) GetEnterpriseIPAllowlistWithResponse(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*GetEnterpriseIPAllowlistResponse, error) {
+	rsp, err := c.GetEnterpriseIPAllowlist(ctx, enterprise, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetEnterpriseIPAllowlistResponse(rsp)
+}
+
+// SetEnterpriseIPAllowlistWithBodyWithResponse Replace the enterprise's IP allowlist
+//
+// Sets the whole list at once. A list left on that doesn't hold the
+// caller's own address is refused (409 lockout), so nobody shuts
+// themselves out; `hagane ip-allowlist disable` turns a list off for an
+// owner who is shut out anyway.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /enterprises/{enterprise}/ip-allowlist (the `SetEnterpriseIPAllowlist` operationId).
+func (c *ClientWithResponses) SetEnterpriseIPAllowlistWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetEnterpriseIPAllowlistResponse, error) {
+	rsp, err := c.SetEnterpriseIPAllowlistWithBody(ctx, enterprise, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetEnterpriseIPAllowlistResponse(rsp)
+}
+
+// SetEnterpriseIPAllowlistWithResponse Replace the enterprise's IP allowlist
+//
+// Sets the whole list at once. A list left on that doesn't hold the
+// caller's own address is refused (409 lockout), so nobody shuts
+// themselves out; `hagane ip-allowlist disable` turns a list off for an
+// owner who is shut out anyway.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /enterprises/{enterprise}/ip-allowlist (the `SetEnterpriseIPAllowlist` operationId).
+func (c *ClientWithResponses) SetEnterpriseIPAllowlistWithResponse(ctx context.Context, enterprise EnterpriseParam, body SetEnterpriseIPAllowlistJSONRequestBody, reqEditors ...RequestEditorFn) (*SetEnterpriseIPAllowlistResponse, error) {
+	rsp, err := c.SetEnterpriseIPAllowlist(ctx, enterprise, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetEnterpriseIPAllowlistResponse(rsp)
+}
+
 // ListLegalHoldsWithResponse List the enterprise's legal holds
 //
 // Returns a wrapper object for the known response body format(s).
@@ -82799,6 +83523,55 @@ func (c *ClientWithResponses) SyncImportWithResponse(ctx context.Context, org Or
 		return nil, err
 	}
 	return ParseSyncImportResponse(rsp)
+}
+
+// GetOrgIPAllowlistWithResponse Get the org's IP allowlist
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /orgs/{org}/ip-allowlist (the `GetOrgIPAllowlist` operationId).
+func (c *ClientWithResponses) GetOrgIPAllowlistWithResponse(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*GetOrgIPAllowlistResponse, error) {
+	rsp, err := c.GetOrgIPAllowlist(ctx, org, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetOrgIPAllowlistResponse(rsp)
+}
+
+// SetOrgIPAllowlistWithBodyWithResponse Replace the org's IP allowlist
+//
+// Sets the whole list at once. A list left on that doesn't hold the
+// caller's own address is refused (409 lockout), so nobody shuts
+// themselves out; `hagane ip-allowlist disable` turns a list off for an
+// owner who is shut out anyway.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /orgs/{org}/ip-allowlist (the `SetOrgIPAllowlist` operationId).
+func (c *ClientWithResponses) SetOrgIPAllowlistWithBodyWithResponse(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetOrgIPAllowlistResponse, error) {
+	rsp, err := c.SetOrgIPAllowlistWithBody(ctx, org, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetOrgIPAllowlistResponse(rsp)
+}
+
+// SetOrgIPAllowlistWithResponse Replace the org's IP allowlist
+//
+// Sets the whole list at once. A list left on that doesn't hold the
+// caller's own address is refused (409 lockout), so nobody shuts
+// themselves out; `hagane ip-allowlist disable` turns a list off for an
+// owner who is shut out anyway.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /orgs/{org}/ip-allowlist (the `SetOrgIPAllowlist` operationId).
+func (c *ClientWithResponses) SetOrgIPAllowlistWithResponse(ctx context.Context, org OrgParam, body SetOrgIPAllowlistJSONRequestBody, reqEditors ...RequestEditorFn) (*SetOrgIPAllowlistResponse, error) {
+	rsp, err := c.SetOrgIPAllowlist(ctx, org, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetOrgIPAllowlistResponse(rsp)
 }
 
 // ListOrgMembersWithResponse List an org's members
@@ -90040,6 +90813,100 @@ func ParseFinishGithubAppResponse(rsp *http.Response) (*FinishGithubAppResponse,
 	return response, nil
 }
 
+// ParseGetEnterpriseIPAllowlistResponse parses an HTTP response from a GetEnterpriseIPAllowlistWithResponse call
+func ParseGetEnterpriseIPAllowlistResponse(rsp *http.Response) (*GetEnterpriseIPAllowlistResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetEnterpriseIPAllowlistResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest IPAllowlist
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSetEnterpriseIPAllowlistResponse parses an HTTP response from a SetEnterpriseIPAllowlistWithResponse call
+func ParseSetEnterpriseIPAllowlistResponse(rsp *http.Response) (*SetEnterpriseIPAllowlistResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SetEnterpriseIPAllowlistResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest IPAllowlist
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseListLegalHoldsResponse parses an HTTP response from a ListLegalHoldsWithResponse call
 func ParseListLegalHoldsResponse(rsp *http.Response) (*ListLegalHoldsResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -94095,6 +94962,100 @@ func ParseSyncImportResponse(rsp *http.Response) (*SyncImportResponse, error) {
 			return nil, err
 		}
 		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetOrgIPAllowlistResponse parses an HTTP response from a GetOrgIPAllowlistWithResponse call
+func ParseGetOrgIPAllowlistResponse(rsp *http.Response) (*GetOrgIPAllowlistResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetOrgIPAllowlistResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest IPAllowlist
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSetOrgIPAllowlistResponse parses an HTTP response from a SetOrgIPAllowlistWithResponse call
+func ParseSetOrgIPAllowlistResponse(rsp *http.Response) (*SetOrgIPAllowlistResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SetOrgIPAllowlistResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest IPAllowlist
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest ErrorResponse

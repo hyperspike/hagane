@@ -4461,6 +4461,42 @@
     }
   },
   {
+    "name": "get_enterprise_i_p_allowlist",
+    "title": "Get the enterprise's IP allowlist",
+    "description": "Get the enterprise's IP allowlist.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "enterprise": {
+          "description": "The enterprise's slug.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "enterprise"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "enterprise": {
+          "in": "path",
+          "name": "enterprise"
+        }
+      },
+      "id": "getEnterpriseIPAllowlist",
+      "method": "GET",
+      "path": "/enterprises/{enterprise}/ip-allowlist"
+    }
+  },
+  {
     "name": "get_enterprise_ruleset",
     "title": "Get one of the enterprise's rulesets",
     "description": "Get one of the enterprise's rulesets.",
@@ -5566,6 +5602,41 @@
       "id": "getOrgGraphSettings",
       "method": "GET",
       "path": "/orgs/{org}/graph/settings"
+    }
+  },
+  {
+    "name": "get_org_i_p_allowlist",
+    "title": "Get the org's IP allowlist",
+    "description": "Get the org's IP allowlist.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "org": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "org"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "org": {
+          "in": "path",
+          "name": "org"
+        }
+      },
+      "id": "getOrgIPAllowlist",
+      "method": "GET",
+      "path": "/orgs/{org}/ip-allowlist"
     }
   },
   {

@@ -319,7 +319,11 @@ func (s *Server) setIdpSecret(ctx context.Context, eid, id uuid.UUID, slug, v st
 
 // ssoRequired is the refusal of a request that hasn't met the org's
 // single sign-on.
+// It's an address outside the org's IP allowlist when slug is "!ip".
 func ssoRequired(slug string) *Problem {
+	if slug == "!ip" {
+		return problem(http.StatusForbidden, "ip_not_allowed", "Your address isn't on this organization's IP allowlist.")
+	}
 	p := problem(http.StatusForbidden, "sso_required",
 		"This org requires signing in with "+slug+": /login/"+slug+" (or, for a token, an identity there).")
 	p.SignIn = "/login/" + slug

@@ -251,6 +251,8 @@ paths:
     $ref: paths/enterprise-orgs.yaml
   /enterprises/{enterprise}/orgs/{org}/sso:
     $ref: paths/enterprise-org-sso.yaml
+  /enterprises/{enterprise}/ip-allowlist:
+    $ref: paths/enterprise-ip-allowlist.yaml
   /enterprises/{enterprise}/bots:
     $ref: paths/enterprise-bots.yaml
   /enterprises/{enterprise}/bots/{login}:
@@ -269,6 +271,8 @@ paths:
     $ref: paths/enterprise-rulesets.yaml
   /enterprises/{enterprise}/rulesets/{ruleset_id}:
     $ref: paths/enterprise-ruleset.yaml
+  /orgs/{org}/ip-allowlist:
+    $ref: paths/org-ip-allowlist.yaml
   /orgs/{org}/actions/policy:
     $ref: paths/org-actions-policy.yaml
   /orgs/{org}/rulesets:
@@ -694,7 +698,7 @@ components:
             org:rulesets: See and manage an org's rulesets.
             org:bots: See and manage an org's bots and their tokens.
             enterprise:bots: See and manage the enterprise's own bots and their tokens.
-            enterprise:sso: Manage the enterprise's identity providers, and which one each org requires.
+            enterprise:sso: Manage the enterprise's identity providers, which one each org requires, and its IP allowlist.
             enterprise:imports: Manage the enterprise's connections to other forges.
             org:imports: Import repositories into orgs from other forges, and see how it goes.
             org:agents: See an org's agents; create and manage your own, or every one as an owner.
@@ -732,6 +736,7 @@ components:
             actions:write: Also cancel workflow runs and run them again.
             repo:secrets: Set and remove repositories' Actions secrets and variables.
             org:secrets: Set and remove orgs' Actions secrets and variables.
+            org:security: See and change orgs' IP allowlists.
     session:
       type: apiKey
       in: cookie
@@ -1604,6 +1609,10 @@ components:
       $ref: components/users.yaml#/UserProfile
     IdentityProvider:
       $ref: components/users.yaml#/IdentityProvider
+    IPAllowlist:
+      $ref: components/sso.yaml#/IPAllowlist
+    IPAllowlistEntry:
+      $ref: components/sso.yaml#/IPAllowlistEntry
     IdentityProviderList:
       $ref: components/users.yaml#/IdentityProviderList
     Organization:

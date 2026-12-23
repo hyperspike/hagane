@@ -20,6 +20,7 @@
 //	                 set a provider's client secret, as the schema owner
 //	                 (the API can't hold secrets until they move to KMS)
 //	hagane enterprise-owner <enterprise> <login> [-remove]
+//	hagane ip-allowlist disable <enterprise> [<org>]
 //	                 make a user an owner of its enterprise (who manages the
 //	                 enterprise's custom roles), or no longer one, as the
 //	                 schema owner
@@ -234,13 +235,14 @@ import (
 	"github.com/hyperspike/hagane/internal/specmeta"
 	"github.com/hyperspike/hagane/internal/spiffe"
 	"github.com/hyperspike/hagane/internal/store"
+	"github.com/hyperspike/hagane/internal/store/db"
 	"github.com/hyperspike/hagane/internal/webhook"
 	"github.com/hyperspike/hagane/web"
 )
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: hagane migrate | serve [-fixture] | sync-gitdb-users | rotate-signing-key | scim-token <idp> | idp add <slug> ... | idp secret <slug> ... | secrets keygen <file> | check | migrate | enterprise-owner <enterprise> <login> | graph create-login ... | graph add-model ...")
+		fmt.Fprintln(os.Stderr, "usage: hagane migrate | serve [-fixture] | sync-gitdb-users | rotate-signing-key | scim-token <idp> | idp add <slug> ... | idp secret <slug> ... | secrets keygen <file> | check | migrate | enterprise-owner <enterprise> <login> | ip-allowlist disable <enterprise> [<org>] | graph create-login ... | graph add-model ...")
 		os.Exit(2)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -259,6 +261,8 @@ func main() {
 		err = scimToken(ctx, os.Args[2:])
 	case "enterprise-owner":
 		err = enterpriseOwner(ctx, os.Args[2:])
+	case "ip-allowlist":
+		err = ipAllowlistCmd(ctx, os.Args[2:])
 	case "secrets":
 		err = secretsCmd(ctx, os.Args[2:])
 	case "graph":
@@ -1227,4 +1231,35 @@ func baseURL(addr string) string {
 		return strings.TrimRight(b, "/")
 	}
 	return "http://" + addr
+}
+
+// ipAllowlistCmd turns an org's IP allowlist off, or its enterprise's, as
+// the schema owner, for an owner the list shuts out (the API refuses to
+// shut its caller out, but an address changes).
+func ipAllowlistCmd(ctx context.Context, args []string) error {
+	if len(args) < 2 || len(args) > 3 || args[0] != "disable" {
+		return errors.New("usage: hagane ip-allowlist disable <enterprise> [<org>]")
+	}
+	org := ""
+	if len(args) == 3 {
+		org = args[2]
+	}
+	dsn, err := env("HAGANE_MIGRATE_DATABASE_URL")
+	if err != nil {
+		return err
+	}
+	pool, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	done, err := db.New(pool).DisableIPAllowlist(ctx, db.DisableIPAllowlistParams{Enterprise: args[1], OrgLogin: org})
+	if err != nil {
+		return err
+	}
+	if !done {
+		return fmt.Errorf("no such enterprise or org: %s %s", args[1], org)
+	}
+	slog.Info("IP allowlist turned off", "enterprise", args[1], "org", org)
+	return nil
 }

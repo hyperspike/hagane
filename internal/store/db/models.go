@@ -5,6 +5,7 @@
 package db
 
 import (
+	"net/netip"
 	"time"
 
 	"github.com/google/uuid"
@@ -295,6 +296,7 @@ type Enterprise struct {
 	AuditRetentionDays   *int32
 	DeletedRetentionDays int32
 	ActionsBot           *uuid.UUID
+	IpAllowlist          bool
 }
 
 type EnterpriseMember struct {
@@ -504,6 +506,14 @@ type ImportRepo struct {
 	Run           int32
 	Cursor        string
 	LastNumber    int64
+}
+
+type IpAllowlistEntry struct {
+	EnterpriseID uuid.UUID
+	OrgID        *uuid.UUID
+	Cidr         netip.Prefix
+	Description  string
+	CreatedAt    time.Time
 }
 
 type Issue struct {
@@ -768,6 +778,7 @@ type Org struct {
 	ActionsPolicyRepo   *uuid.UUID
 	PersonalPrincipalID *uuid.UUID
 	EmailContent        string
+	IpAllowlist         bool
 }
 
 type OrgMember struct {

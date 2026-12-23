@@ -13,6 +13,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"net/netip"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -358,6 +359,7 @@ func (s *Server) txMiddleware(f StrictHandlerFunc, operationID string) StrictHan
 		if cr := credentialFrom(ctx); cr != nil {
 			c.CredentialID = cr.ID
 		}
+		c.ClientIP = clientIP(r)
 		readOnly := (r.Method == http.MethodGet || r.Method == http.MethodHead) && !audited
 		tx, qs, err := s.store.Tx(ctx, c, readOnly)
 		if err != nil {
@@ -389,4 +391,14 @@ func (s *Server) now() time.Time {
 func hashSecret(secret string) []byte {
 	h := sha256.Sum256([]byte(secret))
 	return h[:]
+}
+
+// clientIP is r's address for the request transaction's hagane.client_ip
+// (00117). One that doesn't parse (a unix socket with no trusted proxy) is
+// one no allowlist holds but 0.0.0.0/0: it fails closed.
+func clientIP(r *http.Request) string {
+	if ip, err := netip.ParseAddr(sourceIP(r)); err == nil {
+		return ip.Unmap().String()
+	}
+	return "0.0.0.0"
 }

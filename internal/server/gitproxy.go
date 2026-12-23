@@ -69,6 +69,10 @@ func (s *Server) GitProxy(target *url.URL) http.Handler {
 		Rewrite: func(pr *httputil.ProxyRequest) {
 			pr.SetURL(target)
 			pr.Out.Host = target.Host
+			// The client's address (behind HAGANE_TRUSTED_PROXIES, the one
+			// they gave), for gitdb's trusted_proxies to pass on: IP
+			// allowlists decide by it. Rewrite drops what the client sent.
+			pr.SetXForwarded()
 			// gitdb's paths end in .git.
 			if m := gitPath.FindStringSubmatch(pr.In.URL.Path); m != nil {
 				pr.Out.URL.Path = strings.TrimSuffix(target.Path, "/") + "/" + m[1] + "/" + m[2] + ".git/" + m[4]

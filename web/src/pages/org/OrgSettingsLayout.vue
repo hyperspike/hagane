@@ -34,12 +34,13 @@ const sections = computed(() =>
     { key: "code-graph", label: "Code graph", icon: "graph", show: can("org.graph.settings.read") },
     { key: "runners", label: "Runners", icon: "cpu", show: can("org.runners.write") },
     { key: "secrets", label: "Secrets and variables", icon: "lock", show: can("org.secrets.write") },
+    { key: "ip-allowlist", label: "IP allowlist", icon: "globe", show: can("org.ipallowlist.read") },
     { key: "hooks", label: "Webhooks", icon: "webhook", show: can("org.webhooks.read") },
     { key: "audit", label: "Audit log", icon: "log", show: can("org.audit.read") },
   ].filter((s) => s.show) as {
-    key: "" | "members" | "transfers" | "imports" | "deleted" | "teams" | "bots" | "agents" | "rules" | "actions-policy" | "code-graph" | "runners" | "secrets" | "hooks" | "audit";
+    key: "" | "members" | "transfers" | "imports" | "deleted" | "teams" | "bots" | "agents" | "rules" | "actions-policy" | "code-graph" | "runners" | "secrets" | "ip-allowlist" | "hooks" | "audit";
     label: string;
-    icon: "gear" | "person" | "people" | "repo" | "download" | "trash" | "hubot" | "cpu" | "shield-lock" | "workflow" | "graph" | "lock" | "webhook" | "log";
+    icon: "gear" | "person" | "people" | "repo" | "download" | "trash" | "hubot" | "cpu" | "shield-lock" | "workflow" | "graph" | "lock" | "globe" | "webhook" | "log";
   }[],
 );
 const section = computed(() => {
