@@ -26,6 +26,7 @@ import (
 	"github.com/hyperspike/hagane/internal/issuer"
 	"github.com/hyperspike/hagane/internal/search"
 	"github.com/hyperspike/hagane/internal/secrets"
+	"github.com/hyperspike/hagane/internal/specmeta"
 	"github.com/hyperspike/hagane/internal/spiffe"
 	"github.com/hyperspike/hagane/internal/store"
 	"github.com/hyperspike/hagane/internal/store/db"
@@ -280,10 +281,12 @@ func savepoint(ctx context.Context, f func(ctx context.Context) error) error {
 }
 
 // txMiddleware runs the rest of the request in one transaction, read-only
-// for GET and HEAD. It commits when the handler succeeds, and when an agent
-// is told to get an approval (the pending Approval and its audit record
-// must persist); everything else rolls back.
-func (s *Server) txMiddleware(f StrictHandlerFunc, _ string) StrictHandlerFunc {
+// for GET and HEAD, except a GET with an x-audit event, which can write its
+// audit record. It commits when the handler succeeds, and when an agent is
+// told to get an approval (the pending Approval and its audit record must
+// persist); everything else rolls back.
+func (s *Server) txMiddleware(f StrictHandlerFunc, operationID string) StrictHandlerFunc {
+	audited := specmeta.ByHandler[operationID].AuditEvent != ""
 	return func(ctx context.Context, w http.ResponseWriter, r *http.Request, req any) (any, error) {
 		var c store.Caller
 		if p := principalFrom(ctx); p != nil {
@@ -292,7 +295,7 @@ func (s *Server) txMiddleware(f StrictHandlerFunc, _ string) StrictHandlerFunc {
 		if cr := credentialFrom(ctx); cr != nil {
 			c.CredentialID = cr.ID
 		}
-		readOnly := r.Method == http.MethodGet || r.Method == http.MethodHead
+		readOnly := (r.Method == http.MethodGet || r.Method == http.MethodHead) && !audited
 		tx, qs, err := s.store.Tx(ctx, c, readOnly)
 		if err != nil {
 			return nil, internalError(err)

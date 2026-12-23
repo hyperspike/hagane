@@ -4,6 +4,7 @@ package servertest
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"testing"
 	"time"
@@ -129,6 +130,11 @@ func (f *Fixture) Audit(t testing.TB) []server.AuditRecord {
 			OnBehalfOf: r.OnBehalfLogin, Resource: r.Resource, ApprovedBy: r.ApprovedByLogin}
 		if r.ApprovalID != nil {
 			out[i].ApprovalID = r.ApprovalID.String()
+		}
+		if len(r.Detail) > 0 {
+			if err := json.Unmarshal(r.Detail, &out[i].Detail); err != nil {
+				t.Fatalf("servertest: audit detail: %v", err)
+			}
 		}
 	}
 	return out

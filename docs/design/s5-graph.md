@@ -110,7 +110,7 @@ type Grants struct {
   - The navigation reads (find, node, neighbours, traverse, dependents, source, path, lookup) take `dependency`, `ecosystem:name@version`, to read a dependency version's graph instead of the branch's. Every caller who can read the repo reads them: they hold public packages only.
   - `getGraphUpgradeImpact` is `graph_upgrade_impact`, Go only as in Codeboard: the symbols a branch uses that the new version removes or changes, and where.
   - `listGraphAdvisories` is `graph_advisories`, every ecosystem. It needs `repo.findings.read`, as findings do: a reachable match names a weakness that may not be fixed yet.
-  - Both can ask the reference worker for a version or packages Hagane lacks. They don't when the repo doesn't fetch dependencies, or when the caller is anonymous, and say so; in Codeboard any caller's request was fetched, whatever the repo's setting.
+  - Both can ask the reference worker for a version or packages Hagane lacks. They don't when the repo doesn't fetch dependencies, or when the caller is anonymous, and say so; in Codeboard any caller's request was fetched, whatever the repo's setting. Asking is audited, `graph.dependency.requested` with the versions asked for, because the names leave for a public registry. These two GETs are the only ones with `x-audit`: the record is written only when a request is filed, and their transaction is read-write for it.
   - The worker drops a request once it has tried it, fetched or not. Codeboard kept failed ones, so fifty of them would have held up every request after them; a failure is in `reference_fetches`, and asking again files it again.
 - **Not ported:** `graph_stats`, which the report covers.
 

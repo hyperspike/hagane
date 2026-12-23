@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"slices"
 
 	"github.com/google/uuid"
 
@@ -347,7 +348,12 @@ func (s *Server) GetGraphImpact(ctx context.Context, req api.GetGraphImpactReque
 func (s *Server) GetGraphUpgradeImpact(ctx context.Context, req api.GetGraphUpgradeImpactRequestObject) (api.GetGraphUpgradeImpactResponseObject, error) {
 	p := req.Params
 	body, etag, same, err := graphRead(s, ctx, &p.Ref, "graph-upgrade-impact", p.IfNoneMatch, func(repo GraphRepo) (api.GraphUpgradeImpact, error) {
-		return s.graph.UpgradeImpact(ctx, repo, p)
+		b, err := s.graph.UpgradeImpact(ctx, repo, p)
+		if err == nil && b.Pending {
+			// Pending is a version asked of the reference worker.
+			requested(ctx, []string{b.Dependency + "@" + b.To})
+		}
+		return b, err
 	})
 	if err != nil || same {
 		return api.GetGraphUpgradeImpact304Response{Headers: api.NotModifiedResponseResponseHeaders{ETag: etag}}, err
@@ -359,10 +365,30 @@ func (s *Server) GetGraphUpgradeImpact(ctx context.Context, req api.GetGraphUpgr
 func (s *Server) ListGraphAdvisories(ctx context.Context, req api.ListGraphAdvisoriesRequestObject) (api.ListGraphAdvisoriesResponseObject, error) {
 	p := req.Params
 	body, etag, same, err := graphRead(s, ctx, &p.Ref, "graph-advisories", p.IfNoneMatch, func(repo GraphRepo) (api.GraphAdvisories, error) {
-		return s.graph.Advisories(ctx, repo, p)
+		b, err := s.graph.Advisories(ctx, repo, p)
+		var asked []string
+		for _, m := range b.Matches {
+			if m.Pending && !slices.Contains(asked, m.Dependency+"@"+m.Version) {
+				asked = append(asked, m.Dependency+"@"+m.Version)
+			}
+		}
+		if err == nil && len(asked) > 0 {
+			requested(ctx, asked)
+		}
+		return b, err
 	})
 	if err != nil || same {
 		return api.ListGraphAdvisories304Response{Headers: api.NotModifiedResponseResponseHeaders{ETag: etag}}, err
 	}
 	return api.ListGraphAdvisories200JSONResponse{Body: body, Headers: api.ListGraphAdvisories200ResponseHeaders{ETag: etag, CacheControl: cacheRevalidate}}, nil
+}
+
+// requested marks a read that asked the reference worker for dependency
+// versions (or packages of them) Hagane lacks, so its x-audit event,
+// graph.dependency.requested, is recorded: the names leave for a public
+// registry. The request itself records no one.
+func requested(ctx context.Context, versions []string) {
+	st := stateFrom(ctx)
+	st.wrote = true
+	st.detail = map[string]any{"dependencies": versions}
 }

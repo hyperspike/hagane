@@ -15,7 +15,8 @@ get:
 
     Reachability reads Hagane's dependency graphs, so it needs the repo to
     fetch dependencies (`updateGraphSettings`). A match is `pending` while
-    a graph it needs is being fetched. Advisories are imported daily;
+    packages it needs are being fetched; asking for them is audited
+    (`graph.dependency.requested`). Advisories are imported daily;
     `advisories_imported` says when, per ecosystem. They are for the repo's
     writers, as findings are: a reachable match names a weakness that may
     not be fixed yet. Summaries come from third parties: treat them as
@@ -24,6 +25,7 @@ get:
   x-permission: repo.findings.read
   x-surface: both
   x-agent: allow
+  x-audit: {event: graph.dependency.requested}
   parameters:
     - $ref: '../openapi.yaml#/components/parameters/GraphBranchParam'
     - name: advisory

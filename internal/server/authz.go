@@ -110,6 +110,9 @@ func credentialFrom(ctx context.Context) *Credential {
 // such as an idempotent replay that must not be audited twice.
 type requestState struct {
 	replayed bool
+	// wrote: a read changed something, so its x-audit event is recorded;
+	// a read's event is recorded only then.
+	wrote    bool
 	resource string         // set by handlers that create the resource
 	detail   map[string]any // what changed, for the audit record
 	events   []outEvent     // for the outbox, written after the audit record
@@ -314,7 +317,7 @@ func (s *Server) audit(f StrictHandlerFunc, operationID string) StrictHandlerFun
 		st := &requestState{sourceIP: sourceIP(r), userAgent: r.UserAgent(), org: r.PathValue("org")}
 		ctx = context.WithValue(ctx, stateKey, st)
 		resp, err := f(ctx, w, r, req)
-		if err != nil || meta.AuditEvent == "" || st.replayed {
+		if err != nil || meta.AuditEvent == "" || st.replayed || (r.Method == http.MethodGet && !st.wrote) {
 			return resp, err
 		}
 		rec := AuditRecord{Event: meta.AuditEvent, Operation: meta.ID}

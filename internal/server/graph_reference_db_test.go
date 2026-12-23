@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"fmt"
 	"crypto/sha512"
 	"encoding/base64"
 	"net/http"
@@ -283,6 +284,13 @@ func testDependencyReads(t *testing.T, h *harness, d *testdb.DB, w *reference.Wo
 	if !up.JSON200.Pending || !slices.Equal(up.JSON200.From, []string{"v1.0.0"}) {
 		t.Fatalf("first ask: %+v", up.JSON200)
 	}
+	// Asking is audited: the name leaves for the registry.
+	a := h.srv.Last(t)
+	if a.Event != "graph.dependency.requested" || a.Operation != "getGraphUpgradeImpact" || a.Actor != "bob" ||
+		fmt.Sprint(a.Detail["dependencies"]) != "[go:example.com/dep@v1.1.0]" {
+		t.Fatalf("audit %+v", a)
+	}
+	audited := len(h.srv.Audit(t))
 	if _, err := w.RunOnce(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -296,6 +304,9 @@ func testDependencyReads(t *testing.T, h *harness, d *testdb.DB, w *reference.Wo
 	}
 	up, err = bob.GetGraphUpgradeImpactWithResponse(ctx, "acme", "widgets", &client.GetGraphUpgradeImpactParams{Dependency: "go:example.com/dep", To: "1.1"})
 	want(t, "not a version", up, err, 400)
+	if n := len(h.srv.Audit(t)); n != audited {
+		t.Errorf("reads that asked for nothing were audited: %+v", h.srv.Audit(t)[audited:])
+	}
 
 	// A version the proxy lacks: tried once, and its request is gone.
 	proxy.missing = map[string]bool{"example.com/dep@v9.9.9": true}
@@ -329,8 +340,12 @@ func testDependencyReads(t *testing.T, h *harness, d *testdb.DB, w *reference.Wo
 	if _, err := reference.ImportAdvisories(ctx, d.Reference, tier, "go", bytes.NewReader(zb.Bytes()), int64(zb.Len())); err != nil {
 		t.Fatal(err)
 	}
+	audited = len(h.srv.Audit(t))
 	adv, err := bob.ListGraphAdvisoriesWithResponse(ctx, "acme", "widgets", nil)
 	want(t, "advisories", adv, err, 200)
+	if n := len(h.srv.Audit(t)); n != audited {
+		t.Errorf("advisories that asked for nothing were audited: %+v", h.srv.Audit(t)[audited:])
+	}
 	i := slices.IndexFunc(adv.JSON200.Matches, func(m client.GraphAdvisoryMatch) bool { return m.Advisory == "GO-2026-0100" })
 	if i < 0 {
 		t.Fatalf("advisories %+v", adv.JSON200)
@@ -361,6 +376,9 @@ func testDependencyReads(t *testing.T, h *harness, d *testdb.DB, w *reference.Wo
 	want(t, "upgrade impact, fetching off", up, err, 200)
 	if up.JSON200.Pending || !strings.Contains(val(up.JSON200.Note), "fetching dependencies is off") {
 		t.Errorf("fetching off: %+v", up.JSON200)
+	}
+	if a := h.srv.Last(t); a.Event == "graph.dependency.requested" && fmt.Sprint(a.Detail["dependencies"]) == "[go:example.com/dep@v1.2.0]" {
+		t.Errorf("audited a request not filed: %+v", a)
 	}
 	if err := d.Admin.QueryRow(ctx, `SELECT count(*) FROM reference_requests WHERE version = 'v1.2.0'`).Scan(&left); err != nil || left != 0 {
 		t.Errorf("requests filed with fetching off: %d %v", left, err)
