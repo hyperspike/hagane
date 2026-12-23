@@ -1347,6 +1347,62 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/enterprises/{enterprise}/import-identities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List the people of other forges that imports have named
+         * @description By login, with whom each is mapped to here and how much they wrote.
+         */
+        get: operations["listImportIdentities"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Map people of other forges to people here
+         * @description What each wrote becomes the person's own, to edit too, in every repo
+         *     imported from there and in later imports. It still says who wrote it
+         *     there. All the changes are made, or none: 400 when one can't be, and
+         *     checkImportIdentities says which. What was written already follows in
+         *     the background. A person assigned to something, or asked for a review,
+         *     stays so if they are mapped before the import is finished.
+         */
+        patch: operations["mapImportIdentities"];
+        trace?: never;
+    };
+    "/enterprises/{enterprise}/import-identities/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * See what mapping people would do
+         * @description Takes what mapImportIdentities does and changes nothing: whom each
+         *     change means, and what is wrong with it.
+         */
+        post: operations["checkImportIdentities"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/enterprises/{enterprise}/import-github-app": {
         parameters: {
             query?: never;
@@ -11798,6 +11854,57 @@ export interface components {
          * @enum {string}
          */
         ImportAuth: "app" | "token";
+        /** @description An account on another forge that something imported names. No user here: whom it is mapped to is up to the enterprise's owners. */
+        ImportIdentity: {
+            /** Format: uuid */
+            id: string;
+            host: string;
+            /** @description The forge's own number for it, which a rename leaves alone. */
+            source_id: string;
+            /** @description Its login there. A user here with the same one may be someone else. */
+            login: string;
+            url: string;
+            person?: components["schemas"]["PrincipalRef"];
+            mapped_by?: components["schemas"]["PrincipalRef"];
+            /** Format: date-time */
+            mapped_at?: string;
+            /** @description What it wrote is still being given to, or taken from, the person. */
+            applying: boolean;
+            /** @description How many issues, pull requests, comments and reviews it wrote. */
+            wrote: number;
+            /** @description How many confidential issues it wrote or was assigned. Whoever it is mapped to may come to read them. */
+            confidential_issues: number;
+        };
+        ImportIdentityPage: {
+            items: components["schemas"]["ImportIdentity"][];
+            next_cursor?: string;
+        };
+        MapImportIdentities: {
+            changes: components["schemas"]["ImportIdentityChange"][];
+        };
+        ImportIdentityChange: {
+            /** Format: uuid */
+            id: string;
+            /** @description A user's login here, or an email address their identity provider gave; "" for nobody. */
+            person: string;
+        };
+        ImportMapping: {
+            /** Format: uuid */
+            id: string;
+            host: string;
+            source_id: string;
+            login: string;
+            was?: components["schemas"]["PrincipalRef"];
+            person?: components["schemas"]["PrincipalRef"];
+            /** @description As in ImportIdentity. */
+            confidential_issues: number;
+            /** @description Why it can't be made; "" when it can. */
+            problem: string;
+        };
+        ImportMappingResult: {
+            /** @description One for each change, in order. */
+            items: components["schemas"]["ImportMapping"][];
+        };
         ImportConnection: {
             /** Format: uuid */
             id: string;
@@ -15204,6 +15311,102 @@ export interface operations {
             };
             404: components["responses"]["NotFoundResponse"];
             503: components["responses"]["ErrorResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listImportIdentities: {
+        parameters: {
+            query?: {
+                /** @description Part of their login there. */
+                q?: string;
+                /** @description Such as https://github.com. */
+                host?: string;
+                /** @description Only those who are mapped, or who aren't. */
+                mapped?: "yes" | "no";
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["CursorParam"];
+                limit?: components["parameters"]["LimitParam"];
+            };
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of them. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportIdentityPage"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    mapImportIdentities: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MapImportIdentities"];
+            };
+        };
+        responses: {
+            /** @description What was changed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportMappingResult"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    checkImportIdentities: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MapImportIdentities"];
+            };
+        };
+        responses: {
+            /** @description What each would do. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportMappingResult"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
             default: components["responses"]["ErrorResponse"];
         };
     };

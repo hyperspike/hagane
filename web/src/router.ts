@@ -42,6 +42,7 @@ export const router = createRouter({
         { path: "imports", name: "enterprise-imports", meta: { section: "imports" }, component: () => import("@/pages/enterprise/EnterpriseImports.vue") },
         { path: "imports/new", name: "enterprise-import-new", meta: { section: "imports" }, component: () => import("@/pages/enterprise/EnterpriseImportNew.vue") },
         { path: "imports/github", name: "enterprise-import-github", meta: { section: "imports" }, component: () => import("@/pages/enterprise/EnterpriseImportGithub.vue") },
+        { path: "imports/people", name: "enterprise-import-people", meta: { section: "imports" }, component: () => import("@/pages/enterprise/EnterpriseImportPeople.vue") },
         { path: "imports/:id", name: "enterprise-import", meta: { section: "imports" }, component: () => import("@/pages/enterprise/EnterpriseImport.vue") },
         { path: "workloads", name: "enterprise-workloads", meta: { section: "workloads" }, component: () => import("@/pages/enterprise/EnterpriseTrustDomains.vue") },
         { path: "holds", name: "enterprise-holds", meta: { section: "holds" }, component: () => import("@/pages/enterprise/EnterpriseHolds.vue") },

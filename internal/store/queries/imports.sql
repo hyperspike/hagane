@@ -81,7 +81,25 @@ SELECT hagane_import_open(sqlc.arg(org_id)::uuid, sqlc.arg(import_id)::uuid, sql
 SELECT c.repo_id::uuid AS repo_id, c.gitdb_id::bigint AS gitdb_id
 FROM hagane_import_cancel(sqlc.arg(org_id)::uuid, sqlc.arg(id)::uuid, sqlc.arg(now)::timestamptz) AS c;
 
+-- name: ImportIdentities :many
+-- Whom each is mapped to is the nil UUID for nobody.
+SELECT i.id::uuid AS id, i.host::text AS host, i.source_id::text AS source_id, i.login::text AS login, i.url::text AS url,
+  coalesce(i.mapped_to, '00000000-0000-0000-0000-000000000000')::uuid AS mapped_to,
+  coalesce(i.mapped_by, '00000000-0000-0000-0000-000000000000')::uuid AS mapped_by, coalesce(i.mapped_at, 'epoch')::timestamptz AS mapped_at,
+  i.applying::boolean AS applying, i.wrote::int AS wrote, i.confidential::int AS confidential
+FROM hagane_import_identities(sqlc.arg(enterprise_id)::uuid, sqlc.arg(search)::text, sqlc.arg(host)::text, sqlc.narg(mapped)::boolean,
+  sqlc.arg(after_login)::text, sqlc.narg(after_id)::uuid, sqlc.arg(lim)::int) AS i;
+
+-- name: MapImportIdentities :many
+SELECT m.id::uuid AS id, m.host::text AS host, m.source_id::text AS source_id, m.login::text AS login,
+  coalesce(m.was, '00000000-0000-0000-0000-000000000000')::uuid AS was, coalesce(m.person, '00000000-0000-0000-0000-000000000000')::uuid AS person,
+  m.confidential::int AS confidential, m.problem::text AS problem
+FROM hagane_import_map(sqlc.arg(enterprise_id)::uuid, sqlc.arg(changes)::jsonb, sqlc.arg(write)::boolean, sqlc.arg(now)::timestamptz) AS m;
+
 -- The worker's, as no one.
+
+-- name: ApplyImportMapping :one
+SELECT hagane_import_apply(sqlc.arg(lim)::int, sqlc.arg(now)::timestamptz)::boolean AS worked;
 
 -- name: ImportClaim :many
 SELECT c.id::uuid AS id, c.lease::uuid AS lease, c.import_id::uuid AS import_id, c.org_id::uuid AS org_id, c.org::text AS org,

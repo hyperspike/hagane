@@ -26,6 +26,7 @@ const link = (id: string) => ({ name: "enterprise-import", params: { enterprise:
           Connections to GitHub that organizations import repositories through. Whoever owns an organization you give one to can import whatever it can read.
         </p>
       </div>
+      <RouterLink :to="{ name: 'enterprise-import-people', params: { enterprise: slug } }" class="btn"><Icon name="people" />Imported people</RouterLink>
       <RouterLink v-if="write" :to="{ name: 'enterprise-import-new', params: { enterprise: slug } }" class="btn btn-primary"><Icon name="plus" />Connect GitHub</RouterLink>
     </div>
     <section class="box" aria-labelledby="ic-h">

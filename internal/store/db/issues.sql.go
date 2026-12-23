@@ -1439,6 +1439,7 @@ func (q *Queries) UpdateComment(ctx context.Context, arg UpdateCommentParams) (I
 const updateIssue = `-- name: UpdateIssue :one
 UPDATE issues SET title = $1, body = $2, state = $3,
   state_reason = $4, closed_at = $5, closed_by = $6,
+  import_closed_by = CASE WHEN closed_at IS NOT DISTINCT FROM $5 THEN import_closed_by END,
   milestone_id = $7, locked_at = $8, lock_reason = $9,
   confidential = $10, updated_at = $11
 WHERE id = $12 AND deleted_at IS NULL

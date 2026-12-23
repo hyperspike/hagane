@@ -89,6 +89,11 @@ func (s *Server) Import(ctx context.Context) (bool, error) {
 	if !ok {
 		return false, nil
 	}
+	// People mapped since, a step at a time, so that a long import can't
+	// keep them waiting.
+	if mapped, err := s.store.Queries().ApplyImportMapping(ctx, db.ApplyImportMappingParams{Lim: 2000, Now: s.now()}); err != nil || mapped {
+		return mapped, err
+	}
 	rows, err := s.store.Queries().ImportClaim(ctx, db.ImportClaimParams{Now: s.now(),
 		Lasts: pgtype.Interval{Microseconds: importLease.Microseconds(), Valid: true}})
 	if err != nil {

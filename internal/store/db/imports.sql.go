@@ -13,6 +13,24 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const applyImportMapping = `-- name: ApplyImportMapping :one
+
+SELECT hagane_import_apply($1::int, $2::timestamptz)::boolean AS worked
+`
+
+type ApplyImportMappingParams struct {
+	Lim int32
+	Now time.Time
+}
+
+// The worker's, as no one.
+func (q *Queries) ApplyImportMapping(ctx context.Context, arg ApplyImportMappingParams) (bool, error) {
+	row := q.db.QueryRow(ctx, applyImportMapping, arg.Lim, arg.Now)
+	var worked bool
+	err := row.Scan(&worked)
+	return worked, err
+}
+
 const beginImportApp = `-- name: BeginImportApp :exec
 SELECT hagane_import_app_begin($1::uuid, $2::bytea, $3::text, $4::text,
   $5::timestamptz, $6::timestamptz)
@@ -220,7 +238,6 @@ func (q *Queries) ImportArrived(ctx context.Context, arg ImportArrivedParams) (b
 }
 
 const importClaim = `-- name: ImportClaim :many
-
 SELECT c.id::uuid AS id, c.lease::uuid AS lease, c.import_id::uuid AS import_id, c.org_id::uuid AS org_id, c.org::text AS org,
   c.gitdb_org::text AS gitdb_org, coalesce(c.connection_id, '00000000-0000-0000-0000-000000000000')::uuid AS connection_id,
   c.host::text AS host, c.auth::text AS auth, c.app_id::bigint AS app_id, c.secret::text AS secret, c.granted::boolean AS granted,
@@ -265,7 +282,6 @@ type ImportClaimRow struct {
 	Credential       string
 }
 
-// The worker's, as no one.
 func (q *Queries) ImportClaim(ctx context.Context, arg ImportClaimParams) ([]ImportClaimRow, error) {
 	rows, err := q.db.Query(ctx, importClaim, arg.Now, arg.Lasts)
 	if err != nil {
@@ -567,6 +583,80 @@ func (q *Queries) ImportGone(ctx context.Context, arg ImportGoneParams) (bool, e
 	var held bool
 	err := row.Scan(&held)
 	return held, err
+}
+
+const importIdentities = `-- name: ImportIdentities :many
+SELECT i.id::uuid AS id, i.host::text AS host, i.source_id::text AS source_id, i.login::text AS login, i.url::text AS url,
+  coalesce(i.mapped_to, '00000000-0000-0000-0000-000000000000')::uuid AS mapped_to,
+  coalesce(i.mapped_by, '00000000-0000-0000-0000-000000000000')::uuid AS mapped_by, coalesce(i.mapped_at, 'epoch')::timestamptz AS mapped_at,
+  i.applying::boolean AS applying, i.wrote::int AS wrote, i.confidential::int AS confidential
+FROM hagane_import_identities($1::uuid, $2::text, $3::text, $4::boolean,
+  $5::text, $6::uuid, $7::int) AS i
+`
+
+type ImportIdentitiesParams struct {
+	EnterpriseID uuid.UUID
+	Search       string
+	Host         string
+	Mapped       *bool
+	AfterLogin   string
+	AfterID      *uuid.UUID
+	Lim          int32
+}
+
+type ImportIdentitiesRow struct {
+	ID           uuid.UUID
+	Host         string
+	SourceID     string
+	Login        string
+	Url          string
+	MappedTo     uuid.UUID
+	MappedBy     uuid.UUID
+	MappedAt     time.Time
+	Applying     bool
+	Wrote        int32
+	Confidential int32
+}
+
+// Whom each is mapped to is the nil UUID for nobody.
+func (q *Queries) ImportIdentities(ctx context.Context, arg ImportIdentitiesParams) ([]ImportIdentitiesRow, error) {
+	rows, err := q.db.Query(ctx, importIdentities,
+		arg.EnterpriseID,
+		arg.Search,
+		arg.Host,
+		arg.Mapped,
+		arg.AfterLogin,
+		arg.AfterID,
+		arg.Lim,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ImportIdentitiesRow{}
+	for rows.Next() {
+		var i ImportIdentitiesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Host,
+			&i.SourceID,
+			&i.Login,
+			&i.Url,
+			&i.MappedTo,
+			&i.MappedBy,
+			&i.MappedAt,
+			&i.Applying,
+			&i.Wrote,
+			&i.Confidential,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const importIssues = `-- name: ImportIssues :one
@@ -1310,6 +1400,65 @@ func (q *Queries) Imports(ctx context.Context, arg ImportsParams) ([]ImportsRow,
 			&i.Repos,
 			&i.Done,
 			&i.Failed,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const mapImportIdentities = `-- name: MapImportIdentities :many
+SELECT m.id::uuid AS id, m.host::text AS host, m.source_id::text AS source_id, m.login::text AS login,
+  coalesce(m.was, '00000000-0000-0000-0000-000000000000')::uuid AS was, coalesce(m.person, '00000000-0000-0000-0000-000000000000')::uuid AS person,
+  m.confidential::int AS confidential, m.problem::text AS problem
+FROM hagane_import_map($1::uuid, $2::jsonb, $3::boolean, $4::timestamptz) AS m
+`
+
+type MapImportIdentitiesParams struct {
+	EnterpriseID uuid.UUID
+	Changes      []byte
+	Write        bool
+	Now          time.Time
+}
+
+type MapImportIdentitiesRow struct {
+	ID           uuid.UUID
+	Host         string
+	SourceID     string
+	Login        string
+	Was          uuid.UUID
+	Person       uuid.UUID
+	Confidential int32
+	Problem      string
+}
+
+func (q *Queries) MapImportIdentities(ctx context.Context, arg MapImportIdentitiesParams) ([]MapImportIdentitiesRow, error) {
+	rows, err := q.db.Query(ctx, mapImportIdentities,
+		arg.EnterpriseID,
+		arg.Changes,
+		arg.Write,
+		arg.Now,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []MapImportIdentitiesRow{}
+	for rows.Next() {
+		var i MapImportIdentitiesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Host,
+			&i.SourceID,
+			&i.Login,
+			&i.Was,
+			&i.Person,
+			&i.Confidential,
+			&i.Problem,
 		); err != nil {
 			return nil, err
 		}

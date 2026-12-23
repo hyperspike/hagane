@@ -54,6 +54,7 @@ LIMIT sqlc.arg(lim) OFFSET sqlc.arg(off);
 -- Writes the issue's changeable fields as the server computed them.
 UPDATE issues SET title = sqlc.arg(title), body = sqlc.arg(body), state = sqlc.arg(state),
   state_reason = sqlc.narg(state_reason), closed_at = sqlc.narg(closed_at), closed_by = sqlc.narg(closed_by),
+  import_closed_by = CASE WHEN closed_at IS NOT DISTINCT FROM sqlc.narg(closed_at) THEN import_closed_by END,
   milestone_id = sqlc.narg(milestone_id), locked_at = sqlc.narg(locked_at), lock_reason = sqlc.narg(lock_reason),
   confidential = sqlc.arg(confidential), updated_at = sqlc.arg(at)
 WHERE id = sqlc.arg(id) AND deleted_at IS NULL

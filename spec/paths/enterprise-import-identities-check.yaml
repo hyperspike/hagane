@@ -1,0 +1,27 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/EnterpriseParam'}
+post:
+  operationId: checkImportIdentities
+  summary: See what mapping people would do
+  description: |
+    Takes what mapImportIdentities does and changes nothing: whom each
+    change means, and what is wrong with it.
+  tags: [imports]
+  x-permission: enterprise.imports.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: import.identities.checked}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/MapImportIdentities'}
+  responses:
+    '200':
+      description: What each would do.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/ImportMappingResult'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

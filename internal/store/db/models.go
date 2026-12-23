@@ -463,6 +463,10 @@ type ImportIdentity struct {
 	Url          string
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
+	MappedTo     *uuid.UUID
+	MappedBy     *uuid.UUID
+	MappedAt     *time.Time
+	MapDue       *time.Time
 }
 
 type ImportItem struct {

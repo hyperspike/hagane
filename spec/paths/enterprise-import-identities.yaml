@@ -1,0 +1,55 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/EnterpriseParam'}
+get:
+  operationId: listImportIdentities
+  summary: List the people of other forges that imports have named
+  description: |
+    By login, with whom each is mapped to here and how much they wrote.
+  tags: [imports]
+  x-permission: enterprise.imports.read
+  x-surface: both
+  x-agent: deny
+  parameters:
+    - {name: q, in: query, schema: {type: string, maxLength: 100}, description: 'Part of their login there.'}
+    - {name: host, in: query, schema: {type: string, maxLength: 300}, description: 'Such as https://github.com.'}
+    - {name: mapped, in: query, schema: {type: string, enum: ['yes', 'no'], x-enum-varnames: [ImportMappedYes, ImportMappedNo]}, description: 'Only those who are mapped, or who aren''t.'}
+    - {$ref: '../openapi.yaml#/components/parameters/CursorParam'}
+    - {$ref: '../openapi.yaml#/components/parameters/LimitParam'}
+  responses:
+    '200':
+      description: A page of them.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/ImportIdentityPage'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+patch:
+  operationId: mapImportIdentities
+  summary: Map people of other forges to people here
+  description: |
+    What each wrote becomes the person's own, to edit too, in every repo
+    imported from there and in later imports. It still says who wrote it
+    there. All the changes are made, or none: 400 when one can't be, and
+    checkImportIdentities says which. What was written already follows in
+    the background. A person assigned to something, or asked for a review,
+    stays so if they are mapped before the import is finished.
+  tags: [imports]
+  x-permission: enterprise.imports.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: import.identities.mapped}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/MapImportIdentities'}
+  responses:
+    '200':
+      description: What was changed.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/ImportMappingResult'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

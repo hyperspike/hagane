@@ -267,3 +267,57 @@ ImportRepoChange:
     id: {type: string, format: uuid}
     name: {type: string, pattern: '^[A-Za-z0-9._-]{1,100}$', x-go-type-skip-optional-pointer: false}
     visibility: {allOf: [{$ref: '../openapi.yaml#/components/schemas/Visibility'}], x-go-type-skip-optional-pointer: false}
+ImportIdentity:
+  type: object
+  required: [id, host, source_id, login, url, applying, wrote, confidential_issues]
+  description: 'An account on another forge that something imported names. No user here: whom it is mapped to is up to the enterprise''s owners.'
+  properties:
+    id: {type: string, format: uuid}
+    host: {type: string}
+    source_id: {type: string, description: 'The forge''s own number for it, which a rename leaves alone.'}
+    login: {type: string, description: 'Its login there. A user here with the same one may be someone else.'}
+    url: {type: string}
+    person: {$ref: '../openapi.yaml#/components/schemas/PrincipalRef'}
+    mapped_by: {$ref: '../openapi.yaml#/components/schemas/PrincipalRef'}
+    mapped_at: {type: string, format: date-time, x-go-type-skip-optional-pointer: false}
+    applying: {type: boolean, description: 'What it wrote is still being given to, or taken from, the person.'}
+    wrote: {type: integer, description: 'How many issues, pull requests, comments and reviews it wrote.'}
+    confidential_issues: {type: integer, description: 'How many confidential issues it wrote or was assigned. Whoever it is mapped to may come to read them.'}
+ImportIdentityPage:
+  type: object
+  required: [items]
+  properties:
+    items: {type: array, items: {$ref: '../openapi.yaml#/components/schemas/ImportIdentity'}}
+    next_cursor: {type: string}
+MapImportIdentities:
+  type: object
+  required: [changes]
+  properties:
+    changes:
+      type: array
+      minItems: 1
+      maxItems: 1000
+      items: {$ref: '../openapi.yaml#/components/schemas/ImportIdentityChange'}
+ImportIdentityChange:
+  type: object
+  required: [id, person]
+  properties:
+    id: {type: string, format: uuid}
+    person: {type: string, maxLength: 320, description: 'A user''s login here, or an email address their identity provider gave; "" for nobody.'}
+ImportMapping:
+  type: object
+  required: [id, host, source_id, login, confidential_issues, problem]
+  properties:
+    id: {type: string, format: uuid}
+    host: {type: string}
+    source_id: {type: string}
+    login: {type: string}
+    was: {$ref: '../openapi.yaml#/components/schemas/PrincipalRef'}
+    person: {$ref: '../openapi.yaml#/components/schemas/PrincipalRef'}
+    confidential_issues: {type: integer, description: 'As in ImportIdentity.'}
+    problem: {type: string, description: 'Why it can''t be made; "" when it can.'}
+ImportMappingResult:
+  type: object
+  required: [items]
+  properties:
+    items: {type: array, description: 'One for each change, in order.', items: {$ref: '../openapi.yaml#/components/schemas/ImportMapping'}}

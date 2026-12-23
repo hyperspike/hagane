@@ -2832,6 +2832,24 @@ func (e ExportEnterpriseAuditLogParamsFormat) Valid() bool {
 	}
 }
 
+// Defines values for ListImportIdentitiesParamsMapped.
+const (
+	ImportMappedNo  ListImportIdentitiesParamsMapped = "no"
+	ImportMappedYes ListImportIdentitiesParamsMapped = "yes"
+)
+
+// Valid indicates whether the value is a known member of the ListImportIdentitiesParamsMapped enum.
+func (e ListImportIdentitiesParamsMapped) Valid() bool {
+	switch e {
+	case ImportMappedNo:
+		return true
+	case ImportMappedYes:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ListLegalHoldsParamsState.
 const (
 	ListLegalHoldsParamsStateActive   ListLegalHoldsParamsState = "active"
@@ -6751,6 +6769,48 @@ type ImportFinding struct {
 	Rule     string `json:"rule"`
 }
 
+// ImportIdentity An account on another forge that something imported names. No user here: whom it is mapped to is up to the enterprise's owners.
+type ImportIdentity struct {
+	// Applying What it wrote is still being given to, or taken from, the person.
+	Applying bool `json:"applying"`
+
+	// ConfidentialIssues How many confidential issues it wrote or was assigned. Whoever it is mapped to may come to read them.
+	ConfidentialIssues int                `json:"confidential_issues"`
+	Host               string             `json:"host"`
+	Id                 openapi_types.UUID `json:"id"`
+
+	// Login Its login there. A user here with the same one may be someone else.
+	Login    string     `json:"login"`
+	MappedAt *time.Time `json:"mapped_at,omitempty"`
+
+	// MappedBy Who did something. Absent fields are empty, as for a principal that was purged (login "ghost").
+	MappedBy *PrincipalRef `json:"mapped_by,omitempty"`
+
+	// Person Who did something. Absent fields are empty, as for a principal that was purged (login "ghost").
+	Person *PrincipalRef `json:"person,omitempty"`
+
+	// SourceId The forge's own number for it, which a rename leaves alone.
+	SourceId string `json:"source_id"`
+	Url      string `json:"url"`
+
+	// Wrote How many issues, pull requests, comments and reviews it wrote.
+	Wrote int `json:"wrote"`
+}
+
+// ImportIdentityChange defines model for ImportIdentityChange.
+type ImportIdentityChange struct {
+	Id openapi_types.UUID `json:"id"`
+
+	// Person A user's login here, or an email address their identity provider gave; "" for nobody.
+	Person string `json:"person"`
+}
+
+// ImportIdentityPage defines model for ImportIdentityPage.
+type ImportIdentityPage struct {
+	Items      []ImportIdentity `json:"items"`
+	NextCursor *string          `json:"next_cursor,omitempty"`
+}
+
 // ImportInstallation defines model for ImportInstallation.
 type ImportInstallation struct {
 	Account string `json:"account"`
@@ -6762,6 +6822,31 @@ type ImportInstallation struct {
 	MissingPermissions []string `json:"missing_permissions"`
 	Suspended          bool     `json:"suspended"`
 	Url                string   `json:"url"`
+}
+
+// ImportMapping defines model for ImportMapping.
+type ImportMapping struct {
+	// ConfidentialIssues As in ImportIdentity.
+	ConfidentialIssues int                `json:"confidential_issues"`
+	Host               string             `json:"host"`
+	Id                 openapi_types.UUID `json:"id"`
+	Login              string             `json:"login"`
+
+	// Person Who did something. Absent fields are empty, as for a principal that was purged (login "ghost").
+	Person *PrincipalRef `json:"person,omitempty"`
+
+	// Problem Why it can't be made; "" when it can.
+	Problem  string `json:"problem"`
+	SourceId string `json:"source_id"`
+
+	// Was Who did something. Absent fields are empty, as for a principal that was purged (login "ghost").
+	Was *PrincipalRef `json:"was,omitempty"`
+}
+
+// ImportMappingResult defines model for ImportMappingResult.
+type ImportMappingResult struct {
+	// Items One for each change, in order.
+	Items []ImportMapping `json:"items"`
 }
 
 // ImportNote defines model for ImportNote.
@@ -7239,6 +7324,11 @@ type LockIssue struct {
 
 // LockReason defines model for LockReason.
 type LockReason string
+
+// MapImportIdentities defines model for MapImportIdentities.
+type MapImportIdentities struct {
+	Changes []ImportIdentityChange `json:"changes"`
+}
 
 // MarkNotification defines model for MarkNotification.
 type MarkNotification struct {
@@ -10098,6 +10188,25 @@ type ListEnterpriseBotsParams struct {
 	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
+// ListImportIdentitiesParams defines parameters for ListImportIdentities.
+type ListImportIdentitiesParams struct {
+	// Q Part of their login there.
+	Q *string `form:"q,omitempty" json:"q,omitempty"`
+
+	// Host Such as https://github.com.
+	Host *string `form:"host,omitempty" json:"host,omitempty"`
+
+	// Mapped Only those who are mapped, or who aren't.
+	Mapped *ListImportIdentitiesParamsMapped `form:"mapped,omitempty" json:"mapped,omitempty"`
+
+	// Cursor Opaque cursor from a previous page's `next_cursor`.
+	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// ListImportIdentitiesParamsMapped defines parameters for ListImportIdentities.
+type ListImportIdentitiesParamsMapped string
+
 // ListLegalHoldsParams defines parameters for ListLegalHolds.
 type ListLegalHoldsParams struct {
 	State *ListLegalHoldsParamsState `form:"state,omitempty" json:"state,omitempty"`
@@ -11716,6 +11825,12 @@ type StartGithubAppJSONRequestBody = StartGithubApp
 // FinishGithubAppJSONRequestBody defines body for FinishGithubApp for application/json ContentType.
 type FinishGithubAppJSONRequestBody = FinishGithubApp
 
+// MapImportIdentitiesJSONRequestBody defines body for MapImportIdentities for application/json ContentType.
+type MapImportIdentitiesJSONRequestBody = MapImportIdentities
+
+// CheckImportIdentitiesJSONRequestBody defines body for CheckImportIdentities for application/json ContentType.
+type CheckImportIdentitiesJSONRequestBody = MapImportIdentities
+
 // SetEnterpriseIPAllowlistJSONRequestBody defines body for SetEnterpriseIPAllowlist for application/json ContentType.
 type SetEnterpriseIPAllowlistJSONRequestBody = IPAllowlist
 
@@ -12707,6 +12822,61 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /enterprises/{enterprise}/import-github-app/finish (the `FinishGithubApp` operationId).
 	FinishGithubApp(ctx context.Context, enterprise EnterpriseParam, body FinishGithubAppJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListImportIdentities List the people of other forges that imports have named
+	//
+	// By login, with whom each is mapped to here and how much they wrote.
+	//
+	// Corresponds with GET /enterprises/{enterprise}/import-identities (the `ListImportIdentities` operationId).
+	ListImportIdentities(ctx context.Context, enterprise EnterpriseParam, params *ListImportIdentitiesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// MapImportIdentitiesWithBody Map people of other forges to people here
+	//
+	// What each wrote becomes the person's own, to edit too, in every repo
+	// imported from there and in later imports. It still says who wrote it
+	// there. All the changes are made, or none: 400 when one can't be, and
+	// checkImportIdentities says which. What was written already follows in
+	// the background. A person assigned to something, or asked for a review,
+	// stays so if they are mapped before the import is finished.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PATCH /enterprises/{enterprise}/import-identities (the `MapImportIdentities` operationId).
+	MapImportIdentitiesWithBody(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// MapImportIdentities Map people of other forges to people here
+	//
+	// What each wrote becomes the person's own, to edit too, in every repo
+	// imported from there and in later imports. It still says who wrote it
+	// there. All the changes are made, or none: 400 when one can't be, and
+	// checkImportIdentities says which. What was written already follows in
+	// the background. A person assigned to something, or asked for a review,
+	// stays so if they are mapped before the import is finished.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PATCH /enterprises/{enterprise}/import-identities (the `MapImportIdentities` operationId).
+	MapImportIdentities(ctx context.Context, enterprise EnterpriseParam, body MapImportIdentitiesJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CheckImportIdentitiesWithBody See what mapping people would do
+	//
+	// Takes what mapImportIdentities does and changes nothing: whom each
+	// change means, and what is wrong with it.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /enterprises/{enterprise}/import-identities/check (the `CheckImportIdentities` operationId).
+	CheckImportIdentitiesWithBody(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CheckImportIdentities See what mapping people would do
+	//
+	// Takes what mapImportIdentities does and changes nothing: whom each
+	// change means, and what is wrong with it.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /enterprises/{enterprise}/import-identities/check (the `CheckImportIdentities` operationId).
+	CheckImportIdentities(ctx context.Context, enterprise EnterpriseParam, body CheckImportIdentitiesJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetEnterpriseIPAllowlist Get the enterprise's IP allowlist
 	//
@@ -17828,6 +17998,111 @@ func (c *Client) FinishGithubAppWithBody(ctx context.Context, enterprise Enterpr
 // Corresponds with POST /enterprises/{enterprise}/import-github-app/finish (the `FinishGithubApp` operationId).
 func (c *Client) FinishGithubApp(ctx context.Context, enterprise EnterpriseParam, body FinishGithubAppJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewFinishGithubAppRequest(c.Server, enterprise, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListImportIdentities List the people of other forges that imports have named
+//
+// By login, with whom each is mapped to here and how much they wrote.
+//
+// Corresponds with GET /enterprises/{enterprise}/import-identities (the `ListImportIdentities` operationId).
+func (c *Client) ListImportIdentities(ctx context.Context, enterprise EnterpriseParam, params *ListImportIdentitiesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListImportIdentitiesRequest(c.Server, enterprise, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// MapImportIdentitiesWithBody Map people of other forges to people here
+//
+// What each wrote becomes the person's own, to edit too, in every repo
+// imported from there and in later imports. It still says who wrote it
+// there. All the changes are made, or none: 400 when one can't be, and
+// checkImportIdentities says which. What was written already follows in
+// the background. A person assigned to something, or asked for a review,
+// stays so if they are mapped before the import is finished.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PATCH /enterprises/{enterprise}/import-identities (the `MapImportIdentities` operationId).
+func (c *Client) MapImportIdentitiesWithBody(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewMapImportIdentitiesRequestWithBody(c.Server, enterprise, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// MapImportIdentities Map people of other forges to people here
+//
+// What each wrote becomes the person's own, to edit too, in every repo
+// imported from there and in later imports. It still says who wrote it
+// there. All the changes are made, or none: 400 when one can't be, and
+// checkImportIdentities says which. What was written already follows in
+// the background. A person assigned to something, or asked for a review,
+// stays so if they are mapped before the import is finished.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PATCH /enterprises/{enterprise}/import-identities (the `MapImportIdentities` operationId).
+func (c *Client) MapImportIdentities(ctx context.Context, enterprise EnterpriseParam, body MapImportIdentitiesJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewMapImportIdentitiesRequest(c.Server, enterprise, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CheckImportIdentitiesWithBody See what mapping people would do
+//
+// Takes what mapImportIdentities does and changes nothing: whom each
+// change means, and what is wrong with it.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /enterprises/{enterprise}/import-identities/check (the `CheckImportIdentities` operationId).
+func (c *Client) CheckImportIdentitiesWithBody(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCheckImportIdentitiesRequestWithBody(c.Server, enterprise, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CheckImportIdentities See what mapping people would do
+//
+// Takes what mapImportIdentities does and changes nothing: whom each
+// change means, and what is wrong with it.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /enterprises/{enterprise}/import-identities/check (the `CheckImportIdentities` operationId).
+func (c *Client) CheckImportIdentities(ctx context.Context, enterprise EnterpriseParam, body CheckImportIdentitiesJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCheckImportIdentitiesRequest(c.Server, enterprise, body)
 	if err != nil {
 		return nil, err
 	}
@@ -28591,6 +28866,209 @@ func NewFinishGithubAppRequestWithBody(server string, enterprise EnterpriseParam
 	}
 
 	operationPath := "/enterprises/" + pathParam0 + "/import-github-app/finish"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewListImportIdentitiesRequest constructs an http.Request for the ListImportIdentities method
+func NewListImportIdentitiesRequest(server string, enterprise EnterpriseParam, params *ListImportIdentitiesParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/import-identities"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Q != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "q", *params.Q, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Host != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "host", *params.Host, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Mapped != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "mapped", *params.Mapped, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewMapImportIdentitiesRequest calls the generic MapImportIdentities builder with application/json body
+func NewMapImportIdentitiesRequest(server string, enterprise EnterpriseParam, body MapImportIdentitiesJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewMapImportIdentitiesRequestWithBody(server, enterprise, "application/json", bodyReader)
+}
+
+// NewMapImportIdentitiesRequestWithBody constructs an http.Request for the MapImportIdentities method, with any body, and a specified content type
+func NewMapImportIdentitiesRequestWithBody(server string, enterprise EnterpriseParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/import-identities"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewCheckImportIdentitiesRequest calls the generic CheckImportIdentities builder with application/json body
+func NewCheckImportIdentitiesRequest(server string, enterprise EnterpriseParam, body CheckImportIdentitiesJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCheckImportIdentitiesRequestWithBody(server, enterprise, "application/json", bodyReader)
+}
+
+// NewCheckImportIdentitiesRequestWithBody constructs an http.Request for the CheckImportIdentities method, with any body, and a specified content type
+func NewCheckImportIdentitiesRequestWithBody(server string, enterprise EnterpriseParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/import-identities/check"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -51897,6 +52375,63 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /enterprises/{enterprise}/import-github-app/finish (the `FinishGithubApp` operationId).
 	FinishGithubAppWithResponse(ctx context.Context, enterprise EnterpriseParam, body FinishGithubAppJSONRequestBody, reqEditors ...RequestEditorFn) (*FinishGithubAppResponse, error)
 
+	// ListImportIdentitiesWithResponse List the people of other forges that imports have named
+	//
+	// By login, with whom each is mapped to here and how much they wrote.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /enterprises/{enterprise}/import-identities (the `ListImportIdentities` operationId).
+	ListImportIdentitiesWithResponse(ctx context.Context, enterprise EnterpriseParam, params *ListImportIdentitiesParams, reqEditors ...RequestEditorFn) (*ListImportIdentitiesResponse, error)
+
+	// MapImportIdentitiesWithBodyWithResponse Map people of other forges to people here
+	//
+	// What each wrote becomes the person's own, to edit too, in every repo
+	// imported from there and in later imports. It still says who wrote it
+	// there. All the changes are made, or none: 400 when one can't be, and
+	// checkImportIdentities says which. What was written already follows in
+	// the background. A person assigned to something, or asked for a review,
+	// stays so if they are mapped before the import is finished.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /enterprises/{enterprise}/import-identities (the `MapImportIdentities` operationId).
+	MapImportIdentitiesWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*MapImportIdentitiesResponse, error)
+
+	// MapImportIdentitiesWithResponse Map people of other forges to people here
+	//
+	// What each wrote becomes the person's own, to edit too, in every repo
+	// imported from there and in later imports. It still says who wrote it
+	// there. All the changes are made, or none: 400 when one can't be, and
+	// checkImportIdentities says which. What was written already follows in
+	// the background. A person assigned to something, or asked for a review,
+	// stays so if they are mapped before the import is finished.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /enterprises/{enterprise}/import-identities (the `MapImportIdentities` operationId).
+	MapImportIdentitiesWithResponse(ctx context.Context, enterprise EnterpriseParam, body MapImportIdentitiesJSONRequestBody, reqEditors ...RequestEditorFn) (*MapImportIdentitiesResponse, error)
+
+	// CheckImportIdentitiesWithBodyWithResponse See what mapping people would do
+	//
+	// Takes what mapImportIdentities does and changes nothing: whom each
+	// change means, and what is wrong with it.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /enterprises/{enterprise}/import-identities/check (the `CheckImportIdentities` operationId).
+	CheckImportIdentitiesWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CheckImportIdentitiesResponse, error)
+
+	// CheckImportIdentitiesWithResponse See what mapping people would do
+	//
+	// Takes what mapImportIdentities does and changes nothing: whom each
+	// change means, and what is wrong with it.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /enterprises/{enterprise}/import-identities/check (the `CheckImportIdentities` operationId).
+	CheckImportIdentitiesWithResponse(ctx context.Context, enterprise EnterpriseParam, body CheckImportIdentitiesJSONRequestBody, reqEditors ...RequestEditorFn) (*CheckImportIdentitiesResponse, error)
+
 	// GetEnterpriseIPAllowlistWithResponse Get the enterprise's IP allowlist
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -58798,6 +59333,192 @@ func (r FinishGithubAppResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r FinishGithubAppResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListImportIdentitiesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ImportIdentityPage
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListImportIdentitiesResponse) GetJSON200() *ImportIdentityPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ListImportIdentitiesResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListImportIdentitiesResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListImportIdentitiesResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListImportIdentitiesResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListImportIdentitiesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListImportIdentitiesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListImportIdentitiesResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type MapImportIdentitiesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ImportMappingResult
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r MapImportIdentitiesResponse) GetJSON200() *ImportMappingResult {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r MapImportIdentitiesResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r MapImportIdentitiesResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r MapImportIdentitiesResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r MapImportIdentitiesResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r MapImportIdentitiesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r MapImportIdentitiesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r MapImportIdentitiesResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CheckImportIdentitiesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ImportMappingResult
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r CheckImportIdentitiesResponse) GetJSON200() *ImportMappingResult {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r CheckImportIdentitiesResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r CheckImportIdentitiesResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CheckImportIdentitiesResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CheckImportIdentitiesResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CheckImportIdentitiesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CheckImportIdentitiesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CheckImportIdentitiesResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -81682,6 +82403,93 @@ func (c *ClientWithResponses) FinishGithubAppWithResponse(ctx context.Context, e
 	return ParseFinishGithubAppResponse(rsp)
 }
 
+// ListImportIdentitiesWithResponse List the people of other forges that imports have named
+//
+// By login, with whom each is mapped to here and how much they wrote.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /enterprises/{enterprise}/import-identities (the `ListImportIdentities` operationId).
+func (c *ClientWithResponses) ListImportIdentitiesWithResponse(ctx context.Context, enterprise EnterpriseParam, params *ListImportIdentitiesParams, reqEditors ...RequestEditorFn) (*ListImportIdentitiesResponse, error) {
+	rsp, err := c.ListImportIdentities(ctx, enterprise, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListImportIdentitiesResponse(rsp)
+}
+
+// MapImportIdentitiesWithBodyWithResponse Map people of other forges to people here
+//
+// What each wrote becomes the person's own, to edit too, in every repo
+// imported from there and in later imports. It still says who wrote it
+// there. All the changes are made, or none: 400 when one can't be, and
+// checkImportIdentities says which. What was written already follows in
+// the background. A person assigned to something, or asked for a review,
+// stays so if they are mapped before the import is finished.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /enterprises/{enterprise}/import-identities (the `MapImportIdentities` operationId).
+func (c *ClientWithResponses) MapImportIdentitiesWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*MapImportIdentitiesResponse, error) {
+	rsp, err := c.MapImportIdentitiesWithBody(ctx, enterprise, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseMapImportIdentitiesResponse(rsp)
+}
+
+// MapImportIdentitiesWithResponse Map people of other forges to people here
+//
+// What each wrote becomes the person's own, to edit too, in every repo
+// imported from there and in later imports. It still says who wrote it
+// there. All the changes are made, or none: 400 when one can't be, and
+// checkImportIdentities says which. What was written already follows in
+// the background. A person assigned to something, or asked for a review,
+// stays so if they are mapped before the import is finished.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /enterprises/{enterprise}/import-identities (the `MapImportIdentities` operationId).
+func (c *ClientWithResponses) MapImportIdentitiesWithResponse(ctx context.Context, enterprise EnterpriseParam, body MapImportIdentitiesJSONRequestBody, reqEditors ...RequestEditorFn) (*MapImportIdentitiesResponse, error) {
+	rsp, err := c.MapImportIdentities(ctx, enterprise, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseMapImportIdentitiesResponse(rsp)
+}
+
+// CheckImportIdentitiesWithBodyWithResponse See what mapping people would do
+//
+// Takes what mapImportIdentities does and changes nothing: whom each
+// change means, and what is wrong with it.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /enterprises/{enterprise}/import-identities/check (the `CheckImportIdentities` operationId).
+func (c *ClientWithResponses) CheckImportIdentitiesWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CheckImportIdentitiesResponse, error) {
+	rsp, err := c.CheckImportIdentitiesWithBody(ctx, enterprise, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCheckImportIdentitiesResponse(rsp)
+}
+
+// CheckImportIdentitiesWithResponse See what mapping people would do
+//
+// Takes what mapImportIdentities does and changes nothing: whom each
+// change means, and what is wrong with it.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /enterprises/{enterprise}/import-identities/check (the `CheckImportIdentities` operationId).
+func (c *ClientWithResponses) CheckImportIdentitiesWithResponse(ctx context.Context, enterprise EnterpriseParam, body CheckImportIdentitiesJSONRequestBody, reqEditors ...RequestEditorFn) (*CheckImportIdentitiesResponse, error) {
+	rsp, err := c.CheckImportIdentities(ctx, enterprise, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCheckImportIdentitiesResponse(rsp)
+}
+
 // GetEnterpriseIPAllowlistWithResponse Get the enterprise's IP allowlist
 //
 // Returns a wrapper object for the known response body format(s).
@@ -90870,6 +91678,147 @@ func ParseFinishGithubAppResponse(rsp *http.Response) (*FinishGithubAppResponse,
 			return nil, err
 		}
 		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListImportIdentitiesResponse parses an HTTP response from a ListImportIdentitiesWithResponse call
+func ParseListImportIdentitiesResponse(rsp *http.Response) (*ListImportIdentitiesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListImportIdentitiesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ImportIdentityPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseMapImportIdentitiesResponse parses an HTTP response from a MapImportIdentitiesWithResponse call
+func ParseMapImportIdentitiesResponse(rsp *http.Response) (*MapImportIdentitiesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &MapImportIdentitiesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ImportMappingResult
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCheckImportIdentitiesResponse parses an HTTP response from a CheckImportIdentitiesWithResponse call
+func ParseCheckImportIdentitiesResponse(rsp *http.Response) (*CheckImportIdentitiesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CheckImportIdentitiesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ImportMappingResult
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest ErrorResponse

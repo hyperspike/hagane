@@ -227,6 +227,10 @@ paths:
     $ref: paths/enterprise-import-connection.yaml
   /enterprises/{enterprise}/import-connections/{connection_id}/test:
     $ref: paths/enterprise-import-connection-test.yaml
+  /enterprises/{enterprise}/import-identities:
+    $ref: paths/enterprise-import-identities.yaml
+  /enterprises/{enterprise}/import-identities/check:
+    $ref: paths/enterprise-import-identities-check.yaml
   /enterprises/{enterprise}/import-github-app:
     $ref: paths/enterprise-import-github-app.yaml
   /enterprises/{enterprise}/import-github-app/finish:
@@ -2007,6 +2011,18 @@ components:
       $ref: components/imports.yaml#/ImportSourceKind
     ImportAuth:
       $ref: components/imports.yaml#/ImportAuth
+    ImportIdentity:
+      $ref: components/imports.yaml#/ImportIdentity
+    ImportIdentityPage:
+      $ref: components/imports.yaml#/ImportIdentityPage
+    MapImportIdentities:
+      $ref: components/imports.yaml#/MapImportIdentities
+    ImportIdentityChange:
+      $ref: components/imports.yaml#/ImportIdentityChange
+    ImportMapping:
+      $ref: components/imports.yaml#/ImportMapping
+    ImportMappingResult:
+      $ref: components/imports.yaml#/ImportMappingResult
     ImportConnection:
       $ref: components/imports.yaml#/ImportConnection
     ImportConnectionPage:
