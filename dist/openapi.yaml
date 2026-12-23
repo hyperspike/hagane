@@ -13571,6 +13571,9 @@ components:
             repo:webhooks: See and manage repositories' webhooks.
             pulls:read: Read pull requests, their reviews and their conversations.
             pulls:write: Open, review and merge pull requests, as far as your role allows.
+            packages:read: Pull the packages (container images) of repositories you can read, and list their tags.
+            packages:write: Push packages to repositories you can write to, and move their tags.
+            packages:delete: Delete packages, their versions and tags, as far as your role allows.
             repo:status: Set commit statuses, as CI does, and read the code they are about.
             org:webhooks: See and manage orgs' webhooks.
             repo:runners: See, register and remove repositories' Actions runners.

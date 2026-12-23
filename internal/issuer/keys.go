@@ -41,6 +41,8 @@ type DBKeys struct {
 const (
 	PurposeHagane  = "hagane"
 	PurposeActions = "actions"
+	// PurposeRegistry's sign what the registry's door sends to its storage.
+	PurposeRegistry = "registry"
 )
 
 // NewDBKeys is Hagane's ES256 DBKeys on pool (as hagane_app).
@@ -113,7 +115,7 @@ func (k *DBKeys) Keys(ctx context.Context) ([]PublicKey, error) {
 		if err != nil {
 			return nil, err
 		}
-		pk := PublicKey{Kid: r.Kid, Key: pub}
+		pk := PublicKey{Kid: r.Kid, Key: pub, Signs: p != nil}
 		if p != nil {
 			priv[r.Kid] = p
 		}
@@ -277,7 +279,7 @@ func (k *TransitKeys) Keys(ctx context.Context) ([]PublicKey, error) {
 		}
 		id := kid(v.Public)
 		versions[id] = v.Version
-		out = append(out, PublicKey{Kid: id, Key: v.Public})
+		out = append(out, PublicKey{Kid: id, Key: v.Public, Signs: true})
 	}
 	rows, err := k.q.SigningKeys(ctx, db.SigningKeysParams{At: k.now(), Purpose: k.purpose})
 	if err != nil {

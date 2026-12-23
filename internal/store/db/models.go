@@ -800,6 +800,60 @@ type OrgMember struct {
 	RoleID      uuid.UUID
 }
 
+type Package struct {
+	ID        uuid.UUID
+	RepoID    uuid.UUID
+	Image     string
+	CreatedAt time.Time
+}
+
+type PackageBlob struct {
+	RepoID    uuid.UUID
+	Digest    string
+	Size      int64
+	CreatedAt time.Time
+}
+
+type PackageGarbage struct {
+	RepoID  uuid.UUID
+	Image   string
+	Digest  string
+	TriedAt *time.Time
+}
+
+type PackageLayer struct {
+	PackageID      uuid.UUID
+	ManifestDigest string
+	LayerDigest    string
+}
+
+type PackageManifest struct {
+	PackageID    uuid.UUID
+	Digest       string
+	MediaType    string
+	ArtifactType string
+	Subject      string
+	Size         int64
+	Annotations  []byte
+	Children     []string
+	PushedBy     *uuid.UUID
+	OnBehalfOf   *uuid.UUID
+	CredentialID *uuid.UUID
+	TaskID       *int64
+	RunNumber    *int64
+	Workflow     string
+	CommitSha    string
+	CreatedAt    time.Time
+}
+
+type PackageTag struct {
+	PackageID uuid.UUID
+	Tag       string
+	Digest    string
+	MovedBy   *uuid.UUID
+	MovedAt   time.Time
+}
+
 type Principal struct {
 	ID             uuid.UUID
 	EnterpriseID   uuid.UUID

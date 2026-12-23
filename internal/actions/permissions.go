@@ -14,7 +14,7 @@ import (
 
 // scopes maps each GitHub permission key Hagane grants anything for to
 // what read and write give. Keys GitHub has and Hagane doesn't serve
-// (packages, pages, ...) are accepted and grant nothing; any other key
+// (pages, deployments, ...) are accepted and grant nothing; any other key
 // is a mistake, which fails the run.
 var scopes = map[string][2][]string{
 	"contents":      {{"repo.contents.read"}, {"repo.contents.read", "repo.branches.write", "repo.releases.write"}},
@@ -23,6 +23,8 @@ var scopes = map[string][2][]string{
 	"statuses":      {{"repo.contents.read"}, {"repo.contents.read", "repo.statuses.write"}},
 	"checks":        {{"repo.contents.read"}, {"repo.contents.read", "repo.statuses.write"}},
 	"actions":       {{"repo.actions.read"}, {"repo.actions.read", "repo.actions.write"}},
+	// The repo's own registry.
+	"packages": {{"repo.packages.read"}, {"repo.packages.read", "repo.packages.write"}},
 	// Code scanning's key: the code graph's findings (SARIF uploads).
 	"security-events": {{"repo.findings.read"}, {"repo.findings.read", "repo.findings.write"}},
 }
@@ -30,11 +32,11 @@ var scopes = map[string][2][]string{
 // id-token is JobIDToken's.
 var grantsNothing = map[string]bool{
 	"attestations": true, "deployments": true, "discussions": true, "id-token": true, "models": true,
-	"packages": true, "pages": true, "repository-projects": true,
+	"pages": true, "repository-projects": true,
 }
 
 // DefaultPermissions are a job's when no permissions: says otherwise.
-var DefaultPermissions = []string{"repo.contents.read", "repo.metadata.read"}
+var DefaultPermissions = []string{"repo.contents.read", "repo.metadata.read", "repo.packages.read"}
 
 // JobPermissions are the Hagane permissions of a job's token: job's
 // permissions: if it has one, else its workflow's, else the default; a
@@ -56,7 +58,8 @@ type Grants struct {
 
 // Perms are the Hagane write permissions g's keys give, as a job asking
 // for them all would hold them (merging, with contents and pull-requests).
-// Releases aren't among them: an agent publishes one only with approval.
+// Releases and packages aren't among them: an agent publishes only with
+// approval.
 func (g Grants) Perms() []string {
 	if g.Held != nil {
 		return g.Held
@@ -64,7 +67,7 @@ func (g Grants) Perms() []string {
 	var out []string
 	for _, k := range g.Write {
 		if s, ok := scopes[k]; ok {
-			out = append(out, slices.DeleteFunc(slices.Clone(s[1]), func(p string) bool { return isRead(p) || p == "repo.releases.write" })...)
+			out = append(out, slices.DeleteFunc(slices.Clone(s[1]), func(p string) bool { return isRead(p) || p == "repo.releases.write" || p == "repo.packages.write" })...)
 		}
 	}
 	if slices.Contains(out, "repo.branches.write") && slices.Contains(out, "repo.pulls.create") {

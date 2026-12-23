@@ -49,6 +49,10 @@ type Options struct {
 	// Claims are the claims the discovery document lists, beyond the
 	// registered ones; preferred_username and gitdb_scope by default.
 	Claims []string
+	// Trail signs with the key before the newest, once there is one: for a
+	// verifier that learns of new keys only when it's restarted. A rotation
+	// then publishes the key that the next one starts signing with.
+	Trail bool
 }
 
 // Issuer signs tokens.
@@ -58,6 +62,7 @@ type Issuer struct {
 	now    func() time.Time
 	alg    jose.SignatureAlgorithm
 	claims []string
+	trail  bool
 
 	mu        sync.Mutex
 	published []PublicKey // newest (the signing key) first
@@ -68,6 +73,8 @@ type Issuer struct {
 type PublicKey struct {
 	Kid string
 	Key crypto.PublicKey // *ecdsa.PublicKey (ES256) or *rsa.PublicKey (RS256)
+	// Signs: the keyring has its private half too.
+	Signs bool
 }
 
 // Keyring keeps the signing keys.
@@ -109,7 +116,7 @@ func New(pool *pgxpool.Pool, opt Options) *Issuer {
 	if opt.Claims == nil {
 		opt.Claims = []string{"preferred_username", "gitdb_scope"}
 	}
-	return &Issuer{keys: opt.Keys, url: strings.TrimRight(opt.URL, "/"), now: opt.Now, alg: opt.Alg, claims: opt.Claims}
+	return &Issuer{keys: opt.Keys, url: strings.TrimRight(opt.URL, "/"), now: opt.Now, alg: opt.Alg, claims: opt.Claims, trail: opt.Trail}
 }
 
 // URL is the issuer.
@@ -200,7 +207,7 @@ type Token struct {
 	Claims map[string]any
 }
 
-// Sign signs t with the newest key and returns it and when it expires.
+// Sign signs t with the newest key (or as Options.Trail says) and returns it and when it expires.
 func (i *Issuer) Sign(ctx context.Context, t Token) (string, time.Time, error) {
 	keys, err := i.current(ctx)
 	if err != nil {
@@ -209,7 +216,11 @@ func (i *Issuer) Sign(ctx context.Context, t Token) (string, time.Time, error) {
 	if t.TTL > MaxTTL {
 		return "", time.Time{}, fmt.Errorf("issuer: a token lives at most %s", MaxTTL)
 	}
-	signer, err := jose.NewSigner(jose.SigningKey{Algorithm: i.alg, Key: opaque{ctx: ctx, keys: i.keys, pub: keys[0], alg: i.alg}},
+	key := keys[0]
+	if i.trail && len(keys) > 1 && keys[1].Signs {
+		key = keys[1]
+	}
+	signer, err := jose.NewSigner(jose.SigningKey{Algorithm: i.alg, Key: opaque{ctx: ctx, keys: i.keys, pub: key, alg: i.alg}},
 		(&jose.SignerOptions{}).WithType("JWT"))
 	if err != nil {
 		return "", time.Time{}, err
@@ -244,17 +255,26 @@ func (i *Issuer) RegisterAt(mux *http.ServeMux, prefix string) {
 		})
 	})
 	mux.HandleFunc("GET "+prefix+"/.well-known/jwks.json", func(w http.ResponseWriter, r *http.Request) {
-		keys, err := i.current(r.Context())
+		set, err := i.JWKS(r.Context())
 		if err != nil {
 			http.Error(w, "no keys", http.StatusServiceUnavailable)
 			return
 		}
-		set := jose.JSONWebKeySet{}
-		for _, k := range keys {
-			set.Keys = append(set.Keys, jose.JSONWebKey{Key: k.Key, KeyID: k.Kid, Algorithm: string(i.alg), Use: "sig"})
-		}
 		write(w, set)
 	})
+}
+
+// JWKS is the published keys.
+func (i *Issuer) JWKS(ctx context.Context) (jose.JSONWebKeySet, error) {
+	keys, err := i.current(ctx)
+	if err != nil {
+		return jose.JSONWebKeySet{}, err
+	}
+	set := jose.JSONWebKeySet{}
+	for _, k := range keys {
+		set.Keys = append(set.Keys, jose.JSONWebKey{Key: k.Key, KeyID: k.Kid, Algorithm: string(i.alg), Use: "sig"})
+	}
+	return set, nil
 }
 
 func write(w http.ResponseWriter, v any) {

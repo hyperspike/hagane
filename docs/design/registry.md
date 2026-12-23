@@ -1,6 +1,6 @@
 # The OCI registry
 
-*Design, 2026-12-23. Nothing here is built. It refines architecture §4.8. [The spike](../spikes/registry/README.md) (R0) ran it with real clients and distribution v3.1.5 on MinIO. Other facts about distribution, Zot (v2.1.24), GitLab and Harbor are from their source and documentation.*
+*Design, 2026-12-23. R1 (§10) is built (00122); [the guide](../guides/registry.md) says how to run it. It refines architecture §4.8. [The spike](../spikes/registry/README.md) (R0) ran it with real clients and distribution v3.1.5 on MinIO. Other facts about distribution, Zot (v2.1.24), GitLab and Harbor are from their source and documentation.*
 
 Images, Helm charts and anything else OCI, at `{host}/{owner}/{repo}[/{image}]`. Hagane decides who may do what and keeps the record; an existing registry keeps the bytes.
 
@@ -113,7 +113,7 @@ The door makes a second token per request, for distribution only: `aud` of its o
 
 Harbor uses one shared password here. A token per repo costs a signature, but a mistake in the door's path handling then hits a 401 at distribution, not another company's images.
 
-- It's signed with a **key of its own**. distribution v3.1.5 reads its JWKS file only at startup, so rotating means publishing both keys, restarting its replicas in turn, then signing with the new one. Fetching a JWKS by URL is merged for 3.2.0 but not released.
+- It's signed with a **key of its own**. distribution v3.1.5 reads its JWKS file only at startup, so rotating means publishing both keys, restarting its replicas in turn, then signing with the new one. *As built,* the door signs with the key before the newest, so each rotation publishes the key that the next one starts using. Fetching a JWKS by URL is merged for 3.2.0 but not released.
 - distribution's `signingalgorithms` is set to ES256 alone. Its default list includes the symmetric ones.
 
 ## 6. Pushing and pulling
@@ -141,13 +141,13 @@ If the door dies between 2 and 3, distribution holds a manifest nobody can see, 
 
 **Provenance.** Each manifest has the server's own record: who pushed it, for whom if an agent, with which credential, and for a job its run, workflow and commit. An image's `org.opencontainers.image.revision` label is a claim by whoever built it; this is a fact, and the pages show them apart. It says which run *pushed* the image. It can't prove what was in it, which is what signed attestations are for.
 
-**Audit and events.** `package.published`, `package.tagged` and `package.deleted` go to the audit log and the outbox. A pull is one `git_access`-class record per manifest.
+**Audit and events.** `package.published`, `package.tagged` and `package.deleted` go to the audit log and the outbox. A pull is a log line (`package.pulled`), one per manifest: Hagane has no high-volume audit class yet, and the audit log's records are chained one by one, which kubelets would make a bottleneck.
 
 **API and pages:** list a repo's and an org's packages; an image's tags, digests, sizes, provenance and referrers; point a tag at a digest; delete a tag or a manifest.
 
 **Immutable tags.** A repo setting with patterns (`v*`). A matching tag can be created but not moved, and only deleted with `repo.packages.delete`. Pushing the same digest again is fine.
 
-**Quota.** `HAGANE_PACKAGE_QUOTA` a repo, 50 GiB by default, each layer counted once per repo. It's checked when an upload starts and again at the manifest.
+**Quota.** `HAGANE_PACKAGE_QUOTA` a repo, 50 GiB by default, each layer counted once per repo. It's checked at every request of an upload, whose body is cut off at what's left, and again at the manifest. An image that's already there may be tagged with none left.
 
 **Deleting an image** deletes what only it names: an index's manifest for each platform, and the referrers. Otherwise nothing is freed, since those still name the layers. Deleting a manifest that an index still names is refused. **Legal holds** refuse deletion.
 
@@ -160,7 +160,9 @@ package_layers     package_id, manifest_digest, layer_digest
 package_blobs      repo_id, digest, size, created_at                     PRIMARY KEY (repo_id, digest)
 ```
 
-Row security follows `repo.packages.read`, as for releases.
+*As built (R1):* the tables have no policies. Definer functions are the only way in, and check the caller's permissions once a call. `package_manifests` also keeps the run's number and workflow, since a run may be gone before its image, the annotations referrers show, and an index's children, which deletion will need. `deleted_at` waits for R2.
+
+A layer isn't in a repo until `package_blobs` has it, whatever distribution says, and a manifest may name only those. So each one's size is known, and counted by the door rather than taken from the manifest. A layer no manifest names counts too, as its bytes are there; `hagane registry-forget` drops those, to go with a collection. A purged repo's manifests are queued (`package_garbage`) and deleted from distribution, which R2's deletion can use too.
 
 ## 8. Garbage collection
 
@@ -184,13 +186,13 @@ Whether R4 is urgent depends on how much CI pushes. Retention rules (R3) don't h
 | | What | Done when | Needs |
 |---|---|---|---|
 | **R0** | A spike: distribution behind a stub that rewrites names | **Done**, [results](../spikes/registry/README.md) | |
-| **R1** | Permissions, tokens, the door, Postgres records, quota, audit and events, `packages:` in workflows. Agents can't push yet | A job pushes an image; a kubelet pulls it; a rename keeps it; a revoked token stops at the next request | R0; the LFS credential code split so both use it |
+| **R1** | **Built** (00122). Permissions, tokens, the door, Postgres records, quota, audit and events, `packages:` in workflows. Agents can't push yet | A job pushes an image; a kubelet pulls it; a rename keeps it; a revoked token stops at the next request | R0; the LFS credential code split so both use it |
 | **R2** | Pages and API, provenance, deletion, immutable tags, agents' pushes and promotion | An agent's image reaches `v1.2.0` only by approval, with its run shown | R1 |
 | **R3** | Retention rules, the collection window | Old untagged images go by themselves | R2 |
 | **R4** | Collecting while running | Bytes are freed with pushes going on, under a race test | R3 |
 | **Later** | Signed attestations, `on: registry_package`, pull-through caching, other package formats over the same door | | |
 
-**Still to check in R1:** real S3, TLS, BuildKit's own push, and killing the door in the middle of a push.
+**Checked in R1,** with the real binary, distribution v3.1.5 on MinIO, and TLS before it: Docker 29.10, Helm and ORAS; BuildKit's own push of two platforms with provenance, an SBOM and a registry cache; a k3s 1.34 kubelet with a pull secret, and refused without; a workflow's job on forgejo-runner pushing, and one without `packages: write` refused; Hagane killed twice during a 400 MB push, which left no tag, and a retry that worked; `garbage-collect -m`, after which every image was still pulled; and each recorded size against the bucket's. **Not checked:** AWS's own S3.
 
 **Tests that matter most:**
 - A repo that takes a renamed or deleted repo's name sees none of its images.

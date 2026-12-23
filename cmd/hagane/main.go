@@ -5,11 +5,22 @@
 //	                 SCIM provisioning (/scim/v2), the MCP gateway (/mcp) and the
 //	                 web UI (everything else, from the embedded web/dist), and
 //	                 gitdb's AuthzProvider when HAGANE_AUTHZ_LISTEN is set
-//	hagane rotate-signing-key [actions]
+//	hagane registry  serve the OCI registry (/v2/ and its tokens) alone, so
+//	                 that image pushes scale apart from the API; serve
+//	                 serves it too
+//	hagane registry-forget
+//	                 forget the layers no image has, as the schema owner,
+//	                 before distribution's garbage-collect takes their bytes
+//	hagane registry-jwks
+//	                 print the keys the storage registry is to trust, for its
+//	                 auth.token.jwks file (docs/guides/registry.md)
+//	hagane rotate-signing-key [actions|registry]
 //	                 sign new tokens with a new key (the Actions issuer's,
 //	                 with actions); the previous key stays published, and
 //	                 the one before it is retired (so rotate no more often
-//	                 than tokens live, 8h at most)
+//	                 than tokens live, 8h at most). With registry, the new
+//	                 key signs only after the next rotation: give the storage
+//	                 registry the new registry-jwks, and restart it, between
 //	hagane sync-gitdb-users
 //	                 create Hagane's users and bots in gitdb and link them to
 //	                 Hagane's issuer (HAGANE_BASE_URL), as the schema owner
@@ -139,6 +150,12 @@
 //	HAGANE_RELEASE_QUOTA         a repo's release files' bytes (default 20 GiB)
 //	HAGANE_LFS_QUOTA             bytes of Git LFS files uploaded to a repo (default 50 GiB)
 //	HAGANE_LFS_MAX_OBJECT        a Git LFS file's bytes (default 10 GiB)
+//	HAGANE_REGISTRY_STORAGE_URL  the private registry (CNCF distribution 3.1.5 or
+//	                             later) that keeps packages' bytes; unset serves
+//	                             no registry (docs/guides/registry.md). With it:
+//	HAGANE_REGISTRY_URL          where clients find the registry, when it has a
+//	                             host of its own (default HAGANE_BASE_URL)
+//	HAGANE_PACKAGE_QUOTA         a repo's package bytes (default 50 GiB)
 //	HAGANE_SMTP_URL              the mail server notifications are mailed through:
 //	                             smtp://user:password@host:587 (STARTTLS),
 //	                             smtps://user:password@host:465, or
@@ -255,6 +272,12 @@ func main() {
 		err = serve(ctx, os.Args[2:])
 	case "sync-gitdb-users":
 		err = syncUsers(ctx)
+	case "registry":
+		err = registryCmd(ctx)
+	case "registry-forget":
+		err = registryForget(ctx)
+	case "registry-jwks":
+		err = registryJWKS(ctx)
 	case "rotate-signing-key":
 		err = rotateKey(ctx, os.Args[2:])
 	case "scim-token":
@@ -827,6 +850,10 @@ func serve(ctx context.Context, args []string) error {
 			return fmt.Errorf("HAGANE_ACTIONS_CACHE_QUOTA %q isn't a number of bytes", v)
 		}
 	}
+	registry, err := registryOptions(ctx, seal, pool)
+	if err != nil {
+		return err
+	}
 	ix, err := searchNode(ctx, pool)
 	if err != nil {
 		return err
@@ -841,10 +868,11 @@ func serve(ctx context.Context, args []string) error {
 		return err
 	}
 	srv := server.NewServer(&store.Store{Pool: pool}, git, server.Options{Import: imports, Issuer: is, SPIFFE: sv, Secrets: seal, GitURL: gitURL, GitSSHURL: sshURL, BaseURL: base,
-		Blobs: blobs, AttachmentQuota: attachmentQuota, ReleaseQuota: releaseQuota, LFSQuota: lfsQuota, LFSMaxObject: lfsMaxObject, Mail: mailer, Graph: graph, IssueSemantic: issueSem, IssueIndex: issueIndex})
+		Blobs: blobs, AttachmentQuota: attachmentQuota, ReleaseQuota: releaseQuota, LFSQuota: lfsQuota, LFSMaxObject: lfsMaxObject, Mail: mailer, Graph: graph, IssueSemantic: issueSem, IssueIndex: issueIndex, Registry: registry})
 	mux := http.NewServeMux()
 	mux.Handle("/api/", server.New(srv))
 	mux.Handle("/unsubscribe/", srv.Unsubscribe())
+	mux.Handle(server.RegistryTokenPath, srv.RegistryToken())
 	// The Actions runner protocol (S4), for forgejo-runner and gitea-runner.
 	oidc := actions.NewOIDCIssuer(pool, base, actionsKeys(seal, pool), nil)
 	if err := oidc.Init(ctx); err != nil {
@@ -947,12 +975,13 @@ func serve(ctx context.Context, args []string) error {
 	// gone runners, expired artifacts, runs past retention.
 	go runs.RunHousekeeping(ctx, time.Minute)
 	go srv.RunAttachments(ctx, 10*time.Minute)
+	go srv.RunPackageGarbage(ctx, 10*time.Minute)
 
 	proxies, err := clientip.Parse(os.Getenv("HAGANE_TRUSTED_PROXIES"))
 	if err != nil {
 		return err
 	}
-	hs := &http.Server{Addr: addr, Handler: tracing.Handler(proxies.Middleware(mux)), ReadHeaderTimeout: 5 * time.Second}
+	hs := &http.Server{Addr: addr, Handler: tracing.Handler(proxies.Middleware(withRegistry(srv, mux))), ReadHeaderTimeout: 5 * time.Second}
 	go func() {
 		<-ctx.Done()
 		sctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -1184,8 +1213,10 @@ func rotateKey(ctx context.Context, args []string) error {
 	switch {
 	case len(args) == 1 && args[0] == "actions":
 		is = actions.NewOIDCIssuer(pool, "", actionsKeys(seal, pool), nil)
+	case len(args) == 1 && args[0] == "registry":
+		is = issuer.New(pool, issuer.Options{Keys: registryKeys(seal, pool)})
 	case len(args) > 0:
-		return errors.New("usage: hagane rotate-signing-key [actions]")
+		return errors.New("usage: hagane rotate-signing-key [actions|registry]")
 	}
 	if err := is.Rotate(ctx); err != nil {
 		return err
@@ -1217,6 +1248,21 @@ func actionsKeys(seal secrets.Sealer, pool *pgxpool.Pool) issuer.Keyring {
 		key = "hagane-actions-oidc"
 	}
 	return issuer.NewTransitKeysFor(t.RSASigner(key), pool, nil, issuer.PurposeActions, jose.RS256)
+}
+
+// registryKeys sign the door's tokens for the storage registry: OpenBao
+// Transit's key HAGANE_BAO_REGISTRY_KEY (default hagane-registry) when the
+// secret store is OpenBao, else signing_keys's 'registry'.
+func registryKeys(seal secrets.Sealer, pool *pgxpool.Pool) issuer.Keyring {
+	t, ok := seal.(*secrets.Transit)
+	if !ok {
+		return issuer.NewDBKeysFor(pool, nil, issuer.PurposeRegistry, jose.ES256)
+	}
+	key := os.Getenv("HAGANE_BAO_REGISTRY_KEY")
+	if key == "" {
+		key = "hagane-registry"
+	}
+	return issuer.NewTransitKeysFor(t.Signer(key), pool, nil, issuer.PurposeRegistry, jose.ES256)
 }
 
 func listenAddr() string {

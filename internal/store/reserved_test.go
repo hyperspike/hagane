@@ -51,7 +51,7 @@ func TestReservedNames(t *testing.T) {
 	want["index.html"] = "the SPA's page"
 	want["assets"] = "the SPA's build output"
 	// cmd/hagane's mux: keep in step with it.
-	for _, p := range []string{"/api/", actions.Prefix, actions.ArtifactPath, "/login/", "/logout", "/scim/v2", "/mcp", "/unsubscribe/"} {
+	for _, p := range []string{"/api/", actions.Prefix, actions.ArtifactPath, "/login/", "/logout", "/scim/v2", "/mcp", "/unsubscribe/", "/v2/"} {
 		want[strings.SplitN(strings.TrimPrefix(p, "/"), "/", 2)[0]] = "cmd/hagane's mux"
 	}
 	if len(want) < 10 {

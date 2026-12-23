@@ -27,14 +27,16 @@ func TestJobPermissions(t *testing.T) {
 		name, workflow, job, trust string
 		want                       string // comma-separated; "!" for an error
 	}{
-		{"default", "", "", "trusted", "repo.contents.read,repo.metadata.read"},
+		{"default", "", "", "trusted", "repo.contents.read,repo.metadata.read,repo.packages.read"},
+		{"packages", "{packages: write}", "", "trusted", "repo.metadata.read,repo.packages.read,repo.packages.write"},
+		{"packages, a fork", "{packages: write}", "", "fork", "repo.metadata.read,repo.packages.read"},
 		{"none at all", "{}", "", "trusted", "repo.metadata.read"},
 		{"the job's replaces the workflow's", "write-all", "{issues: read}", "trusted", "repo.issues.read,repo.metadata.read"},
 		{"the workflow's", "{contents: write}", "", "trusted", "repo.branches.write,repo.contents.read,repo.metadata.read,repo.releases.write"},
 		{"merge takes both", "{contents: write, pull-requests: write}", "", "trusted",
 			"repo.branches.write,repo.contents.read,repo.metadata.read,repo.pulls.create,repo.pulls.merge,repo.pulls.read,repo.releases.write"},
-		{"read-all", "read-all", "", "trusted", "repo.actions.read,repo.contents.read,repo.findings.read,repo.issues.read,repo.metadata.read,repo.pulls.read"},
-		{"write-all, untrusted", "write-all", "", "agent", "repo.actions.read,repo.contents.read,repo.issues.read,repo.metadata.read,repo.pulls.read"},
+		{"read-all", "read-all", "", "trusted", "repo.actions.read,repo.contents.read,repo.findings.read,repo.issues.read,repo.metadata.read,repo.packages.read,repo.pulls.read"},
+		{"write-all, untrusted", "write-all", "", "agent", "repo.actions.read,repo.contents.read,repo.issues.read,repo.metadata.read,repo.packages.read,repo.pulls.read"},
 		{"actions", "{actions: write}", "", "trusted", "repo.actions.read,repo.actions.write,repo.metadata.read"},
 		{"pull_request_target writes as asked", "{contents: write}", "", "default", "repo.branches.write,repo.contents.read,repo.metadata.read,repo.releases.write"},
 		{"a fork's run only reads", "{contents: write}", "", "fork", "repo.contents.read,repo.metadata.read"},
@@ -42,9 +44,9 @@ func TestJobPermissions(t *testing.T) {
 		{"findings upload", "{security-events: write}", "", "trusted", "repo.findings.read,repo.findings.write,repo.metadata.read"},
 		// Findings can name weaknesses not yet fixed: a fork never reads them.
 		{"findings, a fork", "{security-events: write}", "", "fork", "repo.metadata.read"},
-		{"findings, read-all, a fork", "read-all", "", "fork", "repo.actions.read,repo.contents.read,repo.issues.read,repo.metadata.read,repo.pulls.read"},
+		{"findings, read-all, a fork", "read-all", "", "fork", "repo.actions.read,repo.contents.read,repo.issues.read,repo.metadata.read,repo.packages.read,repo.pulls.read"},
 		{"none", "{contents: none}", "", "trusted", "repo.metadata.read"},
-		{"GitHub's, granting nothing", "{packages: write, id-token: write}", "", "trusted", "repo.metadata.read"},
+		{"GitHub's, granting nothing", "{pages: write, id-token: write}", "", "trusted", "repo.metadata.read"},
 		{"a typo", "{content: read}", "", "trusted", "!"},
 		{"a bad level", "{contents: admin}", "", "trusted", "!"},
 		{"a bad scalar", "write", "", "trusted", "!"},

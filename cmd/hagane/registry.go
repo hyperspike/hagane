@@ -1,0 +1,212 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"net/url"
+	"os"
+	"strconv"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/hyperspike/hagane/internal/clientip"
+	"github.com/hyperspike/hagane/internal/egress"
+	"github.com/hyperspike/hagane/internal/issuer"
+	"github.com/hyperspike/hagane/internal/secrets"
+	"github.com/hyperspike/hagane/internal/server"
+	"github.com/hyperspike/hagane/internal/spiffe"
+	"github.com/hyperspike/hagane/internal/store"
+	"github.com/hyperspike/hagane/internal/store/db"
+	"github.com/hyperspike/hagane/internal/tracing"
+)
+
+// The OCI registry (docs/design/registry.md), in serve or alone.
+
+func httpURL(name string) (*url.URL, error) {
+	v := os.Getenv(name)
+	if v == "" {
+		return nil, nil
+	}
+	u, err := url.Parse(v)
+	if err != nil || u.Scheme != "http" && u.Scheme != "https" || u.Host == "" || u.RawQuery != "" || u.Fragment != "" {
+		return nil, fmt.Errorf("%s: %q isn't an http(s) URL", name, v)
+	}
+	return u, nil
+}
+
+func registryIssuer(ctx context.Context, seal secrets.Sealer, pool *pgxpool.Pool) (*issuer.Issuer, error) {
+	is := issuer.New(pool, issuer.Options{URL: server.RegistryIssuer, Keys: registryKeys(seal, pool), Trail: true})
+	return is, is.Init(ctx)
+}
+
+// registryOptions are the registry's, from the environment; the zero
+// options, for none, without HAGANE_REGISTRY_STORAGE_URL.
+func registryOptions(ctx context.Context, seal secrets.Sealer, pool *pgxpool.Pool) (o server.RegistryOptions, err error) {
+	if o.Storage, err = httpURL("HAGANE_REGISTRY_STORAGE_URL"); err != nil || o.Storage == nil {
+		return o, err
+	}
+	if o.URL, err = httpURL("HAGANE_REGISTRY_URL"); err != nil {
+		return o, err
+	}
+	if o.URL != nil && o.URL.Path != "" && o.URL.Path != "/" {
+		return o, errors.New("HAGANE_REGISTRY_URL can't have a path: clients look for /v2/ at the host's root")
+	}
+	if v := os.Getenv("HAGANE_PACKAGE_QUOTA"); v != "" {
+		if o.Quota, err = strconv.ParseInt(v, 10, 64); err != nil || o.Quota <= 0 {
+			return o, fmt.Errorf("HAGANE_PACKAGE_QUOTA %q isn't a number of bytes", v)
+		}
+	}
+	if o.Keys, err = registryIssuer(ctx, seal, pool); err != nil {
+		return o, err
+	}
+	slog.Info("registry", "storage", o.Storage.Redacted(), "keys", o.Keys.Backend())
+	return o, nil
+}
+
+// withRegistry is next, but for /v2/.
+func withRegistry(srv *server.Server, next http.Handler) http.Handler {
+	door := srv.Registry()
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if srv.ServesRegistry(r) {
+			door.ServeHTTP(w, r)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func openStore(ctx context.Context) (*pgxpool.Pool, error) {
+	dsn, err := env("HAGANE_DATABASE_URL")
+	if err != nil {
+		return nil, err
+	}
+	pool, err := store.Open(ctx, dsn)
+	if err != nil {
+		return nil, err
+	}
+	if err := pool.Ping(ctx); err != nil {
+		pool.Close()
+		return nil, err
+	}
+	return pool, nil
+}
+
+// registryJWKS prints the storage registry's jwks file.
+func registryJWKS(ctx context.Context) error {
+	pool, err := openStore(ctx)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	seal, err := secrets.FromEnv()
+	if err != nil {
+		return err
+	}
+	is, err := registryIssuer(ctx, seal, pool)
+	if err != nil {
+		return err
+	}
+	set, err := is.JWKS(ctx)
+	if err != nil {
+		return err
+	}
+	return json.NewEncoder(os.Stdout).Encode(set)
+}
+
+// registryForget forgets the layers no image has.
+func registryForget(ctx context.Context) error {
+	dsn, err := env("HAGANE_MIGRATE_DATABASE_URL")
+	if err != nil {
+		return err
+	}
+	pool, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	n, err := db.New(pool).PackageForgetBlobs(ctx, time.Now())
+	if err != nil {
+		return err
+	}
+	slog.Info("forgot the layers no image has", "layers", n)
+	return nil
+}
+
+// registryCmd serves the registry alone.
+func registryCmd(ctx context.Context) error {
+	stopTracing, err := tracing.Setup(ctx)
+	if err != nil {
+		return fmt.Errorf("tracing: %w", err)
+	}
+	defer func() {
+		sctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = stopTracing(sctx)
+	}()
+	pool, err := openStore(ctx)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	seal, err := serveSecrets(ctx)
+	if err != nil {
+		return err
+	}
+	o, err := registryOptions(ctx, seal, pool)
+	if err != nil {
+		return err
+	}
+	if o.Storage == nil {
+		return errors.New("HAGANE_REGISTRY_STORAGE_URL must be set")
+	}
+	addr := listenAddr()
+	base := baseURL(addr)
+	is := issuer.New(pool, issuer.Options{URL: base, Keys: issuerKeys(seal, pool)})
+	if err := is.Init(ctx); err != nil {
+		return err
+	}
+	aud := os.Getenv("HAGANE_SPIFFE_AUDIENCE")
+	if aud == "" {
+		aud = base
+	}
+	sv := spiffe.New(pool, spiffe.Options{Audience: aud,
+		HTTP: egress.Client(os.Getenv("HAGANE_SPIFFE_ALLOW_PRIVATE") == "1", 15*time.Second)})
+	go refreshBundles(ctx, sv)
+	srv := server.NewServer(&store.Store{Pool: pool}, nil, server.Options{Issuer: is, SPIFFE: sv, Secrets: seal, BaseURL: base, Registry: o})
+	mux := http.NewServeMux()
+	mux.Handle(server.RegistryTokenPath, srv.RegistryToken())
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
+		if err := pool.Ping(r.Context()); err != nil {
+			http.Error(w, "no database", http.StatusServiceUnavailable)
+		}
+	})
+	proxies, err := clientip.Parse(os.Getenv("HAGANE_TRUSTED_PROXIES"))
+	if err != nil {
+		return err
+	}
+	return listen(ctx, addr, tracing.Handler(proxies.Middleware(withRegistry(srv, mux))))
+}
+
+// listen serves h on addr until ctx ends, and then lets requests finish.
+func listen(ctx context.Context, addr string, h http.Handler) error {
+	hs := &http.Server{Addr: addr, Handler: h, ReadHeaderTimeout: 5 * time.Second}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		<-ctx.Done()
+		sctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		_ = hs.Shutdown(sctx)
+	}()
+	slog.Info("listening", "addr", addr)
+	if err := hs.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
+		return err
+	}
+	<-done
+	return nil
+}

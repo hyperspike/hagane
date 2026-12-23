@@ -89,6 +89,15 @@ permissions:
   repo.releases.write:
     resource: repo
     description: Draft, publish, change and delete releases and their files. Making a new tag takes repo.branches.write too.
+  repo.packages.read:
+    resource: repo
+    description: Pull the repo's packages (container images and other OCI artifacts), and list their tags.
+  repo.packages.write:
+    resource: repo
+    description: Push packages to the repo's registry, and move their tags.
+  repo.packages.delete:
+    resource: repo
+    description: Delete the repo's packages, their versions and tags.
   repo.statuses.write:
     resource: repo
     description: Set commit statuses (a CI result for a commit and a context).
@@ -357,6 +366,14 @@ scopes:
   repo:write:
     extends: repo:read
     permissions: [repo.branches.write, repo.branches.delete, repo.fork, repo.collaborators.read, repo.rulesets.read, repo.statuses.write, repo.releases.write]
+  packages:read:
+    permissions: [repo.packages.read, repo.metadata.read]
+  packages:write:
+    extends: packages:read
+    permissions: [repo.packages.write]
+  packages:delete:
+    extends: packages:read
+    permissions: [repo.packages.delete]
   issues:read:
     permissions: [repo.issues.read, repo.metadata.read]
   issues:confidential:
@@ -467,18 +484,18 @@ roles:
   repo:
     read:
       permissions: [repo.metadata.read, repo.contents.read, repo.fork, repo.properties.read,
-                    repo.issues.read, repo.issues.create, repo.pulls.read, repo.pulls.create, repo.actions.read]
+                    repo.issues.read, repo.issues.create, repo.pulls.read, repo.pulls.create, repo.actions.read, repo.packages.read]
     write:
       extends: read
       permissions: [repo.branches.write, repo.branches.delete, repo.collaborators.read,
                     repo.issues.confidential.read, repo.issues.triage, repo.labels.write, repo.pulls.merge, repo.statuses.write, repo.releases.write, repo.actions.write,
-                    repo.actions.approve, repo.findings.read, repo.findings.write]
+                    repo.actions.approve, repo.findings.read, repo.findings.write, repo.packages.write]
     maintain:
       extends: write
       permissions: [repo.settings.write, repo.rulesets.read]
     admin:
       extends: maintain
-      permissions: [repo.delete, repo.restore, repo.transfer,
+      permissions: [repo.delete, repo.restore, repo.transfer, repo.packages.delete,
                     repo.properties.write, repo.collaborators.write, repo.rulesets.write, repo.issues.delete,
                     repo.webhooks.read, repo.webhooks.write, repo.runners.write, repo.secrets.write,
                     repo.graph.settings.write, repo.deploykeys.read, repo.deploykeys.write, repo.secretalerts.read, repo.secretalerts.write]

@@ -19,7 +19,6 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 
 	"github.com/hyperspike/hagane/internal/api"
 	"github.com/hyperspike/hagane/internal/store"
@@ -87,18 +86,14 @@ type lfsCaller struct {
 	expires time.Time
 }
 
-// lfsAuth is r's caller, from its Authorization header only: a cookie
-// would let another site's page push.
+// lfsAuth is r's caller, from its Authorization header only.
 func (s *Server) lfsAuth(r *http.Request) (lfsCaller, error) {
-	h := r.Header.Get("Authorization")
-	if h == "" {
+	if r.Header.Get("Authorization") == "" {
 		return lfsCaller{}, nil
 	}
-	secret, ok := strings.CutPrefix(h, "Bearer ")
+	secret, ok := headerSecret(r)
 	if !ok {
-		if _, secret, ok = r.BasicAuth(); !ok {
-			return lfsCaller{}, lfsFail(http.StatusUnauthorized, "That authorization isn't understood.")
-		}
+		return lfsCaller{}, lfsFail(http.StatusUnauthorized, "That authorization isn't understood.")
 	}
 	if strings.HasPrefix(secret, gitdbToken) {
 		// Not 401: git-lfs would have the credential helper forget a token
@@ -106,14 +101,11 @@ func (s *Server) lfsAuth(r *http.Request) (lfsCaller, error) {
 		return lfsCaller{}, lfsFail(http.StatusForbidden, "Hagane can't check a gitdb token. Use a Hagane API token for Git LFS.")
 	}
 	ctx := r.Context()
-	p, c, err := s.authenticate(ctx, secret)
+	p, c, err := s.tokenCaller(ctx, secret)
 	if err != nil {
 		return lfsCaller{}, err
 	}
 	if p != nil {
-		if c.Kind != "token" && c.Kind != "svid" {
-			return lfsCaller{}, lfsFail(http.StatusUnauthorized, "Invalid token.")
-		}
 		return lfsCaller{p: p, cred: c}, nil
 	}
 	if s.issuer == nil {
@@ -161,29 +153,20 @@ func (s *Server) gitPrincipal(ctx context.Context, id uuid.UUID) (*Principal, in
 
 // lfsTx runs f in a transaction as c, once c holds perm in the repo.
 func (s *Server) lfsTx(r *http.Request, c lfsCaller, owner, name, perm string, f func(ctx context.Context, repo *repoRow, perms []string) error) error {
-	ctx := r.Context()
-	caller := store.Caller{ClientIP: clientIP(r)}
-	if c.p != nil {
-		caller.PrincipalID = c.p.ID
-		ctx = context.WithValue(ctx, principalKey, c.p)
-	}
-	if c.cred != nil {
-		caller.CredentialID = c.cred.ID
-		ctx = context.WithValue(ctx, credentialKey, c.cred)
-	}
-	tx, qs, err := s.store.Tx(ctx, caller, false)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
-	ctx = context.WithValue(ctx, txKey, &reqTx{tx: tx, q: qs})
-	ctx = context.WithValue(ctx, stateKey, &requestState{sourceIP: sourceIP(r), userAgent: r.UserAgent()})
-	if c.deploy {
-		repo, perms, err := c.deployRepo(ctx, qs, owner, name, caller.ClientIP)
+	return s.callerTx(r, c.p, c.cred, func(ctx context.Context, qs *db.Queries) error {
+		repo, perms, err := c.repo(ctx, qs, owner, name, perm, clientIP(r))
 		if err != nil {
 			return err
 		}
-		return s.lfsRun(ctx, tx, c, repo, perms, perm, f)
+		return c.run(ctx, repo, perms, perm, f)
+	})
+}
+
+// repo is the repo c names, and what c may do there. The error, when c
+// can't have perm, says why, if c may know.
+func (c lfsCaller) repo(ctx context.Context, qs *db.Queries, owner, name, perm, ip string) (*repoRow, []string, error) {
+	if c.deploy {
+		return c.deployRepo(ctx, qs, owner, name, ip)
 	}
 	// A repo the caller can't see isn't there; without a credential,
 	// git-lfs asks for one.
@@ -193,24 +176,21 @@ func (s *Server) lfsTx(r *http.Request, c lfsCaller, owner, name, perm string, f
 	}
 	a, err := qs.AuthorizeRepo(ctx, db.AuthorizeRepoParams{Owner: owner, Name: name})
 	if store.NotFound(err) || err == nil && a.Deleted {
-		return hidden
+		return nil, nil, hidden
 	}
 	if err != nil {
-		return err
+		return nil, nil, err
 	}
 	perms := a.Effective
-	if a.Sso == "!ip" && !slices.Contains(perms, perm) && slices.Contains(a.Held, perm) {
-		return lfsFail(http.StatusForbidden, "Your address isn't on this organization's IP allowlist.")
-	}
-	if a.Sso != "" && !slices.Contains(perms, perm) && slices.Contains(a.Held, perm) {
-		return lfsFail(http.StatusForbidden, "The organization needs you to sign in with its single sign-on first.")
+	if why := unmet(a, perm); why != "" {
+		return nil, nil, lfsFail(http.StatusForbidden, why)
 	}
 	if !slices.Contains(perms, lfsRead) {
-		return hidden
+		return nil, nil, hidden
 	}
 	row, err := qs.GetRepo(ctx, a.RepoID)
 	if err != nil {
-		return err
+		return nil, nil, err
 	}
 	repo := fromGetRepo(row)
 	if c.scope != nil {
@@ -218,32 +198,32 @@ func (s *Server) lfsTx(r *http.Request, c lfsCaller, owner, name, perm string, f
 		// credential here, so nothing of the org's single sign-on; the
 		// address is held to the org's IP allowlist, as gitdb's is.
 		if c.scope.Repos != nil && !slices.Contains(c.scope.Repos, repo.GitdbID) || repo.GitdbID == 0 {
-			return hidden
+			return nil, nil, hidden
 		}
 		if err := c.checkSSHKey(ctx, qs, repo.GitdbID); err != nil {
-			return err
+			return nil, nil, err
 		}
-		g, err := qs.GitdbCheckFrom(ctx, db.GitdbCheckFromParams{Principal: c.gid, Repo: repo.GitdbID, Ip: caller.ClientIP})
+		g, err := qs.GitdbCheckFrom(ctx, db.GitdbCheckFromParams{Principal: c.gid, Repo: repo.GitdbID, Ip: ip})
 		if err != nil {
-			return err
+			return nil, nil, err
 		}
 		if perms = g.Perms; !slices.Contains(perms, lfsRead) {
-			return hidden
+			return nil, nil, hidden
 		}
 		if g.IpRefused && !slices.Contains(perms, perm) {
-			return lfsRefusedIP
+			return nil, nil, lfsRefusedIP
 		}
 	}
 	if c.p == nil && !slices.Contains(perms, perm) {
-		return hidden
+		return nil, nil, hidden
 	}
-	return s.lfsRun(ctx, tx, c, repo, perms, perm, f)
+	return repo, perms, nil
 }
 
-var lfsRefusedIP = lfsFail(http.StatusForbidden, "Your address isn't on this organization's IP allowlist.")
+var lfsRefusedIP = lfsFail(http.StatusForbidden, unmetIP)
 
-// lfsRun runs f in tx for c, who holds perms in repo and needs perm.
-func (s *Server) lfsRun(ctx context.Context, tx pgx.Tx, c lfsCaller, repo *repoRow, perms []string, perm string,
+// run runs f for c, who holds perms in repo and needs perm.
+func (c lfsCaller) run(ctx context.Context, repo *repoRow, perms []string, perm string,
 	f func(ctx context.Context, repo *repoRow, perms []string) error) error {
 	if c.scope != nil && c.scope.MaxRole != "" && c.scope.MaxRole != "write" {
 		perms = []string{lfsRead}
@@ -254,11 +234,7 @@ func (s *Server) lfsRun(ctx context.Context, tx pgx.Tx, c lfsCaller, repo *repoR
 	if perm == lfsWrite && repo.Archived {
 		return lfsFail(http.StatusForbidden, "The repository is archived.")
 	}
-	ctx = context.WithValue(ctx, repoKey, repo)
-	if err := f(ctx, repo, perms); err != nil {
-		return err
-	}
-	return tx.Commit(ctx)
+	return f(context.WithValue(ctx, repoKey, repo), repo, perms)
 }
 
 // LFS serves the git-lfs protocol.

@@ -70,6 +70,7 @@ type Server struct {
 	// issueSem finds issues by meaning; none when nil.
 	issueSem IssueSemantic
 	imports  ImportOptions
+	registry *registry
 }
 
 // Options configure a Server.
@@ -118,6 +119,8 @@ type Options struct {
 	IssueIndex search.IssueIndex
 	// Import is how other forges are reached to import from.
 	Import ImportOptions
+	// Registry is the OCI registry; without its Storage, there's none.
+	Registry RegistryOptions
 }
 
 // NewServer returns a server on a store (connected as hagane_app) and gitdb.
@@ -136,6 +139,9 @@ func NewServer(st *store.Store, git Git, opts Options) *Server {
 	}
 	if s.lfsMaxObject = opts.LFSMaxObject; s.lfsMaxObject <= 0 {
 		s.lfsMaxObject = DefaultLFSMaxObject
+	}
+	if opts.Registry.Storage != nil {
+		s.registry = newRegistry(s, opts.Registry)
 	}
 	if s.clock == nil {
 		s.clock = time.Now
