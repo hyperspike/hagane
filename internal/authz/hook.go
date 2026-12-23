@@ -82,6 +82,13 @@ func (p *Provider) checkPush(ctx context.Context, push *hookv1.Push, objs object
 		}
 	}
 	if who == p.forge.Load() {
+		// History that is being imported was written before the repo's
+		// rules, and can't be signed now. Nobody but Hagane writes to such
+		// a repo, and what is pushed once it opens is checked.
+		importing, err := p.q.GitdbImporting(ctx, push.GetRepoId())
+		if err != nil || importing {
+			return nil, err
+		}
 		return p.checkForgeWrite(ctx, push, objs)
 	}
 	row, err := p.q.GitdbCheck(ctx, db.GitdbCheckParams{Principal: who, Repo: push.GetRepoId()})

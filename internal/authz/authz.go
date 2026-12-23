@@ -138,10 +138,7 @@ func (p *Provider) Check(ctx context.Context, req *authzv1.CheckRequest) (*authz
 		}
 	}
 	if req.GetOp() == authzv1.Op_OP_IMPORT {
-		// Before the forge's own account is allowed everything: an import
-		// skips the secret scan, so it is for a repo being imported, and
-		// Hagane has no such state yet.
-		return &authzv1.CheckResponse{Allow: false, Reason: "this repository isn't being imported", Ttl: durationpb.New(p.opt.TTL)}, nil
+		return p.checkImport(ctx, req)
 	}
 	if who != 0 && who == p.forge.Load() {
 		if req.GetActingForPrincipalId() == 0 {
@@ -166,6 +163,24 @@ func (p *Provider) Check(ctx context.Context, req *authzv1.CheckRequest) (*authz
 		return &authzv1.CheckResponse{Allow: false, Reason: reason, Ttl: durationpb.New(p.opt.TTL)}, nil
 	}
 	return p.allow(), nil
+}
+
+// checkImport decides OP_IMPORT, which skips the secret scan and every ref
+// rule: only Hagane's own account, for no one, on a repo being imported.
+// gitdb never reuses the answer.
+func (p *Provider) checkImport(ctx context.Context, req *authzv1.CheckRequest) (*authzv1.CheckResponse, error) {
+	if who := req.GetPrincipalId(); who == 0 || who != p.forge.Load() || req.GetActingForPrincipalId() != 0 {
+		return &authzv1.CheckResponse{Reason: "only Hagane imports"}, nil
+	}
+	importing, err := p.q.GitdbImporting(ctx, req.GetRepositoryId())
+	if err != nil {
+		slog.Error("authz: import", "err", err)
+		return nil, status.Error(codes.Unavailable, "authorization is unavailable")
+	}
+	if !importing {
+		return &authzv1.CheckResponse{Reason: "this repository isn't being imported"}, nil
+	}
+	return &authzv1.CheckResponse{Allow: true}, nil
 }
 
 // rules applies the repo's rulesets to a ref write gitdb asks about, as

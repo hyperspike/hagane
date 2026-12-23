@@ -45,6 +45,18 @@ func (q *Queries) GitdbCheck(ctx context.Context, arg GitdbCheckParams) (GitdbCh
 	return i, err
 }
 
+const gitdbImporting = `-- name: GitdbImporting :one
+SELECT hagane_gitdb_importing($1::bigint)::boolean AS importing
+`
+
+// Whether a repo, by gitdb's id, is being imported.
+func (q *Queries) GitdbImporting(ctx context.Context, repo int64) (bool, error) {
+	row := q.db.QueryRow(ctx, gitdbImporting, repo)
+	var importing bool
+	err := row.Scan(&importing)
+	return importing, err
+}
+
 const setPrincipalGitdbID = `-- name: SetPrincipalGitdbID :exec
 UPDATE principals SET gitdb_id = $1::bigint WHERE id = $2 AND gitdb_id IS NULL
 `

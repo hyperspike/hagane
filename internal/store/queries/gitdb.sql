@@ -5,6 +5,10 @@ SELECT c.known::boolean AS known, coalesce(c.kind, '')::text AS kind,
        (c.perms IS NOT NULL)::boolean AS repo_found, coalesce(c.perms, '{}')::text[] AS perms
 FROM hagane_gitdb_check(sqlc.arg(principal)::bigint, sqlc.arg(repo)::bigint) AS c;
 
+-- name: GitdbImporting :one
+-- Whether a repo, by gitdb's id, is being imported.
+SELECT hagane_gitdb_importing(sqlc.arg(repo)::bigint)::boolean AS importing;
+
 -- name: UnsyncedPrincipals :many
 -- Users and bots gitdb doesn't know yet, or that aren't linked under this
 -- issuer (agents act through Hagane). after pages by id.

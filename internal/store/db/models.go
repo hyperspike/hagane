@@ -808,25 +808,27 @@ type ReleaseAsset struct {
 }
 
 type Repo struct {
-	ID             uuid.UUID
-	EnterpriseID   uuid.UUID
-	OrgID          uuid.UUID
-	Name           string
-	Description    string
-	Visibility     string
-	DefaultBranch  string
-	ObjectFormat   string
-	Archived       bool
-	Version        int64
-	CreatedAt      time.Time
-	UpdatedAt      time.Time
-	DeletedAt      *time.Time
-	GitdbID        *int64
-	DeletedWithOrg bool
-	Properties     []byte
-	Topics         []string
-	ForkOf         *uuid.UUID
-	ForkRoot       *uuid.UUID
+	ID               uuid.UUID
+	EnterpriseID     uuid.UUID
+	OrgID            uuid.UUID
+	Name             string
+	Description      string
+	Visibility       string
+	DefaultBranch    string
+	ObjectFormat     string
+	Archived         bool
+	Version          int64
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
+	DeletedAt        *time.Time
+	GitdbID          *int64
+	DeletedWithOrg   bool
+	Properties       []byte
+	Topics           []string
+	ForkOf           *uuid.UUID
+	ForkRoot         *uuid.UUID
+	Importing        bool
+	ImportGeneration *int64
 }
 
 type RepoGrant struct {

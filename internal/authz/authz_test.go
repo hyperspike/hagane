@@ -107,6 +107,9 @@ type stackOptions struct {
 	hook bool
 	// signing has gitdb sign what API writes make.
 	signing bool
+	// mirrorPort lets gitdb fetch from a server on this loopback port.
+	mirrorPort int
+	secretDir  string
 }
 
 func newStackOpts(t *testing.T, o stackOptions) *stack {
@@ -138,6 +141,9 @@ func newStackOpts(t *testing.T, o stackOptions) *stack {
 	}
 	if o.signing {
 		gopt.SigningKeyDir = t.TempDir()
+	}
+	if o.mirrorPort != 0 {
+		gopt.MirrorPorts, gopt.MirrorSecretDir = []int{o.mirrorPort}, o.secretDir
 	}
 	g := gitdbtest.Start(t, gopt)
 	prov.SetForge(g.ForgeID)
