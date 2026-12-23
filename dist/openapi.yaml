@@ -23308,7 +23308,7 @@ components:
           nullable: true
         actor_kind:
           type: string
-          description: user, bot or agent; an identity provider for SCIM; operator for the CLI.
+          description: user, bot or agent; an identity provider for SCIM; operator for the CLI; deploy_key for a deploy key.
         on_behalf_of:
           type: string
           description: For an agent, the human it acted for.

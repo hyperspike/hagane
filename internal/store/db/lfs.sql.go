@@ -72,6 +72,29 @@ func (q *Queries) LFSAdd(ctx context.Context, arg LFSAddParams) (string, error) 
 	return column_1, err
 }
 
+const lFSAuditDeploy = `-- name: LFSAuditDeploy :exec
+SELECT hagane_lfs_audit_deploy($1::uuid, $2::text, $3::text, $4::jsonb, $5::timestamptz)
+`
+
+type LFSAuditDeployParams struct {
+	Repo   uuid.UUID
+	Ip     string
+	Ua     string
+	Detail []byte
+	Now    time.Time
+}
+
+func (q *Queries) LFSAuditDeploy(ctx context.Context, arg LFSAuditDeployParams) error {
+	_, err := q.db.Exec(ctx, lFSAuditDeploy,
+		arg.Repo,
+		arg.Ip,
+		arg.Ua,
+		arg.Detail,
+		arg.Now,
+	)
+	return err
+}
+
 const lFSBytes = `-- name: LFSBytes :one
 SELECT hagane_lfs_bytes($1::uuid)::bigint
 `
@@ -107,6 +130,54 @@ func (q *Queries) LFSCarry(ctx context.Context, arg LFSCarryParams) (int32, erro
 	var column_1 int32
 	err := row.Scan(&column_1)
 	return column_1, err
+}
+
+const lFSDeployKey = `-- name: LFSDeployKey :exec
+SELECT set_config('hagane.lfs_deploy_key', $1::bigint::text, true)
+`
+
+// Makes the transaction a deploy key's, by gitdb's id of it.
+func (q *Queries) LFSDeployKey(ctx context.Context, key int64) error {
+	_, err := q.db.Exec(ctx, lFSDeployKey, key)
+	return err
+}
+
+const lFSDeployRepo = `-- name: LFSDeployRepo :one
+SELECT id::uuid AS id, enterprise_id::uuid AS enterprise_id, org_id::uuid AS org_id, gitdb_id::bigint AS gitdb_id, owner::text AS owner,
+  name::text AS name, archived::boolean AS archived, perms::text[] AS perms
+FROM hagane_lfs_deploy_repo($1::text, $2::text)
+`
+
+type LFSDeployRepoParams struct {
+	Owner string
+	Name  string
+}
+
+type LFSDeployRepoRow struct {
+	ID           uuid.UUID
+	EnterpriseID uuid.UUID
+	OrgID        uuid.UUID
+	GitdbID      int64
+	Owner        string
+	Name         string
+	Archived     bool
+	Perms        []string
+}
+
+func (q *Queries) LFSDeployRepo(ctx context.Context, arg LFSDeployRepoParams) (LFSDeployRepoRow, error) {
+	row := q.db.QueryRow(ctx, lFSDeployRepo, arg.Owner, arg.Name)
+	var i LFSDeployRepoRow
+	err := row.Scan(
+		&i.ID,
+		&i.EnterpriseID,
+		&i.OrgID,
+		&i.GitdbID,
+		&i.Owner,
+		&i.Name,
+		&i.Archived,
+		&i.Perms,
+	)
+	return i, err
 }
 
 const lFSExpire = `-- name: LFSExpire :one
@@ -294,6 +365,30 @@ func (q *Queries) LFSLocks(ctx context.Context, arg LFSLocksParams) ([]LFSLocksR
 		return nil, err
 	}
 	return items, nil
+}
+
+const lFSSSH = `-- name: LFSSSH :one
+SELECT coalesce(principal, '00000000-0000-0000-0000-000000000000')::uuid AS principal_id, owner::text AS owner, name::text AS name
+FROM hagane_lfs_ssh($1::bigint, $2::bigint)
+`
+
+type LFSSSHParams struct {
+	Principal int64
+	Repo      int64
+}
+
+type LFSSSHRow struct {
+	PrincipalID uuid.UUID
+	Owner       string
+	Name        string
+}
+
+// The principal is the zero uuid for the user that holds deploy keys.
+func (q *Queries) LFSSSH(ctx context.Context, arg LFSSSHParams) (LFSSSHRow, error) {
+	row := q.db.QueryRow(ctx, lFSSSH, arg.Principal, arg.Repo)
+	var i LFSSSHRow
+	err := row.Scan(&i.PrincipalID, &i.Owner, &i.Name)
+	return i, err
 }
 
 const lFSUnlock = `-- name: LFSUnlock :execrows

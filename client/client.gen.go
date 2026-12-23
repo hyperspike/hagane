@@ -4008,7 +4008,7 @@ type AuditEvent struct {
 	Actor   string              `json:"actor"`
 	ActorId *openapi_types.UUID `json:"actor_id"`
 
-	// ActorKind user, bot or agent; an identity provider for SCIM; operator for the CLI.
+	// ActorKind user, bot or agent; an identity provider for SCIM; operator for the CLI; deploy_key for a deploy key.
 	ActorKind  string              `json:"actor_kind"`
 	ApprovalId *openapi_types.UUID `json:"approval_id"`
 

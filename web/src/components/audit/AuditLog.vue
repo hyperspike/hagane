@@ -47,7 +47,7 @@ const log = usePaged(
 );
 const open = ref<number | null>(null);
 const when = (at: string) => new Date(at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "medium" });
-const kindWords: Record<string, string> = { bot: "bot", agent: "agent", operator: "operator" };
+const kindWords: Record<string, string> = { bot: "bot", agent: "agent", operator: "operator", deploy_key: "deploy key" };
 const detail = (e: AuditEvent) => (e.detail && Object.keys(e.detail).length ? JSON.stringify(e.detail, null, 2) : "");
 
 const exporting = ref("");

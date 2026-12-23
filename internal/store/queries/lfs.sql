@@ -44,3 +44,20 @@ ON CONFLICT DO NOTHING;
 
 -- name: LFSUnlock :execrows
 DELETE FROM lfs_locks WHERE id = sqlc.arg(id) AND repo_id = sqlc.arg(repo);
+
+-- name: LFSSSH :one
+-- The principal is the zero uuid for the user that holds deploy keys.
+SELECT coalesce(principal, '00000000-0000-0000-0000-000000000000')::uuid AS principal_id, owner::text AS owner, name::text AS name
+FROM hagane_lfs_ssh(sqlc.arg(principal)::bigint, sqlc.arg(repo)::bigint);
+
+-- name: LFSDeployKey :exec
+-- Makes the transaction a deploy key's, by gitdb's id of it.
+SELECT set_config('hagane.lfs_deploy_key', sqlc.arg(key)::bigint::text, true);
+
+-- name: LFSDeployRepo :one
+SELECT id::uuid AS id, enterprise_id::uuid AS enterprise_id, org_id::uuid AS org_id, gitdb_id::bigint AS gitdb_id, owner::text AS owner,
+  name::text AS name, archived::boolean AS archived, perms::text[] AS perms
+FROM hagane_lfs_deploy_repo(sqlc.arg(owner)::text, sqlc.arg(name)::text);
+
+-- name: LFSAuditDeploy :exec
+SELECT hagane_lfs_audit_deploy(sqlc.arg(repo)::uuid, sqlc.arg(ip)::text, sqlc.arg(ua)::text, sqlc.arg(detail)::jsonb, sqlc.arg(now)::timestamptz);

@@ -16,8 +16,10 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/hyperspike/hagane/internal/api"
 	"github.com/hyperspike/hagane/internal/store"
@@ -71,12 +73,18 @@ type gitScope struct {
 }
 
 // lfsCaller is who asks: no one (p nil), a credential of Hagane's, or the
-// principal of a git token, by gid, within scope.
+// principal of a git token, by gid, within scope. With a token from
+// git-lfs-authenticate, key is gitdb's id of the SSH key; deploy means it's
+// a deploy key, and p is nil.
 type lfsCaller struct {
-	p     *Principal
-	cred  *Credential
-	gid   int64
-	scope *gitScope
+	p       *Principal
+	cred    *Credential
+	gid     int64
+	scope   *gitScope
+	key     int64
+	deploy  bool
+	token   string
+	expires time.Time
 }
 
 // lfsAuth is r's caller, from its Authorization header only: a cookie
@@ -111,6 +119,9 @@ func (s *Server) lfsAuth(r *http.Request) (lfsCaller, error) {
 	if s.issuer == nil {
 		return lfsCaller{}, lfsFail(http.StatusUnauthorized, "Invalid token.")
 	}
+	if c, ok, err := s.lfsSSHCaller(ctx, secret); ok || err != nil {
+		return c, err
+	}
 	extra := struct {
 		Scope *gitScope `json:"gitdb_scope"`
 	}{}
@@ -122,21 +133,30 @@ func (s *Server) lfsAuth(r *http.Request) (lfsCaller, error) {
 	if err != nil {
 		return lfsCaller{}, lfsFail(http.StatusUnauthorized, "Invalid token.")
 	}
-	row, err := s.store.Queries().GitTokenPrincipal(ctx, id)
-	if store.NotFound(err) || err == nil && row.GitdbID == 0 {
-		return lfsCaller{}, lfsFail(http.StatusUnauthorized, "Invalid token.")
-	}
+	p, gid, err := s.gitPrincipal(ctx, id)
 	if err != nil {
 		return lfsCaller{}, err
-	}
-	p = &Principal{ID: row.ID.String(), Login: row.Login, Kind: row.Kind, Enterprise: row.EnterpriseID.String()}
-	if row.Kind == "agent" {
-		p.OnBehalfOf, p.OnBehalfLogin = row.OnBehalfOf.String(), row.OnBehalfLogin
 	}
 	if extra.Scope == nil {
 		extra.Scope = &gitScope{}
 	}
-	return lfsCaller{p: p, gid: row.GitdbID, scope: extra.Scope}, nil
+	return lfsCaller{p: p, gid: gid, scope: extra.Scope}, nil
+}
+
+// gitPrincipal is who a token Hagane signed is for, and gitdb's id of them.
+func (s *Server) gitPrincipal(ctx context.Context, id uuid.UUID) (*Principal, int64, error) {
+	row, err := s.store.Queries().GitTokenPrincipal(ctx, id)
+	if store.NotFound(err) || err == nil && row.GitdbID == 0 {
+		return nil, 0, lfsFail(http.StatusUnauthorized, "Invalid token.")
+	}
+	if err != nil {
+		return nil, 0, err
+	}
+	p := &Principal{ID: row.ID.String(), Login: row.Login, Kind: row.Kind, Enterprise: row.EnterpriseID.String()}
+	if row.Kind == "agent" {
+		p.OnBehalfOf, p.OnBehalfLogin = row.OnBehalfOf.String(), row.OnBehalfLogin
+	}
+	return p, row.GitdbID, nil
 }
 
 // lfsTx runs f in a transaction as c, once c holds perm in the repo.
@@ -158,6 +178,13 @@ func (s *Server) lfsTx(r *http.Request, c lfsCaller, owner, name, perm string, f
 	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
 	ctx = context.WithValue(ctx, txKey, &reqTx{tx: tx, q: qs})
 	ctx = context.WithValue(ctx, stateKey, &requestState{sourceIP: sourceIP(r), userAgent: r.UserAgent()})
+	if c.deploy {
+		repo, perms, err := c.deployRepo(ctx, qs, owner, name, caller.ClientIP)
+		if err != nil {
+			return err
+		}
+		return s.lfsRun(ctx, tx, c, repo, perms, perm, f)
+	}
 	// A repo the caller can't see isn't there; without a credential,
 	// git-lfs asks for one.
 	hidden := lfsFail(http.StatusNotFound, "No such repository.")
@@ -193,6 +220,9 @@ func (s *Server) lfsTx(r *http.Request, c lfsCaller, owner, name, perm string, f
 		if c.scope.Repos != nil && !slices.Contains(c.scope.Repos, repo.GitdbID) || repo.GitdbID == 0 {
 			return hidden
 		}
+		if err := c.checkSSHKey(ctx, qs, repo.GitdbID); err != nil {
+			return err
+		}
 		g, err := qs.GitdbCheckFrom(ctx, db.GitdbCheckFromParams{Principal: c.gid, Repo: repo.GitdbID, Ip: caller.ClientIP})
 		if err != nil {
 			return err
@@ -201,16 +231,24 @@ func (s *Server) lfsTx(r *http.Request, c lfsCaller, owner, name, perm string, f
 			return hidden
 		}
 		if g.IpRefused && !slices.Contains(perms, perm) {
-			return lfsFail(http.StatusForbidden, "Your address isn't on this organization's IP allowlist.")
-		}
-		if c.scope.MaxRole != "" && c.scope.MaxRole != "write" {
-			perms = []string{lfsRead}
+			return lfsRefusedIP
 		}
 	}
+	if c.p == nil && !slices.Contains(perms, perm) {
+		return hidden
+	}
+	return s.lfsRun(ctx, tx, c, repo, perms, perm, f)
+}
+
+var lfsRefusedIP = lfsFail(http.StatusForbidden, "Your address isn't on this organization's IP allowlist.")
+
+// lfsRun runs f in tx for c, who holds perms in repo and needs perm.
+func (s *Server) lfsRun(ctx context.Context, tx pgx.Tx, c lfsCaller, repo *repoRow, perms []string, perm string,
+	f func(ctx context.Context, repo *repoRow, perms []string) error) error {
+	if c.scope != nil && c.scope.MaxRole != "" && c.scope.MaxRole != "write" {
+		perms = []string{lfsRead}
+	}
 	if !slices.Contains(perms, perm) {
-		if c.p == nil {
-			return hidden
-		}
 		return lfsFail(http.StatusForbidden, "You can't push to this repository.")
 	}
 	if perm == lfsWrite && repo.Archived {
@@ -273,6 +311,9 @@ func (s *Server) serveLFS(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	what := r.Method + " " + rest[0]
+	if c.deploy && r.Method == http.MethodPost && rest[0] == "locks" && (len(rest) != 2 || rest[1] != "verify") {
+		return lfsFail(http.StatusForbidden, "A deploy key can't lock files.")
+	}
 	switch {
 	case s.blobs == nil && rest[0] == "objects":
 		return lfsFail(http.StatusNotImplemented, "Git LFS isn't set up on this forge.")
@@ -302,8 +343,24 @@ type lfsPointer struct {
 }
 
 type lfsAction struct {
-	Href   string            `json:"href"`
-	Header map[string]string `json:"header,omitempty"`
+	Href      string            `json:"href"`
+	Header    map[string]string `json:"header,omitempty"`
+	ExpiresIn int64             `json:"expires_in,omitempty"`
+}
+
+// lfsAction is what c does at href. A token from git-lfs-authenticate has to
+// be in it: git-lfs sends that one only with the protocol's own requests,
+// and would ask for a password for the files.
+func (s *Server) lfsAction(c lfsCaller, href string, header map[string]string) lfsAction {
+	a := lfsAction{Href: href, Header: header}
+	if c.token != "" {
+		if a.Header == nil {
+			a.Header = map[string]string{}
+		}
+		a.Header["Authorization"] = "Bearer " + c.token
+		a.ExpiresIn = max(int64(c.expires.Sub(s.now()).Seconds()), 1)
+	}
+	return a
 }
 
 type lfsObjectError struct {
@@ -378,7 +435,7 @@ func (s *Server) lfsBatch(w http.ResponseWriter, r *http.Request, c lfsCaller, o
 			case perm == lfsRead && !ok:
 				fail(http.StatusNotFound, "The file was never uploaded to this repository.")
 			case perm == lfsRead:
-				out[i].Actions = map[string]lfsAction{"download": {Href: href + o.OID}}
+				out[i].Actions = map[string]lfsAction{"download": s.lfsAction(c, href+o.OID, nil)}
 			case ok: // nothing to send
 			case o.Size > s.lfsMaxObject:
 				fail(http.StatusUnprocessableEntity, fmt.Sprintf("The file is over this forge's limit of %d bytes.", s.lfsMaxObject))
@@ -389,8 +446,8 @@ func (s *Server) lfsBatch(w http.ResponseWriter, r *http.Request, c lfsCaller, o
 					wanted[o.OID] = true
 					used += o.Size
 				}
-				out[i].Actions = map[string]lfsAction{"upload": {Href: href + o.OID,
-					Header: map[string]string{"Content-Type": "application/octet-stream"}}}
+				out[i].Actions = map[string]lfsAction{"upload": s.lfsAction(c, href+o.OID,
+					map[string]string{"Content-Type": "application/octet-stream"})}
 			}
 		}
 		return nil
@@ -502,8 +559,7 @@ func (s *Server) lfsPut(w http.ResponseWriter, r *http.Request, c lfsCaller, own
 		case "quota":
 			return full
 		case "linked":
-			if err := s.record(ctx, AuditRecord{Event: "lfs.object.uploaded", Operation: "lfsUpload", Resource: "repo:" + repo.ID,
-				Detail: map[string]any{"oid": oid, "size": size}}, ""); err != nil {
+			if err := s.recordUpload(ctx, c, repo, oid, size); err != nil {
 				return err
 			}
 		}
@@ -752,7 +808,7 @@ func (s *Server) lfsVerifyLocks(w http.ResponseWriter, r *http.Request, c lfsCal
 	err := s.lfsTx(r, c, owner, name, lfsWrite, func(ctx context.Context, repo *repoRow, _ []string) error {
 		rows, next, err := s.lfsPage(ctx, repo, db.LFSLocksParams{}, in.Cursor, in.Limit)
 		for _, l := range rows {
-			if l.OwnerID.String() == c.p.ID {
+			if c.p != nil && l.OwnerID.String() == c.p.ID {
 				ours = append(ours, lfsLockJSON(l))
 			} else {
 				theirs = append(theirs, lfsLockJSON(l))

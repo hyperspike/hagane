@@ -1,6 +1,6 @@
 # Git LFS
 
-*Design, 2026-12-23. L0, L1, L3 and L4 are built (migration 00115, `internal/server/lfs.go`); direct transfers (L2) and SSH (L5) aren't. What follows is the whole design; the next section says what is there and where it differs.*
+*Design, 2026-12-23. All of it is built (migrations 00115 and 00119, `internal/server/lfs.go` and `lfs_ssh.go`) except direct transfers (L2). What follows is the whole design; the next section says what is there and where it differs.*
 
 ## As built
 
@@ -11,6 +11,7 @@
 - **A fork gets its upstream's files** in the same way when its branch is synced or a pull request's head is updated from the base.
 - **Audit:** uploads (`lfs.object.uploaded`), locks and unlocks. Downloads aren't recorded.
 - **The importer's function** is `Server.ImportLFS`.
+- **SSH clones** need no configuration (§8).
 - **The code view** shows a pointer's real size, a download, its lock, and a message when the file was never uploaded. It doesn't show images.
 
 Known limits:
@@ -20,7 +21,6 @@ Known limits:
 - A commit pushed straight to the base whose files are only in a fork isn't noticed: git-lfs uploads them itself.
 - If Hagane dies between storing an upload and linking it, that blob stays in the store with nothing pointing to it.
 - A person's locks stay when they lose the repo. An admin removes them with `--force`.
-- An SSH clone must set `lfs.url` to the repo's HTTPS address, `https://{host}/{owner}/{repo}.git/info/lfs`.
 
 LFS keeps large files out of git: a commit holds a small pointer (a SHA-256 and a size), and the client fetches the file from an LFS server. Hagane is that server. The bytes go in the blob store.
 
@@ -172,9 +172,19 @@ Advisory, as on GitHub: git-lfs checks them before a push and stops on someone e
 
 ## 8. SSH remotes
 
-git-lfs runs `git-lfs-authenticate` over SSH to get an HTTPS URL and a header. It's a later slice, in gitdb's SSH door: the answer is Hagane's LFS URL and a short-lived git token for that repo and operation.
+git-lfs runs `git-lfs-authenticate` over SSH to get an HTTPS address and a header to send there. The files themselves go over HTTPS.
 
-Until then, gitdb should refuse with **exit status 127**, or `git-lfs-authenticate: not found` on stderr. Current git-lfs then falls back to `https://{host}/{owner}/{repo}.git/info/lfs` and asks for credentials, so SSH clones work without setting `lfs.url`. Any other failure stops the client. This is in git-lfs's main branch; which release has it first is still to check, and older clients need `lfs.url`. The fallback also assumes SSH and HTTPS share a host name.
+1. gitdb's SSH door checks the key and that it may read the repo, or push to it for an upload, as for a clone or push.
+2. It asks Hagane's AuthzProvider (`LFSAuthenticate`), which decides again with `Check` and signs a token.
+3. The client gets Hagane's LFS address and the token, good for 15 minutes. It runs the command again when that's up.
+
+**The token** has an audience of its own, `hagane-lfs`, so it isn't good for git or the API. It's for one repo, and for fetching only unless the client asked to upload. Each request checks that its SSH key is still there and what it may do now, so removing a key stops its tokens at once. The IP allowlist applies too. An SSH certificate has no key to check; its user's access still is.
+
+**Deploy keys** work too. They're no Hagane principal, so their requests name the key in the transaction (`hagane.lfs_deploy_key`), which only LFS's own functions read. Their uploads are audited as the key's (`deploy_key`). They see others' locks and can't take any.
+
+`git-lfs-transfer`, which is LFS wholly over SSH, isn't offered. gitdb answers that there's no such command (exit status 127), and git-lfs goes on to `git-lfs-authenticate`. A gitdb with no forge, or a Hagane with no signing key, answers the same to that. git-lfs 3.8.1 then guesses the HTTPS address and asks for a password.
+
+Hagane must know its own address (`HAGANE_BASE_URL`), and people's machines must reach it over HTTPS.
 
 ## 9. Elsewhere in Hagane
 
@@ -192,7 +202,7 @@ Until then, gitdb should refuse with **exit status 127**, or `git-lfs-authentica
 | **L2** | Direct transfers: presigning, the store test, `verify`, abandoned uploads | A push to MinIO sends no file bytes through Hagane, and wrong bytes are refused | L1 |
 | **L3** (built) | Pull requests from forks | CI on a fork's pull request finds its files | L1, perhaps gitdb |
 | **L4** (built) | Locks, the code view, `lfs.Import` | Importers M4 can start | L1 |
-| **L5** | SSH | An SSH clone needs no configuration | gitdb |
+| **L5** (built) | SSH | An SSH clone needs no configuration | gitdb |
 
 L1 comes first because it's correct on every store, and direct transfers only make it faster.
 

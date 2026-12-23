@@ -8,7 +8,7 @@ AuditEvent:
     operation: {type: string, description: 'The operationId, or the subsystem (login, scim, git, cli).'}
     actor: {type: string, description: 'The principal''s login when it acted (kept after it is gone).'}
     actor_id: {type: string, format: uuid, nullable: true}
-    actor_kind: {type: string, description: 'user, bot or agent; an identity provider for SCIM; operator for the CLI.'}
+    actor_kind: {type: string, description: 'user, bot or agent; an identity provider for SCIM; operator for the CLI; deploy_key for a deploy key.'}
     on_behalf_of: {type: string, description: 'For an agent, the human it acted for.'}
     credential_id: {type: string, format: uuid, nullable: true}
     run: {type: string, description: 'The run its token was minted for (createAgentToken, createBotToken), if any.'}

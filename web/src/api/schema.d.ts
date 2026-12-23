@@ -11456,7 +11456,7 @@ export interface components {
             actor: string;
             /** Format: uuid */
             actor_id?: string | null;
-            /** @description user, bot or agent; an identity provider for SCIM; operator for the CLI. */
+            /** @description user, bot or agent; an identity provider for SCIM; operator for the CLI; deploy_key for a deploy key. */
             actor_kind: string;
             /** @description For an agent, the human it acted for. */
             on_behalf_of: string;

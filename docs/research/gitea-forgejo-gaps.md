@@ -59,7 +59,7 @@ Access was here too, and is built: users' SSH keys and repos' deploy keys, over 
 |---|---|
 | Migration | Importers from GitHub, GitLab, Gitea and Forgejo ([design](../design/importers.md)) |
 
-Creating and editing files in the browser and releases (00110) are built ([design](../design/daily-use.md)), as are reusable workflows and step summaries (00109), Git LFS (00115, [design](../design/lfs.md); over HTTPS, not yet over SSH), source archives, and workflows for issues, comments, other runs and `repository_dispatch` (00114). For comparison, reusable workflows run as separate jobs since [Forgejo 15](https://forgejo.org/2026-04-release-v15-0/) and [Gitea 1.27](https://blog.gitea.com/release-of-1.27.0/). Job summaries came with Gitea 1.27 and [Forgejo 17](https://forgejo.org/2026-10-release-v17-0/).
+Creating and editing files in the browser and releases (00110) are built ([design](../design/daily-use.md)), as are reusable workflows and step summaries (00109), Git LFS (00115, 00119, [design](../design/lfs.md)), source archives, and workflows for issues, comments, other runs and `repository_dispatch` (00114). For comparison, reusable workflows run as separate jobs since [Forgejo 15](https://forgejo.org/2026-04-release-v15-0/) and [Gitea 1.27](https://blog.gitea.com/release-of-1.27.0/). Job summaries came with Gitea 1.27 and [Forgejo 17](https://forgejo.org/2026-10-release-v17-0/).
 
 ### Can wait
 

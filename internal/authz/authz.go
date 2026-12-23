@@ -16,6 +16,7 @@ package authz
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/netip"
 
 	"log/slog"
@@ -34,6 +35,7 @@ import (
 	"google.golang.org/protobuf/types/known/durationpb"
 
 	"github.com/hyperspike/hagane/internal/rules"
+	"github.com/hyperspike/hagane/internal/server"
 	"github.com/hyperspike/hagane/internal/signing"
 	"github.com/hyperspike/hagane/internal/store/db"
 )
@@ -62,6 +64,7 @@ type Provider struct {
 
 	forge   atomic.Int64
 	history atomic.Pointer[History]
+	lfs     atomic.Pointer[LFS]
 
 	mu       sync.Mutex
 	watchers map[chan *authzv1.Invalidation]struct{}
@@ -361,6 +364,50 @@ func (p *Provider) Watch(_ *authzv1.WatchRequest, stream grpc.ServerStreamingSer
 			}
 		}
 	}
+}
+
+// LFS gives out tokens for a repo's Git LFS files, to someone who logged in
+// over SSH: key, principal and repo are gitdb's ids. server.Server does.
+type LFS interface {
+	LFSLogin(ctx context.Context, key, principal, repo int64, write bool) (href string, header map[string]string, ttl time.Duration, err error)
+}
+
+// SetLFS sets who answers git-lfs-authenticate; without one, gitdb says
+// there is no such command.
+func (p *Provider) SetLFS(l LFS) { p.lfs.Store(&l) }
+
+// LFSAuthenticate answers git-lfs-authenticate on gitdb's SSH door. It
+// decides by Check, as a clone or a push would be.
+func (p *Provider) LFSAuthenticate(ctx context.Context, req *authzv1.LFSAuthenticateRequest) (*authzv1.LFSAuthenticateResponse, error) {
+	l, c := p.lfs.Load(), req.GetCheck()
+	if l == nil {
+		return nil, status.Error(codes.Unimplemented, "no Git LFS here")
+	}
+	op := c.GetOp()
+	if c.GetPrincipalId() == 0 || c.GetActingForPrincipalId() != 0 || c.GetRef() != "" || op != authzv1.Op_OP_READ && op != authzv1.Op_OP_WRITE ||
+		c.GetAuthMethod() != sshKey && c.GetAuthMethod() != "ssh_cert" {
+		return nil, status.Error(codes.PermissionDenied, "not an SSH login")
+	}
+	d, err := p.Check(ctx, c)
+	if err != nil {
+		return nil, err
+	}
+	if !d.GetAllow() {
+		return nil, status.Error(codes.PermissionDenied, d.GetReason())
+	}
+	key := int64(0)
+	if c.GetAuthMethod() == sshKey {
+		key = c.GetCredentialId()
+	}
+	href, header, ttl, err := (*l).LFSLogin(ctx, key, c.GetPrincipalId(), c.GetRepositoryId(), op == authzv1.Op_OP_WRITE)
+	if errors.Is(err, server.ErrNoLFS) {
+		return nil, status.Error(codes.Unimplemented, err.Error())
+	}
+	if err != nil {
+		slog.Error("authz: lfs", "err", err)
+		return nil, status.Error(codes.Unavailable, "Git LFS is unavailable")
+	}
+	return &authzv1.LFSAuthenticateResponse{Href: href, Header: header, ExpiresIn: durationpb.New(ttl)}, nil
 }
 
 // Invalidate sends inv to every watcher, ending the stream of any that is

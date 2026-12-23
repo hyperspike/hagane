@@ -896,7 +896,7 @@ func serve(ctx context.Context, args []string) error {
 	}
 
 	if l := os.Getenv("HAGANE_AUTHZ_LISTEN"); l != "" {
-		stopAuthz, err := serveAuthz(ctx, pool, l, git)
+		stopAuthz, err := serveAuthz(ctx, pool, l, git, srv)
 		if err != nil {
 			return err
 		}
@@ -1057,7 +1057,7 @@ func dialGitdb() (*gitdb.Git, error) {
 }
 
 // serveAuthz serves gitdb's AuthzProvider on l until stopped.
-func serveAuthz(ctx context.Context, pool *pgxpool.Pool, l string, git server.Git) (func(), error) {
+func serveAuthz(ctx context.Context, pool *pgxpool.Pool, l string, git server.Git, srv *server.Server) (func(), error) {
 	forge, err := strconv.ParseInt(os.Getenv("HAGANE_GITDB_FORGE_ID"), 10, 64)
 	if err != nil || forge <= 0 {
 		return nil, errors.New("HAGANE_GITDB_FORGE_ID must be the forge's gitdb principal id")
@@ -1085,6 +1085,7 @@ func serveAuthz(ctx context.Context, pool *pgxpool.Pool, l string, git server.Gi
 	if g, ok := git.(*gitdb.Git); ok {
 		prov.SetHistory(g) // commit rules read the repo's history through gitdb's public API
 	}
+	prov.SetLFS(srv)
 	gs := grpc.NewServer(opts...)
 	prov.Register(gs)
 	prov.RegisterHook(gs)
