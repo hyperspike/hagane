@@ -1,6 +1,7 @@
 package server_test
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -188,5 +189,48 @@ func TestImportPeople(t *testing.T) {
 	}
 	if n := count(`SELECT count(*) FROM issues WHERE number = 1 AND import_author_id IS NOT NULL AND import_closed_by IS NULL AND closed_by = (SELECT id FROM principals WHERE login = 'alice')`); n != 1 {
 		t.Error("who closed it here isn't alice alone")
+	}
+}
+
+// TestImportPeopleMany maps 200 people at once, as a CSV does.
+func TestImportPeopleMany(t *testing.T) {
+	h := newHarness(t)
+	alice := h.as(fixture.TokenAlice)
+	at := time.Date(2019, 3, 1, 12, 0, 0, 0, time.UTC)
+	repo := &githubtest.Repo{ID: 7, FullName: "old-acme/kit", Branches: []string{"main"}}
+	const n = 200
+	for i := range int64(n) {
+		repo.Issues = append(repo.Issues, &githubtest.Issue{ID: 1000 + i, Number: i + 1, Title: "One", By: githubtest.Account{ID: 5000 + i, Login: fmt.Sprintf("old-%d", i)}, At: at, Updated: at})
+		if _, err := h.srv.DB.Super.Exec(ctx, `INSERT INTO principals (id, enterprise_id, kind, login, display_name) VALUES ($1, $2, 'user', $3, '')`,
+			uuid.New(), fixture.EnterpriseAcme, fmt.Sprintf("new-%d", i)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	gh := h.github(repo)
+	h.srv.Git.Remotes = map[string]map[string]string{gh.URL + "/old-acme/kit.git": {"refs/heads/main": "# kit\n"}}
+	c, err := alice.CreateImportWithResponse(ctx, "acme", client.CreateImport{ConnectionId: h.connect(gh, "acme"), Repos: []client.CreateImportRepo{{Source: "old-acme/kit"}}})
+	want(t, "plan", c, err, 201)
+	h.work()
+	s, err := alice.StartImportWithResponse(ctx, "acme", c.JSON201.Id)
+	want(t, "start", s, err, 200)
+	h.work()
+	var changes []client.ImportIdentityChange
+	for p := (&client.ListImportIdentitiesParams{}); ; {
+		l, err := alice.ListImportIdentitiesWithResponse(ctx, "acme", p)
+		want(t, "list", l, err, 200)
+		for _, x := range l.JSON200.Items {
+			changes = append(changes, client.ImportIdentityChange{Id: x.Id, Person: strings.Replace(x.Login, "old", "new", 1)})
+		}
+		if p.Cursor = l.JSON200.NextCursor; p.Cursor == nil {
+			break
+		}
+	}
+	m, err := alice.MapImportIdentitiesWithResponse(ctx, "acme", client.MapImportIdentities{Changes: changes})
+	want(t, "map", m, err, 200)
+	h.work()
+	var right int
+	if err := h.srv.DB.Super.QueryRow(ctx, `SELECT count(*) FROM issues i JOIN import_identities w ON w.id = i.import_author_id JOIN principals p ON p.id = i.author_id
+		WHERE p.login = replace(w.login, 'old', 'new')`).Scan(&right); err != nil || right != n || len(changes) != n {
+		t.Errorf("%d people, %d issues are theirs, %v", len(changes), right, err)
 	}
 }

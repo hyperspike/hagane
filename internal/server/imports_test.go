@@ -30,7 +30,7 @@ func (h *harness) github(repos ...*githubtest.Repo) *githubtest.Server {
 // work runs the import worker until nothing is due.
 func (h *harness) work() {
 	h.t.Helper()
-	for range 300 {
+	for range 1000 {
 		worked, err := h.srv.Import(ctx)
 		if err != nil {
 			h.t.Fatal(err)

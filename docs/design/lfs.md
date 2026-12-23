@@ -188,7 +188,7 @@ Hagane must know its own address (`HAGANE_BASE_URL`), and people's machines must
 
 ## 9. Elsewhere in Hagane
 
-- **Importers (M4)** store objects by a function, not over HTTP: `lfs.Import(ctx, repo, oid, size, reader)`, for the worker only, with no signed-in user and while the repo is `importing`. It's the streamed path: hashed on the way, then linked. The plan compares the source's total with the quota before anything starts.
+- **Importers (M4)** store objects by a function, not over HTTP: `Server.ImportLFS`, for the worker only, with no signed-in user and while the repo is `importing`. It's the streamed path: hashed on the way, then linked. The files' total is compared with the quota before the first is downloaded ([as built](importers.md#3-how-an-import-runs)).
 - **The code view** recognises a pointer and shows the file's size and a download, or the image. Its bytes come through Hagane, because the page's CSP doesn't allow the bucket.
 - **Editing in the browser** refuses LFS files at first.
 - **Agents** upload as they push, with no approval of its own.

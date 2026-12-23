@@ -11,7 +11,6 @@ import (
 	"testing"
 	"time"
 
-
 	"github.com/hyperspike/hagane/client"
 	"github.com/hyperspike/hagane/internal/fixture"
 	"github.com/hyperspike/hagane/internal/importer"
@@ -272,7 +271,6 @@ func blobKey(t *testing.T, h *harness, oid string) (key string) {
 	}
 	return key
 }
-
 
 // TestImportLFSRoom: files too large, or too many, stop a repo before
 // anything is downloaded, unless it may do without them.

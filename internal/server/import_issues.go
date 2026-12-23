@@ -144,9 +144,9 @@ type issueJob struct {
 	*importJob
 	src         *github.Client
 	owner, name string
-	counts      *github.Counts // before the listing, when this worker saw it
+	counts      *github.Counts    // before the listing, when this worker saw it
 	siblings    map[string]string // the import's other repos: a name there, in lower case, to the one here
-	noIssues    bool           // turned off there: pull requests are listed all the same
+	noIssues    bool              // turned off there: pull requests are listed all the same
 }
 
 func (j *importJob) metadata(ctx context.Context) error {

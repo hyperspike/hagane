@@ -32,11 +32,11 @@ An importer copies a repo and its history (issues, pull requests, reviews, comme
 | Timeline (closed, labelled, renamed) | main kinds | state, label and milestone events | main kinds | ready |
 | Commit statuses | no | no | no | left out: they describe CI that is gone |
 | Releases | later | later | later | **not built** |
-| LFS objects | yes | yes | yes | with M4; see below |
+| LFS objects | yes, old versions too | yes | yes | ready; see below |
 | Wiki | later | later | later | **not built** |
 | Attachments | later | later | later | designed: [collaboration](collaboration.md) C4 |
 
-**LFS.** Hagane has LFS ([design](lfs.md)), and objects come over with M4: the importer finds the pointers, asks the source's batch API for the files, and stores them by their hash, checked. Until then, or when some files are missing at the source, a repo arrives with pointers and no files. The plan finds this, and the import starts only after an admin has ticked that they accept it (decided 2026-12-23).
+**LFS.** Hagane has LFS ([design](lfs.md)), and objects come over with M4: the importer finds the pointers, asks the source's batch API for the files, and stores them by their hash, checked. When some can't come, the repo fails and says which, unless an admin has ticked that they accept missing files (decided 2026-12-23). They can tick it until the import is over, and then try the repo again.
 
 **Never imported:** secrets, tokens, deploy keys, webhooks, runners and CI history. Secrets can't be read back from any of these forges, and the rest would point at the old one. People, teams, permissions and branch protection are not imported in v1; the report lists the protection rules it found, so an admin can write rulesets for them.
 
@@ -91,6 +91,14 @@ plan ──▶ numbers ──▶ git ──▶ labels, milestones ──▶ issu
 **Running again** (a sync, while the repo is still `importing`) asks each source for what changed since the last run, updates by `import_items`, and prunes refs the source has deleted. The intended cutover is: import, check it, make the source read-only, sync once more, finish. **After finishing there is no more syncing:** people are writing here by then, and two-way merging is out of scope. Pull mirrors are a separate feature.
 
 **Cancelling** soft-deletes the repo and withdraws the credential from gitdb.
+
+**As built in M4** (00120), the last phase before `scan` is `lfs`, and an import takes up to 500 repos.
+- **Whole orgs.** The page that chooses repos can choose all of them, or all that match a filter. What repos in the same import say about each other is rewritten to the names here: `old-acme/lib#5`, or its address, becomes `acme/library#5`, with the new name if it got one. This goes by the import, so references to a repo brought in another import stay links to the source.
+- **Syncing** goes through every phase again. A test cuts over 50 repos, then syncs one push and one edited issue: no other issue or comment is written.
+- **Which files:** those that any branch, tag or pull request head names in any commit, so that old commits check out too. gitdb lists them (`RepositoryService.ListLFSPointers`), as one revision's `Grep` can't.
+- **How they come.** The worker asks GitHub's batch API for links, 50 files at a time, and downloads four at once. The credential goes to GitHub only, never to the storage server a link names. A file is kept only if its hash and size are right. What is here already isn't downloaded again, so a killed worker's successor and a sync bring only the rest.
+- **What can't come:** a file that isn't at GitHub, is over `HAGANE_LFS_MAX_OBJECT`, doesn't fit in `HAGANE_LFS_QUOTA`, has the wrong bytes three times, or that GitHub refuses (LFS is off there, or its bandwidth is used up). Size and room are checked before the first download. The report counts them, and names up to 20 with the reason.
+- **The plan says less than §3 meant.** GitHub's API doesn't give a repo's LFS total, and the pointers aren't here before the fetch. So the plan only notes that the root `.gitattributes` uses LFS. A server without a blob store can bring none, so there the import doesn't start until that is accepted.
 
 ### Rate limits
 
@@ -173,6 +181,14 @@ GitHub does this with [mannequins](https://docs.github.com/en/enterprise-server@
 - The mapping page warns when a mapping would give the person access to confidential issues they can't read now.
 
 Commits aren't touched. Their authors are in git already.
+
+**As built in M4** (00120), at *Enterprise settings › Imports › People*. What differs from the plan above, or isn't obvious:
+- **Nobody is suggested.** GitHub doesn't give people's email addresses, and suggesting by login would invite the collision above. An owner names each person by login or by the email their identity provider gave, in the page or in the CSV.
+- **An identity must have been met first,** so mapping can begin once an import has brought something, and before it is finished. Later imports then use it at once.
+- **All or nothing.** If one row of a CSV can't be made, none is. Checking the list first is an operation of its own (`checkImportIdentities`), as every change is audited.
+- **A mapping is applied by the worker** in steps, twice: the second time five minutes later, for a page the importer was writing meanwhile. Undoing it is mapping to nobody.
+- **Assignees and requested reviewers** come over when the import finishes, if the person may read the issue. Mapping someone after that doesn't assign them.
+- **Mentions in bodies** stay links to the source. A mapping doesn't rewrite text.
 
 ## 6. History without side effects
 
@@ -339,7 +355,7 @@ Five tables, all under RLS by enterprise, written by worker functions as elsewhe
 | `listOrgImportConnections`, `listImportSources` | `GET /orgs/{org}/import-connections[/{id}/repos]`: what this org may use, and the repos in it |
 | `createImport` | `POST /orgs/{org}/imports`: connection, and repos or a whole org or group. Makes the plan only |
 | `getImport`, `listImports` | `GET /orgs/{org}/imports[/{id}]`: progress, counts, the report |
-| `updateImport` | `PATCH …/{id}`: names, visibility and options, before it starts |
+| `updateImport` | `PATCH …/{id}`: names and visibility before it starts, and whether files may be missing until it is over |
 | `startImport`, `syncImport`, `finishImport`, `cancelImport` | `POST …/{id}/start`, `/sync`, `/finish`, `/cancel` |
 | `listImportIdentities`, `mapImportIdentities` | `GET` and `PATCH /enterprises/{enterprise}/import-identities`: many at once, with a dry run |
 
@@ -358,7 +374,7 @@ GitHub first, then GitLab (decided 2026-12-23), with Gitea and Forgejo after the
 | **M1** (built) | The engine: tables, worker, plan, `importing` state, the signature exception. Connections and the GitHub App with its pages. git only | An admin connects a GitHub org without pasting a secret. A repo arrives with its branches and tags, no workflow or webhook fires, and a killed worker resumes | **G** |
 | **M2** (built) | GitHub's labels, milestones, issues, comments and reactions; identities; the embedder's queue (§6) | Issues match by count and number, and search finds them | M1, collaboration C1 |
 | **M3** (built) | GitHub's pull requests, reviews, line comments and timeline events; §9's 3 and 4 | An open fork pull request can be reviewed and merged. An imported approval doesn't count. A repo of 10,000 issues and pull requests arrives within the rate limits | M2 |
-| **M4** | Mapping, whole orgs, syncing, LFS objects | An org of 50 repos is cut over, with a second sync that brings only the changes. An owner maps 200 people from a CSV | M3; LFS on main |
+| **M4** (built) | Mapping, whole orgs, syncing, LFS objects | An org of 50 repos is cut over, with a second sync that brings only the changes. An owner maps 200 people from a CSV | M3; LFS on main |
 | **M5** | GitLab: its connections, interleaved numbers, commit messages through the map, discussions, subgroups | `!87` is found from its old number. Merging an imported merge request closes the issue its commits meant. A confidential issue is readable only by those it should be | M4, **M0** |
 | **M6** | Gitea and Forgejo | A Forgejo repo arrives with its reviews | M3 |
 | **Later** | Attachments (C4), releases, wiki; protection rules into rulesets; Bitbucket | | Each needs the feature itself first |

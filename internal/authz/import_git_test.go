@@ -2,7 +2,9 @@ package authz_test
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
+	"fmt"
 	"net/http"
 	"net/http/cgi" // #nosec G504 -- git http-backend, in a test
 	"net/http/httptest"
@@ -179,8 +181,22 @@ func TestImportFromGitHub(t *testing.T) {
 	up := filepath.Join(root, "old-acme", "Tools.git")
 	git(root, "init", "-q", "--bare", up)
 	git(src, "init", "-q", "-b", "trunk")
-	git(src, "commit", "-q", "--allow-empty", "-m", "years ago")
-	git(src, "commit", "-q", "--allow-empty", "-m", "later")
+	// Git LFS files: one deleted since, and below one only the fork has.
+	kept := map[string]string{}
+	pointer := func(name, body string) {
+		t.Helper()
+		oid := fmt.Sprintf("%x", sha256.Sum256([]byte(body)))
+		kept[oid] = body
+		p := fmt.Sprintf("version https://git-lfs.github.com/spec/v1\noid sha256:%s\nsize %d\n", oid, len(body))
+		if err := os.WriteFile(filepath.Join(src, name), []byte(p), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		git(src, "add", name)
+	}
+	pointer("old.psd", "an old picture")
+	git(src, "commit", "-q", "-m", "years ago")
+	git(src, "rm", "-q", "old.psd")
+	git(src, "commit", "-q", "-m", "later")
 	tip := git(src, "rev-parse", "HEAD")
 	git(src, "push", "-q", up, "trunk", "HEAD~1:refs/heads/v/1.x", "HEAD~1:refs/tags/v1.0", "trunk:refs/pull/1/head")
 	// Someone's fork has a commit more, that only its pull request holds.
@@ -189,13 +205,14 @@ func TestImportFromGitHub(t *testing.T) {
 		t.Fatal(err)
 	}
 	git(src, "add", "fix.txt")
+	pointer("fix.psd", "the fork's picture")
 	git(src, "commit", "-q", "-m", "Fix it")
 	theirs := git(src, "rev-parse", "HEAD")
 	git(src, "push", "-q", up, "fork:refs/pull/2/head", "fork:refs/pull/2/merge")
 	zoe := githubtest.Account{ID: 502, Login: "zoe"}
 	day := time.Date(2019, 3, 1, 12, 0, 0, 0, time.UTC)
 
-	gh := githubtest.New(t, time.Now, &githubtest.Repo{ID: 7, FullName: "old-acme/Tools", Private: true, DefaultBranch: "trunk",
+	gh := githubtest.New(t, time.Now, &githubtest.Repo{ID: 7, FullName: "old-acme/Tools", Private: true, LFS: kept, DefaultBranch: "trunk",
 		Branches: []string{"trunk", "v/1.x"}, Tags: []string{"v1.0"}, Issues: []*githubtest.Issue{
 			{ID: 101, Number: 1, Title: "An issue", By: zoe, At: day, Updated: day},
 			{ID: 102, Number: 2, Title: "Fix it", By: zoe, At: day, Updated: day, Pull: &githubtest.Pull{HeadRef: "trunk", HeadRepo: "zoe/Tools", BaseRef: "trunk",
@@ -280,9 +297,14 @@ func TestImportFromGitHub(t *testing.T) {
 		}
 		return got.State == client.ImportStateImported
 	})
+	if l := (*got.Repos)[0].Report.Lfs; l == nil || l.Source != 2 || l.Arrived != 2 {
+		t.Errorf("Git LFS files: %+v", l)
+	}
 	// The source renames its default branch, and a sync follows.
 	git(up, "branch", "-m", "trunk", "main")
-	gh.With(func() { gh.Repos[0].DefaultBranch, gh.Repos[0].Branches, gh.Repos[0].Issues[1].Pull.BaseRef = "main", []string{"main", "v/1.x"}, "main" })
+	gh.With(func() {
+		gh.Repos[0].DefaultBranch, gh.Repos[0].Branches, gh.Repos[0].Issues[1].Pull.BaseRef = "main", []string{"main", "v/1.x"}, "main"
+	})
 	if s, _ := alice.SyncImportWithResponse(ctx, "acme", id); s.StatusCode() != 200 {
 		t.Fatalf("sync: %d %s", s.StatusCode(), s.Body)
 	}

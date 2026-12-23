@@ -12,7 +12,7 @@ What Hagane still lacks, and a proposed order for building it. It covers what Gi
 |---|---|---|---|---|
 | **Now** | | | | |
 | 1 | Try what only tests have covered ([below](#built-but-not-tried-for-real)) | Faults here would hit the first users, and it's cheap | S | Not started |
-| 2 | Importers M4: mapping people, whole orgs, syncing, LFS files | Nobody can move an org over without it | M | Being built (00122) |
+| 2 | Importers M4: mapping people, whole orgs, syncing, LFS files | Nobody can move an org over without it | M | Built (00120) |
 | 3 | forge-operator driver for Hagane | Runners, the cache's settings and agents' sandboxes are set up by hand until then | M | Not found in forge-operator |
 | **Next** | | | | |
 | 4 | Importers M5: GitLab | The second source, agreed 2026-12-23. Internal notes need confidential comments (P3) | M | [Designed](design/importers.md) |
@@ -115,7 +115,7 @@ What Hagane still lacks, and a proposed order for building it. It covers what Gi
 | Confidential issues | 00104 |
 | SSH keys and deploy keys | 00108 |
 | Reusable workflows, web editing, releases, more triggers, source archives | 00109, 00110, 00114 |
-| GitHub imports: git, issues, pull requests | 00111, 00113, 00118 |
+| GitHub imports: git, issues, pull requests, whole orgs, people, LFS files | 00111, 00113, 00118, 00120 |
 | Git LFS, over HTTPS and SSH | 00115, 00119 |
 | Secret scanning, IP allowlists | 00116, 00117 |
 | Dependency graphs and advisories | – |
