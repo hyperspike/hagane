@@ -30,14 +30,15 @@ const sections = computed(() =>
     { key: "agents", label: "Agents", icon: "cpu", show: can("org.agents.read") },
     { key: "rules", label: "Rulesets", icon: "shield-lock", show: can("org.rulesets.read") },
     { key: "actions-policy", label: "Actions policy", icon: "workflow", show: can("org.rulesets.read") },
+    { key: "code-graph", label: "Code graph", icon: "graph", show: can("org.graph.settings.read") },
     { key: "runners", label: "Runners", icon: "cpu", show: can("org.runners.write") },
     { key: "secrets", label: "Secrets and variables", icon: "lock", show: can("org.secrets.write") },
     { key: "hooks", label: "Webhooks", icon: "webhook", show: can("org.webhooks.read") },
     { key: "audit", label: "Audit log", icon: "log", show: can("org.audit.read") },
   ].filter((s) => s.show) as {
-    key: "" | "members" | "transfers" | "deleted" | "teams" | "bots" | "agents" | "rules" | "actions-policy" | "runners" | "secrets" | "hooks" | "audit";
+    key: "" | "members" | "transfers" | "deleted" | "teams" | "bots" | "agents" | "rules" | "actions-policy" | "code-graph" | "runners" | "secrets" | "hooks" | "audit";
     label: string;
-    icon: "gear" | "person" | "people" | "repo" | "trash" | "hubot" | "cpu" | "shield-lock" | "workflow" | "lock" | "webhook" | "log";
+    icon: "gear" | "person" | "people" | "repo" | "trash" | "hubot" | "cpu" | "shield-lock" | "workflow" | "graph" | "lock" | "webhook" | "log";
   }[],
 );
 const section = computed(() => {

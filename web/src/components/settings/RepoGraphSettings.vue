@@ -7,10 +7,13 @@ import { computed, reactive, ref, watch } from "vue";
 import { api } from "@/api/client";
 import type { GraphSettings } from "@/api/types";
 import { ApiError, call, useLoad } from "@/lib/load";
+import { orgSettingsLink } from "@/lib/links";
 import { failure } from "@/lib/mutate";
 import { useRepo } from "@/lib/repo";
 
-const { ref: repoRef } = useRepo();
+const { ref: repoRef, repo } = useRepo();
+// Packages the org keeps private are listed in its settings, by its owners.
+const isOrg = computed(() => repo.data?.owner.kind === "org");
 const settings = useLoad(
   () => [repoRef.value],
   () => call(api.GET("/repos/{owner}/{repo}/graph/settings", { params: { path: repoRef.value } })),
@@ -62,7 +65,8 @@ async function save() {
           <span class="strong">Fetch dependencies</span>
           <span id="g-fetch-help" class="help">
             Hagane fetches the public packages this repository's code uses, at the versions its manifests and lockfiles pin, so the graph reaches into them for
-            upgrade impact and advisories. Their names are sent to the public registries: list the organization's private packages in its settings first. Turning
+            upgrade impact and advisories. Their names are sent to the public registries: list the organization's private packages
+            <RouterLink v-if="isOrg" :to="orgSettingsLink(repoRef.owner, 'code-graph')">in its settings</RouterLink><template v-else>in its settings</template> first. Turning
             this off stops new fetches; what was fetched stays until no graph uses it.
           </span>
         </span>
