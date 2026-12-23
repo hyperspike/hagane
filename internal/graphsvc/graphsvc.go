@@ -121,7 +121,8 @@ func (s *Service) Report(ctx context.Context, r server.GraphRepo, branch string,
 // Node is one node of the branch's graph with up to limit edges each way.
 //
 // dep, when set, names a dependency version's graph to read instead.
-func (s *Service) Node(ctx context.Context, r server.GraphRepo, branch, dep, key string, limit int) (api.GraphNodeDetail, error) {
+func (s *Service) Node(ctx context.Context, r server.GraphRepo, key string, p api.GetGraphNodeParams) (api.GraphNodeDetail, error) {
+	branch, dep, limit := p.Ref, p.Dependency, p.Limit
 	cr, err := read(r, branch, dep)
 	if err != nil {
 		return api.GraphNodeDetail{}, err
@@ -156,6 +157,13 @@ func (s *Service) Node(ctx context.Context, r server.GraphRepo, branch, dep, key
 			e.Resolved = node(*u.Resolved)
 		}
 		out.ExternalUses = append(out.ExternalUses, e)
+	}
+	if p.IncludeSource {
+		ns := []api.GraphNode{out.Node}
+		if out.SourceNote, err = s.inlineSource(ctx, r, cr, g, p.SourceChars, ns, true); err != nil {
+			return api.GraphNodeDetail{}, err
+		}
+		out.Node = ns[0]
 	}
 	if dep == "" {
 		w, err := s.within(ctx, r, g.Ref, d.Node)

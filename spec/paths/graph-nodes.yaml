@@ -20,6 +20,8 @@ get:
   parameters:
     - $ref: '../openapi.yaml#/components/parameters/GraphBranchParam'
     - $ref: '../openapi.yaml#/components/parameters/GraphDependencyParam'
+    - $ref: '../openapi.yaml#/components/parameters/GraphIncludeSourceParam'
+    - $ref: '../openapi.yaml#/components/parameters/GraphSourceCharsParam'
     - name: q
       in: query
       required: true

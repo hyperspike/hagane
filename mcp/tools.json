@@ -2693,6 +2693,11 @@
           "description": "An `ETag` from an earlier read; 304 when it still holds.",
           "type": "string"
         },
+        "include_source": {
+          "default": false,
+          "description": "Also return each node's source, as getGraphSource does, so no second call is needed; a node whose source can't be read comes without it, and `source_note` says why.",
+          "type": "boolean"
+        },
         "kind": {
           "description": "Only these node kinds, such as function, method, class or file. Repeat it for several.",
           "items": {
@@ -2734,6 +2739,13 @@
         "repo": {
           "pattern": "^[A-Za-z0-9._-]{1,100}$",
           "type": "string"
+        },
+        "source_chars": {
+          "default": 8000,
+          "description": "With `include_source`: the most characters of source across all the nodes, spent best match first.",
+          "maximum": 50000,
+          "minimum": 200,
+          "type": "integer"
         }
       },
       "required": [
@@ -2758,6 +2770,10 @@
         "if_none_match": {
           "in": "header",
           "name": "If-None-Match"
+        },
+        "include_source": {
+          "in": "query",
+          "name": "include_source"
         },
         "kind": {
           "in": "query",
@@ -2786,6 +2802,10 @@
         "repo": {
           "in": "path",
           "name": "repo"
+        },
+        "source_chars": {
+          "in": "query",
+          "name": "source_chars"
         }
       },
       "id": "findGraphNodes",
@@ -3795,6 +3815,11 @@
           "description": "An `ETag` from an earlier read; 304 when it still holds.",
           "type": "string"
         },
+        "include_source": {
+          "default": false,
+          "description": "Also return each node's source, as getGraphSource does, so no second call is needed; a node whose source can't be read comes without it, and `source_note` says why.",
+          "type": "boolean"
+        },
         "key": {
           "description": "A node's key, from a report or another node. Keys are opaque and belong to one branch's graph.",
           "maxLength": 255,
@@ -3821,6 +3846,13 @@
         "repo": {
           "pattern": "^[A-Za-z0-9._-]{1,100}$",
           "type": "string"
+        },
+        "source_chars": {
+          "default": 8000,
+          "description": "With `include_source`: the most characters of source across all the nodes, spent best match first.",
+          "maximum": 50000,
+          "minimum": 200,
+          "type": "integer"
         }
       },
       "required": [
@@ -3846,6 +3878,10 @@
           "in": "header",
           "name": "If-None-Match"
         },
+        "include_source": {
+          "in": "query",
+          "name": "include_source"
+        },
         "key": {
           "in": "path",
           "name": "key"
@@ -3865,6 +3901,10 @@
         "repo": {
           "in": "path",
           "name": "repo"
+        },
+        "source_chars": {
+          "in": "query",
+          "name": "source_chars"
         }
       },
       "id": "getGraphNode",
@@ -11678,6 +11718,11 @@
           "description": "Rank Markdown, HTML and CSS sections like code instead of below it.",
           "type": "boolean"
         },
+        "include_source": {
+          "default": false,
+          "description": "Also return each node's source, as getGraphSource does, so no second call is needed; a node whose source can't be read comes without it, and `source_note` says why.",
+          "type": "boolean"
+        },
         "kind": {
           "description": "Only these node kinds, such as function, method, struct or interface. Repeat it for several.",
           "items": {
@@ -11719,6 +11764,13 @@
         "repo": {
           "pattern": "^[A-Za-z0-9._-]{1,100}$",
           "type": "string"
+        },
+        "source_chars": {
+          "default": 8000,
+          "description": "With `include_source`: the most characters of source across all the nodes, spent best match first.",
+          "maximum": 50000,
+          "minimum": 200,
+          "type": "integer"
         }
       },
       "required": [
@@ -11743,6 +11795,10 @@
         "include_docs": {
           "in": "query",
           "name": "include_docs"
+        },
+        "include_source": {
+          "in": "query",
+          "name": "include_source"
         },
         "kind": {
           "in": "query",
@@ -11771,6 +11827,10 @@
         "repo": {
           "in": "path",
           "name": "repo"
+        },
+        "source_chars": {
+          "in": "query",
+          "name": "source_chars"
         }
       },
       "id": "searchGraphSemantic",

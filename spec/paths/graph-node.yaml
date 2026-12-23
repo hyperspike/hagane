@@ -24,6 +24,8 @@ get:
       description: A branch name; empty is the default branch.
       schema: {type: string, maxLength: 255}
     - $ref: '../openapi.yaml#/components/parameters/GraphDependencyParam'
+    - $ref: '../openapi.yaml#/components/parameters/GraphIncludeSourceParam'
+    - $ref: '../openapi.yaml#/components/parameters/GraphSourceCharsParam'
     - name: limit
       in: query
       description: The most edges to return each way.

@@ -65,6 +65,11 @@ func (s *Service) Find(ctx context.Context, r server.GraphRepo, p api.FindGraphN
 		// Approximate matches, and only they, carry a similarity.
 		out.Approximate = out.Approximate || n.Similarity != nil
 	}
+	if p.IncludeSource {
+		if out.SourceNote, err = s.inlineSource(ctx, r, c, g, p.SourceChars, out.Nodes, false); err != nil {
+			return api.GraphNodeList{}, err
+		}
+	}
 	return out, nil
 }
 
@@ -309,4 +314,28 @@ func (s *Service) readFile(ctx context.Context, commit, path string) (string, er
 		return "", &codegraph.ErrSourceUnavailable{Msg: fmt.Sprintf("%s is not text", path)}
 	}
 	return string(b), nil
+}
+
+// inlineSource sets each of ns's source, as Codeboard's include_source
+// did, within one budget of chars spent in order, and says why any came
+// without. A listing's file nodes get none, unless files: one file would
+// spend the budget meant for its declarations.
+func (s *Service) inlineSource(ctx context.Context, r server.GraphRepo, c callerRef, g codegraph.Graph, chars int,
+	ns []api.GraphNode, files bool) (string, error) {
+	keys := make([]string, 0, len(ns))
+	for _, n := range ns {
+		if n.Kind != "file" || files {
+			keys = append(keys, n.Key)
+		}
+	}
+	src, note, err := s.graph.NodeSources(s.withRepo(ctx, r), c.Caller, c.ref, g.ID, keys, chars)
+	if err != nil {
+		return "", c.mapErr(err)
+	}
+	for i := range ns {
+		if t, ok := src[ns[i].Key]; ok {
+			ns[i].Source = api.GraphInlineSource{StartLine: max(t.Start, 1), EndLine: max(t.End, 1), Text: t.Text, Truncated: t.Truncated}
+		}
+	}
+	return note, nil
 }

@@ -66,6 +66,23 @@ func TestGraphDrawing(t *testing.T) {
 	})
 	buildAll(t, h, svc)
 	bob := h.as(fixture.TokenBob)
+	// include_source: the declarations' text, read from git, in the
+	// listing; a budget too small for more than one leaves the rest out.
+	yes := true
+	f, err := bob.FindGraphNodesWithResponse(ctx, "acme", "widgets", &client.FindGraphNodesParams{Q: "Run", IncludeSource: &yes})
+	want(t, "find with source", f, err, 200)
+	i := slices.IndexFunc(f.JSON200.Nodes, func(n client.GraphNode) bool { return n.Name == "Run" })
+	if i < 0 || f.JSON200.Nodes[i].Source == nil || !strings.Contains(f.JSON200.Nodes[i].Source.Text, "func Run() { Clean() }") {
+		t.Fatalf("find with source: %+v", f.JSON200.Nodes)
+	}
+	n, err := bob.GetGraphNodeWithResponse(ctx, "acme", "widgets", f.JSON200.Nodes[i].Key, &client.GetGraphNodeParams{IncludeSource: &yes})
+	want(t, "node with source", n, err, 200)
+	if n.JSON200.Node.Source == nil || !strings.Contains(n.JSON200.Node.Source.Text, "func Run()") {
+		t.Fatalf("node with source: %+v", n.JSON200.Node)
+	}
+	if n, err = bob.GetGraphNodeWithResponse(ctx, "acme", "widgets", f.JSON200.Nodes[i].Key, nil); err != nil || n.JSON200.Node.Source != nil {
+		t.Fatalf("node without source: %v %+v", err, n.JSON200.Node)
+	}
 	l, err := bob.GetGraphLayoutWithResponse(ctx, "acme", "widgets", nil)
 	want(t, "layout before analytics", l, err, 200)
 	if !l.JSON200.AnalyticsPending || len(l.JSON200.Nodes) != 0 {

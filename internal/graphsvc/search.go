@@ -97,6 +97,12 @@ func (s *Service) Semantic(ctx context.Context, r server.GraphRepo, p api.Search
 	if err != nil {
 		return api.GraphSearchResult{}, mapErr(err)
 	}
-	return api.GraphSearchResult{Ref: g.Ref, CommitId: g.HeadCommit, Nodes: nodes(ns), Model: meta.Model,
-		MinSimilarity: meta.MinSimilarity, PendingEmbeddings: meta.Pending}, nil
+	out := api.GraphSearchResult{Ref: g.Ref, CommitId: g.HeadCommit, Nodes: nodes(ns), Model: meta.Model,
+		MinSimilarity: meta.MinSimilarity, PendingEmbeddings: meta.Pending}
+	if p.IncludeSource {
+		if out.SourceNote, err = s.inlineSource(ctx, r, c, g, p.SourceChars, out.Nodes, false); err != nil {
+			return api.GraphSearchResult{}, err
+		}
+	}
+	return out, nil
 }

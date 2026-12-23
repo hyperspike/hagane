@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/hyperspike/hagane/internal/api"
 	"github.com/hyperspike/hagane/internal/codeboard/codegraph"
 	"github.com/hyperspike/hagane/internal/codeboard/testdb"
 	"github.com/hyperspike/hagane/internal/graphsvc"
@@ -41,7 +42,7 @@ func TestGraphService(t *testing.T) {
 		t.Fatalf("report: %+v", rep)
 	}
 
-	d, err := svc.Node(ctx, repo(payments), "main", "", "lib.go::Run", 1)
+	d, err := svc.Node(ctx, repo(payments), "lib.go::Run", api.GetGraphNodeParams{Ref: "main", Limit: 1})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -50,7 +51,7 @@ func TestGraphService(t *testing.T) {
 	if d.Node.Key != "lib.go::Run" || d.CommitId != c1 || len(d.Neighbors) != 2 || !d.MoreIncoming || d.MoreOutgoing {
 		t.Fatalf("node: %+v", d)
 	}
-	if d, err = svc.Node(ctx, repo(payments), "main", "", "lib.go::Run", 50); err != nil || len(d.Neighbors) != 3 || d.MoreIncoming {
+	if d, err = svc.Node(ctx, repo(payments), "lib.go::Run", api.GetGraphNodeParams{Ref: "main", Limit: 50}); err != nil || len(d.Neighbors) != 3 || d.MoreIncoming {
 		t.Fatalf("node, all edges: %+v %v", d, err)
 	}
 
@@ -65,7 +66,7 @@ func TestGraphService(t *testing.T) {
 		"a branch with no graph":     {payments, "dev", "lib.go::Run", server.ErrNoGraph},
 		"a repo the graph never saw": {"acme/data/warehouse", "main", "lib.go::Run", server.ErrNoGraph},
 	} {
-		if _, err := svc.Node(ctx, repo(c.repo), c.branch, "", c.node, 10); !errors.Is(err, c.want) {
+		if _, err := svc.Node(ctx, repo(c.repo), c.node, api.GetGraphNodeParams{Ref: c.branch, Limit: 10}); !errors.Is(err, c.want) {
 			t.Errorf("%s: %v, want %v", name, err, c.want)
 		}
 	}

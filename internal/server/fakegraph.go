@@ -86,7 +86,8 @@ func (g *FakeGraph) Report(_ context.Context, repo GraphRepo, branch string, _ b
 
 // Node answers as codegraph.Service.Node does: up to limit edges each way,
 // extracted before inferred, the busiest neighbours first.
-func (g *FakeGraph) Node(_ context.Context, repo GraphRepo, branch, _, key string, limit int) (api.GraphNodeDetail, error) {
+func (g *FakeGraph) Node(_ context.Context, repo GraphRepo, key string, p api.GetGraphNodeParams) (api.GraphNodeDetail, error) {
+	branch, limit := p.Ref, p.Limit
 	d, err := g.get(repo, branch)
 	if err != nil {
 		return api.GraphNodeDetail{}, err
