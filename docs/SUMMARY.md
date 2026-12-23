@@ -17,6 +17,8 @@
 - [Activity feed](design/activity.md)
 - [Collaboration](design/collaboration.md)
 - [Stacked pull requests](design/stacks.md)
+- [Importers](design/importers.md)
+- [Confidential issues](design/confidential-issues.md)
 
 # Research
 

@@ -56,7 +56,7 @@ All three were fixed on 2026-12-22.
 | Collaboration | Email; issue and PR templates; attachments ([design](../design/collaboration.md)). Closing keywords and cross-references (00102), notifications and mentions (00103) are built |
 | Code | Creating and editing files in the browser (the git layer already has `CommitFiles`); releases; LFS; archives |
 | Access | Users' SSH keys and deploy keys |
-| Migration | Importers from Forgejo, Gitea and GitHub |
+| Migration | Importers from GitHub, GitLab, Gitea and Forgejo ([design](../design/importers.md)) |
 | Actions | Reusable workflows (`uses:` on a job is refused); triggers for issues, releases, `workflow_run` and `repository_dispatch`; showing step summaries, which are stored but not served |
 
 For comparison, reusable workflows run as separate jobs since [Forgejo 15](https://forgejo.org/2026-04-release-v15-0/) and [Gitea 1.27](https://blog.gitea.com/release-of-1.27.0/). Job summaries came with Gitea 1.27 and [Forgejo 17](https://forgejo.org/2026-10-release-v17-0/).
@@ -73,7 +73,7 @@ For comparison, reusable workflows run as separate jobs since [Forgejo 15](https
 
 1. The three "fix first" items (done).
 2. Notifications, with mentions and cross-references, since they share the same parsing.
-3. Importers. Without them nobody can move to Hagane.
+3. Importers. Without them nobody can move to Hagane. GitHub first, then GitLab. They depend on confidential issues and on changes in gitdb (decided 2026-12-23).
 4. Reusable workflows, then web editing and releases.
 
 **Decided 2026-12-23: nested teams, not nested orgs.** Teams nest up to 8 deep within an org, and a team's members hold the repo roles of the teams above it. Their reviews count as those teams' too (00101); ruleset bypass stays with a team's direct members. The hierarchy stays enterprise > org > repo, because nested orgs would complicate tenancy, permission inheritance and URLs. The cost is GitLab's subgroups: folders of repos with their own admins.
@@ -87,6 +87,6 @@ For comparison, reusable workflows run as separate jobs since [Forgejo 15](https
 ## Open questions
 
 1. Nested groups: nest orgs, nest teams, or neither? (Teams, which were already built.)
-2. Should confidential issues be a flag on an issue, or a separate security-report flow?
+2. Should confidential issues be a flag on an issue, or a separate security-report flow? (A flag, as in GitLab, decided 2026-12-23: [design](../design/confidential-issues.md).)
 3. Which webhook shape comes first, GitHub's or Gitea's? (Both were built.)
 4. Should the inventory track Gitea as well as Forgejo from now on?
