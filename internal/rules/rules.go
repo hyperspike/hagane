@@ -14,6 +14,7 @@ package rules
 
 import (
 	"encoding/json"
+	"fmt"
 	"slices"
 	"strings"
 )
@@ -142,6 +143,134 @@ func TierRank(t string) int {
 type TierParams struct {
 	Paths     []TierPaths   `json:"tier_paths"`
 	Approvals TierApprovals `json:"tier_approvals"`
+	// Thresholds are the graph's; what's unset is the default's.
+	Thresholds TierThresholds `json:"tier_thresholds,omitzero"`
+}
+
+// TierThresholds are the graph's figures at which a pull request is at
+// least medium or high.
+type TierThresholds struct {
+	Medium TierThreshold `json:"medium,omitzero"`
+	High   TierThreshold `json:"high,omitzero"`
+}
+
+// TierThreshold is one tier's: the tier applies once any figure is at
+// least its threshold. 0 is the default's.
+type TierThreshold struct {
+	Dependents     int `json:"dependents,omitempty"`
+	DependentFiles int `json:"dependent_files,omitempty"`
+	Communities    int `json:"communities,omitempty"`
+}
+
+// DefaultThresholds are the thresholds when no rule sets them: medium at
+// any dependent or two communities; high at 25 dependents, 10 dependent
+// files or four communities.
+var DefaultThresholds = TierThresholds{
+	Medium: TierThreshold{Dependents: 1, DependentFiles: 1, Communities: 2},
+	High:   TierThreshold{Dependents: 25, DependentFiles: 10, Communities: 4},
+}
+
+// fields are a threshold's figures, by their JSON names.
+func (t *TierThreshold) fields() []struct {
+	Name string
+	V    *int
+} {
+	return []struct {
+		Name string
+		V    *int
+	}{{"dependents", &t.Dependents}, {"dependent_files", &t.DependentFiles}, {"communities", &t.Communities}}
+}
+
+// Defaulted fills what's unset from DefaultThresholds.
+func (t TierThresholds) Defaulted() TierThresholds {
+	d := DefaultThresholds
+	for _, p := range []struct{ t, d *TierThreshold }{{&t.Medium, &d.Medium}, {&t.High, &d.High}} {
+		df := p.d.fields()
+		for i, f := range p.t.fields() {
+			if *f.V == 0 {
+				*f.V = *df[i].V
+			}
+		}
+	}
+	return t
+}
+
+// Check says what's wrong with thresholds, or "" when nothing is: each is
+// positive, and, with the defaults filled in, medium's is at most high's.
+func (t TierThresholds) Check() string {
+	for _, tt := range []struct {
+		tier string
+		t    *TierThreshold
+	}{{TierMedium, &t.Medium}, {TierHigh, &t.High}} {
+		for _, f := range tt.t.fields() {
+			if *f.V < 0 {
+				return fmt.Sprintf("tier_thresholds' %s %s is a positive number", tt.tier, f.Name)
+			}
+		}
+	}
+	d := t.Defaulted()
+	hf := d.High.fields()
+	for i, f := range d.Medium.fields() {
+		if *f.V > *hf[i].V {
+			return fmt.Sprintf("tier_thresholds' medium %s (%d) is above high's (%d)", f.Name, *f.V, *hf[i].V)
+		}
+	}
+	return ""
+}
+
+// Merge combines two rules' thresholds as Thresholds does, the lower of
+// each with what's unset counting as the default's; what's left at the
+// default's is unset.
+func (t TierThresholds) Merge(o TierThresholds) TierThresholds {
+	a, b, d := t.Defaulted(), o.Defaulted(), DefaultThresholds
+	for _, p := range []struct{ a, b, d *TierThreshold }{{&a.Medium, &b.Medium, &d.Medium}, {&a.High, &b.High, &d.High}} {
+		bf, df := p.b.fields(), p.d.fields()
+		for i, f := range p.a.fields() {
+			if *f.V = min(*f.V, *bf[i].V); *f.V == *df[i].V {
+				*f.V = 0
+			}
+		}
+	}
+	return a
+}
+
+// AppliedThresholds are the thresholds for a merge, and the ruleset each
+// came from, by tier and figure (absent: the default's).
+type AppliedThresholds struct {
+	TierThresholds
+	From map[string]map[string]string
+}
+
+// Thresholds combine the rules' thresholds: each rule's unset ones are the
+// default's, and the lowest of each wins. A value comes from the first
+// rule that sets it to the lowest; when none sets it, it's the default's.
+// With no rules, they are all the default's.
+func Thresholds(rs []TierRule) AppliedThresholds {
+	out := AppliedThresholds{TierThresholds: DefaultThresholds,
+		From: map[string]map[string]string{TierMedium: {}, TierHigh: {}}}
+	for n, r := range rs {
+		d, set := r.Params.Thresholds.Defaulted(), r.Params.Thresholds
+		for _, p := range []struct {
+			tier         string
+			out, d, mine *TierThreshold
+		}{{TierMedium, &out.Medium, &d.Medium, &set.Medium}, {TierHigh, &out.High, &d.High, &set.High}} {
+			df, mf := p.d.fields(), p.mine.fields()
+			for i, f := range p.out.fields() {
+				v, from := *df[i].V, out.From[p.tier]
+				switch {
+				case n == 0 || v < *f.V:
+					*f.V = v
+					delete(from, f.Name)
+					if *mf[i].V != 0 {
+						from[f.Name] = r.Ruleset
+					}
+				case v == *f.V && *mf[i].V != 0 && from[f.Name] == "":
+					from[f.Name] = r.Ruleset
+				}
+			}
+		}
+	}
+	return out
 }
 
 // TierPaths are the globs that set a pull request's tier to Tier at

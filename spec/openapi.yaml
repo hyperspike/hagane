@@ -1029,6 +1029,10 @@ components:
       $ref: components/rulesets.yaml#/TierPaths
     TierApprovals:
       $ref: components/rulesets.yaml#/TierApprovals
+    TierThresholds:
+      $ref: components/rulesets.yaml#/TierThresholds
+    TierThreshold:
+      $ref: components/rulesets.yaml#/TierThreshold
     StatusState:
       $ref: components/statuses.yaml#/StatusState
     CreateCommitStatus:
@@ -1047,6 +1051,10 @@ components:
       $ref: components/pulls.yaml#/ReviewTierReason
     ReviewTierGraph:
       $ref: components/pulls.yaml#/ReviewTierGraph
+    TierThresholdsFrom:
+      $ref: components/pulls.yaml#/TierThresholdsFrom
+    TierThresholdFrom:
+      $ref: components/pulls.yaml#/TierThresholdFrom
     PullTeamRef:
       $ref: components/pulls.yaml#/PullTeamRef
     SubmitPullReview:

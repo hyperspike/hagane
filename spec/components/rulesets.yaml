@@ -79,13 +79,14 @@ RulesetRule:
         request into one, whatever the repo's files say; a pull request
         merges only once each has succeeded on its head. review_tier: a
         pull request into a matching branch gets a review tier
-        (getPullReviewTier), whose floor its tier_paths set, and needs
+        (getPullReviewTier), whose floor its tier_paths set and which the
+        code graph raises at its tier_thresholds, and needs
         tier_approvals' approvals at that tier to merge; it refuses no push. Over git, creation and update are told apart
         only when gitdb runs Hagane's policy hook; without it, either
         refuses any write to a matching ref.
     parameters:
       allOf: [{$ref: '#/PullRequestRuleParameters'}]
-      description: 'The pull_request rule''s (the review fields), the required_status_checks rule''s (the check fields), the merge_queue rule''s (the queue fields), the workflow_policy rule''s (agent_approval and agent_approval_paths) or the required_workflows rule''s (workflows) or the review_tier rule''s (tier_paths, tier_approvals); no other rule has any.'
+      description: 'The pull_request rule''s (the review fields), the required_status_checks rule''s (the check fields), the merge_queue rule''s (the queue fields), the workflow_policy rule''s (agent_approval and agent_approval_paths) or the required_workflows rule''s (workflows) or the review_tier rule''s (tier_paths, tier_approvals, tier_thresholds); no other rule has any.'
       x-go-type-skip-optional-pointer: false
 PullRequestRuleParameters:
   type: object
@@ -140,6 +141,16 @@ PullRequestRuleParameters:
       allOf: [{$ref: '#/TierApprovals'}]
       x-go-type-skip-optional-pointer: false
       description: 'review_tier''s: the approvals a pull request needs to merge at each tier. The most of these and a pull_request rule''s count applies; a low pull request needs only the pull_request rule''s.'
+    tier_thresholds:
+      allOf: [{$ref: '#/TierThresholds'}]
+      x-go-type-skip-optional-pointer: false
+      description: >-
+        review_tier's: the code graph's figures at which a pull request is
+        at least medium or high. What's unset is the default's: medium at
+        1 dependent, 1 dependent file or 2 communities; high at 25
+        dependents, 10 dependent files or 4 communities. When several
+        rules apply, the lowest of each wins, a rule's unset ones counting
+        as the default's.
 TierPaths:
   type: object
   required: [tier, paths]
@@ -159,6 +170,23 @@ TierApprovals:
   properties:
     medium: {type: integer, minimum: 0, maximum: 10}
     high: {type: integer, minimum: 0, maximum: 10}
+TierThresholds:
+  type: object
+  description: 'The graph''s thresholds for medium and high. Each of medium''s is at most high''s, the defaults filled in.'
+  properties:
+    medium:
+      allOf: [{$ref: '#/TierThreshold'}]
+      x-go-type-skip-optional-pointer: false
+    high:
+      allOf: [{$ref: '#/TierThreshold'}]
+      x-go-type-skip-optional-pointer: false
+TierThreshold:
+  type: object
+  description: 'A tier''s thresholds: the tier applies once any of the pull request''s figures reaches its threshold.'
+  properties:
+    dependents: {type: integer, minimum: 1, maximum: 100000, description: 'Declarations in other files that depend on what it changes.'}
+    dependent_files: {type: integer, minimum: 1, maximum: 20, description: 'The files they are in. The graph counts at most 20.'}
+    communities: {type: integer, minimum: 1, maximum: 1000, description: 'Communities of the code it touches.'}
 RequiredWorkflow:
   type: object
   required: [repository, path, ref]

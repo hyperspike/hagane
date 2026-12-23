@@ -5846,6 +5846,8 @@ export interface components {
             tier_paths?: components["schemas"]["TierPaths"][];
             /** @description review_tier's: the approvals a pull request needs to merge at each tier. The most of these and a pull_request rule's count applies; a low pull request needs only the pull_request rule's. */
             tier_approvals?: components["schemas"]["TierApprovals"];
+            /** @description review_tier's: the code graph's figures at which a pull request is at least medium or high. What's unset is the default's: medium at 1 dependent, 1 dependent file or 2 communities; high at 25 dependents, 10 dependent files or 4 communities. When several rules apply, the lowest of each wins, a rule's unset ones counting as the default's. */
+            tier_thresholds?: components["schemas"]["TierThresholds"];
         };
         RequiredStatusCheck: {
             /** @description A commit status's context. */
@@ -5869,6 +5871,20 @@ export interface components {
         TierApprovals: {
             medium?: number;
             high?: number;
+        };
+        /** @description The graph's thresholds for medium and high. Each of medium's is at most high's, the defaults filled in. */
+        TierThresholds: {
+            medium?: components["schemas"]["TierThreshold"];
+            high?: components["schemas"]["TierThreshold"];
+        };
+        /** @description A tier's thresholds: the tier applies once any of the pull request's figures reaches its threshold. */
+        TierThreshold: {
+            /** @description Declarations in other files that depend on what it changes. */
+            dependents?: number;
+            /** @description The files they are in. The graph counts at most 20. */
+            dependent_files?: number;
+            /** @description Communities of the code it touches. */
+            communities?: number;
         };
         /** @enum {string} */
         StatusState: "pending" | "success" | "failure" | "error";
@@ -5941,7 +5957,7 @@ export interface components {
             source: "path" | "graph";
             tier: components["schemas"]["ReviewTier"];
             summary: string;
-            /** @description The ruleset whose tier_paths matched, for a path reason. */
+            /** @description The ruleset whose tier_paths matched, for a path reason; for a graph reason, the ruleset whose tier_thresholds set the threshold it met (none: the default's). */
             ruleset?: string;
             /** @description The changed paths behind it, at most 20. */
             paths?: string[];
@@ -5972,6 +5988,19 @@ export interface components {
             communities: number;
             /** @description Test files the change deletes, at most 20. */
             deleted_tests: string[];
+            /** @description The thresholds that applied, each set: the review_tier rules' combined, the lowest of each winning, and the default's where none sets one. */
+            thresholds: components["schemas"]["TierThresholds"];
+            /** @description The ruleset each threshold came from, by name; one that's absent is the default's. */
+            thresholds_from: components["schemas"]["TierThresholdsFrom"];
+        };
+        TierThresholdsFrom: {
+            medium: components["schemas"]["TierThresholdFrom"];
+            high: components["schemas"]["TierThresholdFrom"];
+        };
+        TierThresholdFrom: {
+            dependents?: string;
+            dependent_files?: string;
+            communities?: string;
         };
         PullTeamRef: {
             slug: string;
@@ -8863,14 +8892,15 @@ export interface components {
              *     request into one, whatever the repo's files say; a pull request
              *     merges only once each has succeeded on its head. review_tier: a
              *     pull request into a matching branch gets a review tier
-             *     (getPullReviewTier), whose floor its tier_paths set, and needs
+             *     (getPullReviewTier), whose floor its tier_paths set and which the
+             *     code graph raises at its tier_thresholds, and needs
              *     tier_approvals' approvals at that tier to merge; it refuses no push. Over git, creation and update are told apart
              *     only when gitdb runs Hagane's policy hook; without it, either
              *     refuses any write to a matching ref.
              * @enum {string}
              */
             type: "creation" | "update" | "deletion" | "non_fast_forward" | "agents" | "pull_request" | "required_status_checks" | "merge_queue" | "required_linear_history" | "required_signatures" | "workflow_policy" | "required_workflows" | "review_tier";
-            /** @description The pull_request rule's (the review fields), the required_status_checks rule's (the check fields), the merge_queue rule's (the queue fields), the workflow_policy rule's (agent_approval and agent_approval_paths) or the required_workflows rule's (workflows) or the review_tier rule's (tier_paths, tier_approvals); no other rule has any. */
+            /** @description The pull_request rule's (the review fields), the required_status_checks rule's (the check fields), the merge_queue rule's (the queue fields), the workflow_policy rule's (agent_approval and agent_approval_paths) or the required_workflows rule's (workflows) or the review_tier rule's (tier_paths, tier_approvals, tier_thresholds); no other rule has any. */
             parameters?: components["schemas"]["PullRequestRuleParameters"];
         };
         /** @description Exempt from this ruleset. Agents never are. */

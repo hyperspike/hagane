@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { blankForm, fromForm, summary, toForm } from "./rulesets.ts";
+import { TIER_DEFAULTS, blankForm, fromForm, summary, toForm } from "./rulesets.ts";
 import type { Ruleset } from "@/api/types";
 
 const rs = {
@@ -80,4 +80,20 @@ test("review tiers: paths by tier and approvals, both ways", () => {
     { type: "review_tier", parameters: { tier_paths: [{ tier: "high", paths: ["internal/auth/**", "go.mod"] }, { tier: "medium", paths: ["web/**", "docs/*.md"] }], tier_approvals: { medium: 0, high: 2 } } },
   ]);
   assert.deepEqual(fromForm({ ...f, tierMedium: "", tierHigh: " " }, false).rules, [{ type: "review_tier", parameters: { tier_approvals: { medium: 0, high: 2 } } }]);
+});
+
+test("review tiers: the graph's thresholds, empty when the default's", () => {
+  const r = {
+    id: "x", name: "tiers", target: "branch", enforcement: "active", source: { kind: "repo", name: "a/b" },
+    conditions: { ref_name: { include: ["~DEFAULT_BRANCH"] } }, bypass_actors: [],
+    rules: [{ type: "review_tier", parameters: { tier_approvals: { high: 2 }, tier_thresholds: { high: { dependents: 10 } } } }],
+  } as unknown as Ruleset;
+  const f = toForm(r);
+  assert.deepEqual(f.tierThresholds, { medium: { dependents: "", dependent_files: "", communities: "" }, high: { dependents: 10, dependent_files: "", communities: "" } });
+  assert.deepEqual(fromForm(f, false).rules, [{ type: "review_tier", parameters: { tier_approvals: { medium: 0, high: 2 }, tier_thresholds: { high: { dependents: 10 } } } }]);
+  f.tierThresholds.medium.communities = 3;
+  f.tierThresholds.high.dependents = "";
+  assert.deepEqual(fromForm(f, false).rules, [{ type: "review_tier", parameters: { tier_approvals: { medium: 0, high: 2 }, tier_thresholds: { medium: { communities: 3 } } } }]);
+  assert.deepEqual(blankForm(false).tierThresholds.high, { dependents: "", dependent_files: "", communities: "" });
+  assert.equal(TIER_DEFAULTS.high.dependents, 25);
 });

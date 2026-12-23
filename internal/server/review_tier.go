@@ -20,14 +20,11 @@ import (
 // its base branch set a floor by the paths it changes, and its impact on
 // the base branch's code graph can only raise it.
 
-// The graph's thresholds: medium at any dependent or two communities;
-// high at these.
-const (
-	tierHighDependents     = 25
-	tierHighDependentFiles = 10
-	tierHighCommunities    = 4
-	tierMaxPaths           = 20
-)
+// The graph's thresholds are the review_tier rules' (rules.Thresholds),
+// the defaults where none sets one.
+
+// tierMaxPaths are the most paths a reason lists.
+const tierMaxPaths = 20
 
 // tierTarget is what a pull request's tier is computed from.
 type tierTarget struct {
@@ -90,7 +87,17 @@ func (s *Server) reviewTier(ctx context.Context, t tierTarget) (tiered, error) {
 		}
 	}
 
-	// The graph raises it.
+	// The graph raises it, at the rules' thresholds.
+	th := rules.Thresholds(out.rules)
+	out.Graph.Thresholds = api.TierThresholds{Medium: thresholdAPI(th.Medium), High: thresholdAPI(th.High)}
+	from := func(tier string) api.TierThresholdFrom {
+		m := th.From[tier]
+		return api.TierThresholdFrom{Dependents: m["dependents"], DependentFiles: m["dependent_files"], Communities: m["communities"]}
+	}
+	out.Graph.ThresholdsFrom = api.TierThresholdsFrom{Medium: from(rules.TierMedium), High: from(rules.TierHigh)}
+	byGraph := func(tier, field, summary string) {
+		raise(tier, "graph", summary, th.From[tier][field], nil)
+	}
 	if len(deletedTests) > 0 {
 		out.Graph.DeletedTests = deletedTests[:min(len(deletedTests), tierMaxPaths)]
 		raise(rules.TierHigh, "graph", fmt.Sprintf("Deletes %s.", count(len(deletedTests), "test file")), "", deletedTests)
@@ -110,19 +117,27 @@ func (s *Server) reviewTier(ctx context.Context, t tierTarget) (tiered, error) {
 			}
 			g.Mode = mode
 			g.Dependents, g.DependentFiles, g.Communities = im.Dependents, len(im.DependentFiles), len(im.Communities)
-			switch {
-			case g.Dependents >= tierHighDependents:
-				raise(rules.TierHigh, "graph", fmt.Sprintf("%d declarations depend on what it changes.", g.Dependents), "", nil)
-			case g.DependentFiles >= tierHighDependentFiles:
-				raise(rules.TierHigh, "graph", fmt.Sprintf("%d files depend on what it changes.", g.DependentFiles), "", nil)
-			case g.Dependents > 0:
-				raise(rules.TierMedium, "graph", fmt.Sprintf("%s in other files %s on what it changes.", count(g.Dependents, "declaration"), verb(g.Dependents, "depend")), "", nil)
+			dependents := fmt.Sprintf("%s in other files %s on what it changes.", count(g.Dependents, "declaration"), verb(g.Dependents, "depend"))
+			files := fmt.Sprintf("%s %s on what it changes.", count(g.DependentFiles, "file"), verb(g.DependentFiles, "depend"))
+			communities := fmt.Sprintf("It touches %d communities of the code.", g.Communities)
+			if g.Communities == 1 {
+				communities = "It touches 1 community of the code."
+			}
+			switch hi, md := th.High, th.Medium; {
+			case g.Dependents >= hi.Dependents:
+				byGraph(rules.TierHigh, "dependents", fmt.Sprintf("%s %s on what it changes.", count(g.Dependents, "declaration"), verb(g.Dependents, "depend")))
+			case g.DependentFiles >= hi.DependentFiles:
+				byGraph(rules.TierHigh, "dependent_files", files)
+			case g.Dependents >= md.Dependents:
+				byGraph(rules.TierMedium, "dependents", dependents)
+			case g.DependentFiles >= md.DependentFiles:
+				byGraph(rules.TierMedium, "dependent_files", files)
 			}
 			switch {
-			case g.Communities >= tierHighCommunities:
-				raise(rules.TierHigh, "graph", fmt.Sprintf("It touches %d communities of the code.", g.Communities), "", nil)
-			case g.Communities >= 2:
-				raise(rules.TierMedium, "graph", fmt.Sprintf("It touches %d communities of the code.", g.Communities), "", nil)
+			case g.Communities >= th.High.Communities:
+				byGraph(rules.TierHigh, "communities", communities)
+			case g.Communities >= th.Medium.Communities:
+				byGraph(rules.TierMedium, "communities", communities)
 			}
 		}
 		// A build of either branch still to come can change it.
@@ -145,6 +160,10 @@ func (s *Server) reviewTier(ctx context.Context, t tierTarget) (tiered, error) {
 		return rules.TierRank(string(b.Tier)) - rules.TierRank(string(a.Tier))
 	})
 	return out, nil
+}
+
+func thresholdAPI(t rules.TierThreshold) *api.TierThreshold {
+	return &api.TierThreshold{Dependents: t.Dependents, DependentFiles: t.DependentFiles, Communities: t.Communities}
 }
 
 // testPath says a path is a test file, by the conventions of the

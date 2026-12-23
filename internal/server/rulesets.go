@@ -95,13 +95,13 @@ func onlyParams(p api.PullRequestRuleParameters, rule string) error {
 		rules.MergeQueue:           p.MergeMethod != nil || p.MaxEntriesToBuild != 0 || p.CheckResponseTimeoutMinutes != 0,
 		rules.WorkflowPolicy:       p.AgentApproval != nil || len(p.AgentApprovalPaths) > 0,
 		rules.RequiredWorkflows:    len(p.Workflows) > 0,
-		rules.ReviewTier:           len(p.TierPaths) > 0 || p.TierApprovals != nil,
+		rules.ReviewTier:           len(p.TierPaths) > 0 || p.TierApprovals != nil || p.TierThresholds != nil,
 	}
 	for r, on := range set {
 		if on && r != rule {
 			return invalid("rules", "a pull_request rule takes the review parameters, required_status_checks the check ones, "+
 				"merge_queue the queue ones, workflow_policy the agent_approval ones, required_workflows workflows and review_tier "+
-				"tier_paths and tier_approvals")
+				"tier_paths, tier_approvals and tier_thresholds")
 		}
 	}
 	return nil
@@ -156,14 +156,42 @@ func tierParamsAPI(p rules.TierParams) *api.PullRequestRuleParameters {
 	for _, tp := range p.Paths {
 		out.TierPaths = append(out.TierPaths, api.TierPaths{Tier: api.TierPathsTier(tp.Tier), Paths: tp.Paths})
 	}
+	if t := p.Thresholds; t != (rules.TierThresholds{}) {
+		out.TierThresholds = &api.TierThresholds{}
+		if t.Medium != (rules.TierThreshold{}) {
+			out.TierThresholds.Medium = &api.TierThreshold{Dependents: t.Medium.Dependents, DependentFiles: t.Medium.DependentFiles,
+				Communities: t.Medium.Communities}
+		}
+		if t.High != (rules.TierThreshold{}) {
+			out.TierThresholds.High = &api.TierThreshold{Dependents: t.High.Dependents, DependentFiles: t.High.DependentFiles,
+				Communities: t.High.Communities}
+		}
+	}
 	return out
 }
 
-// tierParams are a review_tier rule's: globs per tier, and approvals.
+// tierNothing refuses a review_tier rule with no parameters.
+const tierNothing = "review_tier sets one or more of parameters.tier_paths, parameters.tier_approvals and parameters.tier_thresholds"
+
+// tierParams are a review_tier rule's: globs per tier, approvals, and
+// the graph's thresholds.
 func tierParams(p api.PullRequestRuleParameters) (rules.TierParams, error) {
 	out := rules.TierParams{Paths: []rules.TierPaths{}}
 	if p.TierApprovals != nil {
 		out.Approvals = rules.TierApprovals{Medium: p.TierApprovals.Medium, High: p.TierApprovals.High}
+	}
+	if t := p.TierThresholds; t != nil {
+		if t.Medium != nil {
+			out.Thresholds.Medium = rules.TierThreshold{Dependents: t.Medium.Dependents, DependentFiles: t.Medium.DependentFiles,
+				Communities: t.Medium.Communities}
+		}
+		if t.High != nil {
+			out.Thresholds.High = rules.TierThreshold{Dependents: t.High.Dependents, DependentFiles: t.High.DependentFiles,
+				Communities: t.High.Communities}
+		}
+		if msg := out.Thresholds.Check(); msg != "" {
+			return out, invalid("rules", msg)
+		}
 	}
 	for _, tp := range p.TierPaths {
 		if !tp.Tier.Valid() {
@@ -176,8 +204,8 @@ func tierParams(p api.PullRequestRuleParameters) (rules.TierParams, error) {
 		}
 		out.Paths = append(out.Paths, rules.TierPaths{Tier: string(tp.Tier), Paths: tp.Paths})
 	}
-	if len(out.Paths) == 0 && out.Approvals == (rules.TierApprovals{}) {
-		return out, invalid("rules", "review_tier sets parameters.tier_paths, parameters.tier_approvals or both")
+	if len(out.Paths) == 0 && out.Approvals == (rules.TierApprovals{}) && out.Thresholds == (rules.TierThresholds{}) {
+		return out, invalid("rules", tierNothing)
 	}
 	return out, nil
 }
@@ -410,7 +438,7 @@ func (f *rulesetFields) set(ctx context.Context, l layer, cond *api.RulesetCondi
 				ps.Policy = &p
 			case rules.ReviewTier:
 				if r.Parameters == nil {
-					return invalid("rules", "review_tier sets parameters.tier_paths, parameters.tier_approvals or both")
+					return invalid("rules", tierNothing)
 				}
 				if err := onlyParams(*r.Parameters, rules.ReviewTier); err != nil {
 					return err
@@ -423,6 +451,7 @@ func (f *rulesetFields) set(ctx context.Context, l layer, cond *api.RulesetCondi
 					p.Paths = append(ps.Tiers.Paths, p.Paths...)
 					p.Approvals = rules.TierApprovals{Medium: max(p.Approvals.Medium, ps.Tiers.Approvals.Medium),
 						High: max(p.Approvals.High, ps.Tiers.Approvals.High)}
+					p.Thresholds = p.Thresholds.Merge(ps.Tiers.Thresholds)
 				}
 				ps.Tiers = &p
 			default:

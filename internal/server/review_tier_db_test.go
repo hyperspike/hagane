@@ -2,6 +2,7 @@ package server_test
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/hyperspike/hagane/client"
@@ -86,6 +87,54 @@ func TestReviewTiers(t *testing.T) {
 	}
 	if tr := tier(clean); tr.Approvals != 1 {
 		t.Fatalf("clean approved: %+v", tr)
+	}
+
+	// The default thresholds, from no ruleset.
+	if th := tr.Graph.Thresholds; th.High == nil || *th.High.Dependents != 25 || *th.High.DependentFiles != 10 || *th.High.Communities != 4 ||
+		th.Medium == nil || *th.Medium.Dependents != 1 || *th.Medium.Communities != 2 || tr.Graph.ThresholdsFrom.High.Dependents != nil ||
+		tr.Reasons[0].Ruleset != nil {
+		t.Fatalf("clean's thresholds: %+v %+v", th, tr.Graph.ThresholdsFrom)
+	}
+
+	// Thresholds are checked.
+	thresholds := func(name string, th client.TierThresholds) (*client.CreateRepoRulesetResponse, error) {
+		return alice.CreateRepoRulesetWithResponse(ctx, "acme", "widgets", client.CreateRuleset{Name: name,
+			Conditions: client.RulesetConditions{RefName: client.PatternCondition{Include: []string{"~DEFAULT_BRANCH"}}},
+			Rules:      []client.RulesetRule{{Type: client.RuleReviewTier, Parameters: &client.PullRequestRuleParameters{TierThresholds: &th}}}})
+	}
+	r, err := thresholds("bad", client.TierThresholds{Medium: &client.TierThreshold{Communities: ptr(5)}})
+	want(t, "medium above high", r, err, 400)
+	if !strings.Contains(string(r.Body), "medium communities (5) is above high's (4)") {
+		t.Fatalf("medium above high: %s", r.Body)
+	}
+	r, err = thresholds("bad", client.TierThresholds{High: &client.TierThreshold{Dependents: ptr(0)}})
+	want(t, "a zero threshold", r, err, 400)
+
+	// A ruleset's thresholds raise clean to high; a looser one's don't
+	// lower it, the lowest of each winning.
+	r, err = thresholds("strict", client.TierThresholds{High: &client.TierThreshold{Dependents: ptr(1)}})
+	want(t, "strict", r, err, 201)
+	strict := r.JSON201.Id
+	if p := r.JSON201.Rules[0].Parameters; p.TierThresholds == nil || p.TierThresholds.High == nil || *p.TierThresholds.High.Dependents != 1 ||
+		p.TierThresholds.Medium != nil {
+		t.Fatalf("strict's rule: %+v", p.TierThresholds)
+	}
+	r, err = thresholds("loose", client.TierThresholds{High: &client.TierThreshold{Dependents: ptr(1000), Communities: ptr(9)}})
+	want(t, "loose", r, err, 201)
+	loose := r.JSON201.Id
+	tr = tier(clean)
+	if tr.Tier != client.TierHigh || tr.Reasons[0].Source != client.TierByGraph || tr.Reasons[0].Ruleset == nil ||
+		*tr.Reasons[0].Ruleset != "strict" || *tr.Graph.Thresholds.High.Dependents != 1 || *tr.Graph.Thresholds.High.Communities != 4 ||
+		tr.Graph.ThresholdsFrom.High.Dependents == nil || *tr.Graph.ThresholdsFrom.High.Dependents != "strict" ||
+		tr.Graph.ThresholdsFrom.High.Communities != nil || tr.RequiredApprovals != 2 {
+		t.Fatalf("clean, strict: %+v", tr)
+	}
+	for _, id := range []client.RulesetIDParam{strict, loose} {
+		d, err := alice.DeleteRepoRulesetWithResponse(ctx, "acme", "widgets", id)
+		want(t, "delete", d, err, 204)
+	}
+	if tr := tier(clean); tr.Tier != client.TierMedium {
+		t.Fatalf("clean again: %+v", tr)
 	}
 
 	// The paths set the floor.

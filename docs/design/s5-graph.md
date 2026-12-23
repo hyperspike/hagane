@@ -140,16 +140,20 @@ A pull request's **review tier** is `low`, `medium` or `high` (architecture §5,
 - **Path rules are a ruleset rule,** `review_tier`, on the base branch:
   - `tier_paths`: globs per tier, as `agent_approval_paths` has them (`*` within a segment, `**` across). The floor is the highest tier whose globs match a changed path; with none, it's `low`.
   - `tier_approvals`: the approvals a `medium` or `high` pull request needs to merge. Approval counts combine by max: a tier's count raises a `pull_request` rule's count and never lowers it, and a `low` pull request needs only the `pull_request` rule's.
-- **The graph raises,** from the pull request's impact on the base branch's graph:
-  - `medium` when a declaration in another file depends on what it changes, or the change touches two or more communities;
-  - `high` at 25 or more dependents, 10 or more dependent files, or four or more communities, or when the change deletes a test file.
-  
+  - `tier_thresholds`: the graph's thresholds, below. Each is optional, and an unset one is the default's.
+- **The graph raises,** from the pull request's impact on the base branch's graph. A tier applies once any of its thresholds is met. The defaults are:
+  - `medium` at 1 dependent (a declaration in another file that depends on what it changes), 1 dependent file, or 2 communities;
+  - `high` at 25 dependents, 10 dependent files, or 4 communities.
+
+  Deleting a test file is always `high`. Thresholds are whole numbers from 1, and each of `medium`'s is at most `high`'s, the defaults filled in; otherwise the ruleset is refused with a 400. The graph counts at most 20 dependent files, so a threshold for them is at most 20.
+
   Nodes don't record what's exported, so "an exported symbol changed" is counted as a dependent in another file.
+- **Thresholds combine stricter-wins,** like approvals and workflow policies. Each applicable rule's unset thresholds count as the defaults, and the lowest of each figure wins. So one ruleset can lower a threshold, but raising one needs every applicable ruleset to raise it. Two `review_tier` rules in one ruleset combine the same way. Evaluate-mode rulesets count, as they do for the floor.
 - **Reading it:** `getPullReviewTier` (`repo.pulls.read`; agents may call it, and it's an MCP tool). It returns:
   - the tier and the floor;
   - `rulesets`, naming the rules that apply. It's always computed, and is advisory when `rulesets` is empty;
   - the reasons, highest first, with at most 20 paths each and a `paths_count`;
-  - the graph's figures, with a `state`: `used`, `not_built`, `building` (a build of the base or head is still to come, so the tier may change) or `failed`, with the build's error;
+  - the graph's figures and the `thresholds` that applied, with `thresholds_from` naming the ruleset each came from (none: the default). A graph reason names the ruleset whose threshold it met. It also gives a `state`: `used`, `not_built`, `building` (a build of the base or head is still to come, so the tier may change) or `failed`, with the build's error;
   - `required_approvals`, and `approvals`, counted by the same code as the merge check.
 - **Using it:**
   - Merging enforces `tier_approvals`, as a `review_tier` merge blocker.

@@ -422,7 +422,7 @@ ReviewTierReason:
       x-enum-varnames: [TierByPath, TierByGraph]
     tier: {$ref: '#/ReviewTier'}
     summary: {type: string}
-    ruleset: {type: string, description: 'The ruleset whose tier_paths matched, for a path reason.'}
+    ruleset: {type: string, description: 'The ruleset whose tier_paths matched, for a path reason; for a graph reason, the ruleset whose tier_thresholds set the threshold it met (none: the default''s).'}
     paths:
       type: array
       maxItems: 20
@@ -431,7 +431,7 @@ ReviewTierReason:
     paths_count: {type: integer, minimum: 0, description: 'How many there are in all.'}
 ReviewTierGraph:
   type: object
-  required: [state, dependents, dependent_files, communities, deleted_tests]
+  required: [state, dependents, dependent_files, communities, deleted_tests, thresholds, thresholds_from]
   description: The graph's part in the tier.
   properties:
     state:
@@ -459,6 +459,12 @@ ReviewTierGraph:
       maxItems: 20
       items: {type: string}
       description: Test files the change deletes, at most 20.
+    thresholds:
+      allOf: [{$ref: 'rulesets.yaml#/TierThresholds'}]
+      description: 'The thresholds that applied, each set: the review_tier rules'' combined, the lowest of each winning, and the default''s where none sets one.'
+    thresholds_from:
+      allOf: [{$ref: '#/TierThresholdsFrom'}]
+      description: 'The ruleset each threshold came from, by name; one that''s absent is the default''s.'
 PullStack:
   type: object
   description: A pull request's stack (getPullStack).
@@ -539,3 +545,15 @@ StackStop:
     number: {type: integer, format: int64}
     code: {type: string, description: 'As mergePull''s 409 would say: merge_conflict, base_moved and so on.'}
     detail: {type: string}
+TierThresholdsFrom:
+  type: object
+  required: [medium, high]
+  properties:
+    medium: {$ref: '#/TierThresholdFrom'}
+    high: {$ref: '#/TierThresholdFrom'}
+TierThresholdFrom:
+  type: object
+  properties:
+    dependents: {type: string}
+    dependent_files: {type: string}
+    communities: {type: string}

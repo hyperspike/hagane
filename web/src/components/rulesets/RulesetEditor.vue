@@ -9,7 +9,7 @@ import Icon from "@/components/Icon.vue";
 import Loading from "@/components/Loading.vue";
 import { useLoad } from "@/lib/load";
 import { failure } from "@/lib/mutate";
-import { RULES, blankForm, fromForm, toForm, type RulesetForm } from "@/lib/rulesets";
+import { RULES, TIER_DEFAULTS, TIER_FIGURES, blankForm, fromForm, toForm, type RulesetForm } from "@/lib/rulesets";
 import type { RulesetScope } from "@/lib/rulesetScope";
 
 const props = defineProps<{ scope: RulesetScope; scopeKey: string; id: string; canWrite: boolean }>();
@@ -231,6 +231,27 @@ const bypassHelp = { user: "A user or bot, by login", team: "A team of the repos
                 </div>
                 <p class="help small secondary">
                   These raise a pull request rule's approvals, never lower them; a low-tier pull request needs only the pull request rule's.
+                </p>
+                <fieldset v-for="t in (['high', 'medium'] as const)" :key="t" class="plain stack-xs">
+                  <legend class="label">{{ t === "high" ? "High" : "Medium" }} when the code graph finds at least</legend>
+                  <div class="two three">
+                    <div v-for="x in TIER_FIGURES" :key="x.figure" class="field">
+                      <label :for="`re-tt-${t}-${x.figure}`">{{ x.label }}</label>
+                      <input
+                        :id="`re-tt-${t}-${x.figure}`"
+                        v-model.number="form.tierThresholds[t][x.figure]"
+                        type="number"
+                        min="1"
+                        :max="x.max"
+                        class="input narrow"
+                        :placeholder="String(TIER_DEFAULTS[t][x.figure])"
+                      />
+                    </div>
+                  </div>
+                </fieldset>
+                <p class="help small secondary">
+                  Empty is the default, shown faded. Where several rulesets set one, the lowest wins, and a ruleset that leaves one empty counts as its default.
+                  Dependent files count up to 20.
                 </p>
               </div>
               <div v-if="r.type === 'workflow_policy' && form.rules.workflow_policy" class="params stack-sm">

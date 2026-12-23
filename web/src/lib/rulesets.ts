@@ -6,6 +6,25 @@ import type { components } from "@/api/schema";
 type RequiredWorkflow = components["schemas"]["RequiredWorkflow"];
 
 type RuleType = RulesetRule["type"];
+
+/** review_tier's graph thresholds: the figures at which a pull request is at least medium or high. */
+export type TierLevel = "medium" | "high";
+export type TierFigure = "dependents" | "dependent_files" | "communities";
+export const TIER_FIGURES: { figure: TierFigure; label: string; max: number }[] = [
+  { figure: "dependents", label: "Dependents", max: 100000 },
+  { figure: "dependent_files", label: "Dependent files", max: 20 },
+  { figure: "communities", label: "Communities", max: 1000 },
+];
+/** What applies when a rule leaves a threshold empty. */
+export const TIER_DEFAULTS: Record<TierLevel, Record<TierFigure, number>> = {
+  medium: { dependents: 1, dependent_files: 1, communities: 2 },
+  high: { dependents: 25, dependent_files: 10, communities: 4 },
+};
+type Thresholds = Record<TierLevel, Record<TierFigure, number | "">>;
+const blankThresholds = (): Thresholds => ({
+  medium: { dependents: "", dependent_files: "", communities: "" },
+  high: { dependents: "", dependent_files: "", communities: "" },
+});
 export const RULES: { type: RuleType; label: string; help: string }[] = [
   { type: "pull_request", label: "Require a pull request", help: "Branches move only by merging a pull request, which must meet the settings below." },
   { type: "required_status_checks", label: "Require status checks", help: "A pull request merges only once the named checks pass on its head." },
@@ -50,6 +69,8 @@ export interface RulesetForm {
   tierHigh: string;
   tierApprovalsMedium: number;
   tierApprovalsHigh: number;
+  /** review_tier: the graph's thresholds; empty is the default's. */
+  tierThresholds: Thresholds;
   required: RequiredWorkflow[];
   bypass: BypassActor[];
 }
@@ -88,6 +109,7 @@ export function blankForm(org: boolean): RulesetForm {
     tierHigh: "",
     tierApprovalsMedium: 1,
     tierApprovalsHigh: 2,
+    tierThresholds: blankThresholds(),
     required: [{ repository: "", path: ".github/workflows/", ref: "" }],
     bypass: [],
   };
@@ -124,6 +146,10 @@ export function toForm(r: Ruleset): RulesetForm {
     tierHigh: tierPaths("high"),
     tierApprovalsMedium: rt.tier_approvals?.medium ?? (r.rules.some((x) => x.type === "review_tier") ? 0 : f.tierApprovalsMedium),
     tierApprovalsHigh: rt.tier_approvals?.high ?? (r.rules.some((x) => x.type === "review_tier") ? 0 : f.tierApprovalsHigh),
+    tierThresholds: {
+      medium: { ...f.tierThresholds.medium, ...rt.tier_thresholds?.medium },
+      high: { ...f.tierThresholds.high, ...rt.tier_thresholds?.high },
+    },
     required: rw.workflows?.length ? rw.workflows.map((w) => ({ ...w })) : f.required,
     bypass: r.bypass_actors.map((b) => ({ ...b })),
   };
@@ -161,6 +187,8 @@ export function fromForm(f: RulesetForm, org: boolean): CreateRuleset {
       };
     if (r.type === "review_tier") {
       const medium = lines(f.tierMedium), high = lines(f.tierHigh);
+      const set = (t: TierLevel) => Object.fromEntries(TIER_FIGURES.flatMap(({ figure }) => (f.tierThresholds[t][figure] === "" ? [] : [[figure, Number(f.tierThresholds[t][figure])]])));
+      const thresholds = Object.fromEntries((["medium", "high"] as const).flatMap((t) => (Object.keys(set(t)).length ? [[t, set(t)]] : [])));
       return {
         type: r.type,
         parameters: {
@@ -173,6 +201,7 @@ export function fromForm(f: RulesetForm, org: boolean): CreateRuleset {
               }
             : {}),
           tier_approvals: { medium: f.tierApprovalsMedium, high: f.tierApprovalsHigh },
+          ...(Object.keys(thresholds).length ? { tier_thresholds: thresholds } : {}),
         },
       };
     }

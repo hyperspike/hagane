@@ -5771,6 +5771,9 @@ type PullRequestRuleParameters struct {
 	// TierPaths review_tier's: the floor of a pull request's tier is the highest whose paths match a path it changes; low when none does.
 	TierPaths *[]TierPaths `json:"tier_paths,omitempty"`
 
+	// TierThresholds review_tier's: the code graph's figures at which a pull request is at least medium or high. What's unset is the default's: medium at 1 dependent, 1 dependent file or 2 communities; high at 25 dependents, 10 dependent files or 4 communities. When several rules apply, the lowest of each wins, a rule's unset ones counting as the default's.
+	TierThresholds *TierThresholds `json:"tier_thresholds,omitempty"`
+
 	// Workflows required_workflows' workflows.
 	Workflows *[]RequiredWorkflow `json:"workflows,omitempty"`
 }
@@ -6175,6 +6178,12 @@ type ReviewTierGraph struct {
 	// branch is queued or running, so the tier may change. failed: the
 	// newest build of one of them failed (build_ref, build_error).
 	State ReviewTierGraphState `json:"state"`
+
+	// Thresholds The thresholds that applied, each set: the review_tier rules' combined, the lowest of each winning, and the default's where none sets one.
+	Thresholds TierThresholds `json:"thresholds"`
+
+	// ThresholdsFrom The ruleset each threshold came from, by name; one that's absent is the default's.
+	ThresholdsFrom TierThresholdsFrom `json:"thresholds_from"`
 }
 
 // ReviewTierGraphMode As GraphImpact's.
@@ -6194,7 +6203,7 @@ type ReviewTierReason struct {
 	// PathsCount How many there are in all.
 	PathsCount *int `json:"paths_count,omitempty"`
 
-	// Ruleset The ruleset whose tier_paths matched, for a path reason.
+	// Ruleset The ruleset whose tier_paths matched, for a path reason; for a graph reason, the ruleset whose tier_thresholds set the threshold it met (none: the default's).
 	Ruleset *string                `json:"ruleset,omitempty"`
 	Source  ReviewTierReasonSource `json:"source"`
 	Summary string                 `json:"summary"`
@@ -6282,7 +6291,7 @@ type RulesetPage struct {
 
 // RulesetRule defines model for RulesetRule.
 type RulesetRule struct {
-	// Parameters The pull_request rule's (the review fields), the required_status_checks rule's (the check fields), the merge_queue rule's (the queue fields), the workflow_policy rule's (agent_approval and agent_approval_paths) or the required_workflows rule's (workflows) or the review_tier rule's (tier_paths, tier_approvals); no other rule has any.
+	// Parameters The pull_request rule's (the review fields), the required_status_checks rule's (the check fields), the merge_queue rule's (the queue fields), the workflow_policy rule's (agent_approval and agent_approval_paths) or the required_workflows rule's (workflows) or the review_tier rule's (tier_paths, tier_approvals, tier_thresholds); no other rule has any.
 	Parameters *PullRequestRuleParameters `json:"parameters,omitempty"`
 
 	// Type creation: nobody may create a matching ref. update: nobody may move
@@ -6309,7 +6318,8 @@ type RulesetRule struct {
 	// request into one, whatever the repo's files say; a pull request
 	// merges only once each has succeeded on its head. review_tier: a
 	// pull request into a matching branch gets a review tier
-	// (getPullReviewTier), whose floor its tier_paths set, and needs
+	// (getPullReviewTier), whose floor its tier_paths set and which the
+	// code graph raises at its tier_thresholds, and needs
 	// tier_approvals' approvals at that tier to merge; it refuses no push. Over git, creation and update are told apart
 	// only when gitdb runs Hagane's policy hook; without it, either
 	// refuses any write to a matching ref.
@@ -6340,7 +6350,8 @@ type RulesetRule struct {
 // request into one, whatever the repo's files say; a pull request
 // merges only once each has succeeded on its head. review_tier: a
 // pull request into a matching branch gets a review tier
-// (getPullReviewTier), whose floor its tier_paths set, and needs
+// (getPullReviewTier), whose floor its tier_paths set and which the
+// code graph raises at its tier_thresholds, and needs
 // tier_approvals' approvals at that tier to merge; it refuses no push. Over git, creation and update are told apart
 // only when gitdb runs Hagane's policy hook; without it, either
 // refuses any write to a matching ref.
@@ -6626,6 +6637,37 @@ type TierPaths struct {
 
 // TierPathsTier defines model for TierPaths.Tier.
 type TierPathsTier string
+
+// TierThreshold A tier's thresholds: the tier applies once any of the pull request's figures reaches its threshold.
+type TierThreshold struct {
+	// Communities Communities of the code it touches.
+	Communities *int `json:"communities,omitempty"`
+
+	// DependentFiles The files they are in. The graph counts at most 20.
+	DependentFiles *int `json:"dependent_files,omitempty"`
+
+	// Dependents Declarations in other files that depend on what it changes.
+	Dependents *int `json:"dependents,omitempty"`
+}
+
+// TierThresholdFrom defines model for TierThresholdFrom.
+type TierThresholdFrom struct {
+	Communities    *string `json:"communities,omitempty"`
+	DependentFiles *string `json:"dependent_files,omitempty"`
+	Dependents     *string `json:"dependents,omitempty"`
+}
+
+// TierThresholds The graph's thresholds for medium and high. Each of medium's is at most high's, the defaults filled in.
+type TierThresholds struct {
+	High   *TierThreshold `json:"high,omitempty"`
+	Medium *TierThreshold `json:"medium,omitempty"`
+}
+
+// TierThresholdsFrom defines model for TierThresholdsFrom.
+type TierThresholdsFrom struct {
+	High   TierThresholdFrom `json:"high"`
+	Medium TierThresholdFrom `json:"medium"`
+}
 
 // TimelineItem One entry in an issue's history, oldest first. kind comment carries
 // comment; the others carry actor and what changed in data:
