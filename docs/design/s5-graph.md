@@ -126,7 +126,7 @@ type Grants struct {
   - The builder keeps a hash of each file's extraction beside the graph, with the commit and extractor. The next build ingests only the files whose hash changed, and the paths that went.
   - It's full when nothing is stored, when what's stored isn't the graph's head (a dropped graph, or one another writer moved), when the extractor changed, or when over half the files changed.
   - On this repo (2,990 files, 64,600 nodes), five commits from main took 7 to 21 s each, against 33 to 47 s in full. The incremental and full graphs of a commit matched row for row.
-- **A purged repo's graphs go with it** (codeboard 00064, 00096).
+- **A purged repo's graphs go with it** (codeboard 00064, 00100).
   - The purge worker removes everything the graph database holds for the repo before it purges it in Hagane: graphs, the ingest history, uploads, findings, source, settings and queued embedding jobs. If the graph database fails, the repo waits for the next round, as for gitdb.
   - The history's append-only guards let only the purge function through.
   - A soft-deleted repo keeps its graphs until its purge. The API already hides them, because it hides the repo.
