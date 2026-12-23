@@ -211,6 +211,8 @@ All done (2026-12-20):
 
 Enterprise gap analysis: [../enterprise.md](../enterprise.md).
 
+What Gitea and Forgejo have that Hagane lacks, and the reverse (2026-12-22): [../gitea-forgejo-gaps.md](../gitea-forgejo-gaps.md).
+
 **Changes the enterprise analysis makes to this map:**
 - **Protected branches and tags become the layered rules engine.**
 - **Importers move to v1.**
