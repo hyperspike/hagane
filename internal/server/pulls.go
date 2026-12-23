@@ -434,7 +434,7 @@ func (s *Server) CreatePull(ctx context.Context, req api.CreatePullRequestObject
 	}
 	// A fork's head is mirrored into the base before the base can compare it.
 	if fork != nil {
-		if err := s.mirror(ctx, sc, n, headRepo{key: headKey, cross: true}, head); err != nil {
+		if err := s.mirror(ctx, sc, n, headRepo{key: headKey, cross: true}, base, head); err != nil {
 			return nil, err
 		}
 	}
@@ -878,7 +878,8 @@ func (s *Server) UpdatePullBranch(ctx context.Context, req api.UpdatePullBranchR
 		return nil, mergeProblem(err, p.HeadRef)
 	}
 	if p.CrossRepo {
-		if err := s.mirror(ctx, sc, i.Number, headRepo{key: hr.key(), cross: true}, sha); err != nil {
+		s.giveLFS(ctx, sc.repo.key(), hr.key(), p.HeadSha, sha)
+		if err := s.mirror(ctx, sc, i.Number, headRepo{key: hr.key(), cross: true}, base, sha); err != nil {
 			return nil, err
 		}
 	}

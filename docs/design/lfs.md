@@ -1,6 +1,26 @@
 # Git LFS
 
-*Design, 2026-12-23. Nothing here is built except L0. Migration 00115 is set aside for it.*
+*Design, 2026-12-23. L0, L1, L3 and L4 are built (migration 00115, `internal/server/lfs.go`); direct transfers (L2) and SSH (L5) aren't. What follows is the whole design; the next section says what is there and where it differs.*
+
+## As built
+
+- **Every transfer streams through Hagane**, on every store, so there is no `verify`, `lfs_uploads`, `expires_in` or `HAGANE_LFS_DIRECT` yet. Access is checked on each download. Ranged downloads aren't served: a broken one starts again.
+- **Quotas** are checked in the batch, before an upload's bytes are read, and again under a lock when it's linked. `HAGANE_LFS_QUOTA` (50 GiB a repo) and `HAGANE_LFS_MAX_OBJECT` (10 GiB) are in bytes.
+- **Links.** A repo's own link and a pull request's are separate rows (`pull_number`), so closing a pull request can't take a file the repo has. Merging adds the repo's own link; it doesn't clear the pull request's.
+- **Pull requests from forks** needed no gitdb change. Before the head is mirrored, Hagane greps its tree for pointers and links those the fork has. After it, the same is done for up to 50 of the pull request's earlier commits, so history merged with its commits can be checked out too. It costs one query when the fork has no file the base lacks. A pull request keeps the links of its earlier heads until 30 days after it closes.
+- **A fork gets its upstream's files** in the same way when its branch is synced or a pull request's head is updated from the base.
+- **Audit:** uploads (`lfs.object.uploaded`), locks and unlocks. Downloads aren't recorded.
+- **The importer's function** is `Server.ImportLFS`.
+- **The code view** shows a pointer's real size, a download, its lock, and a message when the file was never uploaded. It doesn't show images.
+
+Known limits:
+
+- Past 50 commits, or 10,000 pointers in a tree, the rest of a fork's files aren't linked. It's logged, and the pull request doesn't say so.
+- If the search for pointers fails (gitdb is busy, say), it's logged and not tried again until the head next moves. The pull request itself isn't held up.
+- A commit pushed straight to the base whose files are only in a fork isn't noticed: git-lfs uploads them itself.
+- If Hagane dies between storing an upload and linking it, that blob stays in the store with nothing pointing to it.
+- A person's locks stay when they lose the repo. An admin removes them with `--force`.
+- An SSH clone must set `lfs.url` to the repo's HTTPS address, `https://{host}/{owner}/{repo}.git/info/lfs`.
 
 LFS keeps large files out of git: a commit holds a small pointer (a SHA-256 and a size), and the client fetches the file from an LFS server. Hagane is that server. The bytes go in the blob store.
 
@@ -168,10 +188,10 @@ Until then, gitdb should refuse with **exit status 127**, or `git-lfs-authentica
 | | What | Done when | Needs |
 |---|---|---|---|
 | **L0** | Multipart `Put` | Built: 70 MiB to MinIO, whole or not at all | |
-| **L1** | Batch, credentials, streamed transfers, quota, garbage, holds, fork links | Stock git-lfs pushes and clones through a directory store and MinIO; checkout with `lfs: true` works in a job | L0 |
+| **L1** (built) | Batch, credentials, streamed transfers, quota, garbage, holds, fork links | Stock git-lfs pushes and clones through a directory store and MinIO; checkout with `lfs: true` works in a job | L0 |
 | **L2** | Direct transfers: presigning, the store test, `verify`, abandoned uploads | A push to MinIO sends no file bytes through Hagane, and wrong bytes are refused | L1 |
-| **L3** | Pull requests from forks | CI on a fork's pull request finds its files | L1, perhaps gitdb |
-| **L4** | Locks, the code view, `lfs.Import` | Importers M4 can start | L1 |
+| **L3** (built) | Pull requests from forks | CI on a fork's pull request finds its files | L1, perhaps gitdb |
+| **L4** (built) | Locks, the code view, `lfs.Import` | Importers M4 can start | L1 |
 | **L5** | SSH | An SSH clone needs no configuration | gitdb |
 
 L1 comes first because it's correct on every store, and direct transfers only make it faster.
@@ -184,8 +204,8 @@ L1 comes first because it's correct on every store, and direct transfers only ma
 - A base reader can't fetch a private fork's object that no pull request proposes.
 - Removing the last link while another repo adds one never leaves a link without a blob.
 
-## 11. Open questions
+## 11. Decided (2026-12-23)
 
-1. **Limits.** Proposed: 50 GiB a repo and 10 GiB an object by default.
-2. **15 minutes of access** after it's revoked, with direct downloads. Proposed: accept it by default, with the setting to turn it off.
-3. **Pushes whose LFS files are missing.** GitHub refuses them. Proposed: accept them in v1, since refusing needs a check in gitdb's push path.
+1. **Limits:** 50 GiB a repo and 10 GiB an object by default.
+2. **15 minutes of access** after it's revoked, with direct downloads: accepted, with the setting to turn it off. This is for L2.
+3. **Pushes whose LFS files are missing** are accepted in v1. GitHub refuses them; that needs a check in gitdb's push path.

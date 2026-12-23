@@ -205,7 +205,7 @@ func (s *Server) triggerEvent(ctx context.Context, svc *actions.Service, ev db.A
 		// fork's head is mirrored when it's read; a same-repo head here.
 		t.ref = pullRef(t.number)
 		if !t.fork {
-			if err := s.mirrorRef(ctx, key, t.number, key, t.sha); err != nil {
+			if err := s.mirrorRef(ctx, key, t.number, key, t.before, t.sha); err != nil {
 				return err
 			}
 		}

@@ -54,6 +54,8 @@ type Server struct {
 	blobs           blobstore.Store
 	attachmentQuota int64
 	releaseQuota    int64
+	lfsQuota        int64
+	lfsMaxObject    int64
 	mail            mail.Sender
 	spiffe          *spiffe.Verifier
 	seal            secrets.Sealer
@@ -99,6 +101,10 @@ type Options struct {
 	// ReleaseQuota is the bytes a repo's release files may take;
 	// DefaultReleaseQuota by default.
 	ReleaseQuota int64
+	// LFSQuota is the bytes of Git LFS files uploaded to a repo, and
+	// LFSMaxObject one file's; DefaultLFSQuota and DefaultLFSMaxObject by
+	// default.
+	LFSQuota, LFSMaxObject int64
 	// Mail sends the notifications people want mailed; without it, none are.
 	Mail mail.Sender
 	// Graph reads code graphs; without it, no branch has one.
@@ -123,6 +129,12 @@ func NewServer(st *store.Store, git Git, opts Options) *Server {
 	}
 	if s.releaseQuota = opts.ReleaseQuota; s.releaseQuota <= 0 {
 		s.releaseQuota = DefaultReleaseQuota
+	}
+	if s.lfsQuota = opts.LFSQuota; s.lfsQuota <= 0 {
+		s.lfsQuota = DefaultLFSQuota
+	}
+	if s.lfsMaxObject = opts.LFSMaxObject; s.lfsMaxObject <= 0 {
+		s.lfsMaxObject = DefaultLFSMaxObject
 	}
 	if s.clock == nil {
 		s.clock = time.Now

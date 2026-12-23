@@ -5776,6 +5776,60 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/repos/{owner}/{repo}/lfs/{oid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                /** @description The file's SHA-256, in hex. */
+                oid: components["parameters"]["LfsOidParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Get a Git LFS file's size, and who has it locked
+         * @description Whether the repo has the file a pointer names: 404 when it was never
+         *     uploaded. Git itself uses the LFS protocol, at
+         *     `/{owner}/{repo}.git/info/lfs`.
+         */
+        get: operations["getLfsObject"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/lfs/{oid}/content": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                /** @description The file's SHA-256, in hex. */
+                oid: components["parameters"]["LfsOidParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Download a Git LFS file
+         * @description Its bytes, with an attachment disposition and a sandboxing CSP, as getRawBlob serves files.
+         */
+        get: operations["downloadLfsObject"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/repos/{owner}/{repo}/raw": {
         parameters: {
             query?: never;
@@ -7905,6 +7959,23 @@ export interface components {
             client_payload?: {
                 [key: string]: unknown;
             };
+        };
+        LfsObject: {
+            /** @description The SHA-256 of the file, in hex. */
+            oid: string;
+            /** Format: int64 */
+            size: number;
+            lock?: components["schemas"]["LfsLock"];
+        };
+        /** @description A git-lfs lock on a path. It asks others not to push changes to it; it doesn't stop them. */
+        LfsLock: {
+            /** Format: uuid */
+            id: string;
+            path: string;
+            /** @description The login of whoever locked it. */
+            owner: string;
+            /** Format: date-time */
+            locked_at: string;
         };
         /**
          * @description The org's Actions policy repo, and whether its policy file counts.
@@ -12087,6 +12158,8 @@ export interface components {
         GraphSourceCharsParam: number;
         /** @description A node's key, from another graph read, or a name only one node has. Keys are opaque and belong to one branch's graph. */
         GraphNodeKeyParam: string;
+        /** @description The file's SHA-256, in hex. */
+        LfsOidParam: string;
         /** @description A branch or tag name, a full ref name or a full commit id; empty is the default branch. */
         RefParam: string;
         /** @description A directory, relative to the root, without leading or trailing `/`; empty is the root. */
@@ -22096,6 +22169,68 @@ export interface operations {
             };
             304: components["responses"]["NotModifiedResponse"];
             400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getLfsObject: {
+        parameters: {
+            query?: {
+                /** @description The pointer's path, to have its lock. */
+                path?: string;
+            };
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                /** @description The file's SHA-256, in hex. */
+                oid: components["parameters"]["LfsOidParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The file. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LfsObject"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    downloadLfsObject: {
+        parameters: {
+            query?: {
+                /** @description What to call the file; its hash by default. */
+                name?: string;
+            };
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                /** @description The file's SHA-256, in hex. */
+                oid: components["parameters"]["LfsOidParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The file's bytes. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
             404: components["responses"]["NotFoundResponse"];
             default: components["responses"]["ErrorResponse"];
         };

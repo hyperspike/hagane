@@ -254,7 +254,8 @@ func (s *Server) rebaseHead(ctx context.Context, sc scope, number int64, p db.Pu
 		return rebased{}, gitError(err)
 	}
 	if p.CrossRepo {
-		if err := s.mirror(ctx, sc, number, headRepo{key: hr.key(), cross: true}, sha); err != nil {
+		s.giveLFS(ctx, sc.repo.key(), hr.key(), p.HeadSha, sha)
+		if err := s.mirror(ctx, sc, number, headRepo{key: hr.key(), cross: true}, p.BaseSha, sha); err != nil {
 			return rebased{}, err
 		}
 	}

@@ -32,11 +32,11 @@ An importer copies a repo and its history (issues, pull requests, reviews, comme
 | Timeline (closed, labelled, renamed) | main kinds | state, label and milestone events | main kinds | ready |
 | Commit statuses | no | no | no | left out: they describe CI that is gone |
 | Releases | later | later | later | **not built** |
-| LFS objects | yes | yes | yes | being built; see below |
+| LFS objects | yes | yes | yes | with M4; see below |
 | Wiki | later | later | later | **not built** |
 | Attachments | later | later | later | designed: [collaboration](collaboration.md) C4 |
 
-**LFS.** Hagane's own LFS support is about to land, and objects come over once it has: the importer finds the pointers, asks the source's batch API for the files, and stores them by their hash, checked. Until then, or when some files are missing at the source, a repo arrives with pointers and no files. The plan finds this, and the import starts only after an admin has ticked that they accept it (decided 2026-12-23).
+**LFS.** Hagane has LFS ([design](lfs.md)), and objects come over with M4: the importer finds the pointers, asks the source's batch API for the files, and stores them by their hash, checked. Until then, or when some files are missing at the source, a repo arrives with pointers and no files. The plan finds this, and the import starts only after an admin has ticked that they accept it (decided 2026-12-23).
 
 **Never imported:** secrets, tokens, deploy keys, webhooks, runners and CI history. Secrets can't be read back from any of these forges, and the rest would point at the old one. People, teams, permissions and branch protection are not imported in v1; the report lists the protection rules it found, so an admin can write rulesets for them.
 

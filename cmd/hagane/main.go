@@ -136,6 +136,8 @@
 //	HAGANE_BLOB_S3_PATH_STYLE    "1" addresses the bucket in the path
 //	HAGANE_ATTACHMENT_QUOTA      a repo's attachment bytes (default 1 GiB)
 //	HAGANE_RELEASE_QUOTA         a repo's release files' bytes (default 20 GiB)
+//	HAGANE_LFS_QUOTA             bytes of Git LFS files uploaded to a repo (default 50 GiB)
+//	HAGANE_LFS_MAX_OBJECT        a Git LFS file's bytes (default 10 GiB)
 //	HAGANE_SMTP_URL              the mail server notifications are mailed through:
 //	                             smtp://user:password@host:587 (STARTTLS),
 //	                             smtps://user:password@host:465, or
@@ -807,6 +809,14 @@ func serve(ctx context.Context, args []string) error {
 			return fmt.Errorf("HAGANE_RELEASE_QUOTA %q isn't a number of bytes", v)
 		}
 	}
+	var lfsQuota, lfsMaxObject int64
+	for name, to := range map[string]*int64{"HAGANE_LFS_QUOTA": &lfsQuota, "HAGANE_LFS_MAX_OBJECT": &lfsMaxObject} {
+		if v := os.Getenv(name); v != "" {
+			if *to, err = strconv.ParseInt(v, 10, 64); err != nil || *to <= 0 {
+				return fmt.Errorf("%s %q isn't a number of bytes", name, v)
+			}
+		}
+	}
 	var cacheQuota int64
 	if v := os.Getenv("HAGANE_ACTIONS_CACHE_QUOTA"); v != "" {
 		if cacheQuota, err = strconv.ParseInt(v, 10, 64); err != nil || cacheQuota <= 0 {
@@ -827,7 +837,7 @@ func serve(ctx context.Context, args []string) error {
 		return err
 	}
 	srv := server.NewServer(&store.Store{Pool: pool}, git, server.Options{Import: imports, Issuer: is, SPIFFE: sv, Secrets: seal, GitURL: gitURL, GitSSHURL: sshURL, BaseURL: base,
-		Blobs: blobs, AttachmentQuota: attachmentQuota, ReleaseQuota: releaseQuota, Mail: mailer, Graph: graph, IssueSemantic: issueSem, IssueIndex: issueIndex})
+		Blobs: blobs, AttachmentQuota: attachmentQuota, ReleaseQuota: releaseQuota, LFSQuota: lfsQuota, LFSMaxObject: lfsMaxObject, Mail: mailer, Graph: graph, IssueSemantic: issueSem, IssueIndex: issueIndex})
 	mux := http.NewServeMux()
 	mux.Handle("/api/", server.New(srv))
 	mux.Handle("/unsubscribe/", srv.Unsubscribe())
@@ -854,8 +864,16 @@ func serve(ctx context.Context, args []string) error {
 	}
 	mux.Handle("/mcp", mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return gw }, nil))
 	// The SPA owns every path the mounts above don't claim, but git's
-	// (/{owner}/{repo}.git/...), proxied to gitdb's router when it's set.
-	spa := web.Handler()
+	// (/{owner}/{repo}.git/...), proxied to gitdb's router when it's set, and
+	// git-lfs's below it, which are Hagane's own.
+	app, lfs := web.Handler(), srv.LFS()
+	spa := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if server.IsLFSPath(r) {
+			lfs.ServeHTTP(w, r)
+			return
+		}
+		app.ServeHTTP(w, r)
+	})
 	if u := os.Getenv("HAGANE_GITDB_GIT_URL"); u != "" {
 		target, err := url.Parse(u)
 		if err != nil || target.Scheme == "" || target.Host == "" {

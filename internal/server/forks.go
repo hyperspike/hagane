@@ -262,6 +262,7 @@ func (s *Server) SyncForkBranch(ctx context.Context, req api.SyncForkBranchReque
 	if err != nil {
 		return nil, mergeProblem(err, req.Branch)
 	}
+	s.giveLFS(ctx, up.key(), r.key(), tip, sha)
 	out.Commit, out.FastForwarded = sha, true
 	stateFrom(ctx).detail = map[string]any{"branch": req.Branch, "from": tip, "to": sha, "upstream": up.ID}
 	return api.SyncForkBranch200JSONResponse(out), nil

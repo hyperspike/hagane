@@ -1,0 +1,916 @@
+package server
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"hash"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/url"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/google/uuid"
+
+	"github.com/hyperspike/hagane/internal/api"
+	"github.com/hyperspike/hagane/internal/store"
+	"github.com/hyperspike/hagane/internal/store/db"
+)
+
+// Git LFS (00115, docs/design/lfs.md): the git-lfs protocol, at
+// /{owner}/{repo}(.git)/info/lfs. Bytes stream through Hagane, which hashes
+// them on the way, so a file is linked to a repo only once whoever pushed
+// it has sent it. It isn't in the OpenAPI spec: the protocol is git-lfs's.
+
+const (
+	// DefaultLFSQuota is what the files uploaded to a repo may take, and
+	// DefaultLFSMaxObject one file.
+	DefaultLFSQuota     = 50 << 30
+	DefaultLFSMaxObject = 10 << 30
+
+	lfsJSON       = "application/vnd.git-lfs+json"
+	maxLFSBatch   = 1000
+	maxLFSRequest = 4 << 20
+	lfsRead       = "repo.contents.read"
+	lfsWrite      = "repo.branches.write"
+	// lfsUnlockAll is who may remove someone else's lock.
+	lfsUnlockAll = "repo.rulesets.write"
+	gitdbToken   = "gdb_"
+)
+
+var (
+	lfsPath = regexp.MustCompile(`^/([A-Za-z0-9][A-Za-z0-9._-]*)/([A-Za-z0-9][A-Za-z0-9._-]*?)(?:\.git)?/info/lfs/(.+)$`)
+	lfsOID  = regexp.MustCompile(`^[0-9a-f]{64}$`)
+)
+
+// IsLFSPath says whether r is git-lfs's.
+func IsLFSPath(r *http.Request) bool { return lfsPath.MatchString(r.URL.Path) }
+
+// lfsError is an answer git-lfs shows its user.
+type lfsError struct {
+	status int
+	msg    string
+	body   map[string]any // with the message, a conflicting lock
+}
+
+func (e *lfsError) Error() string { return e.msg }
+
+func lfsFail(status int, msg string) error { return &lfsError{status: status, msg: msg} }
+
+// gitScope is what a git token Hagane signed is held to (CreateGitToken).
+type gitScope struct {
+	Repos   []int64 `json:"repos"`
+	MaxRole string  `json:"max_role"`
+}
+
+// lfsCaller is who asks: no one (p nil), a credential of Hagane's, or the
+// principal of a git token, by gid, within scope.
+type lfsCaller struct {
+	p     *Principal
+	cred  *Credential
+	gid   int64
+	scope *gitScope
+}
+
+// lfsAuth is r's caller, from its Authorization header only: a cookie
+// would let another site's page push.
+func (s *Server) lfsAuth(r *http.Request) (lfsCaller, error) {
+	h := r.Header.Get("Authorization")
+	if h == "" {
+		return lfsCaller{}, nil
+	}
+	secret, ok := strings.CutPrefix(h, "Bearer ")
+	if !ok {
+		if _, secret, ok = r.BasicAuth(); !ok {
+			return lfsCaller{}, lfsFail(http.StatusUnauthorized, "That authorization isn't understood.")
+		}
+	}
+	if strings.HasPrefix(secret, gitdbToken) {
+		// Not 401: git-lfs would have the credential helper forget a token
+		// that works for git.
+		return lfsCaller{}, lfsFail(http.StatusForbidden, "Hagane can't check a gitdb token. Use a Hagane API token for Git LFS.")
+	}
+	ctx := r.Context()
+	p, c, err := s.authenticate(ctx, secret)
+	if err != nil {
+		return lfsCaller{}, err
+	}
+	if p != nil {
+		if c.Kind != "token" && c.Kind != "svid" {
+			return lfsCaller{}, lfsFail(http.StatusUnauthorized, "Invalid token.")
+		}
+		return lfsCaller{p: p, cred: c}, nil
+	}
+	if s.issuer == nil {
+		return lfsCaller{}, lfsFail(http.StatusUnauthorized, "Invalid token.")
+	}
+	extra := struct {
+		Scope *gitScope `json:"gitdb_scope"`
+	}{}
+	claims, err := s.issuer.Verify(ctx, secret, GitdbAudience, &extra)
+	if err != nil {
+		return lfsCaller{}, lfsFail(http.StatusUnauthorized, "Invalid token.")
+	}
+	id, err := uuid.Parse(claims.Subject)
+	if err != nil {
+		return lfsCaller{}, lfsFail(http.StatusUnauthorized, "Invalid token.")
+	}
+	row, err := s.store.Queries().GitTokenPrincipal(ctx, id)
+	if store.NotFound(err) || err == nil && row.GitdbID == 0 {
+		return lfsCaller{}, lfsFail(http.StatusUnauthorized, "Invalid token.")
+	}
+	if err != nil {
+		return lfsCaller{}, err
+	}
+	p = &Principal{ID: row.ID.String(), Login: row.Login, Kind: row.Kind, Enterprise: row.EnterpriseID.String()}
+	if row.Kind == "agent" {
+		p.OnBehalfOf, p.OnBehalfLogin = row.OnBehalfOf.String(), row.OnBehalfLogin
+	}
+	if extra.Scope == nil {
+		extra.Scope = &gitScope{}
+	}
+	return lfsCaller{p: p, gid: row.GitdbID, scope: extra.Scope}, nil
+}
+
+// lfsTx runs f in a transaction as c, once c holds perm in the repo.
+func (s *Server) lfsTx(r *http.Request, c lfsCaller, owner, name, perm string, f func(ctx context.Context, repo *repoRow, perms []string) error) error {
+	ctx := r.Context()
+	caller := store.Caller{}
+	if c.p != nil {
+		caller.PrincipalID = c.p.ID
+		ctx = context.WithValue(ctx, principalKey, c.p)
+	}
+	if c.cred != nil {
+		caller.CredentialID = c.cred.ID
+		ctx = context.WithValue(ctx, credentialKey, c.cred)
+	}
+	tx, qs, err := s.store.Tx(ctx, caller, false)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
+	ctx = context.WithValue(ctx, txKey, &reqTx{tx: tx, q: qs})
+	ctx = context.WithValue(ctx, stateKey, &requestState{sourceIP: sourceIP(r), userAgent: r.UserAgent()})
+	// A repo the caller can't see isn't there; without a credential,
+	// git-lfs asks for one.
+	hidden := lfsFail(http.StatusNotFound, "No such repository.")
+	if c.p == nil {
+		hidden = lfsFail(http.StatusUnauthorized, "Sign in with a Hagane API token as the password.")
+	}
+	a, err := qs.AuthorizeRepo(ctx, db.AuthorizeRepoParams{Owner: owner, Name: name})
+	if store.NotFound(err) || err == nil && a.Deleted {
+		return hidden
+	}
+	if err != nil {
+		return err
+	}
+	perms := a.Effective
+	if a.Sso != "" && !slices.Contains(perms, perm) && slices.Contains(a.Held, perm) {
+		return lfsFail(http.StatusForbidden, "The organization needs you to sign in with its single sign-on first.")
+	}
+	if !slices.Contains(perms, lfsRead) {
+		return hidden
+	}
+	row, err := qs.GetRepo(ctx, a.RepoID)
+	if err != nil {
+		return err
+	}
+	repo := fromGetRepo(row)
+	if c.scope != nil {
+		// What gitdb would let the token do: AuthorizeRepo knows no
+		// credential here, so nothing of the org's single sign-on.
+		if c.scope.Repos != nil && !slices.Contains(c.scope.Repos, repo.GitdbID) || repo.GitdbID == 0 {
+			return hidden
+		}
+		g, err := qs.GitdbCheck(ctx, db.GitdbCheckParams{Principal: c.gid, Repo: repo.GitdbID})
+		if err != nil {
+			return err
+		}
+		if perms = g.Perms; !slices.Contains(perms, lfsRead) {
+			return hidden
+		}
+		if c.scope.MaxRole != "" && c.scope.MaxRole != "write" {
+			perms = []string{lfsRead}
+		}
+	}
+	if !slices.Contains(perms, perm) {
+		if c.p == nil {
+			return hidden
+		}
+		return lfsFail(http.StatusForbidden, "You can't push to this repository.")
+	}
+	if perm == lfsWrite && repo.Archived {
+		return lfsFail(http.StatusForbidden, "The repository is archived.")
+	}
+	ctx = context.WithValue(ctx, repoKey, repo)
+	if err := f(ctx, repo, perms); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+// LFS serves the git-lfs protocol.
+func (s *Server) LFS() http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if err := s.serveLFS(w, r); err != nil {
+			var e *lfsError
+			if !errors.As(err, &e) {
+				if r.Context().Err() == nil {
+					slog.ErrorContext(r.Context(), "lfs", "path", r.URL.Path, "err", err)
+				}
+				e = &lfsError{status: http.StatusInternalServerError, msg: "Something went wrong."}
+			}
+			if e.status == http.StatusUnauthorized {
+				w.Header().Set("LFS-Authenticate", `Basic realm="hagane"`)
+				w.Header().Set("WWW-Authenticate", `Basic realm="hagane"`)
+			}
+			body := map[string]any{"message": e.msg}
+			for k, v := range e.body {
+				body[k] = v
+			}
+			writeLFS(w, e.status, body)
+		}
+	})
+}
+
+func writeLFS(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", lfsJSON)
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+func readLFS(w http.ResponseWriter, r *http.Request, v any) error {
+	err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxLFSRequest)).Decode(v)
+	if err != nil && !errors.Is(err, io.EOF) {
+		return lfsFail(http.StatusUnprocessableEntity, "The request isn't valid JSON: "+err.Error())
+	}
+	return nil
+}
+
+func (s *Server) serveLFS(w http.ResponseWriter, r *http.Request) error {
+	m := lfsPath.FindStringSubmatch(r.URL.Path)
+	if m == nil {
+		return lfsFail(http.StatusNotFound, "Not found.")
+	}
+	owner, repo, rest := m[1], m[2], strings.Split(m[3], "/")
+	c, err := s.lfsAuth(r)
+	if err != nil {
+		return err
+	}
+	what := r.Method + " " + rest[0]
+	switch {
+	case s.blobs == nil && rest[0] == "objects":
+		return lfsFail(http.StatusNotImplemented, "Git LFS isn't set up on this forge.")
+	case what == "POST objects" && len(rest) == 2 && rest[1] == "batch":
+		return s.lfsBatch(w, r, c, owner, repo)
+	case what == "PUT objects" && len(rest) == 2 && lfsOID.MatchString(rest[1]):
+		return s.lfsPut(w, r, c, owner, repo, rest[1])
+	case what == "GET objects" && len(rest) == 2 && lfsOID.MatchString(rest[1]):
+		return s.lfsGet(w, r, c, owner, repo, rest[1])
+	case what == "GET locks" && len(rest) == 1:
+		return s.lfsListLocks(w, r, c, owner, repo)
+	case what == "POST locks" && len(rest) == 1:
+		return s.lfsLock(w, r, c, owner, repo)
+	case what == "POST locks" && len(rest) == 2 && rest[1] == "verify":
+		return s.lfsVerifyLocks(w, r, c, owner, repo)
+	case what == "POST locks" && len(rest) == 3 && rest[2] == "unlock":
+		return s.lfsUnlock(w, r, c, owner, repo, rest[1])
+	}
+	return lfsFail(http.StatusNotFound, "Not found.")
+}
+
+// --- objects ---
+
+type lfsPointer struct {
+	OID  string `json:"oid"`
+	Size int64  `json:"size"`
+}
+
+type lfsAction struct {
+	Href   string            `json:"href"`
+	Header map[string]string `json:"header,omitempty"`
+}
+
+type lfsObjectError struct {
+	Code    int    `json:"code"`
+	Message string `json:"message"`
+}
+
+type lfsObject struct {
+	lfsPointer
+	Actions map[string]lfsAction `json:"actions,omitempty"`
+	Error   *lfsObjectError      `json:"error,omitempty"`
+}
+
+func (s *Server) lfsBatch(w http.ResponseWriter, r *http.Request, c lfsCaller, owner, name string) error {
+	var in struct {
+		Operation string       `json:"operation"`
+		Transfers []string     `json:"transfers"`
+		Objects   []lfsPointer `json:"objects"`
+		HashAlgo  string       `json:"hash_algo"`
+	}
+	if err := readLFS(w, r, &in); err != nil {
+		return err
+	}
+	perm := lfsRead
+	switch in.Operation {
+	case "download":
+	case "upload":
+		perm = lfsWrite
+	default:
+		return lfsFail(http.StatusUnprocessableEntity, "The operation is upload or download.")
+	}
+	switch {
+	case in.HashAlgo != "" && in.HashAlgo != "sha256":
+		return lfsFail(http.StatusConflict, "Only sha256 is supported.")
+	case len(in.Transfers) > 0 && !slices.Contains(in.Transfers, "basic"):
+		return lfsFail(http.StatusUnprocessableEntity, "Only the basic transfer is supported.")
+	case len(in.Objects) > maxLFSBatch:
+		return lfsFail(http.StatusRequestEntityTooLarge, fmt.Sprintf("At most %d files at a time.", maxLFSBatch))
+	}
+	out := make([]lfsObject, len(in.Objects))
+	err := s.lfsTx(r, c, owner, name, perm, func(ctx context.Context, repo *repoRow, _ []string) error {
+		rid := uuid.MustParse(repo.ID)
+		oids := make([]string, len(in.Objects))
+		for i, o := range in.Objects {
+			oids[i] = o.OID
+		}
+		rows, err := q(ctx).LFSFind(ctx, db.LFSFindParams{Repo: rid, Oids: oids})
+		if err != nil {
+			return err
+		}
+		has := map[string]int64{}
+		for _, o := range rows {
+			has[o.Oid] = o.Size
+		}
+		var used int64
+		if perm == lfsWrite {
+			if used, err = q(ctx).LFSBytes(ctx, rid); err != nil {
+				return err
+			}
+		}
+		href := s.lfsBase(r) + "/" + repo.Owner + "/" + repo.Name + ".git/info/lfs/objects/"
+		wanted := map[string]bool{}
+		for i, o := range in.Objects {
+			out[i].lfsPointer = o
+			fail := func(code int, msg string) { out[i].Error = &lfsObjectError{Code: code, Message: msg} }
+			size, ok := has[o.OID]
+			switch {
+			case !lfsOID.MatchString(o.OID) || o.Size < 0:
+				fail(http.StatusUnprocessableEntity, "That isn't a SHA-256 and a size.")
+			case ok && size != o.Size:
+				fail(http.StatusUnprocessableEntity, fmt.Sprintf("The file is %d bytes, not %d.", size, o.Size))
+			case perm == lfsRead && !ok:
+				fail(http.StatusNotFound, "The file was never uploaded to this repository.")
+			case perm == lfsRead:
+				out[i].Actions = map[string]lfsAction{"download": {Href: href + o.OID}}
+			case ok: // nothing to send
+			case o.Size > s.lfsMaxObject:
+				fail(http.StatusUnprocessableEntity, fmt.Sprintf("The file is over this forge's limit of %d bytes.", s.lfsMaxObject))
+			case !wanted[o.OID] && used+o.Size > s.lfsQuota:
+				fail(http.StatusInsufficientStorage, "The repository's Git LFS storage is full.")
+			default:
+				if !wanted[o.OID] {
+					wanted[o.OID] = true
+					used += o.Size
+				}
+				out[i].Actions = map[string]lfsAction{"upload": {Href: href + o.OID,
+					Header: map[string]string{"Content-Type": "application/octet-stream"}}}
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	writeLFS(w, http.StatusOK, map[string]any{"transfer": "basic", "objects": out, "hash_algo": "sha256"})
+	return nil
+}
+
+// lfsBase is Hagane's address: the one people use, or else r's.
+func (s *Server) lfsBase(r *http.Request) string {
+	if s.gitURL != "" {
+		return strings.TrimSuffix(s.gitURL, "/")
+	}
+	if s.baseURL != "" {
+		return strings.TrimSuffix(s.baseURL, "/")
+	}
+	scheme := "http"
+	if r.TLS != nil {
+		scheme = "https"
+	}
+	return scheme + "://" + r.Host
+}
+
+// ErrLFSBytes is why a file was refused.
+var ErrLFSBytes = errors.New("the bytes aren't the file's")
+
+// checkedReader reads r, and fails at its end unless it was size bytes
+// with the hash oid: a blob store keeps nothing of a reader that fails.
+type checkedReader struct {
+	r    io.Reader
+	sum  hash.Hash
+	n    int64
+	size int64
+	oid  string
+}
+
+func newChecked(r io.Reader, oid string, size int64) *checkedReader {
+	return &checkedReader{r: r, sum: sha256.New(), oid: oid, size: size}
+}
+
+func (c *checkedReader) Read(p []byte) (int, error) {
+	n, err := c.r.Read(p)
+	c.sum.Write(p[:n])
+	c.n += int64(n)
+	if c.n > c.size || errors.Is(err, io.EOF) && (c.n != c.size || hex.EncodeToString(c.sum.Sum(nil)) != c.oid) {
+		return n, ErrLFSBytes
+	}
+	return n, err
+}
+
+// putLFS stores a file's bytes under a key of their own, checked. The key
+// is new each time, so nobody is linked to bytes another repo sent, and an
+// old key's removal can't take new bytes.
+func (s *Server) putLFS(ctx context.Context, enterprise, oid string, size int64, body io.Reader) (string, error) {
+	key := "lfs/" + enterprise + "/" + uuid.NewString()
+	if err := s.blobs.Put(ctx, key, newChecked(body, oid, size), size); err != nil {
+		s.dropLFS(ctx, key)
+		return "", err
+	}
+	return key, nil
+}
+
+func (s *Server) dropLFS(ctx context.Context, key string) {
+	if err := s.blobs.Delete(context.WithoutCancel(ctx), key); err != nil {
+		slog.WarnContext(ctx, "lfs: a refused file's blob", "key", key, "err", err)
+	}
+}
+
+func (s *Server) lfsPut(w http.ResponseWriter, r *http.Request, c lfsCaller, owner, name, oid string) error {
+	size := r.ContentLength
+	switch {
+	case size < 0:
+		return lfsFail(http.StatusLengthRequired, "The upload needs a Content-Length.")
+	case size > s.lfsMaxObject:
+		return lfsFail(http.StatusRequestEntityTooLarge, fmt.Sprintf("The file is over this forge's limit of %d bytes.", s.lfsMaxObject))
+	}
+	full := lfsFail(http.StatusInsufficientStorage, "The repository's Git LFS storage is full.")
+	// Checked before the bytes arrive, in a transaction that doesn't wait
+	// for them, and again to link them.
+	var enterprise string
+	err := s.lfsTx(r, c, owner, name, lfsWrite, func(ctx context.Context, repo *repoRow, _ []string) error {
+		enterprise = repo.Enterprise
+		used, err := q(ctx).LFSBytes(ctx, uuid.MustParse(repo.ID))
+		if err == nil && used+size > s.lfsQuota {
+			return full
+		}
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	key, err := s.putLFS(r.Context(), enterprise, oid, size, r.Body)
+	if errors.Is(err, ErrLFSBytes) {
+		return lfsFail(http.StatusUnprocessableEntity, "The bytes aren't the file's: its hash or size differs.")
+	}
+	if err != nil {
+		return err
+	}
+	linked := false
+	err = s.lfsTx(r, c, owner, name, lfsWrite, func(ctx context.Context, repo *repoRow, _ []string) error {
+		got, err := q(ctx).LFSAdd(ctx, db.LFSAddParams{Repo: uuid.MustParse(repo.ID), Oid: oid, Size: size, Key: key, Quota: s.lfsQuota, Now: s.now()})
+		if err != nil {
+			return err
+		}
+		switch got {
+		case "quota":
+			return full
+		case "linked":
+			if err := s.record(ctx, AuditRecord{Event: "lfs.object.uploaded", Operation: "lfsUpload", Resource: "repo:" + repo.ID,
+				Detail: map[string]any{"oid": oid, "size": size}}, ""); err != nil {
+				return err
+			}
+		}
+		linked = true
+		return nil
+	})
+	if err != nil {
+		// A commit that failed may have happened: its blob stays.
+		if !linked {
+			s.dropLFS(r.Context(), key)
+		}
+		return err
+	}
+	w.WriteHeader(http.StatusOK)
+	return nil
+}
+
+func (s *Server) lfsGet(w http.ResponseWriter, r *http.Request, c lfsCaller, owner, name, oid string) error {
+	var o db.LFSFindRow
+	err := s.lfsTx(r, c, owner, name, lfsRead, func(ctx context.Context, repo *repoRow, _ []string) error {
+		var err error
+		o, err = s.findLFS(ctx, repo, oid)
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	body, err := s.blobs.Get(r.Context(), o.BlobKey)
+	if err != nil {
+		return err
+	}
+	return sendLFS(w, body, o, oid)
+}
+
+func (s *Server) findLFS(ctx context.Context, repo *repoRow, oid string) (db.LFSFindRow, error) {
+	rows, err := q(ctx).LFSFind(ctx, db.LFSFindParams{Repo: uuid.MustParse(repo.ID), Oids: []string{oid}})
+	if err != nil {
+		return db.LFSFindRow{}, err
+	}
+	if len(rows) == 0 {
+		return db.LFSFindRow{}, lfsFail(http.StatusNotFound, "The file was never uploaded to this repository.")
+	}
+	return rows[0], nil
+}
+
+// sendLFS sends a file, as inert as getRawBlob's.
+func sendLFS(w http.ResponseWriter, body io.ReadCloser, o db.LFSFindRow, name string) error {
+	defer body.Close()
+	h := w.Header()
+	h.Set("Content-Type", "application/octet-stream")
+	h.Set("Content-Length", strconv.FormatInt(o.Size, 10))
+	h.Set("Content-Disposition", "attachment; filename*=UTF-8''"+url.PathEscape(name))
+	h.Set("Content-Security-Policy", "sandbox; default-src 'none'")
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("Cache-Control", "private, no-cache")
+	h.Set("ETag", `"`+o.Oid+`"`)
+	w.WriteHeader(http.StatusOK)
+	if _, err := io.Copy(w, body); err != nil {
+		slog.Warn("lfs: a download broke off", "oid", o.Oid, "err", err)
+		panic(http.ErrAbortHandler) // the headers are sent
+	}
+	return nil
+}
+
+// ImportLFS stores a file of a repo that's being imported: for the
+// importer's worker, for no one signed in. It says false when the repo's
+// quota has no room for it.
+func (s *Server) ImportLFS(ctx context.Context, repo, enterprise uuid.UUID, oid string, size int64, body io.Reader) (bool, error) {
+	if s.blobs == nil {
+		return false, errors.New("lfs: no blob store")
+	}
+	if !lfsOID.MatchString(oid) || size < 0 {
+		return false, fmt.Errorf("lfs: %q of %d bytes isn't a file", oid, size)
+	}
+	if size > s.lfsMaxObject {
+		return false, nil
+	}
+	key, err := s.putLFS(ctx, enterprise.String(), oid, size, body)
+	if err != nil {
+		return false, err
+	}
+	got, err := s.store.Queries().LFSImport(ctx, db.LFSImportParams{Repo: repo, Oid: oid, Size: size, Key: key, Quota: s.lfsQuota, Now: s.now()})
+	if err != nil || got == "quota" {
+		s.dropLFS(ctx, key)
+	}
+	return got != "quota" && err == nil, err
+}
+
+// --- pull requests from forks ---
+
+const (
+	pointerLine = `^oid sha256:[0-9a-f]{64}$`
+	maxPointers = 10000
+	// maxCarryCommits is how many of a pull request's commits, before its
+	// head, are searched for files later ones replaced.
+	maxCarryCommits = 50
+)
+
+// carryLFS gives to the files from has that the pointers at commit, as at
+// has it, name: for a pull request's number, or for good when it's 0.
+func (s *Server) carryLFS(ctx context.Context, from, to, at RepoKey, commit string, number int64) error {
+	source, target := uuid.MustParse(from.ID), uuid.MustParse(to.ID)
+	if lacks, err := s.store.Queries().LFSLacks(ctx, db.LFSLacksParams{Source: source, Target: target}); err != nil || !lacks {
+		return err // as nearly always: no LFS, or nothing new
+	}
+	res, err := s.git.Grep(AsService(ctx), at, commit, GrepQuery{Pattern: pointerLine, Max: maxPointers})
+	if err != nil {
+		return err
+	}
+	seen := map[string]bool{}
+	var oids []string
+	for _, m := range res.Matches {
+		if oid := strings.TrimPrefix(strings.TrimSpace(m.Text), "oid sha256:"); lfsOID.MatchString(oid) && !seen[oid] {
+			seen[oid] = true
+			oids = append(oids, oid)
+		}
+	}
+	if res.Truncated {
+		slog.WarnContext(ctx, "lfs: too many pointers to carry them all", "from", from.ID, "to", to.ID, "commit", commit)
+	}
+	if len(oids) == 0 {
+		return nil
+	}
+	arg := db.LFSCarryParams{Source: source, Target: target, Oids: oids, Now: s.now()}
+	if number != 0 {
+		arg.Pull = &number
+	}
+	missing, err := s.store.Queries().LFSCarry(ctx, arg)
+	if missing > 0 {
+		slog.InfoContext(ctx, "lfs: files neither repo has", "from", from.ID, "to", to.ID, "commit", commit, "files", missing)
+	}
+	return err
+}
+
+// giveLFS gives a fork, for good, the files of its upstream's that the
+// commits it just took name: those from old to tip.
+func (s *Server) giveLFS(ctx context.Context, up, fork RepoKey, old, tip string) {
+	err := s.carryLFS(ctx, up, fork, fork, tip, 0)
+	if err == nil {
+		err = s.carryPull(ctx, fork, up, 0, old, tip)
+	}
+	if err != nil {
+		slog.WarnContext(ctx, "lfs: the upstream's files", "repo", fork.ID, "err", err)
+	}
+}
+
+// carryPull gives the base the files a pull request's commits name, once
+// they're mirrored: those its head had were given before.
+func (s *Server) carryPull(ctx context.Context, base, head RepoKey, number int64, baseSHA, tip string) error {
+	if baseSHA == "" {
+		return nil
+	}
+	if lacks, err := s.store.Queries().LFSLacks(ctx, db.LFSLacksParams{Source: uuid.MustParse(head.ID), Target: uuid.MustParse(base.ID)}); err != nil || !lacks {
+		return err
+	}
+	view, _, err := s.git.CompareView(AsService(ctx), base, baseSHA, tip, true, false)
+	if err != nil {
+		return err
+	}
+	n := 0
+	for _, c := range view.Commits {
+		if c.Id == tip {
+			continue
+		}
+		if n++; n > maxCarryCommits {
+			break
+		}
+		if err := s.carryLFS(ctx, head, base, base, c.Id, number); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// --- locks ---
+
+func lfsLockJSON(l db.LFSLocksRow) map[string]any {
+	return map[string]any{"id": l.ID.String(), "path": l.Path, "locked_at": l.CreatedAt, "owner": map[string]any{"name": l.OwnerLogin}}
+}
+
+// lfsPage is a page of the repo's locks, and the next one's cursor.
+func (s *Server) lfsPage(ctx context.Context, repo *repoRow, arg db.LFSLocksParams, cursor string, limit int) ([]db.LFSLocksRow, string, error) {
+	off := 0
+	if cursor != "" {
+		n, err := strconv.Atoi(cursor)
+		if err != nil || n < 0 || n > 1<<30 {
+			return nil, "", lfsFail(http.StatusUnprocessableEntity, "That isn't a cursor.")
+		}
+		off = n
+	}
+	if limit <= 0 || limit > 1000 {
+		limit = 100
+	}
+	arg.Repo, arg.Off, arg.Lim = uuid.MustParse(repo.ID), int32(off), int32(limit+1)
+	rows, err := q(ctx).LFSLocks(ctx, arg)
+	if err != nil || len(rows) <= limit {
+		return rows, "", err
+	}
+	return rows[:limit], strconv.Itoa(off + limit), nil
+}
+
+func (s *Server) lfsListLocks(w http.ResponseWriter, r *http.Request, c lfsCaller, owner, name string) error {
+	p := r.URL.Query()
+	arg := db.LFSLocksParams{Path: p.Get("path")}
+	if v := p.Get("id"); v != "" {
+		id, err := uuid.Parse(v)
+		if err != nil {
+			writeLFS(w, http.StatusOK, map[string]any{"locks": []any{}})
+			return nil
+		}
+		arg.ID = &id
+	}
+	limit, _ := strconv.Atoi(p.Get("limit"))
+	out := map[string]any{}
+	err := s.lfsTx(r, c, owner, name, lfsRead, func(ctx context.Context, repo *repoRow, _ []string) error {
+		rows, next, err := s.lfsPage(ctx, repo, arg, p.Get("cursor"), limit)
+		if err != nil {
+			return err
+		}
+		locks := make([]any, len(rows))
+		for i, l := range rows {
+			locks[i] = lfsLockJSON(l)
+		}
+		if out["locks"] = locks; next != "" {
+			out["next_cursor"] = next
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	writeLFS(w, http.StatusOK, out)
+	return nil
+}
+
+func (s *Server) lfsVerifyLocks(w http.ResponseWriter, r *http.Request, c lfsCaller, owner, name string) error {
+	var in struct {
+		Cursor string `json:"cursor"`
+		Limit  int    `json:"limit"`
+	}
+	if err := readLFS(w, r, &in); err != nil {
+		return err
+	}
+	ours, theirs := []any{}, []any{}
+	out := map[string]any{}
+	err := s.lfsTx(r, c, owner, name, lfsWrite, func(ctx context.Context, repo *repoRow, _ []string) error {
+		rows, next, err := s.lfsPage(ctx, repo, db.LFSLocksParams{}, in.Cursor, in.Limit)
+		for _, l := range rows {
+			if l.OwnerID.String() == c.p.ID {
+				ours = append(ours, lfsLockJSON(l))
+			} else {
+				theirs = append(theirs, lfsLockJSON(l))
+			}
+		}
+		if next != "" {
+			out["next_cursor"] = next
+		}
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	out["ours"], out["theirs"] = ours, theirs
+	writeLFS(w, http.StatusOK, out)
+	return nil
+}
+
+func (s *Server) lfsLock(w http.ResponseWriter, r *http.Request, c lfsCaller, owner, name string) error {
+	var in struct {
+		Path string `json:"path"`
+		Ref  struct {
+			Name string `json:"name"`
+		} `json:"ref"`
+	}
+	if err := readLFS(w, r, &in); err != nil {
+		return err
+	}
+	if checkPath(in.Path) != nil || len(in.Path) > 4096 || in.Path == "" || len(in.Ref.Name) > 255 {
+		return lfsFail(http.StatusUnprocessableEntity, "That isn't a file's path.")
+	}
+	var lock db.LFSLocksRow
+	err := s.lfsTx(r, c, owner, name, lfsWrite, func(ctx context.Context, repo *repoRow, _ []string) error {
+		id, rid := uuid.New(), uuid.MustParse(repo.ID)
+		n, err := q(ctx).LFSLock(ctx, db.LFSLockParams{ID: id, Repo: rid, Path: in.Path, Ref: in.Ref.Name, Owner: uuid.MustParse(c.p.ID), Now: s.now()})
+		if err != nil {
+			return err
+		}
+		rows, _, err := s.lfsPage(ctx, repo, db.LFSLocksParams{Path: in.Path}, "", 1)
+		if err != nil {
+			return err
+		}
+		if n == 0 {
+			e := &lfsError{status: http.StatusConflict, msg: "The file is locked already."}
+			if len(rows) > 0 {
+				e.body = map[string]any{"lock": lfsLockJSON(rows[0])}
+			}
+			return e
+		}
+		lock = rows[0]
+		return s.record(ctx, AuditRecord{Event: "lfs.lock.created", Operation: "lfsLock", Resource: "repo:" + repo.ID,
+			Detail: map[string]any{"path": in.Path, "lock": id}}, "")
+	})
+	if err != nil {
+		return err
+	}
+	writeLFS(w, http.StatusCreated, map[string]any{"lock": lfsLockJSON(lock)})
+	return nil
+}
+
+func (s *Server) lfsUnlock(w http.ResponseWriter, r *http.Request, c lfsCaller, owner, name, lock string) error {
+	var in struct {
+		Force bool `json:"force"`
+	}
+	if err := readLFS(w, r, &in); err != nil {
+		return err
+	}
+	none := lfsFail(http.StatusNotFound, "There's no such lock.")
+	id, err := uuid.Parse(lock)
+	if err != nil {
+		return none
+	}
+	var was db.LFSLocksRow
+	err = s.lfsTx(r, c, owner, name, lfsWrite, func(ctx context.Context, repo *repoRow, perms []string) error {
+		rows, _, err := s.lfsPage(ctx, repo, db.LFSLocksParams{ID: &id}, "", 1)
+		if err != nil {
+			return err
+		}
+		if len(rows) == 0 {
+			return none
+		}
+		was = rows[0]
+		if was.OwnerID.String() != c.p.ID {
+			if !in.Force {
+				return lfsFail(http.StatusForbidden, "The lock is "+was.OwnerLogin+"'s. A repository admin can remove it with --force.")
+			}
+			if !slices.Contains(perms, lfsUnlockAll) {
+				return lfsFail(http.StatusForbidden, "The lock is "+was.OwnerLogin+"'s. Only a repository admin can remove it.")
+			}
+		}
+		n, err := q(ctx).LFSUnlock(ctx, db.LFSUnlockParams{ID: id, Repo: uuid.MustParse(repo.ID)})
+		if err != nil {
+			return err
+		}
+		if n == 0 {
+			return none
+		}
+		return s.record(ctx, AuditRecord{Event: "lfs.lock.deleted", Operation: "lfsUnlock", Resource: "repo:" + repo.ID,
+			Detail: map[string]any{"path": was.Path, "lock": id, "owner": was.OwnerLogin}}, "")
+	})
+	if err != nil {
+		return err
+	}
+	writeLFS(w, http.StatusOK, map[string]any{"lock": lfsLockJSON(was)})
+	return nil
+}
+
+// --- the API, for the code view ---
+
+func (s *Server) lfsFor(ctx context.Context, oid string) (db.LFSFindRow, error) {
+	o, err := s.findLFS(ctx, s.repoFrom(ctx), oid)
+	var e *lfsError
+	if errors.As(err, &e) {
+		return o, problem(e.status, "not_found", e.msg)
+	}
+	if err != nil {
+		return o, internalError(err)
+	}
+	return o, nil
+}
+
+func (s *Server) GetLfsObject(ctx context.Context, req api.GetLfsObjectRequestObject) (api.GetLfsObjectResponseObject, error) {
+	o, err := s.lfsFor(ctx, req.Oid)
+	if err != nil {
+		return nil, err
+	}
+	out := api.LfsObject{Oid: o.Oid, Size: o.Size}
+	if req.Params.Path != "" {
+		rows, _, err := s.lfsPage(ctx, s.repoFrom(ctx), db.LFSLocksParams{Path: req.Params.Path}, "", 1)
+		if err != nil {
+			return nil, internalError(err)
+		}
+		if len(rows) > 0 {
+			out.Lock = api.LfsLock{Id: rows[0].ID, Path: rows[0].Path, Owner: rows[0].OwnerLogin, LockedAt: rows[0].CreatedAt}
+		}
+	}
+	return api.GetLfsObject200JSONResponse(out), nil
+}
+
+func (s *Server) DownloadLfsObject(ctx context.Context, req api.DownloadLfsObjectRequestObject) (api.DownloadLfsObjectResponseObject, error) {
+	if s.blobs == nil {
+		return nil, notFound()
+	}
+	o, err := s.lfsFor(ctx, req.Oid)
+	if err != nil {
+		return nil, err
+	}
+	// Read after the transaction, as getRawBlob's bytes are.
+	body, err := s.blobs.Get(context.WithoutCancel(ctx), o.BlobKey)
+	if err != nil {
+		return nil, internalError(err)
+	}
+	name := fileName(req.Params.Name)
+	if name == "" {
+		name = o.Oid
+	}
+	return lfsBody{body, o, name}, nil
+}
+
+type lfsBody struct {
+	body io.ReadCloser
+	o    db.LFSFindRow
+	name string
+}
+
+func (b lfsBody) VisitDownloadLfsObjectResponse(w http.ResponseWriter) error {
+	return sendLFS(w, b.body, b.o, b.name)
+}

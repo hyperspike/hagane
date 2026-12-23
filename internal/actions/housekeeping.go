@@ -37,6 +37,16 @@ func (s *Service) Housekeep(ctx context.Context) (Housekept, error) {
 	if out.Cache, err = s.cacheHousekeep(ctx); err != nil {
 		return out, err
 	}
+	// LFS files that only a pull request closed long ago brought.
+	for {
+		n, err := s.q().LFSExpire(ctx, db.LFSExpireParams{Now: s.now(), Lim: HousekeepLimit})
+		if err != nil {
+			return out, err
+		}
+		if n < HousekeepLimit {
+			break
+		}
+	}
 	return out, s.collectBlobs(ctx)
 }
 

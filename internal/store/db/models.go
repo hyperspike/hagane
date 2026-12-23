@@ -655,6 +655,33 @@ type LegalHold struct {
 	PrincipalID  *uuid.UUID
 }
 
+type LfsLink struct {
+	RepoID     uuid.UUID
+	ObjectID   uuid.UUID
+	PullNumber *int64
+	Inherited  bool
+	AddedBy    *uuid.UUID
+	CreatedAt  time.Time
+}
+
+type LfsLock struct {
+	ID        uuid.UUID
+	RepoID    uuid.UUID
+	Path      string
+	Ref       string
+	OwnerID   uuid.UUID
+	CreatedAt time.Time
+}
+
+type LfsObject struct {
+	ID           uuid.UUID
+	EnterpriseID uuid.UUID
+	Oid          string
+	Size         int64
+	BlobKey      string
+	CreatedAt    time.Time
+}
+
 type LoginState struct {
 	StateHash  []byte
 	ProviderID uuid.UUID

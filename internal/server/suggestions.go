@@ -217,7 +217,7 @@ func (s *Server) ApplyPullSuggestions(ctx context.Context, req api.ApplyPullSugg
 		}
 	}
 	if p.CrossRepo {
-		if err := s.mirror(ctx, sc, i.Number, headRepo{key: hr.key(), cross: true}, sha); err != nil {
+		if err := s.mirror(ctx, sc, i.Number, headRepo{key: hr.key(), cross: true}, p.BaseSha, sha); err != nil {
 			return nil, err
 		}
 	}

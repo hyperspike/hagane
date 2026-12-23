@@ -6982,6 +6982,26 @@ type LegalHoldPage struct {
 // agent, and a user's agents.
 type LegalHoldScope string
 
+// LfsLock A git-lfs lock on a path. It asks others not to push changes to it; it doesn't stop them.
+type LfsLock struct {
+	Id       openapi_types.UUID `json:"id"`
+	LockedAt time.Time          `json:"locked_at"`
+
+	// Owner The login of whoever locked it.
+	Owner string `json:"owner"`
+	Path  string `json:"path"`
+}
+
+// LfsObject defines model for LfsObject.
+type LfsObject struct {
+	// Lock A git-lfs lock on a path. It asks others not to push changes to it; it doesn't stop them.
+	Lock *LfsLock `json:"lock,omitempty"`
+
+	// Oid The SHA-256 of the file, in hex.
+	Oid  string `json:"oid"`
+	Size int64  `json:"size"`
+}
+
 // LinkIdpGroup defines model for LinkIdpGroup.
 type LinkIdpGroup struct {
 	GroupId openapi_types.UUID `json:"group_id"`
@@ -9579,6 +9599,9 @@ type LabelIDParam = openapi_types.UUID
 // LegalHoldParam defines model for LegalHoldParam.
 type LegalHoldParam = openapi_types.UUID
 
+// LfsOidParam defines model for LfsOidParam.
+type LfsOidParam = string
+
 // LimitParam defines model for LimitParam.
 type LimitParam = int
 
@@ -10902,6 +10925,18 @@ type ListLabelsParams struct {
 	// Cursor Opaque cursor from a previous page's `next_cursor`.
 	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
 	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// GetLfsObjectParams defines parameters for GetLfsObject.
+type GetLfsObjectParams struct {
+	// Path The pointer's path, to have its lock.
+	Path *string `form:"path,omitempty" json:"path,omitempty"`
+}
+
+// DownloadLfsObjectParams defines parameters for DownloadLfsObject.
+type DownloadLfsObjectParams struct {
+	// Name What to call the file; its hash by default.
+	Name *string `form:"name,omitempty" json:"name,omitempty"`
 }
 
 // ListMentionableParams defines parameters for ListMentionable.
@@ -15085,6 +15120,22 @@ type ClientInterface interface {
 	//
 	// Corresponds with PATCH /repos/{owner}/{repo}/labels/{label_id} (the `UpdateLabel` operationId).
 	UpdateLabel(ctx context.Context, owner OwnerParam, repo RepoParam, labelId LabelIDParam, body UpdateLabelJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetLfsObject Get a Git LFS file's size, and who has it locked
+	//
+	// Whether the repo has the file a pointer names: 404 when it was never
+	// uploaded. Git itself uses the LFS protocol, at
+	// `/{owner}/{repo}.git/info/lfs`.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/lfs/{oid} (the `GetLfsObject` operationId).
+	GetLfsObject(ctx context.Context, owner OwnerParam, repo RepoParam, oid LfsOidParam, params *GetLfsObjectParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DownloadLfsObject Download a Git LFS file
+	//
+	// Its bytes, with an attachment disposition and a sandboxing CSP, as getRawBlob serves files.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/lfs/{oid}/content (the `DownloadLfsObject` operationId).
+	DownloadLfsObject(ctx context.Context, owner OwnerParam, repo RepoParam, oid LfsOidParam, params *DownloadLfsObjectParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListMentionable Complete a mention
 	//
@@ -23220,6 +23271,42 @@ func (c *Client) UpdateLabelWithBody(ctx context.Context, owner OwnerParam, repo
 // Corresponds with PATCH /repos/{owner}/{repo}/labels/{label_id} (the `UpdateLabel` operationId).
 func (c *Client) UpdateLabel(ctx context.Context, owner OwnerParam, repo RepoParam, labelId LabelIDParam, body UpdateLabelJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewUpdateLabelRequest(c.Server, owner, repo, labelId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetLfsObject Get a Git LFS file's size, and who has it locked
+//
+// Whether the repo has the file a pointer names: 404 when it was never
+// uploaded. Git itself uses the LFS protocol, at
+// `/{owner}/{repo}.git/info/lfs`.
+//
+// Corresponds with GET /repos/{owner}/{repo}/lfs/{oid} (the `GetLfsObject` operationId).
+func (c *Client) GetLfsObject(ctx context.Context, owner OwnerParam, repo RepoParam, oid LfsOidParam, params *GetLfsObjectParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetLfsObjectRequest(c.Server, owner, repo, oid, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DownloadLfsObject Download a Git LFS file
+//
+// Its bytes, with an attachment disposition and a sandboxing CSP, as getRawBlob serves files.
+//
+// Corresponds with GET /repos/{owner}/{repo}/lfs/{oid}/content (the `DownloadLfsObject` operationId).
+func (c *Client) DownloadLfsObject(ctx context.Context, owner OwnerParam, repo RepoParam, oid LfsOidParam, params *DownloadLfsObjectParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDownloadLfsObjectRequest(c.Server, owner, repo, oid, params)
 	if err != nil {
 		return nil, err
 	}
@@ -43766,6 +43853,156 @@ func NewUpdateLabelRequestWithBody(server string, owner OwnerParam, repo RepoPar
 	return req, nil
 }
 
+// NewGetLfsObjectRequest constructs an http.Request for the GetLfsObject method
+func NewGetLfsObjectRequest(server string, owner OwnerParam, repo RepoParam, oid LfsOidParam, params *GetLfsObjectParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "oid", oid, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/lfs/" + pathParam2
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Path != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "path", *params.Path, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewDownloadLfsObjectRequest constructs an http.Request for the DownloadLfsObject method
+func NewDownloadLfsObjectRequest(server string, owner OwnerParam, repo RepoParam, oid LfsOidParam, params *DownloadLfsObjectParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "oid", oid, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/lfs/" + pathParam2 + "/content"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Name != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "name", *params.Name, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewListMentionableRequest constructs an http.Request for the ListMentionable method
 func NewListMentionableRequest(server string, owner OwnerParam, repo RepoParam, params *ListMentionableParams) (*http.Request, error) {
 	var err error
@@ -53558,6 +53795,26 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with PATCH /repos/{owner}/{repo}/labels/{label_id} (the `UpdateLabel` operationId).
 	UpdateLabelWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, labelId LabelIDParam, body UpdateLabelJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateLabelResponse, error)
+
+	// GetLfsObjectWithResponse Get a Git LFS file's size, and who has it locked
+	//
+	// Whether the repo has the file a pointer names: 404 when it was never
+	// uploaded. Git itself uses the LFS protocol, at
+	// `/{owner}/{repo}.git/info/lfs`.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/lfs/{oid} (the `GetLfsObject` operationId).
+	GetLfsObjectWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, oid LfsOidParam, params *GetLfsObjectParams, reqEditors ...RequestEditorFn) (*GetLfsObjectResponse, error)
+
+	// DownloadLfsObjectWithResponse Download a Git LFS file
+	//
+	// Its bytes, with an attachment disposition and a sandboxing CSP, as getRawBlob serves files.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/lfs/{oid}/content (the `DownloadLfsObject` operationId).
+	DownloadLfsObjectWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, oid LfsOidParam, params *DownloadLfsObjectParams, reqEditors ...RequestEditorFn) (*DownloadLfsObjectResponse, error)
 
 	// ListMentionableWithResponse Complete a mention
 	//
@@ -72290,6 +72547,109 @@ func (r UpdateLabelResponse) ContentType() string {
 	return ""
 }
 
+type GetLfsObjectResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *LfsObject
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetLfsObjectResponse) GetJSON200() *LfsObject {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetLfsObjectResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetLfsObjectResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetLfsObjectResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetLfsObjectResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetLfsObjectResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetLfsObjectResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DownloadLfsObjectResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DownloadLfsObjectResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DownloadLfsObjectResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DownloadLfsObjectResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DownloadLfsObjectResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DownloadLfsObjectResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DownloadLfsObjectResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListMentionableResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -84373,6 +84733,38 @@ func (c *ClientWithResponses) UpdateLabelWithResponse(ctx context.Context, owner
 		return nil, err
 	}
 	return ParseUpdateLabelResponse(rsp)
+}
+
+// GetLfsObjectWithResponse Get a Git LFS file's size, and who has it locked
+//
+// Whether the repo has the file a pointer names: 404 when it was never
+// uploaded. Git itself uses the LFS protocol, at
+// `/{owner}/{repo}.git/info/lfs`.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/lfs/{oid} (the `GetLfsObject` operationId).
+func (c *ClientWithResponses) GetLfsObjectWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, oid LfsOidParam, params *GetLfsObjectParams, reqEditors ...RequestEditorFn) (*GetLfsObjectResponse, error) {
+	rsp, err := c.GetLfsObject(ctx, owner, repo, oid, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetLfsObjectResponse(rsp)
+}
+
+// DownloadLfsObjectWithResponse Download a Git LFS file
+//
+// Its bytes, with an attachment disposition and a sandboxing CSP, as getRawBlob serves files.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/lfs/{oid}/content (the `DownloadLfsObject` operationId).
+func (c *ClientWithResponses) DownloadLfsObjectWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, oid LfsOidParam, params *DownloadLfsObjectParams, reqEditors ...RequestEditorFn) (*DownloadLfsObjectResponse, error) {
+	rsp, err := c.DownloadLfsObject(ctx, owner, repo, oid, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDownloadLfsObjectResponse(rsp)
 }
 
 // ListMentionableWithResponse Complete a mention
@@ -100503,6 +100895,79 @@ func ParseUpdateLabelResponse(rsp *http.Response) (*UpdateLabelResponse, error) 
 			return nil, err
 		}
 		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetLfsObjectResponse parses an HTTP response from a GetLfsObjectWithResponse call
+func ParseGetLfsObjectResponse(rsp *http.Response) (*GetLfsObjectResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetLfsObjectResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest LfsObject
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDownloadLfsObjectResponse parses an HTTP response from a DownloadLfsObjectWithResponse call
+func ParseDownloadLfsObjectResponse(rsp *http.Response) (*DownloadLfsObjectResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DownloadLfsObjectResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest ErrorResponse

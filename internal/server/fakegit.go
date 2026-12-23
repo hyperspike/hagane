@@ -37,9 +37,9 @@ import (
 type FakeGit struct {
 	// ArchiveBreaks makes SourceArchive's stream fail partway.
 	ArchiveBreaks bool
-	mu     sync.Mutex
-	repos  map[string]*fakeRepo
-	nextID int64
+	mu            sync.Mutex
+	repos         map[string]*fakeRepo
+	nextID        int64
 	// The ref log StreamRefUpdates serves, and gitdb principal ids by
 	// gitdb user, for the events of writes made for one.
 	log     []RefEvent
@@ -746,6 +746,7 @@ func (g *FakeGit) BlobView(_ context.Context, key RepoKey, ref, p string) (api.B
 	}
 	view := api.BlobView{CommitId: c.id, File: content(p, data, 1<<20), Mode: "100644", Language: fakeLanguages[path.Ext(p)],
 		LastCommit: r.toAPI(r.lastCommit(c, p), false)}
+	view.File.LfsPointer = strings.HasPrefix(data, "version https://git-lfs.github.com/spec/v1\n")
 	if !view.File.Binary && !view.File.Truncated {
 		view.Lines = strings.Count(data, "\n")
 		if data != "" && !strings.HasSuffix(data, "\n") {

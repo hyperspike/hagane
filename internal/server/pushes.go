@@ -179,7 +179,7 @@ func (s *Server) handlePush(ctx context.Context, ev RefEvent) error {
 			switch pr.Side {
 			case "head":
 				if pr.CrossRepo {
-					if err := s.mirrorRef(ctx, baseKey, pr.Number, key, u.New); err != nil {
+					if err := s.mirrorRef(ctx, baseKey, pr.Number, key, pr.BaseSha, u.New); err != nil {
 						return err
 					}
 				}

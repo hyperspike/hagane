@@ -166,15 +166,15 @@ func newStackOpts(t *testing.T, o stackOptions) *stack {
 		t.Fatal(err)
 	}
 	is.Register(mux)
-	srv := server.NewServer(&store.Store{Pool: d.App}, git, server.Options{Issuer: is, GitURL: ts.URL, GitSSHURL: g.SSHURL(), Secrets: secrets.RandomKey(),
+	blobs, err := blobstore.NewDir(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := server.NewServer(&store.Store{Pool: d.App}, git, server.Options{Issuer: is, Blobs: blobs, GitURL: ts.URL, GitSSHURL: g.SSHURL(), Secrets: secrets.RandomKey(),
 		Import: server.ImportOptions{HTTP: egress.Client(true, 10*time.Second), Handoff: secrets.FileHandoff{Dir: o.secretDir, Prefix: "mirrors"}, Insecure: true}})
 	mux.Handle("/api/", server.New(srv))
 	oidc := actions.NewOIDCIssuer(d.App, ts.URL, nil, nil)
 	if err := oidc.Init(ctx); err != nil {
-		t.Fatal(err)
-	}
-	blobs, err := blobstore.NewDir(t.TempDir())
-	if err != nil {
 		t.Fatal(err)
 	}
 	runs := actions.NewService(&store.Store{Pool: d.App}, actions.Options{URL: ts.URL, OIDC: oidc, Blobs: blobs})
@@ -184,7 +184,14 @@ func newStackOpts(t *testing.T, o stackOptions) *stack {
 	if err != nil {
 		t.Fatal(err)
 	}
-	mux.Handle("/", srv.GitProxy(gitURL))
+	gitp, lfs := srv.GitProxy(gitURL), srv.LFS()
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		if server.IsLFSPath(r) {
+			lfs.ServeHTTP(w, r)
+			return
+		}
+		gitp.ServeHTTP(w, r)
+	})
 	return &stack{g: g, git: git, prov: prov, db: d, ts: ts, runs: runs, srv: srv}
 }
 

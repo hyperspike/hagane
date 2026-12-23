@@ -262,3 +262,40 @@ func write(w http.ResponseWriter, v any) {
 	w.Header().Set("Cache-Control", "public, max-age=300")
 	_ = json.NewEncoder(w).Encode(v)
 }
+
+// Verify is the claims of a token this issuer signed for audience, still
+// good now; an error for any other. extra, if not nil, gets its claims too.
+func (i *Issuer) Verify(ctx context.Context, token, audience string, extra any) (jwt.Claims, error) {
+	var c jwt.Claims
+	tok, err := jwt.ParseSigned(token, []jose.SignatureAlgorithm{i.alg})
+	if err != nil {
+		return c, err
+	}
+	if len(tok.Headers) != 1 {
+		return c, errors.New("issuer: a token has one signature")
+	}
+	keys, err := i.current(ctx)
+	if err != nil {
+		return c, err
+	}
+	for _, k := range keys {
+		if k.Kid != tok.Headers[0].KeyID {
+			continue
+		}
+		out := []any{&c}
+		if extra != nil {
+			out = append(out, extra)
+		}
+		if err := tok.Claims(k.Key, out...); err != nil {
+			return jwt.Claims{}, err
+		}
+		if err := c.ValidateWithLeeway(jwt.Expected{Issuer: i.url, AnyAudience: jwt.Audience{audience}, Time: i.now()}, 0); err != nil {
+			return jwt.Claims{}, err
+		}
+		if c.Expiry == nil {
+			return jwt.Claims{}, errors.New("issuer: a token without an expiry")
+		}
+		return c, nil
+	}
+	return c, errors.New("issuer: not a key of ours")
+}

@@ -9,12 +9,14 @@ import CommitBar from "@/components/CommitBar.vue";
 import ErrorState from "@/components/ErrorState.vue";
 import Icon from "@/components/Icon.vue";
 import Loading from "@/components/Loading.vue";
+import LfsFile from "@/components/LfsFile.vue";
 import FileOutline from "@/components/graph/FileOutline.vue";
 import { useGraphBranches } from "@/lib/graphref";
 import RefSelector from "@/components/RefSelector.vue";
 import { bytes, plural } from "@/lib/format";
 import { blameLink, blobLink, fileActionLink, historyLink, param } from "@/lib/links";
 import { mayEdit } from "@/lib/edit";
+import { parsePointer } from "@/lib/lfs";
 import { call, useLoad } from "@/lib/load";
 import { useRepo } from "@/lib/repo";
 import { linesOf } from "@/lib/text";
@@ -47,6 +49,7 @@ const rawHref = computed(
   () => `/api/ui/repos/${encodeURIComponent(repoRef.value.owner)}/${encodeURIComponent(repoRef.value.repo)}/raw?${new URLSearchParams({ ref: gitRef.value, path: path.value })}`,
 );
 const showable = computed(() => blob.data && !blob.data.file.binary && !blob.data.file.lfs_pointer && blob.data.file.encoding === "utf-8");
+const pointer = computed(() => (blob.data?.file.lfs_pointer ? parsePointer(blob.data.file.content) : null));
 const editable = computed(() => mayEdit(repo.data, gitRef.value));
 </script>
 
@@ -66,7 +69,7 @@ const editable = computed(() => mayEdit(repo.data, gitRef.value));
         <section class="box file" :aria-label="path">
           <header class="box-header">
             <span class="meta mono">
-              <template v-if="showable">{{ plural(blob.data.lines, "line") }} · </template>{{ bytes(blob.data.file.size) }}<template v-if="blob.data.language"> · {{ blob.data.language }}</template>
+              <template v-if="showable">{{ plural(blob.data.lines, "line") }} · </template>{{ bytes(pointer?.size ?? blob.data.file.size) }}<template v-if="blob.data.language"> · {{ blob.data.language }}</template>
             </span>
             <span class="spacer" />
             <div v-if="renderable" class="btn-group" role="group" aria-label="View">
@@ -87,14 +90,15 @@ const editable = computed(() => mayEdit(repo.data, gitRef.value));
             <div class="btn-group">
               <RouterLink :to="blobLink(repoRef, blob.data.commit_id, path)" class="btn btn-small">Permalink</RouterLink>
               <RouterLink v-if="showable" :to="blameLink(repoRef, gitRef, path)" class="btn btn-small">Blame</RouterLink>
-              <a :href="rawHref" class="btn btn-small" download><Icon name="download" />Raw</a>
+              <a :href="rawHref" class="btn btn-small" download><Icon name="download" />{{ blob.data.file.lfs_pointer ? "Pointer" : "Raw" }}</a>
             </div>
             <div v-if="editable" class="btn-group">
-              <RouterLink :to="fileActionLink('edit-file', repoRef, gitRef, path)" class="btn btn-small"><Icon name="pencil" />Edit</RouterLink>
+              <RouterLink v-if="!blob.data.file.lfs_pointer" :to="fileActionLink('edit-file', repoRef, gitRef, path)" class="btn btn-small"><Icon name="pencil" />Edit</RouterLink>
               <RouterLink :to="fileActionLink('delete-file', repoRef, gitRef, path)" class="btn btn-small icon-only" aria-label="Delete this file" title="Delete this file"><Icon name="trash" /></RouterLink>
             </div>
           </header>
-          <p v-if="blob.data.file.lfs_pointer" class="box-empty">Stored with Git LFS.</p>
+          <LfsFile v-if="pointer" :repo="repoRef" :path="path" :pointer="pointer" />
+          <p v-else-if="blob.data.file.lfs_pointer" class="box-empty">Stored with Git LFS.</p>
           <p v-else-if="blob.data.file.binary" class="box-empty">Binary file not shown. <a :href="rawHref" download>Download it</a>.</p>
           <p v-else-if="blob.data.file.encoding !== 'utf-8'" class="box-empty">This file isn't UTF-8 text, so it isn't shown.</p>
           <p v-else-if="lines.length === 0" class="box-empty">This file is empty.</p>

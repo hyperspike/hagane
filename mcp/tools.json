@@ -3116,6 +3116,70 @@
     }
   },
   {
+    "name": "download_lfs_object",
+    "title": "Download a Git LFS file",
+    "description": "Download a Git LFS file. Its bytes, with an attachment disposition and a sandboxing CSP, as getRawBlob serves files.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "description": "What to call the file; its hash by default.",
+          "maxLength": 255,
+          "type": "string"
+        },
+        "oid": {
+          "description": "The file's SHA-256, in hex.",
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "oid",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "name": {
+          "in": "query",
+          "name": "name"
+        },
+        "oid": {
+          "in": "path",
+          "name": "oid"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "downloadLfsObject",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/lfs/{oid}/content"
+    }
+  },
+  {
     "name": "download_release_asset",
     "title": "Download a release file",
     "description": "Download a release file. Its bytes, always as a download, with their SHA-256 as the ETag and in Repr-Digest. The address doesn't change, so scripts can keep it.",
@@ -5368,6 +5432,70 @@
       "id": "getLatestRelease",
       "method": "GET",
       "path": "/repos/{owner}/{repo}/releases/latest"
+    }
+  },
+  {
+    "name": "get_lfs_object",
+    "title": "Get a Git LFS file's size, and who has it locked",
+    "description": "Get a Git LFS file's size, and who has it locked. Whether the repo has the file a pointer names: 404 when it was never\nuploaded. Git itself uses the LFS protocol, at\n`/{owner}/{repo}.git/info/lfs`.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "oid": {
+          "description": "The file's SHA-256, in hex.",
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "path": {
+          "description": "The pointer's path, to have its lock.",
+          "maxLength": 4096,
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "oid",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "oid": {
+          "in": "path",
+          "name": "oid"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "path": {
+          "in": "query",
+          "name": "path"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "getLfsObject",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/lfs/{oid}"
     }
   },
   {

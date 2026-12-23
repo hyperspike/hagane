@@ -3,9 +3,11 @@ package authz_test
 import (
 	"context"
 	"encoding/json"
+	"net/http"
 	"net/url"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -153,6 +155,87 @@ func TestActionsGit(t *testing.T) {
 	}
 	if _, code := branch("from-writer"); code != 200 {
 		t.Fatal("the writer's branch isn't there")
+	}
+
+	// Git LFS, by the real client and the same tokens.
+	if _, err := exec.LookPath("git-lfs"); err != nil {
+		t.Log("no git-lfs here: not tested")
+	} else {
+		content := strings.Repeat("big\x00", 1<<20)
+		lfs := func(dir string, args ...string) {
+			t.Helper()
+			if out, err := git(dir, args...); err != nil {
+				t.Fatalf("git %v: %v %s", args, err, out)
+			}
+		}
+		put := func(dir string) {
+			t.Helper()
+			lfs(dir, "lfs", "install", "--local")
+			lfs(dir, "lfs", "track", "*.bin")
+			if err := os.WriteFile(filepath.Join(dir, "a.bin"), []byte(content), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			lfs(dir, "add", ".")
+			commit(dir, "lfs")
+		}
+		put(rd)
+		if out, err := git(rd, "lfs", "push", "origin", "HEAD"); err == nil {
+			t.Errorf("the reader uploaded: %s", out)
+		}
+		put(wd)
+		lfs(wd, "push", "-q", "origin", "HEAD:refs/heads/with-lfs")
+		dir, err := clone("reader", "gadgets")
+		if err != nil {
+			t.Fatal(err)
+		}
+		lfs(dir, "checkout", "-q", "with-lfs")
+		if b, _ := os.ReadFile(filepath.Join(dir, "a.bin")); !strings.HasPrefix(string(b), "version https://git-lfs") {
+			t.Fatalf("a pointer's in git, not the file: %d bytes", len(b))
+		}
+		lfs(dir, "lfs", "install", "--local")
+		lfs(dir, "lfs", "pull")
+		if b, _ := os.ReadFile(filepath.Join(dir, "a.bin")); string(b) != content {
+			t.Fatalf("pulled %d bytes, want %d", len(b), len(content))
+		}
+		lfs(wd, "lfs", "lock", "a.bin")
+		lfs(wd, "lfs", "unlock", "a.bin")
+
+		// A git token Hagane signed, held to one repo and to reading.
+		batch := func(token, repo, op string) int {
+			t.Helper()
+			r, _ := http.NewRequest(http.MethodPost, st.ts.URL+"/acme/"+repo+".git/info/lfs/objects/batch", strings.NewReader(`{"operation":"`+op+`"}`))
+			r.SetBasicAuth("x", token)
+			res, err := http.DefaultClient.Do(r)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer res.Body.Close()
+			return res.StatusCode
+		}
+		access := client.CreateGitTokenAccess("read")
+		gt, err := alice.CreateGitTokenWithResponse(ctx, client.CreateGitToken{Access: &access, Repositories: &[]uuid.UUID{ids["gadgets"]}})
+		if err != nil || gt.JSON201 == nil {
+			t.Fatalf("a git token: %v %s", err, gt.Body)
+		}
+		all, err := alice.CreateGitTokenWithResponse(ctx, client.CreateGitToken{})
+		if err != nil || all.JSON201 == nil {
+			t.Fatalf("a git token: %v %s", err, all.Body)
+		}
+		for _, c := range []struct {
+			token, repo, op string
+			code            int
+		}{
+			{gt.JSON201.Token, "gadgets", "download", 200},
+			{gt.JSON201.Token, "gadgets", "upload", 403},
+			{gt.JSON201.Token, "gizmos", "download", 404},
+			{all.JSON201.Token, "gizmos", "upload", 200},
+			{all.JSON201.Token + "x", "gizmos", "download", 401},
+			{token("reader"), "gizmos", "download", 404},
+		} {
+			if got := batch(c.token, c.repo, c.op); got != c.code {
+				t.Errorf("%s of %s: %d, want %d", c.op, c.repo, got, c.code)
+			}
+		}
 	}
 
 	// The writer's task ends: its token no longer clones or pushes; the

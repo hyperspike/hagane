@@ -412,6 +412,8 @@ var checkedFunctions = map[string]string{
 	"hagane_queue_batch":          "pull requests only",
 	"hagane_queue_land":           "pull requests only",
 	"hagane_queue_remove":         "pull requests only",
+	"hagane_lfs_expire":           "pull requests only",
+	"hagane_lfs_merged":           "pull requests only",
 	"hagane_queue_state":          "pull requests only",
 	"hagane_rename_pull_refs":     "pull requests only",
 	"hagane_restack_due":          "pull requests only",

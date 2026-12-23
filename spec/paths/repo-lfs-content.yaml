@@ -1,0 +1,25 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/LfsOidParam'}
+get:
+  operationId: downloadLfsObject
+  summary: Download a Git LFS file
+  description: Its bytes, with an attachment disposition and a sandboxing CSP, as getRawBlob serves files.
+  tags: [code]
+  x-permission: repo.contents.read
+  x-surface: both
+  x-agent: allow
+  parameters:
+    - name: name
+      in: query
+      description: What to call the file; its hash by default.
+      schema: {type: string, maxLength: 255}
+  responses:
+    '200':
+      description: The file's bytes.
+      content:
+        application/octet-stream:
+          schema: {type: string, format: binary}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

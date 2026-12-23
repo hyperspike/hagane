@@ -10366,6 +10366,74 @@ paths:
           $ref: '#/components/responses/NotFoundResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/lfs/{oid}:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/LfsOidParam'
+    get:
+      operationId: getLfsObject
+      summary: Get a Git LFS file's size, and who has it locked
+      description: |
+        Whether the repo has the file a pointer names: 404 when it was never
+        uploaded. Git itself uses the LFS protocol, at
+        `/{owner}/{repo}.git/info/lfs`.
+      tags:
+        - code
+      x-permission: repo.contents.read
+      x-surface: both
+      x-agent: allow
+      parameters:
+        - name: path
+          in: query
+          description: The pointer's path, to have its lock.
+          schema:
+            type: string
+            maxLength: 4096
+      responses:
+        '200':
+          description: The file.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LfsObject'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/lfs/{oid}/content:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/LfsOidParam'
+    get:
+      operationId: downloadLfsObject
+      summary: Download a Git LFS file
+      description: Its bytes, with an attachment disposition and a sandboxing CSP, as getRawBlob serves files.
+      tags:
+        - code
+      x-permission: repo.contents.read
+      x-surface: both
+      x-agent: allow
+      parameters:
+        - name: name
+          in: query
+          description: What to call the file; its hash by default.
+          schema:
+            type: string
+            maxLength: 255
+      responses:
+        '200':
+          description: The file's bytes.
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /repos/{owner}/{repo}/raw:
     parameters:
       - $ref: '#/components/parameters/OwnerParam'
@@ -13311,6 +13379,14 @@ components:
         type: string
         minLength: 1
         maxLength: 255
+    LfsOidParam:
+      name: oid
+      in: path
+      required: true
+      description: The file's SHA-256, in hex.
+      schema:
+        type: string
+        pattern: ^[0-9a-f]{64}$
     RefParam:
       name: ref
       in: query
@@ -15650,6 +15726,40 @@ components:
           type: object
           additionalProperties: true
           description: Anything the workflows need, up to 32 KiB of JSON.
+    LfsObject:
+      type: object
+      required:
+        - oid
+        - size
+      properties:
+        oid:
+          type: string
+          description: The SHA-256 of the file, in hex.
+        size:
+          type: integer
+          format: int64
+        lock:
+          $ref: '#/components/schemas/LfsLock'
+    LfsLock:
+      type: object
+      required:
+        - id
+        - path
+        - owner
+        - locked_at
+      description: A git-lfs lock on a path. It asks others not to push changes to it; it doesn't stop them.
+      properties:
+        id:
+          type: string
+          format: uuid
+        path:
+          type: string
+        owner:
+          type: string
+          description: The login of whoever locked it.
+        locked_at:
+          type: string
+          format: date-time
     ActionsPolicy:
       type: object
       description: |

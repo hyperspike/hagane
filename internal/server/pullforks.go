@@ -70,7 +70,7 @@ func (s *Server) headTip(ctx context.Context, sc scope, number int64, p db.Pull)
 		return "", nil
 	}
 	if p.MergedAt == nil {
-		if err := s.mirror(ctx, sc, number, h, tip); err != nil {
+		if err := s.mirror(ctx, sc, number, h, p.BaseSha, tip); err != nil {
 			return "", err
 		}
 	}
@@ -78,11 +78,14 @@ func (s *Server) headTip(ctx context.Context, sc scope, number int64, p db.Pull)
 }
 
 // mirror points the base's refs/pull/N/head at tip, from the head's repo.
-func (s *Server) mirror(ctx context.Context, sc scope, number int64, h headRepo, tip string) error {
-	return s.mirrorRef(ctx, sc.repo.key(), number, h.key, tip)
+func (s *Server) mirror(ctx context.Context, sc scope, number int64, h headRepo, base, tip string) error {
+	return s.mirrorRef(ctx, sc.repo.key(), number, h.key, base, tip)
 }
 
-func (s *Server) mirrorRef(ctx context.Context, base RepoKey, number int64, head RepoKey, tip string) error {
+// mirrorRef is mirror, by the repos' keys; baseSHA is the pull request's
+// base. A fork's LFS files come too, those at the tip before the ref moves:
+// once it has, nothing would look for them again.
+func (s *Server) mirrorRef(ctx context.Context, base RepoKey, number int64, head RepoKey, baseSHA, tip string) error {
 	gctx, ref := AsService(ctx), pullRef(number)
 	cur, _, err := s.git.Ref(gctx, base, ref)
 	if err != nil {
@@ -94,6 +97,9 @@ func (s *Server) mirrorRef(ctx context.Context, base RepoKey, number int64, head
 	u := RefUpdate{Name: ref, Old: cur, New: tip, Full: true}
 	if head != base {
 		u.Source = &head // a fork's: copy in what the base lacks
+		if err := s.carryLFS(gctx, head, base, head, tip, number); err != nil {
+			slog.WarnContext(ctx, "lfs: a pull request's files", "repo", base.ID, "number", number, "err", err)
+		}
 	}
 	err = s.git.UpdateRefs(gctx, base, u)
 	if errors.Is(err, ErrRefConflict) {
@@ -101,6 +107,11 @@ func (s *Server) mirrorRef(ctx context.Context, base RepoKey, number int64, head
 	}
 	if err != nil {
 		return gitError(err)
+	}
+	if head != base {
+		if err := s.carryPull(gctx, base, head, number, baseSHA, tip); err != nil {
+			slog.WarnContext(ctx, "lfs: a pull request's earlier files", "repo", base.ID, "number", number, "err", err)
+		}
 	}
 	return nil
 }

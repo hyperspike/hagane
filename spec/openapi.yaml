@@ -569,6 +569,10 @@ paths:
     $ref: paths/code-rendered.yaml
   /repos/{owner}/{repo}/archive:
     $ref: paths/code-archive.yaml
+  /repos/{owner}/{repo}/lfs/{oid}:
+    $ref: paths/repo-lfs-object.yaml
+  /repos/{owner}/{repo}/lfs/{oid}/content:
+    $ref: paths/repo-lfs-content.yaml
   /repos/{owner}/{repo}/raw:
     $ref: paths/code-raw.yaml
   /repos/{owner}/{repo}/commits:
@@ -894,6 +898,12 @@ components:
       required: true
       description: 'A node''s key, from another graph read, or a name only one node has. Keys are opaque and belong to one branch''s graph.'
       schema: {type: string, minLength: 1, maxLength: 255}
+    LfsOidParam:
+      name: oid
+      in: path
+      required: true
+      description: The file's SHA-256, in hex.
+      schema: {type: string, pattern: '^[0-9a-f]{64}$'}
     RefParam:
       name: ref
       in: query
@@ -1318,6 +1328,10 @@ components:
       $ref: components/actions.yaml#/DispatchWorkflow
     DispatchRepository:
       $ref: components/actions.yaml#/DispatchRepository
+    LfsObject:
+      $ref: components/code.yaml#/LfsObject
+    LfsLock:
+      $ref: components/code.yaml#/LfsLock
     ActionsPolicy:
       $ref: components/actions.yaml#/ActionsPolicy
     SetActionsPolicy:
