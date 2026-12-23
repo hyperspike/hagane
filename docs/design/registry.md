@@ -69,7 +69,7 @@ New ones, checked on the repo:
 | `repo.packages.write` | Push, and move tags | write |
 | `repo.packages.delete` | Delete a tag or a manifest | admin |
 
-- **Visibility is the repo's:** a public repo's images can be pulled by anyone, without signing in. Publishing public images from a private repo is open question 1.
+- **Visibility is the repo's:** a public repo's images can be pulled by anyone, without signing in. A private repo can't publish public images at first (§11).
 - Token scopes `packages:read`, `packages:write`, `packages:delete`. Existing tokens and custom roles gain nothing, and `repo:write` doesn't include them.
 - An archived repo refuses pushes. A deleted one refuses everything, and restoring it brings its images back. One being imported refuses everything.
 - Forks start with no images.
@@ -200,9 +200,9 @@ Whether R4 is urgent depends on how much CI pushes. Retention rules (R3) don't h
 - A fork's job, a read-only job and an agent can't move a tag.
 - Killing the door at each step of a push never leaves a tag without a manifest, or a push without an audit record.
 
-## 11. Open questions
+## 11. Decided (Dan, 2026-12-23)
 
-1. **Public images from a private repo.** Common for products with closed source. Proposed: not in R1, then a per-image setting that only admins may change, and that is audited.
-2. **Agents' tags.** Proposed: `agent-*` freely, anything else by promotion with approval (§4).
-3. **Quota:** 50 GiB a repo.
-4. **Is late reclaiming of storage acceptable** for the first releases (§8), or must R4 come before R3?
+1. **Public images from a private repo:** no by default, and not in R1. Later a per-image setting that only admins may change, and that is audited.
+2. **Agents' tags:** `agent-*` freely, anything else by promotion with approval (§4).
+3. **Quota:** 50 GiB a repo, for now.
+4. **Reclaiming storage late** is acceptable for the first releases (§8), so R3 comes before R4.
