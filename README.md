@@ -322,7 +322,7 @@ Not yet: crypto-shred of a user's audit trail, which a hold will refuse.
 - **Leaving the queue:** an entry whose checks fail, or are still pending at the timeout, leaves with a `removed_from_merge_queue` timeline entry and `pull.dequeued`. So does an entry that conflicts, or whose pull request is pushed to, closed or made a draft. The entries after it are batched again. The batch's refs are deleted after it ends.
 - **Audit:** queueing and dequeuing are audited by their requests. Each landed pull request gets a `pull.merged` record (operation `mergeQueue`, by whoever queued it), written in the same transaction as the merge (00049).
 
-Not yet: cross-references and closing keywords, notifications and mentions, body edit history, issue templates, dependencies, pins, org-wide labels, and search across repos.
+Not yet: body edit history, dependencies, pins and org-wide labels ([roadmap](docs/roadmap.md)).
 
 **How authorization is enforced.** Each request runs in one transaction that sets `hagane.principal_id` and `hagane.credential_id`. One SQL function, `hagane_effective_repo_perms`, computes what a request may do on a repo: visibility, repo grants (counted only for org members, which includes team members), the repo role an org role carries, team repo roles, the agent cap (the intersection with its human) and credential narrowing. The RLS policies call it, so a list query returns exact pages; the authorize middleware calls it too, for 404 versus 403 and `insufficient_scope`. The server connects as `hagane_app`, which owns nothing, so RLS always applies to it.
 

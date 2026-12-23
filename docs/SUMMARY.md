@@ -1,6 +1,7 @@
 # Summary
 
 [Architecture](README.md)
+[Gaps and roadmap](roadmap.md)
 
 # Guides
 
