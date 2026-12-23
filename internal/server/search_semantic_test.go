@@ -48,7 +48,8 @@ func TestSearchIssuesByMeaning(t *testing.T) {
 	if err := embeddings.AddModel(ctx, gdb.Admin, prov.Model(), false); err != nil {
 		t.Fatal(err)
 	}
-	f := servertest.NewWithIssueSemantic(t, &issuesem.Searcher{Pool: gdb.App, Provider: prov, MinSimilarity: 0.3})
+	sem := &issuesem.Searcher{Pool: gdb.App, Provider: prov, MinSimilarity: 0.3}
+	f := servertest.NewWithIssueSemantic(t, sem)
 	ts := httptest.NewServer(newConformance(t).wrap(server.New(f.Server)))
 	t.Cleanup(ts.Close)
 	h := &harness{t: t, srv: f, ts: ts}
@@ -115,6 +116,10 @@ func TestSearchIssuesByMeaning(t *testing.T) {
 	issues(bob, "frobbing", "widgets#2", "widgets#1") // found both ways, counted once
 	issues(bob, "panics sort:created")                // a sort other than best match is by words alone
 	similar(bob, "widgets", 1, false, "widgets#2")
+	sem.MinLike = 0.99 // its own floor, which a query's matches don't have
+	similar(bob, "widgets", 1, false)
+	issues(bob, "panic is:issue", "widgets#1")
+	sem.MinLike = 0
 	similar(dave, "site", 1, false) // nothing like it that dave can read
 	r, err := h.as(fixture.TokenBobReadOnly).ListSimilarIssuesWithResponse(ctx, "acme", "widgets", 1, nil)
 	want(t, "similar without issue read", r, err, 403)

@@ -301,7 +301,8 @@ func openGraph(ctx context.Context, git server.Git, hagane *pgxpool.Pool) (serve
 	}
 	var issues server.IssueSemantic
 	if cg.Semantic.Provider != nil {
-		issues = &issuesem.Searcher{Pool: pool, Provider: cg.Semantic.Provider, MinSimilarity: issueMinSimilarity()}
+		query, like := issueSimilarity()
+		issues = &issuesem.Searcher{Pool: pool, Provider: cg.Semantic.Provider, MinSimilarity: query, MinLike: like}
 	}
 	return graphsvc.New(cg, findings.New(pool, cg), git), issues, func() { stop(); pool.Close() }, nil
 }
@@ -410,17 +411,15 @@ func semantic() (codegraph.Semantic, error) {
 	return codegraph.Semantic{Provider: cached, MinSimilarity: minSim, Logger: slog.Default()}, nil
 }
 
-// issueMinSimilarity is the least similarity a semantic issue match has:
-// the model's text floor.
-func issueMinSimilarity() float64 {
+// issueSimilarity is the least similarity a semantic issue match has to a
+// query, and to another issue, for the embedding model.
+func issueSimilarity() (query, like float64) {
 	name := os.Getenv("HAGANE_EMBEDDING_MODEL")
 	if name == "" {
 		name = "nomic-embed-text"
 	}
-	if known, ok := embeddings.KnownModel(name); ok {
-		return known.MinSimilarity
-	}
-	return 0
+	known, _ := embeddings.KnownModel(name)
+	return known.MinSimilarity, known.IssueSimilarThreshold
 }
 
 // searchNode joins the issue index's nodes, when HAGANE_SEARCH_DIR says

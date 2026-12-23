@@ -223,8 +223,10 @@ type Searcher struct {
 	Pool *pgxpool.Pool
 	// Provider embeds queries: put an embeddings.QueryCache in front.
 	Provider embeddings.EmbeddingProvider
-	// MinSimilarity is the least cosine similarity a match has.
-	MinSimilarity float64
+	// MinSimilarity is the least cosine similarity a match for a query
+	// has, and MinLike that of an issue like another (MinSimilarity when
+	// zero): two issues score higher than a query and an issue.
+	MinSimilarity, MinLike float64
 }
 
 var _ server.IssueSemantic = (*Searcher)(nil)
@@ -246,6 +248,10 @@ func (s *Searcher) SimilarIssues(ctx context.Context, repos []uuid.UUID, q serve
 			return nil, fmt.Errorf("issuesem: embed the query: a vector of the wrong size")
 		}
 		vec = pgvector.NewVector(v[0])
+	}
+	least := s.MinSimilarity
+	if q.Like != uuid.Nil && s.MinLike != 0 {
+		least = s.MinLike
 	}
 	var out []server.IssueSimilar
 	// The graph database grants nothing without a principal: as graphsvc
@@ -277,7 +283,7 @@ func (s *Searcher) SimilarIssues(ctx context.Context, repos []uuid.UUID, q serve
 			if err := rows.Scan(&r.ID, &r.Similarity); err != nil {
 				return err
 			}
-			if r.Similarity >= s.MinSimilarity {
+			if r.Similarity >= least {
 				out = append(out, r)
 			}
 		}

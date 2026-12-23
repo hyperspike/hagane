@@ -60,6 +60,11 @@ type Defaults struct {
 	// a semantically_similar_to edge (docs/decisions/code-graph-similarity.md).
 	// Zero disables the edges.
 	CodeSimilarThreshold float64
+	// IssueSimilarThreshold is the least similarity between two issues for
+	// one to be listed as like the other. Two documents score higher than
+	// a query and a document do, related or not, so MinSimilarity would
+	// list nearly everything. Zero falls back to MinSimilarity.
+	IssueSimilarThreshold float64
 }
 
 // Known defaults for models evaluated in docs/eval/retrieval-report.md (and,
@@ -70,6 +75,10 @@ var knownModels = map[string]Defaults{
 		Model: Model{Name: "nomic-embed-text", Dimensions: 768,
 			DocumentPrefix: "search_document: ", QueryPrefix: "search_query: "},
 		MinSimilarity: 0.60, CodeMinSimilarity: 0.60, CodeSimilarThreshold: 0.90,
+		// On 14 made-up issues (2026-12-22), four pairs of duplicates
+		// scored 0.774-0.810, and 87 unrelated pairs up to 0.768, 68 of
+		// them over 0.60.
+		IssueSimilarThreshold: 0.77,
 	},
 	"qwen3-embedding:0.6b": {
 		Model: Model{Name: "qwen3-embedding:0.6b", Dimensions: 1024,

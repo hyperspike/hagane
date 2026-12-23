@@ -16,11 +16,11 @@ import RepoList from "@/components/RepoList.vue";
 import type { IconName } from "@/icons.gen";
 import { formatCount, keyName } from "@/lib/graph";
 import { queryParam } from "@/lib/graphref";
-import { blobLink, graphNodeLink, issueLink, ownerLink, pullLink, repoLink, searchLink, type SearchType } from "@/lib/links";
+import { hitIcon, hitLink, hitRepo, type IssueHit } from "@/lib/hits";
+import { blobLink, graphNodeLink, ownerLink, repoLink, searchLink, type SearchType } from "@/lib/links";
 import { call, useLoad } from "@/lib/load";
 import { usePaged } from "@/lib/paged";
 
-type IssueHit = components["schemas"]["IssueSearchHit"];
 type CodeMatch = components["schemas"]["CodeSearchMatch"];
 type CodeRepos = components["schemas"]["CodeSearchRepos"];
 
@@ -121,20 +121,6 @@ const reposNote = (r: CodeRepos) => {
   if (r.not_searched) parts.push(`${r.not_searched} more not searched: narrow it with repo: or org:`);
   return parts.join(" · ");
 };
-
-const hitRepo = (h: IssueHit) => ({ owner: h.repository.owner, repo: h.repository.name });
-const hitLink = (h: IssueHit) => (h.pull_request ? pullLink(hitRepo(h), h.number) : issueLink(hitRepo(h), h.number));
-function hitIcon(h: IssueHit): { name: IconName; cls: string; label: string } {
-  if (h.pull_request) {
-    if (h.merged) return { name: "git-merge", cls: "merged", label: "Merged pull request" };
-    if (h.state === "closed") return { name: "git-pull-request-closed", cls: "text-danger", label: "Closed pull request" };
-    if (h.draft) return { name: "git-pull-request", cls: "muted", label: "Draft pull request" };
-    return { name: "git-pull-request", cls: "text-success", label: "Open pull request" };
-  }
-  if (h.state === "open") return { name: "issue-opened", cls: "text-success", label: "Open issue" };
-  if (h.state_reason === "not_planned" || h.state_reason === "duplicate") return { name: "skip", cls: "muted", label: "Closed as not planned" };
-  return { name: "issue-closed", cls: "done", label: "Closed issue" };
-}
 </script>
 
 <template>

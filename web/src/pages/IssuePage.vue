@@ -8,6 +8,7 @@ import Loading from "@/components/Loading.vue";
 import RelTime from "@/components/RelTime.vue";
 import Conversation from "@/components/issues/Conversation.vue";
 import IssueHeader from "@/components/issues/IssueHeader.vue";
+import SimilarIssues from "@/components/issues/SimilarIssues.vue";
 import StateBadge from "@/components/issues/StateBadge.vue";
 import { issuesLink, param, pullLink } from "@/lib/links";
 import { useRepo } from "@/lib/repo";
@@ -36,7 +37,9 @@ watch(i, (v) => v?.pull_request && router.replace(pullLink(repoRef.value, v.numb
           </span>
         </template>
       </IssueHeader>
-      <Conversation :t="t" :repo="repoRef" @deleted="router.push(issuesLink(repoRef))" />
+      <Conversation :t="t" :repo="repoRef" @deleted="router.push(issuesLink(repoRef))">
+        <template v-if="!i.pull_request" #sidebar-bottom><SimilarIssues :repo="repoRef" :number="i.number" /></template>
+      </Conversation>
     </template>
   </div>
 </template>

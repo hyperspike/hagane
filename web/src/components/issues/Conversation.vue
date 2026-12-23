@@ -2,7 +2,8 @@
 // The conversation of an issue or pull request: the opening post, the
 // timeline, the composer, and the sidebar. A pull request adds through
 // slots: #event for the kinds an issue has not (a review, a merge),
-// #before-composer for the merge box, #sidebar-top for reviewers.
+// #before-composer for the merge box, #sidebar-top for reviewers. An issue
+// adds #sidebar-bottom, for issues like it.
 import { computed, reactive, ref } from "vue";
 import type { IssueComment, TimelineItem } from "@/api/types";
 import Avatar from "@/components/Avatar.vue";
@@ -24,6 +25,7 @@ defineSlots<{
   event?: (p: { item: TimelineItem }) => unknown;
   "before-composer"?: () => unknown;
   "sidebar-top"?: () => unknown;
+  "sidebar-bottom"?: () => unknown;
 }>();
 
 const i = computed(() => props.t.issue.data!);
@@ -245,6 +247,7 @@ const c = (t: TimelineItem) => t.comment as IssueComment;
           <Icon name="milestone" :size="12" />{{ i.milestone.title }}
         </RouterLink>
       </section>
+      <slot name="sidebar-bottom" />
       <section v-if="can.triage || can.delete" class="side-section" aria-label="Actions">
         <template v-if="can.triage">
           <button v-if="i.locked" type="button" class="link-button" :disabled="t.busy" @click="t.unlock()"><Icon name="unlock" />Unlock conversation</button>
