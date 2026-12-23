@@ -5374,6 +5374,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/repos/{owner}/{repo}/graph/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Download a code graph
+         * @description The branch's whole graph as one file, streamed: `graphml` (for Gephi
+         *     and yEd), `cypher` (statements for Neo4j), `json`, `obsidian` (a vault,
+         *     zipped), `wiki` (Markdown pages, zipped), `svg` (drawn at the stored
+         *     layout) or `canvas` (Obsidian's canvas). Nodes and edges come from one
+         *     snapshot. At most 500,000 nodes: past that it stops, with the trailer
+         *     `X-Hagane-Truncated: true`. The analytics' synthetic nodes and edges
+         *     (change pairs, similarity, document links) are left out unless
+         *     `synthetic`.
+         *
+         *     It's always `application/octet-stream`, an attachment: the file holds
+         *     the repo's names and comments.
+         */
+        get: operations["exportGraph"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/repos/{owner}/{repo}/graph/layout": {
         parameters: {
             query?: never;
@@ -19535,6 +19569,39 @@ export interface operations {
                 };
             };
             304: components["responses"]["NotModifiedResponse"];
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    exportGraph: {
+        parameters: {
+            query: {
+                /** @description A branch name; empty is the default branch. Graphs are kept for branch heads only. */
+                ref?: components["parameters"]["GraphBranchParam"];
+                format: "graphml" | "cypher" | "json" | "obsidian" | "wiki" | "svg" | "canvas";
+                /** @description Include the analytics' synthetic nodes and edges. */
+                synthetic?: boolean;
+            };
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The graph, in the format asked for. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
             400: components["responses"]["BadRequestResponse"];
             404: components["responses"]["NotFoundResponse"];
             default: components["responses"]["ErrorResponse"];

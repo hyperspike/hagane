@@ -2340,6 +2340,39 @@ func (e ListGraphAdvisoriesParamsMinLevel) Valid() bool {
 	}
 }
 
+// Defines values for ExportGraphParamsFormat.
+const (
+	Canvas   ExportGraphParamsFormat = "canvas"
+	Cypher   ExportGraphParamsFormat = "cypher"
+	Graphml  ExportGraphParamsFormat = "graphml"
+	Json     ExportGraphParamsFormat = "json"
+	Obsidian ExportGraphParamsFormat = "obsidian"
+	Svg      ExportGraphParamsFormat = "svg"
+	Wiki     ExportGraphParamsFormat = "wiki"
+)
+
+// Valid indicates whether the value is a known member of the ExportGraphParamsFormat enum.
+func (e ExportGraphParamsFormat) Valid() bool {
+	switch e {
+	case Canvas:
+		return true
+	case Cypher:
+		return true
+	case Graphml:
+		return true
+	case Json:
+		return true
+	case Obsidian:
+		return true
+	case Svg:
+		return true
+	case Wiki:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ListGraphFindingsParamsSeverity.
 const (
 	ListGraphFindingsParamsSeverityError   ListGraphFindingsParamsSeverity = "error"
@@ -8651,6 +8684,19 @@ type ListGraphCyclesParams struct {
 	IfNoneMatch *IfNoneMatchParam `json:"If-None-Match,omitempty"`
 }
 
+// ExportGraphParams defines parameters for ExportGraph.
+type ExportGraphParams struct {
+	// Ref A branch name; empty is the default branch. Graphs are kept for branch heads only.
+	Ref    *GraphBranchParam       `form:"ref,omitempty" json:"ref,omitempty"`
+	Format ExportGraphParamsFormat `form:"format" json:"format"`
+
+	// Synthetic Include the analytics' synthetic nodes and edges.
+	Synthetic *bool `form:"synthetic,omitempty" json:"synthetic,omitempty"`
+}
+
+// ExportGraphParamsFormat defines parameters for ExportGraph.
+type ExportGraphParamsFormat string
+
 // ListGraphFindingsParams defines parameters for ListGraphFindings.
 type ListGraphFindingsParams struct {
 	// Ref A branch name; empty is the default branch. Graphs are kept for branch heads only.
@@ -12101,6 +12147,23 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /repos/{owner}/{repo}/graph/cycles (the `ListGraphCycles` operationId).
 	ListGraphCycles(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListGraphCyclesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ExportGraph Download a code graph
+	//
+	// The branch's whole graph as one file, streamed: `graphml` (for Gephi
+	// and yEd), `cypher` (statements for Neo4j), `json`, `obsidian` (a vault,
+	// zipped), `wiki` (Markdown pages, zipped), `svg` (drawn at the stored
+	// layout) or `canvas` (Obsidian's canvas). Nodes and edges come from one
+	// snapshot. At most 500,000 nodes: past that it stops, with the trailer
+	// `X-Hagane-Truncated: true`. The analytics' synthetic nodes and edges
+	// (change pairs, similarity, document links) are left out unless
+	// `synthetic`.
+	//
+	// It's always `application/octet-stream`, an attachment: the file holds
+	// the repo's names and comments.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/graph/export (the `ExportGraph` operationId).
+	ExportGraph(ctx context.Context, owner OwnerParam, repo RepoParam, params *ExportGraphParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListGraphFindings List a branch's findings
 	//
@@ -18425,6 +18488,33 @@ func (c *Client) CompareGraphBranches(ctx context.Context, owner OwnerParam, rep
 // Corresponds with GET /repos/{owner}/{repo}/graph/cycles (the `ListGraphCycles` operationId).
 func (c *Client) ListGraphCycles(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListGraphCyclesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewListGraphCyclesRequest(c.Server, owner, repo, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ExportGraph Download a code graph
+//
+// The branch's whole graph as one file, streamed: `graphml` (for Gephi
+// and yEd), `cypher` (statements for Neo4j), `json`, `obsidian` (a vault,
+// zipped), `wiki` (Markdown pages, zipped), `svg` (drawn at the stored
+// layout) or `canvas` (Obsidian's canvas). Nodes and edges come from one
+// snapshot. At most 500,000 nodes: past that it stops, with the trailer
+// `X-Hagane-Truncated: true`. The analytics' synthetic nodes and edges
+// (change pairs, similarity, document links) are left out unless
+// `synthetic`.
+//
+// It's always `application/octet-stream`, an attachment: the file holds
+// the repo's names and comments.
+//
+// Corresponds with GET /repos/{owner}/{repo}/graph/export (the `ExportGraph` operationId).
+func (c *Client) ExportGraph(ctx context.Context, owner OwnerParam, repo RepoParam, params *ExportGraphParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewExportGraphRequest(c.Server, owner, repo, params)
 	if err != nil {
 		return nil, err
 	}
@@ -33287,6 +33377,94 @@ func NewListGraphCyclesRequest(server string, owner OwnerParam, repo RepoParam, 
 	return req, nil
 }
 
+// NewExportGraphRequest constructs an http.Request for the ExportGraph method
+func NewExportGraphRequest(server string, owner OwnerParam, repo RepoParam, params *ExportGraphParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/graph/export"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Ref != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "ref", *params.Ref, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "format", params.Format, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if params.Synthetic != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "synthetic", *params.Synthetic, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewListGraphFindingsRequest constructs an http.Request for the ListGraphFindings method
 func NewListGraphFindingsRequest(server string, owner OwnerParam, repo RepoParam, params *ListGraphFindingsParams) (*http.Request, error) {
 	var err error
@@ -45195,6 +45373,25 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /repos/{owner}/{repo}/graph/cycles (the `ListGraphCycles` operationId).
 	ListGraphCyclesWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListGraphCyclesParams, reqEditors ...RequestEditorFn) (*ListGraphCyclesResponse, error)
+
+	// ExportGraphWithResponse Download a code graph
+	//
+	// The branch's whole graph as one file, streamed: `graphml` (for Gephi
+	// and yEd), `cypher` (statements for Neo4j), `json`, `obsidian` (a vault,
+	// zipped), `wiki` (Markdown pages, zipped), `svg` (drawn at the stored
+	// layout) or `canvas` (Obsidian's canvas). Nodes and edges come from one
+	// snapshot. At most 500,000 nodes: past that it stops, with the trailer
+	// `X-Hagane-Truncated: true`. The analytics' synthetic nodes and edges
+	// (change pairs, similarity, document links) are left out unless
+	// `synthetic`.
+	//
+	// It's always `application/octet-stream`, an attachment: the file holds
+	// the repo's names and comments.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/graph/export (the `ExportGraph` operationId).
+	ExportGraphWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *ExportGraphParams, reqEditors ...RequestEditorFn) (*ExportGraphResponse, error)
 
 	// ListGraphFindingsWithResponse List a branch's findings
 	//
@@ -58729,6 +58926,61 @@ func (r ListGraphCyclesResponse) ContentType() string {
 	return ""
 }
 
+type ExportGraphResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ExportGraphResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ExportGraphResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ExportGraphResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ExportGraphResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ExportGraphResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ExportGraphResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ExportGraphResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 // ListGraphFindingsResponse200Headers the declared response headers of an HTTP 200 response for ListGraphFindings
 type ListGraphFindingsResponse200Headers struct {
 	CacheControl *string
@@ -71006,6 +71258,31 @@ func (c *ClientWithResponses) ListGraphCyclesWithResponse(ctx context.Context, o
 	return ParseListGraphCyclesResponse(rsp)
 }
 
+// ExportGraphWithResponse Download a code graph
+//
+// The branch's whole graph as one file, streamed: `graphml` (for Gephi
+// and yEd), `cypher` (statements for Neo4j), `json`, `obsidian` (a vault,
+// zipped), `wiki` (Markdown pages, zipped), `svg` (drawn at the stored
+// layout) or `canvas` (Obsidian's canvas). Nodes and edges come from one
+// snapshot. At most 500,000 nodes: past that it stops, with the trailer
+// `X-Hagane-Truncated: true`. The analytics' synthetic nodes and edges
+// (change pairs, similarity, document links) are left out unless
+// `synthetic`.
+//
+// It's always `application/octet-stream`, an attachment: the file holds
+// the repo's names and comments.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/graph/export (the `ExportGraph` operationId).
+func (c *ClientWithResponses) ExportGraphWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *ExportGraphParams, reqEditors ...RequestEditorFn) (*ExportGraphResponse, error) {
+	rsp, err := c.ExportGraph(ctx, owner, repo, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseExportGraphResponse(rsp)
+}
+
 // ListGraphFindingsWithResponse List a branch's findings
 //
 // CI's lint and security findings on a branch, as its latest upload per
@@ -83111,6 +83388,46 @@ func ParseListGraphCyclesResponse(rsp *http.Response) (*ListGraphCyclesResponse,
 			headers.ETag = &value
 		}
 		response.Headers304 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseExportGraphResponse parses an HTTP response from a ExportGraphWithResponse call
+func ParseExportGraphResponse(rsp *http.Response) (*ExportGraphResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ExportGraphResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
 	}
 
 	return response, nil

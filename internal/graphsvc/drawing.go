@@ -60,4 +60,3 @@ func (s *Service) CommunityLinks(ctx context.Context, r server.GraphRepo, p api.
 	}
 	return out, nil
 }
-

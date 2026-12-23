@@ -9736,6 +9736,65 @@ paths:
           $ref: '#/components/responses/NotFoundResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/graph/export:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+    get:
+      operationId: exportGraph
+      summary: Download a code graph
+      description: |
+        The branch's whole graph as one file, streamed: `graphml` (for Gephi
+        and yEd), `cypher` (statements for Neo4j), `json`, `obsidian` (a vault,
+        zipped), `wiki` (Markdown pages, zipped), `svg` (drawn at the stored
+        layout) or `canvas` (Obsidian's canvas). Nodes and edges come from one
+        snapshot. At most 500,000 nodes: past that it stops, with the trailer
+        `X-Hagane-Truncated: true`. The analytics' synthetic nodes and edges
+        (change pairs, similarity, document links) are left out unless
+        `synthetic`.
+
+        It's always `application/octet-stream`, an attachment: the file holds
+        the repo's names and comments.
+      tags:
+        - graph
+      x-permission: repo.contents.read
+      x-surface: both
+      x-agent: deny
+      parameters:
+        - $ref: '#/components/parameters/GraphBranchParam'
+        - name: format
+          in: query
+          required: true
+          schema:
+            type: string
+            enum:
+              - graphml
+              - cypher
+              - json
+              - obsidian
+              - wiki
+              - svg
+              - canvas
+        - name: synthetic
+          in: query
+          description: Include the analytics' synthetic nodes and edges.
+          schema:
+            type: boolean
+            default: false
+      responses:
+        '200':
+          description: The graph, in the format asked for.
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /repos/{owner}/{repo}/graph/layout:
     parameters:
       - $ref: '#/components/parameters/OwnerParam'

@@ -1,0 +1,41 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/OwnerParam'
+  - $ref: '../openapi.yaml#/components/parameters/RepoParam'
+get:
+  operationId: exportGraph
+  summary: Download a code graph
+  description: |
+    The branch's whole graph as one file, streamed: `graphml` (for Gephi
+    and yEd), `cypher` (statements for Neo4j), `json`, `obsidian` (a vault,
+    zipped), `wiki` (Markdown pages, zipped), `svg` (drawn at the stored
+    layout) or `canvas` (Obsidian's canvas). Nodes and edges come from one
+    snapshot. At most 500,000 nodes: past that it stops, with the trailer
+    `X-Hagane-Truncated: true`. The analytics' synthetic nodes and edges
+    (change pairs, similarity, document links) are left out unless
+    `synthetic`.
+
+    It's always `application/octet-stream`, an attachment: the file holds
+    the repo's names and comments.
+  tags: [graph]
+  x-permission: repo.contents.read
+  x-surface: both
+  x-agent: deny
+  parameters:
+    - $ref: '../openapi.yaml#/components/parameters/GraphBranchParam'
+    - name: format
+      in: query
+      required: true
+      schema: {type: string, enum: [graphml, cypher, json, obsidian, wiki, svg, canvas]}
+    - name: synthetic
+      in: query
+      description: Include the analytics' synthetic nodes and edges.
+      schema: {type: boolean, default: false}
+  responses:
+    '200':
+      description: The graph, in the format asked for.
+      content:
+        application/octet-stream:
+          schema: {type: string, format: binary}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

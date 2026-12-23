@@ -523,6 +523,8 @@ paths:
     $ref: paths/graph-communities.yaml
   /repos/{owner}/{repo}/graph/communities/{id}:
     $ref: paths/graph-community.yaml
+  /repos/{owner}/{repo}/graph/export:
+    $ref: paths/graph-export.yaml
   /repos/{owner}/{repo}/graph/layout:
     $ref: paths/graph-layout.yaml
   /repos/{owner}/{repo}/graph/community-links:

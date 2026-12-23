@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/hyperspike/hagane/client"
@@ -94,4 +95,32 @@ func TestGraphDrawing(t *testing.T) {
 	}
 	r, err := h.as(fixture.TokenAgentBob).GetGraphLayoutWithResponse(ctx, "acme", "widgets", nil)
 	want(t, "an agent's layout", r, err, 403)
+
+	// Export: each format a download, never rendered on the forge's origin.
+	for format, inBody := range map[client.ExportGraphParamsFormat]string{"graphml": "<graphml", "json": `"Run"`, "svg": "<svg",
+		"cypher": "CREATE", "obsidian": "PK"} {
+		e, err := bob.ExportGraphWithResponse(ctx, "acme", "widgets", &client.ExportGraphParams{Format: format})
+		if err != nil || e.StatusCode() != 200 {
+			t.Fatalf("export %s: %v %d %s", format, err, e.StatusCode(), e.Body)
+		}
+		hd := e.HTTPResponse.Header
+		if hd.Get("Content-Type") != "application/octet-stream" || !strings.HasPrefix(hd.Get("Content-Disposition"), "attachment; filename=widgets-main.") ||
+			hd.Get("X-Content-Type-Options") != "nosniff" || !strings.Contains(hd.Get("Content-Security-Policy"), "sandbox") {
+			t.Errorf("export %s headers %v", format, hd)
+		}
+		if !strings.Contains(string(e.Body), inBody) {
+			t.Errorf("export %s: %.200s", format, e.Body)
+		}
+		if e.HTTPResponse.Trailer.Get("X-Hagane-Truncated") != "false" {
+			t.Errorf("export %s trailer %v", format, e.HTTPResponse.Trailer)
+		}
+	}
+	e, err := bob.ExportGraphWithResponse(ctx, "acme", "widgets", &client.ExportGraphParams{Format: "json", Ref: new(client.GraphBranchParam("dev"))})
+	if err != nil || e.StatusCode() != 404 || code(t, e.Body) != "graph_not_built" {
+		t.Fatalf("export of a branch with no graph: %v %d %s", err, e.StatusCode(), e.Body)
+	}
+	e, err = h.as(fixture.TokenAgentBob).ExportGraphWithResponse(ctx, "acme", "widgets", &client.ExportGraphParams{Format: "json"})
+	if err != nil || e.StatusCode() != 403 {
+		t.Fatalf("an agent's export: %v %d", err, e.StatusCode())
+	}
 }

@@ -2,7 +2,12 @@ package server
 
 import (
 	"context"
+	"io"
+	"log/slog"
+	"mime"
+	"net/http"
 	"slices"
+	"strconv"
 
 	"github.com/google/uuid"
 
@@ -37,6 +42,11 @@ type GraphReads interface {
 	// Layout and CommunityLinks are for drawing the whole graph.
 	Layout(ctx context.Context, repo GraphRepo, p api.GetGraphLayoutParams) (api.GraphLayout, error)
 	CommunityLinks(ctx context.Context, repo GraphRepo, p api.GetGraphCommunityLinksParams) (api.GraphCommunityLinks, error)
+	// Export streams the branch's graph in p.Format. It calls start, with
+	// the file's name, once the graph is found and before writing any of
+	// it, and writes to what start returns; an error before then is the
+	// request's.
+	Export(ctx context.Context, repo GraphRepo, p api.ExportGraphParams, start func(filename string) io.Writer) (truncated bool, err error)
 }
 
 // GraphReadsUnimplemented answers every read with ErrNoGraph, for a Graph
@@ -109,6 +119,10 @@ func (GraphReadsUnimplemented) BranchImpact(context.Context, GraphRepo, api.GetG
 
 func (GraphReadsUnimplemented) UpgradeImpact(context.Context, GraphRepo, api.GetGraphUpgradeImpactParams) (api.GraphUpgradeImpact, error) {
 	return api.GraphUpgradeImpact{}, ErrNoGraph
+}
+
+func (GraphReadsUnimplemented) Export(context.Context, GraphRepo, api.ExportGraphParams, func(string) io.Writer) (bool, error) {
+	return false, ErrNoGraph
 }
 
 func (GraphReadsUnimplemented) Layout(context.Context, GraphRepo, api.GetGraphLayoutParams) (api.GraphLayout, error) {
@@ -426,4 +440,56 @@ func (s *Server) GetGraphCommunityLinks(ctx context.Context, req api.GetGraphCom
 		return api.GetGraphCommunityLinks304Response{Headers: api.NotModifiedResponseResponseHeaders{ETag: etag}}, err
 	}
 	return api.GetGraphCommunityLinks200JSONResponse{Body: body, Headers: api.GetGraphCommunityLinks200ResponseHeaders{ETag: etag, CacheControl: cacheRevalidate}}, nil
+}
+
+// ExportGraph is the exportGraph operation: the file is written when the
+// response is, so a graph that isn't there still answers with a problem.
+func (s *Server) ExportGraph(ctx context.Context, req api.ExportGraphRequestObject) (api.ExportGraphResponseObject, error) {
+	r, p := s.repoFrom(ctx), req.Params
+	branch, err := graphBranch(r, p.Ref)
+	if err != nil {
+		return nil, err
+	}
+	p.Ref = branch
+	if s.graph == nil {
+		return nil, noGraph(branch)
+	}
+	return graphExport{s: s, ctx: ctx, repo: graphRepo(ctx, r), p: p}, nil
+}
+
+type graphExport struct {
+	s    *Server
+	ctx  context.Context
+	repo GraphRepo
+	p    api.ExportGraphParams
+}
+
+// truncatedTrailer says the export stopped at its node limit.
+const truncatedTrailer = "X-Hagane-Truncated"
+
+func (e graphExport) VisitExportGraphResponse(w http.ResponseWriter) error {
+	started := false
+	truncated, err := e.s.graph.Export(e.ctx, e.repo, e.p, func(filename string) io.Writer {
+		h := w.Header()
+		h.Set("Content-Type", "application/octet-stream")
+		h.Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": filename}))
+		// As a raw file is: the export holds the repo's names, and an
+		// SVG must never render on the forge's origin.
+		h.Set("Content-Security-Policy", "sandbox; default-src 'none'")
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("Trailer", truncatedTrailer)
+		w.WriteHeader(http.StatusOK)
+		started = true
+		return w
+	})
+	if started {
+		if err != nil {
+			// The status line is out: the body just ends early.
+			slog.Warn("graph export ended early", "repo", e.repo.ID, "ref", e.p.Ref, "err", err)
+			return nil
+		}
+		w.Header().Set(truncatedTrailer, strconv.FormatBool(truncated))
+		return nil
+	}
+	return graphError(err, e.p.Ref)
 }
