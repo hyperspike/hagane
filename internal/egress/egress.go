@@ -9,20 +9,39 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"net/netip"
+	"slices"
 	"syscall"
 	"time"
 )
 
 // Client returns such a client.
 func Client(allowPrivate bool, timeout time.Duration) *http.Client {
+	if allowPrivate {
+		return client(nil, timeout)
+	}
+	return client(Public, timeout)
+}
+
+// ClientAllowing returns such a client that also reaches the addresses in
+// allow, such as a forge on the company's own network.
+func ClientAllowing(allow []netip.Prefix, timeout time.Duration) *http.Client {
+	return client(func(ip net.IP) bool {
+		a, ok := netip.AddrFromSlice(ip)
+		return Public(ip) || ok && slices.ContainsFunc(allow, func(p netip.Prefix) bool { return p.Contains(a.Unmap()) })
+	}, timeout)
+}
+
+// client checks each address dialled with may; nil allows all.
+func client(may func(net.IP) bool, timeout time.Duration) *http.Client {
 	d := &net.Dialer{Timeout: 10 * time.Second}
-	if !allowPrivate {
+	if may != nil {
 		d.Control = func(_, address string, _ syscall.RawConn) error {
 			host, _, err := net.SplitHostPort(address)
 			if err != nil {
 				return err
 			}
-			if ip := net.ParseIP(host); ip == nil || !Public(ip) {
+			if ip := net.ParseIP(host); ip == nil || !may(ip) {
 				return fmt.Errorf("egress: %s is not a public address", host)
 			}
 			return nil
