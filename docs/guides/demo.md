@@ -70,6 +70,17 @@ t=$(curl -s -X POST -H 'Authorization: Bearer tok-bob' -H 'Content-Type: applica
 git clone "http://$(echo "$t" | jq -r .username):$(echo "$t" | jq -r .token)@localhost:8090/acme/widgets.git"
 ```
 
+Or over SSH, at `localhost:2222`, with a key of yours. Add it under
+your avatar's menu › SSH and GPG keys, or, as alice:
+
+```sh
+curl -X POST -H 'Cookie: __Host-session=sess-alice' -H 'Content-Type: application/json' \
+  -d "{\"key\": \"$(cat ~/.ssh/id_ed25519.pub)\"}" localhost:8090/api/ui/user/ssh-keys
+git clone ssh://git@localhost:2222/acme/widgets.git
+```
+
+A repo's admins add deploy keys under its Settings › Deploy keys.
+
 A push to widgets' main, or a pull request, runs CI. So does a dispatch:
 
 ```sh
@@ -132,9 +143,8 @@ PostgreSQL is on `localhost:55439` (user `postgres`, password `dev`),
 with databases `hagane`, `gitdb`, `keycloak` and `codeboard`, the code
 graph's. Hagane reads the graph as `graph_app`, runs analytics as
 `graph_analytics` and embeds as `graph_worker` (each with password
-`dev`). `HAGANE_DEMO_PORT`,
-`HAGANE_DEMO_KEYCLOAK_PORT` and `HAGANE_DEMO_PG_PORT` move the three
-ports. A data volume from before the stack moved to PostgreSQL 18 won't
+`dev`). `HAGANE_DEMO_PORT`, `HAGANE_DEMO_KEYCLOAK_PORT`,
+`HAGANE_DEMO_SSH_PORT` and `HAGANE_DEMO_PG_PORT` move the four ports. A data volume from before the stack moved to PostgreSQL 18 won't
 start: `make demo-down V=1` drops it.
 
 ## How it fits together

@@ -26,6 +26,11 @@ const { ref: repoRef, repo } = useRepo();
 const gitRef = computed(() => param(route.params.ref) || repo.data!.default_branch);
 const path = computed(() => param(route.params.path));
 const isRoot = computed(() => path.value === "");
+// Only the URLs there are: the props are optional, never undefined.
+const cloneProps = computed(() => ({
+  ...(repo.data?.clone_url ? { https: repo.data.clone_url } : {}),
+  ...(repo.data?.ssh_url ? { ssh: repo.data.ssh_url } : {}),
+}));
 
 const fetchPage = (cursor?: string) =>
   call(
@@ -101,7 +106,7 @@ const link = (e: TreeEntry) => (e.type === "tree" ? treeLink(repoRef.value, gitR
     <div class="toolbar">
       <RefSelector :repo="repoRef" :current="gitRef" :default-branch="repo.data?.default_branch" :to="(r) => treeLink(repoRef, r, path)" />
       <Breadcrumb v-if="!isRoot" :repo="repoRef" :git-ref="gitRef" :path="path" />
-      <CloneUrl v-if="isRoot && repo.data?.clone_url" :url="repo.data.clone_url" />
+      <CloneUrl v-if="isRoot && (repo.data?.clone_url || repo.data?.ssh_url)" v-bind="cloneProps" />
     </div>
 
     <ErrorState v-if="tree.error" :error="tree.error" />

@@ -46,6 +46,8 @@ type Server struct {
 	skew   atomic.Int64 // Advance, for expiry tests
 	issuer *issuer.Issuer
 	gitURL string
+	// sshURL is gitdb's SSH door, as ssh://git@host[:port].
+	sshURL string
 	// baseURL is Hagane's own URL, to know references written as one.
 	baseURL         string
 	blobs           blobstore.Store
@@ -77,6 +79,9 @@ type Options struct {
 	// proxies git to gitdb): repositories' clone_url is under it. Empty
 	// gives none.
 	GitURL string
+	// GitSSHURL is gitdb's SSH address, as ssh://git@host[:port]:
+	// repositories' ssh_url is under it. Empty gives none.
+	GitSSHURL string
 	// BaseURL is Hagane's external URL: a link to an issue under it is a
 	// reference to the issue. Empty knows none.
 	BaseURL string
@@ -101,6 +106,7 @@ type Options struct {
 // NewServer returns a server on a store (connected as hagane_app) and gitdb.
 func NewServer(st *store.Store, git Git, opts Options) *Server {
 	s := &Server{store: st, git: git, clock: opts.Now, issuer: opts.Issuer, spiffe: opts.SPIFFE, seal: opts.Secrets, gitURL: strings.TrimSuffix(opts.GitURL, "/"),
+		sshURL:  strings.TrimSuffix(opts.GitSSHURL, "/"),
 		baseURL: strings.TrimSuffix(opts.BaseURL, "/"), blobs: opts.Blobs, mail: opts.Mail, graph: opts.Graph, issueSem: opts.IssueSemantic}
 	if s.attachmentQuota = opts.AttachmentQuota; s.attachmentQuota <= 0 {
 		s.attachmentQuota = DefaultAttachmentQuota

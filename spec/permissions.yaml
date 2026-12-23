@@ -98,6 +98,12 @@ permissions:
   repo.graph.settings.write:
     resource: repo
     description: Change the repo's code graph settings, such as fetching its public dependencies.
+  repo.deploykeys.read:
+    resource: repo
+    description: See the repo's deploy keys.
+  repo.deploykeys.write:
+    resource: repo
+    description: Add and remove the repo's deploy keys, which clone it, and may push to it, over SSH.
   repo.webhooks.read:
     resource: repo
     description: See the repo's webhooks and their deliveries.
@@ -274,10 +280,12 @@ permissions:
     description: Mark your notifications read or done, and choose which are mailed.
   user.keys.read:
     resource: self
-    description: See your commit signing keys.
+    description: See your SSH keys and commit signing keys.
   user.keys.write:
     resource: self
-    description: Add and remove your commit signing keys, which make your signed commits show as verified.
+    description: >-
+      Add and remove your SSH keys, which log in to git as you, and your commit signing keys, which make your
+      signed commits show as verified.
   users.read:
     resource: anyone
     description: See the profiles of users, bots and agents in your enterprise.
@@ -354,7 +362,8 @@ scopes:
   repo:admin:
     extends: repo:write
     permissions: [repo.settings.write, repo.delete, repo.restore, repo.transfer,
-                  repo.properties.write, repo.collaborators.write, repo.rulesets.write, repo.graph.settings.write]
+                  repo.properties.write, repo.collaborators.write, repo.rulesets.write, repo.graph.settings.write,
+                  repo.deploykeys.read, repo.deploykeys.write]
   org:repos:
     permissions: [org.read, org.repos.list, org.repos.create, org.transfers.respond]
   org:members:read:
@@ -433,7 +442,7 @@ roles:
       permissions: [repo.delete, repo.restore, repo.transfer,
                     repo.properties.write, repo.collaborators.write, repo.rulesets.write, repo.issues.delete,
                     repo.webhooks.read, repo.webhooks.write, repo.runners.write, repo.secrets.write,
-                    repo.graph.settings.write]
+                    repo.graph.settings.write, repo.deploykeys.read, repo.deploykeys.write]
   org:
     # Everyone, signed in or not, holds viewer on every org; what they can
     # see in a listing is still filtered by each repo's visibility.

@@ -48,6 +48,8 @@ SQL
 	[ -f /state/secrets.key ] || hagane secrets keygen /state/secrets.key
 	# The router's platform KEK (gitdb's scripts/dev-certs.sh makes it so).
 	[ -f /state/platform.kek ] || printf 'v1 %s\n' "$(openssl rand -base64 32)" >/state/platform.kek
+	# The router's SSH host key, for git over SSH (users' and deploy keys).
+	[ -f /state/ssh_host_ed25519_key ] || openssl genpkey -algorithm ed25519 -out /state/ssh_host_ed25519_key
 }
 
 # again <command...>: runs a gitdb command that may have run before, in a

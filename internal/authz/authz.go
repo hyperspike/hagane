@@ -119,6 +119,24 @@ const heads = "refs/heads/"
 // Check decides one operation.
 func (p *Provider) Check(ctx context.Context, req *authzv1.CheckRequest) (*authzv1.CheckResponse, error) {
 	who := req.GetPrincipalId()
+	if req.GetAuthMethod() == sshKey {
+		k, err := p.sshKeyOf(ctx, req.GetCredentialId(), who, req.GetRepositoryId())
+		if err != nil {
+			slog.Error("authz: ssh key", "err", err)
+			return nil, status.Error(codes.Unavailable, "authorization is unavailable")
+		}
+		switch {
+		case k.Kind == "deploy" && req.GetActingForPrincipalId() == 0:
+			resp, err := p.checkDeployKey(ctx, req, k)
+			if err != nil {
+				slog.Error("authz: deploy key", "err", err)
+				return nil, status.Error(codes.Unavailable, "authorization is unavailable")
+			}
+			return resp, nil
+		case k.Kind != "user":
+			return p.deny("this SSH key isn't one Hagane knows"), nil
+		}
+	}
 	if who != 0 && who == p.forge.Load() {
 		if req.GetActingForPrincipalId() == 0 {
 			return p.allow(), nil
@@ -150,26 +168,29 @@ func (p *Provider) Check(ctx context.Context, req *authzv1.CheckRequest) (*authz
 // audited: once per answer gitdb didn't have cached, so a push may log a
 // hit at admission and again on the check right before it commits.
 func (p *Provider) rules(ctx context.Context, who int64, req *authzv1.CheckRequest, row db.GitdbCheckRow) (bool, string, error) {
-	var op rules.Op
-	switch req.GetOp() {
-	case authzv1.Op_OP_WRITE:
-		// A create or an update: the policy hook, if gitdb runs it, tells
-		// them apart; without it both rules refuse.
-		op = rules.Write
-		if p.opt.PolicyHook {
-			op = rules.Touch
-		}
-	case authzv1.Op_OP_FORCE_PUSH:
-		op = rules.ForcePush
-	case authzv1.Op_OP_DELETE_REF:
-		op = rules.Delete
-	default:
-		return true, "", nil
-	}
-	if req.GetRef() == "" || who == 0 {
+	op, ok := p.ruleOp(req.GetOp())
+	if !ok || req.GetRef() == "" || who == 0 {
 		return true, "", nil
 	}
 	return p.decideRules(ctx, who, req.GetRepositoryId(), req.GetRef(), op, row)
+}
+
+// ruleOp is the ruleset operation a ref op of gitdb's is, if any.
+func (p *Provider) ruleOp(op authzv1.Op) (rules.Op, bool) {
+	switch op {
+	case authzv1.Op_OP_WRITE:
+		// A create or an update: the policy hook, if gitdb runs it, tells
+		// them apart; without it both rules refuse.
+		if p.opt.PolicyHook {
+			return rules.Touch, true
+		}
+		return rules.Write, true
+	case authzv1.Op_OP_FORCE_PUSH:
+		return rules.ForcePush, true
+	case authzv1.Op_OP_DELETE_REF:
+		return rules.Delete, true
+	}
+	return 0, false
 }
 
 // decideRules applies the repo's rulesets to op on ref by gitdb principal

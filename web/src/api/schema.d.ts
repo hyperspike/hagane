@@ -2834,6 +2834,61 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/repos/{owner}/{repo}/deploy-keys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        /** List the repo's deploy keys */
+        get: operations["listDeployKeys"];
+        put?: never;
+        /**
+         * Add a deploy key
+         * @description Adds an SSH public key that clones this repo over git's SSH, and with
+         *     write pushes to it too. A deploy key is the repo's, not its creator's:
+         *     it keeps working when they leave, it reaches no other repo, and it
+         *     bypasses no ruleset. It can't rewrite or delete the default branch.
+         *     A key anyone has already added, as theirs or as a deploy key, is
+         *     refused (409 key_taken).
+         */
+        post: operations["addDeployKey"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/deploy-keys/{key_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                key_id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove a deploy key
+         * @description It stops cloning and pushing at once.
+         */
+        delete: operations["deleteDeployKey"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/repos/{owner}/{repo}/hooks": {
         parameters: {
             query?: never;
@@ -3989,6 +4044,59 @@ export interface paths {
          * @description Commits signed with it no longer show as verified.
          */
         delete: operations["deleteSigningKey"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/user/ssh-keys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List your SSH keys
+         * @description The SSH keys you clone and push with, over git's SSH.
+         */
+        get: operations["listSSHKeys"];
+        put?: never;
+        /**
+         * Add an SSH key
+         * @description Adds an SSH public key ("ssh-ed25519 AAAA... laptop", one line of
+         *     authorized_keys) to log in to git over SSH as you, with what you may
+         *     do: Ed25519, ECDSA, their security-key forms, or RSA of 2048 bits or
+         *     more. A key is one person's or one repo's: a key anyone has already
+         *     added, as theirs or as a deploy key, is refused (409 key_taken). Only
+         *     users have SSH keys, and only from a signed-in session: a token can't
+         *     add a credential that outlives it. To sign commits with an SSH key,
+         *     add it as a signing key too.
+         */
+        post: operations["addSSHKey"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/user/ssh-keys/{key_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key_id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove an SSH key
+         * @description It stops logging in at once.
+         */
+        delete: operations["deleteSSHKey"];
         options?: never;
         head?: never;
         patch?: never;
@@ -8259,6 +8367,11 @@ export interface components {
              * @example https://hagane.example/acme/widgets.git
              */
             clone_url?: string;
+            /**
+             * @description Where to clone it over SSH, with one of your SSH keys (addSSHKey) or a deploy key. Absent when this Hagane has no SSH address set.
+             * @example ssh://git@hagane.example:2222/acme/widgets.git
+             */
+            ssh_url?: string;
             description?: string;
             visibility: components["schemas"]["Visibility"];
             default_branch: string;
@@ -8548,6 +8661,51 @@ export interface components {
             title?: string;
             /** @description An SSH public key or an armored OpenPGP public key. */
             key: string;
+        };
+        SSHKey: {
+            /** Format: uuid */
+            id: string;
+            title: string;
+            /** @description The key as authorized_keys has it, without its comment. */
+            public_key: string;
+            /** @description OpenSSH's, "SHA256:...". */
+            fingerprint: string;
+            /** Format: date-time */
+            created_at: string;
+        };
+        SSHKeyList: {
+            items: components["schemas"]["SSHKey"][];
+        };
+        AddSSHKey: {
+            /** @description Absent or empty takes the key line's comment. */
+            title?: string;
+            /** @description One authorized_keys line. */
+            key: string;
+        };
+        DeployKey: {
+            /** Format: uuid */
+            id: string;
+            title: string;
+            /** @description The key as authorized_keys has it, without its comment. */
+            public_key: string;
+            /** @description OpenSSH's, "SHA256:...". */
+            fingerprint: string;
+            /** @description It may push; otherwise it only clones and fetches. */
+            write: boolean;
+            /** Format: date-time */
+            created_at: string;
+            /** @description The login of who added it. */
+            created_by: string;
+        };
+        DeployKeyList: {
+            items: components["schemas"]["DeployKey"][];
+        };
+        AddDeployKey: {
+            title: string;
+            /** @description One authorized_keys line. */
+            key: string;
+            /** @description Let it push. False by default. */
+            write?: boolean;
         };
         /** @description Whether a signed commit's signature checks out; only signed commits carry it. */
         CommitVerification: {
@@ -16371,6 +16529,89 @@ export interface operations {
             default: components["responses"]["ErrorResponse"];
         };
     };
+    listDeployKeys: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The repo's deploy keys, oldest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeployKeyList"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    addDeployKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddDeployKey"];
+            };
+        };
+        responses: {
+            /** @description The key. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeployKey"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    deleteDeployKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                key_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
     listRepoWebhooks: {
         parameters: {
             query?: {
@@ -17995,6 +18236,78 @@ export interface operations {
         };
     };
     deleteSigningKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listSSHKeys: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Your keys, oldest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SSHKeyList"];
+                };
+            };
+            401: components["responses"]["UnauthorizedResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    addSSHKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddSSHKey"];
+            };
+        };
+        responses: {
+            /** @description The key. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SSHKey"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    deleteSSHKey: {
         parameters: {
             query?: never;
             header?: never;

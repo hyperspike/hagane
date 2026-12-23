@@ -51,6 +51,9 @@ type FakeGit struct {
 	Orgs []string
 	// Forge are gitdb's signing keys, for ForgeKeys.
 	Forge []signing.ForgeKey
+	// SSHKeys are the keys AddSSHKey registered and RevokeSSHKey hasn't
+	// revoked, by gitdb id.
+	SSHKeys map[int64]FakeSSHKey
 	// Renames records RenameRepo calls ("org/from -> org/to"), for tests.
 	Renames []string
 	// Transfers records transfer calls ("offer <id> -> to", "accept <id> ->
@@ -1716,4 +1719,68 @@ func (g *FakeGit) History(_ context.Context, key RepoKey, commit string, n int, 
 		out = append(out, hc)
 	}
 	return out, nil
+}
+
+// FakeSSHKey is a key FakeGit has.
+type FakeSSHKey struct {
+	Owner, PublicKey, Fingerprint, Description string
+	Scope                                      SSHKeyScope
+}
+
+// ProvisionUser implements gitSSHKeys.
+func (g *FakeGit) ProvisionUser(_ context.Context, login string) (int64, string, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	name := strings.ToLower(login)
+	if g.UserIDs == nil {
+		g.UserIDs = map[string]int64{}
+	}
+	if id, ok := g.UserIDs[name]; ok {
+		return id, name, nil
+	}
+	g.nextID++
+	g.UserIDs[name] = 1000 + g.nextID
+	return g.UserIDs[name], name, nil
+}
+
+// AddSSHKey implements gitSSHKeys.
+func (g *FakeGit) AddSSHKey(_ context.Context, owner, publicKey, description string, scope SSHKeyScope) (int64, error) {
+	k, perr := parseSSHKey(publicKey)
+	if perr != nil {
+		return 0, perr
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	for _, have := range g.SSHKeys {
+		if have.Fingerprint == k.fingerprint {
+			return 0, ErrSSHKeyExists
+		}
+	}
+	if g.SSHKeys == nil {
+		g.SSHKeys = map[int64]FakeSSHKey{}
+	}
+	g.nextID++
+	g.SSHKeys[g.nextID] = FakeSSHKey{Owner: owner, PublicKey: k.line, Fingerprint: k.fingerprint, Description: description, Scope: scope}
+	return g.nextID, nil
+}
+
+// OwnedSSHKeys implements gitSSHKeys.
+func (g *FakeGit) OwnedSSHKeys(_ context.Context, owner string) ([]GitdbSSHKey, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	var out []GitdbSSHKey
+	for id, k := range g.SSHKeys {
+		if k.Owner == owner {
+			out = append(out, GitdbSSHKey{ID: id, Fingerprint: k.Fingerprint})
+		}
+	}
+	return out, nil
+}
+
+// RevokeSSHKey implements gitSSHKeys.
+func (g *FakeGit) RevokeSSHKey(_ context.Context, id int64) error {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	delete(g.SSHKeys, id)
+	return nil
 }

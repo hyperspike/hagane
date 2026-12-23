@@ -1,13 +1,15 @@
 <script setup lang="ts">
-// Your signing keys: the SSH and OpenPGP keys your commits' signatures
-// verify with. A commit shows as Verified when it's signed with one of
-// them and its committer's email is one of yours.
+// Your SSH and GPG keys: the SSH keys you clone and push with, and the
+// signing keys, SSH and OpenPGP, your commits' signatures verify with. A
+// commit shows as Verified when it's signed with one of them and its
+// committer's email is one of yours.
 import { ref } from "vue";
 import { api } from "@/api/client";
 import ErrorState from "@/components/ErrorState.vue";
 import Icon from "@/components/Icon.vue";
 import Loading from "@/components/Loading.vue";
 import RelTime from "@/components/RelTime.vue";
+import SSHKeysPanel from "@/components/SSHKeysPanel.vue";
 import { call, useLoad } from "@/lib/load";
 import { done, failure } from "@/lib/mutate";
 import { session } from "@/lib/session";
@@ -53,17 +55,15 @@ async function remove(id: string) {
 
 <template>
   <div class="container page narrow stack">
-    <h1 class="h1">Signing keys</h1>
-    <p class="secondary intro">
-      Commits signed with one of these keys show as <strong>Verified</strong> when their committer's email is one of yours. Hagane only checks signatures;
-      sign with git (<span class="mono">git config commit.gpgsign true</span>).
-    </p>
+    <h1 class="h1">SSH and GPG keys</h1>
+    <p class="secondary intro">SSH keys clone and push over SSH as you. Signing keys make the commits you sign show as <strong>Verified</strong>.</p>
+    <SSHKeysPanel @signing="round++" />
     <section class="box" aria-labelledby="sk-h">
       <header class="box-header head">
-        <h2 id="sk-h" class="h">Your keys</h2>
-        <button v-if="!adding" type="button" class="btn btn-small btn-primary" @click="adding = true">Add a key</button>
+        <h2 id="sk-h" class="h">Signing keys</h2>
+        <button v-if="!adding" type="button" class="btn btn-small btn-primary" @click="adding = true">Add a signing key</button>
       </header>
-      <form v-if="adding" class="pad stack-sm note" aria-label="Add a key" @submit.prevent="add">
+      <form v-if="adding" class="pad stack-sm note" aria-label="Add a signing key" @submit.prevent="add">
         <div class="field">
           <label for="sk-title">Title <span class="muted">(optional)</span></label>
           <input id="sk-title" v-model="title" class="input" maxlength="255" placeholder="Work laptop" />
@@ -90,7 +90,7 @@ async function remove(id: string) {
       <p v-if="error" class="text-danger pad err" role="alert">{{ error }}</p>
       <ErrorState v-if="keys.error" :error="keys.error" />
       <Loading v-else-if="!keys.data" />
-      <p v-else-if="!keys.data.items.length" class="box-empty">No keys yet.</p>
+      <p v-else-if="!keys.data.items.length" class="box-empty">No signing keys yet.</p>
       <ul v-else class="list">
         <li v-for="k in keys.data.items" :key="k.id" class="box-row row key">
           <Icon name="key" class="muted" />
@@ -112,7 +112,10 @@ async function remove(id: string) {
         </li>
       </ul>
     </section>
-    <p class="small secondary">Deleting a key turns the commits it signed Unverified.</p>
+    <p class="small secondary">
+      A signed commit verifies when its committer's email is one of yours. Hagane only checks signatures: sign with git
+      (<span class="mono">git config commit.gpgsign true</span>). Deleting a signing key turns the commits it signed Unverified.
+    </p>
   </div>
 </template>
 

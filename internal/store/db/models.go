@@ -248,6 +248,20 @@ type DeletedBranch struct {
 	DeletedAt time.Time
 }
 
+type DeployKey struct {
+	ID           uuid.UUID
+	EnterpriseID uuid.UUID
+	RepoID       uuid.UUID
+	Title        string
+	PublicKey    string
+	Fingerprint  string
+	Write        bool
+	GitdbID      int64
+	CreatedBy    uuid.UUID
+	CreatedAt    time.Time
+	DeletedAt    *time.Time
+}
+
 type EmailPreference struct {
 	PrincipalID uuid.UUID
 	Reasons     []string
@@ -988,6 +1002,17 @@ type TeamRepoGrant struct {
 	TeamID uuid.UUID
 	RepoID uuid.UUID
 	RoleID uuid.UUID
+}
+
+type UserSshKey struct {
+	ID          uuid.UUID
+	PrincipalID uuid.UUID
+	Title       string
+	PublicKey   string
+	Fingerprint string
+	GitdbID     int64
+	CreatedAt   time.Time
+	DeletedAt   *time.Time
 }
 
 type Webhook struct {

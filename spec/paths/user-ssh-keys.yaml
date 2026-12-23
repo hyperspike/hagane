@@ -1,0 +1,48 @@
+get:
+  operationId: listSSHKeys
+  summary: List your SSH keys
+  description: The SSH keys you clone and push with, over git's SSH.
+  tags: [users]
+  x-permission: user.keys.read
+  x-surface: both
+  x-agent: deny
+  responses:
+    '200':
+      description: Your keys, oldest first.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/SSHKeyList'}
+    '401': {$ref: '../openapi.yaml#/components/responses/UnauthorizedResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+post:
+  operationId: addSSHKey
+  summary: Add an SSH key
+  description: |
+    Adds an SSH public key ("ssh-ed25519 AAAA... laptop", one line of
+    authorized_keys) to log in to git over SSH as you, with what you may
+    do: Ed25519, ECDSA, their security-key forms, or RSA of 2048 bits or
+    more. A key is one person's or one repo's: a key anyone has already
+    added, as theirs or as a deploy key, is refused (409 key_taken). Only
+    users have SSH keys, and only from a signed-in session: a token can't
+    add a credential that outlives it. To sign commits with an SSH key,
+    add it as a signing key too.
+  tags: [users]
+  x-permission: user.keys.write
+  x-surface: ui
+  x-agent: deny
+  x-audit: {event: user.sshkey.added}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/AddSSHKey'}
+  responses:
+    '201':
+      description: The key.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/SSHKey'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

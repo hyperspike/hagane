@@ -87,12 +87,17 @@ func (s *Server) repoFrom(ctx context.Context) *repoRow {
 }
 
 func (s *Server) toAPI(r *repoRow) api.Repository {
-	var clone string
+	var clone, sshURL string
 	if s.gitURL != "" {
 		clone = s.gitURL + "/" + r.Owner + "/" + r.Name + ".git"
 	}
+	if s.sshURL != "" && r.GitdbOrg != "" {
+		// SSH reaches gitdb itself, which names a repo by its gitdb org.
+		sshURL = s.sshURL + "/" + r.GitdbOrg + "/" + GitdbName(r.Name) + ".git"
+	}
 	return api.Repository{
 		CloneUrl:      clone,
+		SshUrl:        sshURL,
 		Id:            uuid.MustParse(r.ID),
 		EnterpriseId:  uuid.MustParse(r.Enterprise),
 		Owner:         r.ownerRef(),
@@ -631,7 +636,6 @@ func (s *Server) RenameBranch(ctx context.Context, req api.RenameBranchRequestOb
 func notImplemented() error {
 	return problem(http.StatusNotImplemented, "not_implemented", "Not built yet.")
 }
-
 
 // checkRepoName refuses what gitdb would, beyond the spec's pattern.
 func checkRepoName(n string) error {

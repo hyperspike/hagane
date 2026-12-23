@@ -121,6 +121,7 @@ services:
       HAGANE_GITDB_ADDR: localhost:9443
       HAGANE_GITDB_INSECURE: "1"
       HAGANE_GITDB_GIT_URL: http://localhost:8443
+      HAGANE_GIT_SSH_URL: ssh://git@localhost:${HAGANE_DEMO_SSH_PORT:-2222}
       HAGANE_GITDB_POLICY_HOOK: "1"
       HAGANE_AUTHZ_LISTEN: unix:///run/hagane/authz.sock
       HAGANE_SECRETS_KEY_FILE: /state/secrets.key
@@ -133,6 +134,8 @@ services:
     ports:
       - "127.0.0.1:${HAGANE_DEMO_PORT:-8090}:${HAGANE_DEMO_PORT:-8090}"
       - "127.0.0.1:${HAGANE_DEMO_KEYCLOAK_PORT:-8180}:${HAGANE_DEMO_KEYCLOAK_PORT:-8180}"
+      # git over SSH, gitdb's router's door
+      - "127.0.0.1:${HAGANE_DEMO_SSH_PORT:-2222}:2222"
     healthcheck:
       test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8080/"]
       interval: 2s
@@ -183,9 +186,9 @@ services:
       hagane: {condition: service_started}
       setup-db: {condition: service_completed_successfully}
 
-  # git over HTTP on :8443 (plain HTTP: no certificate here) and the API on
-  # :9443, both at hagane:… from other services. It asks Hagane about every
-  # repo decision, over a unix socket.
+  # git over HTTP on :8443 (plain HTTP: no certificate here), over SSH on
+  # :2222, and the API on :9443, all at hagane:… from other services. It
+  # asks Hagane about every repo decision, over a unix socket.
   gitdb-router:
     <<: *image
     command: ["gitdb-router"]
@@ -199,6 +202,7 @@ services:
       GITDB_AUTHZ_PROVIDER_ADDR: unix:///run/hagane/authz.sock
       GITDB_POLICY_HOOK_ADDR: unix:///run/hagane/authz.sock
       GITDB_DRAIN_DELAY: 1s
+      GITDB_SSH_HOST_KEY_FILES: /state/ssh_host_ed25519_key
     volumes: ["state:/state:ro", "authz:/run/hagane"]
     healthcheck:
       test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:9091/readyz"]

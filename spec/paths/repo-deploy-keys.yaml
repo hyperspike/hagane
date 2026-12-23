@@ -1,0 +1,48 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+get:
+  operationId: listDeployKeys
+  summary: List the repo's deploy keys
+  tags: [repos]
+  x-permission: repo.deploykeys.read
+  x-surface: both
+  x-agent: allow
+  responses:
+    '200':
+      description: The repo's deploy keys, oldest first.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/DeployKeyList'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+post:
+  operationId: addDeployKey
+  summary: Add a deploy key
+  description: |
+    Adds an SSH public key that clones this repo over git's SSH, and with
+    write pushes to it too. A deploy key is the repo's, not its creator's:
+    it keeps working when they leave, it reaches no other repo, and it
+    bypasses no ruleset. It can't rewrite or delete the default branch.
+    A key anyone has already added, as theirs or as a deploy key, is
+    refused (409 key_taken).
+  tags: [repos]
+  x-permission: repo.deploykeys.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: repo.deploykey.added}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/AddDeployKey'}
+  responses:
+    '201':
+      description: The key.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/DeployKey'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

@@ -28,6 +28,12 @@ Repository:
       description: >-
         Where to clone it over HTTPS, with a git token (createGitToken) or an Actions job's token as the
         password. Absent when this Hagane doesn't serve git.
+    ssh_url:
+      type: string
+      example: ssh://git@hagane.example:2222/acme/widgets.git
+      description: >-
+        Where to clone it over SSH, with one of your SSH keys (addSSHKey) or a deploy key. Absent when
+        this Hagane has no SSH address set.
     description: {type: string}
     visibility: {$ref: '#/Visibility'}
     default_branch: {type: string}
@@ -158,3 +164,26 @@ Properties:
       - type: boolean
       - type: array
         items: {type: string}
+DeployKey:
+  type: object
+  required: [id, title, public_key, fingerprint, write, created_at, created_by]
+  properties:
+    id: {type: string, format: uuid}
+    title: {type: string}
+    public_key: {type: string, description: 'The key as authorized_keys has it, without its comment.'}
+    fingerprint: {type: string, description: 'OpenSSH''s, "SHA256:...".'}
+    write: {type: boolean, description: It may push; otherwise it only clones and fetches.}
+    created_at: {type: string, format: date-time}
+    created_by: {type: string, description: The login of who added it.}
+DeployKeyList:
+  type: object
+  required: [items]
+  properties:
+    items: {type: array, items: {$ref: '#/DeployKey'}}
+AddDeployKey:
+  type: object
+  required: [title, key]
+  properties:
+    title: {type: string, minLength: 1, maxLength: 255}
+    key: {type: string, maxLength: 16384, description: One authorized_keys line.}
+    write: {type: boolean, description: Let it push. False by default.}

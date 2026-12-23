@@ -1,0 +1,18 @@
+parameters:
+  - name: key_id
+    in: path
+    required: true
+    schema: {type: string, format: uuid}
+delete:
+  operationId: deleteSSHKey
+  summary: Remove an SSH key
+  description: It stops logging in at once.
+  tags: [users]
+  x-permission: user.keys.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: user.sshkey.deleted}
+  responses:
+    '204': {description: Removed.}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

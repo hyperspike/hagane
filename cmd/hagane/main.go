@@ -100,6 +100,9 @@
 //	HAGANE_GITDB_GIT_URL         gitdb's smart-HTTP router: Hagane serves git at
 //	                             /{owner}/{repo}.git by proxy, where Actions jobs'
 //	                             tokens work; unset serves no git
+//	HAGANE_GIT_SSH_URL           gitdb's SSH door as people reach it,
+//	                             ssh://git@host[:port]: repos' ssh_url, for users'
+//	                             SSH keys and deploy keys; unset shows none
 //	HAGANE_AUTHZ_LISTEN          the AuthzProvider's address: unix:///path, or
 //	                             host:port with HAGANE_AUTHZ_TLS_CERT and _KEY
 //	                             (gitdb refuses plaintext except on a socket);
@@ -746,6 +749,10 @@ func serve(ctx context.Context, args []string) error {
 	if os.Getenv("HAGANE_GITDB_GIT_URL") != "" {
 		gitURL = base
 	}
+	sshURL := os.Getenv("HAGANE_GIT_SSH_URL")
+	if u, err := url.Parse(sshURL); sshURL != "" && (err != nil || u.Scheme != "ssh" || u.Host == "" || (u.Path != "" && u.Path != "/")) {
+		return fmt.Errorf("HAGANE_GIT_SSH_URL %q: want ssh://git@host[:port]", sshURL)
+	}
 	blobs, err := blobstore.FromEnv(ctx)
 	if err != nil {
 		return err
@@ -793,7 +800,7 @@ func serve(ctx context.Context, args []string) error {
 		issueIndex = ix
 		defer func() { _ = ix.Close() }()
 	}
-	srv := server.NewServer(&store.Store{Pool: pool}, git, server.Options{Issuer: is, SPIFFE: sv, Secrets: seal, GitURL: gitURL, BaseURL: base,
+	srv := server.NewServer(&store.Store{Pool: pool}, git, server.Options{Issuer: is, SPIFFE: sv, Secrets: seal, GitURL: gitURL, GitSSHURL: sshURL, BaseURL: base,
 		Blobs: blobs, AttachmentQuota: attachmentQuota, Mail: mailer, Graph: graph, IssueSemantic: issueSem, IssueIndex: issueIndex})
 	mux := http.NewServeMux()
 	mux.Handle("/api/", server.New(srv))

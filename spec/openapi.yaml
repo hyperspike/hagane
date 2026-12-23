@@ -331,6 +331,10 @@ paths:
     $ref: paths/repo-pull-reviewer.yaml
   /repos/{owner}/{repo}/pulls/{number}/requested-teams/{team}:
     $ref: paths/repo-pull-team-reviewer.yaml
+  /repos/{owner}/{repo}/deploy-keys:
+    $ref: paths/repo-deploy-keys.yaml
+  /repos/{owner}/{repo}/deploy-keys/{key_id}:
+    $ref: paths/repo-deploy-key.yaml
   /repos/{owner}/{repo}/hooks:
     $ref: paths/repo-hooks.yaml
   /repos/{owner}/{repo}/hooks/{hook_id}:
@@ -423,6 +427,10 @@ paths:
     $ref: paths/user-signing-keys.yaml
   /user/signing-keys/{key_id}:
     $ref: paths/user-signing-key.yaml
+  /user/ssh-keys:
+    $ref: paths/user-ssh-keys.yaml
+  /user/ssh-keys/{key_id}:
+    $ref: paths/user-ssh-key.yaml
   /user/avatar:
     $ref: paths/user-avatar.yaml
   /user/orgs:
@@ -1506,6 +1514,18 @@ components:
       $ref: components/users.yaml#/SigningKeyList
     AddSigningKey:
       $ref: components/users.yaml#/AddSigningKey
+    SSHKey:
+      $ref: components/users.yaml#/SSHKey
+    SSHKeyList:
+      $ref: components/users.yaml#/SSHKeyList
+    AddSSHKey:
+      $ref: components/users.yaml#/AddSSHKey
+    DeployKey:
+      $ref: components/repos.yaml#/DeployKey
+    DeployKeyList:
+      $ref: components/repos.yaml#/DeployKeyList
+    AddDeployKey:
+      $ref: components/repos.yaml#/AddDeployKey
     CommitVerification:
       $ref: components/code.yaml#/CommitVerification
     UpdateOrganization:

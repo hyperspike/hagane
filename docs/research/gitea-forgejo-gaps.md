@@ -53,10 +53,11 @@ All three were fixed on 2026-12-22.
 
 Collaboration was here too, and is built ([design](../design/collaboration.md)): closing keywords and cross-references (00102), notifications and mentions (00103), issue and PR templates (00105), attachments (00106) and email (00107).
 
+Access was here too, and is built: users' SSH keys and repos' deploy keys, over gitdb's SSH door (00108, with gitdb's 0043). Users' GPG and SSH signing keys came earlier (00051).
+
 | Area | Missing |
 |---|---|
 | Code | Creating and editing files in the browser (the git layer already has `CommitFiles`); releases; LFS; archives |
-| Access | Users' SSH keys and deploy keys |
 | Migration | Importers from GitHub, GitLab, Gitea and Forgejo ([design](../design/importers.md)) |
 | Actions | Reusable workflows (`uses:` on a job is refused); triggers for issues, releases, `workflow_run` and `repository_dispatch`; showing step summaries, which are stored but not served |
 

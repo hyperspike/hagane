@@ -69,6 +69,26 @@ AddSigningKey:
   properties:
     title: {type: string, maxLength: 255, x-go-type-skip-optional-pointer: false}
     key: {type: string, maxLength: 65536, description: An SSH public key or an armored OpenPGP public key.}
+SSHKey:
+  type: object
+  required: [id, title, public_key, fingerprint, created_at]
+  properties:
+    id: {type: string, format: uuid}
+    title: {type: string}
+    public_key: {type: string, description: 'The key as authorized_keys has it, without its comment.'}
+    fingerprint: {type: string, description: 'OpenSSH''s, "SHA256:...".'}
+    created_at: {type: string, format: date-time}
+SSHKeyList:
+  type: object
+  required: [items]
+  properties:
+    items: {type: array, items: {$ref: '#/SSHKey'}}
+AddSSHKey:
+  type: object
+  required: [key]
+  properties:
+    title: {type: string, maxLength: 255, description: 'Absent or empty takes the key line''s comment.', x-go-type-skip-optional-pointer: false}
+    key: {type: string, maxLength: 16384, description: One authorized_keys line.}
 UpdateOrganization:
   type: object
   properties:

@@ -1395,3 +1395,48 @@ func (g *Git) changed(ctx context.Context, k server.RepoKey, c *gitv1.Commit) ([
 	g.changes.put(key, out)
 	return out, nil
 }
+
+// AddSSHKey registers an SSH public key for the gitdb user owner. A
+// non-zero scope.Repo makes it a deploy key of that gitdb repo, which
+// gitdb caps at read unless scope.Write. A live key with the same
+// fingerprint is server.ErrSSHKeyExists.
+func (g *Git) AddSSHKey(ctx context.Context, owner, publicKey, description string, scope server.SSHKeyScope) (int64, error) {
+	req := &adminv1.AddSSHKeyRequest{Principal: owner, PublicKey: publicKey, Description: description}
+	if scope.Repo != 0 {
+		role := "read"
+		if scope.Write {
+			role = "write"
+		}
+		req.Scope = &adminv1.CredentialScope{RepositoryIds: []int64{scope.Repo}, MaxRole: role}
+	}
+	r, err := g.c.Admin.AddSSHKey(ctx, req)
+	if status.Code(err) == codes.AlreadyExists {
+		return 0, server.ErrSSHKeyExists
+	}
+	if err != nil {
+		return 0, statusError(err)
+	}
+	return r.GetKey().GetId(), nil
+}
+
+// OwnedSSHKeys lists the gitdb user owner's live SSH keys.
+func (g *Git) OwnedSSHKeys(ctx context.Context, owner string) ([]server.GitdbSSHKey, error) {
+	r, err := g.c.Admin.ListSSHKeys(ctx, &adminv1.ListSSHKeysRequest{Principal: owner})
+	if err != nil {
+		return nil, statusError(err)
+	}
+	out := make([]server.GitdbSSHKey, 0, len(r.GetKeys()))
+	for _, k := range r.GetKeys() {
+		out = append(out, server.GitdbSSHKey{ID: k.GetId(), Fingerprint: k.GetFingerprint()})
+	}
+	return out, nil
+}
+
+// RevokeSSHKey revokes a key by gitdb's id; one already gone is no error.
+func (g *Git) RevokeSSHKey(ctx context.Context, id int64) error {
+	_, err := g.c.Admin.RevokeSSHKey(ctx, &adminv1.RevokeSSHKeyRequest{Id: id})
+	if err == nil || status.Code(err) == codes.NotFound {
+		return nil
+	}
+	return statusError(err)
+}

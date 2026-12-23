@@ -68,6 +68,19 @@ func (p *Provider) checkPush(ctx context.Context, push *hookv1.Push, objs object
 	if who == 0 {
 		return nil, nil
 	}
+	if push.GetAuthMethod() == sshKey {
+		k, err := p.sshKeyOf(ctx, push.GetCredentialId(), who, push.GetRepoId())
+		if err != nil {
+			return nil, err
+		}
+		switch k.Kind {
+		case "deploy":
+			return p.checkDeployPush(ctx, push, objs)
+		case "user":
+		default:
+			return nil, nil // Check refused it already
+		}
+	}
 	if who == p.forge.Load() {
 		return p.checkForgeWrite(ctx, push, objs)
 	}
@@ -131,18 +144,9 @@ func (p *Provider) checkForgeWrite(ctx context.Context, push *hookv1.Push, objs 
 		}
 		c.agent, c.auditAs = row.Kind == "agent", actor
 	} else {
-		rows, err := p.q.GitdbServiceRulesets(ctx, push.GetRepoId())
-		if err != nil {
+		var err error
+		if c.sets, c.repo, err = p.serviceRulesets(ctx, push.GetRepoId()); err != nil {
 			return nil, err
-		}
-		for _, r := range rows {
-			rs := rules.Ruleset{ID: r.ID.String(), Name: r.Name, Level: r.Level, Target: r.Target, Enforcement: r.Enforcement,
-				RefInclude: r.RefInclude, RefExclude: r.RefExclude, RepoInclude: r.RepoInclude, RepoExclude: r.RepoExclude}
-			var ps rules.Params
-			rs.Rules, ps = rules.ParseRules(r.Rules)
-			rs.SetParams(ps)
-			c.sets = append(c.sets, rs)
-			c.repo = rules.Repo{Name: r.RepoName, DefaultBranch: r.DefaultBranch}
 		}
 	}
 	var rej []*hookv1.Rejection

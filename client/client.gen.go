@@ -3326,6 +3326,25 @@ type ActivityTeam struct {
 	Slug string `json:"slug"`
 }
 
+// AddDeployKey defines model for AddDeployKey.
+type AddDeployKey struct {
+	// Key One authorized_keys line.
+	Key   string `json:"key"`
+	Title string `json:"title"`
+
+	// Write Let it push. False by default.
+	Write *bool `json:"write,omitempty"`
+}
+
+// AddSSHKey defines model for AddSSHKey.
+type AddSSHKey struct {
+	// Key One authorized_keys line.
+	Key string `json:"key"`
+
+	// Title Absent or empty takes the key line's comment.
+	Title *string `json:"title,omitempty"`
+}
+
 // AddSigningKey defines model for AddSigningKey.
 type AddSigningKey struct {
 	// Key An SSH public key or an armored OpenPGP public key.
@@ -4356,6 +4375,30 @@ type DeletedOrg struct {
 // DeletedOrgPage defines model for DeletedOrgPage.
 type DeletedOrgPage struct {
 	Items []DeletedOrg `json:"items"`
+}
+
+// DeployKey defines model for DeployKey.
+type DeployKey struct {
+	CreatedAt time.Time `json:"created_at"`
+
+	// CreatedBy The login of who added it.
+	CreatedBy string `json:"created_by"`
+
+	// Fingerprint OpenSSH's, "SHA256:...".
+	Fingerprint string             `json:"fingerprint"`
+	Id          openapi_types.UUID `json:"id"`
+
+	// PublicKey The key as authorized_keys has it, without its comment.
+	PublicKey string `json:"public_key"`
+	Title     string `json:"title"`
+
+	// Write It may push; otherwise it only clones and fetches.
+	Write bool `json:"write"`
+}
+
+// DeployKeyList defines model for DeployKeyList.
+type DeployKeyList struct {
+	Items []DeployKey `json:"items"`
 }
 
 // DismissPullReview defines model for DismissPullReview.
@@ -7165,8 +7208,13 @@ type Repository struct {
 	Name         string                 `json:"name"`
 	ObjectFormat RepositoryObjectFormat `json:"object_format"`
 	Owner        OwnerRef               `json:"owner"`
-	Topics       *[]string              `json:"topics,omitempty"`
-	UpdatedAt    time.Time              `json:"updated_at"`
+
+	// SshUrl Where to clone it over SSH, with one of your SSH keys (addSSHKey) or a deploy key. Absent when this Hagane has no SSH address set.
+	//
+	// Example: ssh://git@hagane.example:2222/acme/widgets.git
+	SshUrl    *string   `json:"ssh_url,omitempty"`
+	Topics    *[]string `json:"topics,omitempty"`
+	UpdatedAt time.Time `json:"updated_at"`
 
 	// ViewerPermissions The caller's repo permissions (permissions.yaml), so a client can
 	// show only what will work. Only on getRepository and
@@ -7513,6 +7561,24 @@ type RunnerToken struct {
 	Class     RunnerClass `json:"class"`
 	ExpiresAt time.Time   `json:"expires_at"`
 	Token     string      `json:"token"`
+}
+
+// SSHKey defines model for SSHKey.
+type SSHKey struct {
+	CreatedAt time.Time `json:"created_at"`
+
+	// Fingerprint OpenSSH's, "SHA256:...".
+	Fingerprint string             `json:"fingerprint"`
+	Id          openapi_types.UUID `json:"id"`
+
+	// PublicKey The key as authorized_keys has it, without its comment.
+	PublicKey string `json:"public_key"`
+	Title     string `json:"title"`
+}
+
+// SSHKeyList defines model for SSHKeyList.
+type SSHKeyList struct {
+	Items []SSHKey `json:"items"`
 }
 
 // SetActionsPolicy defines model for SetActionsPolicy.
@@ -10378,6 +10444,9 @@ type RenameBranchJSONRequestBody = RenameBranch
 // SetCollaboratorJSONRequestBody defines body for SetCollaborator for application/json ContentType.
 type SetCollaboratorJSONRequestBody = SetCollaborator
 
+// AddDeployKeyJSONRequestBody defines body for AddDeployKey for application/json ContentType.
+type AddDeployKeyJSONRequestBody = AddDeployKey
+
 // CreateForkJSONRequestBody defines body for CreateFork for application/json ContentType.
 type CreateForkJSONRequestBody = CreateFork
 
@@ -10518,6 +10587,9 @@ type CreateUserRepositoryJSONRequestBody = CreateRepository
 
 // AddSigningKeyJSONRequestBody defines body for AddSigningKey for application/json ContentType.
 type AddSigningKeyJSONRequestBody = AddSigningKey
+
+// AddSSHKeyJSONRequestBody defines body for AddSSHKey for application/json ContentType.
+type AddSSHKeyJSONRequestBody = AddSSHKey
 
 // CreateUserTokenJSONRequestBody defines body for CreateUserToken for application/json ContentType.
 type CreateUserTokenJSONRequestBody = CreateUserToken
@@ -12771,6 +12843,46 @@ type ClientInterface interface {
 	// Corresponds with GET /repos/{owner}/{repo}/compare/files (the `ListCompareFiles` operationId).
 	ListCompareFiles(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListCompareFilesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ListDeployKeys List the repo's deploy keys
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/deploy-keys (the `ListDeployKeys` operationId).
+	ListDeployKeys(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AddDeployKeyWithBody Add a deploy key
+	//
+	// Adds an SSH public key that clones this repo over git's SSH, and with
+	// write pushes to it too. A deploy key is the repo's, not its creator's:
+	// it keeps working when they leave, it reaches no other repo, and it
+	// bypasses no ruleset. It can't rewrite or delete the default branch.
+	// A key anyone has already added, as theirs or as a deploy key, is
+	// refused (409 key_taken).
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/deploy-keys (the `AddDeployKey` operationId).
+	AddDeployKeyWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AddDeployKey Add a deploy key
+	//
+	// Adds an SSH public key that clones this repo over git's SSH, and with
+	// write pushes to it too. A deploy key is the repo's, not its creator's:
+	// it keeps working when they leave, it reaches no other repo, and it
+	// bypasses no ruleset. It can't rewrite or delete the default branch.
+	// A key anyone has already added, as theirs or as a deploy key, is
+	// refused (409 key_taken).
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/deploy-keys (the `AddDeployKey` operationId).
+	AddDeployKey(ctx context.Context, owner OwnerParam, repo RepoParam, body AddDeployKeyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteDeployKey Remove a deploy key
+	//
+	// It stops cloning and pushing at once.
+	//
+	// Corresponds with DELETE /repos/{owner}/{repo}/deploy-keys/{key_id} (the `DeleteDeployKey` operationId).
+	DeleteDeployKey(ctx context.Context, owner OwnerParam, repo RepoParam, keyId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListRepoEvents Read the repo's events
 	//
 	// From the event outbox, oldest first, after the seq you pass. You see an event only if you may read what it is about (an issue's need repo.issues.read).
@@ -14689,6 +14801,52 @@ type ClientInterface interface {
 	//
 	// Corresponds with DELETE /user/signing-keys/{key_id} (the `DeleteSigningKey` operationId).
 	DeleteSigningKey(ctx context.Context, keyId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListSSHKeys List your SSH keys
+	//
+	// The SSH keys you clone and push with, over git's SSH.
+	//
+	// Corresponds with GET /user/ssh-keys (the `ListSSHKeys` operationId).
+	ListSSHKeys(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AddSSHKeyWithBody Add an SSH key
+	//
+	// Adds an SSH public key ("ssh-ed25519 AAAA... laptop", one line of
+	// authorized_keys) to log in to git over SSH as you, with what you may
+	// do: Ed25519, ECDSA, their security-key forms, or RSA of 2048 bits or
+	// more. A key is one person's or one repo's: a key anyone has already
+	// added, as theirs or as a deploy key, is refused (409 key_taken). Only
+	// users have SSH keys, and only from a signed-in session: a token can't
+	// add a credential that outlives it. To sign commits with an SSH key,
+	// add it as a signing key too.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /user/ssh-keys (the `AddSSHKey` operationId).
+	AddSSHKeyWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AddSSHKey Add an SSH key
+	//
+	// Adds an SSH public key ("ssh-ed25519 AAAA... laptop", one line of
+	// authorized_keys) to log in to git over SSH as you, with what you may
+	// do: Ed25519, ECDSA, their security-key forms, or RSA of 2048 bits or
+	// more. A key is one person's or one repo's: a key anyone has already
+	// added, as theirs or as a deploy key, is refused (409 key_taken). Only
+	// users have SSH keys, and only from a signed-in session: a token can't
+	// add a credential that outlives it. To sign commits with an SSH key,
+	// add it as a signing key too.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /user/ssh-keys (the `AddSSHKey` operationId).
+	AddSSHKey(ctx context.Context, body AddSSHKeyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteSSHKey Remove an SSH key
+	//
+	// It stops logging in at once.
+	//
+	// Corresponds with DELETE /user/ssh-keys/{key_id} (the `DeleteSSHKey` operationId).
+	DeleteSSHKey(ctx context.Context, keyId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListUserTokens List your personal tokens
 	//
@@ -19265,6 +19423,86 @@ func (c *Client) ListCompareFiles(ctx context.Context, owner OwnerParam, repo Re
 	return c.Client.Do(req)
 }
 
+// ListDeployKeys List the repo's deploy keys
+//
+// Corresponds with GET /repos/{owner}/{repo}/deploy-keys (the `ListDeployKeys` operationId).
+func (c *Client) ListDeployKeys(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListDeployKeysRequest(c.Server, owner, repo)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AddDeployKeyWithBody Add a deploy key
+//
+// Adds an SSH public key that clones this repo over git's SSH, and with
+// write pushes to it too. A deploy key is the repo's, not its creator's:
+// it keeps working when they leave, it reaches no other repo, and it
+// bypasses no ruleset. It can't rewrite or delete the default branch.
+// A key anyone has already added, as theirs or as a deploy key, is
+// refused (409 key_taken).
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /repos/{owner}/{repo}/deploy-keys (the `AddDeployKey` operationId).
+func (c *Client) AddDeployKeyWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAddDeployKeyRequestWithBody(c.Server, owner, repo, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AddDeployKey Add a deploy key
+//
+// Adds an SSH public key that clones this repo over git's SSH, and with
+// write pushes to it too. A deploy key is the repo's, not its creator's:
+// it keeps working when they leave, it reaches no other repo, and it
+// bypasses no ruleset. It can't rewrite or delete the default branch.
+// A key anyone has already added, as theirs or as a deploy key, is
+// refused (409 key_taken).
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /repos/{owner}/{repo}/deploy-keys (the `AddDeployKey` operationId).
+func (c *Client) AddDeployKey(ctx context.Context, owner OwnerParam, repo RepoParam, body AddDeployKeyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAddDeployKeyRequest(c.Server, owner, repo, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteDeployKey Remove a deploy key
+//
+// It stops cloning and pushing at once.
+//
+// Corresponds with DELETE /repos/{owner}/{repo}/deploy-keys/{key_id} (the `DeleteDeployKey` operationId).
+func (c *Client) DeleteDeployKey(ctx context.Context, owner OwnerParam, repo RepoParam, keyId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteDeployKeyRequest(c.Server, owner, repo, keyId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // ListRepoEvents Read the repo's events
 //
 // From the event outbox, oldest first, after the seq you pass. You see an event only if you may read what it is about (an issue's need repo.issues.read).
@@ -23134,6 +23372,92 @@ func (c *Client) AddSigningKey(ctx context.Context, body AddSigningKeyJSONReques
 // Corresponds with DELETE /user/signing-keys/{key_id} (the `DeleteSigningKey` operationId).
 func (c *Client) DeleteSigningKey(ctx context.Context, keyId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewDeleteSigningKeyRequest(c.Server, keyId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListSSHKeys List your SSH keys
+//
+// The SSH keys you clone and push with, over git's SSH.
+//
+// Corresponds with GET /user/ssh-keys (the `ListSSHKeys` operationId).
+func (c *Client) ListSSHKeys(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListSSHKeysRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AddSSHKeyWithBody Add an SSH key
+//
+// Adds an SSH public key ("ssh-ed25519 AAAA... laptop", one line of
+// authorized_keys) to log in to git over SSH as you, with what you may
+// do: Ed25519, ECDSA, their security-key forms, or RSA of 2048 bits or
+// more. A key is one person's or one repo's: a key anyone has already
+// added, as theirs or as a deploy key, is refused (409 key_taken). Only
+// users have SSH keys, and only from a signed-in session: a token can't
+// add a credential that outlives it. To sign commits with an SSH key,
+// add it as a signing key too.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /user/ssh-keys (the `AddSSHKey` operationId).
+func (c *Client) AddSSHKeyWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAddSSHKeyRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AddSSHKey Add an SSH key
+//
+// Adds an SSH public key ("ssh-ed25519 AAAA... laptop", one line of
+// authorized_keys) to log in to git over SSH as you, with what you may
+// do: Ed25519, ECDSA, their security-key forms, or RSA of 2048 bits or
+// more. A key is one person's or one repo's: a key anyone has already
+// added, as theirs or as a deploy key, is refused (409 key_taken). Only
+// users have SSH keys, and only from a signed-in session: a token can't
+// add a credential that outlives it. To sign commits with an SSH key,
+// add it as a signing key too.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /user/ssh-keys (the `AddSSHKey` operationId).
+func (c *Client) AddSSHKey(ctx context.Context, body AddSSHKeyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAddSSHKeyRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteSSHKey Remove an SSH key
+//
+// It stops logging in at once.
+//
+// Corresponds with DELETE /user/ssh-keys/{key_id} (the `DeleteSSHKey` operationId).
+func (c *Client) DeleteSSHKey(ctx context.Context, keyId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteSSHKeyRequest(c.Server, keyId)
 	if err != nil {
 		return nil, err
 	}
@@ -34029,6 +34353,149 @@ func NewListCompareFilesRequest(server string, owner OwnerParam, repo RepoParam,
 	return req, nil
 }
 
+// NewListDeployKeysRequest constructs an http.Request for the ListDeployKeys method
+func NewListDeployKeysRequest(server string, owner OwnerParam, repo RepoParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/deploy-keys"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewAddDeployKeyRequest calls the generic AddDeployKey builder with application/json body
+func NewAddDeployKeyRequest(server string, owner OwnerParam, repo RepoParam, body AddDeployKeyJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewAddDeployKeyRequestWithBody(server, owner, repo, "application/json", bodyReader)
+}
+
+// NewAddDeployKeyRequestWithBody constructs an http.Request for the AddDeployKey method, with any body, and a specified content type
+func NewAddDeployKeyRequestWithBody(server string, owner OwnerParam, repo RepoParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/deploy-keys"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewDeleteDeployKeyRequest constructs an http.Request for the DeleteDeployKey method
+func NewDeleteDeployKeyRequest(server string, owner OwnerParam, repo RepoParam, keyId openapi_types.UUID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "key_id", keyId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/deploy-keys/" + pathParam2
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewListRepoEventsRequest constructs an http.Request for the ListRepoEvents method
 func NewListRepoEventsRequest(server string, owner OwnerParam, repo RepoParam, params *ListRepoEventsParams) (*http.Request, error) {
 	var err error
@@ -44821,6 +45288,107 @@ func NewDeleteSigningKeyRequest(server string, keyId openapi_types.UUID) (*http.
 	return req, nil
 }
 
+// NewListSSHKeysRequest constructs an http.Request for the ListSSHKeys method
+func NewListSSHKeysRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/user/ssh-keys"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewAddSSHKeyRequest calls the generic AddSSHKey builder with application/json body
+func NewAddSSHKeyRequest(server string, body AddSSHKeyJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewAddSSHKeyRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewAddSSHKeyRequestWithBody constructs an http.Request for the AddSSHKey method, with any body, and a specified content type
+func NewAddSSHKeyRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/user/ssh-keys"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewDeleteSSHKeyRequest constructs an http.Request for the DeleteSSHKey method
+func NewDeleteSSHKeyRequest(server string, keyId openapi_types.UUID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "key_id", keyId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/user/ssh-keys/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewListUserTokensRequest constructs an http.Request for the ListUserTokens method
 func NewListUserTokensRequest(server string) (*http.Request, error) {
 	var err error
@@ -47537,6 +48105,50 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /repos/{owner}/{repo}/compare/files (the `ListCompareFiles` operationId).
 	ListCompareFilesWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListCompareFilesParams, reqEditors ...RequestEditorFn) (*ListCompareFilesResponse, error)
 
+	// ListDeployKeysWithResponse List the repo's deploy keys
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/deploy-keys (the `ListDeployKeys` operationId).
+	ListDeployKeysWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*ListDeployKeysResponse, error)
+
+	// AddDeployKeyWithBodyWithResponse Add a deploy key
+	//
+	// Adds an SSH public key that clones this repo over git's SSH, and with
+	// write pushes to it too. A deploy key is the repo's, not its creator's:
+	// it keeps working when they leave, it reaches no other repo, and it
+	// bypasses no ruleset. It can't rewrite or delete the default branch.
+	// A key anyone has already added, as theirs or as a deploy key, is
+	// refused (409 key_taken).
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/deploy-keys (the `AddDeployKey` operationId).
+	AddDeployKeyWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AddDeployKeyResponse, error)
+
+	// AddDeployKeyWithResponse Add a deploy key
+	//
+	// Adds an SSH public key that clones this repo over git's SSH, and with
+	// write pushes to it too. A deploy key is the repo's, not its creator's:
+	// it keeps working when they leave, it reaches no other repo, and it
+	// bypasses no ruleset. It can't rewrite or delete the default branch.
+	// A key anyone has already added, as theirs or as a deploy key, is
+	// refused (409 key_taken).
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/deploy-keys (the `AddDeployKey` operationId).
+	AddDeployKeyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, body AddDeployKeyJSONRequestBody, reqEditors ...RequestEditorFn) (*AddDeployKeyResponse, error)
+
+	// DeleteDeployKeyWithResponse Remove a deploy key
+	//
+	// It stops cloning and pushing at once.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /repos/{owner}/{repo}/deploy-keys/{key_id} (the `DeleteDeployKey` operationId).
+	DeleteDeployKeyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, keyId openapi_types.UUID, reqEditors ...RequestEditorFn) (*DeleteDeployKeyResponse, error)
+
 	// ListRepoEventsWithResponse Read the repo's events
 	//
 	// From the event outbox, oldest first, after the seq you pass. You see an event only if you may read what it is about (an issue's need repo.issues.read).
@@ -49657,6 +50269,56 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with DELETE /user/signing-keys/{key_id} (the `DeleteSigningKey` operationId).
 	DeleteSigningKeyWithResponse(ctx context.Context, keyId openapi_types.UUID, reqEditors ...RequestEditorFn) (*DeleteSigningKeyResponse, error)
+
+	// ListSSHKeysWithResponse List your SSH keys
+	//
+	// The SSH keys you clone and push with, over git's SSH.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /user/ssh-keys (the `ListSSHKeys` operationId).
+	ListSSHKeysWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListSSHKeysResponse, error)
+
+	// AddSSHKeyWithBodyWithResponse Add an SSH key
+	//
+	// Adds an SSH public key ("ssh-ed25519 AAAA... laptop", one line of
+	// authorized_keys) to log in to git over SSH as you, with what you may
+	// do: Ed25519, ECDSA, their security-key forms, or RSA of 2048 bits or
+	// more. A key is one person's or one repo's: a key anyone has already
+	// added, as theirs or as a deploy key, is refused (409 key_taken). Only
+	// users have SSH keys, and only from a signed-in session: a token can't
+	// add a credential that outlives it. To sign commits with an SSH key,
+	// add it as a signing key too.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /user/ssh-keys (the `AddSSHKey` operationId).
+	AddSSHKeyWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AddSSHKeyResponse, error)
+
+	// AddSSHKeyWithResponse Add an SSH key
+	//
+	// Adds an SSH public key ("ssh-ed25519 AAAA... laptop", one line of
+	// authorized_keys) to log in to git over SSH as you, with what you may
+	// do: Ed25519, ECDSA, their security-key forms, or RSA of 2048 bits or
+	// more. A key is one person's or one repo's: a key anyone has already
+	// added, as theirs or as a deploy key, is refused (409 key_taken). Only
+	// users have SSH keys, and only from a signed-in session: a token can't
+	// add a credential that outlives it. To sign commits with an SSH key,
+	// add it as a signing key too.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /user/ssh-keys (the `AddSSHKey` operationId).
+	AddSSHKeyWithResponse(ctx context.Context, body AddSSHKeyJSONRequestBody, reqEditors ...RequestEditorFn) (*AddSSHKeyResponse, error)
+
+	// DeleteSSHKeyWithResponse Remove an SSH key
+	//
+	// It stops logging in at once.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /user/ssh-keys/{key_id} (the `DeleteSSHKey` operationId).
+	DeleteSSHKeyWithResponse(ctx context.Context, keyId openapi_types.UUID, reqEditors ...RequestEditorFn) (*DeleteSSHKeyResponse, error)
 
 	// ListUserTokensWithResponse List your personal tokens
 	//
@@ -60959,6 +61621,178 @@ func (r ListCompareFilesResponse) ContentType() string {
 	return ""
 }
 
+type ListDeployKeysResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *DeployKeyList
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListDeployKeysResponse) GetJSON200() *DeployKeyList {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListDeployKeysResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListDeployKeysResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListDeployKeysResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListDeployKeysResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListDeployKeysResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListDeployKeysResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AddDeployKeyResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *DeployKey
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r AddDeployKeyResponse) GetJSON201() *DeployKey {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r AddDeployKeyResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r AddDeployKeyResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r AddDeployKeyResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r AddDeployKeyResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r AddDeployKeyResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AddDeployKeyResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AddDeployKeyResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AddDeployKeyResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeleteDeployKeyResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DeleteDeployKeyResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DeleteDeployKeyResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteDeployKeyResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteDeployKeyResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteDeployKeyResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteDeployKeyResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListRepoEventsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -70464,6 +71298,178 @@ func (r DeleteSigningKeyResponse) ContentType() string {
 	return ""
 }
 
+type ListSSHKeysResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SSHKeyList
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *UnauthorizedResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListSSHKeysResponse) GetJSON200() *SSHKeyList {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r ListSSHKeysResponse) GetApplicationproblemJSON401() *UnauthorizedResponse {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListSSHKeysResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListSSHKeysResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListSSHKeysResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListSSHKeysResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListSSHKeysResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AddSSHKeyResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *SSHKey
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r AddSSHKeyResponse) GetJSON201() *SSHKey {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r AddSSHKeyResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r AddSSHKeyResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r AddSSHKeyResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r AddSSHKeyResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r AddSSHKeyResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AddSSHKeyResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AddSSHKeyResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AddSSHKeyResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeleteSSHKeyResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DeleteSSHKeyResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DeleteSSHKeyResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteSSHKeyResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteSSHKeyResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteSSHKeyResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteSSHKeyResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListUserTokensResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -74638,6 +75644,74 @@ func (c *ClientWithResponses) ListCompareFilesWithResponse(ctx context.Context, 
 	return ParseListCompareFilesResponse(rsp)
 }
 
+// ListDeployKeysWithResponse List the repo's deploy keys
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/deploy-keys (the `ListDeployKeys` operationId).
+func (c *ClientWithResponses) ListDeployKeysWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*ListDeployKeysResponse, error) {
+	rsp, err := c.ListDeployKeys(ctx, owner, repo, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListDeployKeysResponse(rsp)
+}
+
+// AddDeployKeyWithBodyWithResponse Add a deploy key
+//
+// Adds an SSH public key that clones this repo over git's SSH, and with
+// write pushes to it too. A deploy key is the repo's, not its creator's:
+// it keeps working when they leave, it reaches no other repo, and it
+// bypasses no ruleset. It can't rewrite or delete the default branch.
+// A key anyone has already added, as theirs or as a deploy key, is
+// refused (409 key_taken).
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/deploy-keys (the `AddDeployKey` operationId).
+func (c *ClientWithResponses) AddDeployKeyWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AddDeployKeyResponse, error) {
+	rsp, err := c.AddDeployKeyWithBody(ctx, owner, repo, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAddDeployKeyResponse(rsp)
+}
+
+// AddDeployKeyWithResponse Add a deploy key
+//
+// Adds an SSH public key that clones this repo over git's SSH, and with
+// write pushes to it too. A deploy key is the repo's, not its creator's:
+// it keeps working when they leave, it reaches no other repo, and it
+// bypasses no ruleset. It can't rewrite or delete the default branch.
+// A key anyone has already added, as theirs or as a deploy key, is
+// refused (409 key_taken).
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/deploy-keys (the `AddDeployKey` operationId).
+func (c *ClientWithResponses) AddDeployKeyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, body AddDeployKeyJSONRequestBody, reqEditors ...RequestEditorFn) (*AddDeployKeyResponse, error) {
+	rsp, err := c.AddDeployKey(ctx, owner, repo, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAddDeployKeyResponse(rsp)
+}
+
+// DeleteDeployKeyWithResponse Remove a deploy key
+//
+// It stops cloning and pushing at once.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /repos/{owner}/{repo}/deploy-keys/{key_id} (the `DeleteDeployKey` operationId).
+func (c *ClientWithResponses) DeleteDeployKeyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, keyId openapi_types.UUID, reqEditors ...RequestEditorFn) (*DeleteDeployKeyResponse, error) {
+	rsp, err := c.DeleteDeployKey(ctx, owner, repo, keyId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteDeployKeyResponse(rsp)
+}
+
 // ListRepoEventsWithResponse Read the repo's events
 //
 // From the event outbox, oldest first, after the seq you pass. You see an event only if you may read what it is about (an issue's need repo.issues.read).
@@ -77933,6 +79007,80 @@ func (c *ClientWithResponses) DeleteSigningKeyWithResponse(ctx context.Context, 
 		return nil, err
 	}
 	return ParseDeleteSigningKeyResponse(rsp)
+}
+
+// ListSSHKeysWithResponse List your SSH keys
+//
+// The SSH keys you clone and push with, over git's SSH.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /user/ssh-keys (the `ListSSHKeys` operationId).
+func (c *ClientWithResponses) ListSSHKeysWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListSSHKeysResponse, error) {
+	rsp, err := c.ListSSHKeys(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListSSHKeysResponse(rsp)
+}
+
+// AddSSHKeyWithBodyWithResponse Add an SSH key
+//
+// Adds an SSH public key ("ssh-ed25519 AAAA... laptop", one line of
+// authorized_keys) to log in to git over SSH as you, with what you may
+// do: Ed25519, ECDSA, their security-key forms, or RSA of 2048 bits or
+// more. A key is one person's or one repo's: a key anyone has already
+// added, as theirs or as a deploy key, is refused (409 key_taken). Only
+// users have SSH keys, and only from a signed-in session: a token can't
+// add a credential that outlives it. To sign commits with an SSH key,
+// add it as a signing key too.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /user/ssh-keys (the `AddSSHKey` operationId).
+func (c *ClientWithResponses) AddSSHKeyWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AddSSHKeyResponse, error) {
+	rsp, err := c.AddSSHKeyWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAddSSHKeyResponse(rsp)
+}
+
+// AddSSHKeyWithResponse Add an SSH key
+//
+// Adds an SSH public key ("ssh-ed25519 AAAA... laptop", one line of
+// authorized_keys) to log in to git over SSH as you, with what you may
+// do: Ed25519, ECDSA, their security-key forms, or RSA of 2048 bits or
+// more. A key is one person's or one repo's: a key anyone has already
+// added, as theirs or as a deploy key, is refused (409 key_taken). Only
+// users have SSH keys, and only from a signed-in session: a token can't
+// add a credential that outlives it. To sign commits with an SSH key,
+// add it as a signing key too.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /user/ssh-keys (the `AddSSHKey` operationId).
+func (c *ClientWithResponses) AddSSHKeyWithResponse(ctx context.Context, body AddSSHKeyJSONRequestBody, reqEditors ...RequestEditorFn) (*AddSSHKeyResponse, error) {
+	rsp, err := c.AddSSHKey(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAddSSHKeyResponse(rsp)
+}
+
+// DeleteSSHKeyWithResponse Remove an SSH key
+//
+// It stops logging in at once.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /user/ssh-keys/{key_id} (the `DeleteSSHKey` operationId).
+func (c *ClientWithResponses) DeleteSSHKeyWithResponse(ctx context.Context, keyId openapi_types.UUID, reqEditors ...RequestEditorFn) (*DeleteSSHKeyResponse, error) {
+	rsp, err := c.DeleteSSHKey(ctx, keyId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteSSHKeyResponse(rsp)
 }
 
 // ListUserTokensWithResponse List your personal tokens
@@ -86769,6 +87917,136 @@ func ParseListCompareFilesResponse(rsp *http.Response) (*ListCompareFilesRespons
 	return response, nil
 }
 
+// ParseListDeployKeysResponse parses an HTTP response from a ListDeployKeysWithResponse call
+func ParseListDeployKeysResponse(rsp *http.Response) (*ListDeployKeysResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListDeployKeysResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest DeployKeyList
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAddDeployKeyResponse parses an HTTP response from a AddDeployKeyWithResponse call
+func ParseAddDeployKeyResponse(rsp *http.Response) (*AddDeployKeyResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AddDeployKeyResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest DeployKey
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteDeployKeyResponse parses an HTTP response from a DeleteDeployKeyWithResponse call
+func ParseDeleteDeployKeyResponse(rsp *http.Response) (*DeleteDeployKeyResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteDeployKeyResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseListRepoEventsResponse parses an HTTP response from a ListRepoEventsWithResponse call
 func ParseListRepoEventsResponse(rsp *http.Response) (*ListRepoEventsResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -94600,6 +95878,136 @@ func ParseDeleteSigningKeyResponse(rsp *http.Response) (*DeleteSigningKeyRespons
 	}
 
 	response := &DeleteSigningKeyResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListSSHKeysResponse parses an HTTP response from a ListSSHKeysWithResponse call
+func ParseListSSHKeysResponse(rsp *http.Response) (*ListSSHKeysResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListSSHKeysResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SSHKeyList
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest UnauthorizedResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAddSSHKeyResponse parses an HTTP response from a AddSSHKeyWithResponse call
+func ParseAddSSHKeyResponse(rsp *http.Response) (*AddSSHKeyResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AddSSHKeyResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest SSHKey
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteSSHKeyResponse parses an HTTP response from a DeleteSSHKeyWithResponse call
+func ParseDeleteSSHKeyResponse(rsp *http.Response) (*DeleteSSHKeyResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteSSHKeyResponse{
 		Body:         bodyBytes,
 		HTTPResponse: rsp,
 	}

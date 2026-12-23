@@ -6631,6 +6631,51 @@
     }
   },
   {
+    "name": "list_deploy_keys",
+    "title": "List the repo's deploy keys",
+    "description": "List the repo's deploy keys.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "listDeployKeys",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/deploy-keys"
+    }
+  },
+  {
     "name": "list_enterprise_bots",
     "title": "List the enterprise's own bots",
     "description": "List the enterprise's own bots.",

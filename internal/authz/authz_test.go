@@ -157,7 +157,7 @@ func newStackOpts(t *testing.T, o stackOptions) *stack {
 		t.Fatal(err)
 	}
 	is.Register(mux)
-	srv := server.NewServer(&store.Store{Pool: d.App}, git, server.Options{Issuer: is, GitURL: ts.URL})
+	srv := server.NewServer(&store.Store{Pool: d.App}, git, server.Options{Issuer: is, GitURL: ts.URL, GitSSHURL: g.SSHURL()})
 	mux.Handle("/api/", server.New(srv))
 	oidc := actions.NewOIDCIssuer(d.App, ts.URL, nil, nil)
 	if err := oidc.Init(ctx); err != nil {
