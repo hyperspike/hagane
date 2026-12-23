@@ -1,6 +1,6 @@
 # Importers: GitHub, GitLab, Gitea and Forgejo
 
-*Design, 2026-12-23. Nothing here is built yet. Dan has decided the main questions (§13). It fills the "Migration" row of the [gap document](../research/gitea-forgejo-gaps.md), and adds GitLab to it.*
+*Design, 2026-12-23. Only slice G, gitdb's part, is built, on gitdb's branch `import-limits`. Dan has decided the main questions (§13). It fills the "Migration" row of the [gap document](../research/gitea-forgejo-gaps.md), and adds GitLab to it.*
 
 An importer copies a repo and its history (issues, pull requests, reviews, comments) from another forge into Hagane, so that a team can move without losing its past. The numbers, dates and authors stay as they were wherever Hagane can hold them. Whatever can't be carried over is reported, never dropped silently.
 
@@ -252,6 +252,14 @@ An org owner with no connection sees whom to ask, not an empty list. "Import" be
    - Imports get a limit of their own, `mirror_max_input_size`, so raising it doesn't let every push be as big.
    - The timeout is set per call, up to a cap.
    - What a pack of 10 GiB costs the nodes in disk and time has to be measured before choosing the default.
+
+*As built, 2026-12-23 (gitdb migration 0042; its `docs/ops/mirrors.md` has the details):*
+
+- **`FetchMirror` takes `import_history` and `timeout`.** For an import, gitdb asks Hagane's authz provider for a new operation, `OP_IMPORT`, when the fetch starts and again as it commits. That one answer covers every ref, `refs/pull/` included. Hagane denies operations it doesn't know, so **no import can run until `internal/authz` answers it**: yes only for the service account, and only while the repo is `importing`.
+- **`GetImportScan` replaces asking for a rescan.** gitdb queues the scan with the commit. The worker waits for `DONE` (or `NONE`) and for `live_tokens` to be 0 before finishing. It has the counts by rule for the report; the fetch's own response doesn't, since the scan hasn't run by then.
+- **Limits:** 20 GiB for a pack, and 12 hours for a call. A 6 GiB pack took 128 s with three replicas on a laptop, over loopback, and disk peaked at twice the pack on the node that fetched it. 10 GiB hasn't been run; at that rate it is about 3.5 minutes.
+- **One call carries about 20,000 refs.** A repo with more pull requests than that is fetched in parts, by prefix (`refs/pull/1*:refs/pull/1*`), so the worker has to split.
+- **Four things in gitdb would have broken a large import** and weren't foreseen here: a transaction was aborted an hour after it started, rescans ran one at a time for the whole cluster, finding the commits of the findings had 30 seconds or the scan failed, and a baseline scan could record an import's findings as open first.
 
 **Hagane:**
 

@@ -1,6 +1,6 @@
 # Confidential issues
 
-*Design, 2026-12-23. P1 and P2 are built, on branch `confidential-issues` (migration 00104); P3 isn't. Dan decided the same day that it is a flag on an issue, as in GitLab, and that [importers](importers.md) depend on it.*
+*Design, 2026-12-23. P1 and P2 are on main (migration 00104); P3 isn't built. Dan decided the same day that it is a flag on an issue, as in GitLab, and that [importers](importers.md) depend on it.*
 
 A confidential issue is an ordinary issue that only some of the repo's readers can see. It is for a security report, a customer's data, or anything else that shouldn't be public while it is being worked on. A comment on an ordinary issue can be confidential too: GitLab calls that an internal note.
 
