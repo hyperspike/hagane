@@ -65,6 +65,16 @@ plan ──▶ numbers ──▶ git ──▶ labels, milestones ──▶ issu
 - **A live gitdb token in the history** stops the repo until it is revoked. Other secrets are counted in the report.
 - **`repo.imported` doesn't say from where,** since whoever reads the repo here may not be allowed to know of the one there. The import's page and the audit log do.
 
+**As built in M2** (00113), five phases come between `git` and `scan`: `labels` (with milestones), `issues`, `comments`, `reactions` and `refs`. What differs from the plan above, or isn't obvious:
+- **Every run lists everything,** and writes only what changed. GitHub's `since` doesn't tell what was deleted, and a listing costs a request per hundred.
+- **Nothing is taken as deleted on a listing's word.** An issue that wasn't listed is asked for by itself, and goes only if GitHub says it is gone. Comments are counted against what each issue says it has, and an issue that doesn't add up has its own listed again.
+- **The counts have to match.** If GitHub says there are more issues than it listed, the repo fails and says so.
+- **An imported byline is `ghost`,** with who it was in `imported`. A client that reads only `login` then can't take the source's `alice` for the one here.
+- **`#12` that didn't come** (a pull request, until M3) becomes a link to GitHub. So does another repo's issue, even one in the same import; that is for M4. A mention of a team, or `@babel/core`, is escaped rather than linked.
+- **The embedder has no queue.** An issue keeps when it was written here (`imported_at`), and the embedder's cursor goes by the later of that and `updated_at`.
+- **Assignees** are kept as they were at the source and shown beside the issue's own, until M4 maps them.
+- **The timeline's events** (labelled, renamed, closed) don't come yet. They go with M3.
+
 **The worker** runs in `hagane serve`, like the webhook and Actions workers. It leases one repo at a time from Postgres, so any pod can take over. An org's import is a list of repo imports sharing one connection and its rate budget. One repo failing doesn't stop the others.
 
 **Running again** (a sync, while the repo is still `importing`) asks each source for what changed since the last run, updates by `import_items`, and prunes refs the source has deleted. The intended cutover is: import, check it, make the source read-only, sync once more, finish. **After finishing there is no more syncing:** people are writing here by then, and two-way merging is out of scope. Pull mirrors are a separate feature.
@@ -292,11 +302,11 @@ An org owner with no connection sees whom to ask, not an empty list. "Import" be
 | Body over 65,536 characters | GitLab allows more | Cut at a paragraph; the rest follows as comments by the same author |
 | Title over 256, milestone over 100, label over 50 | Over Hagane's limit | Cut, with a suffix if two then match. In the report |
 | GitLab's scoped labels, `priority::high` | Hagane's scope ends at the last `/` | `priority/high`, exclusive |
-| Labels or milestones that differ only in case | Unique without case here | Merged. In the report |
+| Labels or milestones that differ only in case | Unique without case here | The second gets a number: `Bug (2)` |
 | Reactions outside Hagane's eight | GitLab allows any emoji | `thumbsup` and the like are mapped; the rest are counted and dropped |
 | Merged with no merge commit | GitLab's fast-forward merges have none, and Hagane requires a value | The squash commit, else the head |
 | Approval with no commit | GitLab's approvals don't name one | The merge request's head, marked imported |
-| Assignees and requested reviewers | Must be principals here | Kept if mapped before finishing; else noted in the timeline |
+| Assignees and requested reviewers | Must be principals here | Kept if mapped before finishing; else shown as who it was there |
 | GitLab's subgroups, `a/b/project` | Orgs don't nest (decided 2026-12-23) | One org, with the path in the name: `b-project`. The plan shows every name, and any can be changed. Nested teams can stand in for the subgroups' access, by hand in v1 |
 
 ## 11. Data and API
@@ -335,8 +345,8 @@ GitHub first, then GitLab (decided 2026-12-23), with Gitea and Forgejo after the
 | **G** (built) | gitdb: §9's 1 and 2 | A repo with a leaked key, and one of 10 GiB, arrive. An ordinary push is as strict as before | – |
 | **M0** (built) | [Confidential issues](confidential-issues.md) | As that design says | – |
 | **M1** (built) | The engine: tables, worker, plan, `importing` state, the signature exception. Connections and the GitHub App with its pages. git only | An admin connects a GitHub org without pasting a secret. A repo arrives with its branches and tags, no workflow or webhook fires, and a killed worker resumes | **G** |
-| **M2** | GitHub's labels, milestones, issues, comments and reactions; identities; the embedder's queue (§6) | Issues match by count and number, and search finds them | M1, collaboration C1 |
-| **M3** | GitHub's pull requests, reviews and line comments; §9's 3 and 4 | An open fork pull request can be reviewed and merged. An imported approval doesn't count. A repo of 10,000 issues and pull requests arrives within the rate limits | M2 |
+| **M2** (built) | GitHub's labels, milestones, issues, comments and reactions; identities; the embedder's queue (§6) | Issues match by count and number, and search finds them | M1, collaboration C1 |
+| **M3** | GitHub's pull requests, reviews, line comments and timeline events; §9's 3 and 4 | An open fork pull request can be reviewed and merged. An imported approval doesn't count. A repo of 10,000 issues and pull requests arrives within the rate limits | M2 |
 | **M4** | Mapping, whole orgs, syncing, LFS objects | An org of 50 repos is cut over, with a second sync that brings only the changes. An owner maps 200 people from a CSV | M3; LFS on main |
 | **M5** | GitLab: its connections, interleaved numbers, commit messages through the map, discussions, subgroups | `!87` is found from its old number. Merging an imported merge request closes the issue its commits meant. A confidential issue is readable only by those it should be | M4, **M0** |
 | **M6** | Gitea and Forgejo | A Forgejo repo arrives with its reviews | M3 |

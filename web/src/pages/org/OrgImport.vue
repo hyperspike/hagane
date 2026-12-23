@@ -11,7 +11,7 @@ import Icon from "@/components/Icon.vue";
 import Loading from "@/components/Loading.vue";
 import RelTime from "@/components/RelTime.vue";
 import { plural } from "@/lib/format";
-import { blockers, cantStart, repoText, stateText, working, type Import } from "@/lib/imports";
+import { blockers, broughtText, cantStart, repoText, stateText, working, type Import } from "@/lib/imports";
 import { param, repoLink } from "@/lib/links";
 import { call, useLoad } from "@/lib/load";
 import { failure } from "@/lib/mutate";
@@ -165,10 +165,13 @@ const noteClass = { error: "text-danger", warning: "text-attention", info: "seco
           </ul>
           <template v-if="r.report.branches && (r.state === 'imported' || r.state === 'finished')">
             <p class="small secondary">
-              {{ plural(r.report.branches.arrived, "branch", "branches") }} and {{ plural(r.report.tags?.arrived ?? 0, "tag") }}<template v-if="r.report.secrets">
+              {{ plural(r.report.branches.arrived, "branch", "branches") }} and {{ plural(r.report.tags?.arrived ?? 0, "tag") }}<template v-if="broughtText(r.report)">, {{ broughtText(r.report) }}</template><template v-if="r.report.secrets">
                 · <span class="text-attention">{{ plural(r.report.secrets, "secret") }} in its history</span>: {{ (r.report.secret_rules ?? []).map((s) => s.rule).join(", ") }}. Revoke
                 any that still work.</template
               >
+            </p>
+            <p v-if="r.report.reactions && r.report.reactions.source > r.report.reactions.arrived" class="small secondary">
+              {{ plural(r.report.reactions.source - r.report.reactions.arrived, "reaction") }} didn't come: GitHub no longer says whose.
             </p>
           </template>
         </li>

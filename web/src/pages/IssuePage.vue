@@ -3,6 +3,7 @@
 // Conversation.vue, which pull requests share).
 import { computed, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
+import Byline from "@/components/Byline.vue";
 import ErrorState from "@/components/ErrorState.vue";
 import Loading from "@/components/Loading.vue";
 import RelTime from "@/components/RelTime.vue";
@@ -34,7 +35,7 @@ watch(i, (v) => v?.pull_request && router.replace(pullLink(repoRef.value, v.numb
         <template #badge><StateBadge :state="i.state" :reason="i.state_reason" /></template>
         <template #sub>
           <span class="secondary">
-            <strong>{{ i.author.login }}</strong> opened this <RelTime :at="i.created_at" /> · {{ i.comments }} comment{{ i.comments === 1 ? "" : "s" }}
+            <Byline :who="i.author" /> opened this <RelTime :at="i.created_at" /> · {{ i.comments }} comment{{ i.comments === 1 ? "" : "s" }}
           </span>
         </template>
       </IssueHeader>

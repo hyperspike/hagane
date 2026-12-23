@@ -128,3 +128,52 @@ SELECT hagane_import_release(sqlc.arg(id)::uuid, sqlc.arg(lease)::uuid, sqlc.arg
 -- name: ImportConnectionDue :many
 SELECT c.id::uuid AS id, c.kind::text AS kind, c.host::text AS host, c.auth::text AS auth, c.app_id::bigint AS app_id, c.secret::text AS secret
 FROM hagane_import_connection_due(sqlc.arg(now)::timestamptz) AS c;
+
+-- Issues, under the lease (00113). Rows are JSON, as the functions say.
+
+-- name: ImportProgress :many
+SELECT p.cursor_::text AS cursor, p.seen::int AS seen, p.issues::int AS issues, p.comments_source::int AS comments_source,
+  p.comments::int AS comments, p.reactions_source::int AS reactions_source, p.reactions::int AS reactions
+FROM hagane_import_progress(sqlc.arg(id)::uuid, sqlc.arg(lease)::uuid) p;
+
+-- name: ImportLastNumber :one
+SELECT hagane_import_last_number(sqlc.arg(id)::uuid, sqlc.arg(lease)::uuid, sqlc.arg(n)::bigint)::boolean AS held;
+
+-- name: ImportLabels :one
+SELECT hagane_import_labels(sqlc.arg(id)::uuid, sqlc.arg(lease)::uuid, sqlc.arg(rows)::jsonb, sqlc.arg(now)::timestamptz)::int AS n;
+
+-- name: ImportMilestones :one
+SELECT hagane_import_milestones(sqlc.arg(id)::uuid, sqlc.arg(lease)::uuid, sqlc.arg(rows)::jsonb, sqlc.arg(now)::timestamptz)::int AS n;
+
+-- name: ImportIssues :one
+SELECT hagane_import_issues(sqlc.arg(id)::uuid, sqlc.arg(lease)::uuid, sqlc.arg(rows)::jsonb, sqlc.arg(cursor)::text, sqlc.arg(now)::timestamptz)::boolean AS held;
+
+-- name: ImportUnseen :many
+SELECT u.source_id::text AS source_id, u.number::bigint AS number FROM hagane_import_unseen(sqlc.arg(id)::uuid, sqlc.arg(lease)::uuid) u;
+
+-- name: ImportGone :one
+SELECT hagane_import_gone(sqlc.arg(id)::uuid, sqlc.arg(lease)::uuid, sqlc.arg(source_id)::text, sqlc.arg(now)::timestamptz)::boolean AS held;
+
+-- name: ImportComments :one
+SELECT hagane_import_comments(sqlc.arg(id)::uuid, sqlc.arg(lease)::uuid, sqlc.arg(rows)::jsonb, sqlc.arg(cursor)::text, sqlc.arg(now)::timestamptz)::boolean AS held;
+
+-- name: ImportUneven :many
+SELECT u.number::bigint AS number FROM hagane_import_uneven(sqlc.arg(id)::uuid, sqlc.arg(lease)::uuid, sqlc.arg(lim)::int) u;
+
+-- name: ImportEven :one
+SELECT hagane_import_even(sqlc.arg(id)::uuid, sqlc.arg(lease)::uuid, sqlc.arg(number)::bigint, sqlc.arg(ids)::text[], sqlc.arg(now)::timestamptz)::boolean AS held;
+
+-- name: ImportReacted :many
+SELECT r.key::text AS key, r.node::text AS node FROM hagane_import_reacted(sqlc.arg(id)::uuid, sqlc.arg(lease)::uuid, sqlc.arg(after)::text, sqlc.arg(lim)::int) r;
+
+-- name: ImportReactions :one
+SELECT hagane_import_reactions(sqlc.arg(id)::uuid, sqlc.arg(lease)::uuid, sqlc.arg(rows)::jsonb, sqlc.arg(cursor)::text, sqlc.arg(now)::timestamptz)::boolean AS held;
+
+-- name: ImportUnlinked :many
+SELECT u.key::text AS key, u.number::bigint AS number, u.body::text AS body FROM hagane_import_unlinked(sqlc.arg(id)::uuid, sqlc.arg(lease)::uuid, sqlc.arg(lim)::int) u;
+
+-- name: ImportNumbers :one
+SELECT hagane_import_numbers(sqlc.arg(id)::uuid, sqlc.arg(lease)::uuid, sqlc.arg(numbers)::bigint[])::bigint[] AS here;
+
+-- name: ImportLink :one
+SELECT hagane_import_link(sqlc.arg(id)::uuid, sqlc.arg(lease)::uuid, sqlc.arg(rows)::jsonb, sqlc.arg(now)::timestamptz)::boolean AS held;

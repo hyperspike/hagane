@@ -8115,6 +8115,7 @@ export interface components {
             avatar_url?: string;
             /** @description An agent's: the login of the user it acts for. */
             on_behalf_of?: string;
+            imported?: components["schemas"]["ImportedAccount"];
         };
         /**
          * @description Something that happened, for a feed: an event from the outbox
@@ -8465,6 +8466,8 @@ export interface components {
             author: components["schemas"]["PrincipalRef"];
             labels: components["schemas"]["Label"][];
             assignees: components["schemas"]["PrincipalRef"][];
+            /** @description Who was assigned on the forge it was imported from. */
+            imported_assignees?: components["schemas"]["ImportedAccount"][];
             milestone?: components["schemas"]["Milestone"];
             locked: boolean;
             lock_reason?: components["schemas"]["LockReason"];
@@ -11527,10 +11530,10 @@ export interface components {
         /** @enum {string} */
         ImportRepoState: "planning" | "planned" | "importing" | "imported" | "failed" | "finished" | "cancelled";
         /**
-         * @description Making the repo, fetching its history, and scanning that for secrets.
+         * @description Making the repo, fetching its history, bringing its labels and milestones, issues, comments and reactions, following the references between them, and scanning the history for secrets.
          * @enum {string}
          */
-        ImportPhase: "repo" | "git" | "scan";
+        ImportPhase: "repo" | "git" | "labels" | "issues" | "comments" | "reactions" | "refs" | "scan";
         ImportNote: {
             /**
              * @description An error keeps the import from starting.
@@ -11539,6 +11542,12 @@ export interface components {
             level: "error" | "warning" | "info";
             code: string;
             message: string;
+        };
+        ImportCount: {
+            /** @description How many the source says it has. */
+            source: number;
+            /** @description How many are here. A reaction by an account since deleted isn't. */
+            arrived: number;
         };
         ImportRefCount: {
             source: number;
@@ -11561,6 +11570,11 @@ export interface components {
              */
             secrets?: number;
             secret_rules?: components["schemas"]["ImportFinding"][];
+            labels?: components["schemas"]["ImportCount"];
+            milestones?: components["schemas"]["ImportCount"];
+            issues?: components["schemas"]["ImportCount"];
+            comments?: components["schemas"]["ImportCount"];
+            reactions?: components["schemas"]["ImportCount"];
         };
         ImportRepo: {
             /** Format: uuid */
@@ -11857,6 +11871,15 @@ export interface components {
         };
         ApprovalDecision: {
             reason?: string;
+        };
+        /** @description Who it was on the forge this was imported from. They are no user here: a user here with the same login is someone else, so login is "ghost" beside this. */
+        ImportedAccount: {
+            /** @description Their login there. */
+            login: string;
+            /** @description The forge, as https://github.com. */
+            host: string;
+            /** @description Their page there. */
+            url?: string;
         };
         ActivityTeam: {
             slug: string;

@@ -215,7 +215,7 @@ func issueHits(ctx context.Context, h search.Hits) ([]api.IssueSearchHit, error)
 	who := idSet{}
 	for _, r := range rows {
 		byID[r.ID] = r
-		who.add(r.AuthorID)
+		who.add(r.AuthorID, r.ImportAuthorID)
 	}
 	by, err := refs(ctx, who.list())
 	if err != nil {
@@ -227,7 +227,7 @@ func issueHits(ctx context.Context, h search.Hits) ([]api.IssueSearchHit, error)
 			continue
 		}
 		hit := api.IssueSearchHit{Id: r.ID, Repository: api.RepositoryName{Owner: r.Owner, Name: r.Repo}, Number: r.Number,
-			PullRequest: r.Kind == "pull", Title: r.Title, State: api.IssueState(r.State), Author: refOf(by, r.AuthorID),
+			PullRequest: r.Kind == "pull", Title: r.Title, State: api.IssueState(r.State), Author: bylineOf(by, r.AuthorID, r.ImportAuthorID),
 			Confidential: r.Confidential, Comments: int(r.Comments), Merged: r.Merged, Draft: r.Draft, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
 			Score: it.Score}
 		if r.StateReason != nil {

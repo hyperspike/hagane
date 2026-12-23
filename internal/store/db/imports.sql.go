@@ -313,6 +313,31 @@ func (q *Queries) ImportClaim(ctx context.Context, arg ImportClaimParams) ([]Imp
 	return items, nil
 }
 
+const importComments = `-- name: ImportComments :one
+SELECT hagane_import_comments($1::uuid, $2::uuid, $3::jsonb, $4::text, $5::timestamptz)::boolean AS held
+`
+
+type ImportCommentsParams struct {
+	ID     uuid.UUID
+	Lease  uuid.UUID
+	Rows   []byte
+	Cursor string
+	Now    time.Time
+}
+
+func (q *Queries) ImportComments(ctx context.Context, arg ImportCommentsParams) (bool, error) {
+	row := q.db.QueryRow(ctx, importComments,
+		arg.ID,
+		arg.Lease,
+		arg.Rows,
+		arg.Cursor,
+		arg.Now,
+	)
+	var held bool
+	err := row.Scan(&held)
+	return held, err
+}
+
 const importConnectionChecked = `-- name: ImportConnectionChecked :exec
 SELECT hagane_import_connection_checked($1::uuid, $2::text, $3::timestamptz,
   $4::text, $5::timestamptz)
@@ -471,6 +496,142 @@ func (q *Queries) ImportCredential(ctx context.Context, arg ImportCredentialPara
 	return held, err
 }
 
+const importEven = `-- name: ImportEven :one
+SELECT hagane_import_even($1::uuid, $2::uuid, $3::bigint, $4::text[], $5::timestamptz)::boolean AS held
+`
+
+type ImportEvenParams struct {
+	ID     uuid.UUID
+	Lease  uuid.UUID
+	Number int64
+	Ids    []string
+	Now    time.Time
+}
+
+func (q *Queries) ImportEven(ctx context.Context, arg ImportEvenParams) (bool, error) {
+	row := q.db.QueryRow(ctx, importEven,
+		arg.ID,
+		arg.Lease,
+		arg.Number,
+		arg.Ids,
+		arg.Now,
+	)
+	var held bool
+	err := row.Scan(&held)
+	return held, err
+}
+
+const importGone = `-- name: ImportGone :one
+SELECT hagane_import_gone($1::uuid, $2::uuid, $3::text, $4::timestamptz)::boolean AS held
+`
+
+type ImportGoneParams struct {
+	ID       uuid.UUID
+	Lease    uuid.UUID
+	SourceID string
+	Now      time.Time
+}
+
+func (q *Queries) ImportGone(ctx context.Context, arg ImportGoneParams) (bool, error) {
+	row := q.db.QueryRow(ctx, importGone,
+		arg.ID,
+		arg.Lease,
+		arg.SourceID,
+		arg.Now,
+	)
+	var held bool
+	err := row.Scan(&held)
+	return held, err
+}
+
+const importIssues = `-- name: ImportIssues :one
+SELECT hagane_import_issues($1::uuid, $2::uuid, $3::jsonb, $4::text, $5::timestamptz)::boolean AS held
+`
+
+type ImportIssuesParams struct {
+	ID     uuid.UUID
+	Lease  uuid.UUID
+	Rows   []byte
+	Cursor string
+	Now    time.Time
+}
+
+func (q *Queries) ImportIssues(ctx context.Context, arg ImportIssuesParams) (bool, error) {
+	row := q.db.QueryRow(ctx, importIssues,
+		arg.ID,
+		arg.Lease,
+		arg.Rows,
+		arg.Cursor,
+		arg.Now,
+	)
+	var held bool
+	err := row.Scan(&held)
+	return held, err
+}
+
+const importLabels = `-- name: ImportLabels :one
+SELECT hagane_import_labels($1::uuid, $2::uuid, $3::jsonb, $4::timestamptz)::int AS n
+`
+
+type ImportLabelsParams struct {
+	ID    uuid.UUID
+	Lease uuid.UUID
+	Rows  []byte
+	Now   time.Time
+}
+
+func (q *Queries) ImportLabels(ctx context.Context, arg ImportLabelsParams) (int32, error) {
+	row := q.db.QueryRow(ctx, importLabels,
+		arg.ID,
+		arg.Lease,
+		arg.Rows,
+		arg.Now,
+	)
+	var n int32
+	err := row.Scan(&n)
+	return n, err
+}
+
+const importLastNumber = `-- name: ImportLastNumber :one
+SELECT hagane_import_last_number($1::uuid, $2::uuid, $3::bigint)::boolean AS held
+`
+
+type ImportLastNumberParams struct {
+	ID    uuid.UUID
+	Lease uuid.UUID
+	N     int64
+}
+
+func (q *Queries) ImportLastNumber(ctx context.Context, arg ImportLastNumberParams) (bool, error) {
+	row := q.db.QueryRow(ctx, importLastNumber, arg.ID, arg.Lease, arg.N)
+	var held bool
+	err := row.Scan(&held)
+	return held, err
+}
+
+const importLink = `-- name: ImportLink :one
+SELECT hagane_import_link($1::uuid, $2::uuid, $3::jsonb, $4::timestamptz)::boolean AS held
+`
+
+type ImportLinkParams struct {
+	ID    uuid.UUID
+	Lease uuid.UUID
+	Rows  []byte
+	Now   time.Time
+}
+
+func (q *Queries) ImportLink(ctx context.Context, arg ImportLinkParams) (bool, error) {
+	row := q.db.QueryRow(ctx, importLink,
+		arg.ID,
+		arg.Lease,
+		arg.Rows,
+		arg.Now,
+	)
+	var held bool
+	err := row.Scan(&held)
+	return held, err
+}
+
 const importMade = `-- name: ImportMade :one
 SELECT hagane_import_made($1::uuid, $2::uuid, $3::bigint)::boolean AS held
 `
@@ -506,6 +667,29 @@ func (q *Queries) ImportMakeRepo(ctx context.Context, arg ImportMakeRepoParams) 
 	return repo_id, err
 }
 
+const importMilestones = `-- name: ImportMilestones :one
+SELECT hagane_import_milestones($1::uuid, $2::uuid, $3::jsonb, $4::timestamptz)::int AS n
+`
+
+type ImportMilestonesParams struct {
+	ID    uuid.UUID
+	Lease uuid.UUID
+	Rows  []byte
+	Now   time.Time
+}
+
+func (q *Queries) ImportMilestones(ctx context.Context, arg ImportMilestonesParams) (int32, error) {
+	row := q.db.QueryRow(ctx, importMilestones,
+		arg.ID,
+		arg.Lease,
+		arg.Rows,
+		arg.Now,
+	)
+	var n int32
+	err := row.Scan(&n)
+	return n, err
+}
+
 const importNameTaken = `-- name: ImportNameTaken :one
 SELECT hagane_import_name_taken($1::uuid, $2::text)::boolean AS taken
 `
@@ -520,6 +704,23 @@ func (q *Queries) ImportNameTaken(ctx context.Context, arg ImportNameTakenParams
 	var taken bool
 	err := row.Scan(&taken)
 	return taken, err
+}
+
+const importNumbers = `-- name: ImportNumbers :one
+SELECT hagane_import_numbers($1::uuid, $2::uuid, $3::bigint[])::bigint[] AS here
+`
+
+type ImportNumbersParams struct {
+	ID      uuid.UUID
+	Lease   uuid.UUID
+	Numbers []int64
+}
+
+func (q *Queries) ImportNumbers(ctx context.Context, arg ImportNumbersParams) ([]int64, error) {
+	row := q.db.QueryRow(ctx, importNumbers, arg.ID, arg.Lease, arg.Numbers)
+	var here []int64
+	err := row.Scan(&here)
+	return here, err
 }
 
 const importPhase = `-- name: ImportPhase :one
@@ -580,6 +781,123 @@ func (q *Queries) ImportPlanned(ctx context.Context, arg ImportPlannedParams) (b
 		arg.Archived,
 		arg.HasLfs,
 		arg.Plan,
+		arg.Now,
+	)
+	var held bool
+	err := row.Scan(&held)
+	return held, err
+}
+
+const importProgress = `-- name: ImportProgress :many
+
+SELECT p.cursor_::text AS cursor, p.seen::int AS seen, p.issues::int AS issues, p.comments_source::int AS comments_source,
+  p.comments::int AS comments, p.reactions_source::int AS reactions_source, p.reactions::int AS reactions
+FROM hagane_import_progress($1::uuid, $2::uuid) p
+`
+
+type ImportProgressParams struct {
+	ID    uuid.UUID
+	Lease uuid.UUID
+}
+
+type ImportProgressRow struct {
+	Cursor          string
+	Seen            int32
+	Issues          int32
+	CommentsSource  int32
+	Comments        int32
+	ReactionsSource int32
+	Reactions       int32
+}
+
+// Issues, under the lease (00113). Rows are JSON, as the functions say.
+func (q *Queries) ImportProgress(ctx context.Context, arg ImportProgressParams) ([]ImportProgressRow, error) {
+	rows, err := q.db.Query(ctx, importProgress, arg.ID, arg.Lease)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ImportProgressRow{}
+	for rows.Next() {
+		var i ImportProgressRow
+		if err := rows.Scan(
+			&i.Cursor,
+			&i.Seen,
+			&i.Issues,
+			&i.CommentsSource,
+			&i.Comments,
+			&i.ReactionsSource,
+			&i.Reactions,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const importReacted = `-- name: ImportReacted :many
+SELECT r.key::text AS key, r.node::text AS node FROM hagane_import_reacted($1::uuid, $2::uuid, $3::text, $4::int) r
+`
+
+type ImportReactedParams struct {
+	ID    uuid.UUID
+	Lease uuid.UUID
+	After string
+	Lim   int32
+}
+
+type ImportReactedRow struct {
+	Key  string
+	Node string
+}
+
+func (q *Queries) ImportReacted(ctx context.Context, arg ImportReactedParams) ([]ImportReactedRow, error) {
+	rows, err := q.db.Query(ctx, importReacted,
+		arg.ID,
+		arg.Lease,
+		arg.After,
+		arg.Lim,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ImportReactedRow{}
+	for rows.Next() {
+		var i ImportReactedRow
+		if err := rows.Scan(&i.Key, &i.Node); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const importReactions = `-- name: ImportReactions :one
+SELECT hagane_import_reactions($1::uuid, $2::uuid, $3::jsonb, $4::text, $5::timestamptz)::boolean AS held
+`
+
+type ImportReactionsParams struct {
+	ID     uuid.UUID
+	Lease  uuid.UUID
+	Rows   []byte
+	Cursor string
+	Now    time.Time
+}
+
+func (q *Queries) ImportReactions(ctx context.Context, arg ImportReactionsParams) (bool, error) {
+	row := q.db.QueryRow(ctx, importReactions,
+		arg.ID,
+		arg.Lease,
+		arg.Rows,
+		arg.Cursor,
 		arg.Now,
 	)
 	var held bool
@@ -690,6 +1008,106 @@ func (q *Queries) ImportRepos(ctx context.Context, arg ImportReposParams) ([]Imp
 			&i.NotBefore,
 			&i.UpdatedAt,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const importUneven = `-- name: ImportUneven :many
+SELECT u.number::bigint AS number FROM hagane_import_uneven($1::uuid, $2::uuid, $3::int) u
+`
+
+type ImportUnevenParams struct {
+	ID    uuid.UUID
+	Lease uuid.UUID
+	Lim   int32
+}
+
+func (q *Queries) ImportUneven(ctx context.Context, arg ImportUnevenParams) ([]int64, error) {
+	rows, err := q.db.Query(ctx, importUneven, arg.ID, arg.Lease, arg.Lim)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []int64{}
+	for rows.Next() {
+		var number int64
+		if err := rows.Scan(&number); err != nil {
+			return nil, err
+		}
+		items = append(items, number)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const importUnlinked = `-- name: ImportUnlinked :many
+SELECT u.key::text AS key, u.number::bigint AS number, u.body::text AS body FROM hagane_import_unlinked($1::uuid, $2::uuid, $3::int) u
+`
+
+type ImportUnlinkedParams struct {
+	ID    uuid.UUID
+	Lease uuid.UUID
+	Lim   int32
+}
+
+type ImportUnlinkedRow struct {
+	Key    string
+	Number int64
+	Body   string
+}
+
+func (q *Queries) ImportUnlinked(ctx context.Context, arg ImportUnlinkedParams) ([]ImportUnlinkedRow, error) {
+	rows, err := q.db.Query(ctx, importUnlinked, arg.ID, arg.Lease, arg.Lim)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ImportUnlinkedRow{}
+	for rows.Next() {
+		var i ImportUnlinkedRow
+		if err := rows.Scan(&i.Key, &i.Number, &i.Body); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const importUnseen = `-- name: ImportUnseen :many
+SELECT u.source_id::text AS source_id, u.number::bigint AS number FROM hagane_import_unseen($1::uuid, $2::uuid) u
+`
+
+type ImportUnseenParams struct {
+	ID    uuid.UUID
+	Lease uuid.UUID
+}
+
+type ImportUnseenRow struct {
+	SourceID string
+	Number   int64
+}
+
+func (q *Queries) ImportUnseen(ctx context.Context, arg ImportUnseenParams) ([]ImportUnseenRow, error) {
+	rows, err := q.db.Query(ctx, importUnseen, arg.ID, arg.Lease)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ImportUnseenRow{}
+	for rows.Next() {
+		var i ImportUnseenRow
+		if err := rows.Scan(&i.SourceID, &i.Number); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

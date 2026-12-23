@@ -5,8 +5,10 @@ import { ref } from "vue";
 import type { PrincipalRef, ReactionContent } from "@/api/types";
 import MarkdownInput from "@/components/MarkdownInput.vue";
 import Avatar from "@/components/Avatar.vue";
+import Byline from "@/components/Byline.vue";
 import RelTime from "@/components/RelTime.vue";
 import SafeHtml from "@/components/SafeHtml.vue";
+import { nameOf } from "@/lib/byline";
 import Reactions from "./Reactions.vue";
 
 const props = defineProps<{
@@ -40,8 +42,8 @@ function save() {
 <template>
   <article :id="id" class="comment box">
     <header class="box-header head">
-      <Avatar :name="author.login" :src="author.avatar_url" :size="20" />
-      <strong>{{ author.login }}</strong>
+      <Avatar :name="nameOf(author)" :src="author.avatar_url" :size="20" />
+      <Byline :who="author" />
       <span v-if="author.kind !== 'user'" class="tag tag-outline">{{ author.kind }}</span>
       <span v-if="author.on_behalf_of" class="muted small">for {{ author.on_behalf_of }}</span>
       <span class="muted small"><RelTime :at="at" /><template v-if="edited"> · edited</template></span>

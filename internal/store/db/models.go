@@ -421,6 +421,11 @@ type ImportAppFlow struct {
 	ExpiresAt    time.Time
 }
 
+type ImportAssignee struct {
+	IssueID    uuid.UUID
+	IdentityID uuid.UUID
+}
+
 type ImportConnection struct {
 	ID           uuid.UUID
 	EnterpriseID uuid.UUID
@@ -444,6 +449,31 @@ type ImportConnection struct {
 type ImportConnectionOrg struct {
 	ConnectionID uuid.UUID
 	OrgID        uuid.UUID
+}
+
+type ImportIdentity struct {
+	ID           uuid.UUID
+	EnterpriseID uuid.UUID
+	Host         string
+	SourceID     string
+	Login        string
+	Url          string
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
+}
+
+type ImportItem struct {
+	ImportRepoID uuid.UUID
+	Kind         string
+	SourceID     string
+	RowID        uuid.UUID
+	Number       *int64
+	Node         string
+	ChangedAt    *time.Time
+	Comments     int32
+	Reactions    int32
+	Run          int32
+	Linked       bool
 }
 
 type ImportRepo struct {
@@ -471,30 +501,36 @@ type ImportRepo struct {
 	LeasedUntil   *time.Time
 	Credential    string
 	UpdatedAt     time.Time
+	Run           int32
+	Cursor        string
+	LastNumber    int64
 }
 
 type Issue struct {
-	ID           uuid.UUID
-	RepoID       uuid.UUID
-	Number       int64
-	Kind         string
-	Title        string
-	Body         string
-	State        string
-	StateReason  *string
-	AuthorID     *uuid.UUID
-	OnBehalfOf   *uuid.UUID
-	MilestoneID  *uuid.UUID
-	LockedAt     *time.Time
-	LockReason   *string
-	Comments     int32
-	CreatedAt    time.Time
-	UpdatedAt    time.Time
-	ClosedAt     *time.Time
-	ClosedBy     *uuid.UUID
-	DeletedAt    *time.Time
-	DeletedBy    *uuid.UUID
-	Confidential bool
+	ID             uuid.UUID
+	RepoID         uuid.UUID
+	Number         int64
+	Kind           string
+	Title          string
+	Body           string
+	State          string
+	StateReason    *string
+	AuthorID       *uuid.UUID
+	OnBehalfOf     *uuid.UUID
+	MilestoneID    *uuid.UUID
+	LockedAt       *time.Time
+	LockReason     *string
+	Comments       int32
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+	ClosedAt       *time.Time
+	ClosedBy       *uuid.UUID
+	DeletedAt      *time.Time
+	DeletedBy      *uuid.UUID
+	Confidential   bool
+	ImportAuthorID *uuid.UUID
+	ImportClosedBy *uuid.UUID
+	ImportedAt     *time.Time
 }
 
 type IssueAssignee struct {
@@ -503,18 +539,19 @@ type IssueAssignee struct {
 }
 
 type IssueComment struct {
-	ID         uuid.UUID
-	IssueID    uuid.UUID
-	RepoID     uuid.UUID
-	AuthorID   *uuid.UUID
-	OnBehalfOf *uuid.UUID
-	Body       string
-	CreatedAt  time.Time
-	UpdatedAt  time.Time
-	EditedAt   *time.Time
-	DeletedAt  *time.Time
-	DeletedBy  *uuid.UUID
-	Pos        int64
+	ID             uuid.UUID
+	IssueID        uuid.UUID
+	RepoID         uuid.UUID
+	AuthorID       *uuid.UUID
+	OnBehalfOf     *uuid.UUID
+	Body           string
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+	EditedAt       *time.Time
+	DeletedAt      *time.Time
+	DeletedBy      *uuid.UUID
+	Pos            int64
+	ImportAuthorID *uuid.UUID
 }
 
 type IssueEvent struct {
@@ -550,6 +587,7 @@ type IssueRef struct {
 	Closes        bool
 	At            time.Time
 	Pos           int64
+	ImportActorID *uuid.UUID
 }
 
 type IssueSubscription struct {
@@ -840,13 +878,14 @@ type PullReviewTeamRequest struct {
 }
 
 type Reaction struct {
-	ID          uuid.UUID
-	RepoID      uuid.UUID
-	IssueID     uuid.UUID
-	CommentID   *uuid.UUID
-	PrincipalID uuid.UUID
-	Content     string
-	CreatedAt   time.Time
+	ID               uuid.UUID
+	RepoID           uuid.UUID
+	IssueID          uuid.UUID
+	CommentID        *uuid.UUID
+	PrincipalID      *uuid.UUID
+	Content          string
+	CreatedAt        time.Time
+	ImportIdentityID *uuid.UUID
 }
 
 type RefEventsSeen struct {

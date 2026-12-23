@@ -9,6 +9,7 @@ import type { IssueComment, TimelineItem } from "@/api/types";
 import MarkdownInput from "@/components/MarkdownInput.vue";
 import FollowThread from "./FollowThread.vue";
 import Avatar from "@/components/Avatar.vue";
+import Byline from "@/components/Byline.vue";
 import ErrorState from "@/components/ErrorState.vue";
 import Icon from "@/components/Icon.vue";
 import LabelChip from "@/components/LabelChip.vue";
@@ -16,6 +17,7 @@ import LoadMore from "@/components/LoadMore.vue";
 import Loading from "@/components/Loading.vue";
 import RelTime from "@/components/RelTime.vue";
 import type { IconName } from "@/icons.gen";
+import { from, nameOf, same } from "@/lib/byline";
 import { shortSha } from "@/lib/format";
 import { commitLink, issuesLink, pullLink, type RepoRef } from "@/lib/links";
 import { referrer, referrerLink, shortRef } from "@/lib/refs";
@@ -126,7 +128,7 @@ const c = (t: TimelineItem) => t.comment as IssueComment;
           :can-edit="c(item).viewer_can.edit"
           :can-delete="c(item).viewer_can.delete"
           :can-react="t.canReact"
-          :badge="c(item).author.login === i.author.login ? 'Author' : ''"
+          :badge="same(c(item).author, i.author) ? 'Author' : ''"
           :busy="t.busy"
           @save="(b) => t.editComment(c(item), b)"
           @remove="t.removeComment(c(item))"
@@ -134,8 +136,8 @@ const c = (t: TimelineItem) => t.comment as IssueComment;
         />
         <div v-else-if="ISSUE_KINDS.has(item.kind)" class="event small secondary">
           <Icon :name="ICONS[item.kind] ?? 'dot-fill'" class="muted" />
-          <Avatar v-if="item.actor" :name="item.actor.login" :src="item.actor.avatar_url" :size="16" />
-          <strong>{{ item.actor?.login ?? "ghost" }}</strong>{{ " " }}
+          <Avatar v-if="item.actor" :name="nameOf(item.actor)" :src="item.actor.avatar_url" :size="16" />
+          <Byline :who="item.actor" />{{ " " }}
           <template v-if="item.kind === 'closed'">closed this
             <template v-if="item.data?.pull">in <RouterLink :to="pullLink(repo, Number(item.data.pull))">#{{ item.data.pull }}</RouterLink></template>
             <template v-else-if="str(item, 'commit')">in <RouterLink :to="commitLink(repo, str(item, 'commit'))" class="sha">{{ shortSha(str(item, "commit")) }}</RouterLink></template>
@@ -166,7 +168,7 @@ const c = (t: TimelineItem) => t.comment as IssueComment;
         </div>
         <slot v-else name="event" :item="item">
           <div class="event small secondary">
-            <Icon name="dot-fill" class="muted" /><strong>{{ item.actor?.login ?? "ghost" }}</strong> {{ item.kind.replace(/_/g, " ") }} <RelTime :at="item.at" />
+            <Icon name="dot-fill" class="muted" /><Byline :who="item.actor" /> {{ item.kind.replace(/_/g, " ") }} <RelTime :at="item.at" />
           </div>
         </slot>
       </template>
@@ -219,6 +221,7 @@ const c = (t: TimelineItem) => t.comment as IssueComment;
           <button type="submit" class="btn btn-small" :disabled="t.busy || !assignee.trim()">Assign</button>
         </form>
         <p v-if="open.assignees && i.confidential" class="small secondary">Whoever you assign can read this confidential issue.</p>
+        <p v-if="i.imported_assignees?.length" class="small secondary">Before the import: {{ i.imported_assignees.map((a) => a.login).join(", ") }} on {{ from({ login: "ghost", imported: i.imported_assignees[0]! }) }}.</p>
         <p v-if="!i.assignees.length" class="small muted">
           No one<template v-if="can.triage && signedIn"> · <button type="button" class="link-button" @click="t.assign(session.user!.login)">assign yourself</button></template>
         </p>

@@ -44,6 +44,10 @@ type Repo struct {
 	Tags          []string
 	Files         map[string]string // on the default branch
 	DefaultBranch string
+	NoIssues      bool // they are turned off
+	Labels        []*Label
+	Milestones    []*Milestone
+	Issues        []*Issue // pull requests too, the oldest first
 }
 
 // Server is the GitHub.
@@ -62,6 +66,8 @@ type Server struct {
 	used    bool
 	// Tokens are the grants asked for, as JSON.
 	Tokens []string
+	// Page, when set, is told of each page of issues asked for.
+	Page func(path string)
 	// Git serves the repos themselves, when set.
 	Git http.Handler
 	now func() time.Time
@@ -144,12 +150,12 @@ func (s *Server) json(r *Repo) map[string]any {
 		branch = "main"
 	}
 	return map[string]any{"id": r.ID, "name": name, "full_name": r.FullName, "private": r.Private, "archived": r.Archived, "size": r.SizeKiB,
-		"default_branch": branch, "description": "About " + name, "topics": []string{"old", "Not A Topic"}, "clone_url": "https://elsewhere.test/x.git"}
+		"default_branch": branch, "has_issues": !r.NoIssues, "description": "About " + name, "topics": []string{"old", "Not A Topic"}, "clone_url": "https://elsewhere.test/x.git"}
 }
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	path, api := strings.CutPrefix(r.URL.Path, "/api/v3")
-	if !api {
+	if !api && r.URL.Path != "/api/graphql" {
 		if s.Git != nil {
 			s.Git.ServeHTTP(w, r)
 			return
@@ -165,6 +171,10 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-RateLimit-Remaining", "0")
 		w.Header().Set("X-RateLimit-Reset", fmt.Sprint(s.Limited.Unix()))
 		no(http.StatusForbidden, "API rate limit exceeded")
+		return
+	}
+	if !api {
+		s.graphql(w, r, bearer)
 		return
 	}
 	parts := strings.Split(strings.TrimPrefix(path, "/"), "/")
@@ -233,8 +243,10 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		perm := "contents"
 		if len(parts) == 3 {
 			perm = "metadata"
+		} else if slices.Contains([]string{"issues", "labels", "milestones"}, parts[3]) {
+			perm = "issues"
 		}
-		if x == nil || (!s.may(bearer, perm, x) && !(perm == "metadata" && s.may(bearer, "contents", x))) {
+		if x == nil || (!s.may(bearer, perm, x) && !(perm == "metadata" && (s.may(bearer, "contents", x) || s.may(bearer, "issues", x)))) {
 			no(http.StatusNotFound, "Not Found")
 			return
 		}
@@ -246,6 +258,9 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			reply(w, http.StatusOK, out)
 		}
 		rest := strings.Join(parts[3:], "/")
+		if perm == "issues" && s.issues(w, r, x, rest) {
+			return
+		}
 		switch {
 		case rest == "":
 			reply(w, http.StatusOK, s.json(x))

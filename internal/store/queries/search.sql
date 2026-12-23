@@ -71,7 +71,7 @@ LIMIT sqlc.arg(lim) OFFSET sqlc.arg(off);
 
 -- name: IssueHitsByID :many
 -- The issues and pull requests of a search's page.
-SELECT i.id, o.login AS owner, r.name AS repo, i.number, i.kind, i.title, i.state, i.state_reason, i.author_id,
+SELECT i.id, o.login AS owner, r.name AS repo, i.number, i.kind, i.title, i.state, i.state_reason, i.author_id, i.import_author_id,
        i.confidential, i.comments, i.created_at, i.updated_at, i.closed_at,
        (p.merged_at IS NOT NULL)::boolean AS merged, coalesce(p.draft, false)::boolean AS draft
 FROM issues i

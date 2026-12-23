@@ -8,6 +8,15 @@ PrincipalRef:
     display_name: {type: string}
     avatar_url: {type: string, description: 'On this host, carrying its hash; absent when none is set.'}
     on_behalf_of: {type: string, description: 'An agent''s: the login of the user it acts for.'}
+    imported: {$ref: '#/ImportedAccount'}
+ImportedAccount:
+  type: object
+  description: 'Who it was on the forge this was imported from. They are no user here: a user here with the same login is someone else, so login is "ghost" beside this.'
+  required: [login, host]
+  properties:
+    login: {type: string, description: Their login there.}
+    host: {type: string, description: 'The forge, as https://github.com.'}
+    url: {type: string, description: Their page there.}
 IssueState:
   type: string
   enum: [open, closed]
@@ -119,6 +128,7 @@ Issue:
     author: {$ref: '#/PrincipalRef'}
     labels: {type: array, items: {$ref: '#/Label'}}
     assignees: {type: array, items: {$ref: '#/PrincipalRef'}}
+    imported_assignees: {type: array, items: {$ref: '#/ImportedAccount'}, description: 'Who was assigned on the forge it was imported from.'}
     milestone: {$ref: '#/Milestone'}
     locked: {type: boolean}
     lock_reason: {$ref: '#/LockReason'}

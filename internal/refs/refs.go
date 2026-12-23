@@ -55,7 +55,13 @@ const hidden = 0
 
 // Markdown finds the references in a Markdown body. base is this server's
 // URL, for references written as one; "" finds none of those.
-func Markdown(src, base string) Found {
+func Markdown(src, base string) Found { return markdown(src, base, MaxRefs, MaxMentions) }
+
+// MarkdownAll is Markdown without its limits, for an import, which has to
+// find every one that would mean something else here.
+func MarkdownAll(src, base string) Found { return markdown(src, base, len(src), len(src)) }
+
+func markdown(src, base string, maxRefs, maxMentions int) Found {
 	b := []byte(src)
 	masked := make([]byte, len(b)) // all hidden
 	doc := md.Parser().Parse(text.NewReader(b))
@@ -71,7 +77,7 @@ func Markdown(src, base string) Found {
 		}
 		return ast.WalkContinue, nil
 	})
-	return Text(string(masked), base)
+	return find(string(masked), base, maxRefs, maxMentions)
 }
 
 const (
@@ -87,11 +93,13 @@ var (
 )
 
 // Text finds the references in plain text, such as a commit message.
-func Text(src, base string) Found {
+func Text(src, base string) Found { return find(src, base, MaxRefs, MaxMentions) }
+
+func find(src, base string, maxRefs, maxMentions int) Found {
 	var f Found
 	add := func(owner, repo, number string, start, end int) {
 		n, err := strconv.ParseInt(number, 10, 64)
-		if err != nil || len(f.Refs) >= MaxRefs {
+		if err != nil || len(f.Refs) >= maxRefs {
 			return
 		}
 		f.Refs = append(f.Refs, Ref{Owner: owner, Repo: repo, Number: n, Start: start, End: end,
@@ -136,7 +144,7 @@ func Text(src, base string) Found {
 		}
 		if src[at] == '@' {
 			if m := mentionRE.FindStringSubmatchIndex(token(src, at)); m != nil && m[0] == 0 && wordEnds(src, at+m[1]) {
-				if len(f.Mentions) < MaxMentions {
+				if len(f.Mentions) < maxMentions {
 					f.Mentions = append(f.Mentions, Mention{Login: sub(at, m, 1), Team: sub(at, m, 2), Start: at, End: at + m[1]})
 				}
 				at += m[1]

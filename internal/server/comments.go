@@ -23,7 +23,7 @@ func (s *Server) commentsAPI(ctx context.Context, sc scope, issue db.Issue, cs [
 	}
 	who, ids := idSet{}, make([]uuid.UUID, len(cs))
 	for k, c := range cs {
-		who.add(c.AuthorID)
+		who.add(c.AuthorID, c.ImportAuthorID)
 		ids[k] = c.ID
 	}
 	by, err := refs(ctx, who.list())
@@ -37,7 +37,7 @@ func (s *Server) commentsAPI(ctx context.Context, sc scope, issue db.Issue, cs [
 	can := sc.p != nil && !sc.repo.Archived && sc.has("repo.issues.create")
 	for _, c := range cs {
 		cid := c.ID
-		a := api.IssueComment{Id: c.ID, Body: c.Body, Author: refOf(by, c.AuthorID), Reactions: reactionsOf(rrows, issue.ID, &cid),
+		a := api.IssueComment{Id: c.ID, Body: c.Body, Author: bylineOf(by, c.AuthorID, c.ImportAuthorID), Reactions: reactionsOf(rrows, issue.ID, &cid),
 			CreatedAt: c.CreatedAt, UpdatedAt: c.UpdatedAt}
 		if c.EditedAt != nil {
 			a.EditedAt = *c.EditedAt
@@ -236,7 +236,7 @@ func (s *Server) ListIssueTimeline(ctx context.Context, req api.ListIssueTimelin
 		if r.Kind == "comment" {
 			cids = append(cids, r.ID)
 		} else {
-			who.add(r.ActorID)
+			who.add(r.ActorID, r.ImportActorID)
 		}
 	}
 	comments := map[uuid.UUID]api.IssueComment{}
@@ -263,7 +263,7 @@ func (s *Server) ListIssueTimeline(ctx context.Context, req api.ListIssueTimelin
 			it.Comment = comments[r.ID]
 			it.Actor = it.Comment.Author
 		} else {
-			it.Actor = refOf(by, r.ActorID)
+			it.Actor = bylineOf(by, r.ActorID, r.ImportActorID)
 			if err := json.Unmarshal(r.Data, &it.Data); err != nil {
 				return nil, internalError(err)
 			}

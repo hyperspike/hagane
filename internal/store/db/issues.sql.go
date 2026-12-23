@@ -115,7 +115,7 @@ func (q *Queries) ChangeEvent(ctx context.Context, arg ChangeEventParams) error 
 }
 
 const commentsByID = `-- name: CommentsByID :many
-SELECT id, issue_id, repo_id, author_id, on_behalf_of, body, created_at, updated_at, edited_at, deleted_at, deleted_by, pos FROM issue_comments WHERE id = ANY($1::uuid[]) AND deleted_at IS NULL
+SELECT id, issue_id, repo_id, author_id, on_behalf_of, body, created_at, updated_at, edited_at, deleted_at, deleted_by, pos, import_author_id FROM issue_comments WHERE id = ANY($1::uuid[]) AND deleted_at IS NULL
 `
 
 func (q *Queries) CommentsByID(ctx context.Context, ids []uuid.UUID) ([]IssueComment, error) {
@@ -140,6 +140,7 @@ func (q *Queries) CommentsByID(ctx context.Context, ids []uuid.UUID) ([]IssueCom
 			&i.DeletedAt,
 			&i.DeletedBy,
 			&i.Pos,
+			&i.ImportAuthorID,
 		); err != nil {
 			return nil, err
 		}
@@ -154,7 +155,7 @@ func (q *Queries) CommentsByID(ctx context.Context, ids []uuid.UUID) ([]IssueCom
 const createComment = `-- name: CreateComment :one
 INSERT INTO issue_comments (issue_id, repo_id, author_id, on_behalf_of, body, created_at, updated_at)
 VALUES ($1, $2, $3, $4, $5, $6, $6)
-RETURNING id, issue_id, repo_id, author_id, on_behalf_of, body, created_at, updated_at, edited_at, deleted_at, deleted_by, pos
+RETURNING id, issue_id, repo_id, author_id, on_behalf_of, body, created_at, updated_at, edited_at, deleted_at, deleted_by, pos, import_author_id
 `
 
 type CreateCommentParams struct {
@@ -189,6 +190,7 @@ func (q *Queries) CreateComment(ctx context.Context, arg CreateCommentParams) (I
 		&i.DeletedAt,
 		&i.DeletedBy,
 		&i.Pos,
+		&i.ImportAuthorID,
 	)
 	return i, err
 }
@@ -197,7 +199,7 @@ const createIssue = `-- name: CreateIssue :one
 INSERT INTO issues (repo_id, number, kind, title, body, author_id, on_behalf_of, milestone_id, confidential, created_at, updated_at)
 VALUES ($1, $2, $3::text, $4, $5, $6,
   $7, $8, $9, $10, $10)
-RETURNING id, repo_id, number, kind, title, body, state, state_reason, author_id, on_behalf_of, milestone_id, locked_at, lock_reason, comments, created_at, updated_at, closed_at, closed_by, deleted_at, deleted_by, confidential
+RETURNING id, repo_id, number, kind, title, body, state, state_reason, author_id, on_behalf_of, milestone_id, locked_at, lock_reason, comments, created_at, updated_at, closed_at, closed_by, deleted_at, deleted_by, confidential, import_author_id, import_closed_by, imported_at
 `
 
 type CreateIssueParams struct {
@@ -249,6 +251,9 @@ func (q *Queries) CreateIssue(ctx context.Context, arg CreateIssueParams) (Issue
 		&i.DeletedAt,
 		&i.DeletedBy,
 		&i.Confidential,
+		&i.ImportAuthorID,
+		&i.ImportClosedBy,
+		&i.ImportedAt,
 	)
 	return i, err
 }
@@ -391,7 +396,7 @@ func (q *Queries) DeleteMilestone(ctx context.Context, arg DeleteMilestoneParams
 }
 
 const getComment = `-- name: GetComment :one
-SELECT id, issue_id, repo_id, author_id, on_behalf_of, body, created_at, updated_at, edited_at, deleted_at, deleted_by, pos FROM issue_comments WHERE id = $1 AND issue_id = $2 AND deleted_at IS NULL
+SELECT id, issue_id, repo_id, author_id, on_behalf_of, body, created_at, updated_at, edited_at, deleted_at, deleted_by, pos, import_author_id FROM issue_comments WHERE id = $1 AND issue_id = $2 AND deleted_at IS NULL
 `
 
 type GetCommentParams struct {
@@ -415,12 +420,13 @@ func (q *Queries) GetComment(ctx context.Context, arg GetCommentParams) (IssueCo
 		&i.DeletedAt,
 		&i.DeletedBy,
 		&i.Pos,
+		&i.ImportAuthorID,
 	)
 	return i, err
 }
 
 const getIssue = `-- name: GetIssue :one
-SELECT id, repo_id, number, kind, title, body, state, state_reason, author_id, on_behalf_of, milestone_id, locked_at, lock_reason, comments, created_at, updated_at, closed_at, closed_by, deleted_at, deleted_by, confidential FROM issues WHERE repo_id = $1 AND number = $2 AND deleted_at IS NULL
+SELECT id, repo_id, number, kind, title, body, state, state_reason, author_id, on_behalf_of, milestone_id, locked_at, lock_reason, comments, created_at, updated_at, closed_at, closed_by, deleted_at, deleted_by, confidential, import_author_id, import_closed_by, imported_at FROM issues WHERE repo_id = $1 AND number = $2 AND deleted_at IS NULL
 `
 
 type GetIssueParams struct {
@@ -454,6 +460,9 @@ func (q *Queries) GetIssue(ctx context.Context, arg GetIssueParams) (Issue, erro
 		&i.DeletedAt,
 		&i.DeletedBy,
 		&i.Confidential,
+		&i.ImportAuthorID,
+		&i.ImportClosedBy,
+		&i.ImportedAt,
 	)
 	return i, err
 }
@@ -491,6 +500,73 @@ SELECT hagane_hide_issue_events($1::uuid)
 func (q *Queries) HideIssueEvents(ctx context.Context, id uuid.UUID) error {
 	_, err := q.db.Exec(ctx, hideIssueEvents, id)
 	return err
+}
+
+const importIdentityRefs = `-- name: ImportIdentityRefs :many
+SELECT r.id::uuid AS id, r.login::text AS login, r.host::text AS host, r.url::text AS url
+FROM hagane_import_identity_refs($1::uuid[]) r
+`
+
+type ImportIdentityRefsRow struct {
+	ID    uuid.UUID
+	Login string
+	Host  string
+	Url   string
+}
+
+func (q *Queries) ImportIdentityRefs(ctx context.Context, ids []uuid.UUID) ([]ImportIdentityRefsRow, error) {
+	rows, err := q.db.Query(ctx, importIdentityRefs, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ImportIdentityRefsRow{}
+	for rows.Next() {
+		var i ImportIdentityRefsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Login,
+			&i.Host,
+			&i.Url,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const importIssueAssignees = `-- name: ImportIssueAssignees :many
+SELECT a.issue_id::uuid AS issue_id, a.identity_id::uuid AS identity_id
+FROM hagane_import_issue_assignees($1::uuid[]) a
+`
+
+type ImportIssueAssigneesRow struct {
+	IssueID    uuid.UUID
+	IdentityID uuid.UUID
+}
+
+func (q *Queries) ImportIssueAssignees(ctx context.Context, ids []uuid.UUID) ([]ImportIssueAssigneesRow, error) {
+	rows, err := q.db.Query(ctx, importIssueAssignees, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ImportIssueAssigneesRow{}
+	for rows.Next() {
+		var i ImportIssueAssigneesRow
+		if err := rows.Scan(&i.IssueID, &i.IdentityID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const insertEvent = `-- name: InsertEvent :exec
@@ -652,13 +728,13 @@ func (q *Queries) IssueLabels(ctx context.Context, ids []uuid.UUID) ([]IssueLabe
 }
 
 const issueTimeline = `-- name: IssueTimeline :many
-SELECT t.kind, t.id, t.at, t.actor_id, t.data FROM (
-  SELECT 'comment'::text AS kind, c.id, c.created_at AS at, c.author_id AS actor_id, '{}'::jsonb AS data, c.pos
+SELECT t.kind, t.id, t.at, t.actor_id, t.import_actor_id, t.data FROM (
+  SELECT 'comment'::text AS kind, c.id, c.created_at AS at, c.author_id AS actor_id, c.import_author_id AS import_actor_id, '{}'::jsonb AS data, c.pos
   FROM issue_comments c WHERE c.issue_id = $1 AND c.deleted_at IS NULL
   UNION ALL
-  SELECT e.kind, e.id, e.at, e.actor_id, e.data, e.pos FROM issue_events e WHERE e.issue_id = $1
+  SELECT e.kind, e.id, e.at, e.actor_id, NULL::uuid, e.data, e.pos FROM issue_events e WHERE e.issue_id = $1
   UNION ALL
-  SELECT 'referenced'::text, f.id, f.at, f.actor_id, f.data, f.pos FROM hagane_issue_referrers($1) f
+  SELECT 'referenced'::text, f.id, f.at, f.actor_id, f.import_actor_id, f.data, f.pos FROM hagane_issue_referrers($1) f
 ) t
 ORDER BY t.at, t.pos
 LIMIT $3 OFFSET $2
@@ -671,11 +747,12 @@ type IssueTimelineParams struct {
 }
 
 type IssueTimelineRow struct {
-	Kind    string
-	ID      uuid.UUID
-	At      time.Time
-	ActorID *uuid.UUID
-	Data    []byte
+	Kind          string
+	ID            uuid.UUID
+	At            time.Time
+	ActorID       *uuid.UUID
+	ImportActorID *uuid.UUID
+	Data          []byte
 }
 
 // Comments and the other entries, oldest first.
@@ -693,6 +770,7 @@ func (q *Queries) IssueTimeline(ctx context.Context, arg IssueTimelineParams) ([
 			&i.ID,
 			&i.At,
 			&i.ActorID,
+			&i.ImportActorID,
 			&i.Data,
 		); err != nil {
 			return nil, err
@@ -745,7 +823,7 @@ func (q *Queries) LabelsByName(ctx context.Context, arg LabelsByNameParams) ([]L
 }
 
 const listComments = `-- name: ListComments :many
-SELECT id, issue_id, repo_id, author_id, on_behalf_of, body, created_at, updated_at, edited_at, deleted_at, deleted_by, pos FROM issue_comments WHERE issue_id = $1 AND deleted_at IS NULL
+SELECT id, issue_id, repo_id, author_id, on_behalf_of, body, created_at, updated_at, edited_at, deleted_at, deleted_by, pos, import_author_id FROM issue_comments WHERE issue_id = $1 AND deleted_at IS NULL
 ORDER BY created_at, pos LIMIT $3 OFFSET $2
 `
 
@@ -777,6 +855,7 @@ func (q *Queries) ListComments(ctx context.Context, arg ListCommentsParams) ([]I
 			&i.DeletedAt,
 			&i.DeletedBy,
 			&i.Pos,
+			&i.ImportAuthorID,
 		); err != nil {
 			return nil, err
 		}
@@ -789,7 +868,7 @@ func (q *Queries) ListComments(ctx context.Context, arg ListCommentsParams) ([]I
 }
 
 const listIssues = `-- name: ListIssues :many
-SELECT i.id, i.repo_id, i.number, i.kind, i.title, i.body, i.state, i.state_reason, i.author_id, i.on_behalf_of, i.milestone_id, i.locked_at, i.lock_reason, i.comments, i.created_at, i.updated_at, i.closed_at, i.closed_by, i.deleted_at, i.deleted_by, i.confidential FROM issues i
+SELECT i.id, i.repo_id, i.number, i.kind, i.title, i.body, i.state, i.state_reason, i.author_id, i.on_behalf_of, i.milestone_id, i.locked_at, i.lock_reason, i.comments, i.created_at, i.updated_at, i.closed_at, i.closed_by, i.deleted_at, i.deleted_by, i.confidential, i.import_author_id, i.import_closed_by, i.imported_at FROM issues i
 WHERE i.repo_id = $1 AND i.kind = 'issue' AND i.deleted_at IS NULL
   AND ($2::text = 'all' OR i.state = $2::text)
   AND (cardinality($3::text[]) = 0 OR (
@@ -883,6 +962,9 @@ func (q *Queries) ListIssues(ctx context.Context, arg ListIssuesParams) ([]Issue
 			&i.DeletedAt,
 			&i.DeletedBy,
 			&i.Confidential,
+			&i.ImportAuthorID,
+			&i.ImportClosedBy,
+			&i.ImportedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -1324,7 +1406,7 @@ func (q *Queries) TouchIssue(ctx context.Context, arg TouchIssueParams) error {
 const updateComment = `-- name: UpdateComment :one
 UPDATE issue_comments SET body = $1, edited_at = $2::timestamptz, updated_at = $2::timestamptz
 WHERE id = $3 AND deleted_at IS NULL
-RETURNING id, issue_id, repo_id, author_id, on_behalf_of, body, created_at, updated_at, edited_at, deleted_at, deleted_by, pos
+RETURNING id, issue_id, repo_id, author_id, on_behalf_of, body, created_at, updated_at, edited_at, deleted_at, deleted_by, pos, import_author_id
 `
 
 type UpdateCommentParams struct {
@@ -1349,6 +1431,7 @@ func (q *Queries) UpdateComment(ctx context.Context, arg UpdateCommentParams) (I
 		&i.DeletedAt,
 		&i.DeletedBy,
 		&i.Pos,
+		&i.ImportAuthorID,
 	)
 	return i, err
 }
@@ -1359,7 +1442,7 @@ UPDATE issues SET title = $1, body = $2, state = $3,
   milestone_id = $7, locked_at = $8, lock_reason = $9,
   confidential = $10, updated_at = $11
 WHERE id = $12 AND deleted_at IS NULL
-RETURNING id, repo_id, number, kind, title, body, state, state_reason, author_id, on_behalf_of, milestone_id, locked_at, lock_reason, comments, created_at, updated_at, closed_at, closed_by, deleted_at, deleted_by, confidential
+RETURNING id, repo_id, number, kind, title, body, state, state_reason, author_id, on_behalf_of, milestone_id, locked_at, lock_reason, comments, created_at, updated_at, closed_at, closed_by, deleted_at, deleted_by, confidential, import_author_id, import_closed_by, imported_at
 `
 
 type UpdateIssueParams struct {
@@ -1416,6 +1499,9 @@ func (q *Queries) UpdateIssue(ctx context.Context, arg UpdateIssueParams) (Issue
 		&i.DeletedAt,
 		&i.DeletedBy,
 		&i.Confidential,
+		&i.ImportAuthorID,
+		&i.ImportClosedBy,
+		&i.ImportedAt,
 	)
 	return i, err
 }

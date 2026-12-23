@@ -213,6 +213,11 @@ func (j *importJob) work(ctx context.Context) error {
 			return err
 		}
 	}
+	if j.c.Phase != "scan" {
+		if err := j.metadata(ctx); err != nil {
+			return err
+		}
+	}
 	return j.scan(ctx)
 }
 
@@ -268,12 +273,23 @@ func (j *importJob) source(ctx context.Context, perms map[string]string) (*githu
 	if err != nil {
 		return nil, github.Repo{}, "", err
 	}
-	tok, _, err := c.InstallationToken(ctx, in, []int64{r.ID}, perms)
+	tok, until, err := c.InstallationToken(ctx, in, []int64{r.ID}, perms)
 	if err != nil {
 		return nil, github.Repo{}, "", err
 	}
-	as.Auth = github.Token(tok)
-	return &as, r, tok, nil
+	first := tok
+	// It lasts an hour, and a large repo's issues take longer.
+	as.Auth = func(ctx context.Context) (string, error) {
+		if j.s.now().Add(5 * time.Minute).Before(until) {
+			return tok, nil
+		}
+		t, u, err := c.InstallationToken(ctx, in, []int64{r.ID}, perms)
+		if err == nil {
+			tok, until = t, u
+		}
+		return tok, err
+	}
+	return &as, r, first, nil
 }
 
 // --- plan ---
@@ -282,7 +298,7 @@ func (j *importJob) plan(ctx context.Context) error {
 	if !j.c.Granted {
 		return importFatal("The org may no longer use the connection.")
 	}
-	c, r, _, err := j.source(ctx, map[string]string{"contents": "read", "metadata": "read"})
+	c, r, _, err := j.source(ctx, map[string]string{"contents": "read", "issues": "read", "metadata": "read", "pull_requests": "read"})
 	if err != nil {
 		return err
 	}
@@ -325,7 +341,19 @@ func (j *importJob) plan(ctx context.Context) error {
 	if len(flows) > 0 {
 		note(api.ImportNoteWarning, "workflows", "Its workflows run here from the first push after the import is finished: "+strings.Join(flows[:min(len(flows), 20)], ", ")+".")
 	}
-	note(api.ImportNoteInfo, "git_only", "Branches and tags come over. Issues, pull requests and releases don't, in this version.")
+	n, err := c.Counts(ctx, owner, name)
+	if err != nil {
+		return err
+	}
+	issues := fmt.Sprintf("%d issues", n.Issues)
+	if n.Issues == 1 {
+		issues = "1 issue"
+	}
+	if !r.HasIssues {
+		issues = "no issues, which are turned off there"
+	}
+	note(api.ImportNoteInfo, "brings", "Branches, tags, labels and milestones come over, and "+issues+".")
+	note(api.ImportNoteInfo, "leaves", fmt.Sprintf("Pull requests (%d), releases, projects, and who labelled or closed an issue when don't, in this version.", n.Pulls))
 	if r.HasWiki {
 		note(api.ImportNoteInfo, "wiki", "If it has a wiki, that doesn't come over.")
 	}
@@ -496,7 +524,7 @@ func (j *importJob) fetch(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	return j.phase(ctx, "scan", gen, branch, report)
+	return j.phase(ctx, "labels", gen, branch, report)
 }
 
 // refNames is the branches or tags the repo has here.

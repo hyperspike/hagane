@@ -16108,6 +16108,8 @@ components:
         on_behalf_of:
           type: string
           description: 'An agent''s: the login of the user it acts for.'
+        imported:
+          $ref: '#/components/schemas/ImportedAccount'
     ActivityItem:
       type: object
       description: |
@@ -16870,6 +16872,11 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/PrincipalRef'
+        imported_assignees:
+          type: array
+          items:
+            $ref: '#/components/schemas/ImportedAccount'
+          description: Who was assigned on the forge it was imported from.
         milestone:
           $ref: '#/components/schemas/Milestone'
         locked:
@@ -23621,12 +23628,22 @@ components:
       enum:
         - repo
         - git
+        - labels
+        - issues
+        - comments
+        - reactions
+        - refs
         - scan
       x-enum-varnames:
         - ImportPhaseRepo
         - ImportPhaseGit
+        - ImportPhaseLabels
+        - ImportPhaseIssues
+        - ImportPhaseComments
+        - ImportPhaseReactions
+        - ImportPhaseRefs
         - ImportPhaseScan
-      description: Making the repo, fetching its history, and scanning that for secrets.
+      description: Making the repo, fetching its history, bringing its labels and milestones, issues, comments and reactions, following the references between them, and scanning the history for secrets.
     ImportNote:
       type: object
       required:
@@ -23649,6 +23666,18 @@ components:
           type: string
         message:
           type: string
+    ImportCount:
+      type: object
+      required:
+        - source
+        - arrived
+      properties:
+        source:
+          type: integer
+          description: How many the source says it has.
+        arrived:
+          type: integer
+          description: How many are here. A reaction by an account since deleted isn't.
     ImportRefCount:
       type: object
       required:
@@ -23699,6 +23728,26 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/ImportFinding'
+        labels:
+          allOf:
+            - $ref: '#/components/schemas/ImportCount'
+          x-go-type-skip-optional-pointer: false
+        milestones:
+          allOf:
+            - $ref: '#/components/schemas/ImportCount'
+          x-go-type-skip-optional-pointer: false
+        issues:
+          allOf:
+            - $ref: '#/components/schemas/ImportCount'
+          x-go-type-skip-optional-pointer: false
+        comments:
+          allOf:
+            - $ref: '#/components/schemas/ImportCount'
+          x-go-type-skip-optional-pointer: false
+        reactions:
+          allOf:
+            - $ref: '#/components/schemas/ImportCount'
+          x-go-type-skip-optional-pointer: false
     ImportRepo:
       type: object
       required:
@@ -24448,6 +24497,22 @@ components:
         reason:
           type: string
           maxLength: 1024
+    ImportedAccount:
+      type: object
+      description: 'Who it was on the forge this was imported from. They are no user here: a user here with the same login is someone else, so login is "ghost" beside this.'
+      required:
+        - login
+        - host
+      properties:
+        login:
+          type: string
+          description: Their login there.
+        host:
+          type: string
+          description: The forge, as https://github.com.
+        url:
+          type: string
+          description: Their page there.
     ActivityTeam:
       type: object
       required:

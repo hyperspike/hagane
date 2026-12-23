@@ -141,9 +141,9 @@ ImportRepoState:
   x-enum-varnames: [ImportRepoStatePlanning, ImportRepoStatePlanned, ImportRepoStateImporting, ImportRepoStateImported, ImportRepoStateFailed, ImportRepoStateFinished, ImportRepoStateCancelled]
 ImportPhase:
   type: string
-  enum: [repo, git, scan]
-  x-enum-varnames: [ImportPhaseRepo, ImportPhaseGit, ImportPhaseScan]
-  description: 'Making the repo, fetching its history, and scanning that for secrets.'
+  enum: [repo, git, labels, issues, comments, reactions, refs, scan]
+  x-enum-varnames: [ImportPhaseRepo, ImportPhaseGit, ImportPhaseLabels, ImportPhaseIssues, ImportPhaseComments, ImportPhaseReactions, ImportPhaseRefs, ImportPhaseScan]
+  description: 'Making the repo, fetching its history, bringing its labels and milestones, issues, comments and reactions, following the references between them, and scanning the history for secrets.'
 ImportNote:
   type: object
   required: [level, code, message]
@@ -169,6 +169,12 @@ ImportFinding:
     rule: {type: string}
     category: {type: string}
     findings: {type: integer, format: int64}
+ImportCount:
+  type: object
+  required: [source, arrived]
+  properties:
+    source: {type: integer, description: How many the source says it has.}
+    arrived: {type: integer, description: 'How many are here. A reaction by an account since deleted isn''t.'}
 ImportReport:
   type: object
   properties:
@@ -176,6 +182,11 @@ ImportReport:
     tags: {allOf: [{$ref: '../openapi.yaml#/components/schemas/ImportRefCount'}], x-go-type-skip-optional-pointer: false}
     secrets: {type: integer, format: int64, x-go-type-skip-optional-pointer: false, description: 'Secrets found in the history. They are recorded, and don''t stop the import.'}
     secret_rules: {type: array, items: {$ref: '../openapi.yaml#/components/schemas/ImportFinding'}}
+    labels: {allOf: [{$ref: '../openapi.yaml#/components/schemas/ImportCount'}], x-go-type-skip-optional-pointer: false}
+    milestones: {allOf: [{$ref: '../openapi.yaml#/components/schemas/ImportCount'}], x-go-type-skip-optional-pointer: false}
+    issues: {allOf: [{$ref: '../openapi.yaml#/components/schemas/ImportCount'}], x-go-type-skip-optional-pointer: false}
+    comments: {allOf: [{$ref: '../openapi.yaml#/components/schemas/ImportCount'}], x-go-type-skip-optional-pointer: false}
+    reactions: {allOf: [{$ref: '../openapi.yaml#/components/schemas/ImportCount'}], x-go-type-skip-optional-pointer: false}
 ImportRepo:
   type: object
   required: [id, source, name, visibility, state, phase, description, default_branch, plan, report, problem, updated_at]

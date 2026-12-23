@@ -863,15 +863,30 @@ func (e ImportNoteLevel) Valid() bool {
 
 // Defines values for ImportPhase.
 const (
-	ImportPhaseGit  ImportPhase = "git"
-	ImportPhaseRepo ImportPhase = "repo"
-	ImportPhaseScan ImportPhase = "scan"
+	ImportPhaseComments  ImportPhase = "comments"
+	ImportPhaseGit       ImportPhase = "git"
+	ImportPhaseIssues    ImportPhase = "issues"
+	ImportPhaseLabels    ImportPhase = "labels"
+	ImportPhaseReactions ImportPhase = "reactions"
+	ImportPhaseRefs      ImportPhase = "refs"
+	ImportPhaseRepo      ImportPhase = "repo"
+	ImportPhaseScan      ImportPhase = "scan"
 )
 
 // Valid indicates whether the value is a known member of the ImportPhase enum.
 func (e ImportPhase) Valid() bool {
 	switch e {
+	case ImportPhaseComments:
+		return true
 	case ImportPhaseGit:
+		return true
+	case ImportPhaseIssues:
+		return true
+	case ImportPhaseLabels:
+		return true
+	case ImportPhaseReactions:
+		return true
+	case ImportPhaseRefs:
 		return true
 	case ImportPhaseRepo:
 		return true
@@ -6474,6 +6489,15 @@ type ImportConnectionTest struct {
 	Problem string `json:"problem"`
 }
 
+// ImportCount defines model for ImportCount.
+type ImportCount struct {
+	// Arrived How many are here. A reaction by an account since deleted isn't.
+	Arrived int `json:"arrived"`
+
+	// Source How many the source says it has.
+	Source int `json:"source"`
+}
+
 // ImportFinding defines model for ImportFinding.
 type ImportFinding struct {
 	Category string `json:"category"`
@@ -6512,7 +6536,7 @@ type ImportPage struct {
 	NextCursor *string  `json:"next_cursor,omitempty"`
 }
 
-// ImportPhase Making the repo, fetching its history, and scanning that for secrets.
+// ImportPhase Making the repo, fetching its history, bringing its labels and milestones, issues, comments and reactions, following the references between them, and scanning the history for secrets.
 type ImportPhase string
 
 // ImportRefCount defines model for ImportRefCount.
@@ -6533,7 +6557,7 @@ type ImportRepo struct {
 	// Name Its name here.
 	Name string `json:"name"`
 
-	// Phase Making the repo, fetching its history, and scanning that for secrets.
+	// Phase Making the repo, fetching its history, bringing its labels and milestones, issues, comments and reactions, following the references between them, and scanning the history for secrets.
 	Phase ImportPhase `json:"phase"`
 
 	// Plan What the plan found.
@@ -6565,6 +6589,11 @@ type ImportRepoState string
 // ImportReport defines model for ImportReport.
 type ImportReport struct {
 	Branches    *ImportRefCount  `json:"branches,omitempty"`
+	Comments    *ImportCount     `json:"comments,omitempty"`
+	Issues      *ImportCount     `json:"issues,omitempty"`
+	Labels      *ImportCount     `json:"labels,omitempty"`
+	Milestones  *ImportCount     `json:"milestones,omitempty"`
+	Reactions   *ImportCount     `json:"reactions,omitempty"`
 	SecretRules *[]ImportFinding `json:"secret_rules,omitempty"`
 
 	// Secrets Secrets found in the history. They are recorded, and don't stop the import.
@@ -6602,6 +6631,18 @@ type ImportSourcePage struct {
 // any that failed can be started again. finished: they are open.
 type ImportState string
 
+// ImportedAccount Who it was on the forge this was imported from. They are no user here: a user here with the same login is someone else, so login is "ghost" beside this.
+type ImportedAccount struct {
+	// Host The forge, as https://github.com.
+	Host string `json:"host"`
+
+	// Login Their login there.
+	Login string `json:"login"`
+
+	// Url Their page there.
+	Url *string `json:"url,omitempty"`
+}
+
 // Issue defines model for Issue.
 type Issue struct {
 	Assignees []PrincipalRef `json:"assignees"`
@@ -6627,10 +6668,13 @@ type Issue struct {
 	Confidential bool               `json:"confidential"`
 	CreatedAt    time.Time          `json:"created_at"`
 	Id           openapi_types.UUID `json:"id"`
-	Labels       []Label            `json:"labels"`
-	LockReason   *LockReason        `json:"lock_reason,omitempty"`
-	Locked       bool               `json:"locked"`
-	Milestone    *Milestone         `json:"milestone,omitempty"`
+
+	// ImportedAssignees Who was assigned on the forge it was imported from.
+	ImportedAssignees *[]ImportedAccount `json:"imported_assignees,omitempty"`
+	Labels            []Label            `json:"labels"`
+	LockReason        *LockReason        `json:"lock_reason,omitempty"`
+	Locked            bool               `json:"locked"`
+	Milestone         *Milestone         `json:"milestone,omitempty"`
 
 	// Number Per repo, shared with pull requests; never reused.
 	Number int64 `json:"number"`
@@ -7275,10 +7319,13 @@ type PatternCondition struct {
 // PrincipalRef Who did something. Absent fields are empty, as for a principal that was purged (login "ghost").
 type PrincipalRef struct {
 	// AvatarUrl On this host, carrying its hash; absent when none is set.
-	AvatarUrl   *string          `json:"avatar_url,omitempty"`
-	DisplayName *string          `json:"display_name,omitempty"`
-	Kind        PrincipalRefKind `json:"kind"`
-	Login       string           `json:"login"`
+	AvatarUrl   *string `json:"avatar_url,omitempty"`
+	DisplayName *string `json:"display_name,omitempty"`
+
+	// Imported Who it was on the forge this was imported from. They are no user here: a user here with the same login is someone else, so login is "ghost" beside this.
+	Imported *ImportedAccount `json:"imported,omitempty"`
+	Kind     PrincipalRefKind `json:"kind"`
+	Login    string           `json:"login"`
 
 	// OnBehalfOf An agent's: the login of the user it acts for.
 	OnBehalfOf *string `json:"on_behalf_of,omitempty"`

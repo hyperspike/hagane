@@ -1990,6 +1990,8 @@ components:
       $ref: components/imports.yaml#/ImportPhase
     ImportNote:
       $ref: components/imports.yaml#/ImportNote
+    ImportCount:
+      $ref: components/imports.yaml#/ImportCount
     ImportRefCount:
       $ref: components/imports.yaml#/ImportRefCount
     ImportFinding:

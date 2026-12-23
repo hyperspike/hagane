@@ -14,6 +14,7 @@ import LoadMore from "@/components/LoadMore.vue";
 import Loading from "@/components/Loading.vue";
 import RelTime from "@/components/RelTime.vue";
 import ConfidentialTag from "@/components/issues/ConfidentialTag.vue";
+import { foreign, from, nameOf } from "@/lib/byline";
 import { issueLink, issuesLink, labelsLink, milestonesLink, newIssueLink } from "@/lib/links";
 import { call } from "@/lib/load";
 import { usePaged } from "@/lib/paged";
@@ -134,7 +135,7 @@ const commentsLabel = (i: Issue) => `${i.comments} comment${i.comments === 1 ? "
               #{{ i.number }}
               <template v-if="i.state === 'open'">opened <RelTime :at="i.created_at" /></template>
               <template v-else-if="i.closed_at">closed <RelTime :at="i.closed_at" /></template>
-              by <RouterLink :to="issuesLink(repoRef, withFilters({ author: i.author.login }))" class="link-plain">{{ i.author.login }}</RouterLink>
+              by <template v-if="foreign(i.author)">{{ nameOf(i.author) }} ({{ from(i.author) }})</template><RouterLink v-else :to="issuesLink(repoRef, withFilters({ author: i.author.login }))" class="link-plain">{{ i.author.login }}</RouterLink>
               <template v-if="i.milestone">
                 · <RouterLink :to="issuesLink(repoRef, withFilters({ milestone: i.milestone.id }))" class="link-plain"><Icon name="milestone" :size="12" />{{ i.milestone.title }}</RouterLink>
               </template>

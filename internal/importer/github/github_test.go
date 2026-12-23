@@ -300,3 +300,48 @@ func TestPrivateAddress(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 }
+
+// TestGraphQL: an answer may be a refusal under a 200, or have nulls for
+// what is gone.
+func TestGraphQL(t *testing.T) {
+	var answers []string
+	var path string
+	c := serve(t, func(w http.ResponseWriter, r *http.Request) {
+		path = r.URL.Path
+		w.Header().Set("X-RateLimit-Reset", "1577880000") // 2020-01-01 12:00
+		_, _ = w.Write([]byte(answers[0]))
+		answers = answers[1:]
+	})
+	c.Now = func() time.Time { return time.Date(2020, 1, 1, 11, 0, 0, 0, time.UTC) }
+
+	answers = []string{`{"data":{"nodes":[
+		{"id":"new","reactions":{"pageInfo":{"hasNextPage":true,"endCursor":"c1"},"nodes":[{"content":"HEART","createdAt":"2020-01-01T00:00:00Z","user":{"databaseId":5,"login":"zoe","url":"u"}}]}},
+		null]},"errors":[{"type":"NOT_FOUND","message":"gone"}]}`,
+		`{"data":{"node":{"id":"new","reactions":{"pageInfo":{"hasNextPage":false},"nodes":[{"content":"EYES","user":null},{"content":"NEW_ONE","user":null}]}}}}`}
+	got, err := c.Reactions(context.Background(), []string{"a", "b"})
+	if err != nil || len(got) != 1 || len(got["a"]) != 2 || got["a"][0].By.ID != 5 || got["a"][1].Content != "eyes" {
+		t.Errorf("reactions %+v, %v", got, err)
+	}
+	if path != "/api/graphql" {
+		t.Errorf("asked at %s", path)
+	}
+
+	answers = []string{`{"errors":[{"type":"RATE_LIMITED","message":"API rate limit exceeded"}]}`}
+	var limited *RateLimited
+	if _, err := c.Counts(context.Background(), "a", "b"); !errors.As(err, &limited) || limited.Until.UTC().Hour() != 12 {
+		t.Errorf("a rate limit: %v", err)
+	}
+	answers = []string{`{"data":{"repository":null},"errors":[{"type":"NOT_FOUND","message":"no"}]}`}
+	if _, err := c.Counts(context.Background(), "a", "b"); Status(err) != http.StatusNotFound {
+		t.Errorf("no repo: %v", err)
+	}
+	answers = []string{`{"data":null,"errors":[{"type":"FORBIDDEN","message":"not you"}]}`}
+	if _, err := c.Counts(context.Background(), "a", "b"); err == nil || !strings.Contains(err.Error(), "not you") {
+		t.Errorf("a refusal: %v", err)
+	}
+	for _, x := range [][2]string{{"https://github.com", "https://api.github.com/graphql"}, {"https://acme.ghe.com", "https://api.acme.ghe.com/graphql"}} {
+		if h, _ := ParseHost(x[0], false); h.graphql() != x[1] {
+			t.Errorf("%s: %s", x[0], h.graphql())
+		}
+	}
+}

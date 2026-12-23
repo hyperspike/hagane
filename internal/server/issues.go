@@ -116,7 +116,8 @@ func (s *Server) getIssue(ctx context.Context, sc scope, number int64) (db.Issue
 
 var ghost = api.PrincipalRef{Login: "ghost", Kind: api.PrincipalRefKindUser}
 
-// refs are the bylines of ids, a purged one's being ghost.
+// refs are the bylines of ids, principals' and import identities', a purged
+// one's being ghost.
 func refs(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]api.PrincipalRef, error) {
 	out := map[uuid.UUID]api.PrincipalRef{}
 	if len(ids) == 0 {
@@ -130,6 +131,24 @@ func refs(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]api.PrincipalRef,
 		out[r.ID] = api.PrincipalRef{Login: r.Login, Kind: api.PrincipalRefKind(r.Kind), DisplayName: r.DisplayName,
 			OnBehalfOf: r.OnBehalfLogin, AvatarUrl: userAvatarURL(ctx, r.Login, r.AvatarHash)}
 	}
+	var rest []uuid.UUID
+	for _, id := range ids {
+		if _, ok := out[id]; !ok {
+			rest = append(rest, id)
+		}
+	}
+	if len(rest) == 0 {
+		return out, nil
+	}
+	them, err := q(ctx).ImportIdentityRefs(ctx, rest)
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range them {
+		a := ghost
+		a.Imported = api.ImportedAccount{Login: r.Login, Host: r.Host, Url: r.Url}
+		out[r.ID] = a
+	}
 	return out, nil
 }
 
@@ -141,6 +160,16 @@ func refOf(m map[uuid.UUID]api.PrincipalRef, id *uuid.UUID) api.PrincipalRef {
 		return r
 	}
 	return ghost
+}
+
+// bylineOf is who wrote an imported row: a person here, once the account
+// it came from is mapped to them, and that account either way.
+func bylineOf(m map[uuid.UUID]api.PrincipalRef, id, imported *uuid.UUID) api.PrincipalRef {
+	a := refOf(m, id)
+	if imported != nil {
+		a.Imported = refOf(m, imported).Imported
+	}
+	return a
 }
 
 type idSet map[uuid.UUID]bool
@@ -206,7 +235,7 @@ func (s *Server) issuesAPI(ctx context.Context, sc scope, issues []db.Issue) ([]
 	who, mids := idSet{}, idSet{}
 	for i, is := range issues {
 		ids[i] = is.ID
-		who.add(is.AuthorID, is.ClosedBy)
+		who.add(is.AuthorID, is.ImportAuthorID, is.ClosedBy, is.ImportClosedBy)
 		mids.add(is.MilestoneID)
 	}
 	lrows, err := q(ctx).IssueLabels(ctx, ids)
@@ -219,6 +248,13 @@ func (s *Server) issuesAPI(ctx context.Context, sc scope, issues []db.Issue) ([]
 	}
 	for _, a := range arows {
 		who.add(&a.PrincipalID)
+	}
+	theirs, err := q(ctx).ImportIssueAssignees(ctx, ids)
+	if err != nil {
+		return nil, internalError(err)
+	}
+	for _, a := range theirs {
+		who.add(&a.IdentityID)
 	}
 	rrows, err := q(ctx).ReactionCounts(ctx, db.ReactionCountsParams{IssueIds: ids, CommentIds: []uuid.UUID{}})
 	if err != nil {
@@ -243,7 +279,7 @@ func (s *Server) issuesAPI(ctx context.Context, sc scope, issues []db.Issue) ([]
 	own := ownConfidential(ctx, sc)
 	for _, is := range issues {
 		a := api.Issue{Id: is.ID, Number: is.Number, Title: is.Title, Body: is.Body, State: api.IssueState(is.State),
-			Author: refOf(by, is.AuthorID), Labels: []api.Label{}, Assignees: []api.PrincipalRef{}, Locked: is.LockedAt != nil,
+			Author: bylineOf(by, is.AuthorID, is.ImportAuthorID), Labels: []api.Label{}, Assignees: []api.PrincipalRef{}, Locked: is.LockedAt != nil,
 			Confidential: is.Confidential, Comments: int(is.Comments), Reactions: reactionsOf(rrows, is.ID, nil), CreatedAt: is.CreatedAt, UpdatedAt: is.UpdatedAt,
 			PullRequest: is.Kind == "pull"}
 		if is.StateReason != nil {
@@ -254,7 +290,7 @@ func (s *Server) issuesAPI(ctx context.Context, sc scope, issues []db.Issue) ([]
 		}
 		if is.ClosedAt != nil {
 			a.ClosedAt = *is.ClosedAt
-			a.ClosedBy = refOf(by, is.ClosedBy)
+			a.ClosedBy = bylineOf(by, is.ClosedBy, is.ImportClosedBy)
 		}
 		if is.MilestoneID != nil {
 			a.Milestone = ms[*is.MilestoneID]
@@ -263,6 +299,11 @@ func (s *Server) issuesAPI(ctx context.Context, sc scope, issues []db.Issue) ([]
 			if l.IssueID == is.ID {
 				a.Labels = append(a.Labels, labelAPI(db.Label{ID: l.ID, Name: l.Name, Color: l.Color, Description: l.Description,
 					Exclusive: l.Exclusive, ArchivedAt: l.ArchivedAt}))
+			}
+		}
+		for _, as := range theirs {
+			if as.IssueID == is.ID {
+				a.ImportedAssignees = append(a.ImportedAssignees, refOf(by, &as.IdentityID).Imported)
 			}
 		}
 		assigned := false

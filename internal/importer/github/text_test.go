@@ -1,0 +1,51 @@
+package github
+
+import (
+	"strings"
+	"testing"
+	"unicode/utf8"
+)
+
+func TestLocalize(t *testing.T) {
+	h := Host{web: "https://github.com", api: "https://api.github.com"}
+	here := func(n int64) bool { return n == 3 }
+	for _, x := range []struct{ in, once, linked string }{
+		{"see #3 and #9", "see #3 and #9", "see #3 and [#9](https://github.com/old/kit/issues/9)"},
+		{"by @alice, cc @old/core", `by [@alice](https://github.com/alice), cc \@old/core`, ""},
+		{"@a.b is no login", `\@a.b is no login`, ""},
+		{"other/repo#5", "[other/repo#5](https://github.com/other/repo/issues/5)", ""},
+		{"Old/Kit#3", "#3", ""},
+		{"https://github.com/old/kit/issues/3", "#3", ""},
+		{"https://github.com/old/kit/issues/3#issuecomment-1", "https://github.com/old/kit/issues/3#issuecomment-1", ""},
+		{"https://github.com/other/kit/issues/3", "https://github.com/other/kit/issues/3", ""},
+		{"wow !3", `wow \!3`, ""},
+		{"`@alice #9` and [x](#9)", "`@alice #9` and [x](#9)", ""},
+		{"```\n@alice\n```\n", "```\n@alice\n```\n", ""},
+		{"a@alice.test", "a@alice.test", ""},
+		{"nul\x00 @bob", "nul [@bob](https://github.com/bob)", ""},
+	} {
+		once := Localize(x.in, h, "old/kit")
+		if once != x.once {
+			t.Errorf("Localize(%q) = %q, want %q", x.in, once, x.once)
+		}
+		if again := Localize(once, h, "old/kit"); again != once {
+			t.Errorf("twice: %q", again)
+		}
+		want := x.linked
+		if want == "" {
+			want = once
+		}
+		linked := Link(once, h, "old/kit", here)
+		if linked != want || Link(linked, h, "old/kit", here) != linked {
+			t.Errorf("Link(%q) = %q, want %q", once, linked, want)
+		}
+	}
+	// Past the limits on what a person writes, everyone is still a stranger.
+	if got := Localize(strings.Repeat("@alice #1 ", 500), h, "old/kit"); strings.Count(got, "(https://github.com/alice)") != 500 {
+		t.Error("some mentions were left")
+	}
+	long := Fit(strings.Repeat("é", MaxBody+1), "https://github.com/old/kit/issues/3")
+	if utf8.RuneCountInString(long) != MaxBody || !strings.HasSuffix(long, "/issues/3)") {
+		t.Errorf("fitted to %d: …%s", utf8.RuneCountInString(long), long[len(long)-60:])
+	}
+}

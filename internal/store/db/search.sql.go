@@ -104,7 +104,7 @@ func (q *Queries) CodeSearchRepos(ctx context.Context, arg CodeSearchReposParams
 }
 
 const issueHitsByID = `-- name: IssueHitsByID :many
-SELECT i.id, o.login AS owner, r.name AS repo, i.number, i.kind, i.title, i.state, i.state_reason, i.author_id,
+SELECT i.id, o.login AS owner, r.name AS repo, i.number, i.kind, i.title, i.state, i.state_reason, i.author_id, i.import_author_id,
        i.confidential, i.comments, i.created_at, i.updated_at, i.closed_at,
        (p.merged_at IS NOT NULL)::boolean AS merged, coalesce(p.draft, false)::boolean AS draft
 FROM issues i
@@ -116,22 +116,23 @@ WHERE i.id = ANY($1::uuid[]) AND i.deleted_at IS NULL
 `
 
 type IssueHitsByIDRow struct {
-	ID           uuid.UUID
-	Owner        string
-	Repo         string
-	Number       int64
-	Kind         string
-	Title        string
-	State        string
-	StateReason  *string
-	AuthorID     *uuid.UUID
-	Confidential bool
-	Comments     int32
-	CreatedAt    time.Time
-	UpdatedAt    time.Time
-	ClosedAt     *time.Time
-	Merged       bool
-	Draft        bool
+	ID             uuid.UUID
+	Owner          string
+	Repo           string
+	Number         int64
+	Kind           string
+	Title          string
+	State          string
+	StateReason    *string
+	AuthorID       *uuid.UUID
+	ImportAuthorID *uuid.UUID
+	Confidential   bool
+	Comments       int32
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+	ClosedAt       *time.Time
+	Merged         bool
+	Draft          bool
 }
 
 // The issues and pull requests of a search's page.
@@ -154,6 +155,7 @@ func (q *Queries) IssueHitsByID(ctx context.Context, ids []uuid.UUID) ([]IssueHi
 			&i.State,
 			&i.StateReason,
 			&i.AuthorID,
+			&i.ImportAuthorID,
 			&i.Confidential,
 			&i.Comments,
 			&i.CreatedAt,

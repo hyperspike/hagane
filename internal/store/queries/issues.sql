@@ -95,6 +95,14 @@ SELECT r.id::uuid AS id, r.login::text AS login, r.kind::text AS kind, r.display
   r.on_behalf_login::text AS on_behalf_login, r.avatar_hash::text AS avatar_hash
 FROM hagane_principal_refs(sqlc.arg(ids)::uuid[]) r;
 
+-- name: ImportIdentityRefs :many
+SELECT r.id::uuid AS id, r.login::text AS login, r.host::text AS host, r.url::text AS url
+FROM hagane_import_identity_refs(sqlc.arg(ids)::uuid[]) r;
+
+-- name: ImportIssueAssignees :many
+SELECT a.issue_id::uuid AS issue_id, a.identity_id::uuid AS identity_id
+FROM hagane_import_issue_assignees(sqlc.arg(ids)::uuid[]) a;
+
 -- name: PrincipalByLogin :one
 -- A login, for filters: the caller's enterprise's, or one whose refs show.
 SELECT id FROM principals WHERE lower(login) = lower(sqlc.arg(login)) AND deleted_at IS NULL;
@@ -105,13 +113,13 @@ VALUES (sqlc.arg(issue_id), sqlc.arg(repo_id), sqlc.arg(kind), sqlc.narg(actor_i
 
 -- name: IssueTimeline :many
 -- Comments and the other entries, oldest first.
-SELECT t.kind, t.id, t.at, t.actor_id, t.data FROM (
-  SELECT 'comment'::text AS kind, c.id, c.created_at AS at, c.author_id AS actor_id, '{}'::jsonb AS data, c.pos
+SELECT t.kind, t.id, t.at, t.actor_id, t.import_actor_id, t.data FROM (
+  SELECT 'comment'::text AS kind, c.id, c.created_at AS at, c.author_id AS actor_id, c.import_author_id AS import_actor_id, '{}'::jsonb AS data, c.pos
   FROM issue_comments c WHERE c.issue_id = sqlc.arg(issue_id) AND c.deleted_at IS NULL
   UNION ALL
-  SELECT e.kind, e.id, e.at, e.actor_id, e.data, e.pos FROM issue_events e WHERE e.issue_id = sqlc.arg(issue_id)
+  SELECT e.kind, e.id, e.at, e.actor_id, NULL::uuid, e.data, e.pos FROM issue_events e WHERE e.issue_id = sqlc.arg(issue_id)
   UNION ALL
-  SELECT 'referenced'::text, f.id, f.at, f.actor_id, f.data, f.pos FROM hagane_issue_referrers(sqlc.arg(issue_id)) f
+  SELECT 'referenced'::text, f.id, f.at, f.actor_id, f.import_actor_id, f.data, f.pos FROM hagane_issue_referrers(sqlc.arg(issue_id)) f
 ) t
 ORDER BY t.at, t.pos
 LIMIT sqlc.arg(lim) OFFSET sqlc.arg(off);

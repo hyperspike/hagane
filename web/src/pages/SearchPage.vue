@@ -15,6 +15,7 @@ import Loading from "@/components/Loading.vue";
 import RelTime from "@/components/RelTime.vue";
 import RepoList from "@/components/RepoList.vue";
 import type { IconName } from "@/icons.gen";
+import { from, nameOf } from "@/lib/byline";
 import { formatCount, keyName } from "@/lib/graph";
 import { queryParam } from "@/lib/graphref";
 import { hitIcon, hitLink, hitRepo, type IssueHit } from "@/lib/hits";
@@ -171,7 +172,7 @@ const reposNote = (r: CodeRepos) => {
               #{{ h.number }}
               <template v-if="h.state === 'open'">opened <RelTime :at="h.created_at" /></template>
               <template v-else-if="h.closed_at">{{ h.merged ? "merged" : "closed" }} <RelTime :at="h.closed_at" /></template>
-              <template v-if="h.author"> by {{ h.author.login }}</template>
+              <template v-if="h.author"> by {{ nameOf(h.author) }}<template v-if="from(h.author)"> ({{ from(h.author) }})</template></template>
             </p>
           </div>
           <span v-if="h.comments" class="comments muted small" :aria-label="`${h.comments} comment${h.comments === 1 ? '' : 's'}`"><Icon name="comment" />{{ h.comments }}</span>

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { blockers, canRegister, expiresSoon, repoText, sizeText } from "./imports.ts";
+import { blockers, broughtText, canRegister, expiresSoon, repoText, sizeText } from "./imports.ts";
 
 test("what keeps an import from starting", () => {
   const lfs = { source: "old/a", state: "planned" as const, plan: [{ level: "warning" as const, code: "lfs", message: "LFS" }] };
@@ -28,4 +28,9 @@ test("sizes, expiry and hosts", () => {
   assert.equal(canRegister("https://acme.ghe.com"), false);
   assert.equal(canRegister("https://github.com.evil.test"), false);
   assert.equal(canRegister("https://git.acme.test"), false);
+});
+
+test("what came over leaves out what there was none of", () => {
+  assert.equal(broughtText({ issues: { source: 1200, arrived: 1200 }, comments: { source: 1, arrived: 1 }, labels: { source: 0, arrived: 0 } }), "1,200 issues, 1 comment");
+  assert.equal(broughtText({}), "");
 });

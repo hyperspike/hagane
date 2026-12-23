@@ -132,6 +132,10 @@ func (c *Client) do(ctx context.Context, method, path string, in, out any) (next
 }
 
 func (c *Client) send(ctx context.Context, method, path string, in, out any) (http.Header, error) {
+	return c.sendTo(ctx, method, c.Host.api+path, in, out)
+}
+
+func (c *Client) sendTo(ctx context.Context, method, url string, in, out any) (http.Header, error) {
 	var body io.Reader
 	if in != nil {
 		b, err := json.Marshal(in)
@@ -140,7 +144,7 @@ func (c *Client) send(ctx context.Context, method, path string, in, out any) (ht
 		}
 		body = bytes.NewReader(b)
 	}
-	req, err := http.NewRequestWithContext(ctx, method, c.Host.api+path, body)
+	req, err := http.NewRequestWithContext(ctx, method, url, body)
 	if err != nil {
 		return nil, err
 	}
@@ -279,6 +283,7 @@ type Repo struct {
 	Disabled      bool     `json:"disabled"`
 	Fork          bool     `json:"fork"`
 	HasWiki       bool     `json:"has_wiki"`
+	HasIssues     bool     `json:"has_issues"`
 	// SizeKiB is about what the repo takes on GitHub's disks, and lags.
 	SizeKiB  int64  `json:"size"`
 	CloneURL string `json:"clone_url"`
