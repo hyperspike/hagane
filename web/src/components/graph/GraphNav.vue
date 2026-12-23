@@ -15,6 +15,7 @@ import {
   graphCompareLink,
   graphFindingsLink,
   graphLink,
+  graphMapLink,
   graphPathLink,
   graphRulesLink,
   graphSearchLink,
@@ -22,7 +23,7 @@ import {
 } from "@/lib/links";
 import { useRepo } from "@/lib/repo";
 
-export type GraphPage = "overview" | "search" | "path" | "ask" | "compare" | "rules" | "findings" | "node" | "community";
+export type GraphPage = "overview" | "map" | "search" | "path" | "ask" | "compare" | "rules" | "findings" | "node" | "community";
 
 const props = defineProps<{
   repo: RepoRef;
@@ -42,6 +43,7 @@ const { repo: repoData } = useRepo();
 const canFindings = computed(() => !!repoData.data?.viewer_permissions?.includes("repo.findings.read"));
 const PAGE_LINKS = {
   overview: graphLink,
+  map: graphMapLink,
   search: graphSearchLink,
   path: graphPathLink,
   ask: graphAskLink,
@@ -70,6 +72,7 @@ const reload = () => window.location.reload();
 const stale = computed(() => !!graph.value && !!build.value?.commit_id && graph.value.commit_id !== build.value.commit_id);
 const pages = computed<{ id: GraphPage; label: string; icon: IconName; to: RouteLocationRaw }[]>(() => [
   { id: "overview", label: "Overview", icon: "graph", to: graphLink(props.repo, props.gitRef) },
+  { id: "map", label: "Map", icon: "globe", to: graphMapLink(props.repo, props.gitRef) },
   { id: "search", label: "Search", icon: "search", to: graphSearchLink(props.repo, props.gitRef) },
   { id: "path", label: "Path", icon: "arrow-right", to: graphPathLink(props.repo, props.gitRef) },
   { id: "ask", label: "Ask", icon: "comment-discussion", to: graphAskLink(props.repo, props.gitRef) },

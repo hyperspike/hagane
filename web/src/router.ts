@@ -91,6 +91,7 @@ export const router = createRouter({
         { path: "graph/compare", name: "graph-compare", component: () => import("@/pages/GraphComparePage.vue") },
         { path: "graph/rules", name: "graph-rules", component: () => import("@/pages/GraphRulesPage.vue") },
         { path: "graph/findings", name: "graph-findings", component: () => import("@/pages/GraphFindingsPage.vue") },
+        { path: "graph/map", name: "graph-map", component: () => import("@/pages/GraphMapPage.vue") },
         { path: "graph/:list(hubs|communities|cycles)", name: "graph-list", component: () => import("@/pages/GraphListPage.vue") },
         { path: "graph/communities/:id", name: "graph-community", component: () => import("@/pages/GraphCommunityPage.vue") },
         { path: "compare", name: "compare", component: () => import("@/pages/ComparePage.vue") },

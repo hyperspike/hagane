@@ -80,6 +80,7 @@ export const graphAskLink = graphPage("graph-ask");
 export const graphCompareLink = graphPage("graph-compare");
 export const graphRulesLink = graphPage("graph-rules");
 export const graphFindingsLink = graphPage("graph-findings");
+export const graphMapLink = graphPage("graph-map");
 export const graphCommunityLink = (r: RepoRef, id: number, ref = ""): RouteLocationRaw => ({
   name: "graph-community",
   params: { owner: r.owner, repo: r.repo, id: String(id) },
