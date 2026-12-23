@@ -105,6 +105,45 @@ func is(field, value string) query.Query {
 	return q
 }
 
+// visible matches the issues that confidentiality lets the scope's viewer
+// see, as hagane_sees_confidential says.
+func visible(q *pb.IssueQuery, sc *pb.ShardScope) (query.Query, error) {
+	any := []query.Query{is(fConfidential, yesNo(false))}
+	add := func(repos [][]byte, own ...string) error {
+		in, err := inRepos("issue", repos)
+		if err != nil || in == nil {
+			return err
+		}
+		if len(own) == 0 {
+			any = append(any, in)
+			return nil
+		}
+		if len(q.Viewer) == 0 {
+			return nil
+		}
+		id, err := uuid.FromBytes(q.Viewer)
+		if err != nil {
+			return err
+		}
+		var who []query.Query
+		for _, f := range own {
+			who = append(who, is(f, id.String()))
+		}
+		any = append(any, bleve.NewConjunctionQuery(in, bleve.NewDisjunctionQuery(who...)))
+		return nil
+	}
+	if err := add(sc.ConfidentialRepos); err != nil {
+		return nil, err
+	}
+	if err := add(sc.AuthorRepos, fAuthor, fOnBehalf); err != nil {
+		return nil, err
+	}
+	if err := add(sc.AssigneeRepos, fAssignee); err != nil {
+		return nil, err
+	}
+	return bleve.NewDisjunctionQuery(any...), nil
+}
+
 // inRepos matches kind's documents in repos; nil when there are none.
 func inRepos(kind string, repos [][]byte) (query.Query, error) {
 	if len(repos) == 0 {
@@ -143,7 +182,14 @@ func (s *shard) query(q *pb.IssueQuery, sc *pb.ShardScope) (query.Query, error) 
 	if len(kinds) == 0 {
 		return bleve.NewMatchNoneQuery(), nil
 	}
-	filter := []query.Query{bleve.NewDisjunctionQuery(kinds...)}
+	seen, err := visible(q, sc)
+	if err != nil {
+		return nil, err
+	}
+	filter := []query.Query{bleve.NewDisjunctionQuery(kinds...), seen}
+	if q.Confidential != nil {
+		filter = append(filter, is(fConfidential, yesNo(*q.Confidential)))
+	}
 	if q.State != "" {
 		filter = append(filter, is(fState, q.State))
 	}

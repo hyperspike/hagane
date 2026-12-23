@@ -148,8 +148,10 @@ type Issues struct {
 	// Merged and Draft, when set, keep to pull requests that are (or
 	// aren't) merged or drafts.
 	Merged, Draft *bool
-	Repos         []RepoName
-	Orgs          []string
+	// Confidential, when set, keeps to confidential issues.
+	Confidential *bool
+	Repos        []RepoName
+	Orgs         []string
 	// Authors and Assignees are logins; the backend resolves them, and one
 	// that names nobody matches nothing.
 	Authors, Assignees []string
@@ -168,7 +170,7 @@ type Issues struct {
 var issueKeys = []string{"is", "state", "type", "repo", "org", "author", "assignee", "label", "sort"}
 
 // ParseIssues reads an issue search. is: takes issue, pr, open, closed,
-// merged, unmerged, draft; sort: takes created, updated or comments, with
+// merged, unmerged, draft, confidential; sort: takes created, updated or comments, with
 // -asc or -desc.
 func ParseIssues(q string) (Issues, error) {
 	text, terms, err := split(q, issueKeys)
@@ -214,8 +216,11 @@ func ParseIssues(q string) (Issues, error) {
 				err = set(&out.Merged, false, "merged")
 			case v == "draft" && t.key == "is":
 				err = set(&out.Draft, true, "draft")
+			case v == "confidential" && t.key == "is":
+				out.Confidential = ptr(true)
+				err = kind("issue")
 			default:
-				err = errorf("%s:%s: is: takes issue, pr, open, closed, merged, unmerged or draft", t.key, t.value)
+				err = errorf("%s:%s: is: takes issue, pr, open, closed, merged, unmerged, draft or confidential", t.key, t.value)
 			}
 		case "repo":
 			var r RepoName
@@ -502,10 +507,13 @@ type IssueIndex interface {
 }
 
 // RepoScope is a repo whose issues a request may read, and whether it may
-// read its pull requests.
+// read its pull requests. Of its confidential issues it may read all
+// (Confidential), those the viewer wrote (Authored) and those they are
+// assigned (Assigned).
 type RepoScope struct {
-	Repo  uuid.UUID
-	Pulls bool
+	Repo                             uuid.UUID
+	Pulls                            bool
+	Confidential, Authored, Assigned bool
 }
 
 // IndexedIssues is an Issues whose names Postgres has resolved: Repos and
@@ -513,6 +521,8 @@ type RepoScope struct {
 type IndexedIssues struct {
 	Issues
 	Author, Assignee *uuid.UUID
+	// Viewer is who asks; nil when signed out.
+	Viewer *uuid.UUID
 }
 
 // ErrIndexUnavailable is an index that can't answer in full: some of it is

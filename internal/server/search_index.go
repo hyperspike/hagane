@@ -31,6 +31,9 @@ func (x indexSearch) Issues(ctx context.Context, sq search.Issues, p search.Page
 	for _, r := range sq.Repos {
 		arg.Repos = append(arg.Repos, strings.ToLower(r.Owner+"/"+r.Name))
 	}
+	if p := principalFrom(ctx); p != nil {
+		iq.Viewer = uuidPtr(p.ID)
+	}
 	var err error
 	if len(sq.Authors) > 0 {
 		if iq.Author, err = login(ctx, sq.Authors[0]); err != nil {
@@ -48,7 +51,7 @@ func (x indexSearch) Issues(ctx context.Context, sq search.Issues, p search.Page
 	}
 	scope := make([]search.RepoScope, len(rows))
 	for i, r := range rows {
-		scope[i] = search.RepoScope{Repo: r.RepoID, Pulls: r.Pulls}
+		scope[i] = search.RepoScope{Repo: r.RepoID, Pulls: r.Pulls, Confidential: r.Confidential, Authored: r.Authored, Assigned: r.Assigned}
 	}
 	h, err := x.ix.SearchIssues(ctx, scope, iq, p)
 	if err != nil {

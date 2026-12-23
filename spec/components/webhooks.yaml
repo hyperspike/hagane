@@ -8,7 +8,7 @@ WebhookFormat:
     threads, the repo's own settings and so on) aren't delivered. Ids are numbers derived from Hagane's.
 Webhook:
   type: object
-  required: [id, url, events, active, format, created_at, updated_at]
+  required: [id, url, events, active, format, confidential, created_at, updated_at]
   properties:
     id: {type: string, format: uuid}
     url: {type: string, description: HTTPS; it must resolve to a public address.}
@@ -18,6 +18,7 @@ Webhook:
       description: 'Event types: exact (issue.opened), a prefix (issue.*), or * for all.'
     active: {type: boolean}
     format: {$ref: '#/WebhookFormat'}
+    confidential: {type: boolean, description: 'Send confidential issues'' events too. Off, they are left out. Setting it, or changing a hook that has it, takes repo.issues.confidential.read on the repo.'}
     created_by: {$ref: '../openapi.yaml#/components/schemas/PrincipalRef'}
     created_at: {type: string, format: date-time}
     updated_at: {type: string, format: date-time}
@@ -38,6 +39,7 @@ CreateWebhook:
     events: {type: array, minItems: 1, maxItems: 50, items: {type: string, minLength: 1, maxLength: 100, pattern: '^(\*|[a-z][a-z_]*(\.[a-z_]+)*(\.\*)?)$'}}
     active: {type: boolean, default: true, x-go-type-skip-optional-pointer: false}
     format: {$ref: '#/WebhookFormat'}
+    confidential: {type: boolean, description: 'Send confidential issues'' events too. Off, they are left out. Setting it, or changing a hook that has it, takes repo.issues.confidential.read on the repo.'}
     secret:
       type: string
       minLength: 16
@@ -51,6 +53,7 @@ UpdateWebhook:
     events: {type: array, minItems: 1, maxItems: 50, items: {type: string, minLength: 1, maxLength: 100, pattern: '^(\*|[a-z][a-z_]*(\.[a-z_]+)*(\.\*)?)$'}, x-go-type-skip-optional-pointer: false}
     active: {type: boolean, x-go-type-skip-optional-pointer: false}
     format: {allOf: [{$ref: '#/WebhookFormat'}], x-go-type-skip-optional-pointer: false}
+    confidential: {type: boolean, description: 'Send confidential issues'' events too. Off, they are left out. Setting it, or changing a hook that has it, takes repo.issues.confidential.read on the repo.', x-go-type-skip-optional-pointer: false}
     rotate_secret: {type: boolean, description: 'A new secret, returned once in the response.', x-go-type-skip-optional-pointer: false}
 WebhookDelivery:
   type: object

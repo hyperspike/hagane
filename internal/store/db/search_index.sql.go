@@ -91,7 +91,8 @@ SELECT s.id::uuid AS id, s.repo_id::uuid AS repo_id, s.number::bigint AS number,
        s.body::text AS body, s.comment_text::text AS comment_text, s.state::text AS state,
        coalesce(s.author_id, '00000000-0000-0000-0000-000000000000')::uuid AS author_id,
        s.assignees::uuid[] AS assignees, s.labels::text[] AS labels, s.merged::boolean AS merged, s.draft::boolean AS draft,
-       s.comments::integer AS comments, s.created_at::timestamptz AS created_at, s.updated_at::timestamptz AS updated_at
+       s.comments::integer AS comments, s.created_at::timestamptz AS created_at, s.updated_at::timestamptz AS updated_at,
+       s.confidential::boolean AS confidential, coalesce(s.on_behalf_of, '00000000-0000-0000-0000-000000000000')::uuid AS on_behalf_of
 FROM hagane_search_docs($1::integer, $2::uuid[]) s
 `
 
@@ -101,22 +102,24 @@ type SearchDocsParams struct {
 }
 
 type SearchDocsRow struct {
-	ID          uuid.UUID
-	RepoID      uuid.UUID
-	Number      int64
-	Kind        string
-	Title       string
-	Body        string
-	CommentText string
-	State       string
-	AuthorID    uuid.UUID
-	Assignees   []uuid.UUID
-	Labels      []string
-	Merged      bool
-	Draft       bool
-	Comments    int32
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
+	ID           uuid.UUID
+	RepoID       uuid.UUID
+	Number       int64
+	Kind         string
+	Title        string
+	Body         string
+	CommentText  string
+	State        string
+	AuthorID     uuid.UUID
+	Assignees    []uuid.UUID
+	Labels       []string
+	Merged       bool
+	Draft        bool
+	Comments     int32
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
+	Confidential bool
+	OnBehalfOf   uuid.UUID
 }
 
 func (q *Queries) SearchDocs(ctx context.Context, arg SearchDocsParams) ([]SearchDocsRow, error) {
@@ -145,6 +148,8 @@ func (q *Queries) SearchDocs(ctx context.Context, arg SearchDocsParams) ([]Searc
 			&i.Comments,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.Confidential,
+			&i.OnBehalfOf,
 		); err != nil {
 			return nil, err
 		}
@@ -345,7 +350,8 @@ func (q *Queries) SearchScan(ctx context.Context, arg SearchScanParams) ([]uuid.
 
 const searchScope = `-- name: SearchScope :many
 
-SELECT s.repo_id::uuid AS repo_id, s.pulls::boolean AS pulls FROM hagane_search_scope($1::text[], $2::text[]) s
+SELECT s.repo_id::uuid AS repo_id, s.pulls::boolean AS pulls, s.confidential::boolean AS confidential,
+  s.authored::boolean AS authored, s.assigned::boolean AS assigned FROM hagane_search_scope($1::text[], $2::text[]) s
 `
 
 type SearchScopeParams struct {
@@ -354,8 +360,11 @@ type SearchScopeParams struct {
 }
 
 type SearchScopeRow struct {
-	RepoID uuid.UUID
-	Pulls  bool
+	RepoID       uuid.UUID
+	Pulls        bool
+	Confidential bool
+	Authored     bool
+	Assigned     bool
 }
 
 // The distributed issue index's placement and feed (migration 00088,
@@ -369,7 +378,13 @@ func (q *Queries) SearchScope(ctx context.Context, arg SearchScopeParams) ([]Sea
 	items := []SearchScopeRow{}
 	for rows.Next() {
 		var i SearchScopeRow
-		if err := rows.Scan(&i.RepoID, &i.Pulls); err != nil {
+		if err := rows.Scan(
+			&i.RepoID,
+			&i.Pulls,
+			&i.Confidential,
+			&i.Authored,
+			&i.Assigned,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

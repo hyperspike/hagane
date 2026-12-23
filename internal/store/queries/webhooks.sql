@@ -1,7 +1,7 @@
 -- name: CreateWebhook :one
-INSERT INTO webhooks (id, enterprise_id, org_id, repo_id, url, secret, events, active, format, created_by, created_at, updated_at)
+INSERT INTO webhooks (id, enterprise_id, org_id, repo_id, url, secret, events, active, format, confidential, created_by, created_at, updated_at)
 VALUES (sqlc.arg(id), sqlc.arg(enterprise_id), sqlc.narg(org_id), sqlc.narg(repo_id), sqlc.arg(url), sqlc.arg(secret),
-  sqlc.arg(events)::text[], sqlc.arg(active), sqlc.arg(format), sqlc.narg(created_by), sqlc.arg(at), sqlc.arg(at))
+  sqlc.arg(events)::text[], sqlc.arg(active), sqlc.arg(format), sqlc.arg(confidential), sqlc.narg(created_by), sqlc.arg(at), sqlc.arg(at))
 RETURNING id;
 
 -- name: ListWebhooks :many
@@ -18,7 +18,8 @@ WHERE id = sqlc.arg(id) AND repo_id IS NOT DISTINCT FROM sqlc.narg(repo_id)::uui
 -- name: UpdateWebhook :execrows
 UPDATE webhooks SET url = coalesce(sqlc.narg(url), url), events = coalesce(sqlc.narg(events)::text[], events),
   active = coalesce(sqlc.narg(active), active), secret = coalesce(sqlc.narg(secret), secret),
-  format = coalesce(sqlc.narg(format), format), updated_at = sqlc.arg(at)
+  format = coalesce(sqlc.narg(format), format),
+  confidential = coalesce(sqlc.narg(confidential), confidential), updated_at = sqlc.arg(at)
 WHERE id = sqlc.arg(id) AND repo_id IS NOT DISTINCT FROM sqlc.narg(repo_id)::uuid AND org_id IS NOT DISTINCT FROM sqlc.narg(org_id)::uuid;
 
 -- name: DeleteWebhook :execrows

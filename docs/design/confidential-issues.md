@@ -1,6 +1,6 @@
 # Confidential issues
 
-*Design, 2026-12-23. Nothing here is built yet. Dan decided the same day that it is a flag on an issue, as in GitLab, and that [importers](importers.md) depend on it.*
+*Design, 2026-12-23. P1 is built, on branch `confidential-issues` (migration 00104); P2 and P3 aren't. Dan decided the same day that it is a flag on an issue, as in GitLab, and that [importers](importers.md) depend on it.*
 
 A confidential issue is an ordinary issue that only some of the repo's readers can see. It is for a security report, a customer's data, or anything else that shouldn't be public while it is being worked on. A comment on an ordinary issue can be confidential too: GitLab calls that an internal note.
 
@@ -18,11 +18,13 @@ A confidential issue is an ordinary issue that only some of the repo's readers c
 
 - All of them also need `repo.issues.read`: someone removed from a private repo loses their own confidential issues too.
 - **To everyone else it doesn't exist.** Its page answers 404, exactly as an unused number does. A gap in the numbers is all there is to notice, and deleted issues leave those too.
-- **Tokens and agents** need it spelled out. It isn't part of `issues:read`; it is a scope of its own, `issues:confidential`. An agent doesn't get it from the person it acts for by default, since an injected agent could copy what it reads somewhere public.
+- **Tokens and agents** need it spelled out. It isn't part of `issues:read`; it is a scope of its own, `issues:confidential`. An agent has it only when its own token names it, never from the person it acts for, since an injected agent could copy what it reads somewhere public.
+- **A narrowed token must name it even for its owner's own reports.** An app with `issues:read` doesn't get them.
+- **An assignee must meet the org's single sign-on.** An author needn't: a reporter is often an outsider.
 
 **Setting it:**
 - Anyone who may open an issue may open it as confidential. That is how an outsider reports a vulnerability in a public repo.
-- Making an open issue confidential takes `repo.issues.triage`, or being its author.
+- Making an open issue confidential takes `repo.issues.triage`, or being its author. It is refused to someone who couldn't see it afterwards, such as a triager whose custom role lacks the new permission. Opening one follows the same rule.
 - Making it public takes both `repo.issues.triage` and the new permission, and a confirmation that shows how many comments will become readable. Confidential comments stay confidential.
 - A comment's flag is set when it is written, and can't be taken off. It can be deleted and written again.
 - Each change is in the timeline and the audit log.
@@ -31,7 +33,7 @@ A confidential issue is an ordinary issue that only some of the repo's readers c
 
 ## 2. The check
 
-One SQL function, `hagane_sees_issue`, answers for a row whether the request may see it. An ordinary issue costs what it does today, because the rest is evaluated only when the flag is set.
+One SQL function, `hagane_sees_confidential`, says whether someone may see an issue. `hagane_sees_issue` asks it for the request. An ordinary issue costs what it does today, because the rest is evaluated only when the flag is set.
 
 **Row policies** cover plain reads: `issues`, `issue_comments`, `issue_events`, `reactions`, and through `issues` its labels and assignees. The assignee test runs in a `SECURITY DEFINER` function, since `issue_assignees`' own policy reads `issues` and the two would otherwise recurse.
 
@@ -57,8 +59,9 @@ One SQL function, `hagane_sees_issue`, answers for a row whether the request may
 ## 3. What goes out
 
 - **Events** name the permission it takes to read them (`events.perm`). A confidential issue's events, and a confidential comment's, carry the new permission. The outbox API and the activity feed then need no change. An author without the permission doesn't see their own confidential issue in the feed, which is acceptable.
+- **Making one public** shows everything on it, old titles in its timeline included. Its earlier events stay confidential, and so does the text replaced by an edit made in the same change.
 - **Making an issue confidential** also raises the permission on its past events, whose payloads hold its title and text. What a webhook or an email has already sent can't be taken back, and the dialog says that.
-- **Webhooks** are sent by their creator's permissions, and admins create most of them. Without more, **every existing hook on `issue.*` would start sending confidential issues to outside systems.** So a hook gets a setting, off by default, to receive them. GitLab has the same split.
+- **Webhooks** are sent by their creator's permissions, and admins create most of them. Without more, **every existing hook on `issue.*` would start sending confidential issues to outside systems.** So a hook gets a setting, off by default, to receive them. GitLab has the same split. Only someone who holds the permission can turn it on, or change a hook that has it on. A delivery is checked again as it is sent, so one that was queued, or is redelivered, after the issue became confidential fails instead.
 - **Actions** never run on a confidential issue or comment. A run's log is readable by everyone who reads the repo.
 - **Notifications and email** (collaboration C2, C5) use the same check, when made and again when read or sent. Email about one is always the link-only form, whatever the org has chosen.
 - **References** from a confidential issue to an ordinary one appear only to those who can see the source. A person who writes `#12` about a confidential issue in public shows only the number.
@@ -67,6 +70,7 @@ One SQL function, `hagane_sees_issue`, answers for a row whether the request may
 ## 4. Data and API
 
 - `issues.confidential` and `issue_comments.confidential`, `boolean NOT NULL DEFAULT false`, with a check that a pull request's is false.
+- **The audit log** leaves out a confidential issue's title: its readers, and the systems it is streamed to, aren't the issue's.
 - `confidential` on creating and updating an issue, on creating a comment, in both responses, and as a filter on lists and search.
 - `webhooks.confidential`, for §3's setting.
 - Timeline kinds `made_confidential` and `made_public`; events `issue.made_confidential` and `issue.made_public`.
@@ -76,13 +80,13 @@ One SQL function, `hagane_sees_issue`, answers for a row whether the request may
 
 | Slice | What | Exit |
 |---|---|---|
-| **P1** | The issue flag: permission, scope, `hagane_sees_issue`, policies, the functions of §2, search, events, webhooks, and both tests | The word test finds nothing, in every operation |
+| **P1** | The issue flag: permission, scope, `hagane_sees_issue`, policies, the functions of §2, search, events, webhooks, and both tests | The word test finds nothing, in every operation. Built 2026-12-23 |
 | **P2** | The SPA, and making one confidential or public | |
 | **P3** | Confidential comments | The word test, with a comment |
 
 P1 is one slice on purpose: the flag mustn't exist on main while something still reads past it. Importing GitLab's issues needs P1, and its internal notes need P3.
 
-**Collaboration's C2** (migration 00103) is being built at the same time, so P1 takes 00104 or later. C2 decides who may read an issue in one function of its own, which is the one place P1 has to change there.
+**Collaboration's C2** (migration 00103) landed first. It decides who may be told of an issue in one function, `hagane_reads_thread`, which 00104 gives the check.
 
 ## 6. Later
 

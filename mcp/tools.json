@@ -968,6 +968,10 @@
               "maxLength": 65536,
               "type": "string"
             },
+            "confidential": {
+              "description": "Open it as confidential. Anyone who may open an issue may; a token needs issues:confidential.",
+              "type": "boolean"
+            },
             "labels": {
               "description": "Label names. Needs repo.issues.triage, like assignees and milestone: without it they are refused (403), never dropped.",
               "items": {
@@ -7563,6 +7567,10 @@
           "maxLength": 100,
           "type": "string"
         },
+        "confidential": {
+          "description": "Only confidential issues (true), or only the others (false).",
+          "type": "boolean"
+        },
         "cursor": {
           "description": "Opaque cursor from a previous page's `next_cursor`.",
           "maxLength": 512,
@@ -7654,6 +7662,10 @@
         "author": {
           "in": "query",
           "name": "author"
+        },
+        "confidential": {
+          "in": "query",
+          "name": "confidential"
         },
         "cursor": {
           "in": "query",
@@ -12680,13 +12692,17 @@
       "additionalProperties": false,
       "properties": {
         "body": {
-          "description": "Title and body: the author, while the issue is unlocked, or a triager. State: the author or a triager. Milestone: a triager.",
+          "description": "Title and body: the author, while the issue is unlocked, or a triager. State: the author or a triager. Milestone: a triager. Confidential: the author or a triager may make it so; making it public takes a triager with repo.issues.confidential.read.",
           "properties": {
             "body": {
               "maxLength": 65536,
               "type": "string"
             },
             "clear_milestone": {
+              "type": "boolean"
+            },
+            "confidential": {
+              "description": "Not on a pull request. Webhooks and emails already sent are not taken back.",
               "type": "boolean"
             },
             "milestone": {

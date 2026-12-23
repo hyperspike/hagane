@@ -7216,6 +7216,8 @@ export interface components {
             events: string[];
             active: boolean;
             format: components["schemas"]["WebhookFormat"];
+            /** @description Send confidential issues' events too. Off, they are left out. Setting it, or changing a hook that has it, takes repo.issues.confidential.read on the repo. */
+            confidential: boolean;
             created_by?: components["schemas"]["PrincipalRef"];
             /** Format: date-time */
             created_at: string;
@@ -7239,6 +7241,8 @@ export interface components {
             /** @default true */
             active: boolean;
             format?: components["schemas"]["WebhookFormat"];
+            /** @description Send confidential issues' events too. Off, they are left out. Setting it, or changing a hook that has it, takes repo.issues.confidential.read on the repo. */
+            confidential?: boolean;
             /** @description The signing secret. Without one, the server makes one (whsec_...) and returns it once. */
             secret?: string;
         };
@@ -7247,6 +7251,8 @@ export interface components {
             events?: string[];
             active?: boolean;
             format?: components["schemas"]["WebhookFormat"];
+            /** @description Send confidential issues' events too. Off, they are left out. Setting it, or changing a hook that has it, takes repo.issues.confidential.read on the repo. */
+            confidential?: boolean;
             /** @description A new secret, returned once in the response. */
             rotate_secret?: boolean;
         };
@@ -7438,6 +7444,7 @@ export interface components {
             state: components["schemas"]["IssueState"];
             state_reason?: components["schemas"]["StateReason"];
             author?: components["schemas"]["PrincipalRef"];
+            confidential: boolean;
             comments: number;
             /** @description Set on a pull request that is merged. */
             merged?: boolean;
@@ -7637,6 +7644,8 @@ export interface components {
             milestone?: components["schemas"]["Milestone"];
             locked: boolean;
             lock_reason?: components["schemas"]["LockReason"];
+            /** @description Only its author, its assignees and those with repo.issues.confidential.read see it. To the rest it does not exist. */
+            confidential: boolean;
             comments: number;
             reactions: components["schemas"]["Reactions"];
             /** Format: date-time */
@@ -7658,6 +7667,8 @@ export interface components {
                 triage: boolean;
                 comment: boolean;
                 delete: boolean;
+                /** @description Make it confidential or, when it is, public. */
+                set_confidential: boolean;
             };
         };
         /**
@@ -7810,8 +7821,10 @@ export interface components {
             assignees?: string[];
             /** Format: uuid */
             milestone?: string;
+            /** @description Open it as confidential. Anyone who may open an issue may; a token needs issues:confidential. */
+            confidential?: boolean;
         };
-        /** @description Title and body: the author, while the issue is unlocked, or a triager. State: the author or a triager. Milestone: a triager. */
+        /** @description Title and body: the author, while the issue is unlocked, or a triager. State: the author or a triager. Milestone: a triager. Confidential: the author or a triager may make it so; making it public takes a triager with repo.issues.confidential.read. */
         UpdateIssue: {
             title?: string;
             body?: string;
@@ -7824,6 +7837,8 @@ export interface components {
             /** Format: uuid */
             milestone?: string;
             clear_milestone?: boolean;
+            /** @description Not on a pull request. Webhooks and emails already sent are not taken back. */
+            confidential?: boolean;
         };
         LockIssue: {
             reason?: components["schemas"]["LockReason"];
@@ -7870,7 +7885,7 @@ export interface components {
          *     closed and reopened (state_reason), renamed (from, to), labeled and
          *     unlabeled (label: name, color), assigned and unassigned (assignee:
          *     login), milestoned and demilestoned (milestone: title), locked
-         *     (reason) and unlocked. On a pull request, line_commented is a new
+         *     (reason) and unlocked, made_confidential and made_public. On a pull request, line_commented is a new
          *     line-comment thread started outside a review: data comment_id, path,
          *     line (start_line for a range), side and commit_sha; read the thread
          *     with listPullReviewComments. restacked is a pull request moved off
@@ -7889,7 +7904,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
-            kind: "comment" | "closed" | "reopened" | "renamed" | "labeled" | "unlabeled" | "assigned" | "unassigned" | "milestoned" | "demilestoned" | "locked" | "unlocked" | "merged" | "base_changed" | "head_updated" | "converted_to_draft" | "ready_for_review" | "reviewed" | "review_dismissed" | "review_requested" | "review_request_removed" | "auto_merge_enabled" | "auto_merge_disabled" | "added_to_merge_queue" | "removed_from_merge_queue" | "line_commented" | "restacked" | "referenced";
+            kind: "comment" | "closed" | "reopened" | "renamed" | "labeled" | "unlabeled" | "assigned" | "unassigned" | "milestoned" | "demilestoned" | "locked" | "unlocked" | "made_confidential" | "made_public" | "merged" | "base_changed" | "head_updated" | "converted_to_draft" | "ready_for_review" | "reviewed" | "review_dismissed" | "review_requested" | "review_request_removed" | "auto_merge_enabled" | "auto_merge_disabled" | "added_to_merge_queue" | "removed_from_merge_queue" | "line_commented" | "restacked" | "referenced";
             /** Format: date-time */
             at: string;
             actor?: components["schemas"]["PrincipalRef"];
@@ -7918,7 +7933,8 @@ export interface components {
              * @description issue.opened, issue.edited, issue.closed, issue.reopened,
              *     issue.deleted, issue.labeled, issue.unlabeled, issue.assigned,
              *     issue.unassigned, issue.milestoned, issue.demilestoned,
-             *     issue.locked, issue.unlocked, issue_comment.created,
+             *     issue.locked, issue.unlocked, issue.made_confidential,
+             *     issue.made_public, issue_comment.created,
              *     issue_comment.edited, issue_comment.deleted, and likewise for
              *     pull requests, reviews, pushes and the rest. Changes to a repo are
              *     repo.created, repo.forked, repo.renamed, repo.transferred,
@@ -10625,6 +10641,8 @@ export interface components {
         IssueAuthorFilterParam: string;
         /** @description Words and qualifiers, as the operation describes: `crash is:open label:bug repo:acme/widgets`. */
         SearchQueryParam: string;
+        /** @description Only confidential issues (true), or only the others (false). */
+        IssueConfidentialFilterParam: boolean;
         /** @description Words that must be in the title or body. */
         IssueQueryParam: string;
         /** @description created and updated sort by time, comments by the number of comments. A text query sorts by relevance unless sort is given. */
@@ -14094,6 +14112,8 @@ export interface operations {
                 assignee?: components["parameters"]["IssueAssigneeFilterParam"];
                 /** @description The author's login. */
                 author?: components["parameters"]["IssueAuthorFilterParam"];
+                /** @description Only confidential issues (true), or only the others (false). */
+                confidential?: components["parameters"]["IssueConfidentialFilterParam"];
                 /** @description Words that must be in the title or body. */
                 q?: components["parameters"]["IssueQueryParam"];
                 /** @description created and updated sort by time, comments by the number of comments. A text query sorts by relevance unless sort is given. */

@@ -42,7 +42,7 @@ func (l layer) hookKey() (repo, org *uuid.UUID) {
 }
 
 func webhookAPI(ctx context.Context, h db.Webhook) (api.Webhook, error) {
-	out := api.Webhook{Id: h.ID, Url: h.Url, Events: h.Events, Active: h.Active, Format: api.WebhookFormat(h.Format), CreatedAt: h.CreatedAt, UpdatedAt: h.UpdatedAt}
+	out := api.Webhook{Id: h.ID, Url: h.Url, Events: h.Events, Active: h.Active, Format: api.WebhookFormat(h.Format), Confidential: h.Confidential, CreatedAt: h.CreatedAt, UpdatedAt: h.UpdatedAt}
 	if h.CreatedBy != nil {
 		rs, err := refs(ctx, []uuid.UUID{*h.CreatedBy})
 		if err != nil {
@@ -51,6 +51,26 @@ func webhookAPI(ctx context.Context, h db.Webhook) (api.Webhook, error) {
 		out.CreatedBy = rs[*h.CreatedBy]
 	}
 	return out, nil
+}
+
+// confidentialHook refuses a change to a hook that sends confidential
+// issues, or making one, by a caller who may not read them: it could send
+// them anywhere. An org's hooks are its owners', who may on its repos;
+// which each repo's events go to one is checked as they are sent.
+func confidentialHook(ctx context.Context, l layer) error {
+	ok := l.rid != nil && slices.Contains(viewerPermissions(ctx), confidentialRead)
+	if l.rid == nil {
+		p, c := principalFrom(ctx), credentialFrom(ctx)
+		if c == nil || c.Perms == nil {
+			ok = p != nil && p.Kind != "agent"
+		} else {
+			ok = slices.Contains(c.Perms, confidentialRead)
+		}
+	}
+	if !ok {
+		return problem(http.StatusForbidden, "forbidden", "A webhook that sends confidential issues needs "+confidentialRead+" to set up or change.")
+	}
+	return nil
 }
 
 func hookURL(u string) error {
@@ -136,6 +156,11 @@ func (s *Server) createHook(ctx context.Context, l layer, b *api.CreateWebhook) 
 	if err := hookURL(b.Url); err != nil {
 		return api.Webhook{}, err
 	}
+	if b.Confidential {
+		if err := confidentialHook(ctx, l); err != nil {
+			return api.Webhook{}, err
+		}
+	}
 	secret := b.Secret
 	if secret == "" {
 		secret = newHookSecret()
@@ -157,10 +182,10 @@ func (s *Server) createHook(ctx context.Context, l layer, b *api.CreateWebhook) 
 		by = uuidPtr(p.ID)
 	}
 	if _, err := q(ctx).CreateWebhook(ctx, db.CreateWebhookParams{ID: id, EnterpriseID: l.eid, OrgID: ok, RepoID: rk, Url: b.Url,
-		Secret: sealed, Events: events, Active: active, Format: string(format), CreatedBy: by, At: s.now()}); err != nil {
+		Secret: sealed, Events: events, Active: active, Format: string(format), Confidential: b.Confidential, CreatedBy: by, At: s.now()}); err != nil {
 		return api.Webhook{}, internalError(err)
 	}
-	hookAudited(ctx, l, id, map[string]any{"url": b.Url, "events": events, "active": active, "format": format})
+	hookAudited(ctx, l, id, map[string]any{"url": b.Url, "events": events, "active": active, "format": format, "confidential": b.Confidential})
 	h, err := s.getHook(ctx, l, id)
 	if err != nil {
 		return api.Webhook{}, err
@@ -176,12 +201,21 @@ func (s *Server) updateHook(ctx context.Context, l layer, id uuid.UUID, b *api.U
 			return api.Webhook{}, err
 		}
 	}
-	if _, err := s.getHook(ctx, l, id); err != nil {
+	old, err := s.getHook(ctx, l, id)
+	if err != nil {
 		return api.Webhook{}, err
 	}
+	if old.Confidential || (b.Confidential != nil && *b.Confidential) {
+		if err := confidentialHook(ctx, l); err != nil {
+			return api.Webhook{}, err
+		}
+	}
 	rk, ok := l.hookKey()
-	arg := db.UpdateWebhookParams{ID: id, RepoID: rk, OrgID: ok, Url: b.Url, Active: b.Active, At: s.now()}
+	arg := db.UpdateWebhookParams{ID: id, RepoID: rk, OrgID: ok, Url: b.Url, Active: b.Active, Confidential: b.Confidential, At: s.now()}
 	detail := map[string]any{}
+	if b.Confidential != nil {
+		detail["confidential"] = *b.Confidential
+	}
 	if b.Url != nil {
 		detail["url"] = *b.Url
 	}

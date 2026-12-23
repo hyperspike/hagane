@@ -1,0 +1,509 @@
+package server_test
+
+import (
+	"fmt"
+	"io"
+	"net/http"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/hyperspike/hagane/client"
+	"github.com/hyperspike/hagane/internal/fixture"
+	"github.com/hyperspike/hagane/internal/specmeta"
+	"github.com/hyperspike/hagane/internal/webhook"
+)
+
+const secretWord = "xylophonic"
+
+// sweep calls every read operation of the spec as token, with the issue
+// numbers in place of {number}, and gives those whose answer has the word.
+func (h *harness) sweep(token string, numbers ...int64) []string {
+	h.t.Helper()
+	param := regexp.MustCompile(`\{(\w+)\}`)
+	known := map[string]string{"owner": "acme", "org": "acme", "repo": "site", "enterprise": "acme", "login": "dave", "username": "dave",
+		"branch": "main", "ref": "main", "sha": "main", "path": "README.md"}
+	var out []string
+	for id, op := range specmeta.Operations {
+		if op.Method != http.MethodGet {
+			continue
+		}
+		for _, n := range numbers {
+			path := param.ReplaceAllStringFunc(op.Path, func(p string) string {
+				p = strings.Trim(p, "{}")
+				if p == "number" {
+					return strconv.FormatInt(n, 10)
+				}
+				if v, ok := known[p]; ok {
+					return v
+				}
+				return "00000000-0000-4000-8000-000000000000"
+			})
+			for _, query := range []string{"", "?render=html", "?state=all", "?q=" + secretWord, "?q=is:confidential", "?confidential=true"} {
+				req, err := http.NewRequestWithContext(ctx, http.MethodGet, h.ts.URL+"/api/v1"+path+query, nil)
+				if err != nil {
+					h.t.Fatal(err)
+				}
+				if token != "" {
+					req.Header.Set("Authorization", "Bearer "+token)
+				}
+				res, err := http.DefaultClient.Do(req)
+				if err != nil {
+					h.t.Fatal(err)
+				}
+				b, err := io.ReadAll(res.Body)
+				_ = res.Body.Close()
+				if err != nil {
+					h.t.Fatal(err)
+				}
+				if strings.Contains(string(b), secretWord) && !slices.Contains(out, id) {
+					out = append(out, id)
+				}
+			}
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+func (h *harness) sees(c *client.ClientWithResponses, n int64) bool {
+	h.t.Helper()
+	r, err := c.GetIssueWithResponse(ctx, "acme", "site", n, nil)
+	if err != nil || (r.StatusCode() != 200 && r.StatusCode() != 404) {
+		h.t.Fatalf("get %d: %v %s", n, err, r.Body)
+	}
+	return r.StatusCode() == 200
+}
+
+func (h *harness) total(c *client.ClientWithResponses, q string) int {
+	h.t.Helper()
+	r, err := c.SearchIssuesWithResponse(ctx, &client.SearchIssuesParams{Q: q})
+	want(h.t, "search "+q, r, err, 200)
+	return r.JSON200.TotalCount
+}
+
+// TestConfidentialIssues: who sees one, through every read there is; who may
+// make one, or make it public; and what each does to what was already there.
+func TestConfidentialIssues(t *testing.T) {
+	h := newHarness(t)
+	alice, dave, carol := h.as(fixture.TokenAlice), h.as(fixture.TokenDave), h.as(fixture.TokenCarol)
+
+	// carol, an outsider, reports a hole in a public repo.
+	r, err := carol.CreateIssueWithResponse(ctx, "acme", "site", client.CreateIssue{Title: "A hole: " + secretWord,
+		Body: ptr("The " + secretWord + " is open."), Confidential: ptr(true)})
+	want(t, "carol reports", r, err, 201)
+	n := r.JSON201.Number
+	if !r.JSON201.Confidential || r.JSON201.ViewerCan.SetConfidential {
+		t.Fatalf("carol's report %+v", r.JSON201)
+	}
+	if a := h.srv.Last(t); strings.Contains(fmt.Sprintf("%+v", a), secretWord) {
+		t.Errorf("the audit log has the title: %+v", a)
+	}
+	cm, err := alice.CreateIssueCommentWithResponse(ctx, "acme", "site", n, client.IssueCommentBody{Body: "Indeed, " + secretWord})
+	want(t, "alice comments", cm, err, 201)
+	pub, err := dave.CreateIssueWithResponse(ctx, "acme", "site", client.CreateIssue{Title: "Ordinary", Body: ptr("Like #" + strconv.FormatInt(n, 10) + "?")})
+	want(t, "dave opens another", pub, err, 201)
+	about := pub.JSON201.Number
+	// A reference from the confidential issue, and one to it by who sees it.
+	ref, err := alice.CreateIssueCommentWithResponse(ctx, "acme", "site", n, client.IssueCommentBody{Body: "See #" + strconv.FormatInt(about, 10)})
+	want(t, "alice refers", ref, err, 201)
+	ref, err = alice.CreateIssueCommentWithResponse(ctx, "acme", "site", about, client.IssueCommentBody{Body: "Part of #" + strconv.FormatInt(n, 10)})
+	want(t, "alice refers back", ref, err, 201)
+
+	for who, token := range map[string]string{"dave": fixture.TokenDave, "anonymous": "", "bob, whose app has repo:read": fixture.TokenBobReadOnly} {
+		if got := h.sweep(token, n, about); len(got) != 0 {
+			t.Errorf("%s reads it from %v", who, got)
+		}
+	}
+	// The sweep finds it where it should be.
+	got := h.sweep(fixture.TokenAlice, n, about)
+	t.Logf("alice reads it from %v", got)
+	for _, op := range []string{"getIssue", "listIssues", "listIssueComments", "listIssueTimeline", "listRepoEvents", "searchIssues"} {
+		if !slices.Contains(got, op) {
+			t.Errorf("alice doesn't read it from %s, only %v", op, got)
+		}
+	}
+	if !h.sees(carol, n) || h.sees(dave, n) {
+		t.Error("carol sees her own; dave doesn't")
+	}
+	for _, q := range []string{secretWord, "is:confidential"} {
+		if a, c, d := h.total(alice, q), h.total(carol, q), h.total(dave, q); a != 1 || c != 1 || d != 0 {
+			t.Errorf("%q: alice finds %d, carol %d, dave %d", q, a, c, d)
+		}
+	}
+	// To dave its number is one nobody has.
+	x, err := dave.CreateIssueCommentWithResponse(ctx, "acme", "site", n, client.IssueCommentBody{Body: "hm"})
+	want(t, "dave comments", x, err, 404)
+	missing, _ := dave.GetIssueWithResponse(ctx, "acme", "site", n+1000, nil)
+	hidden, _ := dave.GetIssueWithResponse(ctx, "acme", "site", n, nil)
+	if a, b := strings.ReplaceAll(string(missing.Body), strconv.FormatInt(n+1000, 10), "N"), strings.ReplaceAll(string(hidden.Body), " "+strconv.FormatInt(n, 10)+".", " N."); a != b {
+		t.Errorf("a hidden issue answers %s, a missing one %s", b, a)
+	}
+
+	// Assigned, dave sees it; unassigned, no more, even by his own hand.
+	as, err := alice.AddIssueAssigneesWithResponse(ctx, "acme", "site", n, client.IssueAssigneeLogins{Assignees: []string{"dave"}})
+	want(t, "assign dave", as, err, 200)
+	if !h.sees(dave, n) || h.total(dave, secretWord) != 1 {
+		t.Error("dave, assigned, doesn't see it")
+	}
+	un, err := alice.RemoveIssueAssigneeWithResponse(ctx, "acme", "site", n, "dave")
+	want(t, "unassign dave", un, err, 200)
+	if h.sees(dave, n) {
+		t.Error("dave, unassigned, sees it")
+	}
+
+	// Only a triager who reads them all may publish one.
+	set := func(c *client.ClientWithResponses, n int64, v bool, status int) {
+		t.Helper()
+		r, err := c.UpdateIssueWithResponse(ctx, "acme", "site", n, client.UpdateIssue{Confidential: &v})
+		want(t, "set confidential", r, err, status)
+	}
+	set(carol, n, false, 403)
+	set(dave, n, false, 404)
+	// An edit made with the publishing keeps what it took out.
+	pr, err := alice.UpdateIssueWithResponse(ctx, "acme", "site", n, client.UpdateIssue{Confidential: ptr(false), Body: ptr("Fixed.")})
+	want(t, "alice publishes", pr, err, 200)
+	if !h.sees(dave, n) {
+		t.Error("dave doesn't see it once public")
+	}
+	ev, err := dave.ListRepoEventsWithResponse(ctx, "acme", "site", nil)
+	want(t, "events", ev, err, 200)
+	if strings.Contains(string(ev.Body), "is open.") || !strings.Contains(string(ev.Body), "issue.made_public") {
+		t.Errorf("dave's events: %s", ev.Body)
+	}
+
+	// Made confidential, its past goes with it.
+	o, err := dave.CreateIssueWithResponse(ctx, "acme", "site", client.CreateIssue{Title: "Oops " + secretWord + "2"})
+	want(t, "dave posts a secret", o, err, 201)
+	set(carol, o.JSON201.Number, true, 403)
+	set(dave, o.JSON201.Number, true, 200)
+	ev, err = carol.ListRepoEventsWithResponse(ctx, "acme", "site", nil)
+	want(t, "events", ev, err, 200)
+	if h.sees(carol, o.JSON201.Number) || strings.Contains(string(ev.Body), secretWord+"2") || h.total(carol, secretWord+"2") != 0 {
+		t.Error("carol still finds what dave hid")
+	}
+	set(dave, o.JSON201.Number, false, 403)
+}
+
+// TestConfidentialNarrowed: an agent, and a token that doesn't name the
+// permission, don't get it from whom they act for.
+func TestConfidentialNarrowed(t *testing.T) {
+	h := newHarness(t)
+	bob, agent := h.as(fixture.TokenBob), h.as(fixture.TokenAgentBob)
+	if _, err := h.srv.DB.Super.Exec(ctx, `INSERT INTO credentials (principal_id, kind, secret_hash, permissions) VALUES
+		($1, 'token', $2, $3), ($1, 'token', $4, $5), ($6, 'token', $7, $5)`, fixture.Bob, fixture.Hash("bob-issues"), specmeta.Scopes["issues:write"],
+		fixture.Hash("bob-confidential"), append(slices.Clone(specmeta.Scopes["issues:write"]), specmeta.Scopes["issues:confidential"]...),
+		fixture.AgentBob, fixture.Hash("agent-confidential")); err != nil {
+		t.Fatal(err)
+	}
+	r, err := bob.CreateIssueWithResponse(ctx, "acme", "widgets", client.CreateIssue{Title: "Hush", Confidential: ptr(true)})
+	want(t, "bob opens one", r, err, 201)
+	for name, c := range map[string]struct {
+		c      *client.ClientWithResponses
+		status int
+	}{"bob": {bob, 200}, "his agent": {agent, 404}, "issues:write": {h.as("bob-issues"), 404},
+		"issues:confidential": {h.as("bob-confidential"), 200}, "an agent whose token names it": {h.as("agent-confidential"), 200}} {
+		g, err := c.c.GetIssueWithResponse(ctx, "acme", "widgets", r.JSON201.Number, nil)
+		want(t, name, g, err, c.status)
+	}
+	// Such a token can't make one either: it couldn't see it.
+	n, err := h.as("bob-issues").CreateIssueWithResponse(ctx, "acme", "widgets", client.CreateIssue{Title: "x", Confidential: ptr(true)})
+	want(t, "a narrow token opens one", n, err, 403)
+	// The agent sees the one it writes, and so does its human.
+	a, err := agent.CreateIssueWithResponse(ctx, "acme", "widgets", client.CreateIssue{Title: "Found", Confidential: ptr(true)})
+	want(t, "the agent opens one", a, err, 201)
+	g, err := agent.GetIssueWithResponse(ctx, "acme", "widgets", a.JSON201.Number, nil)
+	want(t, "the agent reads it", g, err, 200)
+}
+
+// TestConfidentialAssigneeLeaves: an assignee without the permission takes
+// themselves off, and that works though they can't see it after.
+func TestConfidentialAssigneeLeaves(t *testing.T) {
+	h := newHarness(t)
+	alice, dave := h.as(fixture.TokenAlice), h.as(fixture.TokenDave)
+	r, err := alice.CreateIssueWithResponse(ctx, "acme", "site", client.CreateIssue{Title: "Hush", Confidential: ptr(true), Assignees: &[]string{"dave"}})
+	want(t, "open", r, err, 201)
+	if _, err := h.srv.DB.Super.Exec(ctx, `WITH x AS (INSERT INTO roles (enterprise_id, level, name) VALUES ($1, 'repo', 'triager') RETURNING id),
+		p AS (INSERT INTO role_permissions (role_id, permission) SELECT id, unnest(ARRAY['repo.metadata.read', 'repo.issues.read', 'repo.issues.create', 'repo.issues.triage']) FROM x)
+		INSERT INTO repo_grants (repo_id, principal_id, role_id) SELECT $2, $3, id FROM x`, fixture.EnterpriseAcme, fixture.RepoSite, fixture.Dave); err != nil {
+		t.Fatal(err)
+	}
+	u, err := dave.RemoveIssueAssigneeWithResponse(ctx, "acme", "site", r.JSON201.Number, "dave")
+	want(t, "dave leaves", u, err, 200)
+	if h.sees(dave, r.JSON201.Number) {
+		t.Error("dave still sees it")
+	}
+	// Nor may such a triager hide what they'd lose sight of.
+	o, err := alice.CreateIssueWithResponse(ctx, "acme", "site", client.CreateIssue{Title: "Plain"})
+	want(t, "open", o, err, 201)
+	c, err := dave.UpdateIssueWithResponse(ctx, "acme", "site", o.JSON201.Number, client.UpdateIssue{Confidential: ptr(true)})
+	want(t, "hide", c, err, 403)
+}
+
+// TestConfidentialWebhooks: a hook gets confidential issues' events only
+// when it asks; one queued before the issue became confidential isn't sent.
+func TestConfidentialWebhooks(t *testing.T) {
+	h := newHarness(t)
+	alice := h.as(fixture.TokenAlice)
+	rcv := newReceiver(t)
+	now := fixture.Now
+	w := webhook.New(h.srv.DB.App, webhook.Options{HTTP: rcv.Client(), Secrets: h.srv.Secrets, Now: func() time.Time { return now }})
+	tick := func() {
+		t.Helper()
+		if _, err := w.Tick(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	hook := func(path string, conf bool) client.Webhook {
+		t.Helper()
+		r, err := alice.CreateRepoWebhookWithResponse(ctx, "acme", "site", client.CreateWebhook{Url: rcv.URL + path, Events: []string{"issue.*"}, Confidential: &conf})
+		want(t, "hook "+path, r, err, 201)
+		return *r.JSON201
+	}
+	plain, _ := hook("/plain", false), hook("/asked", true)
+	tick()
+	open := func(conf bool) int64 {
+		t.Helper()
+		r, err := alice.CreateIssueWithResponse(ctx, "acme", "site", client.CreateIssue{Title: secretWord, Confidential: &conf})
+		want(t, "open", r, err, 201)
+		return r.JSON201.Number
+	}
+	open(true)
+	tick()
+	if p, a := rcv.take("/plain"), rcv.take("/asked"); len(p) != 0 || len(a) != 1 {
+		t.Fatalf("plain got %d, asked %d", len(p), len(a))
+	}
+	n := open(false)
+	tick()
+	if p := rcv.take("/plain"); len(p) != 1 {
+		t.Fatalf("plain got %d of a public issue", len(p))
+	}
+	u, err := alice.UpdateIssueWithResponse(ctx, "acme", "site", n, client.UpdateIssue{Confidential: ptr(true)})
+	want(t, "hide", u, err, 200)
+	ds, err := alice.ListRepoWebhookDeliveriesWithResponse(ctx, "acme", "site", plain.Id, nil)
+	want(t, "deliveries", ds, err, 200)
+	rd, err := alice.RedeliverRepoWebhookDeliveryWithResponse(ctx, "acme", "site", plain.Id, ds.JSON200.Items[0].Id)
+	want(t, "redeliver", rd, err, 200)
+	now = now.Add(time.Hour)
+	tick()
+	if p := rcv.take("/plain"); len(p) != 0 {
+		t.Errorf("plain was redelivered %s", p[0].body)
+	}
+}
+
+// TestConfidentialNotifications: only those who see a confidential issue are
+// told of it, and one who no longer does loses it from the inbox.
+func TestConfidentialNotifications(t *testing.T) {
+	h := newInboxHarness(t)
+	alice, bob, carol, dave := h.as(fixture.TokenAlice), h.as(fixture.TokenBob), h.as(fixture.TokenCarol), h.as(fixture.TokenDave)
+	count := func(c *client.ClientWithResponses) int {
+		t.Helper()
+		h.notify()
+		r, err := c.CountNotificationsWithResponse(ctx)
+		want(t, "count", r, err, 200)
+		return int(r.JSON200.Unread)
+	}
+	set := func(n int64, conf bool) {
+		t.Helper()
+		r, err := alice.UpdateIssueWithResponse(ctx, "acme", "site", n, client.UpdateIssue{Confidential: &conf})
+		want(t, "set confidential", r, err, 200)
+	}
+
+	// Naming someone, or their watching the repo, doesn't let them in; its
+	// author hears without the permission.
+	h.watch(dave, "site", client.RepoWatching)
+	r, err := carol.CreateIssueWithResponse(ctx, "acme", "site", client.CreateIssue{Title: secretWord, Body: ptr("@bob @dave @alice"), Confidential: ptr(true)})
+	want(t, "open", r, err, 201)
+	n := r.JSON201.Number
+	at := fmt.Sprintf("site#%d", n)
+	h.check("alice holds the permission", alice, at+" mention issue.opened by carol")
+	h.check("bob is only named", bob)
+	h.check("dave only watches", dave)
+	h.comment(alice, "site", n, "@dave look")
+	h.check("carol wrote it", carol, at+" author issue_comment.created by alice")
+	h.check("dave is named in a comment", dave)
+
+	// Assigned, dave sees it and is told; then no longer.
+	as, err := alice.AddIssueAssigneesWithResponse(ctx, "acme", "site", n, client.IssueAssigneeLogins{Assignees: []string{"dave"}})
+	want(t, "assign", as, err, 200)
+	if l := h.list(dave, client.ListUnread); len(l) != 1 || l[0].Number != n || count(dave) != 1 {
+		t.Errorf("dave, assigned, has %+v", l)
+	}
+	un, err := alice.RemoveIssueAssigneeWithResponse(ctx, "acme", "site", n, "dave")
+	want(t, "unassign", un, err, 200)
+	if l := h.list(dave, client.ListInbox); len(l) != 0 || count(dave) != 0 {
+		t.Errorf("dave, unassigned, still has %+v", l)
+	}
+
+	// Nobody was told behind the scenes: once it is public, bob, only named
+	// while it was hidden, still has nothing.
+	set(n, false)
+	if l := h.list(bob, client.ListInbox); len(l) != 0 {
+		t.Errorf("bob was told of a confidential issue: %+v", l)
+	}
+	set(n, true)
+
+	// One made confidential leaves the inboxes of those it is hidden from,
+	// and comes back with it.
+	pub := h.issue(alice, "site", "Hello", "@dave")
+	if count(dave) != 1 {
+		t.Error("dave wasn't told of a public issue")
+	}
+	set(pub, true)
+	if l := h.list(dave, client.ListInbox); len(l) != 0 || count(dave) != 0 {
+		t.Errorf("dave still has the hidden %+v", l)
+	}
+	set(pub, false)
+	if count(dave) != 1 {
+		t.Error("dave didn't get it back")
+	}
+}
+
+// checkedFunctions are the SECURITY DEFINER functions that read issues, their
+// comments or timelines past row security, and why each is safe: "checks"
+// when it asks whether the caller sees a confidential issue. One that isn't
+// here fails TestConfidentialFunctions: make the check, or say why not.
+var checkedFunctions = map[string]string{
+	"hagane_sees_issue":          "checks",
+	"hagane_hide_issue_events":   "checks",
+	"hagane_ref_links":           "checks",
+	"hagane_set_issue_refs":      "checks",
+	"hagane_issue_referrers":     "checks",
+	"hagane_closing_links":       "checks",
+	"hagane_close_issues":        "checks",
+	"hagane_search_issues":       "checks",
+	"hagane_webhook_context":     "checks",
+	"hagane_reads_thread":        "checks",
+	"hagane_notify":              "a worker's: tells only those hagane_reads_thread lets",
+	"hagane_worker_close_issues": "a worker's: gives a count, and events their permission",
+	"hagane_search_docs":         "a worker's: indexes the flag, which searches check",
+	"hagane_search_scan":         "a worker's: ids",
+	"hagane_search_changed":      "a trigger",
+	"hagane_issues_changed":      "a worker's: what it embeds is checked by hagane_search_issues",
+	"hagane_issue_comment_count": "a trigger",
+	"hagane_ref_targets":         "not hagane_app's to call: its callers check",
+	"hagane_pull_closing":        "not hagane_app's to call: its callers check",
+	"hagane_actions_actor":       "pull requests only",
+	"hagane_actions_contributed": "pull requests only",
+	"hagane_actions_merge_group": "pull requests only",
+	"hagane_auto_merge_cancel":   "pull requests only",
+	"hagane_auto_merge_due":      "pull requests only",
+	"hagane_pull_merged_outside": "pull requests only",
+	"hagane_pull_restack_queue":  "pull requests only",
+	"hagane_pull_synchronize":    "pull requests only",
+	"hagane_push_pulls":          "pull requests only",
+	"hagane_queue_batch":         "pull requests only",
+	"hagane_queue_land":          "pull requests only",
+	"hagane_queue_remove":        "pull requests only",
+	"hagane_queue_state":         "pull requests only",
+	"hagane_rename_pull_refs":    "pull requests only",
+	"hagane_restack_due":         "pull requests only",
+}
+
+func TestConfidentialFunctions(t *testing.T) {
+	h := newHarness(t)
+	rows, err := h.srv.DB.Super.Query(ctx, `SELECT p.proname, p.prosrc FROM pg_proc p
+		WHERE p.pronamespace = 'public'::regnamespace AND p.prosecdef AND p.prosrc ~ '(^|[^.\w])(issues|issue_comments|issue_events)\y'`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	seen := map[string]bool{}
+	for rows.Next() {
+		var name, src string
+		if err := rows.Scan(&name, &src); err != nil {
+			t.Fatal(err)
+		}
+		seen[name] = true
+		why, ok := checkedFunctions[name]
+		switch {
+		case !ok:
+			t.Errorf("%s reads issues past row security: check confidential ones, and list it here", name)
+		case why == "checks" && !strings.Contains(src, "confidential") && !strings.Contains(src, "hagane_sees_issue"):
+			t.Errorf("%s is listed as checking, and doesn't", name)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	for name := range checkedFunctions {
+		if !seen[name] {
+			t.Errorf("%s is listed, and doesn't read issues", name)
+		}
+	}
+}
+
+// TestConfidentialIndex: the word index counts a confidential issue only for
+// those who see it, as Postgres does.
+func TestConfidentialIndex(t *testing.T) {
+	h := newIndexHarness(t, 1)
+	h.sync()
+	alice, dave, carol, agent := h.as(fixture.TokenAlice), h.as(fixture.TokenDave), h.as(fixture.TokenCarol), h.as(fixture.TokenAgentBob)
+	open := func(c *client.ClientWithResponses, conf bool) int64 {
+		t.Helper()
+		r, err := c.CreateIssueWithResponse(ctx, "acme", "site", client.CreateIssue{Title: secretWord, Confidential: &conf})
+		want(t, "open", r, err, 201)
+		return r.JSON201.Number
+	}
+	n := open(carol, true)
+	open(agent, true)
+	pub := open(dave, false)
+	check := func(when string, wants map[string]int) {
+		t.Helper()
+		h.sync()
+		before := h.ix.answered.Load()
+		for who, token := range map[string]string{"alice": fixture.TokenAlice, "bob": fixture.TokenBob, "carol": fixture.TokenCarol,
+			"dave": fixture.TokenDave, "agent": fixture.TokenAgentBob, "anonymous": ""} {
+			if got := h.total(h.as(token), secretWord); got != wants[who] {
+				t.Errorf("%s: %s finds %d, want %d", when, who, got, wants[who])
+			}
+		}
+		if h.ix.answered.Load() == before {
+			t.Fatal("the index answered nothing")
+		}
+	}
+	check("opened", map[string]int{"alice": 3, "bob": 2, "carol": 2, "dave": 1, "agent": 2, "anonymous": 1})
+	if got := h.total(alice, "is:confidential"); got != 2 {
+		t.Errorf("alice finds %d confidential", got)
+	}
+	as, err := alice.AddIssueAssigneesWithResponse(ctx, "acme", "site", n, client.IssueAssigneeLogins{Assignees: []string{"dave"}})
+	want(t, "assign", as, err, 200)
+	hide, err := alice.UpdateIssueWithResponse(ctx, "acme", "site", pub, client.UpdateIssue{Confidential: ptr(true)})
+	want(t, "hide", hide, err, 200)
+	check("assigned and hidden", map[string]int{"alice": 3, "bob": 1, "carol": 1, "dave": 2, "agent": 1, "anonymous": 0})
+}
+
+// TestConfidentialClosing: a commit or a pull request that names a
+// confidential issue closes it only as someone who sees it.
+func TestConfidentialClosing(t *testing.T) {
+	h := newHarness(t)
+	alice := h.as(fixture.TokenAlice)
+	r, err := alice.CreateIssueWithResponse(ctx, "acme", "site", client.CreateIssue{Title: "Hush", Confidential: ptr(true)})
+	want(t, "open", r, err, 201)
+	if _, err := h.srv.DB.Super.Exec(ctx, `WITH x AS (INSERT INTO roles (enterprise_id, level, name) VALUES ($1, 'repo', 'triager') RETURNING id),
+		p AS (INSERT INTO role_permissions (role_id, permission) SELECT id, unnest(ARRAY['repo.metadata.read', 'repo.issues.read', 'repo.issues.create', 'repo.issues.triage']) FROM x)
+		INSERT INTO repo_grants (repo_id, principal_id, role_id) SELECT $2, $3, id FROM x`, fixture.EnterpriseAcme, fixture.RepoSite, fixture.Dave); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		who    string
+		closed int
+	}{{fixture.Dave, 0}, {fixture.Alice, 1}} {
+		var n int
+		if err := h.srv.DB.App.QueryRow(ctx, `SELECT hagane_worker_close_issues($1, NULL, $2, ARRAY[$3::bigint], '{"commit": "abc"}', 'push', $4)`,
+			c.who, fixture.RepoSite, r.JSON201.Number, fixture.Now).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		if n != c.closed {
+			t.Errorf("%s closed %d, want %d", c.who, n, c.closed)
+		}
+	}
+	ev, err := h.as(fixture.TokenDave).ListRepoEventsWithResponse(ctx, "acme", "site", nil)
+	want(t, "events", ev, err, 200)
+	if len(ev.JSON200.Items) != 0 {
+		t.Errorf("dave reads %s", ev.Body)
+	}
+}

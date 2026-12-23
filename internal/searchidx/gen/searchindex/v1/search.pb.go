@@ -94,6 +94,8 @@ type IssueQuery struct {
 	Labels        []string               `protobuf:"bytes,8,rep,name=labels,proto3" json:"labels,omitempty"` // lowercase, all of them
 	Sort          string                 `protobuf:"bytes,9,opt,name=sort,proto3" json:"sort,omitempty"`     // best-match, created, updated or comments
 	Descending    bool                   `protobuf:"varint,10,opt,name=descending,proto3" json:"descending,omitempty"`
+	Confidential  *bool                  `protobuf:"varint,11,opt,name=confidential,proto3,oneof" json:"confidential,omitempty"`
+	Viewer        []byte                 `protobuf:"bytes,12,opt,name=viewer,proto3" json:"viewer,omitempty"` // who asks, for author_repos and assignee_repos
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -198,15 +200,34 @@ func (x *IssueQuery) GetDescending() bool {
 	return false
 }
 
+func (x *IssueQuery) GetConfidential() bool {
+	if x != nil && x.Confidential != nil {
+		return *x.Confidential
+	}
+	return false
+}
+
+func (x *IssueQuery) GetViewer() []byte {
+	if x != nil {
+		return x.Viewer
+	}
+	return nil
+}
+
 // ShardScope is a shard to search, and where in it the request may look.
 type ShardScope struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Shard         int32                  `protobuf:"varint,1,opt,name=shard,proto3" json:"shard,omitempty"`
-	Epoch         int64                  `protobuf:"varint,2,opt,name=epoch,proto3" json:"epoch,omitempty"`                         // the claim the caller saw
-	Repos         [][]byte               `protobuf:"bytes,3,rep,name=repos,proto3" json:"repos,omitempty"`                          // whose issues may be read
-	PullRepos     [][]byte               `protobuf:"bytes,4,rep,name=pull_repos,json=pullRepos,proto3" json:"pull_repos,omitempty"` // and whose pull requests
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	Shard     int32                  `protobuf:"varint,1,opt,name=shard,proto3" json:"shard,omitempty"`
+	Epoch     int64                  `protobuf:"varint,2,opt,name=epoch,proto3" json:"epoch,omitempty"`                         // the claim the caller saw
+	Repos     [][]byte               `protobuf:"bytes,3,rep,name=repos,proto3" json:"repos,omitempty"`                          // whose issues may be read
+	PullRepos [][]byte               `protobuf:"bytes,4,rep,name=pull_repos,json=pullRepos,proto3" json:"pull_repos,omitempty"` // and whose pull requests
+	// Whose confidential issues may be read: all of them, those the viewer
+	// wrote, and those assigned to them. In none, no confidential issue is.
+	ConfidentialRepos [][]byte `protobuf:"bytes,5,rep,name=confidential_repos,json=confidentialRepos,proto3" json:"confidential_repos,omitempty"`
+	AuthorRepos       [][]byte `protobuf:"bytes,6,rep,name=author_repos,json=authorRepos,proto3" json:"author_repos,omitempty"`
+	AssigneeRepos     [][]byte `protobuf:"bytes,7,rep,name=assignee_repos,json=assigneeRepos,proto3" json:"assignee_repos,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *ShardScope) Reset() {
@@ -263,6 +284,27 @@ func (x *ShardScope) GetRepos() [][]byte {
 func (x *ShardScope) GetPullRepos() [][]byte {
 	if x != nil {
 		return x.PullRepos
+	}
+	return nil
+}
+
+func (x *ShardScope) GetConfidentialRepos() [][]byte {
+	if x != nil {
+		return x.ConfidentialRepos
+	}
+	return nil
+}
+
+func (x *ShardScope) GetAuthorRepos() [][]byte {
+	if x != nil {
+		return x.AuthorRepos
+	}
+	return nil
+}
+
+func (x *ShardScope) GetAssigneeRepos() [][]byte {
+	if x != nil {
+		return x.AssigneeRepos
 	}
 	return nil
 }
@@ -474,7 +516,7 @@ const file_searchindex_v1_search_proto_rawDesc = "" +
 	"\x13SearchIssuesRequest\x120\n" +
 	"\x05query\x18\x01 \x01(\v2\x1a.searchindex.v1.IssueQueryR\x05query\x122\n" +
 	"\x06shards\x18\x02 \x03(\v2\x1a.searchindex.v1.ShardScopeR\x06shards\x12\x14\n" +
-	"\x05limit\x18\x03 \x01(\x05R\x05limit\"\x97\x02\n" +
+	"\x05limit\x18\x03 \x01(\x05R\x05limit\"\xe9\x02\n" +
 	"\n" +
 	"IssueQuery\x12\x12\n" +
 	"\x04text\x18\x01 \x01(\tR\x04text\x12\x12\n" +
@@ -489,16 +531,22 @@ const file_searchindex_v1_search_proto_rawDesc = "" +
 	"\n" +
 	"descending\x18\n" +
 	" \x01(\bR\n" +
-	"descendingB\t\n" +
+	"descending\x12'\n" +
+	"\fconfidential\x18\v \x01(\bH\x02R\fconfidential\x88\x01\x01\x12\x16\n" +
+	"\x06viewer\x18\f \x01(\fR\x06viewerB\t\n" +
 	"\a_mergedB\b\n" +
-	"\x06_draft\"m\n" +
+	"\x06_draftB\x0f\n" +
+	"\r_confidential\"\xe6\x01\n" +
 	"\n" +
 	"ShardScope\x12\x14\n" +
 	"\x05shard\x18\x01 \x01(\x05R\x05shard\x12\x14\n" +
 	"\x05epoch\x18\x02 \x01(\x03R\x05epoch\x12\x14\n" +
 	"\x05repos\x18\x03 \x03(\fR\x05repos\x12\x1d\n" +
 	"\n" +
-	"pull_repos\x18\x04 \x03(\fR\tpullRepos\"I\n" +
+	"pull_repos\x18\x04 \x03(\fR\tpullRepos\x12-\n" +
+	"\x12confidential_repos\x18\x05 \x03(\fR\x11confidentialRepos\x12!\n" +
+	"\fauthor_repos\x18\x06 \x03(\fR\vauthorRepos\x12%\n" +
+	"\x0eassignee_repos\x18\a \x03(\fR\rassigneeRepos\"I\n" +
 	"\x14SearchIssuesResponse\x121\n" +
 	"\x06shards\x18\x01 \x03(\v2\x19.searchindex.v1.ShardHitsR\x06shards\"\x82\x01\n" +
 	"\tShardHits\x12\x14\n" +

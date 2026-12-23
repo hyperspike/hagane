@@ -212,7 +212,7 @@ func login(ctx context.Context, l string) (*uuid.UUID, error) {
 func (pgSearch) Issues(ctx context.Context, sq search.Issues, p search.Page) (search.Hits, error) {
 	arg := db.SearchIssuesParams{Text: sq.Text, Kind: sq.Kind, State: sq.State, Merged: sq.Merged, Draft: sq.Draft,
 		Repos: []string{}, Orgs: lowerAll(sq.Orgs), Labels: lowerAll(sq.Labels), Sort: sq.Sort, Descending: sq.Desc,
-		Off: int32(p.Offset), Lim: int32(p.Limit), OnlyIds: sq.Only}
+		Off: int32(p.Offset), Lim: int32(p.Limit), OnlyIds: sq.Only, Confidential: sq.Confidential}
 	if sq.Only != nil && len(sq.Only) == 0 {
 		return search.Hits{}, nil
 	}

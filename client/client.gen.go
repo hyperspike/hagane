@@ -1824,6 +1824,8 @@ const (
 	TimelineLabeled               TimelineItemKind = "labeled"
 	TimelineLineCommented         TimelineItemKind = "line_commented"
 	TimelineLocked                TimelineItemKind = "locked"
+	TimelineMadeConfidential      TimelineItemKind = "made_confidential"
+	TimelineMadePublic            TimelineItemKind = "made_public"
 	TimelineMerged                TimelineItemKind = "merged"
 	TimelineMilestoned            TimelineItemKind = "milestoned"
 	TimelineReadyForReview        TimelineItemKind = "ready_for_review"
@@ -1869,6 +1871,10 @@ func (e TimelineItemKind) Valid() bool {
 	case TimelineLineCommented:
 		return true
 	case TimelineLocked:
+		return true
+	case TimelineMadeConfidential:
+		return true
+	case TimelineMadePublic:
 		return true
 	case TimelineMerged:
 		return true
@@ -3972,6 +3978,9 @@ type CreateIssue struct {
 	Assignees *[]string `json:"assignees,omitempty"`
 	Body      *string   `json:"body,omitempty"`
 
+	// Confidential Open it as confidential. Anyone who may open an issue may; a token needs issues:confidential.
+	Confidential *bool `json:"confidential,omitempty"`
+
 	// Labels Label names. Needs repo.issues.triage, like assignees and milestone: without it they are refused (403), never dropped.
 	Labels    *[]string           `json:"labels,omitempty"`
 	Milestone *openapi_types.UUID `json:"milestone,omitempty"`
@@ -4203,8 +4212,11 @@ type CreateUserToken struct {
 
 // CreateWebhook defines model for CreateWebhook.
 type CreateWebhook struct {
-	Active *bool    `json:"active,omitempty"`
-	Events []string `json:"events"`
+	Active *bool `json:"active,omitempty"`
+
+	// Confidential Send confidential issues' events too. Off, they are left out. Setting it, or changing a hook that has it, takes repo.issues.confidential.read on the repo.
+	Confidential *bool    `json:"confidential,omitempty"`
+	Events       []string `json:"events"`
 
 	// Format What a delivery is. hagane: the event, as listed by the API. github or gitea: the same event as GitHub's or Gitea's webhook, with its headers, for tools that read those. Events they have no equivalent of (labels, milestones, review threads, the repo's own settings and so on) aren't delivered. Ids are numbers derived from Hagane's.
 	Format *WebhookFormat `json:"format,omitempty"`
@@ -4337,7 +4349,8 @@ type Event struct {
 	// Type issue.opened, issue.edited, issue.closed, issue.reopened,
 	// issue.deleted, issue.labeled, issue.unlabeled, issue.assigned,
 	// issue.unassigned, issue.milestoned, issue.demilestoned,
-	// issue.locked, issue.unlocked, issue_comment.created,
+	// issue.locked, issue.unlocked, issue.made_confidential,
+	// issue.made_public, issue_comment.created,
 	// issue_comment.edited, issue_comment.deleted, and likewise for
 	// pull requests, reviews, pushes and the rest. Changes to a repo are
 	// repo.created, repo.forked, repo.renamed, repo.transferred,
@@ -5812,8 +5825,11 @@ type Issue struct {
 	ClosedBy *PrincipalRef `json:"closed_by,omitempty"`
 
 	// ClosingPulls Open pull requests that close it when they merge, that you can read. Only from getIssue.
-	ClosingPulls *[]IssueLink       `json:"closing_pulls,omitempty"`
-	Comments     int                `json:"comments"`
+	ClosingPulls *[]IssueLink `json:"closing_pulls,omitempty"`
+	Comments     int          `json:"comments"`
+
+	// Confidential Only its author, its assignees and those with repo.issues.confidential.read see it. To the rest it does not exist.
+	Confidential bool               `json:"confidential"`
 	CreatedAt    time.Time          `json:"created_at"`
 	Id           openapi_types.UUID `json:"id"`
 	Labels       []Label            `json:"labels"`
@@ -5845,6 +5861,9 @@ type Issue struct {
 
 		// Edit Change the title and body.
 		Edit bool `json:"edit"`
+
+		// SetConfidential Make it confidential or, when it is, public.
+		SetConfidential bool `json:"set_confidential"`
 
 		// Triage Labels, assignees, milestone and the lock.
 		Triage bool `json:"triage"`
@@ -5916,10 +5935,11 @@ type IssuePage struct {
 // IssueSearchHit An issue or pull request that matched. getIssue (or getPull) at the same number has the rest.
 type IssueSearchHit struct {
 	// Author Who did something. Absent fields are empty, as for a principal that was purged (login "ghost").
-	Author    *PrincipalRef `json:"author,omitempty"`
-	ClosedAt  *time.Time    `json:"closed_at"`
-	Comments  int           `json:"comments"`
-	CreatedAt time.Time     `json:"created_at"`
+	Author       *PrincipalRef `json:"author,omitempty"`
+	ClosedAt     *time.Time    `json:"closed_at"`
+	Comments     int           `json:"comments"`
+	Confidential bool          `json:"confidential"`
+	CreatedAt    time.Time     `json:"created_at"`
 
 	// Draft Set on a pull request that is a draft.
 	Draft *bool              `json:"draft,omitempty"`
@@ -7590,7 +7610,7 @@ type TierThresholdsFrom struct {
 // closed and reopened (state_reason), renamed (from, to), labeled and
 // unlabeled (label: name, color), assigned and unassigned (assignee:
 // login), milestoned and demilestoned (milestone: title), locked
-// (reason) and unlocked. On a pull request, line_commented is a new
+// (reason) and unlocked, made_confidential and made_public. On a pull request, line_commented is a new
 // line-comment thread started outside a review: data comment_id, path,
 // line (start_line for a range), side and commit_sha; read the thread
 // with listPullReviewComments. restacked is a pull request moved off
@@ -7800,12 +7820,15 @@ type UpdateGraphSettings struct {
 	StyleFindings     *bool `json:"style_findings,omitempty"`
 }
 
-// UpdateIssue Title and body: the author, while the issue is unlocked, or a triager. State: the author or a triager. Milestone: a triager.
+// UpdateIssue Title and body: the author, while the issue is unlocked, or a triager. State: the author or a triager. Milestone: a triager. Confidential: the author or a triager may make it so; making it public takes a triager with repo.issues.confidential.read.
 type UpdateIssue struct {
-	Body           *string             `json:"body,omitempty"`
-	ClearMilestone *bool               `json:"clear_milestone,omitempty"`
-	Milestone      *openapi_types.UUID `json:"milestone,omitempty"`
-	State          *IssueState         `json:"state,omitempty"`
+	Body           *string `json:"body,omitempty"`
+	ClearMilestone *bool   `json:"clear_milestone,omitempty"`
+
+	// Confidential Not on a pull request. Webhooks and emails already sent are not taken back.
+	Confidential *bool               `json:"confidential,omitempty"`
+	Milestone    *openapi_types.UUID `json:"milestone,omitempty"`
+	State        *IssueState         `json:"state,omitempty"`
 
 	// StateReason With state closed (default completed).
 	StateReason *UpdateIssueStateReason `json:"state_reason,omitempty"`
@@ -7927,9 +7950,12 @@ type UpdateTrustDomain struct {
 
 // UpdateWebhook defines model for UpdateWebhook.
 type UpdateWebhook struct {
-	Active *bool          `json:"active,omitempty"`
-	Events *[]string      `json:"events,omitempty"`
-	Format *WebhookFormat `json:"format,omitempty"`
+	Active *bool `json:"active,omitempty"`
+
+	// Confidential Send confidential issues' events too. Off, they are left out. Setting it, or changing a hook that has it, takes repo.issues.confidential.read on the repo.
+	Confidential *bool          `json:"confidential,omitempty"`
+	Events       *[]string      `json:"events,omitempty"`
+	Format       *WebhookFormat `json:"format,omitempty"`
 
 	// RotateSecret A new secret, returned once in the response.
 	RotateSecret *bool   `json:"rotate_secret,omitempty"`
@@ -7960,8 +7986,11 @@ type Visibility string
 
 // Webhook defines model for Webhook.
 type Webhook struct {
-	Active    bool      `json:"active"`
-	CreatedAt time.Time `json:"created_at"`
+	Active bool `json:"active"`
+
+	// Confidential Send confidential issues' events too. Off, they are left out. Setting it, or changing a hook that has it, takes repo.issues.confidential.read on the repo.
+	Confidential bool      `json:"confidential"`
+	CreatedAt    time.Time `json:"created_at"`
 
 	// CreatedBy Who did something. Absent fields are empty, as for a principal that was purged (login "ghost").
 	CreatedBy *PrincipalRef `json:"created_by,omitempty"`
@@ -8313,6 +8342,9 @@ type IssueAuthorFilterParam = string
 
 // IssueCommentIDParam defines model for IssueCommentIDParam.
 type IssueCommentIDParam = openapi_types.UUID
+
+// IssueConfidentialFilterParam defines model for IssueConfidentialFilterParam.
+type IssueConfidentialFilterParam = bool
 
 // IssueLabelsFilterParam defines model for IssueLabelsFilterParam.
 type IssueLabelsFilterParam = string
@@ -9544,6 +9576,9 @@ type ListIssuesParams struct {
 
 	// Author The author's login.
 	Author *IssueAuthorFilterParam `form:"author,omitempty" json:"author,omitempty"`
+
+	// Confidential Only confidential issues (true), or only the others (false).
+	Confidential *IssueConfidentialFilterParam `form:"confidential,omitempty" json:"confidential,omitempty"`
 
 	// Q Words that must be in the title or body.
 	Q *IssueQueryParam `form:"q,omitempty" json:"q,omitempty"`
@@ -37370,6 +37405,18 @@ func NewListIssuesRequest(server string, owner OwnerParam, repo RepoParam, param
 		if params.Author != nil {
 
 			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "author", *params.Author, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Confidential != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "confidential", *params.Confidential, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
 				return nil, err
 			} else {
 				for _, qp := range strings.Split(queryFrag, "&") {

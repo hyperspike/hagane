@@ -337,26 +337,27 @@ type IdpGroupMember struct {
 }
 
 type Issue struct {
-	ID          uuid.UUID
-	RepoID      uuid.UUID
-	Number      int64
-	Kind        string
-	Title       string
-	Body        string
-	State       string
-	StateReason *string
-	AuthorID    *uuid.UUID
-	OnBehalfOf  *uuid.UUID
-	MilestoneID *uuid.UUID
-	LockedAt    *time.Time
-	LockReason  *string
-	Comments    int32
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
-	ClosedAt    *time.Time
-	ClosedBy    *uuid.UUID
-	DeletedAt   *time.Time
-	DeletedBy   *uuid.UUID
+	ID           uuid.UUID
+	RepoID       uuid.UUID
+	Number       int64
+	Kind         string
+	Title        string
+	Body         string
+	State        string
+	StateReason  *string
+	AuthorID     *uuid.UUID
+	OnBehalfOf   *uuid.UUID
+	MilestoneID  *uuid.UUID
+	LockedAt     *time.Time
+	LockReason   *string
+	Comments     int32
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
+	ClosedAt     *time.Time
+	ClosedBy     *uuid.UUID
+	DeletedAt    *time.Time
+	DeletedBy    *uuid.UUID
+	Confidential bool
 }
 
 type IssueAssignee struct {
@@ -956,6 +957,7 @@ type Webhook struct {
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
 	Format       string
+	Confidential bool
 }
 
 type WebhookDelivery struct {

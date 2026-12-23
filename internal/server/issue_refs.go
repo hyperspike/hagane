@@ -144,7 +144,7 @@ func (s *Server) closeMerged(ctx context.Context, sc scope, i db.Issue, p db.Pul
 				Detail: map[string]any{"number": c.Number, "changed": []string{"issue.closed"}, "pull": i.ID}}, ""); err != nil {
 				return err
 			}
-			emitIn(ctx, in.repo, "issue.closed", "repo.issues.read", map[string]any{"issue": out})
+			emitIn(ctx, in.repo, "issue.closed", issuePerm(is.Confidential), map[string]any{"issue": out})
 		}
 		return nil
 	})

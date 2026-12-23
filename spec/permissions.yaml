@@ -62,6 +62,9 @@ permissions:
   repo.issues.read:
     resource: repo
     description: Read issues, their comments, reactions and timeline, and the repo's labels and milestones.
+  repo.issues.confidential.read:
+    resource: repo
+    description: Read confidential issues. Their author and assignees read them without it. An agent holds it only when its token names it.
   repo.issues.create:
     resource: repo
     description: Open issues, comment and react; edit and close your own while unlocked.
@@ -312,6 +315,8 @@ scopes:
     permissions: [repo.branches.write, repo.branches.delete, repo.fork, repo.collaborators.read, repo.rulesets.read, repo.statuses.write]
   issues:read:
     permissions: [repo.issues.read, repo.metadata.read]
+  issues:confidential:
+    permissions: [repo.issues.confidential.read, repo.issues.read, repo.metadata.read]
   issues:write:
     extends: issues:read
     permissions: [repo.issues.create, repo.issues.triage, repo.labels.write, repo.issues.delete]
@@ -413,7 +418,7 @@ roles:
     write:
       extends: read
       permissions: [repo.branches.write, repo.branches.delete, repo.collaborators.read,
-                    repo.issues.triage, repo.labels.write, repo.pulls.merge, repo.statuses.write, repo.actions.write,
+                    repo.issues.confidential.read, repo.issues.triage, repo.labels.write, repo.pulls.merge, repo.statuses.write, repo.actions.write,
                     repo.actions.approve, repo.findings.read, repo.findings.write]
     maintain:
       extends: write

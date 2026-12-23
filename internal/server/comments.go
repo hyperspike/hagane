@@ -63,7 +63,7 @@ func commentEvent(ctx context.Context, typ string, i db.Issue, c api.IssueCommen
 	if changes != nil {
 		p["changes"] = changes
 	}
-	emit(ctx, typ, "repo.issues.read", p)
+	emit(ctx, typ, issuePerm(i.Confidential), p)
 }
 
 func (s *Server) getComment(ctx context.Context, i db.Issue, id uuid.UUID) (db.IssueComment, error) {
@@ -203,7 +203,7 @@ func (s *Server) DeleteIssueComment(ctx context.Context, req api.DeleteIssueComm
 		return nil, internalError(err)
 	}
 	issueAudited(ctx, i, map[string]any{"comment": c.ID})
-	emit(ctx, "issue_comment.deleted", "repo.issues.read", map[string]any{
+	emit(ctx, "issue_comment.deleted", issuePerm(i.Confidential), map[string]any{
 		"issue": map[string]any{"id": i.ID, "number": i.Number, "title": i.Title}, "comment": map[string]any{"id": c.ID}})
 	return api.DeleteIssueComment204Response{}, nil
 }

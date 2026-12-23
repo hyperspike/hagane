@@ -42,6 +42,27 @@ func (s *Server) issueScope(ctx context.Context) scope {
 func (sc scope) has(perm string) bool { return slices.Contains(sc.perms, perm) }
 func (sc scope) triage() bool         { return sc.has("repo.issues.triage") }
 
+// confidentialRead reads every confidential issue of a repo (00104). Its
+// author and assignees read one without it.
+const confidentialRead = "repo.issues.confidential.read"
+
+// issuePerm is what reads an issue's events.
+func issuePerm(confidential bool) string {
+	if confidential {
+		return confidentialRead
+	}
+	return "repo.issues.read"
+}
+
+// ownConfidential says the caller's credential lets them see the
+// confidential issues they wrote or are assigned, as
+// hagane_own_confidential says: a narrowed one must name the permission.
+func ownConfidential(ctx context.Context, sc scope) bool {
+	c := credentialFrom(ctx)
+	return sc.p != nil && (c == nil || ((c.Perms == nil || slices.Contains(c.Perms, confidentialRead)) &&
+		(c.Repos == nil || slices.Contains(c.Repos, sc.repo.ID))))
+}
+
 // mine says the caller wrote it: they are its author, or the human an
 // agent author acted for.
 func (sc scope) mine(author, onBehalf *uuid.UUID) bool {
@@ -218,10 +239,11 @@ func (s *Server) issuesAPI(ctx context.Context, sc scope, issues []db.Issue) ([]
 		return nil, internalError(err)
 	}
 	canComment := sc.p != nil && !sc.repo.Archived && sc.has("repo.issues.create")
+	own := ownConfidential(ctx, sc)
 	for _, is := range issues {
 		a := api.Issue{Id: is.ID, Number: is.Number, Title: is.Title, Body: is.Body, State: api.IssueState(is.State),
 			Author: refOf(by, is.AuthorID), Labels: []api.Label{}, Assignees: []api.PrincipalRef{}, Locked: is.LockedAt != nil,
-			Comments: int(is.Comments), Reactions: reactionsOf(rrows, is.ID, nil), CreatedAt: is.CreatedAt, UpdatedAt: is.UpdatedAt,
+			Confidential: is.Confidential, Comments: int(is.Comments), Reactions: reactionsOf(rrows, is.ID, nil), CreatedAt: is.CreatedAt, UpdatedAt: is.UpdatedAt,
 			PullRequest: is.Kind == "pull"}
 		if is.StateReason != nil {
 			a.StateReason = api.StateReason(*is.StateReason)
@@ -242,8 +264,10 @@ func (s *Server) issuesAPI(ctx context.Context, sc scope, issues []db.Issue) ([]
 					Exclusive: l.Exclusive, ArchivedAt: l.ArchivedAt}))
 			}
 		}
+		assigned := false
 		for _, as := range arows {
 			if as.IssueID == is.ID {
+				assigned = assigned || sc.mine(&as.PrincipalID, nil)
 				a.Assignees = append(a.Assignees, refOf(by, &as.PrincipalID))
 			}
 		}
@@ -252,6 +276,12 @@ func (s *Server) issuesAPI(ctx context.Context, sc scope, issues []db.Issue) ([]
 		a.ViewerCan.Edit = canComment && (sc.triage() || (mine && !locked))
 		a.ViewerCan.Close = canComment && (sc.triage() || mine)
 		a.ViewerCan.Comment = canComment && (sc.triage() || !locked)
+		if is.Confidential {
+			a.ViewerCan.SetConfidential = canComment && sc.triage() && sc.has(confidentialRead)
+		} else { // and see it still
+			a.ViewerCan.SetConfidential = canComment && is.Kind == "issue" && (sc.triage() || mine) &&
+				(sc.has(confidentialRead) || (own && (mine || assigned)))
+		}
 		a.ViewerCan.Delete = sc.p != nil && sc.has("repo.issues.delete")
 		out = append(out, a)
 	}
@@ -280,11 +310,16 @@ func (s *Server) timeline(ctx context.Context, sc scope, issue uuid.UUID, kind s
 // issueEvent queues an outbox event about an issue: the issue as it is
 // now, and what changed.
 func issueEvent(ctx context.Context, typ string, is api.Issue, changes map[string]any) {
+	issueEventFor(ctx, typ, issuePerm(is.Confidential), is, changes)
+}
+
+// issueEventFor is issueEvent, read with perm.
+func issueEventFor(ctx context.Context, typ, perm string, is api.Issue, changes map[string]any) {
 	p := map[string]any{"issue": is}
 	if len(changes) > 0 {
 		p["changes"] = changes
 	}
-	emit(ctx, typ, "repo.issues.read", p)
+	emit(ctx, typ, perm, p)
 }
 
 func issueAudited(ctx context.Context, i db.Issue, detail map[string]any) {
@@ -294,6 +329,11 @@ func issueAudited(ctx context.Context, i db.Issue, detail map[string]any) {
 		detail = map[string]any{}
 	}
 	detail["number"] = i.Number
+	if i.Confidential {
+		// The audit log's readers, and where it's streamed to, aren't the issue's.
+		delete(detail, "title")
+		detail["confidential"] = true
+	}
 	st.detail = detail
 }
 
@@ -502,6 +542,7 @@ func (s *Server) ListIssues(ctx context.Context, req api.ListIssuesRequestObject
 		}
 		arg.MilestoneMode, arg.MilestoneID = "id", &id
 	}
+	arg.Confidential = pr.Confidential
 	none := uuid.Nil // a login nobody has matches nothing
 	switch a := string(pr.Assignee); a {
 	case "", "none", "any":
@@ -584,13 +625,18 @@ func (s *Server) CreateIssue(ctx context.Context, req api.CreateIssueRequestObje
 	if title == "" {
 		return nil, problem(http.StatusBadRequest, "invalid_request", "The title is blank.")
 	}
+	actor, behalf := sc.actor()
+	if b.Confidential {
+		if err := s.keepsSight(ctx, sc, nil, actor, behalf); err != nil {
+			return nil, err
+		}
+	}
 	n, err := q(ctx).NextIssueNumber(ctx, sc.rid)
 	if err != nil {
 		return nil, internalError(err)
 	}
-	actor, behalf := sc.actor()
 	i, err := q(ctx).CreateIssue(ctx, db.CreateIssueParams{RepoID: sc.rid, Number: n, Kind: "issue", Title: title, Body: b.Body,
-		AuthorID: actor, OnBehalfOf: behalf, MilestoneID: mid, At: s.now()})
+		AuthorID: actor, OnBehalfOf: behalf, MilestoneID: mid, Confidential: b.Confidential, At: s.now()})
 	if err != nil {
 		return nil, internalError(err)
 	}
@@ -619,10 +665,26 @@ func (s *Server) CreateIssue(ctx context.Context, req api.CreateIssueRequestObje
 	return api.CreateIssue201JSONResponse(out), nil
 }
 
+// keepsSight refuses to make an issue confidential for a caller who
+// couldn't see it then: one of a narrowed token, or who triages by a role
+// without the permission and has no part in it.
+func (s *Server) keepsSight(ctx context.Context, sc scope, id, author, behalf *uuid.UUID) error {
+	sees, err := q(ctx).SeesConfidential(ctx, db.SeesConfidentialParams{RepoID: sc.rid, ID: id, AuthorID: author, OnBehalfOf: behalf})
+	if err != nil {
+		return internalError(err)
+	}
+	if !sees {
+		return problem(http.StatusForbidden, "forbidden", "You couldn't see the issue once it is confidential: that needs "+confidentialRead+
+			", which a token must name (issues:confidential).")
+	}
+	return nil
+}
+
 // issueFields are an issue's changeable fields, to write back whole.
 func issueFields(i db.Issue) db.UpdateIssueParams {
 	return db.UpdateIssueParams{ID: i.ID, Title: i.Title, Body: i.Body, State: i.State, StateReason: i.StateReason,
-		ClosedAt: i.ClosedAt, ClosedBy: i.ClosedBy, MilestoneID: i.MilestoneID, LockedAt: i.LockedAt, LockReason: i.LockReason}
+		ClosedAt: i.ClosedAt, ClosedBy: i.ClosedBy, MilestoneID: i.MilestoneID, LockedAt: i.LockedAt, LockReason: i.LockReason,
+		Confidential: i.Confidential}
 }
 
 func (s *Server) UpdateIssue(ctx context.Context, req api.UpdateIssueRequestObject) (api.UpdateIssueResponseObject, error) {
@@ -650,6 +712,21 @@ func (s *Server) UpdateIssue(ctx context.Context, req api.UpdateIssueRequestObje
 	}
 	if (b.Milestone != nil || (b.ClearMilestone != nil && *b.ClearMilestone)) && !sc.triage() {
 		return nil, needTriage("Setting the milestone")
+	}
+	was := i.Confidential
+	hide := b.Confidential != nil && *b.Confidential && !was
+	show := b.Confidential != nil && !*b.Confidential && was
+	switch {
+	case hide && i.Kind == "pull":
+		return nil, problem(http.StatusBadRequest, "pull_request", "A pull request can't be confidential: its branches can be read by everyone who reads the repository.")
+	case hide && !sc.triage() && !mine:
+		return nil, needTriage("Making someone else's issue confidential")
+	case hide:
+		if err := s.keepsSight(ctx, sc, &i.ID, i.AuthorID, i.OnBehalfOf); err != nil {
+			return nil, err
+		}
+	case show && (!sc.triage() || !sc.has(confidentialRead)):
+		return nil, problem(http.StatusForbidden, "forbidden", "Making a confidential issue public needs repo.issues.triage and "+confidentialRead+".")
 	}
 	f := issueFields(i)
 	f.At = s.now()
@@ -713,9 +790,23 @@ func (s *Server) UpdateIssue(ctx context.Context, req api.UpdateIssueRequestObje
 		typs = append(typs, "issue.milestoned")
 		tl = append(tl, func() error { return s.timeline(ctx, sc, i.ID, "milestoned", map[string]any{"milestone": m.Title}) })
 	}
+	if hide || show {
+		f.Confidential = hide
+		kind := "made_public"
+		if hide {
+			kind = "made_confidential"
+		}
+		typs = append(typs, "issue."+kind)
+		tl = append(tl, func() error { return s.timeline(ctx, sc, i.ID, kind, map[string]any{}) })
+	}
 	if len(typs) > 0 {
 		if i, err = q(ctx).UpdateIssue(ctx, f); err != nil {
 			return nil, internalError(err)
+		}
+		if hide {
+			if err := q(ctx).HideIssueEvents(ctx, i.ID); err != nil {
+				return nil, internalError(err)
+			}
 		}
 		for _, t := range tl {
 			if err := t(); err != nil {
@@ -738,7 +829,12 @@ func (s *Server) UpdateIssue(ctx context.Context, req api.UpdateIssueRequestObje
 		if t == "issue.edited" {
 			c = changes
 		}
-		issueEvent(ctx, t, out, c)
+		// What an issue made public was before stays confidential.
+		perm := issuePerm(was || i.Confidential)
+		if t == "issue.made_public" {
+			perm = issuePerm(false)
+		}
+		issueEventFor(ctx, t, perm, out, c)
 	}
 	return api.UpdateIssue200JSONResponse(out), nil
 }
@@ -757,7 +853,7 @@ func (s *Server) DeleteIssue(ctx context.Context, req api.DeleteIssueRequestObje
 		return nil, internalError(err)
 	}
 	issueAudited(ctx, i, map[string]any{"title": i.Title})
-	emit(ctx, "issue.deleted", "repo.issues.read", map[string]any{"issue": map[string]any{"id": i.ID, "number": i.Number}})
+	emit(ctx, "issue.deleted", issuePerm(i.Confidential), map[string]any{"issue": map[string]any{"id": i.ID, "number": i.Number}})
 	return api.DeleteIssue204Response{}, nil
 }
 
@@ -969,13 +1065,15 @@ func (s *Server) RemoveIssueAssignee(ctx context.Context, req api.RemoveIssueAss
 	if err != nil {
 		return nil, internalError(err)
 	}
-	n, err := q(ctx).RemoveIssueAssignee(ctx, db.RemoveIssueAssigneeParams{IssueID: i.ID, PrincipalID: pid})
+	cur, err := q(ctx).IssueAssignees(ctx, []uuid.UUID{i.ID})
 	if err != nil {
 		return nil, internalError(err)
 	}
-	if n == 0 {
+	if !slices.ContainsFunc(cur, func(a db.IssueAssignee) bool { return a.PrincipalID == pid }) {
 		return nil, notAssigned
 	}
+	// The removal comes last: an assignee taking themselves off a
+	// confidential issue may not see it after.
 	if err := s.timeline(ctx, sc, i.ID, "unassigned", map[string]any{"assignee": req.Login}); err != nil {
 		return nil, internalError(err)
 	}
@@ -983,6 +1081,9 @@ func (s *Server) RemoveIssueAssignee(ctx context.Context, req api.RemoveIssueAss
 		return nil, internalError(err)
 	}
 	i.UpdatedAt = s.now()
+	if _, err := q(ctx).RemoveIssueAssignee(ctx, db.RemoveIssueAssigneeParams{IssueID: i.ID, PrincipalID: pid}); err != nil {
+		return nil, internalError(err)
+	}
 	out, err := s.issueAPI(ctx, sc, i)
 	if err != nil {
 		return nil, err

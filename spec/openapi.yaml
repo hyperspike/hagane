@@ -630,6 +630,7 @@ components:
             legal:read: See the enterprise's legal holds and retention.
             legal:admin: Place and release legal holds.
             issues:read: Read issues, their comments, labels and milestones.
+            issues:confidential: Read confidential issues, as far as your role allows. No other scope grants this.
             issues:write: Open, comment on, triage and delete issues, as far as your role allows; manage labels and milestones.
             repo:webhooks: See and manage repositories' webhooks.
             pulls:read: Read pull requests, their reviews and their conversations.
@@ -911,6 +912,12 @@ components:
       required: true
       description: 'Words and qualifiers, as the operation describes: `crash is:open label:bug repo:acme/widgets`.'
       schema: {type: string, minLength: 1, maxLength: 256}
+    IssueConfidentialFilterParam:
+      name: confidential
+      in: query
+      description: 'Only confidential issues (true), or only the others (false).'
+      schema: {type: boolean}
+      x-go-type-skip-optional-pointer: false
     IssueQueryParam:
       name: q
       in: query

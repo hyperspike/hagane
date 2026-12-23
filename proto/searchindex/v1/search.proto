@@ -31,6 +31,8 @@ message IssueQuery {
   repeated string labels = 8; // lowercase, all of them
   string sort = 9; // best-match, created, updated or comments
   bool descending = 10;
+  optional bool confidential = 11;
+  bytes viewer = 12; // who asks, for author_repos and assignee_repos
 }
 
 // ShardScope is a shard to search, and where in it the request may look.
@@ -39,6 +41,11 @@ message ShardScope {
   int64 epoch = 2; // the claim the caller saw
   repeated bytes repos = 3; // whose issues may be read
   repeated bytes pull_repos = 4; // and whose pull requests
+  // Whose confidential issues may be read: all of them, those the viewer
+  // wrote, and those assigned to them. In none, no confidential issue is.
+  repeated bytes confidential_repos = 5;
+  repeated bytes author_repos = 6;
+  repeated bytes assignee_repos = 7;
 }
 
 message SearchIssuesResponse {

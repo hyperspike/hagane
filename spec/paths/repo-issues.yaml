@@ -17,6 +17,7 @@ get:
     - {$ref: '../openapi.yaml#/components/parameters/IssueMilestoneFilterParam'}
     - {$ref: '../openapi.yaml#/components/parameters/IssueAssigneeFilterParam'}
     - {$ref: '../openapi.yaml#/components/parameters/IssueAuthorFilterParam'}
+    - {$ref: '../openapi.yaml#/components/parameters/IssueConfidentialFilterParam'}
     - {$ref: '../openapi.yaml#/components/parameters/IssueQueryParam'}
     - {$ref: '../openapi.yaml#/components/parameters/IssueSortParam'}
     - {$ref: '../openapi.yaml#/components/parameters/DirectionParam'}

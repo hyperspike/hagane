@@ -2,7 +2,7 @@
 IssueSearchHit:
   type: object
   description: An issue or pull request that matched. getIssue (or getPull) at the same number has the rest.
-  required: [id, repository, number, pull_request, title, state, comments, created_at, updated_at, score]
+  required: [id, repository, number, pull_request, title, state, confidential, comments, created_at, updated_at, score]
   properties:
     id: {type: string, format: uuid}
     repository: {$ref: '#/RepositoryName'}
@@ -12,6 +12,7 @@ IssueSearchHit:
     state: {$ref: 'issues.yaml#/IssueState'}
     state_reason: {$ref: 'issues.yaml#/StateReason'}
     author: {$ref: 'issues.yaml#/PrincipalRef'}
+    confidential: {type: boolean}
     comments: {type: integer}
     merged: {type: boolean, description: Set on a pull request that is merged.}
     draft: {type: boolean, description: Set on a pull request that is a draft.}

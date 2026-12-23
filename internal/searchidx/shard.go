@@ -23,7 +23,7 @@ import (
 
 // version is the index's format. Raise it when the mapping or what is
 // indexed changes: every replica of another version is rebuilt.
-const version = 1
+const version = 2
 
 // ShardOf is the shard a repo's issues are in, as hagane_search_shard
 // (migration 00088) works it out.
@@ -53,6 +53,7 @@ const (
 	fRepo, fKind, fState           = "repo", "kind", "state"
 	fAuthor, fAssignee, fLabel     = "author", "assignee", "label"
 	fMerged, fDraft                = "merged", "draft"
+	fConfidential, fOnBehalf       = "confidential", "on_behalf"
 	fCreated, fUpdated             = "created", "updated"
 	fCommentCount, fNumber         = "comment_count", "number"
 	titleBoost, bodyBoost, cmBoost = 4.0, 1.0, 0.25
@@ -74,7 +75,7 @@ func newMapping() (mapping.IndexMapping, error) {
 		t.Analyzer, t.Store, t.IncludeInAll, t.DocValues, t.IncludeTermVectors = textAnalyzer, false, false, false, true
 		d.AddFieldMappingsAt(f, t)
 	}
-	for _, f := range []string{fRepo, fKind, fState, fAuthor, fAssignee, fLabel, fMerged, fDraft} {
+	for _, f := range []string{fRepo, fKind, fState, fAuthor, fAssignee, fLabel, fMerged, fDraft, fConfidential, fOnBehalf} {
 		k := bleve.NewTextFieldMapping()
 		k.Analyzer, k.Store, k.IncludeInAll, k.DocValues, k.IncludeTermVectors = keyword.Name, false, false, false, false
 		d.AddFieldMappingsAt(f, k)
@@ -98,9 +99,13 @@ func yesNo(b bool) string {
 func document(r db.SearchDocsRow) map[string]any {
 	d := map[string]any{fTitle: r.Title, fBody: r.Body, fComments: r.CommentText, fRepo: r.RepoID.String(), fKind: r.Kind,
 		fState: r.State, fLabel: r.Labels, fCreated: float64(r.CreatedAt.UnixMicro()), fUpdated: float64(r.UpdatedAt.UnixMicro()),
-		fCommentCount: float64(r.Comments), fNumber: float64(r.Number)}
+		fCommentCount: float64(r.Comments), fNumber: float64(r.Number),
+		fConfidential: yesNo(r.Confidential)}
 	if r.AuthorID != uuid.Nil {
 		d[fAuthor] = r.AuthorID.String()
+	}
+	if r.OnBehalfOf != uuid.Nil {
+		d[fOnBehalf] = r.OnBehalfOf.String()
 	}
 	as := make([]string, len(r.Assignees))
 	for i, a := range r.Assignees {

@@ -105,7 +105,7 @@ UpdateMilestone:
       x-go-type-skip-optional-pointer: false
 Issue:
   type: object
-  required: [id, number, title, body, state, author, labels, assignees, locked, comments, reactions,
+  required: [id, number, title, body, state, author, labels, assignees, locked, confidential, comments, reactions,
              created_at, updated_at, viewer_can]
   properties:
     id: {type: string, format: uuid}
@@ -122,6 +122,7 @@ Issue:
     milestone: {$ref: '#/Milestone'}
     locked: {type: boolean}
     lock_reason: {$ref: '#/LockReason'}
+    confidential: {type: boolean, description: 'Only its author, its assignees and those with repo.issues.confidential.read see it. To the rest it does not exist.'}
     comments: {type: integer}
     reactions: {$ref: '#/Reactions'}
     created_at: {type: string, format: date-time}
@@ -135,13 +136,14 @@ Issue:
     viewer_can:
       type: object
       description: What the caller may do to this issue, so a client can show only that.
-      required: [edit, close, triage, comment, delete]
+      required: [edit, close, triage, comment, delete, set_confidential]
       properties:
         edit: {type: boolean, description: Change the title and body.}
         close: {type: boolean, description: Close or reopen it.}
         triage: {type: boolean, description: 'Labels, assignees, milestone and the lock.'}
         comment: {type: boolean}
         delete: {type: boolean}
+        set_confidential: {type: boolean, description: 'Make it confidential or, when it is, public.'}
 IssueLink:
   type: object
   description: An issue or a pull request, of this repo or another.
@@ -166,9 +168,10 @@ CreateIssue:
     labels: {type: array, maxItems: 50, items: {type: string, minLength: 1, maxLength: 50}, description: 'Label names. Needs repo.issues.triage, like assignees and milestone: without it they are refused (403), never dropped.'}
     assignees: {type: array, maxItems: 10, items: {type: string, minLength: 1, maxLength: 100}, description: Logins.}
     milestone: {type: string, format: uuid}
+    confidential: {type: boolean, description: 'Open it as confidential. Anyone who may open an issue may; a token needs issues:confidential.'}
 UpdateIssue:
   type: object
-  description: 'Title and body: the author, while the issue is unlocked, or a triager. State: the author or a triager. Milestone: a triager.'
+  description: 'Title and body: the author, while the issue is unlocked, or a triager. State: the author or a triager. Milestone: a triager. Confidential: the author or a triager may make it so; making it public takes a triager with repo.issues.confidential.read.'
   properties:
     title: {type: string, minLength: 1, maxLength: 256, x-go-type-skip-optional-pointer: false}
     body: {type: string, maxLength: 65536, x-go-type-skip-optional-pointer: false}
@@ -182,6 +185,7 @@ UpdateIssue:
       x-go-type-skip-optional-pointer: false
     milestone: {type: string, format: uuid, x-go-type-skip-optional-pointer: false}
     clear_milestone: {type: boolean, x-go-type-skip-optional-pointer: false}
+    confidential: {type: boolean, description: 'Not on a pull request. Webhooks and emails already sent are not taken back.', x-go-type-skip-optional-pointer: false}
 LockIssue:
   type: object
   properties:
@@ -238,7 +242,7 @@ TimelineItem:
     closed and reopened (state_reason), renamed (from, to), labeled and
     unlabeled (label: name, color), assigned and unassigned (assignee:
     login), milestoned and demilestoned (milestone: title), locked
-    (reason) and unlocked. On a pull request, line_commented is a new
+    (reason) and unlocked, made_confidential and made_public. On a pull request, line_commented is a new
     line-comment thread started outside a review: data comment_id, path,
     line (start_line for a range), side and commit_sha; read the thread
     with listPullReviewComments. restacked is a pull request moved off
@@ -258,12 +262,12 @@ TimelineItem:
     kind:
       type: string
       enum: [comment, closed, reopened, renamed, labeled, unlabeled, assigned, unassigned, milestoned, demilestoned, locked, unlocked,
-             merged, base_changed, head_updated, converted_to_draft, ready_for_review, reviewed, review_dismissed,
+             made_confidential, made_public, merged, base_changed, head_updated, converted_to_draft, ready_for_review, reviewed, review_dismissed,
              review_requested, review_request_removed, auto_merge_enabled, auto_merge_disabled,
              added_to_merge_queue, removed_from_merge_queue, line_commented, restacked, referenced]
       x-enum-varnames: [TimelineComment, TimelineClosed, TimelineReopened, TimelineRenamed, TimelineLabeled, TimelineUnlabeled,
                         TimelineAssigned, TimelineUnassigned, TimelineMilestoned, TimelineDemilestoned, TimelineLocked, TimelineUnlocked,
-                        TimelineMerged, TimelineBaseChanged, TimelineHeadUpdated, TimelineConvertedToDraft, TimelineReadyForReview,
+                        TimelineMadeConfidential, TimelineMadePublic, TimelineMerged, TimelineBaseChanged, TimelineHeadUpdated, TimelineConvertedToDraft, TimelineReadyForReview,
                         TimelineReviewed, TimelineReviewDismissed, TimelineReviewRequested, TimelineReviewRequestRemoved,
                         TimelineAutoMergeEnabled, TimelineAutoMergeDisabled,
                         TimelineAddedToMergeQueue, TimelineRemovedFromMergeQueue, TimelineLineCommented, TimelineRestacked, TimelineReferenced]
@@ -298,7 +302,8 @@ Event:
         issue.opened, issue.edited, issue.closed, issue.reopened,
         issue.deleted, issue.labeled, issue.unlabeled, issue.assigned,
         issue.unassigned, issue.milestoned, issue.demilestoned,
-        issue.locked, issue.unlocked, issue_comment.created,
+        issue.locked, issue.unlocked, issue.made_confidential,
+        issue.made_public, issue_comment.created,
         issue_comment.edited, issue_comment.deleted, and likewise for
         pull requests, reviews, pushes and the rest. Changes to a repo are
         repo.created, repo.forked, repo.renamed, repo.transferred,

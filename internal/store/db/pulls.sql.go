@@ -387,7 +387,7 @@ func (q *Queries) ListPullReviews(ctx context.Context, issueID uuid.UUID) ([]Pul
 }
 
 const listPulls = `-- name: ListPulls :many
-SELECT i.id, i.repo_id, i.number, i.kind, i.title, i.body, i.state, i.state_reason, i.author_id, i.on_behalf_of, i.milestone_id, i.locked_at, i.lock_reason, i.comments, i.created_at, i.updated_at, i.closed_at, i.closed_by, i.deleted_at, i.deleted_by FROM issues i JOIN pulls p ON p.issue_id = i.id
+SELECT i.id, i.repo_id, i.number, i.kind, i.title, i.body, i.state, i.state_reason, i.author_id, i.on_behalf_of, i.milestone_id, i.locked_at, i.lock_reason, i.comments, i.created_at, i.updated_at, i.closed_at, i.closed_by, i.deleted_at, i.deleted_by, i.confidential FROM issues i JOIN pulls p ON p.issue_id = i.id
 WHERE i.repo_id = $1 AND i.kind = 'pull' AND i.deleted_at IS NULL
   AND CASE $2::text
     WHEN 'open' THEN i.state = 'open'
@@ -453,6 +453,7 @@ func (q *Queries) ListPulls(ctx context.Context, arg ListPullsParams) ([]Issue, 
 			&i.ClosedBy,
 			&i.DeletedAt,
 			&i.DeletedBy,
+			&i.Confidential,
 		); err != nil {
 			return nil, err
 		}

@@ -13,9 +13,9 @@ import (
 )
 
 const createWebhook = `-- name: CreateWebhook :one
-INSERT INTO webhooks (id, enterprise_id, org_id, repo_id, url, secret, events, active, format, created_by, created_at, updated_at)
+INSERT INTO webhooks (id, enterprise_id, org_id, repo_id, url, secret, events, active, format, confidential, created_by, created_at, updated_at)
 VALUES ($1, $2, $3, $4, $5, $6,
-  $7::text[], $8, $9, $10, $11, $11)
+  $7::text[], $8, $9, $10, $11, $12, $12)
 RETURNING id
 `
 
@@ -29,6 +29,7 @@ type CreateWebhookParams struct {
 	Events       []string
 	Active       bool
 	Format       string
+	Confidential bool
 	CreatedBy    *uuid.UUID
 	At           time.Time
 }
@@ -44,6 +45,7 @@ func (q *Queries) CreateWebhook(ctx context.Context, arg CreateWebhookParams) (u
 		arg.Events,
 		arg.Active,
 		arg.Format,
+		arg.Confidential,
 		arg.CreatedBy,
 		arg.At,
 	)
@@ -72,7 +74,7 @@ func (q *Queries) DeleteWebhook(ctx context.Context, arg DeleteWebhookParams) (i
 }
 
 const getWebhook = `-- name: GetWebhook :one
-SELECT id, enterprise_id, org_id, repo_id, url, secret, events, active, from_seq, created_by, created_at, updated_at, format FROM webhooks
+SELECT id, enterprise_id, org_id, repo_id, url, secret, events, active, from_seq, created_by, created_at, updated_at, format, confidential FROM webhooks
 WHERE id = $1 AND repo_id IS NOT DISTINCT FROM $2::uuid AND org_id IS NOT DISTINCT FROM $3::uuid
 `
 
@@ -99,6 +101,7 @@ func (q *Queries) GetWebhook(ctx context.Context, arg GetWebhookParams) (Webhook
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Format,
+		&i.Confidential,
 	)
 	return i, err
 }
@@ -152,7 +155,7 @@ func (q *Queries) ListWebhookDeliveries(ctx context.Context, arg ListWebhookDeli
 }
 
 const listWebhooks = `-- name: ListWebhooks :many
-SELECT id, enterprise_id, org_id, repo_id, url, secret, events, active, from_seq, created_by, created_at, updated_at, format FROM webhooks
+SELECT id, enterprise_id, org_id, repo_id, url, secret, events, active, from_seq, created_by, created_at, updated_at, format, confidential FROM webhooks
 WHERE repo_id IS NOT DISTINCT FROM $1::uuid AND org_id IS NOT DISTINCT FROM $2::uuid
   AND (created_at, id) > ($3::timestamptz, $4::uuid)
 ORDER BY created_at, id LIMIT $5
@@ -196,6 +199,7 @@ func (q *Queries) ListWebhooks(ctx context.Context, arg ListWebhooksParams) ([]W
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.Format,
+			&i.Confidential,
 		); err != nil {
 			return nil, err
 		}
@@ -244,20 +248,22 @@ func (q *Queries) RedeliverWebhookDelivery(ctx context.Context, arg RedeliverWeb
 const updateWebhook = `-- name: UpdateWebhook :execrows
 UPDATE webhooks SET url = coalesce($1, url), events = coalesce($2::text[], events),
   active = coalesce($3, active), secret = coalesce($4, secret),
-  format = coalesce($5, format), updated_at = $6
-WHERE id = $7 AND repo_id IS NOT DISTINCT FROM $8::uuid AND org_id IS NOT DISTINCT FROM $9::uuid
+  format = coalesce($5, format),
+  confidential = coalesce($6, confidential), updated_at = $7
+WHERE id = $8 AND repo_id IS NOT DISTINCT FROM $9::uuid AND org_id IS NOT DISTINCT FROM $10::uuid
 `
 
 type UpdateWebhookParams struct {
-	Url    *string
-	Events []string
-	Active *bool
-	Secret *string
-	Format *string
-	At     time.Time
-	ID     uuid.UUID
-	RepoID *uuid.UUID
-	OrgID  *uuid.UUID
+	Url          *string
+	Events       []string
+	Active       *bool
+	Secret       *string
+	Format       *string
+	Confidential *bool
+	At           time.Time
+	ID           uuid.UUID
+	RepoID       *uuid.UUID
+	OrgID        *uuid.UUID
 }
 
 func (q *Queries) UpdateWebhook(ctx context.Context, arg UpdateWebhookParams) (int64, error) {
@@ -267,6 +273,7 @@ func (q *Queries) UpdateWebhook(ctx context.Context, arg UpdateWebhookParams) (i
 		arg.Active,
 		arg.Secret,
 		arg.Format,
+		arg.Confidential,
 		arg.At,
 		arg.ID,
 		arg.RepoID,

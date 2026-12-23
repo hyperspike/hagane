@@ -103,7 +103,7 @@ func (q *Queries) CodeSearchRepos(ctx context.Context, arg CodeSearchReposParams
 
 const issueHitsByID = `-- name: IssueHitsByID :many
 SELECT i.id, o.login AS owner, r.name AS repo, i.number, i.kind, i.title, i.state, i.state_reason, i.author_id,
-       i.comments, i.created_at, i.updated_at, i.closed_at,
+       i.confidential, i.comments, i.created_at, i.updated_at, i.closed_at,
        (p.merged_at IS NOT NULL)::boolean AS merged, coalesce(p.draft, false)::boolean AS draft
 FROM issues i
 JOIN repos r ON r.id = i.repo_id AND r.deleted_at IS NULL
@@ -114,21 +114,22 @@ WHERE i.id = ANY($1::uuid[]) AND i.deleted_at IS NULL
 `
 
 type IssueHitsByIDRow struct {
-	ID          uuid.UUID
-	Owner       string
-	Repo        string
-	Number      int64
-	Kind        string
-	Title       string
-	State       string
-	StateReason *string
-	AuthorID    *uuid.UUID
-	Comments    int32
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
-	ClosedAt    *time.Time
-	Merged      bool
-	Draft       bool
+	ID           uuid.UUID
+	Owner        string
+	Repo         string
+	Number       int64
+	Kind         string
+	Title        string
+	State        string
+	StateReason  *string
+	AuthorID     *uuid.UUID
+	Confidential bool
+	Comments     int32
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
+	ClosedAt     *time.Time
+	Merged       bool
+	Draft        bool
 }
 
 // The issues and pull requests of a search's page.
@@ -151,6 +152,7 @@ func (q *Queries) IssueHitsByID(ctx context.Context, ids []uuid.UUID) ([]IssueHi
 			&i.State,
 			&i.StateReason,
 			&i.AuthorID,
+			&i.Confidential,
 			&i.Comments,
 			&i.CreatedAt,
 			&i.UpdatedAt,
@@ -378,25 +380,26 @@ const searchIssues = `-- name: SearchIssues :many
 SELECT s.id::uuid AS id, s.score::float8 AS score, s.total::integer AS total FROM hagane_search_issues($1::text, $2::text, $3::text,
   $4::boolean, $5::boolean, $6::text[], $7::text[],
   $8::uuid, $9::uuid, $10::text[], $11::text,
-  $12::boolean, $13::integer, $14::integer, $15::uuid[]) s
+  $12::boolean, $13::integer, $14::integer, $15::uuid[], $16::boolean) s
 `
 
 type SearchIssuesParams struct {
-	Text       string
-	Kind       string
-	State      string
-	Merged     *bool
-	Draft      *bool
-	Repos      []string
-	Orgs       []string
-	AuthorID   *uuid.UUID
-	AssigneeID *uuid.UUID
-	Labels     []string
-	Sort       string
-	Descending bool
-	Off        int32
-	Lim        int32
-	OnlyIds    []uuid.UUID
+	Text         string
+	Kind         string
+	State        string
+	Merged       *bool
+	Draft        *bool
+	Repos        []string
+	Orgs         []string
+	AuthorID     *uuid.UUID
+	AssigneeID   *uuid.UUID
+	Labels       []string
+	Sort         string
+	Descending   bool
+	Off          int32
+	Lim          int32
+	OnlyIds      []uuid.UUID
+	Confidential *bool
 }
 
 type SearchIssuesRow struct {
@@ -432,6 +435,7 @@ func (q *Queries) SearchIssues(ctx context.Context, arg SearchIssuesParams) ([]S
 		arg.Off,
 		arg.Lim,
 		arg.OnlyIds,
+		arg.Confidential,
 	)
 	if err != nil {
 		return nil, err

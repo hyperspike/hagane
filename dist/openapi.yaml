@@ -3615,6 +3615,7 @@ paths:
         - $ref: '#/components/parameters/IssueMilestoneFilterParam'
         - $ref: '#/components/parameters/IssueAssigneeFilterParam'
         - $ref: '#/components/parameters/IssueAuthorFilterParam'
+        - $ref: '#/components/parameters/IssueConfidentialFilterParam'
         - $ref: '#/components/parameters/IssueQueryParam'
         - $ref: '#/components/parameters/IssueSortParam'
         - $ref: '#/components/parameters/DirectionParam'
@@ -11509,6 +11510,7 @@ components:
             legal:read: See the enterprise's legal holds and retention.
             legal:admin: Place and release legal holds.
             issues:read: Read issues, their comments, labels and milestones.
+            issues:confidential: Read confidential issues, as far as your role allows. No other scope grants this.
             issues:write: Open, comment on, triage and delete issues, as far as your role allows; manage labels and milestones.
             repo:webhooks: See and manage repositories' webhooks.
             pulls:read: Read pull requests, their reviews and their conversations.
@@ -11904,6 +11906,13 @@ components:
         type: string
         minLength: 1
         maxLength: 256
+    IssueConfidentialFilterParam:
+      name: confidential
+      in: query
+      description: Only confidential issues (true), or only the others (false).
+      schema:
+        type: boolean
+      x-go-type-skip-optional-pointer: false
     IssueQueryParam:
       name: q
       in: query
@@ -14373,6 +14382,7 @@ components:
         - events
         - active
         - format
+        - confidential
         - created_at
         - updated_at
       properties:
@@ -14391,6 +14401,9 @@ components:
           type: boolean
         format:
           $ref: '#/components/schemas/WebhookFormat'
+        confidential:
+          type: boolean
+          description: Send confidential issues' events too. Off, they are left out. Setting it, or changing a hook that has it, takes repo.issues.confidential.read on the repo.
         created_by:
           $ref: '#/components/schemas/PrincipalRef'
         created_at:
@@ -14451,6 +14464,9 @@ components:
           x-go-type-skip-optional-pointer: false
         format:
           $ref: '#/components/schemas/WebhookFormat'
+        confidential:
+          type: boolean
+          description: Send confidential issues' events too. Off, they are left out. Setting it, or changing a hook that has it, takes repo.issues.confidential.read on the repo.
         secret:
           type: string
           minLength: 16
@@ -14482,6 +14498,10 @@ components:
         format:
           allOf:
             - $ref: '#/components/schemas/WebhookFormat'
+          x-go-type-skip-optional-pointer: false
+        confidential:
+          type: boolean
+          description: Send confidential issues' events too. Off, they are left out. Setting it, or changing a hook that has it, takes repo.issues.confidential.read on the repo.
           x-go-type-skip-optional-pointer: false
         rotate_secret:
           type: boolean
@@ -14828,6 +14848,7 @@ components:
         - pull_request
         - title
         - state
+        - confidential
         - comments
         - created_at
         - updated_at
@@ -14851,6 +14872,8 @@ components:
           $ref: '#/components/schemas/StateReason'
         author:
           $ref: '#/components/schemas/PrincipalRef'
+        confidential:
+          type: boolean
         comments:
           type: integer
         merged:
@@ -15282,6 +15305,7 @@ components:
         - labels
         - assignees
         - locked
+        - confidential
         - comments
         - reactions
         - created_at
@@ -15326,6 +15350,9 @@ components:
           type: boolean
         lock_reason:
           $ref: '#/components/schemas/LockReason'
+        confidential:
+          type: boolean
+          description: Only its author, its assignees and those with repo.issues.confidential.read see it. To the rest it does not exist.
         comments:
           type: integer
         reactions:
@@ -15356,6 +15383,7 @@ components:
             - triage
             - comment
             - delete
+            - set_confidential
           properties:
             edit:
               type: boolean
@@ -15370,6 +15398,9 @@ components:
               type: boolean
             delete:
               type: boolean
+            set_confidential:
+              type: boolean
+              description: Make it confidential or, when it is, public.
     NotificationReason:
       type: string
       description: |
@@ -15681,9 +15712,12 @@ components:
         milestone:
           type: string
           format: uuid
+        confidential:
+          type: boolean
+          description: Open it as confidential. Anyone who may open an issue may; a token needs issues:confidential.
     UpdateIssue:
       type: object
-      description: 'Title and body: the author, while the issue is unlocked, or a triager. State: the author or a triager. Milestone: a triager.'
+      description: 'Title and body: the author, while the issue is unlocked, or a triager. State: the author or a triager. Milestone: a triager. Confidential: the author or a triager may make it so; making it public takes a triager with repo.issues.confidential.read.'
       properties:
         title:
           type: string
@@ -15712,6 +15746,10 @@ components:
           x-go-type-skip-optional-pointer: false
         clear_milestone:
           type: boolean
+          x-go-type-skip-optional-pointer: false
+        confidential:
+          type: boolean
+          description: Not on a pull request. Webhooks and emails already sent are not taken back.
           x-go-type-skip-optional-pointer: false
     LockIssue:
       type: object
@@ -15823,7 +15861,7 @@ components:
         closed and reopened (state_reason), renamed (from, to), labeled and
         unlabeled (label: name, color), assigned and unassigned (assignee:
         login), milestoned and demilestoned (milestone: title), locked
-        (reason) and unlocked. On a pull request, line_commented is a new
+        (reason) and unlocked, made_confidential and made_public. On a pull request, line_commented is a new
         line-comment thread started outside a review: data comment_id, path,
         line (start_line for a range), side and commit_sha; read the thread
         with listPullReviewComments. restacked is a pull request moved off
@@ -15860,6 +15898,8 @@ components:
             - demilestoned
             - locked
             - unlocked
+            - made_confidential
+            - made_public
             - merged
             - base_changed
             - head_updated
@@ -15889,6 +15929,8 @@ components:
             - TimelineDemilestoned
             - TimelineLocked
             - TimelineUnlocked
+            - TimelineMadeConfidential
+            - TimelineMadePublic
             - TimelineMerged
             - TimelineBaseChanged
             - TimelineHeadUpdated
@@ -15957,7 +15999,8 @@ components:
             issue.opened, issue.edited, issue.closed, issue.reopened,
             issue.deleted, issue.labeled, issue.unlabeled, issue.assigned,
             issue.unassigned, issue.milestoned, issue.demilestoned,
-            issue.locked, issue.unlocked, issue_comment.created,
+            issue.locked, issue.unlocked, issue.made_confidential,
+            issue.made_public, issue_comment.created,
             issue_comment.edited, issue_comment.deleted, and likewise for
             pull requests, reviews, pushes and the rest. Changes to a repo are
             repo.created, repo.forked, repo.renamed, repo.transferred,

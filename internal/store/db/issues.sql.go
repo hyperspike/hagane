@@ -177,22 +177,23 @@ func (q *Queries) CreateComment(ctx context.Context, arg CreateCommentParams) (I
 }
 
 const createIssue = `-- name: CreateIssue :one
-INSERT INTO issues (repo_id, number, kind, title, body, author_id, on_behalf_of, milestone_id, created_at, updated_at)
+INSERT INTO issues (repo_id, number, kind, title, body, author_id, on_behalf_of, milestone_id, confidential, created_at, updated_at)
 VALUES ($1, $2, $3::text, $4, $5, $6,
-  $7, $8, $9, $9)
-RETURNING id, repo_id, number, kind, title, body, state, state_reason, author_id, on_behalf_of, milestone_id, locked_at, lock_reason, comments, created_at, updated_at, closed_at, closed_by, deleted_at, deleted_by
+  $7, $8, $9, $10, $10)
+RETURNING id, repo_id, number, kind, title, body, state, state_reason, author_id, on_behalf_of, milestone_id, locked_at, lock_reason, comments, created_at, updated_at, closed_at, closed_by, deleted_at, deleted_by, confidential
 `
 
 type CreateIssueParams struct {
-	RepoID      uuid.UUID
-	Number      int64
-	Kind        string
-	Title       string
-	Body        string
-	AuthorID    *uuid.UUID
-	OnBehalfOf  *uuid.UUID
-	MilestoneID *uuid.UUID
-	At          time.Time
+	RepoID       uuid.UUID
+	Number       int64
+	Kind         string
+	Title        string
+	Body         string
+	AuthorID     *uuid.UUID
+	OnBehalfOf   *uuid.UUID
+	MilestoneID  *uuid.UUID
+	Confidential bool
+	At           time.Time
 }
 
 func (q *Queries) CreateIssue(ctx context.Context, arg CreateIssueParams) (Issue, error) {
@@ -205,6 +206,7 @@ func (q *Queries) CreateIssue(ctx context.Context, arg CreateIssueParams) (Issue
 		arg.AuthorID,
 		arg.OnBehalfOf,
 		arg.MilestoneID,
+		arg.Confidential,
 		arg.At,
 	)
 	var i Issue
@@ -229,6 +231,7 @@ func (q *Queries) CreateIssue(ctx context.Context, arg CreateIssueParams) (Issue
 		&i.ClosedBy,
 		&i.DeletedAt,
 		&i.DeletedBy,
+		&i.Confidential,
 	)
 	return i, err
 }
@@ -400,7 +403,7 @@ func (q *Queries) GetComment(ctx context.Context, arg GetCommentParams) (IssueCo
 }
 
 const getIssue = `-- name: GetIssue :one
-SELECT id, repo_id, number, kind, title, body, state, state_reason, author_id, on_behalf_of, milestone_id, locked_at, lock_reason, comments, created_at, updated_at, closed_at, closed_by, deleted_at, deleted_by FROM issues WHERE repo_id = $1 AND number = $2 AND deleted_at IS NULL
+SELECT id, repo_id, number, kind, title, body, state, state_reason, author_id, on_behalf_of, milestone_id, locked_at, lock_reason, comments, created_at, updated_at, closed_at, closed_by, deleted_at, deleted_by, confidential FROM issues WHERE repo_id = $1 AND number = $2 AND deleted_at IS NULL
 `
 
 type GetIssueParams struct {
@@ -433,6 +436,7 @@ func (q *Queries) GetIssue(ctx context.Context, arg GetIssueParams) (Issue, erro
 		&i.ClosedBy,
 		&i.DeletedAt,
 		&i.DeletedBy,
+		&i.Confidential,
 	)
 	return i, err
 }
@@ -461,6 +465,15 @@ func (q *Queries) GetLabel(ctx context.Context, arg GetLabelParams) (Label, erro
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const hideIssueEvents = `-- name: HideIssueEvents :exec
+SELECT hagane_hide_issue_events($1::uuid)
+`
+
+func (q *Queries) HideIssueEvents(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, hideIssueEvents, id)
+	return err
 }
 
 const insertEvent = `-- name: InsertEvent :exec
@@ -759,7 +772,7 @@ func (q *Queries) ListComments(ctx context.Context, arg ListCommentsParams) ([]I
 }
 
 const listIssues = `-- name: ListIssues :many
-SELECT i.id, i.repo_id, i.number, i.kind, i.title, i.body, i.state, i.state_reason, i.author_id, i.on_behalf_of, i.milestone_id, i.locked_at, i.lock_reason, i.comments, i.created_at, i.updated_at, i.closed_at, i.closed_by, i.deleted_at, i.deleted_by FROM issues i
+SELECT i.id, i.repo_id, i.number, i.kind, i.title, i.body, i.state, i.state_reason, i.author_id, i.on_behalf_of, i.milestone_id, i.locked_at, i.lock_reason, i.comments, i.created_at, i.updated_at, i.closed_at, i.closed_by, i.deleted_at, i.deleted_by, i.confidential FROM issues i
 WHERE i.repo_id = $1 AND i.kind = 'issue' AND i.deleted_at IS NULL
   AND ($2::text = 'all' OR i.state = $2::text)
   AND (cardinality($3::text[]) = 0 OR (
@@ -776,16 +789,17 @@ WHERE i.repo_id = $1 AND i.kind = 'issue' AND i.deleted_at IS NULL
     WHEN 'id' THEN EXISTS (SELECT 1 FROM issue_assignees a WHERE a.issue_id = i.id AND a.principal_id = $7::uuid)
     ELSE true END
   AND ($8::uuid IS NULL OR i.author_id = $8::uuid)
-  AND ($9::text = '' OR hagane_issue_search(i.title, i.body) @@ plainto_tsquery('simple', $9::text))
+  AND ($9::boolean IS NULL OR i.confidential = $9::boolean)
+  AND ($10::text = '' OR hagane_issue_search(i.title, i.body) @@ plainto_tsquery('simple', $10::text))
 ORDER BY
-  CASE WHEN $10::text = 'relevance' THEN ts_rank(hagane_issue_search(i.title, i.body), plainto_tsquery('simple', $9::text)) END DESC,
-  CASE WHEN $10::text = 'created' AND $11::text = 'asc' THEN i.number END ASC,
-  CASE WHEN $10::text = 'updated' AND $11::text = 'asc' THEN i.updated_at END ASC,
-  CASE WHEN $10::text = 'updated' AND $11::text = 'desc' THEN i.updated_at END DESC,
-  CASE WHEN $10::text = 'comments' AND $11::text = 'asc' THEN i.comments END ASC,
-  CASE WHEN $10::text = 'comments' AND $11::text = 'desc' THEN i.comments END DESC,
+  CASE WHEN $11::text = 'relevance' THEN ts_rank(hagane_issue_search(i.title, i.body), plainto_tsquery('simple', $10::text)) END DESC,
+  CASE WHEN $11::text = 'created' AND $12::text = 'asc' THEN i.number END ASC,
+  CASE WHEN $11::text = 'updated' AND $12::text = 'asc' THEN i.updated_at END ASC,
+  CASE WHEN $11::text = 'updated' AND $12::text = 'desc' THEN i.updated_at END DESC,
+  CASE WHEN $11::text = 'comments' AND $12::text = 'asc' THEN i.comments END ASC,
+  CASE WHEN $11::text = 'comments' AND $12::text = 'desc' THEN i.comments END DESC,
   i.number DESC
-LIMIT $13 OFFSET $12
+LIMIT $14 OFFSET $13
 `
 
 type ListIssuesParams struct {
@@ -797,6 +811,7 @@ type ListIssuesParams struct {
 	AssigneeMode  string
 	AssigneeID    *uuid.UUID
 	AuthorID      *uuid.UUID
+	Confidential  *bool
 	Q             string
 	Sort          string
 	Dir           string
@@ -815,6 +830,7 @@ func (q *Queries) ListIssues(ctx context.Context, arg ListIssuesParams) ([]Issue
 		arg.AssigneeMode,
 		arg.AssigneeID,
 		arg.AuthorID,
+		arg.Confidential,
 		arg.Q,
 		arg.Sort,
 		arg.Dir,
@@ -849,6 +865,7 @@ func (q *Queries) ListIssues(ctx context.Context, arg ListIssuesParams) ([]Issue
 			&i.ClosedBy,
 			&i.DeletedAt,
 			&i.DeletedBy,
+			&i.Confidential,
 		); err != nil {
 			return nil, err
 		}
@@ -1248,6 +1265,31 @@ func (q *Queries) RemoveReaction(ctx context.Context, arg RemoveReactionParams) 
 	return result.RowsAffected(), nil
 }
 
+const seesConfidential = `-- name: SeesConfidential :one
+SELECT hagane_request_sees_confidential($1::uuid, $2::uuid, $3::uuid, $4::uuid)::boolean AS sees
+`
+
+type SeesConfidentialParams struct {
+	RepoID     uuid.UUID
+	ID         *uuid.UUID
+	AuthorID   *uuid.UUID
+	OnBehalfOf *uuid.UUID
+}
+
+// Whether the caller sees this issue when it's confidential. One not
+// written yet has no id.
+func (q *Queries) SeesConfidential(ctx context.Context, arg SeesConfidentialParams) (bool, error) {
+	row := q.db.QueryRow(ctx, seesConfidential,
+		arg.RepoID,
+		arg.ID,
+		arg.AuthorID,
+		arg.OnBehalfOf,
+	)
+	var sees bool
+	err := row.Scan(&sees)
+	return sees, err
+}
+
 const touchIssue = `-- name: TouchIssue :exec
 UPDATE issues SET updated_at = $1 WHERE id = $2
 `
@@ -1298,23 +1340,24 @@ const updateIssue = `-- name: UpdateIssue :one
 UPDATE issues SET title = $1, body = $2, state = $3,
   state_reason = $4, closed_at = $5, closed_by = $6,
   milestone_id = $7, locked_at = $8, lock_reason = $9,
-  updated_at = $10
-WHERE id = $11 AND deleted_at IS NULL
-RETURNING id, repo_id, number, kind, title, body, state, state_reason, author_id, on_behalf_of, milestone_id, locked_at, lock_reason, comments, created_at, updated_at, closed_at, closed_by, deleted_at, deleted_by
+  confidential = $10, updated_at = $11
+WHERE id = $12 AND deleted_at IS NULL
+RETURNING id, repo_id, number, kind, title, body, state, state_reason, author_id, on_behalf_of, milestone_id, locked_at, lock_reason, comments, created_at, updated_at, closed_at, closed_by, deleted_at, deleted_by, confidential
 `
 
 type UpdateIssueParams struct {
-	Title       string
-	Body        string
-	State       string
-	StateReason *string
-	ClosedAt    *time.Time
-	ClosedBy    *uuid.UUID
-	MilestoneID *uuid.UUID
-	LockedAt    *time.Time
-	LockReason  *string
-	At          time.Time
-	ID          uuid.UUID
+	Title        string
+	Body         string
+	State        string
+	StateReason  *string
+	ClosedAt     *time.Time
+	ClosedBy     *uuid.UUID
+	MilestoneID  *uuid.UUID
+	LockedAt     *time.Time
+	LockReason   *string
+	Confidential bool
+	At           time.Time
+	ID           uuid.UUID
 }
 
 // Writes the issue's changeable fields as the server computed them.
@@ -1329,6 +1372,7 @@ func (q *Queries) UpdateIssue(ctx context.Context, arg UpdateIssueParams) (Issue
 		arg.MilestoneID,
 		arg.LockedAt,
 		arg.LockReason,
+		arg.Confidential,
 		arg.At,
 		arg.ID,
 	)
@@ -1354,6 +1398,7 @@ func (q *Queries) UpdateIssue(ctx context.Context, arg UpdateIssueParams) (Issue
 		&i.ClosedBy,
 		&i.DeletedAt,
 		&i.DeletedBy,
+		&i.Confidential,
 	)
 	return i, err
 }

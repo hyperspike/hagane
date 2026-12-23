@@ -228,7 +228,7 @@ func issueHits(ctx context.Context, h search.Hits) ([]api.IssueSearchHit, error)
 		}
 		hit := api.IssueSearchHit{Id: r.ID, Repository: api.RepositoryName{Owner: r.Owner, Name: r.Repo}, Number: r.Number,
 			PullRequest: r.Kind == "pull", Title: r.Title, State: api.IssueState(r.State), Author: refOf(by, r.AuthorID),
-			Comments: int(r.Comments), Merged: r.Merged, Draft: r.Draft, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
+			Confidential: r.Confidential, Comments: int(r.Comments), Merged: r.Merged, Draft: r.Draft, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
 			Score: it.Score}
 		if r.StateReason != nil {
 			hit.StateReason = api.StateReason(*r.StateReason)

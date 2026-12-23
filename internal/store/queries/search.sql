@@ -13,7 +13,7 @@
 SELECT s.id::uuid AS id, s.score::float8 AS score, s.total::integer AS total FROM hagane_search_issues(sqlc.arg(text)::text, sqlc.arg(kind)::text, sqlc.arg(state)::text,
   sqlc.narg(merged)::boolean, sqlc.narg(draft)::boolean, sqlc.arg(repos)::text[], sqlc.arg(orgs)::text[],
   sqlc.narg(author_id)::uuid, sqlc.narg(assignee_id)::uuid, sqlc.arg(labels)::text[], sqlc.arg(sort)::text,
-  sqlc.arg(descending)::boolean, sqlc.arg(off)::integer, sqlc.arg(lim)::integer, sqlc.narg(only_ids)::uuid[]) s;
+  sqlc.arg(descending)::boolean, sqlc.arg(off)::integer, sqlc.arg(lim)::integer, sqlc.narg(only_ids)::uuid[], sqlc.narg(confidential)::boolean) s;
 
 -- name: IssueSearchRepos :many
 -- The repos whose issues the request may read: those semantic issue
@@ -72,7 +72,7 @@ LIMIT sqlc.arg(lim) OFFSET sqlc.arg(off);
 -- name: IssueHitsByID :many
 -- The issues and pull requests of a search's page.
 SELECT i.id, o.login AS owner, r.name AS repo, i.number, i.kind, i.title, i.state, i.state_reason, i.author_id,
-       i.comments, i.created_at, i.updated_at, i.closed_at,
+       i.confidential, i.comments, i.created_at, i.updated_at, i.closed_at,
        (p.merged_at IS NOT NULL)::boolean AS merged, coalesce(p.draft, false)::boolean AS draft
 FROM issues i
 JOIN repos r ON r.id = i.repo_id AND r.deleted_at IS NULL

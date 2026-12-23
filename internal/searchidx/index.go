@@ -125,6 +125,15 @@ func (x *Index) SearchIssues(ctx context.Context, scope []search.RepoScope, q se
 		if r.Pulls {
 			sc.PullRepos = append(sc.PullRepos, r.Repo[:])
 		}
+		if r.Confidential {
+			sc.ConfidentialRepos = append(sc.ConfidentialRepos, r.Repo[:])
+		}
+		if r.Authored {
+			sc.AuthorRepos = append(sc.AuthorRepos, r.Repo[:])
+		}
+		if r.Assigned {
+			sc.AssigneeRepos = append(sc.AssigneeRepos, r.Repo[:])
+		}
 	}
 	if len(scopes) == 0 {
 		return search.Hits{}, nil
@@ -217,7 +226,8 @@ func issueQuery(q search.IndexedIssues) *pb.IssueQuery {
 		return p[:]
 	}
 	out := &pb.IssueQuery{Text: q.Text, Kind: q.Kind, State: q.State, Merged: q.Merged, Draft: q.Draft,
-		Author: id(q.Author), Assignee: id(q.Assignee), Labels: q.Labels, Sort: q.Sort, Descending: q.Desc}
+		Author: id(q.Author), Assignee: id(q.Assignee), Labels: q.Labels, Sort: q.Sort, Descending: q.Desc,
+		Confidential: q.Confidential, Viewer: id(q.Viewer)}
 	return out
 }
 
