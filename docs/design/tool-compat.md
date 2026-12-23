@@ -1,8 +1,8 @@
 # Tools made for Gitea
 
-*Proposed, 2026-12-23. Nothing is built. It answers the architecture's open question 3: build a Gitea-compatible API, or only the native one.*
+*Agreed 2026-12-23: T0 to T2 now, T3 (Woodpecker) when someone asks. It answers the architecture's open question 3: build a Gitea-compatible API, or only the native one.*
 
-**Proposal: serve the part of Gitea's API these tools call, at `/compat/gitea/api/v1`, by translating each call into one of Hagane's own.** First, make API tokens work as git passwords, which every tool needs and people want too.
+**Hagane serves the part of Gitea's API these tools call, at `/compat/gitea/api/v1`, by translating each call into one of Hagane's own.** First, make API tokens work as git passwords, which every tool needs and people want too.
 
 ## 1. What the tools call
 
@@ -61,9 +61,7 @@ GitHub's API is the other candidate. It's larger, and tools often assume github.
 
 ## 4. API tokens as git passwords
 
-Today git over HTTPS takes a git token from `POST /user/git-tokens`, or a job's token. A personal or bot API token is refused.
-
-Hagane's git proxy would exchange an API token for a five-minute git token, as it does for a job's. The git token keeps the API token's repositories, and is read-only unless the API token may push. The token is accepted as the password, or as the username, which is where Renovate puts it.
+Hagane's git proxy exchanges an API token for a five-minute git token, as it does for a job's. The git token keeps the API token's repositories, and is read-only unless the API token may push. The token is accepted as the password, or as the username, which is where Renovate puts it.
 
 - **Agents** still can't use git this way.
 - **SSO:** an org that requires a provider still does; the exchange must pass on what `createGitToken` passes on.
@@ -85,7 +83,7 @@ This is security-sensitive and useful beyond Woodpecker, so it's a slice of its 
 
 | | What | Done when | Size |
 |---|---|---|---|
-| **T0** | API tokens as git passwords | `git clone` and `git push` work with a personal or a bot's token, within its repos, and stop when it's revoked | S |
+| **T0** (built) | API tokens as git passwords | `git clone` and `git push` work with a personal or a bot's token, within its repos, and stop when it's revoked | S |
 | **T1** | The compatible API, for Renovate | Stock Renovate opens, updates and automerges a pull request, and keeps its dashboard issue | M |
 | **T2** | Argo CD, Flux, forgejo-release | Each project's own client passes against it; a job publishes a release | S |
 | **T3** | OAuth apps, then Woodpecker | Stock Woodpecker signs someone in, runs a pipeline on a push and reports its status | M |
@@ -93,7 +91,7 @@ This is security-sensitive and useful beyond Woodpecker, so it's a slice of its 
 
 T1 is tested with the real Renovate in a container. The same goes for Woodpecker in T3.
 
-## 7. To decide
+## 7. Decided
 
-1. **The compatible API, or drivers?** Proposed: the API (§2).
-2. **Is Woodpecker wanted?** Hagane has its own Actions, and T3 is most of the risk here. Proposed: T0 to T2 now, and T3 when someone asks.
+1. The compatible API, not drivers (§2).
+2. Woodpecker waits: Hagane has its own Actions, and T3 is most of the risk here.

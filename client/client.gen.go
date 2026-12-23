@@ -8362,7 +8362,7 @@ type RepoTemplates struct {
 type Repository struct {
 	Archived bool `json:"archived"`
 
-	// CloneUrl Where to clone it over HTTPS, with a git token (createGitToken) or an Actions job's token as the password. Absent when this Hagane doesn't serve git.
+	// CloneUrl Where to clone it over HTTPS, with an API token, a git token (createGitToken) or an Actions job's token as the password. Absent when this Hagane doesn't serve git.
 	//
 	// Example: https://hagane.example/acme/widgets.git
 	CloneUrl      *string   `json:"clone_url,omitempty"`

@@ -14,6 +14,7 @@ import (
 
 	"github.com/hyperspike/hagane/internal/actions"
 	"github.com/hyperspike/hagane/internal/issuer"
+	"github.com/hyperspike/hagane/internal/spiffe"
 	"github.com/hyperspike/hagane/internal/store"
 	"github.com/hyperspike/hagane/internal/store/db"
 )
@@ -25,7 +26,8 @@ import (
 // request by request, for a git token of its Actions bot that gitdb
 // accepts: scoped to the task's repo, read-only unless the job may push,
 // and good for a few minutes. The job never holds it, so the moment its
-// task stops, its git access does too.
+// task stops, its git access does too. A person's or bot's API token is
+// exchanged the same way, for the one repo and within what the token may do.
 
 // gitPath is a smart-HTTP request: the repo, and what's asked of it.
 var gitPath = regexp.MustCompile(`^/([A-Za-z0-9][A-Za-z0-9._-]*)/([A-Za-z0-9][A-Za-z0-9._-]*?)(\.git)?/(info/refs|git-upload-pack|git-receive-pack)$`)
@@ -90,8 +92,9 @@ func (s *Server) GitProxy(target *url.URL) http.Handler {
 			http.NotFound(w, r)
 			return
 		}
-		if _, pw, ok := r.BasicAuth(); ok && strings.HasPrefix(pw, actions.JobTokenPrefix) {
-			tok, code := s.exchangeJobToken(r.Context(), pw, owner+"/"+repo, service == "git-receive-pack")
+		secret := basicSecret(r)
+		if strings.HasPrefix(secret, actions.JobTokenPrefix) {
+			tok, code := s.exchangeJobToken(r.Context(), secret, owner+"/"+repo, service == "git-receive-pack")
 			if code != 0 {
 				if code == http.StatusUnauthorized {
 					w.Header().Set("WWW-Authenticate", `Basic realm="hagane"`)
@@ -101,9 +104,105 @@ func (s *Server) GitProxy(target *url.URL) http.Handler {
 			}
 			r = r.Clone(r.Context())
 			r.SetBasicAuth("x-access-token", tok)
+		} else if secret != "" && !strings.HasPrefix(secret, gitdbToken) && !spiffe.LooksLikeJWT(secret) {
+			tok, err := s.exchangeAPIToken(r, secret, owner, repo, service == "git-receive-pack")
+			if err != nil {
+				code, msg := http.StatusServiceUnavailable, "Hagane is unavailable."
+				var p *Problem
+				if errors.As(err, &p) && p.Status < http.StatusInternalServerError {
+					code, msg = p.Status, p.Detail
+				} else {
+					slog.ErrorContext(r.Context(), "git proxy: an API token", "err", err)
+				}
+				http.Error(w, msg, code) // git shows plain text
+				return
+			}
+			if tok != "" {
+				r = r.Clone(r.Context())
+				r.SetBasicAuth("x-access-token", tok)
+			}
 		}
 		rp.ServeHTTP(w, r)
 	})
+}
+
+// basicSecret is the token a git client signs in with: the password, or,
+// as Renovate and others do, the user name with nothing in the password.
+func basicSecret(r *http.Request) string {
+	user, pw, _ := r.BasicAuth()
+	if pw == "" || pw == "x-oauth-basic" {
+		return user
+	}
+	return pw
+}
+
+// exchangeAPIToken is a git token for an API token's principal, for the
+// one repo, read-only unless the API token may push there; empty when the
+// secret isn't an API token, for gitdb to judge.
+func (s *Server) exchangeAPIToken(r *http.Request, secret, owner, name string, push bool) (string, error) {
+	ctx := r.Context()
+	p, c, err := s.authenticate(ctx, secret)
+	if err != nil {
+		return "", err
+	}
+	if p == nil || c.Kind != "token" {
+		return "", nil
+	}
+	if p.Kind == "agent" {
+		return "", problem(http.StatusForbidden, "forbidden", "Agents can't use git over HTTPS with an API token.")
+	}
+	if s.issuer == nil {
+		return "", problem(http.StatusServiceUnavailable, "not_configured", "Hagane doesn't issue git tokens here.")
+	}
+	tx, qs, err := s.store.Tx(ctx, store.Caller{PrincipalID: p.ID, CredentialID: c.ID, ClientIP: clientIP(r)}, true)
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
+	gid, err := qs.CurrentGitdbID(ctx)
+	if err != nil {
+		return "", err
+	}
+	if gid == 0 {
+		return "", problem(http.StatusForbidden, "not_in_gitdb", "Your account isn't in gitdb yet. Ask an administrator to sync it.")
+	}
+	const read, write = "repo.contents.read", "repo.branches.write"
+	hidden := problem(http.StatusNotFound, "not_found", "Repository not found.")
+	a, err := qs.AuthorizeRepo(ctx, db.AuthorizeRepoParams{Owner: owner, Name: name})
+	if store.NotFound(err) || err == nil && a.Deleted {
+		return "", hidden
+	}
+	if err != nil {
+		return "", err
+	}
+	need := read
+	if push {
+		need = write
+	}
+	if !slices.Contains(a.Effective, need) {
+		switch {
+		case a.Sso != "" && slices.Contains(a.Held, need):
+			return "", ssoRequired(a.Sso)
+		case !slices.Contains(a.Effective, read):
+			return "", hidden
+		}
+		return "", problem(http.StatusForbidden, "forbidden", "This token can't push to this repository.")
+	}
+	repo, err := qs.GetRepo(ctx, a.RepoID)
+	if err != nil {
+		return "", err
+	}
+	row := fromGetRepo(repo)
+	if row.GitdbID == 0 {
+		return "", hidden
+	}
+	scope := map[string]any{"repos": []int64{row.GitdbID}}
+	if !slices.Contains(a.Effective, write) {
+		scope["max_role"] = "read"
+	}
+	tok, _, err := s.issuer.Sign(ctx, issuer.Token{Subject: p.ID, Audience: GitdbAudience, TTL: gitExchangeTTL,
+		Claims: map[string]any{"preferred_username": strings.ToLower(p.Login), "gitdb_scope": scope}})
+	return tok, err
 }
 
 // exchangeJobToken is the bot's git token for a job's token, used on

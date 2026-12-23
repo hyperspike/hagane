@@ -9333,7 +9333,7 @@ export interface components {
             full_name: string;
             /**
              * Format: uri
-             * @description Where to clone it over HTTPS, with a git token (createGitToken) or an Actions job's token as the password. Absent when this Hagane doesn't serve git.
+             * @description Where to clone it over HTTPS, with an API token, a git token (createGitToken) or an Actions job's token as the password. Absent when this Hagane doesn't serve git.
              * @example https://hagane.example/acme/widgets.git
              */
             clone_url?: string;

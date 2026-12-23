@@ -14,14 +14,14 @@ import (
 // whose requests still act as a Hagane credential, checked in Postgres.
 
 // headerSecret is the secret in r's Authorization header: a bearer token,
-// or Basic's password (whatever the username is). ok is false for any
+// or Basic's as basicSecret finds it. ok is false for any
 // other. Never a cookie's: it would let another site's page push.
 func headerSecret(r *http.Request) (secret string, ok bool) {
 	if secret, ok = strings.CutPrefix(r.Header.Get("Authorization"), "Bearer "); ok {
 		return secret, true
 	}
-	_, secret, ok = r.BasicAuth()
-	return secret, ok
+	secret = basicSecret(r)
+	return secret, secret != ""
 }
 
 // tokenCaller is the caller an API token (a job's too) or a JWT-SVID is
