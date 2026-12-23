@@ -22,10 +22,10 @@ const router = useRouter();
 const id = computed(() => props.id);
 
 const hook = useLoad(() => `${props.scopeKey}#${id.value}`, () => (id.value ? props.scope.get(id.value) : Promise.resolve(undefined)));
-const form = reactive({ url: "", all: false, groups: [] as string[], other: "", active: true, secret: "", format: "hagane" as Webhook["format"] });
+const form = reactive({ url: "", all: false, groups: [] as string[], other: "", active: true, confidential: false, secret: "", format: "hagane" as Webhook["format"] });
 function fill(h: Webhook | undefined) {
   const c = h ? toChoice(h.events) : { all: false, groups: ["push.*", "pull.*"], other: "" };
-  Object.assign(form, { url: h?.url ?? "", ...c, active: h?.active ?? true, secret: "", format: h?.format ?? "hagane" });
+  Object.assign(form, { url: h?.url ?? "", ...c, active: h?.active ?? true, confidential: h?.confidential ?? false, secret: "", format: h?.format ?? "hagane" });
 }
 watch(() => hook.data, fill, { immediate: true });
 
@@ -50,7 +50,7 @@ async function save() {
   error.value = "";
   saved.value = false;
   try {
-    const body = { url: form.url.trim(), events: chosen.value.events, active: form.active, format: form.format };
+    const body = { url: form.url.trim(), events: chosen.value.events, active: form.active, confidential: form.confidential, format: form.format };
     if (!id.value) {
       const h = await props.scope.create({ ...body, ...(form.secret ? { secret: form.secret } : {}) });
       // A secret given is the caller's own; one made is shown now, once.
@@ -193,6 +193,10 @@ const handOff = new Map<string, string>();
             <input id="hk-secret-in" v-model="form.secret" class="input mono" type="password" autocomplete="new-password" maxlength="256" />
             <p class="help small secondary">Leave it empty and Hagane makes one, shown to you once.</p>
           </div>
+          <label class="choice">
+            <input v-model="form.confidential" type="checkbox" />
+            <span><strong>Send confidential issues too</strong> <span class="help">Off, their events are left out. On, whoever runs the address reads them.</span></span>
+          </label>
           <label class="choice"><input v-model="form.active" type="checkbox" /><span><strong>Active</strong> <span class="help">Off, it keeps its settings and is sent nothing.</span></span></label>
           <div v-if="canWrite" class="form-actions">
             <button type="submit" class="btn btn-primary" :disabled="busy || !!problem">{{ id ? "Save" : "Add webhook" }}</button>

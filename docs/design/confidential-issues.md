@@ -1,6 +1,6 @@
 # Confidential issues
 
-*Design, 2026-12-23. P1 is built, on branch `confidential-issues` (migration 00104); P2 and P3 aren't. Dan decided the same day that it is a flag on an issue, as in GitLab, and that [importers](importers.md) depend on it.*
+*Design, 2026-12-23. P1 and P2 are built, on branch `confidential-issues` (migration 00104); P3 isn't. Dan decided the same day that it is a flag on an issue, as in GitLab, and that [importers](importers.md) depend on it.*
 
 A confidential issue is an ordinary issue that only some of the repo's readers can see. It is for a security report, a customer's data, or anything else that shouldn't be public while it is being worked on. A comment on an ordinary issue can be confidential too: GitLab calls that an internal note.
 
@@ -81,7 +81,7 @@ One SQL function, `hagane_sees_confidential`, says whether someone may see an is
 | Slice | What | Exit |
 |---|---|---|
 | **P1** | The issue flag: permission, scope, `hagane_sees_issue`, policies, the functions of §2, search, events, webhooks, and both tests | The word test finds nothing, in every operation. Built 2026-12-23 |
-| **P2** | The SPA, and making one confidential or public | |
+| **P2** | The SPA, and making one confidential or public | Someone without the permission can report one and follow it; publishing one is confirmed with what it shows. Built 2026-12-23 |
 | **P3** | Confidential comments | The word test, with a comment |
 
 P1 is one slice on purpose: the flag mustn't exist on main while something still reads past it. Importing GitLab's issues needs P1, and its internal notes need P3.

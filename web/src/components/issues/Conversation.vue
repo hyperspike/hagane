@@ -22,6 +22,7 @@ import { referrer, referrerLink, shortRef } from "@/lib/refs";
 import { session } from "@/lib/session";
 import { str, type CloseReason, type LockReason, type Thread } from "@/lib/thread";
 import CommentBox from "./CommentBox.vue";
+import Confidentiality from "./Confidentiality.vue";
 
 const props = withDefaults(defineProps<{ t: Thread; repo: RepoRef; noun?: string; closable?: boolean }>(), { noun: "issue", closable: true });
 const emit = defineEmits<{ deleted: [] }>();
@@ -35,7 +36,7 @@ defineSlots<{
 const i = computed(() => props.t.issue.data!);
 const can = computed(() => i.value.viewer_can);
 const signedIn = computed(() => !!session.user);
-const ISSUE_KINDS = new Set(["comment", "closed", "reopened", "renamed", "labeled", "unlabeled", "assigned", "unassigned", "milestoned", "demilestoned", "locked", "unlocked", "referenced"]);
+const ISSUE_KINDS = new Set(["comment", "closed", "reopened", "renamed", "labeled", "unlabeled", "assigned", "unassigned", "milestoned", "demilestoned", "locked", "unlocked", "made_confidential", "made_public", "referenced"]);
 
 const draft = ref("");
 const closeAs = ref<CloseReason>("completed");
@@ -83,6 +84,8 @@ const ICONS: Record<string, IconName> = {
   demilestoned: "milestone",
   locked: "lock",
   unlocked: "unlock",
+  made_confidential: "eye-closed",
+  made_public: "eye",
   referenced: "link",
 };
 const label = (t: TimelineItem) => (t.data?.label ?? {}) as { name?: string; color?: string };
@@ -156,6 +159,8 @@ const c = (t: TimelineItem) => t.comment as IssueComment;
           <template v-else-if="item.kind === 'milestoned'">added this to <strong>{{ str(item, "milestone") }}</strong></template>
           <template v-else-if="item.kind === 'demilestoned'">removed this from <strong>{{ str(item, "milestone") }}</strong></template>
           <template v-else-if="item.kind === 'locked'">locked this {{ locks[str(item, "reason")] ?? "" }}</template>
+          <template v-else-if="item.kind === 'made_confidential'">made this confidential</template>
+          <template v-else-if="item.kind === 'made_public'">made this public</template>
           <template v-else>unlocked this</template>
           <RelTime :at="item.at" />
         </div>
@@ -172,6 +177,7 @@ const c = (t: TimelineItem) => t.comment as IssueComment;
         <header class="box-header"><h2 class="h2">Add a comment</h2></header>
         <div class="composer-body">
           <p v-if="i.locked && can.comment" class="small secondary"><Icon name="lock" :size="12" /> Locked: only those who triage may comment.</p>
+          <p v-if="i.confidential" class="small secondary"><Icon name="eye-closed" :size="12" /> Confidential: only those who see this issue see your comment.</p>
           <label for="ic-body" class="sr-only">Comment</label>
           <MarkdownInput id="ic-body" v-model="draft" rows="6" placeholder="Markdown is supported" :disabled="!t.canComment" />
           <div class="form-actions">
@@ -212,6 +218,7 @@ const c = (t: TimelineItem) => t.comment as IssueComment;
           <input id="ia-login" v-model="assignee" class="input input-small grow" placeholder="Login" autocomplete="off" spellcheck="false" />
           <button type="submit" class="btn btn-small" :disabled="t.busy || !assignee.trim()">Assign</button>
         </form>
+        <p v-if="open.assignees && i.confidential" class="small secondary">Whoever you assign can read this confidential issue.</p>
         <p v-if="!i.assignees.length" class="small muted">
           No one<template v-if="can.triage && signedIn"> · <button type="button" class="link-button" @click="t.assign(session.user!.login)">assign yourself</button></template>
         </p>
@@ -263,6 +270,7 @@ const c = (t: TimelineItem) => t.comment as IssueComment;
           <Icon name="milestone" :size="12" />{{ i.milestone.title }}
         </RouterLink>
       </section>
+      <Confidentiality v-if="!i.pull_request" :t="t" />
       <slot name="sidebar-bottom" />
       <FollowThread v-if="session.user?.kind === 'user'" :id="i.id" :repo="repo" :number="i.number" />
       <section v-if="can.triage || can.delete" class="side-section" aria-label="Actions">

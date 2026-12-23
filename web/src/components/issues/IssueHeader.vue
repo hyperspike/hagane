@@ -3,6 +3,7 @@
 // badge and a line under it; the page fills both through slots.
 import { ref } from "vue";
 import type { Thread } from "@/lib/thread";
+import ConfidentialTag from "./ConfidentialTag.vue";
 
 const props = defineProps<{ t: Thread }>();
 const editing = ref(false);
@@ -31,6 +32,7 @@ async function save() {
     </div>
     <div class="sub">
       <slot name="badge" />
+      <ConfidentialTag v-if="t.issue.data!.confidential" />
       <slot name="sub" />
       <span v-if="t.issue.data!.locked" class="tag tag-outline">Locked</span>
     </div>

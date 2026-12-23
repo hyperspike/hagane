@@ -13,10 +13,12 @@ import LabelChip from "@/components/LabelChip.vue";
 import LoadMore from "@/components/LoadMore.vue";
 import Loading from "@/components/Loading.vue";
 import RelTime from "@/components/RelTime.vue";
+import ConfidentialTag from "@/components/issues/ConfidentialTag.vue";
 import { issueLink, issuesLink, labelsLink, milestonesLink, newIssueLink } from "@/lib/links";
 import { call } from "@/lib/load";
 import { usePaged } from "@/lib/paged";
 import { useRepo } from "@/lib/repo";
+import { session } from "@/lib/session";
 
 type Sort = "created" | "updated" | "comments";
 const route = useRoute();
@@ -30,6 +32,7 @@ const filters = computed(() => ({
   milestone: q("milestone"),
   author: q("author"),
   assignee: q("assignee"),
+  confidential: q("confidential") === "true",
   sort: (["updated", "comments"].includes(q("sort")) ? q("sort") : "created") as Sort,
 }));
 const issues = usePaged(
@@ -45,6 +48,7 @@ const issues = usePaged(
       ...(f.milestone ? { milestone: f.milestone } : {}),
       ...(f.author ? { author: f.author } : {}),
       ...(f.assignee ? { assignee: f.assignee } : {}),
+      ...(f.confidential ? { confidential: true } : {}),
       ...(cursor ? { cursor } : {}),
     };
     return call(api.GET("/repos/{owner}/{repo}/issues", { params: { path: repoRef.value, query } }));
@@ -62,7 +66,7 @@ function withFilters(change: Record<string, string>): Record<string, string> {
 const go = (change: Record<string, string>) => router.push(issuesLink(repoRef.value, withFilters(change)));
 const search = ref(filters.value.q);
 watch(() => filters.value.q, (v) => (search.value = v));
-const filtered = computed(() => ["q", "labels", "milestone", "author", "assignee"].some((k) => q(k)));
+const filtered = computed(() => ["q", "labels", "milestone", "author", "assignee", "confidential"].some((k) => q(k)));
 const canCreate = computed(() => !repo.data?.archived && !!repo.data?.viewer_permissions?.includes("repo.issues.create"));
 const labelLink = (name: string) => issuesLink(repoRef.value, withFilters({ labels: name }));
 const commentsLabel = (i: Issue) => `${i.comments} comment${i.comments === 1 ? "" : "s"}`;
@@ -93,6 +97,16 @@ const commentsLabel = (i: Issue) => `${i.comments} comment${i.comments === 1 ? "
           </RouterLink>
         </nav>
         <span class="spacer" />
+        <RouterLink
+          v-if="session.user"
+          :to="issuesLink(repoRef, withFilters({ confidential: filters.confidential ? '' : 'true' }))"
+          class="only small"
+          :class="{ on: filters.confidential }"
+          :title="filters.confidential ? 'Show every issue' : 'Show only confidential issues'"
+          :aria-current="filters.confidential ? 'true' : undefined"
+        >
+          <Icon name="eye-closed" />Confidential
+        </RouterLink>
         <label for="isort" class="sr-only">Sort</label>
         <select id="isort" class="input input-small" :value="filters.sort" @change="go({ sort: ($event.target as HTMLSelectElement).value })">
           <option value="created">Newest</option>
@@ -113,6 +127,7 @@ const commentsLabel = (i: Issue) => `${i.comments} comment${i.comments === 1 ? "
           <div class="main">
             <div class="title-line">
               <RouterLink :to="issueLink(repoRef, i.number)" class="title">{{ i.title }}</RouterLink>
+              <ConfidentialTag v-if="i.confidential" />
               <LabelChip v-for="l in i.labels" :key="l.id" :name="l.name" :color="l.color" :description="l.description" :to="labelLink(l.name)" />
             </div>
             <p class="muted small">
@@ -168,6 +183,7 @@ const commentsLabel = (i: Issue) => `${i.comments} comment${i.comments === 1 ? "
   gap: var(--space-4);
 }
 
+.only,
 .states a {
   display: inline-flex;
   align-items: center;
@@ -176,6 +192,7 @@ const commentsLabel = (i: Issue) => `${i.comments} comment${i.comments === 1 ? "
   text-decoration: none;
 }
 
+.only.on,
 .states a.on {
   color: var(--color-text-strong);
   font-weight: var(--font-weight-semibold);

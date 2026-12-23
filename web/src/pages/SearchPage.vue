@@ -9,6 +9,7 @@ import type { components } from "@/api/schema";
 import Avatar from "@/components/Avatar.vue";
 import ErrorState from "@/components/ErrorState.vue";
 import Icon from "@/components/Icon.vue";
+import ConfidentialTag from "@/components/issues/ConfidentialTag.vue";
 import LoadMore from "@/components/LoadMore.vue";
 import Loading from "@/components/Loading.vue";
 import RelTime from "@/components/RelTime.vue";
@@ -35,7 +36,7 @@ const TABS: { type: SearchType; label: string; short: string; icon: IconName }[]
 // The filters each kind of search takes, for the hint under the box. A
 // trailing ":" is one to finish with a name.
 const FILTERS: Record<SearchType | "meaning", string[]> = {
-  issues: ["is:open", "is:closed", "is:issue", "is:pr", "is:merged", "is:draft", "label:", "author:", "assignee:", "repo:", "org:", "sort:updated"],
+  issues: ["is:open", "is:closed", "is:issue", "is:pr", "is:merged", "is:draft", "is:confidential", "label:", "author:", "assignee:", "repo:", "org:", "sort:updated"],
   repositories: ["org:", "topic:", "is:public", "is:private", "is:archived", "sort:updated", "sort:name"],
   orgs: ["sort:login"],
   code: ["repo:", "org:", "path:", "branch:", "case:sensitive", "/regex/"],
@@ -164,6 +165,7 @@ const reposNote = (r: CodeRepos) => {
             <p class="h">
               <RouterLink :to="repoLink(hitRepo(h))" class="link-plain muted">{{ h.repository.owner }}/{{ h.repository.name }}</RouterLink>
               <RouterLink :to="hitLink(h)" class="title">{{ h.title }}</RouterLink>
+              <ConfidentialTag v-if="h.confidential" />
             </p>
             <p class="muted small">
               #{{ h.number }}

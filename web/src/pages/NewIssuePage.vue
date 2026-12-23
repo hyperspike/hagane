@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Open an issue: a title and a Markdown body. Labels, assignees and a
-// milestone are set on the issue's page by those who triage.
+// milestone are set on the issue's page by those who triage. It can be
+// opened as confidential, which is how an outsider reports a security hole.
 import { computed, ref } from "vue";
 import { useRouter } from "vue-router";
 import { api } from "@/api/client";
@@ -15,6 +16,7 @@ const router = useRouter();
 const { ref: repoRef, repo } = useRepo();
 const title = ref("");
 const body = ref("");
+const confidential = ref(false);
 const busy = ref(false);
 const error = ref("");
 const allowed = computed(() => !!repo.data?.viewer_permissions?.includes("repo.issues.create") && !repo.data.archived);
@@ -25,7 +27,7 @@ async function create() {
   error.value = "";
   try {
     const i = await callSettled(
-      api.POST("/repos/{owner}/{repo}/issues", { params: { path: repoRef.value }, body: { title: title.value.trim(), ...(body.value.trim() ? { body: body.value } : {}) } }),
+      api.POST("/repos/{owner}/{repo}/issues", { params: { path: repoRef.value }, body: { title: title.value.trim(), ...(body.value.trim() ? { body: body.value } : {}), ...(confidential.value ? { confidential: true } : {}) } }),
     );
     await router.push(issueLink(repoRef.value, i.number));
   } catch (e) {
@@ -49,8 +51,12 @@ async function create() {
         <label for="ni-body">Description</label>
         <MarkdownInput id="ni-body" v-model="body" rows="12" maxlength="65536" placeholder="Markdown is supported" />
       </div>
+      <label class="choice">
+        <input v-model="confidential" type="checkbox" />
+        <span><strong>Confidential</strong> <span class="help">Only you, its assignees and people who can read confidential issues here will see it. Use it for security problems and private data.</span></span>
+      </label>
       <div class="form-actions">
-        <button type="submit" class="btn btn-primary" :disabled="busy || !title.trim()">Open issue</button>
+        <button type="submit" class="btn btn-primary" :disabled="busy || !title.trim()">{{ confidential ? "Open confidential issue" : "Open issue" }}</button>
         <p v-if="error" class="text-danger" role="alert">{{ error }}</p>
       </div>
     </form>

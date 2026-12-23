@@ -5,7 +5,7 @@ import { computed, reactive, ref, type Ref } from "vue";
 import { api } from "@/api/client";
 import type { Issue, IssueComment, Label, Milestone, ReactionContent, TimelineItem } from "@/api/types";
 import type { RepoRef } from "./links";
-import { call, useLoad, type Loaded } from "./load";
+import { ApiError, call, useLoad, type Loaded } from "./load";
 import { callSettled, done, failure } from "./mutate";
 import { usePaged, type Paged } from "./paged";
 import { session } from "./session";
@@ -74,9 +74,17 @@ export function useThread(repo: Ref<RepoRef>, number: Ref<number>, archived: () 
     error.value = "";
     try {
       await f();
-      await refresh();
     } catch (e) {
       error.value = failure(e);
+      busy.value = false;
+      return;
+    }
+    try {
+      await refresh();
+    } catch (e) {
+      // Done, and no longer theirs to see: an assignee off a confidential issue.
+      if (e instanceof ApiError && e.status === 404) issue.error = e;
+      else error.value = failure(e);
     } finally {
       busy.value = false;
     }

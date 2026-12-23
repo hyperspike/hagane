@@ -5,6 +5,7 @@
 import { onScopeDispose, ref, watch } from "vue";
 import { api } from "@/api/client";
 import Icon from "@/components/Icon.vue";
+import ConfidentialTag from "./ConfidentialTag.vue";
 import { hitIcon, hitLink, hitRepo, type IssueHit } from "@/lib/hits";
 import type { RepoRef } from "@/lib/links";
 import { ApiError, call } from "@/lib/load";
@@ -61,6 +62,7 @@ const elsewhere = (h: IssueHit) => h.repository.owner !== props.repo.owner || h.
         <div class="main">
           <RouterLink :to="hitLink(h)" class="title">{{ h.title }}</RouterLink>
           <span class="muted small where"><template v-if="elsewhere(h)">{{ hitRepo(h).owner }}/{{ hitRepo(h).repo }}</template>#{{ h.number }}</span>
+          <ConfidentialTag v-if="h.confidential" />
         </div>
       </li>
     </ul>
