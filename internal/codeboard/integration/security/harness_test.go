@@ -74,10 +74,6 @@ func (w *world) member(name, scope string, role testdb.Role, cascade bool) acces
 	return testdb.Member(name, scope, role, cascade)
 }
 
-func is(err, target error) bool { return errors.Is(err, target) }
-
-func errorsAs[T error](err error, target *T) bool { return errors.As(err, target) }
-
 // asApp runs fn as raw SQL on the app role with p's identity and grants
 // set as Hagane sets them, then rolls back: an attacker who can run
 // arbitrary SQL under a fixed identity.

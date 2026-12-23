@@ -80,12 +80,6 @@ func AttributionJSON(ctx context.Context) []byte {
 	return b
 }
 
-// DecodeAttribution reads a stored attribution, keeping its public part.
-func DecodeAttribution(b []byte) Attribution {
-	var a Attribution
-	_ = json.Unmarshal(b, &a)
-	return a.Public()
-}
 func (a Attribution) Summary() string {
 	if a.ClientName != "" {
 		s := a.ClientName
@@ -109,14 +103,4 @@ func (a Attribution) ClientNameLabel() string {
 		return "HTTP user agent"
 	}
 	return "client-reported"
-}
-
-// WithPublicAttribution copies extra and adds the public attribution in ctx.
-func WithPublicAttribution(ctx context.Context, extra map[string]any) map[string]any {
-	out := map[string]any{}
-	for k, v := range extra {
-		out[k] = v
-	}
-	out["attribution"] = AttributionFrom(ctx).Public()
-	return out
 }

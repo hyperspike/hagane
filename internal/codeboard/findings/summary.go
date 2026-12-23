@@ -10,7 +10,6 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/hyperspike/hagane/internal/codeboard/access"
-	"github.com/hyperspike/hagane/internal/codeboard/codegraph"
 	"github.com/hyperspike/hagane/internal/codeboard/postgres"
 	"github.com/hyperspike/hagane/internal/codeboard/postgres/db"
 )
@@ -31,11 +30,6 @@ const (
 type Branch struct {
 	RepoID uuid.UUID
 	Ref    string
-}
-
-// BranchOf is the branch of a graph read through ref.
-func BranchOf(ref codegraph.GraphRef, g codegraph.Graph) Branch {
-	return Branch{RepoID: ref.RepoID, Ref: g.Ref}
 }
 
 // NodeCount is how many findings a declaration holds.

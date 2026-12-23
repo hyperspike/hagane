@@ -90,18 +90,6 @@ var ssaVet = []*analysis.Analyzer{nilness.Analyzer}
 // security are Codeboard's own rules (rules.go).
 var security = []*analysis.Analyzer{TLSInsecure, SQLBuilt, ShellBuilt}
 
-// Rules lists the analysers by name, with their category.
-func Rules() map[string]string {
-	out := map[string]string{}
-	for _, a := range slices.Concat(vet, ssaVet) {
-		out[a.Name] = findings.Correctness
-	}
-	for _, a := range security {
-		out[a.Name] = findings.Security
-	}
-	return out
-}
-
 // Result is one analysis of a commit.
 type Result struct {
 	Run      findings.Run
@@ -150,13 +138,6 @@ func Go(ctx context.Context, opts extract.Options, o Options) (Result, error) {
 	})
 	res.Duration = time.Since(start)
 	return res, nil
-}
-
-// Analyze runs the set on one package and returns its findings. Generated
-// files are skipped, and the security rules skip test files.
-func Analyze(p Package, readFile func(string) ([]byte, error), warnings *[]string) []findings.Finding {
-	out, _ := analyzeFlows(p, readFile, warnings)
-	return out
 }
 
 // analyzeFlows is Analyze, with the package's function summaries for the

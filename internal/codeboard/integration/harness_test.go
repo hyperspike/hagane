@@ -13,8 +13,6 @@ import (
 	"github.com/hyperspike/hagane/internal/codeboard/testdb"
 )
 
-func newDB(t *testing.T) *pgxpool.Pool { return testdb.New(t) }
-
 // tree is the standard fixture: the repos of testdb's fixture, acme
 // (org) -> platform -> payments and billing, granted as Hagane would.
 //

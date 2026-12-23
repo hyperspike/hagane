@@ -52,35 +52,6 @@ func SetupTracing(ctx context.Context, service, version string, logger *slog.Log
 	return tp.Shutdown, nil
 }
 
-// HTTPMiddleware starts a server span per request, continuing an incoming
-// W3C traceparent. Span names use the normalized route.
-func HTTPMiddleware(portalBase string, next http.Handler) http.Handler {
-	prop := otel.GetTextMapPropagator()
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		ctx := prop.Extract(r.Context(), propagation.HeaderCarrier(r.Header))
-		route := Route(r.URL.Path, portalBase)
-		ctx, span := Tracer.Start(ctx, r.Method+" "+route, trace.WithSpanKind(trace.SpanKindServer),
-			trace.WithAttributes(semconv.HTTPRequestMethodKey.String(r.Method), semconv.HTTPRoute(route),
-				attribute.String("url.path", truncate(r.URL.Path, 200))))
-		defer span.End()
-		rec := &codeRecorder{ResponseWriter: w, code: http.StatusOK}
-		next.ServeHTTP(rec, r.WithContext(ctx))
-		span.SetAttributes(semconv.HTTPResponseStatusCode(rec.code))
-		if rec.code >= 500 {
-			span.SetStatus(codes.Error, http.StatusText(rec.code))
-		}
-	})
-}
-
-// TraceID returns the current trace id, or "".
-func TraceID(ctx context.Context) string {
-	sc := trace.SpanContextFromContext(ctx)
-	if !sc.HasTraceID() {
-		return ""
-	}
-	return sc.TraceID().String()
-}
-
 // Transport wraps an HTTP client transport with client spans and trace
 // context injection (the Ollama client).
 func Transport(base http.RoundTripper) http.RoundTripper {

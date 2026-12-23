@@ -242,28 +242,6 @@ func (r *Repo) matchesBlob(rel string, b blobInfo) bool {
 	return err == nil && plumbing.ComputeHash(plumbing.BlobObject, data) == b.hash
 }
 
-// IsAncestor reports whether ancestor is commit or one of its ancestors.
-// known is false when ancestor is not in the local repository (for example
-// a commit a teammate pushed that has not been fetched).
-func (r *Repo) IsAncestor(ancestor, commit string) (known, is bool, err error) {
-	if ancestor == commit {
-		return true, true, nil
-	}
-	a, err := r.git().CommitObject(plumbing.NewHash(ancestor))
-	if errors.Is(err, plumbing.ErrObjectNotFound) {
-		return false, false, nil
-	}
-	if err != nil {
-		return false, false, err
-	}
-	c, err := r.git().CommitObject(plumbing.NewHash(commit))
-	if err != nil {
-		return false, false, err
-	}
-	is, err = a.IsAncestor(c)
-	return true, is, err
-}
-
 // TreeFS is a commit's tree as a read-only file system: exactly the files
 // committed, never uncommitted edits or ignored files. Symlinks and
 // submodules are left out.
@@ -411,18 +389,6 @@ func (d *dirFile) ReadDir(n int) ([]fs.DirEntry, error) {
 	n = min(n, len(rest))
 	d.off += n
 	return slices.Clone(rest[:n]), nil
-}
-
-// RemoteURL is the first URL of a configured remote.
-func (r *Repo) RemoteURL(name string) (string, error) {
-	rem, err := r.git().Remote(name)
-	if err != nil {
-		return "", err
-	}
-	if urls := rem.Config().URLs; len(urls) > 0 {
-		return urls[0], nil
-	}
-	return "", fmt.Errorf("remote %s has no URL", name)
 }
 
 // BlobID is the git blob id of a file in the tree, which changes exactly

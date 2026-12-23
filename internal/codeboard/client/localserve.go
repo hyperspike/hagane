@@ -108,15 +108,6 @@ func intArg(args map[string]any, k string) (int, bool) {
 	return int(f), true
 }
 
-func boolArg(args map[string]any, k string) (bool, bool) {
-	v, ok := args[k]
-	if !ok {
-		return false, true
-	}
-	b, ok := v.(bool)
-	return b, ok
-}
-
 func strsArg(args map[string]any, k string) ([]string, bool) {
 	v, ok := args[k]
 	if !ok || v == nil {

@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"math"
 
-	"github.com/google/uuid"
 	"google.golang.org/protobuf/types/known/structpb"
 
 	"github.com/hyperspike/hagane/internal/codeboard/codegraph"
@@ -87,33 +86,6 @@ func IngestInput(req *codeboardv1.IngestRequest) codegraph.IngestInput {
 		in.Files = append(in.Files, f)
 	}
 	return in
-}
-
-// IngestResponse converts an ingest result to its wire form.
-func IngestResponse(r codegraph.IngestResult) *codeboardv1.IngestResponse {
-	return &codeboardv1.IngestResponse{
-		GraphId: r.GraphID.String(), Repo: r.Repo, Ref: r.Ref, Commit: r.Commit, StateVersion: r.StateVersion,
-		FilesChanged: int64(r.FilesChanged), FilesRemoved: int64(r.FilesRemoved), NodesWritten: int64(r.NodesWritten),
-		NodesDeleted: r.NodesDeleted, EdgesWritten: r.EdgesWritten, EdgesUnresolved: int64(r.EdgesUnresolved),
-		ExternalRefsWritten: r.ExternalRefsWritten,
-		FieldsRedacted:      int64(r.FieldsRedacted),
-	}
-}
-
-// IngestResult converts a received ingest response back to the service's
-// result type.
-func IngestResult(r *codeboardv1.IngestResponse) (codegraph.IngestResult, error) {
-	id, err := uuid.Parse(r.GetGraphId())
-	if err != nil {
-		return codegraph.IngestResult{}, fmt.Errorf("graph id %q: %w", r.GetGraphId(), err)
-	}
-	return codegraph.IngestResult{
-		GraphID: id, Repo: r.GetRepo(), Ref: r.GetRef(), Commit: r.GetCommit(), StateVersion: r.GetStateVersion(),
-		FilesChanged: int(r.GetFilesChanged()), FilesRemoved: int(r.GetFilesRemoved()),
-		NodesWritten: int(r.GetNodesWritten()), NodesDeleted: r.GetNodesDeleted(), EdgesWritten: r.GetEdgesWritten(),
-		EdgesUnresolved: int(r.GetEdgesUnresolved()), FieldsRedacted: int(r.GetFieldsRedacted()),
-		ExternalRefsWritten: r.GetExternalRefsWritten(),
-	}, nil
 }
 
 // int32Of clamps a line number or confidence to int32. Real values are far

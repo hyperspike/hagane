@@ -35,14 +35,6 @@ func WithTx(ctx context.Context, pool *pgxpool.Pool, principal uuid.UUID, fn fun
 	return WithActorTx(ctx, pool, Actor{ID: principal}, fn)
 }
 
-// WithReadTx is WithTx with a read-only REPEATABLE READ transaction: every
-// statement sees one snapshot, so an access check and the queries that depend
-// on it (search candidates, then their rows) cannot observe different states.
-// Read-only transactions at this level never fail with serialization errors.
-func WithReadTx(ctx context.Context, pool *pgxpool.Pool, principal uuid.UUID, fn func(tx Tx) error) error {
-	return WithActorReadTx(ctx, pool, Actor{ID: principal}, fn)
-}
-
 // WithActorTx runs fn in a read-write transaction whose app.* settings
 // identify the actor and its grants. They are transaction-local
 // (set_config(..., true), equivalent to SET LOCAL but with bind parameters),

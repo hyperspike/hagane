@@ -9,24 +9,11 @@ import (
 	"fmt"
 	"os"
 	"regexp"
-	"strconv"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/hyperspike/hagane/internal/codeboard/postgres"
 )
-
-func envFloat(key string, def float64) (float64, error) {
-	v := os.Getenv(key)
-	if v == "" {
-		return def, nil
-	}
-	f, err := strconv.ParseFloat(v, 64)
-	if err != nil {
-		return 0, fmt.Errorf("%s: %w", key, err)
-	}
-	return f, nil
-}
 
 var loginName = regexp.MustCompile(`^[a-z_][a-z0-9_]{0,62}$`)
 

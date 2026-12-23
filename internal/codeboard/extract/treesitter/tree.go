@@ -30,9 +30,6 @@ func (t *Tree) Source() []byte { return t.src }
 // Root is the tree's root node.
 func (t *Tree) Root() Node { return Node{t, 0} }
 
-// Len is the number of nodes.
-func (t *Tree) Len() int { return len(t.nodes) }
-
 // Node is a handle on one node of a Tree. The zero Node is null: every
 // method on it returns a zero value, so lookups can chain.
 type Node struct {
