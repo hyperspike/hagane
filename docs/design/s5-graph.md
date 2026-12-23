@@ -123,6 +123,8 @@ type Grants struct {
   - runs the extractors the client runs;
   - writes the ingest with a write grant on that repo alone. The builder is the graph's only writer, so a head it didn't expect is replaced.
   
+  It also reads the branch's history from gitdb, as the client read a checkout's: the last 1000 commits but merges, for the files that change together (`changes_with`), and 1000 first-parent commits, for the documents that describe files. Each commit's changed paths are one `FileList` call (paths only), cached in the process by commit id, so after a repo's first build a push costs a call per new commit. Without history, the graph is built without them.
+
   A failure is retried with backoff (30 s, doubling, at most an hour). After six failures it waits for the next push. A deleted branch's graph is dropped.
 - **Builds are incremental** (codeboard 00065), as the client's syncs were.
   - Every build still extracts the whole tree. References resolve across files, so a file's extraction can change when the file didn't. Extracting is the small part: 4 to 6.5 s of a 35 s build of this repo.
@@ -148,7 +150,6 @@ type Grants struct {
   - `HAGANE_GRAPH_ANALYTICS_DATABASE_URL`, as `codeboard_graph`, computes hub scores, communities and the stored report;
   - `HAGANE_GRAPH_WORKER_DATABASE_URL`, as `codeboard_worker`, embeds symbols with `HAGANE_OLLAMA_URL`'s model. That model must be registered in the graph database first (`hagane graph add-model`, or codeboard's `embeddings add-model`), and each ingest then queues its embedding job. When the worker starts, it queues jobs for graphs built before that.
 - **Not yet:**
-  - co-change edges, which need history the archive lacks;
   - extracting only what changed. Extractors resolve over the whole tree; caching each file's parse by blob would need every extractor split into a parse and a resolve step;
   - pruning dependency versions no graph uses any more.
 

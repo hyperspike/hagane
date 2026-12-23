@@ -623,3 +623,44 @@ func TestForgeSignatures(t *testing.T) {
 		t.Fatalf("verification %+v: %v", res, err)
 	}
 }
+
+// TestHistory: commits newest first, each with the paths it changed
+// against its parent, the root's against the empty tree; asking again is
+// answered the same, from the cache.
+func TestHistory(t *testing.T) {
+	_, a := start(t)
+	k := newRepo(t, a, "history", true)
+	tip, _, err := a.Branch(ctx, k, "main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	who := api.Signature{Name: "bob", Email: "bob@acme.test", Date: time.Now()}
+	for i, files := range []map[string]string{{"README.md": "# one\n"}, {"README.md": "# two\n"}} {
+		who.Date = who.Date.Add(time.Minute)
+		if tip, err = a.CommitFiles(ctx, k, server.Commit{Branch: "main", ExpectedTarget: tip, Message: fmt.Sprintf("c%d\n", i),
+			Author: who, Files: files}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for range 2 {
+		h, err := a.History(ctx, k, tip, 10, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, c := range h {
+			s := ""
+			for _, ch := range c.Changes {
+				s += fmt.Sprintf("%s%v ", ch.Path, ch.Added)
+			}
+			got = append(got, s)
+		}
+		if len(h) != 3 || h[0].ID != tip || got[0] != "README.mdfalse " || got[1] != "README.mdfalse " ||
+			!strings.Contains(got[2], "README.mdtrue") {
+			t.Fatalf("history %q", got)
+		}
+		if h, err := a.History(ctx, k, tip, 2, true); err != nil || len(h) != 2 {
+			t.Fatalf("first-parent history %+v %v", h, err)
+		}
+	}
+}

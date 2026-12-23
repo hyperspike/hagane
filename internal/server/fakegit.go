@@ -1663,3 +1663,57 @@ func (g *FakeGit) SeedWorkflows(repo string, who int64) {
 	r.gen = max(r.gen, time.Now().Unix())
 	g.push(repo, "main", "Add workflows", FixtureWorkflows, who)
 }
+
+// History walks the fixture's commits as gitdb would, newest first by
+// commit time, diffing each with its first parent's tree. It detects no
+// renames.
+func (g *FakeGit) History(_ context.Context, key RepoKey, commit string, n int, firstParent bool) ([]HistoryCommit, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	r, err := g.open(key.ID)
+	if err != nil {
+		return nil, err
+	}
+	c, err := r.resolve(commit)
+	if err != nil {
+		return nil, err
+	}
+	var out []HistoryCommit
+	queue, seen := []*fakeCommit{c}, map[string]bool{c.id: true}
+	for len(queue) > 0 && len(out) < n {
+		slices.SortStableFunc(queue, func(a, b *fakeCommit) int { return b.when.Compare(a.when) })
+		c := queue[0]
+		queue = queue[1:]
+		parents := []string{c.parent}
+		if c.parent2 != "" && !firstParent {
+			parents = append(parents, c.parent2)
+		}
+		for _, p := range parents {
+			if pc := r.commits[p]; pc != nil && !seen[p] {
+				seen[p] = true
+				queue = append(queue, pc)
+			}
+		}
+		if c.parent2 != "" && !firstParent {
+			continue
+		}
+		var before map[string]string
+		if p := r.commits[c.parent]; p != nil {
+			before = p.files
+		}
+		hc := HistoryCommit{ID: c.id}
+		for path, body := range c.files {
+			if old, ok := before[path]; !ok || old != body {
+				hc.Changes = append(hc.Changes, PathChange{Path: path, Added: !ok})
+			}
+		}
+		for path := range before {
+			if _, ok := c.files[path]; !ok {
+				hc.Changes = append(hc.Changes, PathChange{Path: path})
+			}
+		}
+		slices.SortFunc(hc.Changes, func(a, b PathChange) int { return strings.Compare(a.Path, b.Path) })
+		out = append(out, hc)
+	}
+	return out, nil
+}

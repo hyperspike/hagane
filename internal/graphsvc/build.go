@@ -90,10 +90,12 @@ func (s *Service) Build(ctx context.Context, b server.GraphBuild) (server.GraphB
 	if err != nil {
 		return server.GraphBuilt{}, err
 	}
-	res, err := extract.Extract(ctx, extract.Options{Root: "/" + b.Name, FS: fsys}, languages.All()...)
+	opts := extract.Options{Root: "/" + b.Name, FS: fsys}
+	res, err := extract.Extract(ctx, opts, languages.All()...)
 	if err != nil {
 		return server.GraphBuilt{}, fmt.Errorf("graph: extract: %w", err)
 	}
+	res.Files = s.fromHistory(ctx, b, opts, res.Files)
 	extracted := time.Now()
 	hashes := codegraph.FileHashes(res.Files)
 	full := codegraph.IngestInput{RepoID: repo, OrgID: org, Repo: b.Name, Ref: b.Branch, Commit: b.Commit,
@@ -281,4 +283,55 @@ func readTar(r io.Reader, limit int64) (fstest.MapFS, error) {
 		}
 		fsys[name] = &fstest.MapFile{Data: data, Mode: 0o644, ModTime: h.ModTime}
 	}
+}
+
+// fromHistory adds what the branch's history says to files, as the client
+// did from a checkout (docs/codeboard/decisions/co-change.md,
+// doc-history-links.md): the files that change together, from the last
+// extract.CoChangeWindow commits but merges, and the documents that
+// describe files, from as many first-parent commits, each merge the whole
+// change it brought. Without history the graph is built without them.
+func (s *Service) fromHistory(ctx context.Context, b server.GraphBuild, opts extract.Options, files []codegraph.File) []codegraph.File {
+	for _, h := range []struct {
+		firstParent bool
+		add         func(extract.Options, []codegraph.File, []extract.Commit) ([]codegraph.File, string)
+	}{{false, extract.CoChange}, {true, extract.DocLinks}} {
+		hist, err := s.git.History(ctx, b.Repo.RepoKey, b.Commit, extract.CoChangeWindow, h.firstParent)
+		if err != nil {
+			slog.Warn("graph: history", "repo", b.Repo.ID, "branch", b.Branch, "err", err)
+			continue
+		}
+		files, _ = h.add(opts, files, namedAtHead(hist))
+	}
+	return files
+}
+
+// namedAtHead is hist (newest first) with each path named as at its first
+// commit: older commits name a renamed file by its old name.
+func namedAtHead(hist []server.HistoryCommit) []extract.Commit {
+	alias := map[string]string{} // older name -> name at the head
+	current := func(p string) string {
+		if q, ok := alias[p]; ok {
+			return q
+		}
+		return p
+	}
+	out := make([]extract.Commit, 0, len(hist))
+	for _, c := range hist {
+		ec := extract.Commit{Hash: c.ID, Paths: make([]string, 0, len(c.Changes))}
+		for _, ch := range c.Changes {
+			p := current(ch.Path)
+			ec.Paths = append(ec.Paths, p)
+			if ch.Added {
+				ec.Added = append(ec.Added, p)
+			}
+		}
+		for _, ch := range c.Changes {
+			if ch.From != "" {
+				alias[ch.From] = current(ch.Path)
+			}
+		}
+		out = append(out, ec)
+	}
+	return out
 }

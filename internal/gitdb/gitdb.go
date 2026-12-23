@@ -62,6 +62,9 @@ type Config struct {
 type Git struct {
 	c     *client.Client
 	files fileLists
+	// changes caches each commit's changed paths, by gitdb repo and
+	// commit id: a commit's diff with its parent never changes.
+	changes changeCache
 
 	forgeMu   sync.Mutex
 	forgeKeys []signing.ForgeKey
@@ -80,7 +83,8 @@ func New(cfg Config) (*Git, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Git{c: c, files: fileLists{m: map[string][]*gitv1.FileStat{}}}, nil
+	return &Git{c: c, files: fileLists{m: map[string][]*gitv1.FileStat{}},
+		changes: changeCache{m: map[string][]server.PathChange{}}}, nil
 }
 
 // Close closes the connection.
@@ -1268,4 +1272,122 @@ func (g *Git) ProvisionUser(ctx context.Context, login string) (int64, string, e
 		slog.Warn("gitdb: provisioned user is disabled in gitdb", "login", login, "gitdb_id", u.ID)
 	}
 	return u.ID, u.Name, nil
+}
+
+// changeCache is History's cache of commits' changed paths.
+type changeCache struct {
+	mu sync.Mutex
+	m  map[string][]server.PathChange
+}
+
+// changeCacheMax bounds the cache: a build lists at most 2000 commits
+// (History twice), so this keeps about fifty repos' worth.
+const changeCacheMax = 100_000
+
+func (c *changeCache) get(key string) ([]server.PathChange, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	v, ok := c.m[key]
+	return v, ok
+}
+
+func (c *changeCache) put(key string, v []server.PathChange) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if len(c.m) >= changeCacheMax {
+		clear(c.m) // crude, as fileLists is
+	}
+	c.m[key] = v
+}
+
+// historyDiffs is how many commits History diffs at once.
+const historyDiffs = 8
+
+// History walks ListCommits, then lists each commit's changed paths: one
+// FileList against its first parent (paths only, so no blob is read but
+// to detect renames), or for a root commit a CommitDiff against the empty
+// tree with no patches. Each commit is diffed once, then cached.
+func (g *Git) History(ctx context.Context, k server.RepoKey, commit string, n int, firstParent bool) ([]server.HistoryCommit, error) {
+	var cs []*gitv1.Commit
+	token := ""
+	for len(cs) < n {
+		r, err := g.c.Commit.ListCommits(as(ctx), &gitv1.ListCommitsRequest{Header: read(k),
+			Filter: &gitv1.CommitFilter{Revision: commit, FirstParent: firstParent, NoMerges: !firstParent},
+			Page:   &gitv1.Page{Size: int32(min(n-len(cs), 1000)), Token: token}})
+		if err != nil {
+			return nil, statusError(err)
+		}
+		cs = append(cs, r.GetCommits()...)
+		if token = r.GetNextPageToken(); token == "" || len(r.GetCommits()) == 0 {
+			break
+		}
+	}
+	cs = cs[:min(len(cs), n)]
+	out := make([]server.HistoryCommit, len(cs))
+	eg, ectx := errgroup.WithContext(ctx)
+	eg.SetLimit(historyDiffs)
+	for i, c := range cs {
+		out[i].ID = c.GetId()
+		eg.Go(func() error {
+			chs, err := g.changed(ectx, k, c)
+			out[i].Changes = chs
+			return err
+		})
+	}
+	if err := eg.Wait(); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// changed is c's changed paths against its first parent.
+func (g *Git) changed(ctx context.Context, k server.RepoKey, c *gitv1.Commit) ([]server.PathChange, error) {
+	key := fmt.Sprintf("%d\x00%s", k.GitdbID, c.GetId())
+	if v, ok := g.changes.get(key); ok {
+		return v, nil
+	}
+	var files []*gitv1.FileStat
+	if ps := c.GetParentIds(); len(ps) > 0 {
+		r, err := g.c.Diff.FileList(as(ctx), &gitv1.FileListRequest{Header: read(k), Base: ps[0], Head: c.GetId(), PathsOnly: true})
+		if err != nil {
+			return nil, statusError(err)
+		}
+		files = r.GetFiles()
+	} else {
+		stream, err := g.c.Diff.CommitDiff(as(ctx), &gitv1.CommitDiffRequest{Header: read(k), Revision: c.GetId(),
+			Options: &gitv1.DiffOptions{MaxPatchBytes: 1, MaxFiles: 1}})
+		if err != nil {
+			return nil, statusError(err)
+		}
+		for {
+			m, err := stream.Recv()
+			if errors.Is(err, io.EOF) {
+				break
+			}
+			if err != nil {
+				return nil, statusError(err)
+			}
+			for _, f := range m.GetFiles() {
+				files = append(files, &gitv1.FileStat{Status: f.GetStatus(), OldPath: f.GetOldPath(), NewPath: f.GetNewPath()})
+			}
+		}
+	}
+	out := make([]server.PathChange, 0, len(files))
+	for _, f := range files {
+		ch := server.PathChange{Path: string(f.GetNewPath())}
+		switch f.GetStatus() {
+		case gitv1.FileStatus_FILE_STATUS_DELETED:
+			ch.Path = string(f.GetOldPath())
+		case gitv1.FileStatus_FILE_STATUS_ADDED, gitv1.FileStatus_FILE_STATUS_COPIED:
+			ch.Added = true
+		case gitv1.FileStatus_FILE_STATUS_RENAMED:
+			ch.From = string(f.GetOldPath())
+		}
+		if ch.Path == "" {
+			ch.Path = string(f.GetOldPath())
+		}
+		out = append(out, ch)
+	}
+	g.changes.put(key, out)
+	return out, nil
 }

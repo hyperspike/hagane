@@ -48,6 +48,13 @@ type Git interface {
 	CompareFiles(ctx context.Context, repo RepoKey, baseID, headID string, offset, limit int) ([]api.FileDiff, int, Pin, error)
 	Blame(ctx context.Context, repo RepoKey, ref, path string, from, to int) (api.BlameView, Pin, error)
 	ListCommits(ctx context.Context, repo RepoKey, ref, path, pageToken string, limit int) ([]api.GitCommit, string, Pin, error)
+	// History is up to n commits reachable from commit, commit included,
+	// newest first by committer date, each with the paths it changed
+	// against its first parent (renames detected). With firstParent it
+	// walks first parents only, merges included, each merge the whole
+	// change it brought; otherwise it walks every parent and leaves merges
+	// out. The code graph reads it for files that change together.
+	History(ctx context.Context, repo RepoKey, commit string, n int, firstParent bool) ([]HistoryCommit, error)
 	ListTags(ctx context.Context, repo RepoKey, order, pageToken string, limit int) (tags []Tag, next string, err error)
 	Generation(ctx context.Context, repo RepoKey) (int64, error)
 	// Grep searches the files at revision, line by line (gitdb's
@@ -702,4 +709,17 @@ func highlightBlame(view *api.BlameView) {
 		view.Ranges[i].Highlight = runs(hl[at : at+n])
 		at += n
 	}
+}
+
+// HistoryCommit is a commit History lists.
+type HistoryCommit struct {
+	ID      string
+	Changes []PathChange
+}
+
+// PathChange is a path a commit changed against its first parent: From
+// is the path it was renamed from, and Added says the parent lacked it.
+type PathChange struct {
+	Path, From string
+	Added      bool
 }
