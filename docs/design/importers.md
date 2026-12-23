@@ -1,6 +1,6 @@
 # Importers: GitHub, GitLab, Gitea and Forgejo
 
-*Design, 2026-12-23. Slices G (gitdb's part) and M0 to M3 are built: a repo comes from GitHub with its branches, tags, issues and pull requests (§12). Dan has decided the main questions (§13). It fills the "Migration" row of the [gap document](../research/forge-gaps.md), and adds GitLab to it.*
+*Design, 2026-12-23. Slices G (gitdb's part) and M0 to M4 are built: a repo comes from GitHub with its branches, tags, issues and pull requests (§12). Dan has decided the main questions (§13). It fills the "Migration" row of the [gap document](../research/forge-gaps.md), and adds GitLab to it.*
 
 An importer copies a repo and its history (issues, pull requests, reviews, comments) from another forge into Hagane, so that a team can move without losing its past. The numbers, dates and authors stay as they were wherever Hagane can hold them. Whatever can't be carried over is reported, never dropped silently.
 
@@ -114,7 +114,7 @@ plan ──▶ numbers ──▶ git ──▶ labels, milestones ──▶ issu
 
 So GitHub's reviews are read over GraphQL, many pull requests to a query. GraphQL also says whether a thread is resolved, which the REST schema doesn't. Reactions cost a request per item over REST, so they come the same way, and can be turned off.
 
-GitLab's discussions are listed per issue and per merge request, so a large GitLab project costs at least one request for each.
+GitLab's discussions are listed per issue and per merge request, so a large GitLab project costs at least one request for each. A merge request takes about seven: itself, its discussions, its approvals, three kinds of event and its reactions. Reactions to comments would take one more for each comment, so they don't come, and the report says so.
 
 ## 4. Numbers, and GitLab's in particular
 
@@ -218,14 +218,15 @@ Hagane's workers act on the event outbox and on ref changes. Checked against the
 
 ### Confidential issues: a prerequisite
 
-**Importers depend on [confidential issues](confidential-issues.md)** (decided 2026-12-23), which are a flag on an ordinary issue, as in GitLab. GitLab is what needs them: its [confidential issues](https://docs.gitlab.com/user/project/issues/confidential_issues/) are seen by project members from Planner up, their author and their assignees, and its [internal notes](https://docs.gitlab.com/user/discussions/) from Reporter up. GitHub's issues have no such setting.
+**Importers depend on [confidential issues](confidential-issues.md)** (decided 2026-12-23), which are a flag on an ordinary issue, as in GitLab. GitLab is what needs them: its [confidential issues](https://docs.gitlab.com/user/project/issues/confidential_issues/) are seen by project members from Planner up, their author and their assignees, and its [internal notes](https://docs.gitlab.com/user/discussions/) from Planner up too (from Reporter, before GitLab 17.7). GitHub's issues have no such setting.
 
 The row and the flag are written together, so an imported issue is never readable by others for a moment. An imported author gives nobody access until they are mapped.
 
 What the importer does:
 - If the source's flag is missing or unclear, the issue is imported as confidential.
 - A sync applies a change in either direction, and the report lists what became readable.
-- **A credential below Reporter doesn't see them,** and GitLab doesn't say they were withheld. The plan checks the role, and refuses to call the count complete without it.
+- **Internal notes are left out and counted,** with any answers to them, until Hagane has comments that only some can read. So is a note that doesn't say which it is.
+- **A credential below Planner doesn't see them,** and GitLab doesn't say they were withheld. The plan checks the role, and refuses to call the count complete without it.
 
 GitHub's private security advisories are not issues, and are not imported. The plan says so.
 
@@ -261,7 +262,7 @@ A **connection** is one source account that Hagane may read: a host, a way to si
 GitLab has pieces of this, but no single match: nothing registers itself from a manifest, and nothing is installed on a group.
 - **[Group access tokens](https://docs.gitlab.com/user/group/settings/group_access_tokens/)** are the closest to an installation. GitLab makes a bot user that belongs to the group and its subgroups. A group Owner makes one, for at most 365 days by default. On GitLab.com it takes Premium or Ultimate; self-managed has it on any licence.
 - **[OAuth applications](https://docs.gitlab.com/integration/oauth_provider/)** belong to a user, a group, or a whole self-managed instance. The admin creates one by hand, so the page shows the name, redirect URL and scopes to copy, and takes the id and secret back. Then they press Connect and authorize it (PKCE). It sees what that person sees, and stops when they leave.
-- **Scopes:** `read_api` and `read_repository`. The role must be Reporter or above, or confidential issues and internal notes are missing (§7).
+- **Scopes:** `read_api` and `read_repository`. The role must be Planner or above (Reporter, before 17.7), or confidential issues and internal notes are missing (§7).
 - **OAuth tokens last two hours,** and [refreshing invalidates both the old access token and the old refresh token](https://docs.gitlab.com/api/oauth2/). So one worker refreshes at a time, stores the new pair before using it, and never refreshes while gitdb is fetching with the old one. A fetch starts with a fresh token, which outlasts gitdb's one-hour limit.
 
 ### Keeping the secrets
