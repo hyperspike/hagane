@@ -512,6 +512,22 @@ func (q *Queries) ImportCredential(ctx context.Context, arg ImportCredentialPara
 	return held, err
 }
 
+const importEnterprise = `-- name: ImportEnterprise :one
+SELECT coalesce(hagane_import_enterprise($1::uuid, $2::uuid), '00000000-0000-0000-0000-000000000000')::uuid AS enterprise_id
+`
+
+type ImportEnterpriseParams struct {
+	ID    uuid.UUID
+	Lease uuid.UUID
+}
+
+func (q *Queries) ImportEnterprise(ctx context.Context, arg ImportEnterpriseParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, importEnterprise, arg.ID, arg.Lease)
+	var enterprise_id uuid.UUID
+	err := row.Scan(&enterprise_id)
+	return enterprise_id, err
+}
+
 const importEven = `-- name: ImportEven :one
 SELECT hagane_import_even($1::uuid, $2::uuid, $3::bigint, $4::text[], $5::timestamptz)::boolean AS held
 `
@@ -560,6 +576,40 @@ func (q *Queries) ImportEvents(ctx context.Context, arg ImportEventsParams) (boo
 	var held bool
 	err := row.Scan(&held)
 	return held, err
+}
+
+const importFiles = `-- name: ImportFiles :many
+SELECT f.oid::text AS oid, f.size::bigint AS size FROM hagane_import_files($1::uuid, $2::uuid) AS f
+`
+
+type ImportFilesParams struct {
+	ID    uuid.UUID
+	Lease uuid.UUID
+}
+
+type ImportFilesRow struct {
+	Oid  string
+	Size int64
+}
+
+func (q *Queries) ImportFiles(ctx context.Context, arg ImportFilesParams) ([]ImportFilesRow, error) {
+	rows, err := q.db.Query(ctx, importFiles, arg.ID, arg.Lease)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ImportFilesRow{}
+	for rows.Next() {
+		var i ImportFilesRow
+		if err := rows.Scan(&i.Oid, &i.Size); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const importGone = `-- name: ImportGone :one
@@ -1224,6 +1274,40 @@ func (q *Queries) ImportRepos(ctx context.Context, arg ImportReposParams) ([]Imp
 			&i.NotBefore,
 			&i.UpdatedAt,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const importSiblings = `-- name: ImportSiblings :many
+SELECT s.source::text AS source, s.name::text AS name FROM hagane_import_siblings($1::uuid, $2::uuid) AS s
+`
+
+type ImportSiblingsParams struct {
+	ID    uuid.UUID
+	Lease uuid.UUID
+}
+
+type ImportSiblingsRow struct {
+	Source string
+	Name   string
+}
+
+func (q *Queries) ImportSiblings(ctx context.Context, arg ImportSiblingsParams) ([]ImportSiblingsRow, error) {
+	rows, err := q.db.Query(ctx, importSiblings, arg.ID, arg.Lease)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ImportSiblingsRow{}
+	for rows.Next() {
+		var i ImportSiblingsRow
+		if err := rows.Scan(&i.Source, &i.Name); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

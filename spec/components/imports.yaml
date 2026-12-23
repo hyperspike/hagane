@@ -141,9 +141,9 @@ ImportRepoState:
   x-enum-varnames: [ImportRepoStatePlanning, ImportRepoStatePlanned, ImportRepoStateImporting, ImportRepoStateImported, ImportRepoStateFailed, ImportRepoStateFinished, ImportRepoStateCancelled]
 ImportPhase:
   type: string
-  enum: [repo, git, labels, issues, comments, pulls, events, reactions, refs, scan]
-  x-enum-varnames: [ImportPhaseRepo, ImportPhaseGit, ImportPhaseLabels, ImportPhaseIssues, ImportPhaseComments, ImportPhasePulls, ImportPhaseEvents, ImportPhaseReactions, ImportPhaseRefs, ImportPhaseScan]
-  description: 'Making the repo, fetching its history, bringing its labels and milestones, issues and pull requests, comments, reviews, timelines and reactions, following the references between them, and scanning the history for secrets.'
+  enum: [repo, git, labels, issues, comments, pulls, events, reactions, refs, lfs, scan]
+  x-enum-varnames: [ImportPhaseRepo, ImportPhaseGit, ImportPhaseLabels, ImportPhaseIssues, ImportPhaseComments, ImportPhasePulls, ImportPhaseEvents, ImportPhaseReactions, ImportPhaseRefs, ImportPhaseLfs, ImportPhaseScan]
+  description: 'Making the repo, fetching its history, bringing its labels and milestones, issues and pull requests, comments, reviews, timelines and reactions, following the references between them, bringing its Git LFS files, and scanning the history for secrets.'
 ImportNote:
   type: object
   required: [level, code, message]
@@ -191,6 +191,23 @@ ImportReport:
     reviews: {allOf: [{$ref: '../openapi.yaml#/components/schemas/ImportCount'}], x-go-type-skip-optional-pointer: false}
     line_comments: {allOf: [{$ref: '../openapi.yaml#/components/schemas/ImportCount'}], x-go-type-skip-optional-pointer: false}
     reactions: {allOf: [{$ref: '../openapi.yaml#/components/schemas/ImportCount'}], x-go-type-skip-optional-pointer: false}
+    lfs: {allOf: [{$ref: '../openapi.yaml#/components/schemas/ImportFiles'}], x-go-type-skip-optional-pointer: false, description: 'Nothing when the history names no Git LFS files.'}
+ImportFiles:
+  type: object
+  required: [source, arrived, bytes, missing]
+  properties:
+    source: {type: integer, description: 'How many Git LFS files the history names, old versions too.'}
+    arrived: {type: integer}
+    bytes: {type: integer, format: int64, description: 'What those that arrived take.'}
+    missing: {type: array, items: {$ref: '../openapi.yaml#/components/schemas/ImportFile'}, description: 'Up to 20 of those that aren''t here.'}
+ImportFile:
+  type: object
+  required: [oid, path, size, why]
+  properties:
+    oid: {type: string, description: 'Its SHA-256.'}
+    path: {type: string, description: 'One it has, or had.'}
+    size: {type: integer, format: int64}
+    why: {type: string}
 ImportRepo:
   type: object
   required: [id, source, name, visibility, state, phase, description, default_branch, plan, report, problem, updated_at]
@@ -217,7 +234,7 @@ Import:
     kind: {$ref: '../openapi.yaml#/components/schemas/ImportSourceKind'}
     host: {type: string}
     state: {$ref: '../openapi.yaml#/components/schemas/ImportState'}
-    accept_missing_lfs: {type: boolean, description: 'Repos whose LFS files won''t come over are accepted without them.'}
+    accept_missing_lfs: {type: boolean, description: 'Repos may arrive without some of their Git LFS files. Otherwise one whose files can''t all come fails, and says why.'}
     created_by: {$ref: '../openapi.yaml#/components/schemas/PrincipalRef'}
     created_at: {type: string, format: date-time}
     started_at: {type: string, format: date-time, x-go-type-skip-optional-pointer: false}
@@ -241,7 +258,7 @@ CreateImport:
     repos:
       type: array
       minItems: 1
-      maxItems: 100
+      maxItems: 500
       items: {$ref: '../openapi.yaml#/components/schemas/CreateImportRepo'}
 CreateImportRepo:
   type: object
@@ -254,10 +271,10 @@ UpdateImport:
   type: object
   minProperties: 1
   properties:
-    accept_missing_lfs: {type: boolean, x-go-type-skip-optional-pointer: false}
+    accept_missing_lfs: {type: boolean, x-go-type-skip-optional-pointer: false, description: 'This can change until the import is over, the repos only until it starts.'}
     repos:
       type: array
-      maxItems: 100
+      maxItems: 500
       items: {$ref: '../openapi.yaml#/components/schemas/ImportRepoChange'}
       x-go-type-skip-optional-pointer: false
 ImportRepoChange:

@@ -145,6 +145,7 @@ type issueJob struct {
 	src         *github.Client
 	owner, name string
 	counts      *github.Counts // before the listing, when this worker saw it
+	siblings    map[string]string // the import's other repos: a name there, in lower case, to the one here
 	noIssues    bool           // turned off there: pull requests are listed all the same
 }
 
@@ -154,7 +155,14 @@ func (j *importJob) metadata(ctx context.Context) error {
 		return err
 	}
 	owner, name, _ := strings.Cut(r.FullName, "/")
-	m := &issueJob{importJob: j, src: c, owner: owner, name: name, noIssues: !r.HasIssues}
+	m := &issueJob{importJob: j, src: c, owner: owner, name: name, noIssues: !r.HasIssues, siblings: map[string]string{}}
+	rows, err := j.q.ImportSiblings(ctx, db.ImportSiblingsParams{ID: j.c.ID, Lease: j.c.Lease})
+	if err != nil {
+		return err
+	}
+	for _, x := range rows {
+		m.siblings[strings.ToLower(x.Source)] = x.Name
+	}
 	steps := []struct {
 		phase string
 		do    func(context.Context) error
@@ -188,7 +196,7 @@ func (m *issueJob) progress(ctx context.Context) (db.ImportProgressRow, error) {
 }
 
 func (m *issueJob) text(body string, number int64) string {
-	return github.Fit(github.Localize(body, m.src.Host, m.repo()), m.url(number))
+	return github.Fit(github.Localize(body, m.src.Host, m.repo(), func(r string) string { return m.siblings[strings.ToLower(r)] }), m.url(number))
 }
 
 // --- labels and milestones: few enough to be written whole ---
@@ -558,5 +566,5 @@ func (m *issueJob) references(ctx context.Context) error {
 			return err
 		}
 	}
-	return m.phase(ctx, "scan", 0, "", api.ImportReport{})
+	return m.phase(ctx, "lfs", 0, "", api.ImportReport{})
 }

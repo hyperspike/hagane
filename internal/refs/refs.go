@@ -87,7 +87,7 @@ const (
 
 var (
 	refRE     = regexp.MustCompile(`(?:(` + login + `)/(` + name + `))?[#!]([1-9][0-9]{0,17})`)
-	urlRE     = regexp.MustCompile(`^/(` + login + `)/(` + name + `)/(?:issues|pulls)/([1-9][0-9]{0,17})`)
+	urlRE     = regexp.MustCompile(`^/(` + login + `)/(` + name + `)/(?:issues|pulls?)/([1-9][0-9]{0,17})`) // pull is GitHub's, for the importer
 	mentionRE = regexp.MustCompile(`@(` + login + `)(?:/(` + login + `))?`)
 	closeRE   = regexp.MustCompile(`(?i)(?:^|[^\pL\pN_/@#.-])(?:close[sd]?|fix(?:es|ed)?|resolve[sd]?):?[ \t]+$`)
 )

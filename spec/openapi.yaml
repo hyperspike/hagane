@@ -2059,6 +2059,10 @@ components:
       $ref: components/imports.yaml#/ImportNote
     ImportCount:
       $ref: components/imports.yaml#/ImportCount
+    ImportFiles:
+      $ref: components/imports.yaml#/ImportFiles
+    ImportFile:
+      $ref: components/imports.yaml#/ImportFile
     ImportRefCount:
       $ref: components/imports.yaml#/ImportRefCount
     ImportFinding:

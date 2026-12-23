@@ -16,7 +16,7 @@ import { failure } from "@/lib/mutate";
 import { useOrg } from "@/lib/org";
 import { usePaged } from "@/lib/paged";
 
-const MOST = 100;
+const MOST = 500;
 const { login, can } = useOrg();
 const router = useRouter();
 const conns = useLoad(login, () => call(api.GET("/orgs/{org}/import-connections", { params: { path: { org: login.value } } })));
@@ -39,6 +39,24 @@ watch(conn, () => chosen.clear());
 function toggle(source: string, name: string) {
   if (chosen.has(source)) chosen.delete(source);
   else chosen.set(source, { name, visibility: "private" });
+}
+
+// All that match the filter, on the pages not read yet too.
+const finding = ref(false);
+async function chooseAll() {
+  const from = `${login.value}/${conn.value}`;
+  finding.value = true;
+  try {
+    while (sources.next && !sources.error && sources.items.length < 10000) {
+      if (sources.loadingMore) await new Promise((r) => setTimeout(r, 100));
+      else await sources.more();
+      if (from !== `${login.value}/${conn.value}`) return;
+    }
+    if (sources.error) return;
+    for (const s of shown.value) if (chosen.size < MOST && !chosen.has(s.source)) toggle(s.source, s.name);
+  } finally {
+    finding.value = false;
+  }
 }
 
 const busy = ref(false);
@@ -84,6 +102,10 @@ async function plan() {
           <h3 id="oi-h" class="hh">Repositories</h3>
           <span class="counter">{{ chosen.size }}</span>
           <span class="spacer" />
+          <button v-if="chosen.size" type="button" class="btn btn-small" :disabled="finding" @click="chosen.clear()">Choose none</button>
+          <button type="button" class="btn btn-small" :disabled="finding || sources.loading || chosen.size >= MOST" @click="chooseAll">
+            {{ finding ? "Finding them all…" : filter.trim() ? "Choose all that match" : "Choose all" }}
+          </button>
           <label for="oi-filter" class="sr-only">Filter those listed</label>
           <input id="oi-filter" v-model="filter" type="search" class="input narrow" placeholder="Filter those listed" autocomplete="off" />
         </header>

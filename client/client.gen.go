@@ -871,6 +871,7 @@ const (
 	ImportPhaseGit       ImportPhase = "git"
 	ImportPhaseIssues    ImportPhase = "issues"
 	ImportPhaseLabels    ImportPhase = "labels"
+	ImportPhaseLfs       ImportPhase = "lfs"
 	ImportPhasePulls     ImportPhase = "pulls"
 	ImportPhaseReactions ImportPhase = "reactions"
 	ImportPhaseRefs      ImportPhase = "refs"
@@ -890,6 +891,8 @@ func (e ImportPhase) Valid() bool {
 	case ImportPhaseIssues:
 		return true
 	case ImportPhaseLabels:
+		return true
+	case ImportPhaseLfs:
 		return true
 	case ImportPhasePulls:
 		return true
@@ -6668,7 +6671,7 @@ type IdpSAMLCertificate struct {
 
 // Import defines model for Import.
 type Import struct {
-	// AcceptMissingLfs Repos whose LFS files won't come over are accepted without them.
+	// AcceptMissingLfs Repos may arrive without some of their Git LFS files. Otherwise one whose files can't all come fails, and says why.
 	AcceptMissingLfs bool       `json:"accept_missing_lfs"`
 	CancelledAt      *time.Time `json:"cancelled_at,omitempty"`
 
@@ -6759,6 +6762,31 @@ type ImportCount struct {
 	Arrived int `json:"arrived"`
 
 	// Source How many the source says it has.
+	Source int `json:"source"`
+}
+
+// ImportFile defines model for ImportFile.
+type ImportFile struct {
+	// Oid Its SHA-256.
+	Oid string `json:"oid"`
+
+	// Path One it has, or had.
+	Path string `json:"path"`
+	Size int64  `json:"size"`
+	Why  string `json:"why"`
+}
+
+// ImportFiles defines model for ImportFiles.
+type ImportFiles struct {
+	Arrived int `json:"arrived"`
+
+	// Bytes What those that arrived take.
+	Bytes int64 `json:"bytes"`
+
+	// Missing Up to 20 of those that aren't here.
+	Missing []ImportFile `json:"missing"`
+
+	// Source How many Git LFS files the history names, old versions too.
 	Source int `json:"source"`
 }
 
@@ -6867,7 +6895,7 @@ type ImportPage struct {
 	NextCursor *string  `json:"next_cursor,omitempty"`
 }
 
-// ImportPhase Making the repo, fetching its history, bringing its labels and milestones, issues and pull requests, comments, reviews, timelines and reactions, following the references between them, and scanning the history for secrets.
+// ImportPhase Making the repo, fetching its history, bringing its labels and milestones, issues and pull requests, comments, reviews, timelines and reactions, following the references between them, bringing its Git LFS files, and scanning the history for secrets.
 type ImportPhase string
 
 // ImportRefCount defines model for ImportRefCount.
@@ -6888,7 +6916,7 @@ type ImportRepo struct {
 	// Name Its name here.
 	Name string `json:"name"`
 
-	// Phase Making the repo, fetching its history, bringing its labels and milestones, issues and pull requests, comments, reviews, timelines and reactions, following the references between them, and scanning the history for secrets.
+	// Phase Making the repo, fetching its history, bringing its labels and milestones, issues and pull requests, comments, reviews, timelines and reactions, following the references between them, bringing its Git LFS files, and scanning the history for secrets.
 	Phase ImportPhase `json:"phase"`
 
 	// Plan What the plan found.
@@ -6919,12 +6947,15 @@ type ImportRepoState string
 
 // ImportReport defines model for ImportReport.
 type ImportReport struct {
-	Branches     *ImportRefCount `json:"branches,omitempty"`
-	Comments     *ImportCount    `json:"comments,omitempty"`
-	Issues       *ImportCount    `json:"issues,omitempty"`
-	Labels       *ImportCount    `json:"labels,omitempty"`
-	LineComments *ImportCount    `json:"line_comments,omitempty"`
-	Milestones   *ImportCount    `json:"milestones,omitempty"`
+	Branches *ImportRefCount `json:"branches,omitempty"`
+	Comments *ImportCount    `json:"comments,omitempty"`
+	Issues   *ImportCount    `json:"issues,omitempty"`
+	Labels   *ImportCount    `json:"labels,omitempty"`
+
+	// Lfs Nothing when the history names no Git LFS files.
+	Lfs          *ImportFiles `json:"lfs,omitempty"`
+	LineComments *ImportCount `json:"line_comments,omitempty"`
+	Milestones   *ImportCount `json:"milestones,omitempty"`
 
 	// PullHeads The open pull requests, and those whose commits are here. missing has numbers. One opened during the import comes with the next sync.
 	PullHeads   *ImportRefCount  `json:"pull_heads,omitempty"`
@@ -9408,6 +9439,7 @@ type UpdateGraphSettings struct {
 
 // UpdateImport defines model for UpdateImport.
 type UpdateImport struct {
+	// AcceptMissingLfs This can change until the import is over, the repos only until it starts.
 	AcceptMissingLfs *bool               `json:"accept_missing_lfs,omitempty"`
 	Repos            *[]ImportRepoChange `json:"repos,omitempty"`
 }

@@ -5,6 +5,7 @@ package importer
 
 import (
 	"context"
+	"errors"
 	"time"
 )
 
@@ -23,6 +24,19 @@ type Git interface {
 	ImportFetch(ctx context.Context, repo int64, f Fetch) (Fetched, error)
 	// ImportScan says how the secret scan of what was fetched stands.
 	ImportScan(ctx context.Context, repo int64) (Scan, error)
+	// ImportFiles lists the Git LFS files the history names, each once,
+	// and says whether that is all. ErrBusy means to ask again later.
+	ImportFiles(ctx context.Context, repo int64) (files []File, all bool, err error)
+}
+
+// ErrBusy says gitdb has too much of this work now.
+var ErrBusy = errors.New("gitdb is busy")
+
+// File is a Git LFS file that a pointer names.
+type File struct {
+	OID  string // its SHA-256, in hex
+	Size int64
+	Path string // one it has, or had
 }
 
 // Fetch is one fetch.

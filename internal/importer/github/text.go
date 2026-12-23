@@ -50,13 +50,20 @@ func merge(a, b []edit) []edit {
 // a mention becomes a link to that person on GitHub, and another repo's
 // issue a link to it there. This repo's issues become #N, by whatever
 // name; Link sees to those once they have all arrived. repo is owner/name.
-func Localize(body string, h Host, repo string) string {
+// here gives another repo's name here, when it comes over too, or "":
+// its issues keep their numbers, so they are named here and not there.
+func Localize(body string, h Host, repo string, here func(string) string) string {
 	body = strings.ReplaceAll(body, "\x00", "")
 	f := refs.MarkdownAll(body, h.web)
 	var rs, ms []edit
 	for _, r := range f.Refs {
 		text, short := body[r.Start:r.End], fmt.Sprintf("#%d", r.Number)
 		own := r.Owner == "" || strings.EqualFold(r.Owner+"/"+r.Repo, repo)
+		if !own {
+			if to := here(r.Owner + "/" + r.Repo); to != "" {
+				own, short = true, fmt.Sprintf("%s#%d", to, r.Number)
+			}
+		}
 		switch {
 		case strings.HasPrefix(text, h.web+"/"):
 			// One that goes on, to a comment say, still leads there.

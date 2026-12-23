@@ -131,3 +131,15 @@ func (g *FakeGit) ImportScan(context.Context, int64) (importer.Scan, error) {
 	}
 	return importer.Scan{Done: true}, nil
 }
+
+// ImportFiles implements importer.Git, from Files.
+func (g *FakeGit) ImportFiles(_ context.Context, gid int64) ([]importer.File, bool, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	_, r, err := g.byGid(gid)
+	if err != nil {
+		return nil, false, err
+	}
+	_, name, _ := strings.Cut(r.path, "/")
+	return g.Files[name], true, nil
+}

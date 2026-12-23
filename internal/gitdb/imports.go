@@ -2,6 +2,8 @@ package gitdb
 
 import (
 	"context"
+	"errors"
+	"io"
 	"strings"
 
 	adminv1 "github.com/hyperspike/gitdb/api/gen/gitdb/admin/v1"
@@ -80,4 +82,26 @@ func (g *Git) ImportScan(ctx context.Context, repo int64) (importer.Scan, error)
 		out.Rules = append(out.Rules, importer.ScanRule{Rule: r.GetRuleId(), Category: r.GetCategory(), Findings: r.GetFindings()})
 	}
 	return out, nil
+}
+
+// ImportFiles implements importer.Git.
+func (g *Git) ImportFiles(ctx context.Context, repo int64) ([]importer.File, bool, error) {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	st, err := gitv1.NewRepositoryServiceClient(g.c.Conn()).ListLFSPointers(ctx, &gitv1.ListLFSPointersRequest{Header: read(server.RepoKey{GitdbID: repo})})
+	var out []importer.File
+	for all := true; err == nil; {
+		var m *gitv1.ListLFSPointersResponse
+		if m, err = st.Recv(); errors.Is(err, io.EOF) {
+			return out, all, nil
+		}
+		all = all && !m.GetTruncated()
+		for _, p := range m.GetPointers() {
+			out = append(out, importer.File{OID: p.GetOid(), Size: p.GetSize(), Path: strings.ToValidUTF8(string(p.GetPath()), "\uFFFD")})
+		}
+	}
+	if status.Code(err) == codes.ResourceExhausted {
+		return nil, false, importer.ErrBusy
+	}
+	return nil, false, statusError(err)
 }

@@ -1,14 +1,22 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { blockers, broughtText, canRegister, expiresSoon, repoText, sizeText } from "./imports.ts";
+import { asksLfs, blockers, broughtText, canRegister, expiresSoon, repoText, sizeText } from "./imports.ts";
 
 test("what keeps an import from starting", () => {
-  const lfs = { source: "old/a", state: "planned" as const, plan: [{ level: "warning" as const, code: "lfs", message: "LFS" }] };
+  const lfs = { source: "old/a", state: "planned" as const, plan: [{ level: "warning" as const, code: "lfs_off", message: "LFS" }] };
   const taken = { source: "old/b", state: "planned" as const, plan: [{ level: "error" as const, code: "name_taken", message: "Taken." }] };
-  assert.deepEqual(blockers({ accept_missing_lfs: false, repos: [lfs, taken] }), ["old/b: Taken.", "old/a: accept that Git LFS files won't come over."]);
+  assert.deepEqual(blockers({ accept_missing_lfs: false, repos: [lfs, taken] }), ["old/b: Taken.", "old/a: accept that its Git LFS files won't come over."]);
   assert.deepEqual(blockers({ accept_missing_lfs: true, repos: [lfs] }), []);
   // One that has arrived isn't started again.
   assert.deepEqual(blockers({ accept_missing_lfs: false, repos: [{ ...lfs, state: "imported" }] }), []);
+});
+
+test("when to ask about Git LFS files", () => {
+  const r = { state: "planned" as const, phase: "repo" as const, plan: [] };
+  assert.equal(asksLfs({ repos: [r] }), false);
+  assert.equal(asksLfs({ repos: [r, { ...r, plan: [{ level: "info", code: "lfs", message: "LFS" }] }] }), true);
+  // Its plan didn't see them, as only the root .gitattributes is read.
+  assert.equal(asksLfs({ repos: [{ ...r, state: "failed", phase: "lfs" }] }), true);
 });
 
 test("where a repo stands", () => {

@@ -30,7 +30,7 @@ func (h *harness) github(repos ...*githubtest.Repo) *githubtest.Server {
 // work runs the import worker until nothing is due.
 func (h *harness) work() {
 	h.t.Helper()
-	for range 50 {
+	for range 300 {
 		worked, err := h.srv.Import(ctx)
 		if err != nil {
 			h.t.Fatal(err)
@@ -302,7 +302,7 @@ func TestImport(t *testing.T) {
 	h.work()
 	i := get(id)
 	rs := *i.Repos
-	if i.State != client.ImportStatePlanned || !slices.Equal(notes(rs[0]), []string{"warning wider", "warning lfs", "warning workflows", "info brings", "info leaves"}) ||
+	if i.State != client.ImportStatePlanned || !slices.Equal(notes(rs[0]), []string{"warning wider", "info lfs", "warning workflows", "info brings", "info leaves"}) ||
 		!slices.Equal(notes(rs[1]), []string{"error name_taken", "info brings", "info leaves"}) {
 		t.Fatalf("plan: %s %v %v", i.State, notes(rs[0]), notes(rs[1]))
 	}
@@ -317,15 +317,8 @@ func TestImport(t *testing.T) {
 	want(t, "rename", u, err, 200)
 	h.work()
 	s, err = alice.StartImportWithResponse(ctx, "acme", id)
-	want(t, "start without accepting LFS", s, err, 409)
-	if code(t, s.Body) != "lfs_not_accepted" {
-		t.Errorf("code %s", s.Body)
-	}
-	u, err = alice.UpdateImportWithResponse(ctx, "acme", id, client.UpdateImport{AcceptMissingLfs: ptr(true)})
-	want(t, "accept it", u, err, 200)
-	s, err = alice.StartImportWithResponse(ctx, "acme", id)
 	want(t, "start", s, err, 200)
-	u, err = alice.UpdateImportWithResponse(ctx, "acme", id, client.UpdateImport{AcceptMissingLfs: ptr(false)})
+	u, err = alice.UpdateImportWithResponse(ctx, "acme", id, client.UpdateImport{Repos: &[]client.ImportRepoChange{{Id: rs[1].Id, Name: ptr("later")}}})
 	want(t, "change it now", u, err, 409)
 
 	// A worker is killed in the middle of the first fetch: its lease and

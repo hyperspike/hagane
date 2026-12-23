@@ -48,6 +48,8 @@ type Repo struct {
 	Labels        []*Label
 	Milestones    []*Milestone
 	Issues        []*Issue // pull requests too, the oldest first
+	// LFS are the Git LFS files kept there, by hash; nil when it's off.
+	LFS map[string]string
 }
 
 // Server is the GitHub.
@@ -71,6 +73,11 @@ type Server struct {
 	// Queries counts what GraphQL was asked. Heavy, when set, is how many
 	// nodes it can answer for before it runs out of time.
 	Queries, Heavy int
+	// Downloads counts the Git LFS files sent, by hash. Download, when set,
+	// may answer for one instead, on its nth time.
+	Downloads map[string]int
+	Download  func(w http.ResponseWriter, oid string, nth int) bool
+	storage   *httptest.Server
 	// Git serves the repos themselves, when set.
 	Git http.Handler
 	now func() time.Time
@@ -88,10 +95,12 @@ func New(t testing.TB, now func() time.Time, repos ...*Repo) *Server {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := &Server{key: k, Repos: repos, tokens: map[string]token{}, now: now,
+	s := &Server{key: k, Repos: repos, tokens: map[string]token{}, Downloads: map[string]int{}, now: now,
 		Key: string(pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(k)}))}
 	s.Server = httptest.NewServer(s)
 	t.Cleanup(s.Close)
+	s.storage = httptest.NewServer(http.HandlerFunc(s.download))
+	t.Cleanup(s.storage.Close)
 	return s
 }
 
@@ -158,6 +167,10 @@ func (s *Server) json(r *Repo) map[string]any {
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	path, api := strings.CutPrefix(r.URL.Path, "/api/v3")
+	if repo, ok := strings.CutSuffix(r.URL.Path, ".git/info/lfs/objects/batch"); ok {
+		s.lfs(w, r, strings.TrimPrefix(repo, "/"))
+		return
+	}
 	if !api && r.URL.Path != "/api/graphql" {
 		if s.Git != nil {
 			s.Git.ServeHTTP(w, r)

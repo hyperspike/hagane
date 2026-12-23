@@ -218,8 +218,13 @@ func (j *importJob) work(ctx context.Context) error {
 			return err
 		}
 	}
-	if j.c.Phase != "scan" {
+	if j.c.Phase != "lfs" && j.c.Phase != "scan" {
 		if err := j.metadata(ctx); err != nil {
+			return err
+		}
+	}
+	if j.c.Phase == "lfs" {
+		if err := j.files(ctx); err != nil {
 			return err
 		}
 	}
@@ -336,8 +341,11 @@ func (j *importJob) plan(ctx context.Context) error {
 		return err
 	}
 	lfs := strings.Contains(attrs, "filter=lfs")
-	if lfs {
-		note(api.ImportNoteWarning, "lfs", "It keeps files in Git LFS. They won't come over: the repository will have pointers in their place.")
+	switch {
+	case lfs && j.s.blobs == nil:
+		note(api.ImportNoteWarning, "lfs_off", "It keeps files in Git LFS. They won't come over, as this server has nowhere to keep them: the repository will have pointers in their place.")
+	case lfs:
+		note(api.ImportNoteInfo, "lfs", "It keeps files in Git LFS. They come over last, old versions too.")
 	}
 	flows, err := c.Files(ctx, owner, name, ".github/workflows")
 	if err != nil {

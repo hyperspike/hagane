@@ -234,7 +234,7 @@ func (s *Server) UpdateImport(ctx context.Context, req api.UpdateImportRequestOb
 		return nil, internalError(err)
 	}
 	if err := q(ctx).UpdateImport(ctx, db.UpdateImportParams{OrgID: oid, ID: was.Id, AcceptMissingLfs: req.Body.AcceptMissingLfs, Repos: b, Now: s.now()}); err != nil {
-		return nil, importConflict(err, "The import has started, so it can't be changed.")
+		return nil, importConflict(err, "The import has started, so its repos can't be changed. Once it is over, nothing can.")
 	}
 	i, _, err := s.importOf(ctx, oid, was.Id)
 	if err != nil {
@@ -268,9 +268,9 @@ func (s *Server) runImport(ctx context.Context, org string, id uuid.UUID, again 
 					return api.Import{}, problem(http.StatusConflict, "import_blocked", r.Source+": "+p.Message)
 				}
 			}
-			if rows[n].HasLfs && !i.AcceptMissingLfs {
+			if rows[n].HasLfs && s.blobs == nil && !i.AcceptMissingLfs {
 				return api.Import{}, problem(http.StatusConflict, "lfs_not_accepted",
-					r.Source+" keeps files in Git LFS, which won't come over. Accept that (accept_missing_lfs) to import it without them.")
+					r.Source+" keeps files in Git LFS, and this server has nowhere to keep them. Accept that (accept_missing_lfs) to import it without them.")
 			}
 		}
 	}

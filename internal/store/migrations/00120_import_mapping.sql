@@ -276,7 +276,82 @@ REVOKE ALL ON FUNCTION hagane_import_person(uuid), hagane_import_confidential(uu
 GRANT EXECUTE ON FUNCTION hagane_import_apply(int, timestamptz), hagane_import_identities(uuid, text, text, boolean, text, uuid, int),
   hagane_import_map(uuid, jsonb, boolean, timestamptz) TO hagane_app;
 
+-- What else M4 brings: whole orgs, and Git LFS files.
+ALTER TABLE import_repos DROP CONSTRAINT import_repos_phase_check, ADD CONSTRAINT import_repos_phase_check
+  CHECK (phase IN ('repo', 'git', 'labels', 'issues', 'comments', 'pulls', 'events', 'reactions', 'refs', 'lfs', 'scan'));
+-- +goose StatementBegin
+-- The repos that come over in the same import, by what they are called
+-- there: what names one of them names the one here.
+CREATE FUNCTION hagane_import_siblings(irid uuid, held uuid) RETURNS TABLE (source text, name text)
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+DECLARE r import_repos;
+BEGIN
+  r := hagane_import_held(irid, held);
+  RETURN QUERY SELECT x.source, o.login || '/' || x.name FROM import_repos x JOIN imports i ON i.id = x.import_id JOIN orgs o ON o.id = i.org_id
+  WHERE x.import_id = r.import_id AND x.id <> r.id AND x.state <> 'cancelled';
+END $$;
+
+-- The Git LFS files the repo has so far.
+CREATE FUNCTION hagane_import_files(irid uuid, held uuid) RETURNS TABLE (oid text, size bigint)
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+DECLARE r import_repos;
+BEGIN
+  r := hagane_import_held(irid, held);
+  RETURN QUERY SELECT DISTINCT o.oid, o.size FROM lfs_links l JOIN lfs_objects o ON o.id = l.object_id WHERE l.repo_id = r.repo_id;
+END $$;
+
+-- The enterprise whose storage they go to; NULL once the lease is lost.
+CREATE FUNCTION hagane_import_enterprise(irid uuid, held uuid) RETURNS uuid
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+DECLARE r import_repos;
+BEGIN
+  r := hagane_import_held(irid, held);
+  RETURN (SELECT p.enterprise_id FROM repos p WHERE p.id = r.repo_id);
+END $$;
+
+-- Changes an import: which files it may do without until it is over, and
+-- the rest until it starts. A repo renamed or shown to others is planned
+-- again.
+CREATE OR REPLACE FUNCTION hagane_update_import(oid uuid, iid uuid, lfs boolean, repos_ jsonb, now_at timestamptz) RETURNS void
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+DECLARE st text := coalesce(hagane_import_lock(oid, iid), '');
+BEGIN
+  IF st NOT IN ('planning', 'planned') AND (st NOT IN ('importing', 'imported') OR jsonb_array_length(repos_) > 0) THEN
+    RAISE EXCEPTION 'the import has started' USING ERRCODE = 'object_not_in_prerequisite_state';
+  END IF;
+  UPDATE imports SET accept_missing_lfs = coalesce(lfs, accept_missing_lfs) WHERE id = iid;
+  UPDATE import_repos r SET name = coalesce(v->>'name', r.name), visibility = coalesce(v->>'visibility', r.visibility),
+    state = 'planning', not_before = now_at, attempts = 0, last_error = '', lease = NULL, leased_until = NULL, updated_at = now_at
+  FROM jsonb_array_elements(repos_) v
+  WHERE r.import_id = iid AND r.id = (v->>'id')::uuid
+    AND (coalesce(v->>'name', r.name), coalesce(v->>'visibility', r.visibility)) <> (r.name, r.visibility);
+END $$;
+-- +goose StatementEnd
+REVOKE ALL ON FUNCTION hagane_import_siblings(uuid, uuid), hagane_import_files(uuid, uuid), hagane_import_enterprise(uuid, uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION hagane_import_siblings(uuid, uuid), hagane_import_files(uuid, uuid), hagane_import_enterprise(uuid, uuid) TO hagane_app;
+
 -- +goose Down
+DROP FUNCTION hagane_import_enterprise(uuid, uuid);
+DROP FUNCTION hagane_import_files(uuid, uuid);
+DROP FUNCTION hagane_import_siblings(uuid, uuid);
+UPDATE import_repos SET phase = 'refs' WHERE phase = 'lfs';
+ALTER TABLE import_repos DROP CONSTRAINT import_repos_phase_check, ADD CONSTRAINT import_repos_phase_check
+  CHECK (phase IN ('repo', 'git', 'labels', 'issues', 'comments', 'pulls', 'events', 'reactions', 'refs', 'scan'));
+-- +goose StatementBegin
+CREATE OR REPLACE FUNCTION hagane_update_import(oid uuid, iid uuid, lfs boolean, repos_ jsonb, now_at timestamptz) RETURNS void
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+BEGIN
+  IF coalesce(hagane_import_lock(oid, iid), '') NOT IN ('planning', 'planned') THEN
+    RAISE EXCEPTION 'the import has started' USING ERRCODE = 'object_not_in_prerequisite_state';
+  END IF;
+  UPDATE imports SET accept_missing_lfs = coalesce(lfs, accept_missing_lfs) WHERE id = iid;
+  UPDATE import_repos r SET name = coalesce(v->>'name', r.name), visibility = coalesce(v->>'visibility', r.visibility),
+    state = 'planning', not_before = now_at, attempts = 0, last_error = '', lease = NULL, leased_until = NULL, updated_at = now_at
+  FROM jsonb_array_elements(repos_) v
+  WHERE r.import_id = iid AND r.id = (v->>'id')::uuid
+    AND (coalesce(v->>'name', r.name), coalesce(v->>'visibility', r.visibility)) <> (r.name, r.visibility);
+END $$;
+-- +goose StatementEnd
 DROP TRIGGER issues_mapped ON issues;
 DROP TRIGGER issue_comments_mapped ON issue_comments;
 DROP TRIGGER issue_refs_mapped ON issue_refs;

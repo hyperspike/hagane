@@ -12041,10 +12041,10 @@ export interface components {
         /** @enum {string} */
         ImportRepoState: "planning" | "planned" | "importing" | "imported" | "failed" | "finished" | "cancelled";
         /**
-         * @description Making the repo, fetching its history, bringing its labels and milestones, issues and pull requests, comments, reviews, timelines and reactions, following the references between them, and scanning the history for secrets.
+         * @description Making the repo, fetching its history, bringing its labels and milestones, issues and pull requests, comments, reviews, timelines and reactions, following the references between them, bringing its Git LFS files, and scanning the history for secrets.
          * @enum {string}
          */
-        ImportPhase: "repo" | "git" | "labels" | "issues" | "comments" | "pulls" | "events" | "reactions" | "refs" | "scan";
+        ImportPhase: "repo" | "git" | "labels" | "issues" | "comments" | "pulls" | "events" | "reactions" | "refs" | "lfs" | "scan";
         ImportNote: {
             /**
              * @description An error keeps the import from starting.
@@ -12059,6 +12059,27 @@ export interface components {
             source: number;
             /** @description How many are here. A reaction by an account since deleted isn't, nor one to a review or a line comment. */
             arrived: number;
+        };
+        ImportFiles: {
+            /** @description How many Git LFS files the history names, old versions too. */
+            source: number;
+            arrived: number;
+            /**
+             * Format: int64
+             * @description What those that arrived take.
+             */
+            bytes: number;
+            /** @description Up to 20 of those that aren't here. */
+            missing: components["schemas"]["ImportFile"][];
+        };
+        ImportFile: {
+            /** @description Its SHA-256. */
+            oid: string;
+            /** @description One it has, or had. */
+            path: string;
+            /** Format: int64 */
+            size: number;
+            why: string;
         };
         ImportRefCount: {
             source: number;
@@ -12091,6 +12112,8 @@ export interface components {
             reviews?: components["schemas"]["ImportCount"];
             line_comments?: components["schemas"]["ImportCount"];
             reactions?: components["schemas"]["ImportCount"];
+            /** @description Nothing when the history names no Git LFS files. */
+            lfs?: components["schemas"]["ImportFiles"];
         };
         ImportRepo: {
             /** Format: uuid */
@@ -12121,7 +12144,7 @@ export interface components {
             kind: components["schemas"]["ImportSourceKind"];
             host: string;
             state: components["schemas"]["ImportState"];
-            /** @description Repos whose LFS files won't come over are accepted without them. */
+            /** @description Repos may arrive without some of their Git LFS files. Otherwise one whose files can't all come fails, and says why. */
             accept_missing_lfs: boolean;
             created_by?: components["schemas"]["PrincipalRef"];
             /** Format: date-time */
@@ -12155,6 +12178,7 @@ export interface components {
             visibility?: components["schemas"]["Visibility"];
         };
         UpdateImport: {
+            /** @description This can change until the import is over, the repos only until it starts. */
             accept_missing_lfs?: boolean;
             repos?: components["schemas"]["ImportRepoChange"][];
         };

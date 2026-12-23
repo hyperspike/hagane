@@ -19,7 +19,7 @@ export const stateText = (i: Pick<Import, "state">): string => states[i.state];
 /** Whether the server is at work on it, so the page should look again. */
 export const working = (i: Pick<Import, "state">): boolean => i.state === "planning" || i.state === "importing";
 
-const phases: Record<ImportRepo["phase"], string> = { repo: "Making the repository", git: "Fetching its history", labels: "Bringing its labels and milestones", issues: "Bringing its issues and pull requests", comments: "Bringing the comments", pulls: "Bringing its pull requests and their reviews", events: "Bringing the timelines", reactions: "Bringing the reactions", refs: "Following references between them", scan: "Scanning its history for secrets" };
+const phases: Record<ImportRepo["phase"], string> = { repo: "Making the repository", git: "Fetching its history", labels: "Bringing its labels and milestones", issues: "Bringing its issues and pull requests", comments: "Bringing the comments", pulls: "Bringing its pull requests and their reviews", events: "Bringing the timelines", reactions: "Bringing the reactions", refs: "Following references between them", lfs: "Bringing its Git LFS files", scan: "Scanning its history for secrets" };
 
 /** Whether its plan found something that keeps it from starting. */
 export const cantStart = (r: Pick<ImportRepo, "state" | "plan">): boolean => r.state === "planned" && r.plan.some((n) => n.level === "error");
@@ -47,7 +47,7 @@ export function repoText(r: Pick<ImportRepo, "state" | "phase" | "problem" | "pl
 /** What came over besides git: "3 issues, 14 comments". */
 export function broughtText(r: ImportRepo["report"]): string {
   const of = (n: number | undefined, one: string) => (n ? [`${n.toLocaleString("en")} ${one}${n === 1 ? "" : "s"}`] : []);
-  return [...of(r.issues?.arrived, "issue"), ...of(r.pulls?.arrived, "pull request"), ...of(r.reviews?.arrived, "review"), ...of(r.line_comments?.arrived, "line comment"), ...of(r.comments?.arrived, "comment"), ...of(r.reactions?.arrived, "reaction"), ...of(r.labels?.arrived, "label"), ...of(r.milestones?.arrived, "milestone")].join(", ");
+  return [...of(r.issues?.arrived, "issue"), ...of(r.pulls?.arrived, "pull request"), ...of(r.reviews?.arrived, "review"), ...of(r.line_comments?.arrived, "line comment"), ...of(r.comments?.arrived, "comment"), ...of(r.reactions?.arrived, "reaction"), ...of(r.labels?.arrived, "label"), ...of(r.milestones?.arrived, "milestone"), ...of(r.lfs?.arrived, "Git LFS file")].join(", ");
 }
 
 /** What keeps an import from starting, a sentence each. */
@@ -55,10 +55,14 @@ export function blockers(i: Pick<Import, "accept_missing_lfs"> & { repos?: Pick<
   const out: string[] = [];
   const planned = (i.repos ?? []).filter((r) => r.state === "planned");
   for (const r of planned) for (const n of r.plan) if (n.level === "error") out.push(`${r.source}: ${n.message}`);
-  const lfs = planned.filter((r) => r.plan.some((n) => n.code === "lfs"));
-  if (lfs.length && !i.accept_missing_lfs) out.push(`${lfs.map((r) => r.source).join(", ")}: accept that Git LFS files won't come over.`);
+  const lfs = planned.filter((r) => r.plan.some((n) => n.code === "lfs_off"));
+  if (lfs.length && !i.accept_missing_lfs) out.push(`${lfs.map((r) => r.source).join(", ")}: accept that its Git LFS files won't come over.`);
   return out;
 }
+
+/** Whether to ask if repos may arrive without some of their Git LFS files. */
+export const asksLfs = (i: { repos?: Pick<ImportRepo, "state" | "phase" | "plan">[] }): boolean =>
+  (i.repos ?? []).some((r) => r.plan.some((n) => n.code === "lfs" || n.code === "lfs_off") || (r.state === "failed" && r.phase === "lfs"));
 
 /** 1536 KiB as "1.5 MB", as GitHub's own sizes are about right only. */
 export function sizeText(kib: number): string {

@@ -119,6 +119,15 @@ SELECT hagane_import_planned(sqlc.arg(id)::uuid, sqlc.arg(lease)::uuid, sqlc.arg
   sqlc.arg(topics)::text[], sqlc.arg(archived)::boolean, sqlc.arg(has_lfs)::boolean, sqlc.arg(plan)::jsonb,
   sqlc.arg(now)::timestamptz)::boolean AS held;
 
+-- name: ImportSiblings :many
+SELECT s.source::text AS source, s.name::text AS name FROM hagane_import_siblings(sqlc.arg(id)::uuid, sqlc.arg(lease)::uuid) AS s;
+
+-- name: ImportFiles :many
+SELECT f.oid::text AS oid, f.size::bigint AS size FROM hagane_import_files(sqlc.arg(id)::uuid, sqlc.arg(lease)::uuid) AS f;
+
+-- name: ImportEnterprise :one
+SELECT coalesce(hagane_import_enterprise(sqlc.arg(id)::uuid, sqlc.arg(lease)::uuid), '00000000-0000-0000-0000-000000000000')::uuid AS enterprise_id;
+
 -- name: ImportNameTaken :one
 SELECT hagane_import_name_taken(sqlc.arg(org_id)::uuid, sqlc.arg(name)::text)::boolean AS taken;
 

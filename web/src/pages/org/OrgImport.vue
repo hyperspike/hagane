@@ -11,7 +11,7 @@ import Icon from "@/components/Icon.vue";
 import Loading from "@/components/Loading.vue";
 import RelTime from "@/components/RelTime.vue";
 import { plural } from "@/lib/format";
-import { blockers, broughtText, cantStart, repoText, stateText, working, type Import } from "@/lib/imports";
+import { asksLfs, blockers, broughtText, cantStart, repoText, stateText, working, type Import } from "@/lib/imports";
 import { param, repoLink } from "@/lib/links";
 import { call, useLoad } from "@/lib/load";
 import { failure } from "@/lib/mutate";
@@ -79,7 +79,7 @@ async function saveRepo() {
 }
 
 const blocked = computed(() => (imp.data ? blockers(imp.data) : []));
-const lfs = computed(() => (imp.data?.repos ?? []).some((r) => r.plan.some((n) => n.code === "lfs")));
+const lfs = computed(() => !!imp.data && asksLfs(imp.data));
 const over = computed(() => imp.data?.state === "finished" || imp.data?.state === "cancelled");
 const failed = computed(() => (imp.data?.repos ?? []).some((r) => r.state === "failed"));
 const arrived = computed(() => (imp.data?.repos ?? []).some((r) => r.state === "imported"));
@@ -105,10 +105,6 @@ const noteClass = { error: "text-danger", warning: "text-attention", info: "seco
         <p v-if="imp.data.state === 'planning'">Finding out what each repository will bring…</p>
         <template v-else-if="imp.data.state === 'planned'">
           <p>Read the plan below. Starting brings the repositories over; they stay closed until you finish.</p>
-          <label v-if="lfs" class="choice">
-            <input type="checkbox" :checked="imp.data.accept_missing_lfs" :disabled="busy" @change="acceptLfs(($event.target as HTMLInputElement).checked)" />
-            Import repositories without their Git LFS files
-          </label>
           <ul v-if="blocked.length" class="notes">
             <li v-for="b in blocked" :key="b" class="small text-danger">{{ b }}</li>
           </ul>
@@ -118,6 +114,10 @@ const noteClass = { error: "text-danger", warning: "text-attention", info: "seco
           Look over what arrived: you can open each repository, and others can't yet. Sync to bring what has changed at the source since. Finish once people have
           stopped pushing there.
         </p>
+        <label v-if="lfs && imp.data.state !== 'planning'" class="choice">
+          <input type="checkbox" :checked="imp.data.accept_missing_lfs" :disabled="busy" @change="acceptLfs(($event.target as HTMLInputElement).checked)" />
+          Import a repository even if some of its Git LFS files can’t come
+        </label>
         <div class="form-actions">
           <button v-if="imp.data.state === 'planned'" type="button" class="btn btn-primary" :disabled="busy || !!blocked.length" @click="start">Start</button>
           <template v-if="imp.data.state === 'imported'">
@@ -173,6 +173,12 @@ const noteClass = { error: "text-danger", warning: "text-attention", info: "seco
             <p v-if="r.report.reactions && r.report.reactions.source > r.report.reactions.arrived" class="small secondary">
               {{ plural(r.report.reactions.source - r.report.reactions.arrived, "reaction") }} didn't come. Those on reviews and line comments are left behind, and GitHub no longer says whose some others are.
             </p>
+            <details v-if="r.report.lfs && r.report.lfs.source > r.report.lfs.arrived" class="small">
+              <summary class="text-attention">{{ plural(r.report.lfs.source - r.report.lfs.arrived, "Git LFS file") }} didn't come</summary>
+              <ul class="notes">
+                <li v-for="f in r.report.lfs.missing" :key="f.oid"><span class="mono">{{ f.path }}</span>: {{ f.why }}</li>
+              </ul>
+            </details>
             <p v-if="r.report.pull_heads?.missing.length" class="small text-attention">
               The commits of {{ plural(r.report.pull_heads.source - r.report.pull_heads.arrived, "open pull request") }} aren't here ({{ r.report.pull_heads.missing.map((n) => `#${n}`).join(", ") }}).<template v-if="r.state === 'imported'"> Sync to try for them again.</template>
             </p>

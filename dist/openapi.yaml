@@ -24627,6 +24627,7 @@ components:
         - events
         - reactions
         - refs
+        - lfs
         - scan
       x-enum-varnames:
         - ImportPhaseRepo
@@ -24638,8 +24639,9 @@ components:
         - ImportPhaseEvents
         - ImportPhaseReactions
         - ImportPhaseRefs
+        - ImportPhaseLfs
         - ImportPhaseScan
-      description: Making the repo, fetching its history, bringing its labels and milestones, issues and pull requests, comments, reviews, timelines and reactions, following the references between them, and scanning the history for secrets.
+      description: Making the repo, fetching its history, bringing its labels and milestones, issues and pull requests, comments, reviews, timelines and reactions, following the references between them, bringing its Git LFS files, and scanning the history for secrets.
     ImportNote:
       type: object
       required:
@@ -24674,6 +24676,47 @@ components:
         arrived:
           type: integer
           description: How many are here. A reaction by an account since deleted isn't, nor one to a review or a line comment.
+    ImportFiles:
+      type: object
+      required:
+        - source
+        - arrived
+        - bytes
+        - missing
+      properties:
+        source:
+          type: integer
+          description: How many Git LFS files the history names, old versions too.
+        arrived:
+          type: integer
+        bytes:
+          type: integer
+          format: int64
+          description: What those that arrived take.
+        missing:
+          type: array
+          items:
+            $ref: '#/components/schemas/ImportFile'
+          description: Up to 20 of those that aren't here.
+    ImportFile:
+      type: object
+      required:
+        - oid
+        - path
+        - size
+        - why
+      properties:
+        oid:
+          type: string
+          description: Its SHA-256.
+        path:
+          type: string
+          description: One it has, or had.
+        size:
+          type: integer
+          format: int64
+        why:
+          type: string
     ImportRefCount:
       type: object
       required:
@@ -24761,6 +24804,11 @@ components:
           allOf:
             - $ref: '#/components/schemas/ImportCount'
           x-go-type-skip-optional-pointer: false
+        lfs:
+          allOf:
+            - $ref: '#/components/schemas/ImportFiles'
+          x-go-type-skip-optional-pointer: false
+          description: Nothing when the history names no Git LFS files.
     ImportRepo:
       type: object
       required:
@@ -24840,7 +24888,7 @@ components:
           $ref: '#/components/schemas/ImportState'
         accept_missing_lfs:
           type: boolean
-          description: Repos whose LFS files won't come over are accepted without them.
+          description: Repos may arrive without some of their Git LFS files. Otherwise one whose files can't all come fails, and says why.
         created_by:
           $ref: '#/components/schemas/PrincipalRef'
         created_at:
@@ -24892,7 +24940,7 @@ components:
         repos:
           type: array
           minItems: 1
-          maxItems: 100
+          maxItems: 500
           items:
             $ref: '#/components/schemas/CreateImportRepo'
     CreateImportRepo:
@@ -24918,9 +24966,10 @@ components:
         accept_missing_lfs:
           type: boolean
           x-go-type-skip-optional-pointer: false
+          description: This can change until the import is over, the repos only until it starts.
         repos:
           type: array
-          maxItems: 100
+          maxItems: 500
           items:
             $ref: '#/components/schemas/ImportRepoChange'
           x-go-type-skip-optional-pointer: false

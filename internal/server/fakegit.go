@@ -72,6 +72,8 @@ type FakeGit struct {
 	// FailMerge, when set, is asked before each Merge: its error is the
 	// merge's, for tests of gitdb failing partway through a request.
 	FailMerge func(Merge) error
+	// Files are the Git LFS files ImportFiles lists, by the repo's name.
+	Files map[string][]importer.File
 	// Remotes are the servers ImportFetch reaches: by URL, each full ref's
 	// README. Fetch, when set, is called first, and its error is the
 	// fetch's.
