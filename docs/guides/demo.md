@@ -117,7 +117,7 @@ embedding can take a few seconds too, so the stack gives it 20
 
 Without the profile they answer 503 `semantic_unavailable`.
 `HAGANE_DEMO_EMBEDDING_MODEL` picks another Ollama model; make it one
-`codeboard embeddings add-model` knows, or the model has no dimensions.
+`hagane graph add-model` knows, or the model has no dimensions.
 Adding the profile to a stack that already has graphs embeds them too:
 Hagane queues their jobs when it starts.
 

@@ -41,8 +41,8 @@ SQL
 	for l in app:graph_app graph:graph_analytics worker:graph_worker; do
 		user=${l#*:}
 		if ! psql -tAq "$PG/codeboard" -c "SELECT 1 FROM pg_roles WHERE rolname = '$user'" | grep -q 1; then
-			DATABASE_URL="$PG/codeboard?sslmode=disable" CODEBOARD_NEW_LOGIN_PASSWORD=dev \
-				codeboard db create-login --role "${l%%:*}" --user "$user"
+			HAGANE_GRAPH_MIGRATE_DATABASE_URL="$PG/codeboard?sslmode=disable" HAGANE_GRAPH_NEW_LOGIN_PASSWORD=dev \
+				hagane graph create-login --role "${l%%:*}" --user "$user"
 		fi
 	done
 	[ -f /state/secrets.key ] || hagane secrets keygen /state/secrets.key
@@ -95,7 +95,7 @@ embeddings() {
 	until curl -fsS -o /dev/null "$OLLAMA_URL/api/version"; do sleep 1; done
 	echo "pulling $HAGANE_EMBEDDING_MODEL into Ollama"
 	curl -fsS "$OLLAMA_URL/api/pull" -d "{\"model\": \"$HAGANE_EMBEDDING_MODEL\", \"stream\": false}" | jq -c .
-	DATABASE_URL="$PG/codeboard?sslmode=disable" codeboard embeddings add-model --name "$HAGANE_EMBEDDING_MODEL"
+	HAGANE_GRAPH_MIGRATE_DATABASE_URL="$PG/codeboard?sslmode=disable" hagane graph add-model --name "$HAGANE_EMBEDDING_MODEL"
 }
 
 case "${1:-}" in

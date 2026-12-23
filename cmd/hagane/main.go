@@ -190,7 +190,7 @@ import (
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: hagane migrate | serve [-fixture] | sync-gitdb-users | rotate-signing-key | scim-token <idp> | idp add <slug> ... | idp secret <slug> ... | secrets keygen <file> | check | migrate | enterprise-owner <enterprise> <login>")
+		fmt.Fprintln(os.Stderr, "usage: hagane migrate | serve [-fixture] | sync-gitdb-users | rotate-signing-key | scim-token <idp> | idp add <slug> ... | idp secret <slug> ... | secrets keygen <file> | check | migrate | enterprise-owner <enterprise> <login> | graph create-login ... | graph add-model ...")
 		os.Exit(2)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -211,6 +211,8 @@ func main() {
 		err = enterpriseOwner(ctx, os.Args[2:])
 	case "secrets":
 		err = secretsCmd(ctx, os.Args[2:])
+	case "graph":
+		err = graphCmd(ctx, os.Args[2:])
 	case "idp":
 		switch {
 		case len(os.Args) >= 3 && os.Args[2] == "add":

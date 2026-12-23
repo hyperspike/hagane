@@ -1,7 +1,6 @@
 # syntax=docker/dockerfile:1
-# The demo stack's one image (docker-compose.yml): hagane, codeboard (for
-# the graph database's logins and embedding model), gitdb's node, router,
-# admin and CLI, and forgejo-runner, with git, psql, curl and jq
+# The demo stack's one image (docker-compose.yml): hagane, gitdb's node,
+# router, admin and CLI, and forgejo-runner, with git, psql, curl and jq
 # for the setup steps. For testing and demos only, never production: every
 # service runs as root and the stack's keys are development keys.
 #
@@ -30,15 +29,17 @@ COPY third_party third_party
 RUN --mount=type=cache,target=/go/pkg/mod go mod download
 COPY . .
 COPY --from=web /src/web/dist web/dist
+# Stripped (-s -w): no symbol table or DWARF, about a quarter of each
+# binary. Panics still print their stack traces.
 ENV CGO_ENABLED=0
 RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
-	go build -trimpath -o /out/ ./cmd/hagane ./cmd/codeboard
+	go build -trimpath -ldflags='-s -w' -o /out/ ./cmd/hagane
 RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
-	cd /src/gitdb && go build -trimpath -o /out/ ./cmd/gitdb ./cmd/gitdb-node ./cmd/gitdb-router ./cmd/gitdb-admin
+	cd /src/gitdb && go build -trimpath -ldflags='-s -w' -o /out/ ./cmd/gitdb ./cmd/gitdb-node ./cmd/gitdb-router ./cmd/gitdb-admin
 # The stock runner the Actions tests use (Makefile FORGEJO_RUNNER_VERSION).
 ARG FORGEJO_RUNNER_VERSION=v13.3.0
 RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
-	GOBIN=/out go install code.forgejo.org/forgejo/runner/v13@${FORGEJO_RUNNER_VERSION} \
+	GOBIN=/out go install -trimpath -ldflags='-s -w' code.forgejo.org/forgejo/runner/v13@${FORGEJO_RUNNER_VERSION} \
 	&& mv /out/runner /out/forgejo-runner
 
 FROM alpine:3.24

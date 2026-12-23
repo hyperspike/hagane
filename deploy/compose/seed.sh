@@ -28,12 +28,24 @@ git_token() {
 	curl -fsS -X POST -H 'Authorization: Bearer tok-alice' -H 'Content-Type: application/json' -d '{}' "$API/user/git-tokens"
 }
 
+# retry <command...>: runs it until it succeeds, 10 times at most. gitdb
+# asks Hagane about every git request, and answers 503 "authorization is
+# unavailable; retry" until it can reach it, just after a start.
+retry() {
+	n=0
+	until "$@"; do
+		n=$((n + 1))
+		[ "$n" -lt 10 ] || return 1
+		sleep 2
+	done
+}
+
 # push <repo> <dir>: commits dir's files to repo's main as alice, unless main exists.
 push() {
 	t=$(git_token)
 	url="http://$(echo "$t" | jq -r .username):$(echo "$t" | jq -r .token)@hagane:8080/acme/$1.git"
 	# An error here stops the seed (set -e): it isn't an empty repo.
-	main=$(git ls-remote "$url" refs/heads/main)
+	main=$(retry git ls-remote "$url" refs/heads/main)
 	if [ -n "$main" ]; then
 		return
 	fi
@@ -42,7 +54,7 @@ push() {
 	git -C "$w" init -q -b main
 	git -C "$w" add -A
 	git -C "$w" -c user.name=Alice -c user.email=alice@acme.example commit -qm "$3"
-	git -C "$w" push -q "$url" main
+	retry git -C "$w" push -q "$url" main
 	rm -rf "$w"
 	echo "pushed acme/$1"
 }
