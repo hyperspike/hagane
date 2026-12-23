@@ -6,18 +6,25 @@
 CREATE TABLE issue_refs (
   id             uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   source_issue   uuid NOT NULL REFERENCES issues(id) ON DELETE CASCADE,
-  source_comment uuid REFERENCES issue_comments(id) ON DELETE CASCADE, -- null: the issue's own body
+  -- What in the source names it: a comment, or a pull request's submitted
+  -- review or line comment. All null: the source's own body.
+  source_comment uuid REFERENCES issue_comments(id) ON DELETE CASCADE,
+  source_review  uuid REFERENCES pull_reviews(id) ON DELETE CASCADE,
+  source_line    uuid REFERENCES pull_review_comments(id) ON DELETE CASCADE,
   target_issue   uuid NOT NULL REFERENCES issues(id) ON DELETE CASCADE,
   actor_id       uuid REFERENCES principals(id) ON DELETE SET NULL,
   -- A closing keyword came before it. Only a pull request's body closes.
   closes         boolean NOT NULL DEFAULT false,
   at             timestamptz NOT NULL,
   pos            bigint NOT NULL DEFAULT nextval('issue_timeline_pos'),
-  CHECK (source_issue <> target_issue)
+  CHECK (source_issue <> target_issue),
+  CHECK (num_nonnulls(source_comment, source_review, source_line) <= CASE WHEN closes THEN 0 ELSE 1 END)
 );
-CREATE UNIQUE INDEX issue_refs_one ON issue_refs (source_issue, coalesce(source_comment, '00000000-0000-0000-0000-000000000000'), target_issue);
+CREATE UNIQUE INDEX issue_refs_one ON issue_refs (source_issue, coalesce(source_comment, source_review, source_line, '00000000-0000-0000-0000-000000000000'), target_issue);
 CREATE INDEX issue_refs_target ON issue_refs (target_issue, at);
 CREATE INDEX issue_refs_comment ON issue_refs (source_comment) WHERE source_comment IS NOT NULL;
+CREATE INDEX issue_refs_review ON issue_refs (source_review) WHERE source_review IS NOT NULL;
+CREATE INDEX issue_refs_line ON issue_refs (source_line) WHERE source_line IS NOT NULL;
 -- Read and written only through the functions below.
 ALTER TABLE issue_refs ENABLE ROW LEVEL SECURITY;
 
@@ -55,33 +62,36 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
   JOIN issues i ON i.id = t.issue_id JOIN repos r ON r.id = t.repo_id JOIN orgs o ON o.id = r.org_id
 $$;
 
--- Makes the references of an issue's body (comment_ null) or of one of its
--- comments what its text now names. A reference it had already keeps its
+-- Makes the references of an issue's body (comment_, review_ and line_
+-- null), or of one of its comments, reviews or line comments, what its text
+-- now names. A pending review has none: only its author may know of it. A reference it had already keeps its
 -- place and its writer. One the caller can't read stays if the text still
 -- names it, and isn't made if it doesn't exist yet; neither is said.
-CREATE FUNCTION hagane_set_issue_refs(src uuid, comment_ uuid, owners text[], names text[], numbers bigint[], closing boolean[], now_at timestamptz)
+CREATE FUNCTION hagane_set_issue_refs(src uuid, comment_ uuid, review_ uuid, line_ uuid, owners text[], names text[], numbers bigint[], closing boolean[], now_at timestamptz)
 RETURNS void
 LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public, pg_temp AS $$
-DECLARE sr uuid; perms text[];
+DECLARE sr uuid; perms text[]; part uuid := coalesce(comment_, review_, line_);
 BEGIN
   SELECT i.repo_id INTO sr FROM issues i WHERE i.id = src;
   perms := hagane_request_repo_perms(sr);
   IF sr IS NULL OR hagane_current_principal() IS NULL
      OR NOT ('repo.issues.create' = ANY(perms) OR 'repo.pulls.create' = ANY(perms))
-     OR (comment_ IS NOT NULL AND NOT EXISTS (SELECT 1 FROM issue_comments c WHERE c.id = comment_ AND c.issue_id = src)) THEN
+     OR (comment_ IS NOT NULL AND NOT EXISTS (SELECT 1 FROM issue_comments c WHERE c.id = comment_ AND c.issue_id = src))
+     OR (review_ IS NOT NULL AND NOT EXISTS (SELECT 1 FROM pull_reviews v WHERE v.id = review_ AND v.issue_id = src AND v.state <> 'pending'))
+     OR (line_ IS NOT NULL AND NOT EXISTS (SELECT 1 FROM pull_review_comments l WHERE l.id = line_ AND l.issue_id = src AND NOT l.pending)) THEN
     RAISE EXCEPTION 'insufficient privilege' USING ERRCODE = '42501';
   END IF;
-  DELETE FROM issue_refs x WHERE x.source_issue = src AND x.source_comment IS NOT DISTINCT FROM comment_
+  DELETE FROM issue_refs x WHERE x.source_issue = src AND coalesce(x.source_comment, x.source_review, x.source_line) IS NOT DISTINCT FROM part
     AND NOT x.target_issue IN (SELECT t.issue_id FROM hagane_ref_targets(sr, owners, names, numbers) t);
-  INSERT INTO issue_refs (source_issue, source_comment, target_issue, actor_id, closes, at)
-  SELECT src, comment_, t.issue_id, hagane_current_principal(), bool_or(closing[t.ord]), now_at
+  INSERT INTO issue_refs (source_issue, source_comment, source_review, source_line, target_issue, actor_id, closes, at)
+  SELECT src, comment_, review_, line_, t.issue_id, hagane_current_principal(), part IS NULL AND bool_or(closing[t.ord]), now_at
   FROM hagane_ref_targets(sr, owners, names, numbers) t
   WHERE t.issue_id <> src
-    AND (EXISTS (SELECT 1 FROM issue_refs x WHERE x.source_issue = src AND x.source_comment IS NOT DISTINCT FROM comment_ AND x.target_issue = t.issue_id)
+    AND (EXISTS (SELECT 1 FROM issue_refs x WHERE x.source_issue = src AND coalesce(x.source_comment, x.source_review, x.source_line) IS NOT DISTINCT FROM part AND x.target_issue = t.issue_id)
       OR hagane_reads_kind(hagane_request_repo_perms(t.repo_id), t.kind))
   GROUP BY t.issue_id
   ORDER BY min(t.ord)
-  ON CONFLICT (source_issue, coalesce(source_comment, '00000000-0000-0000-0000-000000000000'), target_issue)
+  ON CONFLICT (source_issue, coalesce(source_comment, source_review, source_line, '00000000-0000-0000-0000-000000000000'), target_issue)
   DO UPDATE SET closes = excluded.closes;
 END $$;
 
@@ -94,13 +104,15 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
     SELECT DISTINCT ON (f.source_issue) f.*, s.repo_id AS srepo, s.number, s.title, s.kind, s.state
     FROM issue_refs f JOIN issues s ON s.id = f.source_issue AND s.deleted_at IS NULL
     LEFT JOIN issue_comments c ON c.id = f.source_comment
-    WHERE f.target_issue = target AND c.deleted_at IS NULL
+    LEFT JOIN pull_review_comments l ON l.id = f.source_line
+    WHERE f.target_issue = target AND c.deleted_at IS NULL AND l.deleted_at IS NULL
       AND 'repo.issues.read' = ANY(hagane_request_repo_perms((SELECT i.repo_id FROM issues i WHERE i.id = target)))
     ORDER BY f.source_issue, f.at, f.pos
   ),
   pm AS (SELECT * FROM hagane_request_repos_perms(ARRAY(SELECT DISTINCT srepo FROM x)))
   SELECT x.id, x.at, x.pos, x.actor_id, jsonb_strip_nulls(jsonb_build_object('repository', o.login || '/' || r.name, 'number', x.number,
-    'title', x.title, 'state', x.state, 'pull_request', x.kind = 'pull', 'merged', p.merged_at IS NOT NULL, 'comment_id', x.source_comment))
+    'title', x.title, 'state', x.state, 'pull_request', x.kind = 'pull', 'merged', p.merged_at IS NOT NULL, 'comment_id', x.source_comment,
+    'review_id', x.source_review, 'review_comment_id', x.source_line))
   FROM x JOIN pm ON pm.repo_id = x.srepo AND hagane_reads_kind(pm.perms, x.kind)
   JOIN repos r ON r.id = x.srepo AND r.deleted_at IS NULL JOIN orgs o ON o.id = r.org_id
   LEFT JOIN pulls p ON p.issue_id = x.source_issue
@@ -112,7 +124,7 @@ CREATE FUNCTION hagane_pull_closing(pull uuid) RETURNS TABLE (issue_id uuid, rep
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
   SELECT i.id, i.repo_id
   FROM pulls p JOIN repos r ON r.id = p.repo_id AND r.default_branch = p.base_ref
-  JOIN issue_refs f ON f.source_issue = p.issue_id AND f.source_comment IS NULL AND f.closes
+  JOIN issue_refs f ON f.source_issue = p.issue_id AND f.closes
   JOIN issues i ON i.id = f.target_issue AND i.kind = 'issue' AND i.deleted_at IS NULL
   JOIN repos ir ON ir.id = i.repo_id AND ir.enterprise_id = r.enterprise_id AND ir.deleted_at IS NULL
   WHERE p.issue_id = pull
@@ -128,7 +140,7 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
     SELECT c.issue_id FROM hagane_pull_closing(iid) c
     UNION
     SELECT f.source_issue FROM issue_refs f JOIN issues s ON s.id = f.source_issue AND s.kind = 'pull' AND s.state = 'open' AND s.deleted_at IS NULL
-    WHERE f.target_issue = iid AND f.source_comment IS NULL AND f.closes
+    WHERE f.target_issue = iid AND f.closes
       AND EXISTS (SELECT 1 FROM hagane_pull_closing(f.source_issue) c WHERE c.issue_id = iid)
   ),
   i AS (SELECT s.* FROM issues s JOIN x ON x.issue_id = s.id),
@@ -209,14 +221,14 @@ BEGIN
 END $$;
 -- +goose StatementEnd
 REVOKE ALL ON FUNCTION hagane_ref_targets(uuid, text[], text[], bigint[]), hagane_ref_links(uuid, text[], text[], bigint[]),
-  hagane_set_issue_refs(uuid, uuid, text[], text[], bigint[], boolean[], timestamptz), hagane_issue_referrers(uuid),
+  hagane_set_issue_refs(uuid, uuid, uuid, uuid, text[], text[], bigint[], boolean[], timestamptz), hagane_issue_referrers(uuid),
   hagane_pull_closing(uuid), hagane_closing_links(uuid),
   hagane_close_issues(uuid, uuid, uuid, uuid, bigint[], jsonb, timestamptz),
   hagane_request_close_issues(uuid, uuid, bigint[], jsonb, timestamptz),
   hagane_worker_close_issues(uuid, uuid, uuid, bigint[], jsonb, text, timestamptz),
   hagane_push_default_branch(uuid, text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION hagane_ref_links(uuid, text[], text[], bigint[]),
-  hagane_set_issue_refs(uuid, uuid, text[], text[], bigint[], boolean[], timestamptz), hagane_issue_referrers(uuid),
+  hagane_set_issue_refs(uuid, uuid, uuid, uuid, text[], text[], bigint[], boolean[], timestamptz), hagane_issue_referrers(uuid),
   hagane_closing_links(uuid), hagane_request_close_issues(uuid, uuid, bigint[], jsonb, timestamptz),
   hagane_worker_close_issues(uuid, uuid, uuid, bigint[], jsonb, text, timestamptz),
   hagane_push_default_branch(uuid, text) TO hagane_app;
@@ -229,7 +241,7 @@ DROP FUNCTION hagane_close_issues(uuid, uuid, uuid, uuid, bigint[], jsonb, times
 DROP FUNCTION hagane_closing_links(uuid);
 DROP FUNCTION hagane_pull_closing(uuid);
 DROP FUNCTION hagane_issue_referrers(uuid);
-DROP FUNCTION hagane_set_issue_refs(uuid, uuid, text[], text[], bigint[], boolean[], timestamptz);
+DROP FUNCTION hagane_set_issue_refs(uuid, uuid, uuid, uuid, text[], text[], bigint[], boolean[], timestamptz);
 DROP FUNCTION hagane_ref_links(uuid, text[], text[], bigint[]);
 DROP FUNCTION hagane_reads_kind(text[], text);
 DROP FUNCTION hagane_ref_targets(uuid, text[], text[], bigint[]);

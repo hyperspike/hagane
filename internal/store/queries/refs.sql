@@ -1,5 +1,6 @@
 -- name: SetIssueRefs :exec
-SELECT hagane_set_issue_refs(sqlc.arg(source)::uuid, sqlc.narg(comment)::uuid, sqlc.arg(owners)::text[], sqlc.arg(names)::text[],
+SELECT hagane_set_issue_refs(sqlc.arg(source)::uuid, sqlc.narg(comment)::uuid, sqlc.narg(review)::uuid, sqlc.narg(line)::uuid,
+  sqlc.arg(owners)::text[], sqlc.arg(names)::text[],
   sqlc.arg(numbers)::bigint[], sqlc.arg(closing)::boolean[], sqlc.arg(at)::timestamptz);
 
 -- name: RefLinks :many

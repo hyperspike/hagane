@@ -941,6 +941,35 @@ func (q *Queries) ResolveReviewThread(ctx context.Context, arg ResolveReviewThre
 	return i, err
 }
 
+const reviewCommentBodies = `-- name: ReviewCommentBodies :many
+SELECT id, body FROM pull_review_comments WHERE review_id = $1::uuid AND NOT pending AND deleted_at IS NULL ORDER BY pos
+`
+
+type ReviewCommentBodiesRow struct {
+	ID   uuid.UUID
+	Body string
+}
+
+func (q *Queries) ReviewCommentBodies(ctx context.Context, reviewID uuid.UUID) ([]ReviewCommentBodiesRow, error) {
+	rows, err := q.db.Query(ctx, reviewCommentBodies, reviewID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ReviewCommentBodiesRow{}
+	for rows.Next() {
+		var i ReviewCommentBodiesRow
+		if err := rows.Scan(&i.ID, &i.Body); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const reviewRequests = `-- name: ReviewRequests :many
 SELECT issue_id, principal_id, requested_by, at FROM pull_review_requests WHERE issue_id = ANY($1::uuid[]) ORDER BY at, principal_id
 `

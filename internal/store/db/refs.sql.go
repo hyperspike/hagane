@@ -229,13 +229,16 @@ func (q *Queries) RefLinks(ctx context.Context, arg RefLinksParams) ([]RefLinksR
 }
 
 const setIssueRefs = `-- name: SetIssueRefs :exec
-SELECT hagane_set_issue_refs($1::uuid, $2::uuid, $3::text[], $4::text[],
-  $5::bigint[], $6::boolean[], $7::timestamptz)
+SELECT hagane_set_issue_refs($1::uuid, $2::uuid, $3::uuid, $4::uuid,
+  $5::text[], $6::text[],
+  $7::bigint[], $8::boolean[], $9::timestamptz)
 `
 
 type SetIssueRefsParams struct {
 	Source  uuid.UUID
 	Comment *uuid.UUID
+	Review  *uuid.UUID
+	Line    *uuid.UUID
 	Owners  []string
 	Names   []string
 	Numbers []int64
@@ -247,6 +250,8 @@ func (q *Queries) SetIssueRefs(ctx context.Context, arg SetIssueRefsParams) erro
 	_, err := q.db.Exec(ctx, setIssueRefs,
 		arg.Source,
 		arg.Comment,
+		arg.Review,
+		arg.Line,
 		arg.Owners,
 		arg.Names,
 		arg.Numbers,

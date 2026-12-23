@@ -7102,7 +7102,8 @@ type TierThresholdsFrom struct {
 // needed rebasing but wasn't. referenced is another issue or pull
 // request that names this one, once, where it first did, and only if you
 // can read it: data repository, number, title, state, pull_request,
-// merged, and comment_id when a comment did. closed has pull or commit in
+// merged, and comment_id, review_id or review_comment_id when a comment, a
+// submitted review or a line comment did. closed has pull or commit in
 // data when a closing keyword (fixes #12) in one of this repo's did it.
 type TimelineItem struct {
 	// Actor Who did something. Absent fields are empty, as for a principal that was purged (login "ghost").

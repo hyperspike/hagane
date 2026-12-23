@@ -196,6 +196,9 @@ func (s *Server) submitted(ctx context.Context, sc scope, i db.Issue, p db.Pull,
 			return api.PullReview{}, internalError(err)
 		}
 	}
+	if err := s.setReviewRefs(ctx, r); err != nil {
+		return api.PullReview{}, err
+	}
 	if err := s.timeline(ctx, sc, i.ID, "reviewed", map[string]any{"state": r.State, "review_id": r.ID, "commit_sha": head}); err != nil {
 		return api.PullReview{}, internalError(err)
 	}
@@ -525,6 +528,11 @@ func (s *Server) CreatePullReviewComment(ctx context.Context, req api.CreatePull
 	if err != nil {
 		return nil, internalError(err)
 	}
+	if !c.Pending {
+		if err := s.setRefs(ctx, i.ID, refPart{line: &c.ID}, c.Body); err != nil {
+			return nil, err
+		}
+	}
 	out, err := s.oneComment(ctx, sc, i, p, c)
 	if err != nil {
 		return nil, err
@@ -569,6 +577,11 @@ func (s *Server) UpdatePullReviewComment(ctx context.Context, req api.UpdatePull
 	from := c.Body
 	if c, err = q(ctx).UpdateReviewComment(ctx, db.UpdateReviewCommentParams{ID: c.ID, Body: req.Body.Body, At: s.now()}); err != nil {
 		return nil, internalError(err)
+	}
+	if !c.Pending {
+		if err := s.setRefs(ctx, i.ID, refPart{line: &c.ID}, c.Body); err != nil {
+			return nil, err
+		}
 	}
 	out, err := s.oneComment(ctx, sc, i, p, c)
 	if err != nil {

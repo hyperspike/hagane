@@ -13,7 +13,8 @@ export interface Referrer {
   state: "open" | "closed";
   pull: boolean;
   merged: boolean;
-  comment: string;
+  /** The anchor on its page of the comment or review that made the reference; "" for its description. */
+  hash: string;
 }
 
 /** A full name's owner and repo. */
@@ -33,14 +34,17 @@ export function referrer(t: TimelineItem): Referrer | undefined {
     state: d.state === "closed" ? "closed" : "open",
     pull: d.pull_request === true,
     merged: d.merged === true,
-    comment: typeof d.comment_id === "string" ? d.comment_id : "",
+    hash:
+      typeof d.comment_id === "string" ? `#comment-${d.comment_id}`
+      : typeof d.review_id === "string" ? `#review-${d.review_id}`
+      : typeof d.review_comment_id === "string" ? `#rc-${d.review_comment_id}`
+      : "",
   };
 }
 
-/** Where the entry goes: the comment that made the reference, when one did. */
+/** Where the entry goes: the comment or review that made the reference, when one did. */
 export function referrerLink(r: Referrer) {
-  const hash = r.comment ? `#comment-${r.comment}` : "";
-  return r.pull ? pullLink(r.repo, r.number, "", hash) : issueLink(r.repo, r.number, hash);
+  return r.pull ? pullLink(r.repo, r.number, "", r.hash) : issueLink(r.repo, r.number, r.hash);
 }
 
 /** #12 in its own repo, acme/widgets#12 from another. */

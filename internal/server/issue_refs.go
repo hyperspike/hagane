@@ -18,10 +18,14 @@ import (
 
 // References and closing keywords (00102, docs/design/collaboration.md §2).
 
-// setRefs records what an issue's body (comment nil) or one of its
-// comments refers to, as it is written or edited.
-func (s *Server) setRefs(ctx context.Context, issue uuid.UUID, comment *uuid.UUID, body string) error {
-	arg := db.SetIssueRefsParams{Source: issue, Comment: comment, Owners: []string{}, Names: []string{}, Numbers: []int64{},
+// refPart is what in an issue or a pull request a text is: a comment, a
+// review or a line comment, or, when empty, its description.
+type refPart struct{ comment, review, line *uuid.UUID }
+
+// setRefs records what a text of an issue's refers to, as it is written or
+// edited; for a pending review's, as it is submitted.
+func (s *Server) setRefs(ctx context.Context, issue uuid.UUID, part refPart, body string) error {
+	arg := db.SetIssueRefsParams{Source: issue, Comment: part.comment, Review: part.review, Line: part.line, Owners: []string{}, Names: []string{}, Numbers: []int64{},
 		Closing: []bool{}, At: s.now()}
 	for _, r := range mdrefs.Markdown(body, s.baseURL).Refs {
 		arg.Owners, arg.Names = append(arg.Owners, r.Owner), append(arg.Names, r.Repo)
@@ -29,6 +33,24 @@ func (s *Server) setRefs(ctx context.Context, issue uuid.UUID, comment *uuid.UUI
 	}
 	if err := q(ctx).SetIssueRefs(ctx, arg); err != nil {
 		return internalError(err)
+	}
+	return nil
+}
+
+// setReviewRefs records what a review just submitted, and its line
+// comments, refer to.
+func (s *Server) setReviewRefs(ctx context.Context, r db.PullReview) error {
+	if err := s.setRefs(ctx, r.IssueID, refPart{review: &r.ID}, r.Body); err != nil {
+		return err
+	}
+	cs, err := q(ctx).ReviewCommentBodies(ctx, r.ID)
+	if err != nil {
+		return internalError(err)
+	}
+	for _, c := range cs {
+		if err := s.setRefs(ctx, r.IssueID, refPart{line: &c.ID}, c.Body); err != nil {
+			return err
+		}
 	}
 	return nil
 }

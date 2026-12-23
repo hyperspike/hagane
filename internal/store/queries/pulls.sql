@@ -130,6 +130,9 @@ RETURNING *;
 UPDATE pull_review_comments SET pending = false, created_at = sqlc.arg(at), updated_at = sqlc.arg(at)
 WHERE review_id = sqlc.arg(review_id) AND pending;
 
+-- name: ReviewCommentBodies :many
+SELECT id, body FROM pull_review_comments WHERE review_id = sqlc.arg(review_id)::uuid AND NOT pending AND deleted_at IS NULL ORDER BY pos;
+
 -- name: DeletePendingReview :execrows
 DELETE FROM pull_reviews WHERE id = sqlc.arg(id) AND state = 'pending';
 

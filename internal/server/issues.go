@@ -594,7 +594,7 @@ func (s *Server) CreateIssue(ctx context.Context, req api.CreateIssueRequestObje
 	if err != nil {
 		return nil, internalError(err)
 	}
-	if err := s.setRefs(ctx, i.ID, nil, i.Body); err != nil {
+	if err := s.setRefs(ctx, i.ID, refPart{}, i.Body); err != nil {
 		return nil, err
 	}
 	changes, err := s.applyLabels(ctx, sc, i.ID, nil, labels)
@@ -723,7 +723,7 @@ func (s *Server) UpdateIssue(ctx context.Context, req api.UpdateIssueRequestObje
 			}
 		}
 		if changes["body"] != nil {
-			if err := s.setRefs(ctx, i.ID, nil, i.Body); err != nil {
+			if err := s.setRefs(ctx, i.ID, refPart{}, i.Body); err != nil {
 				return nil, err
 			}
 		}

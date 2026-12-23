@@ -460,7 +460,7 @@ func (s *Server) CreatePull(ctx context.Context, req api.CreatePullRequestObject
 		HeadSha: head, BaseSha: base, Draft: b.Draft, HeadRepoID: headRepoID}); err != nil {
 		return nil, internalError(err)
 	}
-	if err := s.setRefs(ctx, i.ID, nil, i.Body); err != nil {
+	if err := s.setRefs(ctx, i.ID, refPart{}, i.Body); err != nil {
 		return nil, err
 	}
 	files := make([]string, len(view.Files))
@@ -599,7 +599,7 @@ func (s *Server) UpdatePull(ctx context.Context, req api.UpdatePullRequestObject
 			}
 		}
 		if changes["body"] != nil {
-			if err := s.setRefs(ctx, i.ID, nil, i.Body); err != nil {
+			if err := s.setRefs(ctx, i.ID, refPart{}, i.Body); err != nil {
 				return nil, err
 			}
 		}

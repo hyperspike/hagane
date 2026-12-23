@@ -405,6 +405,8 @@ type IssueRef struct {
 	ID            uuid.UUID
 	SourceIssue   uuid.UUID
 	SourceComment *uuid.UUID
+	SourceReview  *uuid.UUID
+	SourceLine    *uuid.UUID
 	TargetIssue   uuid.UUID
 	ActorID       *uuid.UUID
 	Closes        bool

@@ -14,7 +14,7 @@
 
 **Syntax:** `#12`, `!12`, `owner/repo#12`, this server's own issue and pull request URLs, `@login` and `@org/team`. Closing: `close[sd]`, `fix(es|ed)` and `resolve[sd]`, in any case, with an optional colon, right before a reference.
 
-References are read from issue and pull request bodies and their comments. Reviews and line comments render links but record no references yet, and bodies written before 00102 have none until they are edited.
+References are read from issue and pull request bodies, comments, reviews and line comments. A pending review's are recorded when it is submitted, since until then only its author may know of it. Only a pull request's body closes. Text written before 00102 has no references until it is edited.
 
 **Storage:** `issue_refs` has the source (an issue or pull request, and the comment if it was one), the target, who wrote it, whether it closes, and when. A row is written only if the author can read the target. Editing the source replaces its rows; deleting it removes them.
 

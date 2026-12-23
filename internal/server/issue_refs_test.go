@@ -312,3 +312,103 @@ func TestClosingByQueue(t *testing.T) {
 		}
 	}
 }
+
+// TestReviewRefs: reviews and line comments refer to things too, once
+// others can see them, and close nothing.
+func TestReviewRefs(t *testing.T) {
+	h := refsHarness{newHarness(t), t}
+	alice, bob := h.as(fixture.TokenAlice), h.as(fixture.TokenBob)
+	var is [6]int64
+	for i := range is {
+		is[i] = h.issue(alice, "widgets", "Target", "")
+	}
+	fix := func(i int) string { return "Fixes #" + strconv.Itoa(int(is[i])) }
+	cr, err := bob.CreatePullWithResponse(ctx, "acme", "widgets", client.CreatePull{Title: "Add w", Head: "feature/x", Base: "main"})
+	want(t, "open", cr, err, 201)
+	pull := cr.JSON201.Number
+	check := func(when string, i int, key string, id uuid.UUID) {
+		t.Helper()
+		tl, err := bob.ListIssueTimelineWithResponse(ctx, "acme", "widgets", is[i], nil)
+		want(t, "timeline", tl, err, 200)
+		var got []map[string]any
+		for _, it := range tl.JSON200.Items {
+			if it.Kind == client.TimelineReferenced {
+				got = append(got, *it.Data)
+				if it.Actor == nil || it.Actor.Login != "alice" {
+					t.Errorf("%s: by %+v", when, it.Actor)
+				}
+			}
+		}
+		if key == "" {
+			if len(got) != 0 {
+				t.Errorf("%s: %v", when, got)
+			}
+			return
+		}
+		if len(got) != 1 || got[0][key] != id.String() || got[0]["number"] != float64(pull) || got[0]["pull_request"] != true {
+			t.Errorf("%s: %v, want one with %s %s", when, got, key, id)
+		}
+	}
+	line := func(body string, review *uuid.UUID) uuid.UUID {
+		t.Helper()
+		c, err := alice.CreatePullReviewCommentWithResponse(ctx, "acme", "widgets", pull, client.CreatePullReviewComment{Body: body,
+			Path: ptr("pkg/w/w.go"), Line: ptr(1), ReviewId: review})
+		want(t, "a line comment", c, err, 201)
+		return c.JSON201.Id
+	}
+	edit := func(id uuid.UUID, body string) {
+		t.Helper()
+		e, err := alice.UpdatePullReviewCommentWithResponse(ctx, "acme", "widgets", pull, id, client.UpdatePullReviewCommentJSONRequestBody{Body: body})
+		want(t, "edit", e, err, 200)
+	}
+	del := func(id uuid.UUID) {
+		t.Helper()
+		d, err := alice.DeletePullReviewCommentWithResponse(ctx, "acme", "widgets", pull, id)
+		want(t, "delete", d, err, 204)
+	}
+
+	// Alone: made, moved by an edit, gone with the comment.
+	c := line(fix(0), nil)
+	check("a line comment", 0, "review_comment_id", c)
+	edit(c, fix(1))
+	check("edited away", 0, "", c)
+	check("edited in", 1, "review_comment_id", c)
+	del(c)
+	check("deleted", 1, "", c)
+
+	// A review at once, with a line comment.
+	body := fix(2)
+	r, err := alice.CreatePullReviewWithResponse(ctx, "acme", "widgets", pull, client.CreatePullReview{Event: client.ReviewEventComment, Body: &body,
+		Comments: &[]client.ReviewCommentDraft{{Path: "pkg/w/w.go", Line: 1, Body: fix(3)}}})
+	want(t, "review", r, err, 201)
+	check("a review", 2, "review_id", r.JSON201.Id)
+	if got := h.referrers(bob, "widgets", is[3]); len(got) != 1 {
+		t.Errorf("a review's line comment: %v", got)
+	}
+
+	// A pending one says nothing, even edited, until it is submitted.
+	body = fix(4)
+	r, err = alice.CreatePullReviewWithResponse(ctx, "acme", "widgets", pull, client.CreatePullReview{Event: client.ReviewEventPending, Body: &body})
+	want(t, "pending", r, err, 201)
+	c = line("Hm", &r.JSON201.Id)
+	edit(c, fix(5))
+	check("pending", 4, "", c)
+	check("pending line", 5, "", c)
+	s, err := alice.SubmitPullReviewWithResponse(ctx, "acme", "widgets", pull, r.JSON201.Id, client.SubmitPullReview{Event: client.SubmitPullReviewEvent("comment")})
+	want(t, "submit", s, err, 200)
+	check("submitted", 4, "review_id", r.JSON201.Id)
+	check("submitted line", 5, "review_comment_id", c)
+
+	g, err := bob.GetPullWithResponse(ctx, "acme", "widgets", pull)
+	want(t, "get", g, err, 200)
+	if l := g.JSON200.Closes; l != nil && len(*l) != 0 {
+		t.Errorf("a review closes %+v", *l)
+	}
+	m, err := bob.MergePullWithResponse(ctx, "acme", "widgets", pull, nil, client.MergePull{})
+	want(t, "merge", m, err, 200)
+	for _, i := range is {
+		if got := h.state(alice, "widgets", i); got != "open" {
+			t.Errorf("#%d is %s", i, got)
+		}
+	}
+}
