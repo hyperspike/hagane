@@ -28,6 +28,11 @@ type Service struct {
 	graph    *codegraph.Service
 	findings *findings.Service
 	git      server.Git
+	// Analysis runs Codeboard's analysers on each build and stores their
+	// findings (analyze.All: Go vet, the security rules, the source and
+	// graph rules), as if the branch's writers uploaded them. It needs
+	// findings.
+	Analysis bool
 }
 
 // New serves graph's reads, and its findings with fs (nil: none). Source

@@ -16,9 +16,11 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/hyperspike/hagane/internal/codeboard/access"
+	"github.com/hyperspike/hagane/internal/codeboard/analyze"
 	"github.com/hyperspike/hagane/internal/codeboard/codegraph"
 	"github.com/hyperspike/hagane/internal/codeboard/extract"
 	"github.com/hyperspike/hagane/internal/codeboard/extract/languages"
+	"github.com/hyperspike/hagane/internal/codeboard/findings"
 	"github.com/hyperspike/hagane/internal/server"
 )
 
@@ -132,15 +134,20 @@ func (s *Service) Build(ctx context.Context, b server.GraphBuild) (server.GraphB
 		Extractor: extract.Version, Files: hashes}); err != nil {
 		slog.Warn("graph: store the extraction", "repo", b.Repo.ID, "branch", b.Branch, "err", err)
 	}
+	analysed := time.Now()
+	found := s.analyse(ctx, c, repo, b, opts, res.Files)
 	out := server.GraphBuilt{Files: len(res.Files), Warnings: len(res.Warnings), Moved: moved, Full: in.Full,
 		Ingested: len(in.Files) + len(in.Removed)}
 	for _, f := range res.Files {
 		out.Nodes += len(f.Nodes)
 	}
-	slog.Info("graph: built", "repo", b.Repo.ID, "branch", b.Branch, "commit", b.Commit, "files", out.Files,
+	attrs := []any{"repo", b.Repo.ID, "branch", b.Branch, "commit", b.Commit, "files", out.Files,
 		"nodes", out.Nodes, "warnings", out.Warnings, "full", in.Full, "ingested", out.Ingested,
-		"extract", extracted.Sub(start).Round(time.Millisecond).String(),
-		"took", time.Since(start).Round(time.Millisecond).String())
+		"extract", extracted.Sub(start).Round(time.Millisecond).String()}
+	if found >= 0 {
+		attrs = append(attrs, "findings", found, "analyse", time.Since(analysed).Round(time.Millisecond).String())
+	}
+	slog.Info("graph: built", append(attrs, "took", time.Since(start).Round(time.Millisecond).String())...)
 	return out, nil
 }
 
@@ -334,4 +341,36 @@ func namedAtHead(hist []server.HistoryCommit) []extract.Commit {
 		out = append(out, ec)
 	}
 	return out
+}
+
+// analysisTimeout bounds one build's analysis: past it the build keeps
+// its graph and the branch its earlier findings.
+const analysisTimeout = 5 * time.Minute
+
+// analyse runs the analysers on the build's tree, with the files it
+// extracted for the graph rules, and stores what they found for the
+// branch at the commit, replacing each tool's earlier findings. It
+// returns how many findings it stored (-1 when it didn't run). A failure
+// is logged, never the build's: the graph stands without findings.
+func (s *Service) analyse(ctx context.Context, c access.Caller, repo uuid.UUID, b server.GraphBuild, opts extract.Options, files []codegraph.File) int {
+	if !s.Analysis || s.findings == nil {
+		return -1
+	}
+	ctx, cancel := context.WithTimeout(ctx, analysisTimeout)
+	defer cancel()
+	res, err := analyze.All(ctx, opts, analyze.Options{Files: files})
+	if err != nil {
+		slog.Warn("graph: analyse", "repo", b.Repo.ID, "branch", b.Branch, "commit", b.Commit, "err", err)
+		return -1
+	}
+	up, err := s.findings.Upload(ctx, c, findings.UploadInput{RepoID: repo, Ref: b.Branch, Commit: b.Commit, Runs: res.Runs})
+	if err != nil {
+		slog.Warn("graph: store findings", "repo", b.Repo.ID, "branch", b.Branch, "commit", b.Commit, "err", err)
+		return -1
+	}
+	n := 0
+	for _, t := range up.Tools {
+		n += int(t.Stored)
+	}
+	return n
 }

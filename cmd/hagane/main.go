@@ -52,6 +52,9 @@
 //	HAGANE_GRAPH_BUILDERS        graphs built at once from pushed branches
 //	                             (default 1; 0 builds none, as for a second
 //	                             process sharing the database)
+//	HAGANE_GRAPH_ANALYSIS        off stops builds running Codeboard's analysers
+//	                             (Go vet, the security, source and graph rules)
+//	                             and storing their findings; default on
 //	HAGANE_OLLAMA_URL            an Ollama for semantic code search's query
 //	                             embeddings; unset, searchGraphSemantic is 503
 //	HAGANE_EMBEDDING_MODEL       the model the graph's symbols were embedded
@@ -296,6 +299,14 @@ func openGraph(ctx context.Context, git server.Git, hagane *pgxpool.Pool) (serve
 	if dsn == "" {
 		return nil, nil, func() {}, nil
 	}
+	var analysis bool
+	switch v := os.Getenv("HAGANE_GRAPH_ANALYSIS"); v {
+	case "", "on":
+		analysis = true
+	case "off":
+	default:
+		return nil, nil, nil, fmt.Errorf("HAGANE_GRAPH_ANALYSIS is on or off, not %q", v)
+	}
 	// Row-level security keys every read to the transaction's principal,
 	// so a statement outside one sees nothing rather than failing: the
 	// guard logs any such statement, which the tests forbid.
@@ -327,7 +338,9 @@ func openGraph(ctx context.Context, git server.Git, hagane *pgxpool.Pool) (serve
 		query, like := issueSimilarity()
 		issues = &issuesem.Searcher{Pool: pool, Provider: cg.Semantic.Provider, MinSimilarity: query, MinLike: like}
 	}
-	return graphsvc.New(cg, findings.New(pool, cg), git), issues, func() { stop(); pool.Close() }, nil
+	svc := graphsvc.New(cg, findings.New(pool, cg), git)
+	svc.Analysis = analysis
+	return svc, issues, func() { stop(); pool.Close() }, nil
 }
 
 // graphWorkers runs the code graph's background work, each part when its

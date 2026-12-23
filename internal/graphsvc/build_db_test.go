@@ -13,7 +13,9 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/hyperspike/hagane/internal/api"
 	"github.com/hyperspike/hagane/internal/codeboard/codegraph"
+	"github.com/hyperspike/hagane/internal/codeboard/findings"
 	"github.com/hyperspike/hagane/internal/codeboard/testdb"
 	"github.com/hyperspike/hagane/internal/server"
 )
@@ -194,4 +196,62 @@ func minus(a, b []string) []string {
 		}
 	}
 	return out
+}
+
+// TestBuildAnalyses: with Analysis on, a build runs the analysers on its
+// tree and stores their findings for the branch, as an upload would; the
+// next build replaces them, so a fixed finding goes.
+func TestBuildAnalyses(t *testing.T) {
+	d := testdb.NewDB(t)
+	cg := codegraph.NewService(d.App)
+	const (
+		c1 = "1111111111111111111111111111111111111111"
+		c2 = "2222222222222222222222222222222222222222"
+	)
+	insecure := map[string]string{
+		"go.mod": "module example.com/w\n\ngo 1.22\n",
+		"client/client.go": "package client\n\nimport \"crypto/tls\"\n\n// Config trusts any server.\n" +
+			"func Config() *tls.Config {\n\treturn &tls.Config{InsecureSkipVerify: true}\n}\n",
+	}
+	fixed := maps.Clone(insecure)
+	fixed["client/client.go"] = "package client\n\nimport \"crypto/tls\"\n\n// Config checks the server.\n" +
+		"func Config() *tls.Config {\n\treturn &tls.Config{MinVersion: tls.VersionTLS12}\n}\n"
+	s := New(cg, findings.New(d.App, cg), treeGit{trees: map[string]map[string]string{c1: insecure, c2: fixed}})
+	s.Analysis = true
+	repo, org := uuid.New(), uuid.New()
+	r := server.GraphRepo{RepoKey: server.RepoKey{ID: repo.String()}, OrgID: org.String()}
+	ctx := context.Background()
+	rules := func(commit string) []string {
+		t.Helper()
+		if _, err := s.Build(ctx, server.GraphBuild{Repo: r, Name: "w", Branch: "main", Commit: commit}); err != nil {
+			t.Fatal(err)
+		}
+		list, err := s.Findings(ctx, r, api.ListGraphFindingsParams{Ref: "main"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, f := range list.Findings {
+			out = append(out, f.Tool+" "+f.RuleId+" "+string(f.Category)+" "+f.Path)
+		}
+		slices.Sort(out)
+		return out
+	}
+	want := "codeboard-go tls-insecure-skip-verify security client/client.go"
+	if got := rules(c1); !slices.Contains(got, want) {
+		t.Fatalf("findings of the insecure commit: %v, want %q", got, want)
+	}
+	if got := rules(c2); slices.Contains(got, want) {
+		t.Fatalf("the fixed commit kept the finding: %v", got)
+	}
+
+	// Off, a build stores nothing.
+	s2 := New(cg, findings.New(d.App, cg), treeGit{trees: map[string]map[string]string{c1: insecure}})
+	r2 := server.GraphRepo{RepoKey: server.RepoKey{ID: uuid.New().String()}, OrgID: org.String()}
+	if _, err := s2.Build(ctx, server.GraphBuild{Repo: r2, Name: "w2", Branch: "main", Commit: c1}); err != nil {
+		t.Fatal(err)
+	}
+	if list, err := s2.Findings(ctx, r2, api.ListGraphFindingsParams{Ref: "main"}); err != nil || len(list.Findings) != 0 {
+		t.Fatalf("analysis off stored %+v (%v)", list.Findings, err)
+	}
 }
