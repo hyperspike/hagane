@@ -168,7 +168,7 @@ type GraphReposPresentRow struct {
 	OrgID uuid.UUID
 }
 
-// Which of ids Hagane still has, and their orgs (00090).
+// Which of ids Hagane still has, and their orgs (00096).
 func (q *Queries) GraphReposPresent(ctx context.Context, ids []uuid.UUID) ([]GraphReposPresentRow, error) {
 	rows, err := q.db.Query(ctx, graphReposPresent, ids)
 	if err != nil {

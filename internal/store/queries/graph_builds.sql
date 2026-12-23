@@ -20,7 +20,7 @@ SELECT b.branch::text AS branch, b.commit_id::text AS commit_id, b.state::text A
 FROM hagane_graph_builds_of(sqlc.arg(repo_id)::uuid, sqlc.arg(now)::timestamptz) AS b;
 
 -- name: GraphReposPresent :many
--- Which of ids Hagane still has, and their orgs (00090).
+-- Which of ids Hagane still has, and their orgs (00096).
 SELECT p.id::uuid AS id, p.org_id::uuid AS org_id FROM hagane_graph_repos_present(sqlc.arg(ids)::uuid[]) AS p;
 
 -- name: GraphRequeue :one
