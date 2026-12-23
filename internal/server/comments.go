@@ -198,6 +198,9 @@ func (s *Server) DeleteIssueComment(ctx context.Context, req api.DeleteIssueComm
 	if !sc.triage() && !sc.mine(c.AuthorID, c.OnBehalfOf) {
 		return nil, needTriage("Deleting someone else's comment")
 	}
+	if err := s.setAttachments(ctx, i.ID, refPart{comment: &c.ID}, ""); err != nil {
+		return nil, err
+	}
 	actor, _ := sc.actor()
 	if _, err := q(ctx).DeleteComment(ctx, db.DeleteCommentParams{ID: c.ID, At: s.now(), By: actor}); err != nil {
 		return nil, internalError(err)

@@ -46,11 +46,12 @@ type Server struct {
 	issuer *issuer.Issuer
 	gitURL string
 	// baseURL is Hagane's own URL, to know references written as one.
-	baseURL string
-	blobs   blobstore.Store
-	spiffe  *spiffe.Verifier
-	seal    secrets.Sealer
-	graph   Graph
+	baseURL         string
+	blobs           blobstore.Store
+	attachmentQuota int64
+	spiffe          *spiffe.Verifier
+	seal            secrets.Sealer
+	graph           Graph
 	// policies caches policy files read, by policy repo and commit.
 	policies policyCache
 	// search answers forge-wide searches; Postgres's indexes when nil.
@@ -77,8 +78,12 @@ type Options struct {
 	// BaseURL is Hagane's external URL: a link to an issue under it is a
 	// reference to the issue. Empty knows none.
 	BaseURL string
-	// Blobs keeps Actions artifacts; without it, downloading one is 503.
+	// Blobs keeps attachments and Actions artifacts; without it, there are
+	// none, and downloading one is 503.
 	Blobs blobstore.Store
+	// AttachmentQuota is the bytes a repo's attachments may take;
+	// DefaultAttachmentQuota by default.
+	AttachmentQuota int64
 	// Graph reads code graphs; without it, no branch has one.
 	Graph Graph
 	// IssueSemantic finds issues by meaning, for searchIssues and
@@ -93,6 +98,9 @@ type Options struct {
 func NewServer(st *store.Store, git Git, opts Options) *Server {
 	s := &Server{store: st, git: git, clock: opts.Now, issuer: opts.Issuer, spiffe: opts.SPIFFE, seal: opts.Secrets, gitURL: strings.TrimSuffix(opts.GitURL, "/"),
 		baseURL: strings.TrimSuffix(opts.BaseURL, "/"), blobs: opts.Blobs, graph: opts.Graph, issueSem: opts.IssueSemantic}
+	if s.attachmentQuota = opts.AttachmentQuota; s.attachmentQuota <= 0 {
+		s.attachmentQuota = DefaultAttachmentQuota
+	}
 	if s.clock == nil {
 		s.clock = time.Now
 	}
@@ -129,7 +137,7 @@ func New(s *Server) http.Handler {
 		} else {
 			h = s.bearerAuth(h)
 		}
-		mux.Handle(m.prefix+"/", h)
+		mux.Handle(m.prefix+"/", http.MaxBytesHandler(h, maxRequest))
 	}
 	return mux
 }

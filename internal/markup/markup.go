@@ -36,6 +36,9 @@ type Base struct {
 	// Raw is the raw-file endpoint's path, such as /api/ui/repos/acme/widgets/raw;
 	// images in the repository load from Raw?ref=…&path=….
 	Raw string
+	// Attachments, when set, is where a comment's /attachments/{id} is, such
+	// as /api/ui/repos/acme/widgets/attachments/.
+	Attachments string
 	// Links are links to put on stretches of the source's plain text, in
 	// order and not overlapping: what a comment refers to and mentions.
 	Links []Link
@@ -122,6 +125,9 @@ func (r rewriter) link(dest string, image bool) string {
 	u, err := url.Parse(dest)
 	if err != nil || u.Scheme != "" || u.Host != "" || strings.HasPrefix(dest, "//") {
 		return dest
+	}
+	if id, ok := strings.CutPrefix(u.Path, "/attachments/"); ok && r.b.Attachments != "" {
+		return r.b.Attachments + url.PathEscape(id)
 	}
 	p := u.Path
 	if !strings.HasPrefix(p, "/") {

@@ -1,6 +1,6 @@
 # Collaboration: references, mentions, notifications, templates, attachments, email
 
-*Design, 2026-12-23. C1 (00102, `internal/refs`, `internal/server/issue_refs.go`), C2 (00103, `internal/server/notifications.go`) and C3 (00105, `internal/templates`, `internal/server/templates.go`) are built; the rest isn't yet. It fills the "Collaboration" row of the [gap document](../research/gitea-forgejo-gaps.md). Behaviour follows the [inventory](../research/inventory/issues.md) except where this says otherwise.*
+*Design, 2026-12-23. C1 (00102, `internal/refs`, `internal/server/issue_refs.go`), C2 (00103, `internal/server/notifications.go`), C3 (00105, `internal/templates`, `internal/server/templates.go`) and C4 (00106, `internal/server/attachments.go`) are built; the rest isn't yet. It fills the "Collaboration" row of the [gap document](../research/gitea-forgejo-gaps.md). Behaviour follows the [inventory](../research/inventory/issues.md) except where this says otherwise.*
 
 ## 1. Decisions
 
@@ -75,12 +75,14 @@ References are read from issue and pull request bodies, comments, reviews and li
 
 ## 5. Attachments (C4)
 
-- **Upload** to a repo, then link from the body. Bytes go to the blob store (`HAGANE_BLOB_URL`), and without one the feature is off.
-- **Who may read one:** whoever can read the issue it hangs on, checked on every request. There are no secret URLs. This is stricter than GitHub was for years, where an attachment's URL was enough.
-- **Before it is linked,** only its uploader can read it, and it is deleted after 24 hours.
+- **Upload** to a repo (`POST /repos/{owner}/{repo}/attachments`), then link from a text: `/attachments/{id}`, which the renderer points at the repo's download. A rename doesn't break it. Bytes go to the blob store (`HAGANE_BLOB_URL`), and without one the feature is off.
+- **Who may read one:** whoever can read a text that links to it, checked on every request by the row-security policies of that issue, comment or review. So a confidential issue's files are as confidential as it is, and a pending review's are its author's. There are no secret URLs. This is stricter than GitHub was for years, where an attachment's URL was enough.
+- **Before it is linked,** only its uploader can read it, and it is deleted after 24 hours. An edit or a deletion that removes the last link starts the same 24 hours.
+- **Linking shares nothing new:** naming an attachment you can't read, or another repo's, doesn't link it.
 - **Serving:** the user-content domain doesn't exist yet, so attachments come from the forge's own origin, with raw files' headers (`sandbox`, `nosniff`). Only PNG, JPEG, GIF and WebP, checked by their bytes, are shown inline. Everything else, SVG and HTML included, is a download.
-- **Limits:** 25 MiB a file, 10 to a post, and a quota per repo.
-- Uploads are audited. A repo's purge takes its attachments, and legal hold keeps them.
+- **Limits:** 25 MiB a file, 10 to a text, and 1 GiB a repo (`HAGANE_ATTACHMENT_QUOTA`). Uploads at the same moment can go slightly over the quota.
+- Uploads are audited. A repo's purge takes its attachments, and a legal hold on the repo or the uploader keeps them.
+- **Not in v1:** removing a photo's metadata, such as where it was taken, and thumbnails.
 
 ## 6. Email (C5)
 

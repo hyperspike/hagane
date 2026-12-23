@@ -4131,6 +4131,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/repos/{owner}/{repo}/attachments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        /** Get what may be attached */
+        get: operations["getAttachmentLimits"];
+        put?: never;
+        /**
+         * Upload an attachment
+         * @description Keeps a file for a text of the repo's issues and pull requests. Until one links to it only you can read it, and it is deleted after 24 hours.
+         *     Then whoever can read that text can. 503 not_configured without a blob store; 409 quota when the repo's attachments are full.
+         */
+        post: operations["createAttachment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/attachments/{attachment_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                attachment_id: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Download an attachment
+         * @description Its bytes, to whoever can read a text that links to it, checked each time: a text's /attachments/{id} is this. Images are served as such;
+         *     anything else is a download, with a sandboxing CSP, as getRawBlob serves files.
+         */
+        get: operations["getAttachment"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/repos/{owner}/{repo}/templates": {
         parameters: {
             query?: never;
@@ -7817,6 +7869,31 @@ export interface components {
             name: string;
             /** @enum {string} */
             kind: "user" | "bot" | "agent" | "team";
+        };
+        AttachmentLimits: {
+            /** @description Whether this forge keeps attachments: it needs a blob store. */
+            enabled: boolean;
+            /**
+             * Format: int64
+             * @description The largest file.
+             */
+            max_bytes: number;
+            /** @description The most one text may link to. */
+            max_per_post: number;
+        };
+        Attachment: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** Format: int64 */
+            size: number;
+            /** @description What its bytes are, for an image a browser may show; else application/octet-stream. */
+            content_type: string;
+            /**
+             * @description Put this in the text of an issue, pull request, comment or review of the repo to attach it.
+             * @example ![shot.png](/attachments/6f1c2b0e-0000-4000-8000-000000000000)
+             */
+            markdown: string;
         };
         RepoTemplates: {
             /** @description The default branch's tip they were read at; absent when it has no commits. */
@@ -18107,6 +18184,103 @@ export interface operations {
             };
             400: components["responses"]["BadRequestResponse"];
             401: components["responses"]["UnauthorizedResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getAttachmentLimits: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The limits. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttachmentLimits"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    createAttachment: {
+        parameters: {
+            query: {
+                /** @description The file's name. */
+                name: string;
+            };
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        /** @description The file's bytes, at most 25 MiB. */
+        requestBody: {
+            content: {
+                "application/octet-stream": string;
+            };
+        };
+        responses: {
+            /** @description Kept. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Attachment"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getAttachment: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description An `ETag` from an earlier read; 304 when it still holds. */
+                "If-None-Match"?: components["parameters"]["IfNoneMatchParam"];
+            };
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                attachment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The file. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                    "image/png": string;
+                    "image/jpeg": string;
+                    "image/gif": string;
+                    "image/webp": string;
+                };
+            };
+            304: components["responses"]["NotModifiedResponse"];
             404: components["responses"]["NotFoundResponse"];
             default: components["responses"]["ErrorResponse"];
         };

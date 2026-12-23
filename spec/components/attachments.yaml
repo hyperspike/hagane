@@ -1,0 +1,16 @@
+AttachmentLimits:
+  type: object
+  required: [enabled, max_bytes, max_per_post]
+  properties:
+    enabled: {type: boolean, description: 'Whether this forge keeps attachments: it needs a blob store.'}
+    max_bytes: {type: integer, format: int64, description: The largest file.}
+    max_per_post: {type: integer, description: The most one text may link to.}
+Attachment:
+  type: object
+  required: [id, name, size, content_type, markdown]
+  properties:
+    id: {type: string, format: uuid}
+    name: {type: string}
+    size: {type: integer, format: int64}
+    content_type: {type: string, description: 'What its bytes are, for an image a browser may show; else application/octet-stream.'}
+    markdown: {type: string, description: 'Put this in the text of an issue, pull request, comment or review of the repo to attach it.', example: '![shot.png](/attachments/6f1c2b0e-0000-4000-8000-000000000000)'}

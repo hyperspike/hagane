@@ -124,12 +124,14 @@
 //	                             HAGANE_BASE_URL)
 //	HAGANE_SPIFFE_ALLOW_PRIVATE  "1" lets SPIFFE bundle endpoints be private or
 //	                             loopback addresses (otherwise refused)
-//	HAGANE_BLOB_URL              where Actions artifacts are kept: s3://bucket/
+//	HAGANE_BLOB_URL              where attachments and Actions artifacts are
+//	                             kept: s3://bucket/
 //	                             prefix (AWS_* configure the client), or
 //	                             file:///an/absolute/directory; unset keeps none,
-//	                             so jobs can't upload any. With S3:
+//	                             so nobody can upload any. With S3:
 //	HAGANE_BLOB_S3_ENDPOINT      an S3-compatible endpoint, such as MinIO's
 //	HAGANE_BLOB_S3_PATH_STYLE    "1" addresses the bucket in the path
+//	HAGANE_ATTACHMENT_QUOTA      a repo's attachment bytes (default 1 GiB)
 //	HAGANE_ACTIONS_ARTIFACT_QUOTA
 //	                             an org's artifact bytes (default 10 GiB)
 //	HAGANE_ACTIONS_CACHE_QUOTA   a repo's Actions cache bytes (default 10 GiB);
@@ -741,14 +743,20 @@ func serve(ctx context.Context, args []string) error {
 		return err
 	}
 	if blobs != nil {
-		slog.Info("actions artifacts", "store", blobs.Name())
+		slog.Info("attachments and actions artifacts", "store", blobs.Name())
 	} else {
-		slog.Warn("actions artifacts: HAGANE_BLOB_URL is unset, so jobs can't upload any")
+		slog.Warn("attachments and actions artifacts: HAGANE_BLOB_URL is unset, so nobody can upload any")
 	}
 	var quota int64
 	if v := os.Getenv("HAGANE_ACTIONS_ARTIFACT_QUOTA"); v != "" {
 		if quota, err = strconv.ParseInt(v, 10, 64); err != nil || quota <= 0 {
 			return fmt.Errorf("HAGANE_ACTIONS_ARTIFACT_QUOTA %q isn't a number of bytes", v)
+		}
+	}
+	var attachmentQuota int64
+	if v := os.Getenv("HAGANE_ATTACHMENT_QUOTA"); v != "" {
+		if attachmentQuota, err = strconv.ParseInt(v, 10, 64); err != nil || attachmentQuota <= 0 {
+			return fmt.Errorf("HAGANE_ATTACHMENT_QUOTA %q isn't a number of bytes", v)
 		}
 	}
 	var cacheQuota int64
@@ -767,7 +775,7 @@ func serve(ctx context.Context, args []string) error {
 		defer func() { _ = ix.Close() }()
 	}
 	srv := server.NewServer(&store.Store{Pool: pool}, git, server.Options{Issuer: is, SPIFFE: sv, Secrets: seal, GitURL: gitURL, BaseURL: base,
-		Blobs: blobs, Graph: graph, IssueSemantic: issueSem, IssueIndex: issueIndex})
+		Blobs: blobs, AttachmentQuota: attachmentQuota, Graph: graph, IssueSemantic: issueSem, IssueIndex: issueIndex})
 	mux := http.NewServeMux()
 	mux.Handle("/api/", server.New(srv))
 	// The Actions runner protocol (S4), for forgejo-runner and gitea-runner.
@@ -859,6 +867,7 @@ func serve(ctx context.Context, args []string) error {
 	// Actions housekeeping: zombie and timed-out tasks, abandoned jobs,
 	// gone runners, expired artifacts, runs past retention.
 	go runs.RunHousekeeping(ctx, time.Minute)
+	go srv.RunAttachments(ctx, 10*time.Minute)
 
 	proxies, err := clientip.Parse(os.Getenv("HAGANE_TRUSTED_PROXIES"))
 	if err != nil {

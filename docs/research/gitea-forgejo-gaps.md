@@ -53,7 +53,7 @@ All three were fixed on 2026-12-22.
 
 | Area | Missing |
 |---|---|
-| Collaboration | Email; attachments ([design](../design/collaboration.md)). Closing keywords and cross-references (00102), notifications and mentions (00103), and issue and PR templates (00105) are built |
+| Collaboration | Email ([design](../design/collaboration.md)). Closing keywords and cross-references (00102), notifications and mentions (00103), issue and PR templates (00105), and attachments (00106) are built |
 | Code | Creating and editing files in the browser (the git layer already has `CommitFiles`); releases; LFS; archives |
 | Access | Users' SSH keys and deploy keys |
 | Migration | Importers from GitHub, GitLab, Gitea and Forgejo ([design](../design/importers.md)) |

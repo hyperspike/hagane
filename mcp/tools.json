@@ -723,6 +723,62 @@
     }
   },
   {
+    "name": "create_attachment",
+    "title": "Upload an attachment",
+    "description": "Upload an attachment. Keeps a file for a text of the repo's issues and pull requests. Until one links to it only you can read it, and it is deleted after 24 hours.\nThen whoever can read that text can. 503 not_configured without a blob store; 409 quota when the repo's attachments are full.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "description": "The file's name.",
+          "maxLength": 255,
+          "minLength": 1,
+          "type": "string"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "name": {
+          "in": "query",
+          "name": "name"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "createAttachment",
+      "method": "POST",
+      "path": "/repos/{owner}/{repo}/attachments"
+    }
+  },
+  {
     "name": "create_branch",
     "title": "Create a branch",
     "description": "Create a branch.",
@@ -3051,6 +3107,113 @@
       "id": "getApproval",
       "method": "GET",
       "path": "/approvals/{approval_id}"
+    }
+  },
+  {
+    "name": "get_attachment",
+    "title": "Download an attachment",
+    "description": "Download an attachment. Its bytes, to whoever can read a text that links to it, checked each time: a text's /attachments/{id} is this. Images are served as such;\nanything else is a download, with a sandboxing CSP, as getRawBlob serves files.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "attachment_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "if_none_match": {
+          "description": "An `ETag` from an earlier read; 304 when it still holds.",
+          "type": "string"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "attachment_id",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "attachment_id": {
+          "in": "path",
+          "name": "attachment_id"
+        },
+        "if_none_match": {
+          "in": "header",
+          "name": "If-None-Match"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "getAttachment",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/attachments/{attachment_id}"
+    }
+  },
+  {
+    "name": "get_attachment_limits",
+    "title": "Get what may be attached",
+    "description": "Get what may be attached.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "getAttachmentLimits",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/attachments"
     }
   },
   {

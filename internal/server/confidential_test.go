@@ -376,6 +376,7 @@ var checkedFunctions = map[string]string{
 	"hagane_close_issues":         "checks",
 	"hagane_search_issues":        "checks",
 	"hagane_apply_issue_template": "checks",
+	"hagane_set_attachments":      "checks",
 	"hagane_webhook_context":      "checks",
 	"hagane_reads_thread":         "checks",
 	"hagane_notify":               "a worker's: tells only those hagane_reads_thread lets",

@@ -23,8 +23,8 @@ func (s *Server) renderBodies(f StrictHandlerFunc, _ string) StrictHandlerFunc {
 		if repo == nil {
 			return resp, nil
 		}
-		base := markup.Base{Owner: repo.Owner, Repo: repo.Name, Ref: repo.DefaultBranch,
-			Raw: mountFrom(ctx) + "/repos/" + url.PathEscape(repo.Owner) + "/" + url.PathEscape(repo.Name) + "/raw"}
+		at := mountFrom(ctx) + "/repos/" + url.PathEscape(repo.Owner) + "/" + url.PathEscape(repo.Name)
+		base := markup.Base{Owner: repo.Owner, Repo: repo.Name, Ref: repo.DefaultBranch, Raw: at + "/raw", Attachments: at + "/attachments/"}
 		// Each body, and where its HTML goes.
 		var bodies []string
 		var into []*string

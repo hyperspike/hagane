@@ -1,0 +1,36 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+  - name: attachment_id
+    in: path
+    required: true
+    schema: {type: string, format: uuid}
+get:
+  operationId: getAttachment
+  summary: Download an attachment
+  description: |
+    Its bytes, to whoever can read a text that links to it, checked each time: a text's /attachments/{id} is this. Images are served as such;
+    anything else is a download, with a sandboxing CSP, as getRawBlob serves files.
+  tags: [issues]
+  x-permission: repo.metadata.read
+  x-surface: both
+  x-agent: allow
+  parameters:
+    - {$ref: '../openapi.yaml#/components/parameters/IfNoneMatchParam'}
+  responses:
+    '200':
+      description: The file.
+      content:
+        application/octet-stream:
+          schema: {type: string, format: binary}
+        image/png:
+          schema: {type: string, format: binary}
+        image/jpeg:
+          schema: {type: string, format: binary}
+        image/gif:
+          schema: {type: string, format: binary}
+        image/webp:
+          schema: {type: string, format: binary}
+    '304': {$ref: '../openapi.yaml#/components/responses/NotModifiedResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

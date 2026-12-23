@@ -25,6 +25,9 @@ type refPart struct{ comment, review, line *uuid.UUID }
 // setRefs records what a text of an issue's refers to, as it is written or
 // edited; for a pending review's, as it is submitted.
 func (s *Server) setRefs(ctx context.Context, issue uuid.UUID, part refPart, body string) error {
+	if err := s.setAttachments(ctx, issue, part, body); err != nil {
+		return err
+	}
 	arg := db.SetIssueRefsParams{Source: issue, Comment: part.comment, Review: part.review, Line: part.line, Owners: []string{}, Names: []string{}, Numbers: []int64{},
 		Closing: []bool{}, At: s.now()}
 	for _, r := range mdrefs.Markdown(body, s.baseURL).Refs {

@@ -79,7 +79,7 @@ const ICONS = [
   // The activity feed.
   "pulse",
   // The inbox.
-  "bell",
+  "bell", "paperclip",
 ];
 const data = JSON.parse(fs.readFileSync(path.join(root, "node_modules/@primer/octicons/build/data.json"), "utf8"));
 const pkg = JSON.parse(fs.readFileSync(path.join(root, "node_modules/@primer/octicons/package.json"), "utf8"));

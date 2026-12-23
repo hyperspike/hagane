@@ -1,11 +1,16 @@
 <script setup lang="ts">
 // A field for Markdown that completes @people and @org/teams who can read
 // the repo, and #issues in it. The list is under the field: arrows move,
-// Enter or Tab picks, Escape closes it.
+// Enter or Tab picks, Escape closes it. Files are attached by the button,
+// pasted or dropped, when the forge keeps them.
 import { nextTick, onBeforeUnmount, ref, useId } from "vue";
 import { api } from "@/api/client";
+import { attachmentLimits, upload, type Limits } from "@/lib/attachments";
+import Icon from "./Icon.vue";
 import { complete, trigger, type Trigger } from "@/lib/complete";
+import { bytes } from "@/lib/format";
 import { call } from "@/lib/load";
+import { failure } from "@/lib/mutate";
 import { useRepo } from "@/lib/repo";
 import { session } from "@/lib/session";
 
@@ -88,10 +93,66 @@ function onKey(e: KeyboardEvent) {
   e.stopPropagation();
 }
 onBeforeUnmount(close);
+
+const limits = ref<Limits>();
+if (session.user) attachmentLimits(repo.value).then((l) => (limits.value = l), () => undefined);
+const picker = ref<HTMLInputElement>();
+const uploading = ref("");
+const error = ref("");
+const dragging = ref(false);
+async function attach(files: File[]) {
+  const max = limits.value?.max_bytes ?? 0;
+  if (!files.length || uploading.value) return;
+  error.value = "";
+  try {
+    for (const f of files) {
+      if (f.size > max) throw new Error(`${f.name} is over ${bytes(max)}.`);
+      uploading.value = f.name;
+      insert(await upload(repo.value, f));
+      await nextTick();
+    }
+  } catch (e) {
+    error.value = e instanceof Error && e.constructor === Error ? e.message : failure(e);
+  } finally {
+    uploading.value = "";
+  }
+}
+/** Puts s at the caret, set off from the words around it. */
+function insert(s: string) {
+  const at = field.value?.selectionStart ?? text.value.length;
+  const head = text.value.slice(0, at);
+  const now = `${head}${head && !/\s$/.test(head) ? " " : ""}${s}\n`;
+  text.value = now + text.value.slice(at);
+  void nextTick(() => field.value?.setSelectionRange(now.length, now.length));
+}
+const takes = (d: DataTransfer | null) => !!limits.value?.enabled && !!d?.types.includes("Files");
+function onPaste(e: ClipboardEvent) {
+  // A spreadsheet's cells come as text and a picture of them: keep the text.
+  if (!takes(e.clipboardData) || e.clipboardData!.types.includes("text/plain")) return;
+  e.preventDefault();
+  void attach([...e.clipboardData!.files]);
+}
+function onDrag(e: DragEvent) {
+  if (!takes(e.dataTransfer)) return;
+  e.preventDefault();
+  dragging.value = true;
+}
+function onDrop(e: DragEvent) {
+  dragging.value = false;
+  if (!takes(e.dataTransfer)) return;
+  e.preventDefault();
+  void attach([...e.dataTransfer!.files]);
+}
+function onPick(e: Event) {
+  const el = e.target as HTMLInputElement;
+  void attach([...(el.files ?? [])]);
+  el.value = "";
+}
 </script>
 
 <template>
-  <div class="wrap">
+  <div class="whole">
+  <div class="wrap" :class="{ dragging }" @dragover="onDrag" @dragleave="dragging = false" @drop="onDrop">
     <textarea
       v-bind="$attrs"
       ref="field"
@@ -107,6 +168,7 @@ onBeforeUnmount(close);
       @click="look"
       @keydown="onKey"
       @blur="close"
+      @paste="onPaste"
     />
     <ul v-show="options.length" :id="list" class="options" role="listbox" aria-label="Suggestions">
       <li
@@ -123,9 +185,32 @@ onBeforeUnmount(close);
       </li>
     </ul>
   </div>
+  <div v-if="limits?.enabled" class="files">
+    <input ref="picker" type="file" multiple hidden @change="onPick" />
+    <button type="button" class="btn btn-small" :disabled="!!uploading" @click="picker?.click()"><Icon name="paperclip" />Attach files</button>
+    <span role="status" class="note small">{{ uploading ? `Uploading ${uploading}…` : "" }}</span>
+    <span v-if="error" role="alert" class="text-danger small">{{ error }}</span>
+  </div>
+  </div>
 </template>
 
 <style scoped>
+.whole {
+  width: 100%;
+}
+
+.dragging .input {
+  outline: 2px dashed var(--color-accent-bg);
+}
+
+.files {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
 .wrap {
   position: relative;
   width: 100%;

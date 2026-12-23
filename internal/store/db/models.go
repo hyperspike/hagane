@@ -92,6 +92,26 @@ type ArtifactBlock struct {
 	BlobKey    string
 }
 
+type Attachment struct {
+	ID          uuid.UUID
+	RepoID      uuid.UUID
+	UploaderID  uuid.UUID
+	Name        string
+	ContentType string
+	Size        int64
+	BlobKey     string
+	CreatedAt   time.Time
+	UnlinkedAt  *time.Time
+}
+
+type AttachmentLink struct {
+	AttachmentID uuid.UUID
+	IssueID      uuid.UUID
+	CommentID    *uuid.UUID
+	ReviewID     *uuid.UUID
+	LineID       *uuid.UUID
+}
+
 type AuditAnchor struct {
 	EnterpriseID uuid.UUID
 	Seq          int64

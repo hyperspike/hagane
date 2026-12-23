@@ -262,14 +262,23 @@ func (s *Server) CreatePullReview(ctx context.Context, req api.CreatePullReviewR
 		if err != nil {
 			return nil, err
 		}
-		if _, err := q(ctx).CreateReviewComment(ctx, db.CreateReviewCommentParams{IssueID: i.ID, RepoID: sc.rid, ReviewID: &r.ID,
+		row, err := q(ctx).CreateReviewComment(ctx, db.CreateReviewCommentParams{IssueID: i.ID, RepoID: sc.rid, ReviewID: &r.ID,
 			AuthorID: actor, OnBehalfOf: behalf, Path: c.Path, Line: int32(c.Line), StartLine: start, Side: side, CommitSha: head,
-			Body: c.Body, At: s.now(), Pending: state == "pending"}); err != nil {
+			Body: c.Body, At: s.now(), Pending: state == "pending"})
+		if err != nil {
 			return nil, internalError(err)
+		}
+		if row.Pending {
+			if err := s.setAttachments(ctx, i.ID, refPart{line: &row.ID}, row.Body); err != nil {
+				return nil, err
+			}
 		}
 	}
 	pullAudited(ctx, i, map[string]any{"review": r.ID, "state": state, "commit_sha": head, "comments": len(b.Comments)})
 	if state == "pending" {
+		if err := s.setAttachments(ctx, i.ID, refPart{review: &r.ID}, r.Body); err != nil {
+			return nil, err
+		}
 		out, err := s.reviewsAPI(ctx, []db.PullReview{r}, head)
 		if err != nil {
 			return nil, err
@@ -528,10 +537,12 @@ func (s *Server) CreatePullReviewComment(ctx context.Context, req api.CreatePull
 	if err != nil {
 		return nil, internalError(err)
 	}
-	if !c.Pending {
-		if err := s.setRefs(ctx, i.ID, refPart{line: &c.ID}, c.Body); err != nil {
-			return nil, err
-		}
+	link := s.setRefs
+	if c.Pending {
+		link = s.setAttachments
+	}
+	if err := link(ctx, i.ID, refPart{line: &c.ID}, c.Body); err != nil {
+		return nil, err
 	}
 	out, err := s.oneComment(ctx, sc, i, p, c)
 	if err != nil {
@@ -578,10 +589,12 @@ func (s *Server) UpdatePullReviewComment(ctx context.Context, req api.UpdatePull
 	if c, err = q(ctx).UpdateReviewComment(ctx, db.UpdateReviewCommentParams{ID: c.ID, Body: req.Body.Body, At: s.now()}); err != nil {
 		return nil, internalError(err)
 	}
-	if !c.Pending {
-		if err := s.setRefs(ctx, i.ID, refPart{line: &c.ID}, c.Body); err != nil {
-			return nil, err
-		}
+	link := s.setRefs
+	if c.Pending {
+		link = s.setAttachments
+	}
+	if err := link(ctx, i.ID, refPart{line: &c.ID}, c.Body); err != nil {
+		return nil, err
 	}
 	out, err := s.oneComment(ctx, sc, i, p, c)
 	if err != nil {
@@ -609,6 +622,9 @@ func (s *Server) DeletePullReviewComment(ctx context.Context, req api.DeletePull
 	}
 	if !sc.mine(c.AuthorID, c.OnBehalfOf) && !sc.triage() {
 		return nil, needTriage("Deleting someone else's comment")
+	}
+	if err := s.setAttachments(ctx, i.ID, refPart{line: &c.ID}, ""); err != nil {
+		return nil, err
 	}
 	if err := q(ctx).DeleteReviewComment(ctx, db.DeleteReviewCommentParams{ID: c.ID, At: s.now()}); err != nil {
 		return nil, internalError(err)
