@@ -5,6 +5,7 @@ import (
 	"errors"
 	"slices"
 	"testing"
+	"testing/fstest"
 
 	"github.com/google/uuid"
 
@@ -40,6 +41,29 @@ func TestCodeGraphPurge(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// Code search's text, a blob of it shared with billing, and an issue's
+	// embedding.
+	text := f.graphs
+	for repo, m := range map[uuid.UUID]map[string]string{payments: {"a.go": "package a\n", "shared.txt": "both\n"},
+		billing: {"shared.txt": "both\n"}} {
+		fs := fstest.MapFS{}
+		for k, v := range m {
+			fs[k] = &fstest.MapFile{Data: []byte(v)}
+		}
+		w := access.Caller{ID: uuid.New(), Kind: "service", Grants: access.Grants{WriteRepos: []uuid.UUID{repo}}}
+		if _, err := text.IndexText(ctx, w, repo, "main", c1, fs); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := f.db.Admin.Exec(ctx, `INSERT INTO embedding_models (name, dimensions) VALUES ('purge-test', 3)
+		ON CONFLICT DO NOTHING`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.db.Admin.Exec(ctx, `INSERT INTO issue_embeddings (issue_id, repo_id, pull, model, dimensions, text_hash, embedding)
+		VALUES ($1, $2, false, 'purge-test', 3, sha256('x'), '[1,0,0]')`, uuid.New(), payments); err != nil {
+		t.Fatal(err)
+	}
+
 	// Rows by table for a repo, over every table with a repo_id.
 	var tables []string
 	if err := f.db.Admin.QueryRow(ctx, `SELECT array_agg(c.table_name::text ORDER BY c.table_name)
@@ -68,7 +92,7 @@ func TestCodeGraphPurge(t *testing.T) {
 	}
 	before, billingBefore := rows(payments), rows(billing)
 	for _, tb := range []string{"code_repos", "code_graphs", "code_graph_commits", "code_graph_changes", "code_findings",
-		"code_finding_uploads"} {
+		"code_finding_uploads", "code_text_refs", "code_text_files", "issue_embeddings"} {
 		if before[tb] == 0 {
 			t.Fatalf("no %s rows to purge: %v", tb, before)
 		}

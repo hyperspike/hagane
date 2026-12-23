@@ -49,7 +49,7 @@ CREATE TRIGGER code_graph_commits_append_only BEFORE UPDATE OR DELETE ON code_gr
 -- +goose StatementBegin
 CREATE FUNCTION cb_purge_repo(rid uuid) RETURNS boolean
 LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
-DECLARE org uuid;
+DECLARE org uuid; old_text bytea[];
 BEGIN
     IF rid IS NULL OR NOT rid = ANY (public.cb_admin_repos()) THEN
         RAISE EXCEPTION 'purging a repo needs admin on it' USING ERRCODE = 'insufficient_privilege';
@@ -72,6 +72,20 @@ BEGIN
     DELETE FROM public.code_findings WHERE repo_id = rid;
     DELETE FROM public.code_finding_style WHERE repo_id = rid;
     DELETE FROM public.code_node_embeddings WHERE repo_id = rid;
+    -- Code search's text (00062) and issues' embeddings (00063). A blob
+    -- stays while another repo's file still has it.
+    WITH gone AS (DELETE FROM public.code_text_files f WHERE f.repo_id = rid RETURNING f.sha256)
+    SELECT coalesce(array_agg(DISTINCT gone.sha256), '{}') INTO old_text FROM gone;
+    DELETE FROM public.code_text_refs WHERE repo_id = rid;
+    -- A build of another repo may take one up as it goes, as in
+    -- cb_code_text_drop: then it stays, for that repo's next drop.
+    BEGIN
+        DELETE FROM public.code_text_blobs b WHERE b.sha256 = ANY (old_text)
+            AND NOT EXISTS (SELECT 1 FROM public.code_text_files f WHERE f.sha256 = b.sha256);
+    EXCEPTION WHEN foreign_key_violation THEN
+        NULL;
+    END;
+    DELETE FROM public.issue_embeddings WHERE repo_id = rid;
     DELETE FROM public.code_graph_changes WHERE repo_id = rid;
     DELETE FROM public.code_graph_commits WHERE repo_id = rid;
     -- Nodes, edges, external references, layouts and reports go with
