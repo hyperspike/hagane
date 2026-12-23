@@ -811,6 +811,37 @@ type ScimUser struct {
 	UpdatedAt   time.Time
 }
 
+type SearchChange struct {
+	Xid     pgtype.Uint64
+	Seq     int64
+	IssueID uuid.UUID
+	RepoID  uuid.UUID
+	At      time.Time
+}
+
+type SearchIndex struct {
+	Singleton bool
+	ID        uuid.UUID
+	Shards    int32
+	Replicas  int32
+	Trimmed   pgtype.Uint64
+}
+
+type SearchNode struct {
+	ID       string
+	Instance uuid.UUID
+	Addr     string
+	SeenAt   time.Time
+}
+
+type SearchReplica struct {
+	Shard int32
+	Slot  int32
+	Node  *string
+	Epoch int64
+	Ready bool
+}
+
 type SigningKey struct {
 	Kid        string
 	PrivateKey []byte

@@ -78,6 +78,9 @@ type Options struct {
 	// IssueSemantic finds issues by meaning, for searchIssues and
 	// listSimilarIssues; without it, issues are found by their words.
 	IssueSemantic IssueSemantic
+	// IssueIndex answers issue searches in place of Postgres, which still
+	// answers any it can't (internal/searchidx).
+	IssueIndex search.IssueIndex
 }
 
 // NewServer returns a server on a store (connected as hagane_app) and gitdb.
@@ -86,6 +89,9 @@ func NewServer(st *store.Store, git Git, opts Options) *Server {
 		blobs: opts.Blobs, graph: opts.Graph, issueSem: opts.IssueSemantic}
 	if s.clock == nil {
 		s.clock = time.Now
+	}
+	if opts.IssueIndex != nil {
+		s.search = indexSearch{ix: opts.IssueIndex}
 	}
 	if s.seal == nil {
 		s.seal = secrets.None{}

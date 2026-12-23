@@ -1,0 +1,65 @@
+syntax = "proto3";
+
+package searchindex.v1;
+
+option go_package = "github.com/hyperspike/hagane/internal/searchidx/gen/searchindex/v1;searchindexv1";
+
+// SearchNode is a node of Hagane's distributed issue index
+// (docs/design/search.md, P5), called by other Hagane processes over
+// mutual TLS. It answers with ids, never with text: the caller reads what
+// it shows from Postgres, as the request it serves.
+service SearchNode {
+  // SearchIssues searches some of the shards the node holds.
+  rpc SearchIssues(SearchIssuesRequest) returns (SearchIssuesResponse);
+}
+
+message SearchIssuesRequest {
+  IssueQuery query = 1;
+  repeated ShardScope shards = 2;
+  // The most hits to give per shard: the first of them in order.
+  int32 limit = 3;
+}
+
+message IssueQuery {
+  string text = 1; // websearch syntax: "phrases", -excluded, or
+  string kind = 2; // issue, pull or both when empty
+  string state = 3;
+  optional bool merged = 4;
+  optional bool draft = 5;
+  bytes author = 6; // a principal's id
+  bytes assignee = 7;
+  repeated string labels = 8; // lowercase, all of them
+  string sort = 9; // best-match, created, updated or comments
+  bool descending = 10;
+}
+
+// ShardScope is a shard to search, and where in it the request may look.
+message ShardScope {
+  int32 shard = 1;
+  int64 epoch = 2; // the claim the caller saw
+  repeated bytes repos = 3; // whose issues may be read
+  repeated bytes pull_repos = 4; // and whose pull requests
+}
+
+message SearchIssuesResponse {
+  repeated ShardHits shards = 1;
+}
+
+message ShardHits {
+  int32 shard = 1;
+  // The node doesn't hold the shard at that epoch, or isn't caught up:
+  // ask another replica.
+  bool unavailable = 2;
+  int64 total = 3;
+  repeated Hit hits = 4;
+}
+
+// Hit carries what orders it against other shards' hits.
+message Hit {
+  bytes id = 1;
+  double score = 2;
+  int64 created_us = 3;
+  int64 updated_us = 4;
+  int64 comments = 5;
+  int64 number = 6;
+}

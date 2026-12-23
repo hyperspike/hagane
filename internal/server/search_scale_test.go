@@ -24,7 +24,11 @@ func TestSearchScale(t *testing.T) {
 	if n, err := strconv.Atoi(os.Getenv("HAGANE_SEARCH_REPOS")); err == nil {
 		repos = n
 	}
-	h := newHarness(t)
+	h, sync := newHarness(t), func() {}
+	if n, err := strconv.Atoi(os.Getenv("HAGANE_SEARCH_NODES")); err == nil { // on the distributed index
+		ih := newIndexHarness(t, n)
+		h, sync = ih.harness, ih.sync
+	}
 	db := h.srv.DB.Super
 	start := time.Now()
 	for _, st := range []struct {
@@ -76,6 +80,10 @@ func TestSearchScale(t *testing.T) {
 		h.srv.DB.App.Reset()
 	}
 	t.Logf("seeded %d repos, %d issues, %d comments in %s", repos, repos*100, repos*200, time.Since(start).Round(time.Millisecond))
+
+	indexing := time.Now()
+	sync()
+	t.Logf("indexed in %s", time.Since(indexing).Round(time.Millisecond))
 
 	callers := []struct{ name, token string }{
 		{"bob (100 private)", fixture.TokenBob}, {"dave (member)", fixture.TokenDave},

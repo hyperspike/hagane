@@ -51,6 +51,22 @@
 //	                             embeddings; unset, searchGraphSemantic is 503
 //	HAGANE_EMBEDDING_MODEL       the model the graph's symbols were embedded
 //	                             with (default nomic-embed-text)
+//	HAGANE_SEARCH_DIR            where to keep this process's part of the issue
+//	                             index (docs/design/search.md, P5); unset,
+//	                             Postgres answers issue searches
+//	HAGANE_SEARCH_LISTEN         where the other search nodes reach it (default
+//	                             127.0.0.1:0: a single node, or one machine's)
+//	HAGANE_SEARCH_ADVERTISE      the host:port they dial (default the address
+//	                             it listens on)
+//	HAGANE_SEARCH_NODE           the node's name, its own and the same after a
+//	                             restart (default the host's)
+//	HAGANE_SEARCH_TLS_CA, _CERT, _KEY
+//	                             PEM files for mutual TLS between the nodes,
+//	                             required beyond loopback; the CA must sign
+//	                             nothing else
+//	HAGANE_SEARCH_SHARDS, HAGANE_SEARCH_REPLICAS
+//	                             the index's shape when it's first made
+//	                             (default 16 and 2)
 //	HAGANE_ADDR                  listen address (default 127.0.0.1:8080)
 //	HAGANE_BASE_URL              Hagane's external URL: OIDC callbacks, and the
 //	                             issuer gitdb trusts (default http://HAGANE_ADDR)
@@ -146,12 +162,14 @@ import (
 	"github.com/hyperspike/hagane/internal/egress"
 	"github.com/hyperspike/hagane/internal/fixture"
 	"github.com/hyperspike/hagane/internal/gitdb"
-	"github.com/hyperspike/hagane/internal/issuesem"
 	"github.com/hyperspike/hagane/internal/issuer"
+	"github.com/hyperspike/hagane/internal/issuesem"
 	"github.com/hyperspike/hagane/internal/login"
 	"github.com/hyperspike/hagane/internal/mcpgw"
 	"github.com/hyperspike/hagane/internal/purge"
 	"github.com/hyperspike/hagane/internal/scim"
+	"github.com/hyperspike/hagane/internal/search"
+	"github.com/hyperspike/hagane/internal/searchidx"
 	"github.com/hyperspike/hagane/internal/secrets"
 	"github.com/hyperspike/hagane/internal/server"
 	"github.com/hyperspike/hagane/internal/specmeta"
@@ -405,6 +423,46 @@ func issueMinSimilarity() float64 {
 	return 0
 }
 
+// searchNode joins the issue index's nodes, when HAGANE_SEARCH_DIR says
+// where to keep its shards.
+func searchNode(ctx context.Context, pool *pgxpool.Pool) (*searchidx.Node, error) {
+	cfg := searchidx.Config{Pool: pool, Dir: os.Getenv("HAGANE_SEARCH_DIR"), Name: os.Getenv("HAGANE_SEARCH_NODE"),
+		Advertise: os.Getenv("HAGANE_SEARCH_ADVERTISE"), Logger: slog.Default(),
+		TLS: searchidx.TLSFiles{CA: os.Getenv("HAGANE_SEARCH_TLS_CA"), Cert: os.Getenv("HAGANE_SEARCH_TLS_CERT"), Key: os.Getenv("HAGANE_SEARCH_TLS_KEY")}}
+	if cfg.Dir == "" {
+		return nil, nil
+	}
+	var err error
+	if cfg.Name == "" {
+		if cfg.Name, err = os.Hostname(); err != nil {
+			return nil, fmt.Errorf("HAGANE_SEARCH_NODE is unset: %w", err)
+		}
+	}
+	for key, n := range map[string]*int{"HAGANE_SEARCH_SHARDS": &cfg.Shards, "HAGANE_SEARCH_REPLICAS": &cfg.Replicas} {
+		if v := os.Getenv(key); v != "" {
+			if *n, err = strconv.Atoi(v); err != nil || *n <= 0 {
+				return nil, fmt.Errorf("%s %q isn't a number above 0", key, v)
+			}
+		}
+	}
+	listen := os.Getenv("HAGANE_SEARCH_LISTEN")
+	if listen == "" {
+		listen = "127.0.0.1:0"
+	}
+	if cfg.Listener, err = net.Listen("tcp", listen); err != nil {
+		return nil, fmt.Errorf("HAGANE_SEARCH_LISTEN: %w", err)
+	}
+	if a, ok := cfg.Listener.Addr().(*net.TCPAddr); ok && a.IP.IsUnspecified() && cfg.Advertise == "" {
+		return nil, errors.Join(errors.New("HAGANE_SEARCH_ADVERTISE is needed when HAGANE_SEARCH_LISTEN names no address"), cfg.Listener.Close())
+	}
+	n, err := searchidx.Start(ctx, cfg)
+	if err != nil {
+		return nil, errors.Join(err, cfg.Listener.Close())
+	}
+	slog.Info("issue index", "node", cfg.Name, "addr", cfg.Listener.Addr().String())
+	return n, nil
+}
+
 // fixtureAliceGitdb is alice's gitdb id with the fake git.
 const fixtureAliceGitdb = 1
 
@@ -536,8 +594,17 @@ func serve(ctx context.Context, args []string) error {
 			return fmt.Errorf("HAGANE_ACTIONS_CACHE_QUOTA %q isn't a number of bytes", v)
 		}
 	}
+	ix, err := searchNode(ctx, pool)
+	if err != nil {
+		return err
+	}
+	var issueIndex search.IssueIndex
+	if ix != nil {
+		issueIndex = ix
+		defer func() { _ = ix.Close() }()
+	}
 	srv := server.NewServer(&store.Store{Pool: pool}, git, server.Options{Issuer: is, SPIFFE: sv, Secrets: seal, GitURL: gitURL,
-		Blobs: blobs, Graph: graph, IssueSemantic: issueSem})
+		Blobs: blobs, Graph: graph, IssueSemantic: issueSem, IssueIndex: issueIndex})
 	mux := http.NewServeMux()
 	mux.Handle("/api/", server.New(srv))
 	// The Actions runner protocol (S4), for forgejo-runner and gitea-runner.

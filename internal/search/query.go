@@ -17,6 +17,7 @@ package search
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -492,3 +493,28 @@ type Backend interface {
 	Repos(ctx context.Context, q Repos, p Page) (Hits, error)
 	Orgs(ctx context.Context, q Orgs, p Page) (Hits, error)
 }
+
+// IssueIndex answers issue searches from an index outside Postgres
+// (internal/searchidx), in the repos it's given. It gives ids only, and
+// may be a moment behind.
+type IssueIndex interface {
+	SearchIssues(ctx context.Context, scope []RepoScope, q IndexedIssues, p Page) (Hits, error)
+}
+
+// RepoScope is a repo whose issues a request may read, and whether it may
+// read its pull requests.
+type RepoScope struct {
+	Repo  uuid.UUID
+	Pulls bool
+}
+
+// IndexedIssues is an Issues whose names Postgres has resolved: Repos and
+// Orgs to the scope, Authors and Assignees to these.
+type IndexedIssues struct {
+	Issues
+	Author, Assignee *uuid.UUID
+}
+
+// ErrIndexUnavailable is an index that can't answer in full: some of it is
+// on no node that can be reached.
+var ErrIndexUnavailable = errors.New("the search index is unavailable")

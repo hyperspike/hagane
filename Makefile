@@ -55,10 +55,11 @@ generate: bundle ## Generate everything from the bundle, and the sqlc queries.
 	$(GOTOOL) sqlc vet
 	$(GOTOOL) buf generate
 	$(GOTOOL) buf generate --template buf.gen.codeboard.yaml
+	$(GOTOOL) buf generate --template buf.gen.search.yaml
 
 .PHONY: check-generated
 check-generated: generate ## Fail if generated files differ from what is committed (CI).
-	git diff --exit-code -- dist internal/api client internal/specmeta internal/store/db mcp web/src/api web/src/styles/tokens.css web/src/icons.gen.ts internal/actions/gen internal/codeboard/postgres/db internal/codeboard/rpc/gen
+	git diff --exit-code -- dist internal/api client internal/specmeta internal/store/db mcp web/src/api web/src/styles/tokens.css web/src/icons.gen.ts internal/actions/gen internal/codeboard/postgres/db internal/codeboard/rpc/gen internal/searchidx/gen
 
 .PHONY: test
 test: ## Run the tests. PostgreSQL comes from Docker (testcontainers) or HAGANE_TEST_DATABASE_URL; runners from make runners.

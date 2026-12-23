@@ -1,0 +1,15 @@
+# The distributed issue index's node service (internal/searchidx), gRPC
+# through connect: buf generate --template buf.gen.search.yaml.
+version: v2
+clean: true
+inputs:
+  - directory: proto
+    paths:
+      - proto/searchindex
+plugins:
+  - local: ["go", "tool", "-modfile=tools/go.mod", "google.golang.org/protobuf/cmd/protoc-gen-go"]
+    out: internal/searchidx/gen
+    opt: paths=source_relative
+  - local: ["go", "tool", "-modfile=tools/go.mod", "connectrpc.com/connect/cmd/protoc-gen-connect-go"]
+    out: internal/searchidx/gen
+    opt: paths=source_relative

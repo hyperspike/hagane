@@ -10,6 +10,7 @@ import (
 
 	"github.com/hyperspike/hagane/internal/blobstore"
 	"github.com/hyperspike/hagane/internal/fixture"
+	"github.com/hyperspike/hagane/internal/search"
 	"github.com/hyperspike/hagane/internal/secrets"
 	"github.com/hyperspike/hagane/internal/server"
 	"github.com/hyperspike/hagane/internal/specmeta"
@@ -58,6 +59,16 @@ func NewWith(t testing.TB, git server.Git, now func() time.Time) *Fixture {
 	return newWith(t, git, now, nil, nil)
 }
 
+// NewWithIssueIndex is New with mk's index answering issue searches, made
+// on the seeded database.
+func NewWithIssueIndex(t testing.TB, mk func(*pgtest.DB) search.IssueIndex) *Fixture {
+	t.Helper()
+	git := server.NewFakeGit(fixture.Now, fixture.Branches, fixture.RepoWidgets, fixture.RepoSite, fixture.RepoHandbook)
+	f := newWith(t, git, func() time.Time { return fixture.Now }, nil, nil, mk)
+	f.Git = git
+	return f
+}
+
 // NewWithIssueSemantic is New with sem finding issues by meaning.
 func NewWithIssueSemantic(t testing.TB, sem server.IssueSemantic) *Fixture {
 	t.Helper()
@@ -77,7 +88,8 @@ func NewWithGraph(t testing.TB, mk func(server.Git) server.Graph) *Fixture {
 	return f
 }
 
-func newWith(t testing.TB, git server.Git, now func() time.Time, graph server.Graph, sem server.IssueSemantic) *Fixture {
+func newWith(t testing.TB, git server.Git, now func() time.Time, graph server.Graph, sem server.IssueSemantic,
+	index ...func(*pgtest.DB) search.IssueIndex) *Fixture {
 	t.Helper()
 	d := pgtest.Shared(t).NewDB(t)
 	if err := fixture.Seed(context.Background(), d.Super, specmeta.Scopes); err != nil {
@@ -95,8 +107,12 @@ func newWith(t testing.TB, git server.Git, now func() time.Time, graph server.Gr
 		fake = server.NewFakeGraph()
 		graph = fake
 	}
+	var ix search.IssueIndex
+	for _, mk := range index {
+		ix = mk(d)
+	}
 	s := server.NewServer(&store.Store{Pool: d.App}, git, server.Options{Now: now, SPIFFE: v, Secrets: sk, Blobs: bs, Graph: graph,
-		IssueSemantic: sem})
+		IssueSemantic: sem, IssueIndex: ix})
 	return &Fixture{Server: s, DB: d, SPIFFEClient: hc, SPIFFE: v, Secrets: sk, Blobs: bs, Graph: fake}
 }
 

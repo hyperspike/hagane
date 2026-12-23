@@ -8,6 +8,7 @@ inputs:
   - directory: proto
     exclude_paths:
       - proto/codeboard
+      - proto/searchindex
 plugins:
   - local: ["go", "tool", "-modfile=tools/go.mod", "google.golang.org/protobuf/cmd/protoc-gen-go"]
     out: internal/actions/gen

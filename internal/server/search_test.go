@@ -15,7 +15,12 @@ import (
 // handbook (internal); carol, of another enterprise, and anonymous
 // callers see only public site; bob's repo:read token can't read issues.
 func TestSearch(t *testing.T) {
-	h := newHarness(t)
+	testSearch(t, newHarness(t), func() {})
+}
+
+// testSearch is TestSearch on whatever answers h's searches; sync waits
+// until it has caught up with what was written.
+func testSearch(t *testing.T, h *harness, sync func()) {
 	alice, bob, dave, carol := h.as(fixture.TokenAlice), h.as(fixture.TokenBob), h.as(fixture.TokenDave), h.as(fixture.TokenCarol)
 	anon := h.as("")
 
@@ -34,6 +39,7 @@ func TestSearch(t *testing.T) {
 	h.srv.Advance(time.Minute)
 	pr, err := bob.CreatePullWithResponse(ctx, "acme", "widgets", client.CreatePull{Title: "Fix the frobber", Head: "feature/x", Base: "main"})
 	want(t, "a pull request", pr, err, 201)
+	sync()
 
 	type hit struct {
 		ref  string

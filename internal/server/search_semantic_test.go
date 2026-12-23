@@ -111,9 +111,9 @@ func TestSearchIssuesByMeaning(t *testing.T) {
 	issues(bob, "panic", "widgets#1", "widgets#2") // by meaning alone, most alike first
 	issues(bob, "panic is:issue", "widgets#1")     // and the filters still apply
 	issues(bob, "panic repo:acme/site")
-	issues(dave, "panic") // dave can't read widgets
+	issues(dave, "panic")                             // dave can't read widgets
 	issues(bob, "frobbing", "widgets#2", "widgets#1") // found both ways, counted once
-	issues(bob, "panics sort:created") // a sort other than best match is by words alone
+	issues(bob, "panics sort:created")                // a sort other than best match is by words alone
 	similar(bob, "widgets", 1, false, "widgets#2")
 	similar(dave, "site", 1, false) // nothing like it that dave can read
 	r, err := h.as(fixture.TokenBobReadOnly).ListSimilarIssuesWithResponse(ctx, "acme", "widgets", 1, nil)
