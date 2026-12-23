@@ -94,8 +94,25 @@ func decodeActivityCursor(c string) (time.Time, uuid.UUID, int64, error) {
 }
 
 // activityPayload is what an item reads from its event's payload: which
-// issue, pull request, comment or review, and a push's refs.
+// issue, pull request, comment or review, a push's refs, and what a change
+// to a repo or its people was (emitRepo, emitMember).
 type activityPayload struct {
+	Repo *struct {
+		Name       string `json:"name"`
+		Visibility string `json:"visibility"`
+	} `json:"repo"`
+	Source *struct {
+		ID uuid.UUID `json:"id"`
+	} `json:"source"`
+	Member *struct {
+		ID uuid.UUID `json:"id"`
+	} `json:"member"`
+	Team *struct {
+		ID uuid.UUID `json:"id"`
+	} `json:"team"`
+	From string `json:"from"`
+	Role string `json:"role"`
+
 	Issue *struct {
 		Number int64 `json:"number"`
 	} `json:"issue"`
@@ -166,7 +183,7 @@ func (s *Server) activity(ctx context.Context, f activityFilter, before api.Acti
 	actors, repos, orgs := idSet{}, idSet{}, idSet{}
 	var keyRepos []uuid.UUID
 	var keyNumbers []int64
-	var comments, reviews []uuid.UUID
+	var comments, reviews, sources, teams []uuid.UUID
 	for i, e := range events {
 		if err := json.Unmarshal(e.Payload, &payloads[i]); err != nil {
 			return page, internalError(err)
@@ -175,7 +192,18 @@ func (s *Server) activity(ctx context.Context, f activityFilter, before api.Acti
 		if e.ActorID != uuid.Nil {
 			actors.add(&e.ActorID)
 		}
-		repos.add(&e.RepoID)
+		if p.Member != nil {
+			actors.add(&p.Member.ID)
+		}
+		if p.Source != nil {
+			sources = append(sources, p.Source.ID)
+		}
+		if p.Team != nil {
+			teams = append(teams, p.Team.ID)
+		}
+		if e.RepoID != uuid.Nil {
+			repos.add(&e.RepoID)
+		}
 		orgs.add(&e.OrgID)
 		switch {
 		case p.Pull != nil:
@@ -242,12 +270,52 @@ func (s *Server) activity(ctx context.Context, f activityFilter, before api.Acti
 		}
 	}
 
+	sourceOf := map[uuid.UUID]string{}
+	if len(sources) > 0 {
+		rows, err := qs.ActivityForkSources(ctx, sources)
+		if err != nil {
+			return page, internalError(err)
+		}
+		for _, r := range rows {
+			sourceOf[r.ID] = r.Owner + "/" + r.Name
+		}
+	}
+	teamOf := map[uuid.UUID]api.ActivityTeam{}
+	if len(teams) > 0 {
+		rows, err := qs.ActivityTeams(ctx, teams)
+		if err != nil {
+			return page, internalError(err)
+		}
+		for _, t := range rows {
+			teamOf[t.ID] = api.ActivityTeam{Slug: t.Slug, Name: t.Name}
+		}
+	}
+
 	for i, e := range events {
 		repo, ok := repoOf[e.RepoID]
-		if !ok {
+		if !ok && e.RepoID != uuid.Nil {
 			continue
 		}
-		subject, ok := activitySubject(e.Type, payloads[i], e.RepoID, issueOf, commentOf, reviewOf)
+		var subject api.ActivitySubject
+		switch p := payloads[i]; {
+		case p.Repo != nil:
+			subject = api.ActivitySubject{Kind: api.ActivityKindRepo, Name: p.Repo.Name, From: p.From, Visibility: api.Visibility(p.Repo.Visibility)}
+			if subject.Visibility == "" {
+				subject.Visibility = repo.Visibility
+			}
+			if p.Source != nil {
+				subject.From = sourceOf[p.Source.ID]
+			}
+		case p.Member != nil:
+			subject = api.ActivitySubject{Kind: api.ActivityKindMember, Member: refOf(refs, &p.Member.ID), Role: p.Role, From: p.From}
+			if p.Team != nil {
+				subject.Team, ok = teamOf[p.Team.ID]
+			} else {
+				ok = true
+			}
+		default:
+			subject, ok = activitySubject(e.Type, p, e.RepoID, issueOf, commentOf, reviewOf)
+		}
 		if !ok {
 			continue // its subject is gone, or isn't one this server knows
 		}
@@ -334,7 +402,7 @@ func activitySubject(typ string, p activityPayload, repo uuid.UUID, issues map[i
 		}
 		return s, true
 	}
-	return api.ActivitySubject{}, false // repo, member and release items come with their events (activity.md §4)
+	return api.ActivitySubject{}, false // release items come with their events (activity.md §4)
 }
 
 func (s *Server) ListRepoActivity(ctx context.Context, req api.ListRepoActivityRequestObject) (api.ListRepoActivityResponseObject, error) {

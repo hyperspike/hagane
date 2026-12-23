@@ -204,6 +204,11 @@ INSERT INTO events (enterprise_id, type, org_id, repo_id, perm, actor_id, actor_
 VALUES (sqlc.arg(enterprise_id), sqlc.arg(type), sqlc.narg(org_id), sqlc.narg(repo_id), sqlc.arg(perm), sqlc.narg(actor_id),
   sqlc.arg(actor_login), sqlc.arg(actor_kind), sqlc.narg(on_behalf_of), sqlc.arg(on_behalf_login), sqlc.arg(payload), sqlc.arg(at));
 
+-- name: ChangeEvent :exec
+-- A repo.*, member.* or team_member.* event, the caller's (00099).
+SELECT hagane_change_event(sqlc.arg(type)::text, sqlc.arg(org_id)::uuid, sqlc.narg(repo_id)::uuid,
+  sqlc.arg(payload)::jsonb, sqlc.arg(at)::timestamptz);
+
 -- name: ListRepoEvents :many
 SELECT * FROM events
 WHERE repo_id = sqlc.arg(repo_id)::uuid AND enterprise_id = sqlc.arg(enterprise_id) AND seq > sqlc.arg(after)

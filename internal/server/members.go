@@ -119,6 +119,10 @@ func (s *Server) SetOrgMember(ctx context.Context, req api.SetOrgMemberRequestOb
 	if !ok {
 		return nil, problem(http.StatusForbidden, "forbidden", "You can give only a role whose permissions you hold.")
 	}
+	had, err := q(ctx).ListOrgMembers(ctx, db.ListOrgMembersParams{OrgID: oid, Login: req.Login, Lim: 1})
+	if err != nil {
+		return nil, internalError(err)
+	}
 	err = q(ctx).SetOrgMember(ctx, db.SetOrgMemberParams{OrgID: oid, PrincipalID: pid, RoleID: role.ID})
 	if store.IsConstraint(err, "org_last_owner") {
 		return nil, lastOwner()
@@ -130,6 +134,13 @@ func (s *Server) SetOrgMember(ctx context.Context, req api.SetOrgMemberRequestOb
 	stateFrom(ctx).detail = map[string]any{"org": req.Org, "login": req.Login, "role": role.Name}
 	m, err := orgMember(ctx, oid, req.Login)
 	if err != nil {
+		return nil, err
+	}
+	before := ""
+	if len(had) > 0 {
+		before = had[0].Role
+	}
+	if err := emitRole(ctx, oid, nil, pid, before, role.Name); err != nil {
 		return nil, err
 	}
 	return api.SetOrgMember200JSONResponse(orgMemberAPI(m)), nil
@@ -160,6 +171,10 @@ func (s *Server) RemoveOrgMember(ctx context.Context, req api.RemoveOrgMemberReq
 	case "not_member":
 		// Nothing changed: no audit record for a no-op.
 		stateFrom(ctx).replayed = true
+	default:
+		if err := emitMember(ctx, "member.removed", oid, nil, pid, nil); err != nil {
+			return nil, err
+		}
 	}
 	stateFrom(ctx).resource = "principal:" + pid.String()
 	stateFrom(ctx).detail = map[string]any{"org": req.Org, "login": req.Login}
@@ -227,6 +242,10 @@ func (s *Server) SetCollaborator(ctx context.Context, req api.SetCollaboratorReq
 	if !ok {
 		return nil, problem(http.StatusForbidden, "forbidden", "You can give only a role whose permissions you hold.")
 	}
+	had, err := q(ctx).ListCollaborators(ctx, db.ListCollaboratorsParams{RepoID: rid, Login: req.Login, Lim: 1})
+	if err != nil {
+		return nil, internalError(err)
+	}
 	if err := q(ctx).SetCollaborator(ctx, db.SetCollaboratorParams{RepoID: rid, PrincipalID: pid, RoleID: role.ID}); err != nil {
 		return nil, internalError(err)
 	}
@@ -238,17 +257,31 @@ func (s *Server) SetCollaborator(ctx context.Context, req api.SetCollaboratorReq
 	if len(rows) == 0 {
 		return nil, problem(http.StatusInternalServerError, "internal", "the collaborator was not set")
 	}
+	before := ""
+	if len(had) > 0 {
+		before = had[0].Role
+	}
+	if err := emitRole(ctx, oid, &rid, pid, before, role.Name); err != nil {
+		return nil, err
+	}
 	return api.SetCollaborator200JSONResponse(collaboratorAPI(rows[0])), nil
 }
 
 func (s *Server) RemoveCollaborator(ctx context.Context, req api.RemoveCollaboratorRequestObject) (api.RemoveCollaboratorResponseObject, error) {
 	r := s.repoFrom(ctx)
-	pid, err := enterprisePrincipal(ctx, uuid.MustParse(r.OrgID), req.Login, "user", "bot", "agent")
+	rid, oid := uuid.MustParse(r.ID), uuid.MustParse(r.OrgID)
+	pid, err := enterprisePrincipal(ctx, oid, req.Login, "user", "bot", "agent")
 	if err != nil {
 		return nil, err
 	}
-	if err := q(ctx).RemoveCollaborator(ctx, db.RemoveCollaboratorParams{RepoID: uuid.MustParse(r.ID), PrincipalID: pid}); err != nil {
+	n, err := q(ctx).RemoveCollaborator(ctx, db.RemoveCollaboratorParams{RepoID: rid, PrincipalID: pid})
+	if err != nil {
 		return nil, internalError(err)
+	}
+	if n > 0 {
+		if err := emitMember(ctx, "member.removed", oid, &rid, pid, nil); err != nil {
+			return nil, err
+		}
 	}
 	stateFrom(ctx).detail = map[string]any{"login": req.Login}
 	return api.RemoveCollaborator204Response{}, nil

@@ -17,12 +17,65 @@ import (
 type outEvent struct {
 	typ, perm string
 	payload   map[string]any
+	// org is set on a change event (emitChange): the org it is about, and
+	// repo the repo in it, nil for the org's own.
+	org  uuid.UUID
+	repo *uuid.UUID
 }
 
 // emit queues an event about the request's repo, readable with perm.
 func emit(ctx context.Context, typ, perm string, payload map[string]any) {
 	st := stateFrom(ctx)
 	st.events = append(st.events, outEvent{typ: typ, perm: perm, payload: payload})
+}
+
+// emitChange queues a repo.*, member.* or team_member.* event, about a repo
+// in org or, with repo nil, the org itself. What reads it follows from the
+// type (hagane_change_event). Unlike emit's, its repo needn't be the request's: it may
+// have just been made, or moved.
+func emitChange(ctx context.Context, typ string, org uuid.UUID, repo *uuid.UUID, payload map[string]any) {
+	st := stateFrom(ctx)
+	st.events = append(st.events, outEvent{typ: typ, payload: payload, org: org, repo: repo})
+}
+
+// emitRepo queues a repo.* event about r as it is now, with what else the
+// type carries.
+func emitRepo(ctx context.Context, typ string, r *repoRow, more map[string]any) {
+	id := uuid.MustParse(r.ID)
+	payload := map[string]any{"repo": map[string]any{"id": r.ID, "name": r.Name, "visibility": r.Visibility}}
+	for k, v := range more {
+		payload[k] = v
+	}
+	emitChange(ctx, typ, uuid.MustParse(r.OrgID), &id, payload)
+}
+
+// emitRole queues member.added or, when they had another role before,
+// member.role_changed; nothing when the role is the one they had.
+func emitRole(ctx context.Context, org uuid.UUID, repo *uuid.UUID, member uuid.UUID, before, role string) error {
+	if before == role {
+		return nil
+	}
+	more := map[string]any{"role": role}
+	typ := "member.added"
+	if before != "" {
+		typ, more["from"] = "member.role_changed", before
+	}
+	return emitMember(ctx, typ, org, repo, member, more)
+}
+
+// emitMember queues a member.* or team_member.* event about member.
+func emitMember(ctx context.Context, typ string, org uuid.UUID, repo *uuid.UUID, member uuid.UUID, more map[string]any) error {
+	m, err := refs(ctx, []uuid.UUID{member})
+	if err != nil {
+		return internalError(err)
+	}
+	ref := refOf(m, &member)
+	payload := map[string]any{"member": map[string]any{"id": member, "login": ref.Login, "kind": ref.Kind}}
+	for k, v := range more {
+		payload[k] = v
+	}
+	emitChange(ctx, typ, org, repo, payload)
+	return nil
 }
 
 // writeEvents writes the request's queued events.
@@ -32,15 +85,25 @@ func (s *Server) writeEvents(ctx context.Context, events []outEvent) error {
 	}
 	p := principalFrom(ctx)
 	repo := s.repoFrom(ctx)
-	if p == nil || repo == nil {
-		return nil // only repo events, from signed-in callers, so far
+	if p == nil {
+		return nil // only signed-in callers' changes
 	}
-	rid, oid := uuid.MustParse(repo.ID), uuid.MustParse(repo.OrgID)
 	for _, e := range events {
 		b, err := json.Marshal(e.payload)
 		if err != nil {
 			return err
 		}
+		if e.org != uuid.Nil {
+			if err := q(ctx).ChangeEvent(ctx, db.ChangeEventParams{Type: e.typ, OrgID: e.org, RepoID: e.repo,
+				Payload: b, At: s.now()}); err != nil {
+				return err
+			}
+			continue
+		}
+		if repo == nil {
+			continue // emit's are about the request's repo
+		}
+		rid, oid := uuid.MustParse(repo.ID), uuid.MustParse(repo.OrgID)
 		if err := q(ctx).InsertEvent(ctx, db.InsertEventParams{EnterpriseID: uuid.MustParse(repo.Enterprise), Type: e.typ,
 			OrgID: &oid, RepoID: &rid, Perm: e.perm, ActorID: uuidPtr(p.ID), ActorLogin: p.Login, ActorKind: p.Kind,
 			OnBehalfOf: uuidPtr(p.OnBehalfOf), OnBehalfLogin: p.OnBehalfLogin, Payload: b, At: s.now()}); err != nil {

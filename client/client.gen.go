@@ -2802,9 +2802,11 @@ type ActivityItem struct {
 	// Id The event's id.
 	Id openapi_types.UUID `json:"id"`
 
-	// Org The repo's org; absent for a user's own repos.
-	Org        *ActivityOrg       `json:"org,omitempty"`
-	Repository ActivityRepository `json:"repository"`
+	// Org The org it happened in; absent for a user's own repos.
+	Org *ActivityOrg `json:"org,omitempty"`
+
+	// Repository The repo it happened in; absent for what happened to an org itself.
+	Repository *ActivityRepository `json:"repository,omitempty"`
 
 	// Subject What the item is about. kind says which fields are set:
 	// - issue (issue.opened, .closed, .reopened): number, title, state, state_reason.
@@ -2813,6 +2815,10 @@ type ActivityItem struct {
 	// - review (pull_review.submitted): pull, review.
 	// - push (push.created, .updated, .deleted): ref, ref_kind, before, after, and,
 	//   once the push consumer records them, forced, total_commits and commits.
+	// - repo (repo.created, .forked, .renamed, .transferred, .visibility_changed,
+	//   .archived, .unarchived): name, visibility, from.
+	// - member (member.added, .removed, .role_changed on the repo or, with no
+	//   repository, the org; team_member.added, .removed): member, role, from, team.
 	Subject ActivitySubject `json:"subject"`
 
 	// Type The event type; docs/design/activity.md §3 lists those a feed shows.
@@ -2821,7 +2827,7 @@ type ActivityItem struct {
 	Type string `json:"type"`
 }
 
-// ActivityOrg The repo's org; absent for a user's own repos.
+// ActivityOrg The org it happened in; absent for a user's own repos.
 type ActivityOrg struct {
 	Id    openapi_types.UUID `json:"id"`
 	Login string             `json:"login"`
@@ -2844,7 +2850,7 @@ type ActivityParent struct {
 	Title  string `json:"title"`
 }
 
-// ActivityRepository defines model for ActivityRepository.
+// ActivityRepository The repo it happened in; absent for what happened to an org itself.
 type ActivityRepository struct {
 	// FullName Example: acme/widgets
 	FullName string             `json:"full_name"`
@@ -2873,6 +2879,10 @@ type ActivityReviewState string
 //   - review (pull_review.submitted): pull, review.
 //   - push (push.created, .updated, .deleted): ref, ref_kind, before, after, and,
 //     once the push consumer records them, forced, total_commits and commits.
+//   - repo (repo.created, .forked, .renamed, .transferred, .visibility_changed,
+//     .archived, .unarchived): name, visibility, from.
+//   - member (member.added, .removed, .role_changed on the repo or, with no
+//     repository, the org; team_member.added, .removed): member, role, from, team.
 type ActivitySubject struct {
 	// After The ref's commit after the push; empty when it was deleted.
 	After   *string `json:"after,omitempty"`
@@ -2886,13 +2896,24 @@ type ActivitySubject struct {
 	Commits *[]ActivityCommit `json:"commits,omitempty"`
 	Draft   *bool             `json:"draft,omitempty"`
 	Forced  *bool             `json:"forced,omitempty"`
-	HeadRef *string           `json:"head_ref,omitempty"`
+
+	// From What it was before: a renamed repo's old name, a transferred one's old
+	// owner, the old visibility, or a member's old role. For a fork, the
+	// repo it was made from, absent when you can't see that one.
+	From    *string `json:"from,omitempty"`
+	HeadRef *string `json:"head_ref,omitempty"`
 
 	// Issue The issue or pull request a comment or review is on.
-	Issue  *ActivityParent     `json:"issue,omitempty"`
-	Kind   ActivitySubjectKind `json:"kind"`
-	Merged *bool               `json:"merged,omitempty"`
-	Number *int64              `json:"number,omitempty"`
+	Issue *ActivityParent     `json:"issue,omitempty"`
+	Kind  ActivitySubjectKind `json:"kind"`
+
+	// Member Who did something. Absent fields are empty, as for a principal that was purged (login "ghost").
+	Member *PrincipalRef `json:"member,omitempty"`
+	Merged *bool         `json:"merged,omitempty"`
+
+	// Name The repo's name; for repo.renamed, the one it was given then.
+	Name   *string `json:"name,omitempty"`
+	Number *int64  `json:"number,omitempty"`
 
 	// Pull The issue or pull request a comment or review is on.
 	Pull *ActivityParent `json:"pull,omitempty"`
@@ -2903,14 +2924,22 @@ type ActivitySubject struct {
 	Ref     *string                 `json:"ref,omitempty"`
 	RefKind *ActivitySubjectRefKind `json:"ref_kind,omitempty"`
 	Review  *ActivityReview         `json:"review,omitempty"`
-	State   *IssueState             `json:"state,omitempty"`
+
+	// Role The role they were given.
+	Role  *string     `json:"role,omitempty"`
+	State *IssueState `json:"state,omitempty"`
 
 	// StateReason completed, not_planned, duplicate or reopened; empty when none.
-	StateReason *string `json:"state_reason,omitempty"`
-	Title       *string `json:"title,omitempty"`
+	StateReason *string       `json:"state_reason,omitempty"`
+	Team        *ActivityTeam `json:"team,omitempty"`
+	Title       *string       `json:"title,omitempty"`
 
 	// TotalCommits How many commits the push added; absent until the push consumer records it.
 	TotalCommits *int `json:"total_commits,omitempty"`
+
+	// Visibility public: anyone. limited: any signed-in user in the cell. internal: any
+	// member of the enterprise. private: org members with a role on the repo.
+	Visibility *Visibility `json:"visibility,omitempty"`
 }
 
 // ActivitySubjectKind defines model for ActivitySubject.Kind.
@@ -2918,6 +2947,12 @@ type ActivitySubjectKind string
 
 // ActivitySubjectRefKind defines model for ActivitySubject.RefKind.
 type ActivitySubjectRefKind string
+
+// ActivityTeam defines model for ActivityTeam.
+type ActivityTeam struct {
+	Name string `json:"name"`
+	Slug string `json:"slug"`
+}
 
 // AddSigningKey defines model for AddSigningKey.
 type AddSigningKey struct {
@@ -3997,7 +4032,14 @@ type Event struct {
 	// issue.deleted, issue.labeled, issue.unlabeled, issue.assigned,
 	// issue.unassigned, issue.milestoned, issue.demilestoned,
 	// issue.locked, issue.unlocked, issue_comment.created,
-	// issue_comment.edited, issue_comment.deleted.
+	// issue_comment.edited, issue_comment.deleted, and likewise for
+	// pull requests, reviews, pushes and the rest. Changes to a repo are
+	// repo.created, repo.forked, repo.renamed, repo.transferred,
+	// repo.visibility_changed, repo.archived and repo.unarchived; to who
+	// is on a repo, or in an org, member.added, member.role_changed and
+	// member.removed; and to a team, team_member.added and
+	// team_member.removed. An org's own (a member of it or of a team) go
+	// to its webhooks only, with org ({id, login}) and no repository.
 	//
 	//
 	// Example: issue.opened

@@ -4,14 +4,16 @@
 import type { ActivityItem } from "@/api/types";
 import type { IconName } from "@/icons.gen";
 
-// The filter chips: the categories the server takes (types=). Repos,
-// members and releases join when their events are emitted (F4).
+// The filter chips: the categories the server takes (types=). Releases
+// join when there are any.
 export const CATEGORIES = [
   { key: "push", label: "Pushes" },
   { key: "issues", label: "Issues" },
   { key: "pulls", label: "Pull requests" },
   { key: "reviews", label: "Reviews" },
   { key: "comments", label: "Comments" },
+  { key: "repos", label: "Repositories" },
+  { key: "members", label: "People" },
 ] as const;
 
 export type Category = (typeof CATEGORIES)[number]["key"];
@@ -24,6 +26,14 @@ export function refName(ref: string | undefined): string {
 const pushVerbs: Record<string, Record<string, string>> = {
   branch: { "push.created": "created branch", "push.updated": "pushed to", "push.deleted": "deleted branch" },
   tag: { "push.created": "created tag", "push.updated": "moved tag", "push.deleted": "deleted tag" },
+};
+
+const repoIcons: Record<string, IconName> = {
+  "repo.forked": "repo-forked",
+  "repo.renamed": "pencil",
+  "repo.transferred": "arrow-switch",
+  "repo.visibility_changed": "eye",
+  "repo.archived": "archive",
 };
 
 // verb is what the actor did, before what it was done to: "merged pull
@@ -55,9 +65,64 @@ export function verb(it: ActivityItem): string {
     case "push.updated":
     case "push.deleted":
       return pushVerbs[s.ref_kind ?? "branch"]![it.type] ?? "pushed to";
+    case "repo.created":
+      return "created repository";
+    case "repo.forked":
+      return "made the fork";
+    case "repo.renamed":
+      return "renamed";
+    case "repo.transferred":
+      return "accepted the transfer of";
+    case "repo.visibility_changed":
+      return "made";
+    case "repo.archived":
+      return "archived";
+    case "repo.unarchived":
+      return "unarchived";
+    case "member.added":
+    case "team_member.added":
+      return "added";
+    case "member.role_changed":
+      return "changed the role of";
+    case "member.removed":
+    case "team_member.removed":
+      return isLeaving(it) ? "left" : "removed";
   }
   // A type this page doesn't know yet (the server sends only those listed).
   return "updated";
+}
+
+// Whether someone removed themselves.
+export const isLeaving = (it: ActivityItem): boolean => it.type.endsWith("member.removed") && it.actor.login === it.subject.member?.login;
+
+// What follows the member's name, before where it was: "added bob to".
+export function memberPlace(it: ActivityItem): string {
+  if (it.type.endsWith(".added")) return "to";
+  if (it.type.endsWith(".removed")) return isLeaving(it) ? "" : "from";
+  return "in";
+}
+
+// detail ends a repo's or member's line, after what it names: "from old to
+// new", "private", "as owner". Empty when there is nothing more to say.
+export function detail(it: ActivityItem): string {
+  const s = it.subject;
+  switch (it.type) {
+    case "repo.forked":
+      return s.from ? `of ${s.from}` : "";
+    case "repo.renamed":
+      return `from ${s.from} to ${s.name}`;
+    case "repo.transferred":
+      return `from ${s.from}`;
+    case "repo.visibility_changed":
+      return s.visibility ?? "";
+    case "member.added":
+      return s.role ? `as ${s.role}` : "";
+    case "team_member.added":
+      return s.role === "maintainer" ? "as maintainer" : "";
+    case "member.role_changed":
+      return `from ${s.from} to ${s.role}`;
+  }
+  return "";
 }
 
 // icon is the item's Octicon.
@@ -75,6 +140,10 @@ export function icon(it: ActivityItem): IconName {
     case "push":
       if (it.type === "push.deleted") return "trash";
       return s.ref_kind === "tag" ? "tag" : it.type === "push.created" ? "git-branch" : "git-commit";
+    case "repo":
+      return repoIcons[it.type] ?? "repo";
+    case "member":
+      return it.type.startsWith("team_member.") ? "people" : it.type === "member.added" ? "person-add" : "person";
   }
   return "dot-fill";
 }
@@ -99,7 +168,7 @@ export function group(items: ActivityItem[]): FeedLine[] {
       it.type === "push.updated" &&
       last.item.type === "push.updated" &&
       last.item.actor.login === it.actor.login &&
-      last.item.repository.id === it.repository.id &&
+      last.item.repository?.id === it.repository?.id &&
       last.item.subject.ref === it.subject.ref &&
       Date.parse(last.item.at) - Date.parse(it.at) <= HOUR
     ) {

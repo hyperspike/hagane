@@ -1,6 +1,6 @@
 # Activity feed
 
-*Design, 2026-12-22, agreed with the UI session the same day (§5 records its answers). Built: F1 (migration 00082, `internal/server/activity.go`, the SPA's `ActivityFeed`) F2 (00087) and F3 (`internal/server/pushes.go`).*
+*Design, 2026-12-22, agreed with the UI session the same day (§5 records its answers). Built: F1 (migration 00082, `internal/server/activity.go`, the SPA's `ActivityFeed`), F2 (00087), F3 (`internal/server/pushes.go`) and F4 (00099).*
 
 An activity feed shows what happened across many repos, newest first: in an org, by a user, and in one repo. It is read from the event outbox (00035). It is not a copy of the outbox, and its items have a shape of their own.
 
@@ -50,8 +50,8 @@ subject: one of     # by type, below; `kind` says which
 | `comment` | `issue_comment.created` | `issue: {number, title, is_pull}`, `comment: {id, excerpt}`: the first 280 characters, as plain text, with markdown syntax stripped |
 | `review` | `pull_review.submitted` | `pull: {number, title}`, `review: {id, state, excerpt}`, where `state` is `approved`, `changes_requested` or `commented` |
 | `push` | `push.created`, `.updated`, `.deleted` | `ref`, `ref_kind` (`branch` or `tag`), `before`, `after`, `forced`, `total_commits`, `commits`: up to 3 `{sha, message}` (the first line). The UI says "and N more" and links to the compare view of `before...after` |
-| `repo` | `repo.created`, `.forked`, `.renamed`, `.transferred`, `.visibility_changed`, `.archived`, `.unarchived` | `name`, `from` (the old name, the old owner or the fork's source), `visibility` |
-| `member` | `member.added`, `.removed`, `.role_changed`, `team_member.added`, `.removed` | `member: PrincipalRef`, `role`, `team: {slug, name}` or null |
+| `repo` | `repo.created`, `.forked`, `.renamed`, `.transferred`, `.visibility_changed`, `.archived`, `.unarchived` | `name`, `from` (the old name, the old owner, the old visibility or the fork's source), `visibility` |
+| `member` | `member.added`, `.removed`, `.role_changed`, `team_member.added`, `.removed` | `member: PrincipalRef`, `role`, `from` (the old role), `team: {slug, name}` or null |
 | `release` | `release.published` | `tag`, `name`, `prerelease` |
 
 The UI groups consecutive items, for example five pushes to one branch in an hour. The server does not group them: grouping is presentation, and paging grouped items is awkward.
@@ -79,9 +79,9 @@ Indexes (all `WHERE type IN (…feed types…)`):
 
 A push with no actor is Hagane's own write: a merge from the API or the merge queue. Its `pull.merged` already tells of it, so the feed leaves it out.
 
-## 4. Gaps: changes that emit no event yet
+## 4. Changes that emitted no event
 
-`writeEvents` writes only events about the request's repo. These changes emit nothing:
+Until F3 and F4, `writeEvents` wrote only events about the request's repo, and these changes emitted nothing. All but releases now do:
 
 | Change | Where | New type | Perm |
 |---|---|---|---|
@@ -89,15 +89,19 @@ A push with no actor is Hagane's own write: a merge from the API or the merge qu
 | Fork | `createFork` | `repo.forked`, on the fork | `repo.metadata.read` |
 | Rename, visibility, archive | `updateRepository` | `repo.renamed`, `.visibility_changed`, `.archived`, `.unarchived` | `repo.metadata.read` |
 | Transfer, when accepted | `acceptRepositoryTransfer` | `repo.transferred` | `repo.metadata.read` |
-| Collaborator added, removed or role changed | `setCollaborator`, `removeCollaborator` | `member.*`, with the repo | `repo.metadata.read` |
+| Collaborator added, removed or role changed | `setCollaborator`, `removeCollaborator` | `member.*`, with the repo | `repo.collaborators.read` |
 | Org member | `setOrgMember`, `removeOrgMember` | `member.*`, with no repo | `org.members.read` |
-| Team member | `addTeamMember`, `removeTeamMember` | `team_member.*`, with no repo | `org.members.read` |
+| Team member | `addTeamMember`, `removeTeamMember` | `team_member.*`, with no repo | `org.teams.read` |
 | Push commits | the push consumer | adds `total_commits`, `forced` and `commits[]` (up to 20) to `push.*` | already emitted |
 | Release | releases don't exist yet | `release.published` | `repo.contents.read` |
 
-What this needs:
-- **`emit` takes an explicit repo or org.** Today it uses the request's repo, and a repo being created isn't in the request.
-- **Org events need a read policy.** Add `events_read_org` for rows with `repo_id IS NULL AND org_id IS NOT NULL AND perm = ANY(hagane_principal_org_perms(…))`. Their insert policy checks the caller can write the org.
+Who is on a repo, a team or in an org is read with the permission that listing them takes. With `repo.metadata.read`, anyone could read who works on a public repo.
+
+How it works (00099, `outbox.go`):
+- **`emitChange` takes an explicit org and repo.** `emit` uses the request's repo, and a repo being created isn't in the request. A change that changes nothing (the same role again, a replay) emits nothing.
+- **Org events have a read policy,** `events_read_org`: rows with no repo, by what the request holds on the org (`hagane_request_org_perms`: the credential's limits and the org's SSO count, as in `hagane_authorize_org`).
+- **They are written by `hagane_change_event`,** not a plain insert. Someone who removes themself from an org has no permission left there to insert with. It takes the actor from the session, so a caller can't name another, and the read permission from the type. It refuses a caller who isn't of the org (or, for a personal repo, has no role on it), unless the event is their own leaving. Holding some permission there is no test: everyone is a viewer of every org.
+- **A fork's source is kept by id** and named only to those who can see it.
 - **Webhooks see the new types.** The webhook worker fans repo events out to repo and owner hooks. Org events go to org hooks only.
 - **The push commit list comes from gitdb in the push consumer,** in the same walk Forgejo does: 20 commits at most, with the real count in `total_commits`. Webhooks gain the GitHub-compatible `commits` and `total_commits` too.
 - **Releases are out of scope.** The subject kind is reserved so the UI can be written once.
@@ -123,5 +127,5 @@ Also asked for, and in §2: `actor` is the usual `PrincipalRef` with `avatar_url
   - When gitdb can't answer, the payload goes without the commits, and the feed shows none. Tags carry no commits.
 
   The feed shows the newest three.
-- **F4:** the repo and member events (§4), with the org read policy and webhook fan-out.
+- **F4 (built):** the repo and member events (§4), with the org read policy and webhook fan-out. An org event's webhook has `org` and no `repository`. Webhooks in GitHub's and Gitea's formats get none of the new events (00098). In the SPA: the Repositories and People chips. Members an identity provider adds (SCIM, IdP groups) emit nothing.
 - **Later:** releases.

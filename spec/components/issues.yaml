@@ -281,7 +281,14 @@ Event:
         issue.deleted, issue.labeled, issue.unlabeled, issue.assigned,
         issue.unassigned, issue.milestoned, issue.demilestoned,
         issue.locked, issue.unlocked, issue_comment.created,
-        issue_comment.edited, issue_comment.deleted.
+        issue_comment.edited, issue_comment.deleted, and likewise for
+        pull requests, reviews, pushes and the rest. Changes to a repo are
+        repo.created, repo.forked, repo.renamed, repo.transferred,
+        repo.visibility_changed, repo.archived and repo.unarchived; to who
+        is on a repo, or in an org, member.added, member.role_changed and
+        member.removed; and to a team, team_member.added and
+        team_member.removed. An org's own (a member of it or of a team) go
+        to its webhooks only, with org ({id, login}) and no repository.
     at: {type: string, format: date-time}
     actor: {$ref: '#/PrincipalRef'}
     repository:

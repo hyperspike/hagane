@@ -6922,10 +6922,11 @@ export interface components {
              */
             type: string;
             actor: components["schemas"]["PrincipalRef"];
-            repository: components["schemas"]["ActivityRepository"];
+            repository?: components["schemas"]["ActivityRepository"];
             org?: components["schemas"]["ActivityOrg"];
             subject: components["schemas"]["ActivitySubject"];
         };
+        /** @description The repo it happened in; absent for what happened to an org itself. */
         ActivityRepository: {
             /** Format: uuid */
             id: string;
@@ -6941,6 +6942,10 @@ export interface components {
          *     - review (pull_review.submitted): pull, review.
          *     - push (push.created, .updated, .deleted): ref, ref_kind, before, after, and,
          *       once the push consumer records them, forced, total_commits and commits.
+         *     - repo (repo.created, .forked, .renamed, .transferred, .visibility_changed,
+         *       .archived, .unarchived): name, visibility, from.
+         *     - member (member.added, .removed, .role_changed on the repo or, with no
+         *       repository, the org; team_member.added, .removed): member, role, from, team.
          */
         ActivitySubject: {
             /** @enum {string} */
@@ -6975,6 +6980,19 @@ export interface components {
             total_commits?: number;
             /** @description Up to 3 of the push's commits, newest first. */
             commits?: components["schemas"]["ActivityCommit"][];
+            /** @description The repo's name; for repo.renamed, the one it was given then. */
+            name?: string;
+            visibility?: components["schemas"]["Visibility"];
+            /**
+             * @description What it was before: a renamed repo's old name, a transferred one's old
+             *     owner, the old visibility, or a member's old role. For a fork, the
+             *     repo it was made from, absent when you can't see that one.
+             */
+            from?: string;
+            member?: components["schemas"]["PrincipalRef"];
+            /** @description The role they were given. */
+            role?: string;
+            team?: components["schemas"]["ActivityTeam"];
         };
         /** @description The issue or pull request a comment or review is on. */
         ActivityParent: {
@@ -6992,7 +7010,7 @@ export interface components {
              */
             next_before?: string | null;
         };
-        /** @description The repo's org; absent for a user's own repos. */
+        /** @description The org it happened in; absent for a user's own repos. */
         ActivityOrg: {
             /** Format: uuid */
             id: string;
@@ -7366,7 +7384,14 @@ export interface components {
              *     issue.deleted, issue.labeled, issue.unlabeled, issue.assigned,
              *     issue.unassigned, issue.milestoned, issue.demilestoned,
              *     issue.locked, issue.unlocked, issue_comment.created,
-             *     issue_comment.edited, issue_comment.deleted.
+             *     issue_comment.edited, issue_comment.deleted, and likewise for
+             *     pull requests, reviews, pushes and the rest. Changes to a repo are
+             *     repo.created, repo.forked, repo.renamed, repo.transferred,
+             *     repo.visibility_changed, repo.archived and repo.unarchived; to who
+             *     is on a repo, or in an org, member.added, member.role_changed and
+             *     member.removed; and to a team, team_member.added and
+             *     team_member.removed. An org's own (a member of it or of a team) go
+             *     to its webhooks only, with org ({id, login}) and no repository.
              * @example issue.opened
              */
             type: string;
@@ -9583,6 +9608,10 @@ export interface components {
         };
         ApprovalDecision: {
             reason?: string;
+        };
+        ActivityTeam: {
+            slug: string;
+            name: string;
         };
     };
     responses: {

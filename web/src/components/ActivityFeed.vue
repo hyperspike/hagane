@@ -6,8 +6,8 @@
 // change reloads it.
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import type { ActivityItem, ActivityPage } from "@/api/types";
-import { CATEGORIES, group, icon, pushCommits, pushRange, refName, verb, type Category, type FeedLine } from "@/lib/activity";
-import { commitLink, compareLink, issueLink, ownerLink, pullLink, repoLink, treeLink, type RepoRef } from "@/lib/links";
+import { CATEGORIES, detail, group, icon, isLeaving, memberPlace, pushCommits, pushRange, refName, verb, type Category, type FeedLine } from "@/lib/activity";
+import { commitLink, compareLink, issueLink, orgTeamLink, ownerLink, pullLink, repoLink, treeLink, type RepoRef } from "@/lib/links";
 import { usePaged } from "@/lib/paged";
 import { shortSha } from "@/lib/format";
 import Avatar from "./Avatar.vue";
@@ -93,7 +93,7 @@ onBeforeUnmount(() => {
 });
 
 const repoOf = (it: ActivityItem): RepoRef => {
-  const [owner = "", repo = ""] = it.repository.full_name.split("/");
+  const [owner = "", repo = ""] = (it.repository?.full_name ?? "").split("/");
   return { owner, repo };
 };
 const lineKey = (l: FeedLine) => l.item.id;
@@ -165,8 +165,38 @@ const commentHash = (it: ActivityItem) => (it.subject.comment?.id ? `#comment-${
                 >{{ l.item.subject.pull.title }} <span class="muted">#{{ l.item.subject.pull.number }}</span></RouterLink
               >
             </template>
+            <template v-else-if="l.item.subject.kind === 'repo' && l.item.repository">
+              <span>{{ verb(l.item) }}</span>
+              <RouterLink :to="repoLink(repoOf(l.item))" class="target">{{ l.item.repository.full_name }}</RouterLink>
+              <Icon v-if="l.item.repository.visibility === 'private'" name="lock" class="lock" aria-label="Private" />
+              <span v-if="detail(l.item)">{{ detail(l.item) }}</span>
+            </template>
+            <template v-else-if="l.item.subject.kind === 'member' && l.item.subject.member">
+              <span>{{ verb(l.item) }}</span>
+              <RouterLink v-if="!isLeaving(l.item)" :to="ownerLink(l.item.subject.member.login)" class="target">{{ l.item.subject.member.login }}</RouterLink>
+              <template v-if="l.item.subject.team && l.item.org">
+                <span>{{ memberPlace(l.item) }} team</span>
+                <RouterLink :to="orgTeamLink(l.item.org.login, l.item.subject.team.slug)">{{ l.item.subject.team.name }}</RouterLink>
+                <span class="muted"
+                  >in <RouterLink :to="ownerLink(l.item.org.login)" class="link-plain">{{ l.item.org.login }}</RouterLink></span
+                >
+              </template>
+              <template v-else-if="l.item.repository">
+                <template v-if="showRepo">
+                  <span v-if="memberPlace(l.item)">{{ memberPlace(l.item) }}</span>
+                  <RouterLink :to="repoLink(repoOf(l.item))">{{ l.item.repository.full_name }}</RouterLink>
+                  <Icon v-if="l.item.repository.visibility === 'private'" name="lock" class="lock" aria-label="Private" />
+                </template>
+                <span v-else-if="isLeaving(l.item)">the repository</span>
+              </template>
+              <template v-else-if="l.item.org">
+                <span v-if="memberPlace(l.item)">{{ memberPlace(l.item) }}</span>
+                <RouterLink :to="ownerLink(l.item.org.login)">{{ l.item.org.login }}</RouterLink>
+              </template>
+              <span v-if="detail(l.item)">{{ detail(l.item) }}</span>
+            </template>
             <span v-else>{{ verb(l.item) }}</span>
-            <span v-if="showRepo" class="muted">
+            <span v-if="showRepo && l.item.repository && l.item.subject.kind !== 'repo' && l.item.subject.kind !== 'member'" class="muted">
               in <RouterLink :to="repoLink(repoOf(l.item))" class="link-plain">{{ l.item.repository.full_name }}</RouterLink>
               <Icon v-if="l.item.repository.visibility === 'private'" name="lock" class="lock" aria-label="Private" />
             </span>

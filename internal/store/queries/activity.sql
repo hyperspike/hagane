@@ -39,6 +39,15 @@ SELECT r.id, r.state, r.body FROM pull_reviews r WHERE r.id = ANY(sqlc.arg(ids):
 SELECT r.id, o.login AS owner, r.name, r.visibility FROM repos r JOIN orgs o ON o.id = r.org_id
 WHERE r.id = ANY(sqlc.arg(ids)::uuid[]) AND r.deleted_at IS NULL;
 
+-- name: ActivityForkSources :many
+-- The names of the repos forks were made from, those the request can see.
+SELECT r.id, o.login AS owner, r.name FROM repos r JOIN orgs o ON o.id = r.org_id
+WHERE r.id = ANY(sqlc.arg(ids)::uuid[]) AND r.deleted_at IS NULL
+  AND 'repo.metadata.read' = ANY(hagane_request_repo_perms(r.id));
+
+-- name: ActivityTeams :many
+SELECT t.id, t.slug, t.name FROM teams t WHERE t.id = ANY(sqlc.arg(ids)::uuid[]) AND t.deleted_at IS NULL;
+
 -- name: ActivityOrgs :many
 SELECT o.id, o.login FROM orgs o WHERE o.id = ANY(sqlc.arg(ids)::uuid[]) AND o.personal_principal_id IS NULL;
 

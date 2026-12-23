@@ -12,9 +12,10 @@ import (
 	"github.com/google/uuid"
 )
 
-const addTeamMember = `-- name: AddTeamMember :exec
+const addTeamMember = `-- name: AddTeamMember :one
 INSERT INTO team_members (team_id, principal_id, role) VALUES ($1, $2, $3)
 ON CONFLICT (team_id, principal_id) DO UPDATE SET role = EXCLUDED.role
+RETURNING (xmax = 0)::boolean AS added
 `
 
 type AddTeamMemberParams struct {
@@ -23,9 +24,12 @@ type AddTeamMemberParams struct {
 	Role        string
 }
 
-func (q *Queries) AddTeamMember(ctx context.Context, arg AddTeamMemberParams) error {
-	_, err := q.db.Exec(ctx, addTeamMember, arg.TeamID, arg.PrincipalID, arg.Role)
-	return err
+// added is false when they were on the team already.
+func (q *Queries) AddTeamMember(ctx context.Context, arg AddTeamMemberParams) (bool, error) {
+	row := q.db.QueryRow(ctx, addTeamMember, arg.TeamID, arg.PrincipalID, arg.Role)
+	var added bool
+	err := row.Scan(&added)
+	return added, err
 }
 
 const authorizeTeam = `-- name: AuthorizeTeam :one
@@ -420,7 +424,7 @@ func (q *Queries) ListTeams(ctx context.Context, arg ListTeamsParams) ([]ListTea
 	return items, nil
 }
 
-const removeTeamMember = `-- name: RemoveTeamMember :exec
+const removeTeamMember = `-- name: RemoveTeamMember :execrows
 DELETE FROM team_members WHERE team_id = $1 AND principal_id = $2
 `
 
@@ -429,9 +433,12 @@ type RemoveTeamMemberParams struct {
 	PrincipalID uuid.UUID
 }
 
-func (q *Queries) RemoveTeamMember(ctx context.Context, arg RemoveTeamMemberParams) error {
-	_, err := q.db.Exec(ctx, removeTeamMember, arg.TeamID, arg.PrincipalID)
-	return err
+func (q *Queries) RemoveTeamMember(ctx context.Context, arg RemoveTeamMemberParams) (int64, error) {
+	result, err := q.db.Exec(ctx, removeTeamMember, arg.TeamID, arg.PrincipalID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const removeTeamRepo = `-- name: RemoveTeamRepo :exec

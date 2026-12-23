@@ -13798,7 +13798,6 @@ components:
         - at
         - type
         - actor
-        - repository
         - subject
       properties:
         id:
@@ -13822,6 +13821,7 @@ components:
           $ref: '#/components/schemas/ActivitySubject'
     ActivityRepository:
       type: object
+      description: The repo it happened in; absent for what happened to an org itself.
       required:
         - id
         - full_name
@@ -13845,6 +13845,10 @@ components:
         - review (pull_review.submitted): pull, review.
         - push (push.created, .updated, .deleted): ref, ref_kind, before, after, and,
           once the push consumer records them, forced, total_commits and commits.
+        - repo (repo.created, .forked, .renamed, .transferred, .visibility_changed,
+          .archived, .unarchived): name, visibility, from.
+        - member (member.added, .removed, .role_changed on the repo or, with no
+          repository, the org; team_member.added, .removed): member, role, from, team.
       required:
         - kind
       properties:
@@ -13919,6 +13923,24 @@ components:
           description: Up to 3 of the push's commits, newest first.
           items:
             $ref: '#/components/schemas/ActivityCommit'
+        name:
+          type: string
+          description: The repo's name; for repo.renamed, the one it was given then.
+        visibility:
+          $ref: '#/components/schemas/Visibility'
+        from:
+          type: string
+          description: |
+            What it was before: a renamed repo's old name, a transferred one's old
+            owner, the old visibility, or a member's old role. For a fork, the
+            repo it was made from, absent when you can't see that one.
+        member:
+          $ref: '#/components/schemas/PrincipalRef'
+        role:
+          type: string
+          description: The role they were given.
+        team:
+          $ref: '#/components/schemas/ActivityTeam'
     ActivityParent:
       type: object
       description: The issue or pull request a comment or review is on.
@@ -13952,7 +13974,7 @@ components:
             until next_before is null.
     ActivityOrg:
       type: object
-      description: The repo's org; absent for a user's own repos.
+      description: The org it happened in; absent for a user's own repos.
       required:
         - id
         - login
@@ -14864,7 +14886,14 @@ components:
             issue.deleted, issue.labeled, issue.unlabeled, issue.assigned,
             issue.unassigned, issue.milestoned, issue.demilestoned,
             issue.locked, issue.unlocked, issue_comment.created,
-            issue_comment.edited, issue_comment.deleted.
+            issue_comment.edited, issue_comment.deleted, and likewise for
+            pull requests, reviews, pushes and the rest. Changes to a repo are
+            repo.created, repo.forked, repo.renamed, repo.transferred,
+            repo.visibility_changed, repo.archived and repo.unarchived; to who
+            is on a repo, or in an org, member.added, member.role_changed and
+            member.removed; and to a team, team_member.added and
+            team_member.removed. An org's own (a member of it or of a team) go
+            to its webhooks only, with org ({id, login}) and no repository.
         at:
           type: string
           format: date-time
@@ -19791,3 +19820,13 @@ components:
         reason:
           type: string
           maxLength: 1024
+    ActivityTeam:
+      type: object
+      required:
+        - slug
+        - name
+      properties:
+        slug:
+          type: string
+        name:
+          type: string

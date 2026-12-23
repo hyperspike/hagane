@@ -248,6 +248,19 @@ func member(ctx context.Context, org, slug, login string) (db.ListTeamsRow, uuid
 	return t, pid, nil
 }
 
+// emitTeam queues a team_member.* event about pid on org's team t.
+func emitTeam(ctx context.Context, typ, org string, t db.ListTeamsRow, pid uuid.UUID, more map[string]any) error {
+	oid, err := orgID(ctx, org)
+	if err != nil {
+		return err
+	}
+	payload := map[string]any{"team": map[string]any{"id": t.ID, "slug": t.Slug, "name": t.Name}}
+	for k, v := range more {
+		payload[k] = v
+	}
+	return emitMember(ctx, typ, oid, nil, pid, payload)
+}
+
 func (s *Server) AddTeamMember(ctx context.Context, req api.AddTeamMemberRequestObject) (api.AddTeamMemberResponseObject, error) {
 	t, pid, err := member(ctx, req.Org, req.Team, req.Login)
 	if err != nil {
@@ -257,8 +270,14 @@ func (s *Server) AddTeamMember(ctx context.Context, req api.AddTeamMemberRequest
 	if req.Body != nil && req.Body.Role != "" {
 		role = req.Body.Role
 	}
-	if err := q(ctx).AddTeamMember(ctx, db.AddTeamMemberParams{TeamID: t.ID, PrincipalID: pid, Role: string(role)}); err != nil {
+	added, err := q(ctx).AddTeamMember(ctx, db.AddTeamMemberParams{TeamID: t.ID, PrincipalID: pid, Role: string(role)})
+	if err != nil {
 		return nil, internalError(err)
+	}
+	if added {
+		if err := emitTeam(ctx, "team_member.added", req.Org, t, pid, map[string]any{"role": role}); err != nil {
+			return nil, err
+		}
 	}
 	audited(ctx, t)
 	return api.AddTeamMember204Response{}, nil
@@ -269,8 +288,14 @@ func (s *Server) RemoveTeamMember(ctx context.Context, req api.RemoveTeamMemberR
 	if err != nil {
 		return nil, err
 	}
-	if err := q(ctx).RemoveTeamMember(ctx, db.RemoveTeamMemberParams{TeamID: t.ID, PrincipalID: pid}); err != nil {
+	n, err := q(ctx).RemoveTeamMember(ctx, db.RemoveTeamMemberParams{TeamID: t.ID, PrincipalID: pid})
+	if err != nil {
 		return nil, internalError(err)
+	}
+	if n > 0 {
+		if err := emitTeam(ctx, "team_member.removed", req.Org, t, pid, nil); err != nil {
+			return nil, err
+		}
 	}
 	audited(ctx, t)
 	return api.RemoveTeamMember204Response{}, nil

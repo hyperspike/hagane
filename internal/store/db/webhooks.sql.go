@@ -321,7 +321,8 @@ const webhookDue = `-- name: WebhookDue :many
 SELECT id::uuid AS id, webhook_id::uuid AS webhook_id, attempts::int AS attempts, url::text AS url, secret::text AS secret,
   event_id::uuid AS event_id, seq::bigint AS seq, type::text AS type, event_at::timestamptz AS event_at,
   actor_login::text AS actor_login, actor_kind::text AS actor_kind, on_behalf_login::text AS on_behalf_login,
-  repo_id::uuid AS repo_id, repo_full_name::text AS repo_full_name, payload::jsonb AS payload, format::text AS format
+  coalesce(repo_id, '00000000-0000-0000-0000-000000000000')::uuid AS repo_id, repo_full_name::text AS repo_full_name,
+  coalesce(org_id, '00000000-0000-0000-0000-000000000000')::uuid AS org_id, org_login::text AS org_login, payload::jsonb AS payload, format::text AS format
 FROM hagane_webhook_due($1::int, $2::timestamptz, make_interval(secs => $3::int))
 `
 
@@ -346,6 +347,8 @@ type WebhookDueRow struct {
 	OnBehalfLogin string
 	RepoID        uuid.UUID
 	RepoFullName  string
+	OrgID         uuid.UUID
+	OrgLogin      string
 	Payload       []byte
 	Format        string
 }
@@ -374,6 +377,8 @@ func (q *Queries) WebhookDue(ctx context.Context, arg WebhookDueParams) ([]Webho
 			&i.OnBehalfLogin,
 			&i.RepoID,
 			&i.RepoFullName,
+			&i.OrgID,
+			&i.OrgLogin,
 			&i.Payload,
 			&i.Format,
 		); err != nil {

@@ -228,7 +228,7 @@ func (q *Queries) OrgRoleGrantable(ctx context.Context, arg OrgRoleGrantablePara
 	return ok, err
 }
 
-const removeCollaborator = `-- name: RemoveCollaborator :exec
+const removeCollaborator = `-- name: RemoveCollaborator :execrows
 DELETE FROM repo_grants WHERE repo_id = $1 AND principal_id = $2
 `
 
@@ -237,9 +237,12 @@ type RemoveCollaboratorParams struct {
 	PrincipalID uuid.UUID
 }
 
-func (q *Queries) RemoveCollaborator(ctx context.Context, arg RemoveCollaboratorParams) error {
-	_, err := q.db.Exec(ctx, removeCollaborator, arg.RepoID, arg.PrincipalID)
-	return err
+func (q *Queries) RemoveCollaborator(ctx context.Context, arg RemoveCollaboratorParams) (int64, error) {
+	result, err := q.db.Exec(ctx, removeCollaborator, arg.RepoID, arg.PrincipalID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const removeOrgMember = `-- name: RemoveOrgMember :one

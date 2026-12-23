@@ -84,6 +84,8 @@ func (s *Server) complete(ctx context.Context, row db.GetTransferRow, teams []ap
 	if err := s.git.AcceptTransfer(AsService(ctx), RepoKey{ID: row.RepoID.String(), GitdbID: row.GitdbID}, row.ToGitdbOrg); err != nil {
 		return gitError(err)
 	}
+	emitChange(ctx, "repo.transferred", row.ToOrg, &row.RepoID, map[string]any{
+		"repo": map[string]any{"id": row.RepoID, "name": row.Name}, "from": row.FromLogin})
 	return nil
 }
 

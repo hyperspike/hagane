@@ -285,6 +285,7 @@ func (s *Server) createRepo(ctx context.Context, op, key string, b api.CreateRep
 		return nil, internalError(err)
 	}
 	created.GitdbID = gid
+	emitRepo(ctx, "repo.created", created, nil)
 	stateFrom(ctx).resource = "repo:" + created.ID
 	return created, nil
 }
@@ -337,6 +338,19 @@ func (s *Server) UpdateRepository(ctx context.Context, req api.UpdateRepositoryR
 		}
 	}
 	out := fromRepo(updated, r.Owner, r.GitdbOrg, r.OwnerUser)
+	if out.Name != r.Name {
+		emitRepo(ctx, "repo.renamed", out, map[string]any{"from": r.Name})
+	}
+	if out.Visibility != r.Visibility {
+		emitRepo(ctx, "repo.visibility_changed", out, map[string]any{"from": r.Visibility})
+	}
+	if out.Archived != r.Archived {
+		typ := "repo.unarchived"
+		if out.Archived {
+			typ = "repo.archived"
+		}
+		emitRepo(ctx, typ, out, nil)
+	}
 	return api.UpdateRepository200JSONResponse{Body: s.toAPI(out), Headers: api.UpdateRepository200ResponseHeaders{ETag: etag(out)}}, nil
 }
 

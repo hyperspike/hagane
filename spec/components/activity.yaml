@@ -5,7 +5,7 @@ ActivityItem:
     (listRepoEvents), with its subject as it is now. What an item is about
     is read when the feed is, so its title is the current one, and an item
     whose issue, pull request or comment was deleted isn't listed.
-  required: [id, at, type, actor, repository, subject]
+  required: [id, at, type, actor, subject]
   properties:
     id: {type: string, format: uuid, description: The event's id.}
     at: {type: string, format: date-time}
@@ -16,6 +16,7 @@ ActivityItem:
     subject: {$ref: '#/ActivitySubject'}
 ActivityRepository:
   type: object
+  description: The repo it happened in; absent for what happened to an org itself.
   required: [id, full_name, visibility]
   properties:
     id: {type: string, format: uuid}
@@ -31,6 +32,10 @@ ActivitySubject:
     - review (pull_review.submitted): pull, review.
     - push (push.created, .updated, .deleted): ref, ref_kind, before, after, and,
       once the push consumer records them, forced, total_commits and commits.
+    - repo (repo.created, .forked, .renamed, .transferred, .visibility_changed,
+      .archived, .unarchived): name, visibility, from.
+    - member (member.added, .removed, .role_changed on the repo or, with no
+      repository, the org; team_member.added, .removed): member, role, from, team.
   required: [kind]
   properties:
     kind:
@@ -60,6 +65,23 @@ ActivitySubject:
       type: array
       description: Up to 3 of the push's commits, newest first.
       items: {$ref: '#/ActivityCommit'}
+    name: {type: string, description: 'The repo''s name; for repo.renamed, the one it was given then.'}
+    visibility: {$ref: '../openapi.yaml#/components/schemas/Visibility'}
+    from:
+      type: string
+      description: |
+        What it was before: a renamed repo's old name, a transferred one's old
+        owner, the old visibility, or a member's old role. For a fork, the
+        repo it was made from, absent when you can't see that one.
+    member: {$ref: '../openapi.yaml#/components/schemas/PrincipalRef'}
+    role: {type: string, description: The role they were given.}
+    team: {$ref: '#/ActivityTeam'}
+ActivityTeam:
+  type: object
+  required: [slug, name]
+  properties:
+    slug: {type: string}
+    name: {type: string}
 ActivityParent:
   type: object
   description: The issue or pull request a comment or review is on.
@@ -82,7 +104,7 @@ ActivityPage:
         until next_before is null.
 ActivityOrg:
   type: object
-  description: The repo's org; absent for a user's own repos.
+  description: The org it happened in; absent for a user's own repos.
   required: [id, login]
   properties:
     id: {type: string, format: uuid}

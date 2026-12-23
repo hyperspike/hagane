@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { ActivityItem } from "../api/types.ts";
-import { group, icon, pushCommits, pushRange, refName, verb } from "./activity.ts";
+import { detail, group, icon, isLeaving, memberPlace, pushCommits, pushRange, refName, verb } from "./activity.ts";
 
 let n = 0;
 function item(type: string, subject: Partial<ActivityItem["subject"]>, at: string, login = "bob", repo = "r1"): ActivityItem {
@@ -28,6 +28,27 @@ test("verb and icon", () => {
   assert.equal(icon(tag), "tag");
   assert.equal(icon(item("pull.merged", { kind: "pull" }, "2026-12-22T10:00:00Z")), "git-merge");
   assert.equal(verb(item("pull.edited", { kind: "pull" }, "2026-12-22T10:00:00Z")), "updated");
+});
+
+test("changes to repos and people", () => {
+  const at = "2026-12-22T10:00:00Z";
+  const words = (it: ActivityItem) => [verb(it), it.subject.member?.login, memberPlace(it), detail(it)].join("|");
+  const repo = (type: string, s: Partial<ActivityItem["subject"]>) => item(type, { kind: "repo", name: "tools", ...s }, at);
+  assert.equal(detail(repo("repo.renamed", { from: "tool" })), "from tool to tools");
+  assert.equal(detail(repo("repo.visibility_changed", { from: "public", visibility: "private" })), "private");
+  assert.equal(detail(repo("repo.forked", {})), ""); // a source the viewer can't see
+  assert.equal(detail(repo("repo.archived", {})), "");
+  assert.equal(icon(repo("repo.forked", {})), "repo-forked");
+  assert.equal(icon(repo("repo.created", {})), "repo");
+  const member = (type: string, s: Partial<ActivityItem["subject"]> = {}, login = "alice") =>
+    item(type, { kind: "member", member: { login: "dave", kind: "user" }, ...s }, at, login);
+  assert.equal(words(member("member.added", { role: "owner" })), "added|dave|to|as owner");
+  assert.equal(words(member("member.role_changed", { role: "write", from: "read" })), "changed the role of|dave|in|from read to write");
+  assert.equal(words(member("member.removed")), "removed|dave|from|");
+  assert.equal(words(member("member.removed", {}, "dave")), "left|dave||");
+  assert.equal(words(member("team_member.added", { role: "member" })), "added|dave|to|");
+  assert.equal(isLeaving(member("member.added", {}, "dave")), false);
+  assert.equal(icon(member("team_member.added")), "people");
 });
 
 test("refName", () => {

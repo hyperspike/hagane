@@ -182,6 +182,29 @@ func (w *Worker) deliver(ctx context.Context, q *db.Queries, d db.WebhookDueRow)
 	}
 }
 
+// event is a delivery's body: the API's Event, or for an org's own event
+// the org in place of the repository.
+type event struct {
+	ID         uuid.UUID        `json:"id"`
+	Seq        int64            `json:"seq"`
+	Type       string           `json:"type"`
+	At         time.Time        `json:"at"`
+	Actor      api.PrincipalRef `json:"actor"`
+	Repository *eventRepo       `json:"repository,omitempty"`
+	Org        *eventOrg        `json:"org,omitempty"`
+	Payload    map[string]any   `json:"payload"`
+}
+
+type eventRepo struct {
+	ID       uuid.UUID `json:"id"`
+	FullName string    `json:"full_name"`
+}
+
+type eventOrg struct {
+	ID    uuid.UUID `json:"id"`
+	Login string    `json:"login"`
+}
+
 // send makes d's request, or requests: a github or gitea hook's event may
 // be several messages. All go again if one fails, so each has an id that
 // stays its own.
@@ -223,9 +246,13 @@ func (w *Worker) send(ctx context.Context, q *db.Queries, d db.WebhookDueRow, at
 		}
 		return status, nil
 	}
-	e := api.Event{Id: d.EventID, Seq: d.Seq, Type: d.Type, At: d.EventAt,
+	e := event{ID: d.EventID, Seq: d.Seq, Type: d.Type, At: d.EventAt,
 		Actor: api.PrincipalRef{Login: d.ActorLogin, Kind: api.PrincipalRefKind(d.ActorKind), OnBehalfOf: d.OnBehalfLogin}}
-	e.Repository.Id, e.Repository.FullName = d.RepoID, d.RepoFullName
+	if d.RepoID != uuid.Nil {
+		e.Repository = &eventRepo{d.RepoID, d.RepoFullName}
+	} else {
+		e.Org = &eventOrg{d.OrgID, d.OrgLogin}
+	}
 	if err := json.Unmarshal(d.Payload, &e.Payload); err != nil {
 		return nil, err
 	}

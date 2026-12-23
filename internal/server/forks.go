@@ -130,6 +130,8 @@ func (s *Server) CreateFork(ctx context.Context, req api.CreateForkRequestObject
 			return nil, err
 		}
 	}
+	// The source by id only: not everyone who sees the fork sees it.
+	emitRepo(ctx, "repo.forked", fork, map[string]any{"source": map[string]any{"id": src.ID}})
 	st := stateFrom(ctx)
 	st.resource = "repo:" + fork.ID
 	st.detail = map[string]any{"source": src.ID, "fork": fork.Owner + "/" + fork.Name}

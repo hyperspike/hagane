@@ -72,6 +72,31 @@ func (q *Queries) AddReaction(ctx context.Context, arg AddReactionParams) error 
 	return err
 }
 
+const changeEvent = `-- name: ChangeEvent :exec
+SELECT hagane_change_event($1::text, $2::uuid, $3::uuid,
+  $4::jsonb, $5::timestamptz)
+`
+
+type ChangeEventParams struct {
+	Type    string
+	OrgID   uuid.UUID
+	RepoID  *uuid.UUID
+	Payload []byte
+	At      time.Time
+}
+
+// A repo.*, member.* or team_member.* event, the caller's (00099).
+func (q *Queries) ChangeEvent(ctx context.Context, arg ChangeEventParams) error {
+	_, err := q.db.Exec(ctx, changeEvent,
+		arg.Type,
+		arg.OrgID,
+		arg.RepoID,
+		arg.Payload,
+		arg.At,
+	)
+	return err
+}
+
 const commentsByID = `-- name: CommentsByID :many
 SELECT id, issue_id, repo_id, author_id, on_behalf_of, body, created_at, updated_at, edited_at, deleted_at, deleted_by, pos FROM issue_comments WHERE id = ANY($1::uuid[]) AND deleted_at IS NULL
 `

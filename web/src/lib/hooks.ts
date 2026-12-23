@@ -22,7 +22,9 @@ export const EVENT_GROUPS: EventGroup[] = [
   { pattern: "issue_comment.*", label: "Issue comments", help: "Made, edited or deleted, on issues and pull requests." },
   { pattern: "label.*", label: "Labels", help: "Created, edited or deleted." },
   { pattern: "milestone.*", label: "Milestones", help: "Created, edited or deleted." },
-  { pattern: "repo.*", label: "Repository", help: "Its settings, collaborators and lifecycle." },
+  { pattern: "repo.*", label: "Repository", help: "Created, forked, renamed, transferred, archived, or made public or private." },
+  { pattern: "member.*", label: "Members", help: "Added, removed or given another role, on a repository or in the organization." },
+  { pattern: "team_member.*", label: "Team members", help: "Added to a team or removed. For organization webhooks." },
 ];
 
 /** What a delivery looks like, for the tool that reads it. */

@@ -68,5 +68,5 @@ SELECT hagane_repo_role_grantable(sqlc.arg(repo_id)::uuid, sqlc.arg(role_id)::uu
 INSERT INTO repo_grants (repo_id, principal_id, role_id) VALUES (sqlc.arg(repo_id), sqlc.arg(principal_id), sqlc.arg(role_id))
 ON CONFLICT (repo_id, principal_id) DO UPDATE SET role_id = EXCLUDED.role_id;
 
--- name: RemoveCollaborator :exec
+-- name: RemoveCollaborator :execrows
 DELETE FROM repo_grants WHERE repo_id = sqlc.arg(repo_id) AND principal_id = sqlc.arg(principal_id);

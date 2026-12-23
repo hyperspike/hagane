@@ -44,11 +44,13 @@ LIMIT sqlc.arg(lim);
 SELECT p.id FROM principals p JOIN teams t ON t.id = sqlc.arg(team_id) AND t.enterprise_id = p.enterprise_id
 WHERE lower(p.login) = lower(sqlc.arg(login)) AND p.kind IN ('user', 'bot') AND p.deleted_at IS NULL;
 
--- name: AddTeamMember :exec
+-- name: AddTeamMember :one
+-- added is false when they were on the team already.
 INSERT INTO team_members (team_id, principal_id, role) VALUES (sqlc.arg(team_id), sqlc.arg(principal_id), sqlc.arg(role))
-ON CONFLICT (team_id, principal_id) DO UPDATE SET role = EXCLUDED.role;
+ON CONFLICT (team_id, principal_id) DO UPDATE SET role = EXCLUDED.role
+RETURNING (xmax = 0)::boolean AS added;
 
--- name: RemoveTeamMember :exec
+-- name: RemoveTeamMember :execrows
 DELETE FROM team_members WHERE team_id = sqlc.arg(team_id) AND principal_id = sqlc.arg(principal_id);
 
 -- name: ListTeamRepos :many

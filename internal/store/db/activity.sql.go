@@ -138,6 +138,39 @@ func (q *Queries) ActivityComments(ctx context.Context, ids []uuid.UUID) ([]Acti
 	return items, nil
 }
 
+const activityForkSources = `-- name: ActivityForkSources :many
+SELECT r.id, o.login AS owner, r.name FROM repos r JOIN orgs o ON o.id = r.org_id
+WHERE r.id = ANY($1::uuid[]) AND r.deleted_at IS NULL
+  AND 'repo.metadata.read' = ANY(hagane_request_repo_perms(r.id))
+`
+
+type ActivityForkSourcesRow struct {
+	ID    uuid.UUID
+	Owner string
+	Name  string
+}
+
+// The names of the repos forks were made from, those the request can see.
+func (q *Queries) ActivityForkSources(ctx context.Context, ids []uuid.UUID) ([]ActivityForkSourcesRow, error) {
+	rows, err := q.db.Query(ctx, activityForkSources, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ActivityForkSourcesRow{}
+	for rows.Next() {
+		var i ActivityForkSourcesRow
+		if err := rows.Scan(&i.ID, &i.Owner, &i.Name); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const activityIssues = `-- name: ActivityIssues :many
 SELECT i.repo_id, i.number, i.kind, i.title, i.state, coalesce(i.state_reason, '')::text AS state_reason,
   coalesce(p.draft, false)::boolean AS draft, (p.merged_at IS NOT NULL)::boolean AS merged,
@@ -285,6 +318,36 @@ func (q *Queries) ActivityReviews(ctx context.Context, ids []uuid.UUID) ([]Activ
 	for rows.Next() {
 		var i ActivityReviewsRow
 		if err := rows.Scan(&i.ID, &i.State, &i.Body); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const activityTeams = `-- name: ActivityTeams :many
+SELECT t.id, t.slug, t.name FROM teams t WHERE t.id = ANY($1::uuid[]) AND t.deleted_at IS NULL
+`
+
+type ActivityTeamsRow struct {
+	ID   uuid.UUID
+	Slug string
+	Name string
+}
+
+func (q *Queries) ActivityTeams(ctx context.Context, ids []uuid.UUID) ([]ActivityTeamsRow, error) {
+	rows, err := q.db.Query(ctx, activityTeams, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ActivityTeamsRow{}
+	for rows.Next() {
+		var i ActivityTeamsRow
+		if err := rows.Scan(&i.ID, &i.Slug, &i.Name); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
