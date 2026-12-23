@@ -42,7 +42,7 @@
 - **Who isn't notified:** whoever did it, anyone who can't read it, and anyone who has muted the thread.
 - **Which events notify:** comments, reviews, closing, reopening, merging, assignment, review requests and mentions. Not label, milestone or title edits, and not pushes.
 - **An edit notifies only those it newly mentions.**
-- **Subscriptions:** a thread is subscribed or muted. A repo is `participating` (the default), `watching` or `ignored`. A direct mention unmutes nothing.
+- **Subscriptions:** a thread is subscribed or muted. A repo is `participating` (the default, decided 2026-12-23), `watching` or `ignored`. A direct mention unmutes nothing.
 - **Agents:** an agent has an inbox, read over the API and MCP, but gets only mentions, assignments and review requests. A post's mentions stop at 20 people and teams, and an agent's team mentions notify no one: an injected agent mustn't be able to page a company.
 
 **API:** `/user/notifications` (list, unread count, mark read, mark done) and `/repos/{owner}/{repo}/subscription` and `/issues/{number}/subscription`. Rows are visible only to their owner through RLS. Marking read is a write, so it declares `x-audit`, as every write must.
@@ -73,7 +73,7 @@
 - **Transport:** SMTP (`HAGANE_SMTP_URL`), and off when unset. No provider APIs.
 - **Addresses** come from the identity provider: SCIM, which we store, and OIDC's `email` when `email_verified` is true, which we don't store yet. People can't type one in, so mail about private code can't be pointed at a personal account.
 - **Permission is checked again just before sending,** after a two-minute delay that also batches quick edits and drops anything read meanwhile.
-- **Content** is an org setting: `full` (the text), or `link` (who, where and why, with no title or text).
+- **Content** is an org setting: `link` (who, where and why, with no title or text), the default, or `full` (the title and the text), which an org's owners can turn on (decided 2026-12-23). The change is audited.
 - **Preferences:** by reason. Mentions, assignments and review requests are on by default; the rest are off.
 - `List-Unsubscribe` mutes the thread in one click with a signed link that can do only that. Threading headers keep a conversation together.
 - **Not in v1:** replying by email. It is a way to write to the forge with no sign-in.
