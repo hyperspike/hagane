@@ -17,7 +17,7 @@ What Hagane still lacks, and a proposed order for building it. It covers what Gi
 | **Next** | | | | |
 | 4 | Importers M5: GitLab | The second source, agreed 2026-12-23. Internal notes need confidential comments (P3) | M | [Designed](design/importers.md) |
 | 5 | OCI registry R1 and R2 | Shows which agent, run and commit built an image | L | [R1](design/registry.md) built (00122): push and pull, permissions, quota, audit; R2 is next |
-| 6 | Protected environments and deployment approvals | Listed for v1. Change control for deployments, on the rules engine | M | Missing |
+| 6 | Protected environments and deployment approvals | Listed for v1. Change control for deployments, on the rules engine | M | On main (00125) |
 | 7 | Token policy per org, and rate limits per principal | Listed for v1. Agents make both matter sooner | M | Missing |
 | 8 | Agent tasks: issue, run, pull request, cost and budget as one resource | Nothing else on the list sets Hagane apart as much | L | Missing |
 | 9 | LFS direct transfers (L2) | Large files skip Hagane. Matters with size, not for a first customer | S | [Designed](design/lfs.md) |
@@ -74,7 +74,7 @@ What Hagane still lacks, and a proposed order for building it. It covers what Gi
 
 | Gap | Size | When |
 |---|---|---|
-| Protected environments and deployment approvals | M | Next |
+| Protected environments and deployment approvals | M | On main (00125, 2026-12-23): required reviewers (people and teams), no self-review, deployment refs, environment secrets and variables, an environment OIDC subject; no wait timers or custom protection rules |
 | Org policy on API tokens: scopes, lifetime, approval | S | Next |
 | Rate limits per principal | S | Next |
 | Emergency override | S | Before a first customer |
