@@ -137,6 +137,12 @@ func (p *Provider) Check(ctx context.Context, req *authzv1.CheckRequest) (*authz
 			return p.deny("this SSH key isn't one Hagane knows"), nil
 		}
 	}
+	if req.GetOp() == authzv1.Op_OP_IMPORT {
+		// Before the forge's own account is allowed everything: an import
+		// skips the secret scan, so it is for a repo being imported, and
+		// Hagane has no such state yet.
+		return &authzv1.CheckResponse{Allow: false, Reason: "this repository isn't being imported", Ttl: durationpb.New(p.opt.TTL)}, nil
+	}
 	if who != 0 && who == p.forge.Load() {
 		if req.GetActingForPrincipalId() == 0 {
 			return p.allow(), nil
