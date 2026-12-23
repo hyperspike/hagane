@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/hyperspike/hagane/internal/api"
+	"github.com/hyperspike/hagane/internal/codeboard/codegraph"
 	"github.com/hyperspike/hagane/internal/server"
 )
 
@@ -55,8 +56,26 @@ func (s *Service) CommunityLinks(ctx context.Context, r server.GraphRepo, p api.
 	for _, cm := range cg.Communities {
 		out.Communities = append(out.Communities, community(cm))
 	}
-	for _, l := range cg.Links {
-		out.Links = append(out.Links, api.GraphCommunityLink{Src: l.Src, Dst: l.Dst, Edges: l.Edges})
-	}
+	out.Links = append(out.Links, linksByIndex(cg)...)
 	return out, nil
+}
+
+// linksByIndex is cg's links with their ends as indexes in its
+// communities, as the API names them (and as the layout's edges index its
+// nodes); the graph names them by community id. A link to a community
+// not listed is left out.
+func linksByIndex(cg codegraph.CommunityGraph) []api.GraphCommunityLink {
+	index := make(map[int]int, len(cg.Communities))
+	for i, cm := range cg.Communities {
+		index[cm.ID] = i
+	}
+	out := make([]api.GraphCommunityLink, 0, len(cg.Links))
+	for _, l := range cg.Links {
+		s, ok1 := index[l.Src]
+		d, ok2 := index[l.Dst]
+		if ok1 && ok2 {
+			out = append(out, api.GraphCommunityLink{Src: s, Dst: d, Edges: l.Edges})
+		}
+	}
+	return out
 }

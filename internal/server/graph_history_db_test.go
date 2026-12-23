@@ -110,6 +110,11 @@ func TestGraphDrawing(t *testing.T) {
 	if cl.JSON200.AnalyticsPending || len(cl.JSON200.Communities) == 0 || cl.JSON200.Total == 0 {
 		t.Fatalf("community links: %+v", cl.JSON200)
 	}
+	for _, l := range cl.JSON200.Links {
+		if l.Src < 0 || l.Dst < 0 || l.Src >= len(cl.JSON200.Communities) || l.Dst >= len(cl.JSON200.Communities) || l.Src == l.Dst || l.Edges < 1 {
+			t.Fatalf("link %+v doesn't index communities %+v", l, cl.JSON200.Communities)
+		}
+	}
 	r, err := h.as(fixture.TokenAgentBob).GetGraphLayoutWithResponse(ctx, "acme", "widgets", nil)
 	want(t, "an agent's layout", r, err, 403)
 
