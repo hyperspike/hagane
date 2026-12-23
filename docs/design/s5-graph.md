@@ -116,6 +116,7 @@ type Grants struct {
   - `listGraphAdvisories` is `graph_advisories`, every ecosystem. It needs `repo.findings.read`, as findings do: a reachable match names a weakness that may not be fixed yet.
   - Both can ask the reference worker for a version or packages Hagane lacks. They don't when the repo doesn't fetch dependencies, or when the caller is anonymous, and say so; in Codeboard any caller's request was fetched, whatever the repo's setting. Asking is audited, `graph.dependency.requested` with the versions asked for, because the names leave for a public registry. These two GETs are the only ones with `x-audit`: the record is written only when a request is filed, and their transaction is read-write for it.
   - The worker drops a request once it has tried it, fetched or not. Codeboard kept failed ones, so fifty of them would have held up every request after them; a failure is in `reference_fetches`, and asking again files it again.
+- **Prompts:** Hagane's MCP server serves Codeboard's six prompts (`before-change`, `review-branch`, `orient`, `check-rules`, `upgrade`, `why-linked`), renamed to Hagane's graph tools. `review-branch` reads the branch's pull request and its review tier where Codeboard read GitHub's. Each also takes `owner`, `repo` and `ref`, which the local client fills in from the checkout as it does for tools. A prompt is text only: it reads nothing, and the tools it names are called as the agent.
 - **Not ported:** `graph_stats`, which the report covers.
 
 ### 3.2 What G5 decided

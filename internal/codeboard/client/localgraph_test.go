@@ -260,3 +260,21 @@ func TestFillDefaultsNests(t *testing.T) {
 		t.Fatalf("another owner: %v", args)
 	}
 }
+
+func TestPromptArgsFillDefaults(t *testing.T) {
+	o := ProxyOptions{Defaults: func() map[string]string {
+		return map[string]string{"owner": "acme", "repo": "widgets", "ref": "feature"}
+	}}
+	props := map[string]bool{"node": true, "owner": true, "repo": true, "ref": true}
+	got := promptArgs(map[string]string{"node": "Run", "ref": ""}, o, props)
+	if got["owner"] != "acme" || got["repo"] != "widgets" || got["ref"] != "feature" || got["node"] != "Run" {
+		t.Fatalf("defaults: %v", got)
+	}
+	// A prompt that doesn't declare ref isn't given one.
+	if got = promptArgs(nil, o, map[string]bool{"owner": true, "repo": true}); got["ref"] != "" || got["repo"] != "widgets" {
+		t.Fatalf("undeclared: %v", got)
+	}
+	if got = promptArgs(map[string]string{"repo": "site"}, o, props); got["owner"] != "acme" || got["ref"] != "" {
+		t.Fatalf("another repo: %v", got)
+	}
+}

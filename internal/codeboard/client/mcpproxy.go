@@ -370,10 +370,9 @@ func (p *proxy) reconcile(l *remoteLists) (tools, resources int) {
 	for _, pr := range l.Prompts {
 		wantPrompts[pr.Name] = pr
 	}
-	get := forwardPrompt(p.remote)
 	p.prompts = sync1(p.prompts, wantPrompts, p.local.RemovePrompts, func(pr *mcp.Prompt) {
 		pc := *pr
-		p.local.AddPrompt(&pc, get)
+		p.local.AddPrompt(&pc, forwardPrompt(p.remote, pc, o))
 	})
 	return len(p.tools), len(p.templates) + len(p.resources)
 }
@@ -444,14 +443,40 @@ func forwardResource(remote *remoteSession) mcp.ResourceHandler {
 	}
 }
 
-func forwardPrompt(remote *remoteSession) mcp.PromptHandler {
+// forwardPrompt relays one prompt, filling the defaulted arguments it
+// declares (owner, repo and ref) as forward does a tool's.
+func forwardPrompt(remote *remoteSession, prompt mcp.Prompt, o ProxyOptions) mcp.PromptHandler {
+	props := map[string]bool{}
+	for _, a := range prompt.Arguments {
+		props[a.Name] = true
+	}
 	return func(ctx context.Context, req *mcp.GetPromptRequest) (*mcp.GetPromptResult, error) {
 		s, err := remote.get(ctx)
 		if err != nil {
 			return nil, fmt.Errorf("Hagane could not be reached: %w", err)
 		}
-		return s.GetPrompt(ctx, &mcp.GetPromptParams{Name: req.Params.Name, Arguments: req.Params.Arguments})
+		return s.GetPrompt(ctx, &mcp.GetPromptParams{Name: req.Params.Name, Arguments: promptArgs(req.Params.Arguments, o, props)})
 	}
+}
+
+// promptArgs is a prompt's arguments with fillDefaults' defaults, as
+// strings. An argument given as empty counts as not given.
+func promptArgs(given map[string]string, o ProxyOptions, props map[string]bool) map[string]string {
+	if o.Defaults == nil {
+		return given
+	}
+	args := map[string]any{}
+	for k, v := range given {
+		if v != "" {
+			args[k] = v
+		}
+	}
+	fillDefaults(args, o.Defaults(), props)
+	out := make(map[string]string, len(args))
+	for k, v := range args {
+		out[k], _ = v.(string)
+	}
+	return out
 }
 
 // forward relays one tool, filling defaulted arguments the schema declares.

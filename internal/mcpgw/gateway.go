@@ -61,6 +61,7 @@ func New(apiBase string, client *http.Client) (*mcp.Server, error) {
 			},
 		}, handler(apiBase, client, t))
 	}
+	addPrompts(srv)
 	return srv, nil
 }
 
