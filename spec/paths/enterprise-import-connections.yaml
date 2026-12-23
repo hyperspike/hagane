@@ -1,0 +1,47 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/EnterpriseParam'}
+get:
+  operationId: listImportConnections
+  summary: List the enterprise's connections to other forges
+  description: |
+    Never their secrets.
+  tags: [imports]
+  x-permission: enterprise.imports.read
+  x-surface: both
+  x-agent: deny
+  responses:
+    '200':
+      description: The connections.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/ImportConnectionPage'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+post:
+  operationId: createImportConnection
+  summary: Connect another forge
+  description: |
+    With a GitHub App that exists already, or an access token. It is tried
+    first, and 400 when the forge refuses it. The secret is sealed in the
+    server's secret store and never read back: 503 without one.
+  tags: [imports]
+  x-permission: enterprise.imports.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: import.connection.created}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/CreateImportConnection'}
+  responses:
+    '201':
+      description: The connection.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/ImportConnection'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    '503': {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

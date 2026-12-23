@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/hyperspike/hagane/internal/blobstore"
+	"github.com/hyperspike/hagane/internal/egress"
 	"github.com/hyperspike/hagane/internal/fixture"
 	"github.com/hyperspike/hagane/internal/mail"
 	"github.com/hyperspike/hagane/internal/search"
@@ -47,6 +48,9 @@ type Fixture struct {
 	Blobs *blobstore.Dir
 	// Mail is where its email goes.
 	Mail *Mailbox
+	// Handoff is where it lends gitdb credentials to import with, a
+	// directory of the test's own. It may import from this machine.
+	Handoff secrets.FileHandoff
 }
 
 // New seeds a fresh database and returns a server on it and the fake
@@ -119,9 +123,11 @@ func newWith(t testing.TB, git server.Git, now func() time.Time, graph server.Gr
 		ix = mk(d)
 	}
 	mb := &Mailbox{}
-	s := server.NewServer(&store.Store{Pool: d.App}, git, server.Options{Now: now, BaseURL: BaseURL, SPIFFE: v, Secrets: sk, Blobs: bs, Graph: graph, Mail: mb,
+	ho := secrets.FileHandoff{Dir: t.TempDir(), Prefix: "mirrors"}
+	imports := server.ImportOptions{HTTP: egress.Client(true, 10*time.Second), Handoff: ho, Insecure: true}
+	s := server.NewServer(&store.Store{Pool: d.App}, git, server.Options{Import: imports, Now: now, BaseURL: BaseURL, SPIFFE: v, Secrets: sk, Blobs: bs, Graph: graph, Mail: mb,
 		IssueSemantic: sem, IssueIndex: ix})
-	return &Fixture{Server: s, DB: d, SPIFFEClient: hc, SPIFFE: v, Secrets: sk, Blobs: bs, Graph: fake, Mail: mb}
+	return &Fixture{Server: s, DB: d, SPIFFEClient: hc, SPIFFE: v, Secrets: sk, Blobs: bs, Graph: fake, Mail: mb, Handoff: ho}
 }
 
 // Audit is the whole audit log, oldest first, read past RLS.

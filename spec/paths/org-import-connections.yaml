@@ -1,0 +1,17 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OrgParam'}
+get:
+  operationId: listOrgImportConnections
+  summary: List the connections the org may import through
+  tags: [imports]
+  x-permission: org.imports.read
+  x-surface: both
+  x-agent: deny
+  responses:
+    '200':
+      description: The connections.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/OrgImportConnectionPage'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

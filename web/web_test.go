@@ -77,3 +77,17 @@ func TestCSPIsStrict(t *testing.T) {
 		}
 	}
 }
+
+// TestFormAction: forms go to Hagane, and to GitHub for registering an App
+// (EnterpriseImportNew.vue), and nowhere else.
+func TestFormAction(t *testing.T) {
+	for _, d := range strings.Split(CSP, ";") {
+		if d = strings.TrimSpace(d); strings.HasPrefix(d, "form-action") {
+			if d != "form-action 'self' https://github.com" {
+				t.Errorf("CSP: %s", d)
+			}
+			return
+		}
+	}
+	t.Error("CSP has no form-action")
+}

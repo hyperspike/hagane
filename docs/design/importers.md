@@ -1,6 +1,6 @@
 # Importers: GitHub, GitLab, Gitea and Forgejo
 
-*Design, 2026-12-23. Only slice G, gitdb's part, is built, on gitdb's branch `import-limits`. Dan has decided the main questions (§13). It fills the "Migration" row of the [gap document](../research/gitea-forgejo-gaps.md), and adds GitLab to it.*
+*Design, 2026-12-23. Slices G (gitdb's part), M0 and M1 are built; M1 brings branches and tags from GitHub, and nothing else yet (§12). Dan has decided the main questions (§13). It fills the "Migration" row of the [gap document](../research/gitea-forgejo-gaps.md), and adds GitLab to it.*
 
 An importer copies a repo and its history (issues, pull requests, reviews, comments) from another forge into Hagane, so that a team can move without losing its past. The numbers, dates and authors stay as they were wherever Hagane can hold them. Whatever can't be carried over is reported, never dropped silently.
 
@@ -55,6 +55,15 @@ plan ──▶ numbers ──▶ git ──▶ labels, milestones ──▶ issu
 4. **Metadata,** one page per transaction. The page's rows, its entries in `import_items` and the new cursor commit together, so a crash repeats at most one page and can't duplicate anything.
 5. **References.** Once every issue exists, bodies are read for references (`internal/refs`, collaboration C1) and `issue_refs` is filled. This needs a pass of its own, because `#12` may name an issue that arrives later.
 6. **Finish.** Sets the number counter, opens the repo, and writes one audit record and one `repo.imported` event.
+
+**As built in M1,** an import is planned as soon as it is made, and an owner then starts it, looks at what arrived, perhaps syncs, and finishes or cancels it. Each repo goes through three phases: `repo` (make it here and in gitdb), `git` (fetch), and `scan` (wait for gitdb's secret scan). Details that aren't obvious:
+- **Pull request heads aren't fetched yet.** Without M3's pull requests they would collide with the numbers of new ones, since `refs/pull/N/head` is Hagane's name for its own.
+- **Nothing is lost silently.** The source's branches and tags are listed before and after the fetch. One in both lists and not here fails the repo. One in either list alone came or went meanwhile.
+- **HEAD moves after the fetch,** because gitdb takes only a branch that exists, and won't delete the one HEAD is at. A sync after the source renames its default branch brings the new one first.
+- **gitdb gets a token for one repo,** that can read its contents only, through the secret store both read. Its name is on the row before it is written, so whoever takes over from a killed worker removes it.
+- **What is tried again.** A refusal (a 4xx from either side) fails the repo at once. Anything else is tried six times, up to an hour apart. Waiting for a rate limit or the scan doesn't count.
+- **A live gitdb token in the history** stops the repo until it is revoked. Other secrets are counted in the report.
+- **`repo.imported` doesn't say from where,** since whoever reads the repo here may not be allowed to know of the one there. The import's page and the audit log do.
 
 **The worker** runs in `hagane serve`, like the webhook and Actions workers. It leases one repo at a time from Postgres, so any pod can take over. An org's import is a list of repo imports sharing one connection and its rate budget. One repo failing doesn't stop the others.
 
@@ -323,9 +332,9 @@ GitHub first, then GitLab (decided 2026-12-23), with Gitea and Forgejo after the
 
 | Slice | What | Exit | Depends on |
 |---|---|---|---|
-| **G** | gitdb: §9's 1 and 2 | A repo with a leaked key, and one of 10 GiB, arrive. An ordinary push is as strict as before | – |
-| **M0** | [Confidential issues](confidential-issues.md) | As that design says | – |
-| **M1** | The engine: tables, worker, plan, `importing` state, the signature exception. Connections and the GitHub App with its pages. git only | An admin connects a GitHub org without pasting a secret. A repo arrives with its branches and tags, no workflow or webhook fires, and a killed worker resumes | **G** |
+| **G** (built) | gitdb: §9's 1 and 2 | A repo with a leaked key, and one of 10 GiB, arrive. An ordinary push is as strict as before | – |
+| **M0** (built) | [Confidential issues](confidential-issues.md) | As that design says | – |
+| **M1** (built) | The engine: tables, worker, plan, `importing` state, the signature exception. Connections and the GitHub App with its pages. git only | An admin connects a GitHub org without pasting a secret. A repo arrives with its branches and tags, no workflow or webhook fires, and a killed worker resumes | **G** |
 | **M2** | GitHub's labels, milestones, issues, comments and reactions; identities; the embedder's queue (§6) | Issues match by count and number, and search finds them | M1, collaboration C1 |
 | **M3** | GitHub's pull requests, reviews and line comments; §9's 3 and 4 | An open fork pull request can be reviewed and merged. An imported approval doesn't count. A repo of 10,000 issues and pull requests arrives within the rate limits | M2 |
 | **M4** | Mapping, whole orgs, syncing, LFS objects | An org of 50 repos is cut over, with a second sync that brings only the changes. An owner maps 200 people from a CSV | M3; LFS on main |

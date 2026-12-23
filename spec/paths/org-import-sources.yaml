@@ -1,0 +1,22 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OrgParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/ImportConnectionParam'}
+get:
+  operationId: listImportSources
+  summary: List the repositories a connection can read
+  tags: [imports]
+  x-permission: org.imports.read
+  x-surface: both
+  x-agent: deny
+  parameters:
+    - {$ref: '../openapi.yaml#/components/parameters/CursorParam'}
+  responses:
+    '200':
+      description: A page of repositories.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/ImportSourcePage'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '503': {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

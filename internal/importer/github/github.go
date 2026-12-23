@@ -11,6 +11,7 @@ package github
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -123,17 +124,25 @@ func Status(err error) int {
 // do sends one request, and decodes its answer into out. It returns the
 // path of the next page, if there is one.
 func (c *Client) do(ctx context.Context, method, path string, in, out any) (next string, err error) {
+	h, err := c.send(ctx, method, path, in, out)
+	if err != nil {
+		return "", err
+	}
+	return c.nextPage(h.Get("Link")), nil
+}
+
+func (c *Client) send(ctx context.Context, method, path string, in, out any) (http.Header, error) {
 	var body io.Reader
 	if in != nil {
 		b, err := json.Marshal(in)
 		if err != nil {
-			return "", err
+			return nil, err
 		}
 		body = bytes.NewReader(b)
 	}
 	req, err := http.NewRequestWithContext(ctx, method, c.Host.api+path, body)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	req.Header.Set("Accept", "application/vnd.github+json")
 	req.Header.Set("X-GitHub-Api-Version", "2022-11-28")
@@ -144,7 +153,7 @@ func (c *Client) do(ctx context.Context, method, path string, in, out any) (next
 	if c.Auth != nil {
 		tok, err := c.Auth(ctx)
 		if err != nil {
-			return "", err
+			return nil, err
 		}
 		if tok != "" {
 			req.Header.Set("Authorization", "Bearer "+tok)
@@ -152,25 +161,25 @@ func (c *Client) do(ctx context.Context, method, path string, in, out any) (next
 	}
 	res, err := c.HTTP.Do(req)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	defer func() { _ = res.Body.Close() }()
 	b, err := io.ReadAll(io.LimitReader(res.Body, maxBody+1))
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	if len(b) > maxBody {
-		return "", errors.New("GitHub's answer is too large")
+		return nil, errors.New("GitHub's answer is too large")
 	}
 	if res.StatusCode < 200 || res.StatusCode > 299 {
-		return "", c.refusal(res, b)
+		return nil, c.refusal(res, b)
 	}
 	if out != nil {
 		if err := json.Unmarshal(b, out); err != nil {
-			return "", fmt.Errorf("reading GitHub's answer: %w", err)
+			return nil, fmt.Errorf("reading GitHub's answer: %w", err)
 		}
 	}
-	return c.nextPage(res.Header.Get("Link")), nil
+	return res.Header, nil
 }
 
 func (c *Client) refusal(res *http.Response, body []byte) error {
@@ -278,18 +287,108 @@ type Repo struct {
 // Repo reads one repo. A renamed one is an *Error with its Location.
 func (c *Client) Repo(ctx context.Context, owner, name string) (Repo, error) {
 	var r Repo
-	_, err := c.do(ctx, http.MethodGet, "/repos/"+url.PathEscape(owner)+"/"+url.PathEscape(name), nil, &r)
+	_, err := c.do(ctx, http.MethodGet, repoPath(owner, name), nil, &r)
 	return r, err
 }
 
-// InstallationRepos lists what an installation's token can read.
-func (c *Client) InstallationRepos(ctx context.Context) ([]Repo, error) {
-	var out []Repo
-	err := pages(ctx, c, "/installation/repositories?per_page="+strconv.Itoa(perPage), func(p struct {
-		Repositories []Repo `json:"repositories"`
+// ReposPage lists the repos a client can read, a hundred to a page, and
+// says whether there are more: an installation's, or a person's with
+// their own token.
+func (c *Client) ReposPage(ctx context.Context, installation bool, page int) (repos []Repo, more bool, err error) {
+	q := "?per_page=" + strconv.Itoa(perPage) + "&page=" + strconv.Itoa(page)
+	if installation {
+		var p struct {
+			Repositories []Repo `json:"repositories"`
+		}
+		next, err := c.do(ctx, http.MethodGet, "/installation/repositories"+q, nil, &p)
+		return p.Repositories, next != "", err
+	}
+	next, err := c.do(ctx, http.MethodGet, "/user/repos"+q+"&sort=full_name", nil, &repos)
+	return repos, next != "", err
+}
+
+// User is who a token is.
+func (c *Client) User(ctx context.Context) (login string, expires *time.Time, err error) {
+	var u struct {
+		Login string `json:"login"`
+	}
+	h, err := c.send(ctx, http.MethodGet, "/user", nil, &u)
+	if err != nil {
+		return "", nil, err
+	}
+	// "2026-12-31 08:00:00 UTC", or with an offset.
+	v := h.Get("GitHub-Authentication-Token-Expiration")
+	for _, layout := range []string{"2006-01-02 15:04:05 MST", "2006-01-02 15:04:05 -0700"} {
+		if t, err := time.Parse(layout, v); err == nil {
+			return u.Login, &t, nil
+		}
+	}
+	return u.Login, nil, nil
+}
+
+// RefNames lists a repo's branches ("branches") or tags ("tags") by name,
+// up to most of them, and says whether that is all.
+func (c *Client) RefNames(ctx context.Context, owner, name, kind string, most int) (names []string, all bool, err error) {
+	path := repoPath(owner, name) + "/" + kind + "?per_page=" + strconv.Itoa(perPage)
+	err = pages(ctx, c, path, func(p []struct {
+		Name string `json:"name"`
 	}) error {
-		out = append(out, p.Repositories...)
+		for _, r := range p {
+			names = append(names, r.Name)
+		}
+		if len(names) > most {
+			return errEnough
+		}
 		return nil
 	})
+	if errors.Is(err, errEnough) {
+		return names[:most], false, nil
+	}
+	return names, err == nil, err
+}
+
+var errEnough = errors.New("enough")
+
+// File reads a small file on the default branch, "" when there is none.
+func (c *Client) File(ctx context.Context, owner, name, path string) (string, error) {
+	var f struct {
+		Content  string `json:"content"`
+		Encoding string `json:"encoding"`
+	}
+	_, err := c.do(ctx, http.MethodGet, repoPath(owner, name)+"/contents/"+path, nil, &f)
+	if Status(err) == http.StatusNotFound {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	if f.Encoding != "base64" {
+		return "", nil // too large to be given this way
+	}
+	b, err := base64.StdEncoding.DecodeString(strings.ReplaceAll(f.Content, "\n", ""))
+	return string(b), err
+}
+
+// Files lists a directory's files on the default branch, none when there
+// is no such directory.
+func (c *Client) Files(ctx context.Context, owner, name, dir string) ([]string, error) {
+	var fs []struct {
+		Name string `json:"name"`
+		Type string `json:"type"`
+	}
+	_, err := c.do(ctx, http.MethodGet, repoPath(owner, name)+"/contents/"+dir, nil, &fs)
+	if Status(err) == http.StatusNotFound {
+		return nil, nil
+	}
+	var out []string
+	for _, f := range fs {
+		if f.Type == "file" {
+			out = append(out, f.Name)
+		}
+	}
 	return out, err
+}
+
+func repoPath(owner, name string) string {
+	return "/repos/" + url.PathEscape(owner) + "/" + url.PathEscape(name)
 }

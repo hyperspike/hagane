@@ -1,0 +1,48 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OrgParam'}
+get:
+  operationId: listImports
+  summary: List the org's imports
+  description: |
+    Newest first, without their repos.
+  tags: [imports]
+  x-permission: org.imports.read
+  x-surface: both
+  x-agent: allow
+  parameters:
+    - {$ref: '../openapi.yaml#/components/parameters/CursorParam'}
+    - {$ref: '../openapi.yaml#/components/parameters/LimitParam'}
+  responses:
+    '200':
+      description: A page of imports.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/ImportPage'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+post:
+  operationId: createImport
+  summary: Plan an import
+  description: |
+    Finds out what each repo would bring, and what stands in the way.
+    Nothing is imported until startImport.
+  tags: [imports]
+  x-permission: org.imports.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: import.created}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/CreateImport'}
+  responses:
+    '201':
+      description: The import, planning.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/Import'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

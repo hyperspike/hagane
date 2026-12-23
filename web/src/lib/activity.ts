@@ -30,6 +30,7 @@ const pushVerbs: Record<string, Record<string, string>> = {
 
 const repoIcons: Record<string, IconName> = {
   "repo.forked": "repo-forked",
+  "repo.imported": "download",
   "repo.renamed": "pencil",
   "repo.transferred": "arrow-switch",
   "repo.visibility_changed": "eye",
@@ -71,6 +72,8 @@ export function verb(it: ActivityItem): string {
       return "created repository";
     case "repo.forked":
       return "made the fork";
+    case "repo.imported":
+      return "imported";
     case "repo.renamed":
       return "renamed";
     case "repo.transferred":

@@ -52,6 +52,14 @@ Status: **stage S2 in progress.** The spec toolchain from spike 2 runs at the ro
 
 `hagane secrets check` says whether the store answers. `hagane secrets migrate` seals, in place, the secrets stored before sealing; until then they're still used as they are. AWS, GCP and Azure KMS come later, behind the same interface.
 
+**Importing.** An enterprise's owners connect GitHub under *Enterprise settings › Imports*, by a GitHub App made from there or a token, and choose which orgs may import through it. An org's owners then import repos' branches and tags under *Settings › Imports* ([design](docs/design/importers.md)). It needs:
+- a secret store, as above, for the connection's key;
+- `HAGANE_IMPORT_SECRETS`: where Hagane lends gitdb each fetch's credential, which must be gitdb's `mirror_secrets`. `bao` is OpenBao's KV v2 (with `HAGANE_BAO_ADDR` and `HAGANE_BAO_TOKEN_FILE`; the token also needs create and update on `<mount>/data/<path>/*`, and delete on `<mount>/metadata/<path>/*`), and `file:<dir>` a directory gitdb reads too, for development. Unset, nothing can be imported;
+- `HAGANE_IMPORT_SECRET_PREFIX`: gitdb's `mirror_secret_prefix`, such as `kv/gitdb-mirrors`;
+- `HAGANE_IMPORT_ALLOW`, only for a forge on a private address: its ranges (CIDRs). gitdb's `mirror_allow` must have them too.
+
+`HAGANE_IMPORT_WORKERS` is how many repos are brought at once (default 2; 0 for none in this process).
+
 **gitdb.** `hagane serve` uses gitdb when `HAGANE_GITDB_ADDR` is set (with `HAGANE_GITDB_TOKEN`, and `HAGANE_GITDB_INSECURE=1` for plaintext), and an in-memory fake otherwise. The mapping:
 - one gitdb org per Hagane org (`orgs.gitdb_org`), and each repo stores gitdb's `int64` id (`repos.gitdb_id`), by which every call addresses it;
 - a live repo's gitdb path is `org/<lowercased name>`. Renames carry over with a 30-day redirect, and a soft delete renames the gitdb repo to `deleted-<uuid>` so the name is free (restore renames it back);

@@ -1,0 +1,30 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/EnterpriseParam'}
+post:
+  operationId: startGithubApp
+  summary: Begin registering a GitHub App
+  description: |
+    Gives a form for the browser to post to GitHub, which asks the person
+    to confirm and sends them back with a code and the state, for
+    finishGithubApp. Only the session that began can finish, once, within
+    the hour. The App may only read.
+  tags: [imports]
+  x-permission: enterprise.imports.write
+  x-surface: ui
+  x-agent: deny
+  x-audit: {event: import.app.started}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/StartGithubApp'}
+  responses:
+    '200':
+      description: The form.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/GithubAppRegistration'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '503': {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

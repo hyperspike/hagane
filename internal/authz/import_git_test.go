@@ -1,6 +1,7 @@
 package authz_test
 
 import (
+	"context"
 	"encoding/base64"
 	"net/http"
 	"net/http/cgi" // #nosec G504 -- git http-backend, in a test
@@ -11,6 +12,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -19,6 +21,8 @@ import (
 	"github.com/hyperspike/hagane/client"
 	"github.com/hyperspike/hagane/internal/fixture"
 	"github.com/hyperspike/hagane/internal/importer"
+	"github.com/hyperspike/hagane/internal/importer/githubtest"
+	"github.com/hyperspike/hagane/internal/server"
 )
 
 // TestImportOverGit: a private repo's old, unsigned history, with a leaked
@@ -144,5 +148,174 @@ func TestImportOverGit(t *testing.T) {
 	}
 	if r, _ := alice.CreateBranchWithResponse(ctx, "acme", "old", client.CreateBranch{Name: "next", From: pull}); r.StatusCode() < 400 {
 		t.Errorf("a new branch with an unsigned commit after the import: %d %s", r.StatusCode(), r.Body)
+	}
+}
+
+// TestImportFromGitHub is M1 whole: an admin connects a GitHub App, an org
+// owner imports a private repo through it, the first worker is stopped in
+// the middle of the fetch, another goes on, and the repo opens with its
+// branches and tags, and as many events as that is: one.
+func TestImportFromGitHub(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	ctx := t.Context()
+	root, src := t.TempDir(), t.TempDir()
+	git := func(dir string, args ...string) string {
+		t.Helper()
+		cmd := exec.Command("git", args...)
+		cmd.Dir = dir
+		cmd.Env = append(cmd.Environ(), "GIT_AUTHOR_NAME=d", "GIT_AUTHOR_EMAIL=d@old.test", "GIT_COMMITTER_NAME=d",
+			"GIT_COMMITTER_EMAIL=d@old.test", "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1", "GIT_TERMINAL_PROMPT=0")
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	if err := os.MkdirAll(filepath.Join(root, "old-acme"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	up := filepath.Join(root, "old-acme", "Tools.git")
+	git(root, "init", "-q", "--bare", up)
+	git(src, "init", "-q", "-b", "trunk")
+	git(src, "commit", "-q", "--allow-empty", "-m", "years ago")
+	git(src, "commit", "-q", "--allow-empty", "-m", "later")
+	tip := git(src, "rev-parse", "HEAD")
+	git(src, "push", "-q", up, "trunk", "HEAD~1:refs/heads/v/1.x", "HEAD~1:refs/tags/v1.0", "trunk:refs/pull/1/head")
+
+	gh := githubtest.New(t, time.Now, &githubtest.Repo{ID: 7, FullName: "old-acme/Tools", Private: true, DefaultBranch: "trunk",
+		Branches: []string{"trunk", "v/1.x"}, Tags: []string{"v1.0"}})
+	backend := &cgi.Handler{Path: filepath.Join(git(root, "--exec-path"), "git-http-backend"), Root: "/",
+		Env: []string{"GIT_PROJECT_ROOT=" + root, "GIT_HTTP_EXPORT_ALL=1", "GIT_CONFIG_NOSYSTEM=1", "HOME=" + t.TempDir()}}
+	var fetches atomic.Int32
+	began := make(chan struct{})
+	gh.With(func() {
+		gh.Git = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			user, tok, _ := r.BasicAuth()
+			if user != "x-access-token" || !gh.TokenFor(tok, "old-acme/Tools") {
+				w.Header().Set("WWW-Authenticate", `Basic realm="GitHub"`)
+				http.Error(w, "no", http.StatusUnauthorized)
+				return
+			}
+			// The first fetch hangs until its caller goes away.
+			if fetches.Add(1) == 1 {
+				close(began)
+				select {
+				case <-r.Context().Done():
+				case <-time.After(20 * time.Second):
+				}
+				return
+			}
+			backend.ServeHTTP(w, r)
+		})
+	})
+	u, err := url.Parse(gh.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	port, _ := strconv.Atoi(u.Port())
+	secretDir := t.TempDir()
+	st := newStackOpts(t, stackOptions{hook: true, reconciler: true, mirrorPort: port, secretDir: secretDir})
+	alice := st.client(t, fixture.TokenAlice)
+
+	c, _ := alice.CreateImportConnectionWithResponse(ctx, "acme", client.CreateImportConnection{Name: "GitHub", Host: &gh.URL,
+		Auth: client.ImportAuthApp, AppId: ptr(int64(githubtest.AppID)), PrivateKey: &gh.Key, Orgs: &[]string{"acme"}})
+	if c.StatusCode() != 201 {
+		t.Fatalf("connect: %d %s", c.StatusCode(), c.Body)
+	}
+	i, _ := alice.CreateImportWithResponse(ctx, "acme", client.CreateImport{ConnectionId: c.JSON201.Id,
+		Repos: []client.CreateImportRepo{{Source: "old-acme/tools", Name: ptr("Tools")}}})
+	if i.StatusCode() != 201 {
+		t.Fatalf("plan: %d %s", i.StatusCode(), i.Body)
+	}
+	id := i.JSON201.Id
+	if _, err := st.srv.Import(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if s, _ := alice.StartImportWithResponse(ctx, "acme", id); s.StatusCode() != 200 {
+		t.Fatalf("start: %d %s", s.StatusCode(), s.Body)
+	}
+
+	wctx, stop := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() { defer close(done); _, _ = st.srv.Import(wctx) }()
+	select {
+	case <-began:
+	case <-time.After(30 * time.Second):
+		t.Fatal("the fetch never came")
+	}
+	stop()
+	<-done
+	if left, _ := os.ReadDir(filepath.Join(secretDir, "mirrors")); len(left) != 0 {
+		t.Errorf("a stopped worker left %v in the secret store", left)
+	}
+
+	run, end := context.WithCancel(ctx)
+	defer end()
+	st.srv.RunImports(run, 1, 200*time.Millisecond)
+	var got *client.Import
+	waitForLong(t, "the repo to arrive", func() bool {
+		g, err := alice.GetImportWithResponse(ctx, "acme", id)
+		if err != nil || g.StatusCode() != 200 {
+			return false
+		}
+		got = g.JSON200
+		if r := (*got.Repos)[0]; r.State == client.ImportRepoStateFailed {
+			t.Fatalf("failed: %s", r.Problem)
+		}
+		return got.State == client.ImportStateImported
+	})
+	// The source renames its default branch, and a sync follows.
+	git(up, "branch", "-m", "trunk", "main")
+	gh.With(func() { gh.Repos[0].DefaultBranch, gh.Repos[0].Branches = "main", []string{"main", "v/1.x"} })
+	if s, _ := alice.SyncImportWithResponse(ctx, "acme", id); s.StatusCode() != 200 {
+		t.Fatalf("sync: %d %s", s.StatusCode(), s.Body)
+	}
+	waitForLong(t, "the sync", func() bool {
+		g, err := alice.GetImportWithResponse(ctx, "acme", id)
+		if err != nil || g.StatusCode() != 200 {
+			return false
+		}
+		if r := (*g.JSON200.Repos)[0]; r.State == client.ImportRepoStateFailed {
+			t.Fatalf("sync failed: %s", r.Problem)
+		}
+		return g.JSON200.State == client.ImportStateImported
+	})
+	if b, _ := alice.GetBranchWithResponse(ctx, "acme", "Tools", "trunk"); b.StatusCode() != 404 {
+		t.Errorf("trunk is still here: %d", b.StatusCode())
+	}
+	if r, _ := alice.GetRepositoryWithResponse(ctx, "acme", "Tools"); r.StatusCode() != 200 || r.JSON200.DefaultBranch != "main" {
+		t.Errorf("default branch: %d %s", r.StatusCode(), r.Body)
+	}
+	if f, _ := alice.FinishImportWithResponse(ctx, "acme", id); f.StatusCode() != 200 {
+		t.Fatalf("finish: %d %s", f.StatusCode(), f.Body)
+	}
+	b, _ := alice.GetBranchWithResponse(ctx, "acme", "Tools", "main")
+	if b.StatusCode() != 200 || !strings.Contains(string(b.Body), tip) {
+		t.Errorf("main = %d %s, want %s", b.StatusCode(), b.Body, tip)
+	}
+	ts, _ := alice.ListTagsWithResponse(ctx, "acme", "Tools", nil)
+	if ts.StatusCode() != 200 || len(ts.JSON200.Items) != 1 || ts.JSON200.Items[0].Name != "v1.0" {
+		t.Errorf("tags %d %s", ts.StatusCode(), ts.Body)
+	}
+	var gid, upTo int64
+	if err := st.db.Super.QueryRow(ctx, `SELECT gitdb_id, import_generation FROM repos WHERE name = 'Tools'`).Scan(&gid, &upTo); err != nil {
+		t.Fatal(err)
+	}
+	if now, err := st.git.Generation(ctx, server.RepoKey{GitdbID: gid}); err != nil || now != upTo || upTo == 0 {
+		t.Errorf("the import ended at generation %d, and gitdb is at %d (%v)", upTo, now, err)
+	}
+	if refs := st.g.RemoteURL("acme/tools", st.g.ForgeToken); refs != "" {
+		if out := git(src, "ls-remote", refs); strings.Contains(out, "refs/pull/") || !strings.Contains(out, "refs/heads/v/1.x") {
+			t.Errorf("refs here:\n%s", out)
+		}
+	}
+	var events []string
+	if err := st.db.Super.QueryRow(ctx, `SELECT array_agg(type) FROM events WHERE repo_id = (SELECT id FROM repos WHERE name = 'Tools')`).Scan(&events); err != nil {
+		t.Fatal(err)
+	}
+	if len(events) != 1 || events[0] != "repo.imported" {
+		t.Errorf("events %v", events)
 	}
 }

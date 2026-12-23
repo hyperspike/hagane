@@ -23,6 +23,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/hyperspike/hagane/internal/api"
+	"github.com/hyperspike/hagane/internal/importer"
 	"github.com/hyperspike/hagane/internal/signing"
 )
 
@@ -62,9 +63,17 @@ type FakeGit struct {
 	// FailMerge, when set, is asked before each Merge: its error is the
 	// merge's, for tests of gitdb failing partway through a request.
 	FailMerge func(Merge) error
+	// Remotes are the servers ImportFetch reaches: by URL, each full ref's
+	// README. Fetch, when set, is called first, and its error is the
+	// fetch's.
+	Remotes map[string]map[string]string
+	Fetch   func(context.Context, importer.Fetch) error
+	// Scan is what ImportScan answers; done and clean when nil.
+	Scan func() importer.Scan
 }
 
 type fakeRepo struct {
+	gid      int64  // gitdb's id
 	path     string // org/name in gitdb
 	gen      int64
 	head     string
@@ -303,6 +312,7 @@ func (g *FakeGit) CreateRepo(_ context.Context, nr NewRepo) (int64, error) {
 	}
 	g.repos[nr.ID] = r
 	g.nextID++
+	r.gid = g.nextID
 	return g.nextID, nil
 }
 
@@ -352,7 +362,13 @@ func (g *FakeGit) SetHead(_ context.Context, key RepoKey, branch string) error {
 	if r.offered != "" {
 		return errInTransfer
 	}
-	r.head = branch
+	if _, ok := r.branches[branch]; !ok && r.head != branch {
+		return problem(http.StatusConflict, "failed_precondition", "refs/heads/"+branch+" doesn't exist")
+	}
+	if r.head != branch {
+		r.head = branch
+		r.gen++
+	}
 	return nil
 }
 

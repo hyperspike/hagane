@@ -23,9 +23,11 @@ import (
 	"github.com/hyperspike/hagane/internal/actions"
 	"github.com/hyperspike/hagane/internal/authz"
 	"github.com/hyperspike/hagane/internal/blobstore"
+	"github.com/hyperspike/hagane/internal/egress"
 	"github.com/hyperspike/hagane/internal/fixture"
 	"github.com/hyperspike/hagane/internal/gitdb"
 	"github.com/hyperspike/hagane/internal/issuer"
+	"github.com/hyperspike/hagane/internal/secrets"
 	"github.com/hyperspike/hagane/internal/server"
 	"github.com/hyperspike/hagane/internal/specmeta"
 	"github.com/hyperspike/hagane/internal/store"
@@ -84,6 +86,7 @@ func TestDecide(t *testing.T) {
 // gitdb org acme. Hagane serves over plain HTTP, which gitdb fetches the
 // issuer's keys over in tests.
 type stack struct {
+	srv  *server.Server
 	runs *actions.Service
 	g    *gitdbtest.GitDB
 	git  *gitdb.Git
@@ -163,7 +166,8 @@ func newStackOpts(t *testing.T, o stackOptions) *stack {
 		t.Fatal(err)
 	}
 	is.Register(mux)
-	srv := server.NewServer(&store.Store{Pool: d.App}, git, server.Options{Issuer: is, GitURL: ts.URL, GitSSHURL: g.SSHURL()})
+	srv := server.NewServer(&store.Store{Pool: d.App}, git, server.Options{Issuer: is, GitURL: ts.URL, GitSSHURL: g.SSHURL(), Secrets: secrets.RandomKey(),
+		Import: server.ImportOptions{HTTP: egress.Client(true, 10*time.Second), Handoff: secrets.FileHandoff{Dir: o.secretDir, Prefix: "mirrors"}, Insecure: true}})
 	mux.Handle("/api/", server.New(srv))
 	oidc := actions.NewOIDCIssuer(d.App, ts.URL, nil, nil)
 	if err := oidc.Init(ctx); err != nil {
@@ -181,7 +185,7 @@ func newStackOpts(t *testing.T, o stackOptions) *stack {
 		t.Fatal(err)
 	}
 	mux.Handle("/", srv.GitProxy(gitURL))
-	return &stack{g: g, git: git, prov: prov, db: d, ts: ts, runs: runs}
+	return &stack{g: g, git: git, prov: prov, db: d, ts: ts, runs: runs, srv: srv}
 }
 
 func (s *stack) client(t *testing.T, token string) *client.ClientWithResponses {

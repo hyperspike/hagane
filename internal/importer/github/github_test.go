@@ -154,9 +154,9 @@ func TestApp(t *testing.T) {
 	if err != nil || len(ins) != 1 || ins[0].ID != 9 || ins[0].Account.Login != "acme" || ins[0].SuspendedAt != nil {
 		t.Fatalf("Installations = %+v, %v", ins, err)
 	}
-	tok, exp, err := as.GitToken(t.Context(), 9, 77)
+	tok, exp, err := as.InstallationToken(t.Context(), 9, []int64{77}, map[string]string{"contents": "read"})
 	if err != nil || tok != "t0ken" || exp.Year() != 2030 {
-		t.Fatalf("GitToken = %v, %v", exp, err)
+		t.Fatalf("InstallationToken = %v, %v", exp, err)
 	}
 	if got, _ := json.Marshal(asked); string(got) != `{"permissions":{"contents":"read"},"repository_ids":[77]}` {
 		t.Fatalf("the git token was asked for with %s", got)
@@ -178,14 +178,34 @@ func TestRepos(t *testing.T) {
 			t.Errorf("Authorization = %q", r.Header.Get("Authorization"))
 		}
 		switch r.URL.Path {
-		case "/api/v3/installation/repositories":
+		case "/api/v3/repos/acme/a/tags":
 			if r.URL.Query().Get("page") == "" {
-				w.Header().Set("Link", `<`+c.Host.api+`/installation/repositories?per_page=100&page=2>; rel="next", <x>; rel="last"`)
-				fmt.Fprint(w, `{"total_count":2,"repositories":[{"id":1,"full_name":"acme/a","description":null,"topics":["go"]}]}`)
+				w.Header().Set("Link", `<`+c.Host.api+`/repos/acme/a/tags?per_page=100&page=2>; rel="next", <x>; rel="last"`)
+				fmt.Fprint(w, `[{"name":"v1"},{"name":"v2"}]`)
 				return
 			}
 			w.Header().Set("Link", `<`+leak.URL+`/steal>; rel="next"`)
-			fmt.Fprint(w, `{"total_count":2,"repositories":[{"id":2,"full_name":"acme/b","archived":true}]}`)
+			fmt.Fprint(w, `[{"name":"release/3"}]`)
+		case "/api/v3/installation/repositories", "/api/v3/user/repos":
+			if r.URL.Query().Get("page") != "3" {
+				t.Errorf("asked for %s", r.URL)
+			}
+			w.Header().Set("Link", `<`+c.Host.api+`/anything?page=4>; rel="next"`)
+			one := `[{"id":1,"full_name":"acme/a","description":null,"topics":["go"]}]`
+			if strings.HasPrefix(r.URL.Path, "/api/v3/installation") {
+				one = `{"total_count":2,"repositories":` + one + `}`
+			}
+			fmt.Fprint(w, one)
+		case "/api/v3/user":
+			w.Header().Set("GitHub-Authentication-Token-Expiration", "2027-01-22 10:00:00 UTC")
+			fmt.Fprint(w, `{"login":"olga"}`)
+		case "/api/v3/repos/acme/a/contents/.gitattributes":
+			fmt.Fprint(w, `{"encoding":"base64","content":"Ki5iaW4g\nZmlsdGVyPWxmcw==\n"}`)
+		case "/api/v3/repos/acme/a/contents/.github/workflows":
+			fmt.Fprint(w, `[{"name":"ci.yml","type":"file"},{"name":"old","type":"dir"}]`)
+		case "/api/v3/repos/acme/b/contents/.gitattributes", "/api/v3/repos/acme/b/contents/.github/workflows":
+			w.WriteHeader(http.StatusNotFound)
+			fmt.Fprint(w, `{"message":"Not Found"}`)
 		case "/api/v3/repos/acme/old":
 			http.Redirect(w, r, leak.URL+"/repositories/5", http.StatusMovedPermanently)
 		default:
@@ -195,9 +215,34 @@ func TestRepos(t *testing.T) {
 		}
 	})
 	c.Auth = Token("tok")
-	rs, err := c.InstallationRepos(t.Context())
-	if err != nil || len(rs) != 2 || rs[0].Topics[0] != "go" || !rs[1].Archived {
-		t.Fatalf("InstallationRepos = %+v, %v", rs, err)
+	names, all, err := c.RefNames(t.Context(), "acme", "a", "tags", 10)
+	if err != nil || !all || strings.Join(names, " ") != "v1 v2 release/3" {
+		t.Fatalf("RefNames = %v, %v, %v", names, all, err)
+	}
+	if names, all, err = c.RefNames(t.Context(), "acme", "a", "tags", 1); err != nil || all || len(names) != 1 {
+		t.Fatalf("RefNames of at most one = %v, %v, %v", names, all, err)
+	}
+	for _, installation := range []bool{true, false} {
+		rs, more, err := c.ReposPage(t.Context(), installation, 3)
+		if err != nil || !more || len(rs) != 1 || rs[0].Topics[0] != "go" {
+			t.Fatalf("ReposPage(%v) = %+v, %v, %v", installation, rs, more, err)
+		}
+	}
+	login, expires, err := c.User(t.Context())
+	if err != nil || login != "olga" || expires == nil || !expires.Equal(time.Date(2027, 1, 22, 10, 0, 0, 0, time.UTC)) {
+		t.Fatalf("User = %v, %v, %v", login, expires, err)
+	}
+	if f, err := c.File(t.Context(), "acme", "a", ".gitattributes"); err != nil || f != "*.bin filter=lfs" {
+		t.Fatalf("File = %q, %v", f, err)
+	}
+	if fs, err := c.Files(t.Context(), "acme", "a", ".github/workflows"); err != nil || strings.Join(fs, " ") != "ci.yml" {
+		t.Fatalf("Files = %v, %v", fs, err)
+	}
+	if f, err := c.File(t.Context(), "acme", "b", ".gitattributes"); err != nil || f != "" {
+		t.Fatalf("no File = %q, %v", f, err)
+	}
+	if fs, err := c.Files(t.Context(), "acme", "b", ".github/workflows"); err != nil || fs != nil {
+		t.Fatalf("no Files = %v, %v", fs, err)
 	}
 	_, err = c.Repo(t.Context(), "acme", "old")
 	if e := (*Error)(nil); !errors.As(err, &e) || e.Status != http.StatusMovedPermanently || e.Location == "" {

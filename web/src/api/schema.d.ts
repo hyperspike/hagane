@@ -1264,6 +1264,327 @@ export interface paths {
         patch: operations["updateEnterpriseIdentityProvider"];
         trace?: never;
     };
+    "/enterprises/{enterprise}/import-connections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List the enterprise's connections to other forges
+         * @description Never their secrets.
+         */
+        get: operations["listImportConnections"];
+        put?: never;
+        /**
+         * Connect another forge
+         * @description With a GitHub App that exists already, or an access token. It is tried
+         *     first, and 400 when the forge refuses it. The secret is sealed in the
+         *     server's secret store and never read back: 503 without one.
+         */
+        post: operations["createImportConnection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/enterprises/{enterprise}/import-connections/{connection_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                connection_id: components["parameters"]["ImportConnectionParam"];
+            };
+            cookie?: never;
+        };
+        /** Get a connection */
+        get: operations["getImportConnection"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete a connection
+         * @description 409 while an import that isn't over uses it. The App or token itself
+         *     is removed on the other forge, which this can't do.
+         */
+        delete: operations["deleteImportConnection"];
+        options?: never;
+        head?: never;
+        /**
+         * Change a connection
+         * @description Its name, the orgs that may use it, or its secret, which is tried first.
+         */
+        patch: operations["updateImportConnection"];
+        trace?: never;
+    };
+    "/enterprises/{enterprise}/import-connections/{connection_id}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                connection_id: components["parameters"]["ImportConnectionParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Try a connection
+         * @description Signs in with it now, and says what it can read.
+         */
+        post: operations["testImportConnection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/enterprises/{enterprise}/import-github-app": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Begin registering a GitHub App
+         * @description Gives a form for the browser to post to GitHub, which asks the person
+         *     to confirm and sends them back with a code and the state, for
+         *     finishGithubApp. Only the session that began can finish, once, within
+         *     the hour. The App may only read.
+         */
+        post: operations["startGithubApp"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/enterprises/{enterprise}/import-github-app/finish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Finish registering a GitHub App
+         * @description Exchanges the code for the App's id and private key, seals the key, and
+         *     makes a connection. No org may use it until it is given to them, and it
+         *     reads nothing until it is installed.
+         */
+        post: operations["finishGithubApp"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/import-connections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        /** List the connections the org may import through */
+        get: operations["listOrgImportConnections"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/import-connections/{connection_id}/repos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                connection_id: components["parameters"]["ImportConnectionParam"];
+            };
+            cookie?: never;
+        };
+        /** List the repositories a connection can read */
+        get: operations["listImportSources"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/imports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List the org's imports
+         * @description Newest first, without their repos.
+         */
+        get: operations["listImports"];
+        put?: never;
+        /**
+         * Plan an import
+         * @description Finds out what each repo would bring, and what stands in the way.
+         *     Nothing is imported until startImport.
+         */
+        post: operations["createImport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/imports/{import_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                import_id: components["parameters"]["ImportParam"];
+            };
+            cookie?: never;
+        };
+        /** Get an import, with its repos */
+        get: operations["getImport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change an import that hasn't started
+         * @description A repo whose name or visibility changes is planned again.
+         */
+        patch: operations["updateImport"];
+        trace?: never;
+    };
+    "/orgs/{org}/imports/{import_id}/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                import_id: components["parameters"]["ImportParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start an import, or try its failed repos again
+         * @description The repos arrive closed: only those who may run the org's imports see
+         *     them, and nothing is announced. 409 while a plan has errors, or finds
+         *     LFS files that nobody has accepted losing.
+         */
+        post: operations["startImport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/imports/{import_id}/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                import_id: components["parameters"]["ImportParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Fetch what has changed at the source since
+         * @description For repos that have arrived. Branches and tags deleted there are deleted
+         *     here too. Not once the import has finished.
+         */
+        post: operations["syncImport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/imports/{import_id}/finish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                import_id: components["parameters"]["ImportParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Open the repos that have arrived
+         * @description From then on they are ordinary repos, and there is no more syncing.
+         *     409 while any is still arriving. Any that failed stay behind, to be
+         *     started again or cancelled.
+         */
+        post: operations["finishImport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/imports/{import_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                import_id: components["parameters"]["ImportParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel an import
+         * @description Repos that aren't open yet are deleted. Those finished stay.
+         */
+        post: operations["cancelImport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/enterprises/{enterprise}/orgs": {
         parameters: {
             query?: never;
@@ -8562,8 +8883,8 @@ export interface components {
              *     issue.made_public, issue_comment.created,
              *     issue_comment.edited, issue_comment.deleted, and likewise for
              *     pull requests, reviews, pushes and the rest. Changes to a repo are
-             *     repo.created, repo.forked, repo.renamed, repo.transferred,
-             *     repo.visibility_changed, repo.archived and repo.unarchived; to who
+             *     repo.created, repo.forked, repo.imported, repo.renamed,
+             *     repo.transferred, repo.visibility_changed, repo.archived and repo.unarchived; to who
              *     is on a repo, or in an org, member.added, member.role_changed and
              *     member.removed; and to a team, team_member.added and
              *     team_member.removed. An org's own (a member of it or of a team) go
@@ -11020,6 +11341,256 @@ export interface components {
          * @enum {string}
          */
         IdpKind: "oidc" | "entra";
+        /** @enum {string} */
+        ImportSourceKind: "github";
+        /**
+         * @description app is a GitHub App, which acts as itself with read permissions; token is a person's access token.
+         * @enum {string}
+         */
+        ImportAuth: "app" | "token";
+        ImportConnection: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            kind: components["schemas"]["ImportSourceKind"];
+            /** @description The forge's address, such as https://github.com. */
+            host: string;
+            auth: components["schemas"]["ImportAuth"];
+            /** @description Whose it is there: the App's owner, or the token's person. */
+            account: string;
+            /** Format: int64 */
+            app_id?: number;
+            /** @description The App's page, where it is installed and, once done with, removed. */
+            app_url?: string;
+            /** @description The orgs that may import through it. */
+            orgs: string[];
+            /** Format: date-time */
+            created_at: string;
+            /**
+             * Format: date-time
+             * @description When its token expires, if the forge says.
+             */
+            expires_at?: string;
+            /** Format: date-time */
+            checked_at: string;
+            /** Format: date-time */
+            last_used_at?: string;
+            /** @description What the last check found wrong; "" for nothing. It is checked daily. */
+            problem: string;
+            /** @description An import that isn't over uses it, so it can't be deleted. */
+            in_use: boolean;
+        };
+        ImportConnectionPage: {
+            items: components["schemas"]["ImportConnection"][];
+        };
+        CreateImportConnection: {
+            name: string;
+            kind?: components["schemas"]["ImportSourceKind"];
+            /** @description An https address; https://github.com by default. */
+            host?: string;
+            auth: components["schemas"]["ImportAuth"];
+            /**
+             * Format: int64
+             * @description For auth app: an App that exists already.
+             */
+            app_id?: number;
+            /** @description For auth app: its private key, in PEM form. */
+            private_key?: string;
+            /** @description For auth token. */
+            token?: string;
+            orgs?: string[];
+        };
+        UpdateImportConnection: {
+            name?: string;
+            orgs?: string[];
+            /** @description A new key of the same App. */
+            private_key?: string;
+            token?: string;
+        };
+        ImportConnectionTest: {
+            /** @description Why it doesn't work; "" when it does. */
+            problem: string;
+            account: string;
+            /** @description For an App: where to install it. */
+            install_url?: string;
+            /** @description For an App: where it is installed. None means it can read nothing yet. */
+            installations: components["schemas"]["ImportInstallation"][];
+        };
+        ImportInstallation: {
+            account: string;
+            /** @description Every repo of the account's, and not only chosen ones. */
+            all_repos: boolean;
+            suspended: boolean;
+            /** @description What importing needs and it wasn't given. */
+            missing_permissions: string[];
+            url: string;
+        };
+        StartGithubApp: {
+            /** @description The App's name on GitHub, and the connection's here. */
+            name: string;
+            /** @description The GitHub organization that will own it. */
+            organization: string;
+            /** @description Only https://github.com, the default: this page may send a form nowhere else. */
+            host?: string;
+            optional_permissions?: ("administration" | "members")[];
+        };
+        GithubAppRegistration: {
+            /** @description Where the browser posts a form with one field, manifest. */
+            action: string;
+            manifest: string;
+        };
+        FinishGithubApp: {
+            code: string;
+            state: string;
+        };
+        OrgImportConnection: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            kind: components["schemas"]["ImportSourceKind"];
+            host: string;
+            account: string;
+            problem: string;
+        };
+        OrgImportConnectionPage: {
+            items: components["schemas"]["OrgImportConnection"][];
+        };
+        ImportSource: {
+            /** @description owner/name there. */
+            source: string;
+            name: string;
+            description: string;
+            private: boolean;
+            archived: boolean;
+            fork: boolean;
+            /**
+             * Format: int64
+             * @description About what it takes there.
+             */
+            size_kib: number;
+        };
+        ImportSourcePage: {
+            items: components["schemas"]["ImportSource"][];
+            next_cursor?: string;
+        };
+        /**
+         * @description planning: what each repo will bring is being found out. planned: it
+         *     can start. importing: repos are arriving. imported: none are any
+         *     more; those that arrived are closed until the import is finished, and
+         *     any that failed can be started again. finished: they are open.
+         * @enum {string}
+         */
+        ImportState: "planning" | "planned" | "importing" | "imported" | "finished" | "cancelled";
+        /** @enum {string} */
+        ImportRepoState: "planning" | "planned" | "importing" | "imported" | "failed" | "finished" | "cancelled";
+        /**
+         * @description Making the repo, fetching its history, and scanning that for secrets.
+         * @enum {string}
+         */
+        ImportPhase: "repo" | "git" | "scan";
+        ImportNote: {
+            /**
+             * @description An error keeps the import from starting.
+             * @enum {string}
+             */
+            level: "error" | "warning" | "info";
+            code: string;
+            message: string;
+        };
+        ImportRefCount: {
+            source: number;
+            arrived: number;
+            /** @description Up to 20 names of those that are there and not here. */
+            missing: string[];
+        };
+        ImportFinding: {
+            rule: string;
+            category: string;
+            /** Format: int64 */
+            findings: number;
+        };
+        ImportReport: {
+            branches?: components["schemas"]["ImportRefCount"];
+            tags?: components["schemas"]["ImportRefCount"];
+            /**
+             * Format: int64
+             * @description Secrets found in the history. They are recorded, and don't stop the import.
+             */
+            secrets?: number;
+            secret_rules?: components["schemas"]["ImportFinding"][];
+        };
+        ImportRepo: {
+            /** Format: uuid */
+            id: string;
+            source: string;
+            /** @description Its name here. */
+            name: string;
+            visibility: components["schemas"]["Visibility"];
+            state: components["schemas"]["ImportRepoState"];
+            phase: components["schemas"]["ImportPhase"];
+            description: string;
+            default_branch: string;
+            /** @description What the plan found. */
+            plan: components["schemas"]["ImportNote"][];
+            report: components["schemas"]["ImportReport"];
+            /** @description Why it failed, or why it is waiting to be tried again. */
+            problem: string;
+            /** Format: date-time */
+            retry_at?: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        Import: {
+            /** Format: uuid */
+            id: string;
+            /** @description The connection's name; "" once it is deleted. */
+            connection: string;
+            kind: components["schemas"]["ImportSourceKind"];
+            host: string;
+            state: components["schemas"]["ImportState"];
+            /** @description Repos whose LFS files won't come over are accepted without them. */
+            accept_missing_lfs: boolean;
+            created_by?: components["schemas"]["PrincipalRef"];
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            started_at?: string;
+            /** Format: date-time */
+            finished_at?: string;
+            /** Format: date-time */
+            cancelled_at?: string;
+            repo_count: number;
+            done_count: number;
+            failed_count: number;
+            /** @description Not in a list. */
+            repos?: components["schemas"]["ImportRepo"][];
+        };
+        ImportPage: {
+            items: components["schemas"]["Import"][];
+            next_cursor?: string;
+        };
+        CreateImport: {
+            /** Format: uuid */
+            connection_id: string;
+            repos: components["schemas"]["CreateImportRepo"][];
+        };
+        CreateImportRepo: {
+            source: string;
+            /** @description The source's own by default. */
+            name?: string;
+            /** @description private by default. */
+            visibility?: components["schemas"]["Visibility"];
+        };
+        UpdateImport: {
+            accept_missing_lfs?: boolean;
+            repos?: components["schemas"]["ImportRepoChange"][];
+        };
+        ImportRepoChange: {
+            /** Format: uuid */
+            id: string;
+            name?: string;
+            visibility?: components["schemas"]["Visibility"];
+        };
         EnterpriseIdentityProvider: {
             slug: string;
             kind: components["schemas"]["IdpKind"];
@@ -11343,6 +11914,8 @@ export interface components {
         EnterpriseParam: string;
         RoleLevelParam: components["schemas"]["RoleLevel"];
         RoleNameParam: string;
+        ImportConnectionParam: string;
+        ImportParam: string;
         IdpParam: string;
         PropertyParam: string;
         DeletedOrgParam: string;
@@ -13965,6 +14538,513 @@ export interface operations {
             };
             400: components["responses"]["BadRequestResponse"];
             404: components["responses"]["NotFoundResponse"];
+            503: components["responses"]["ErrorResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listImportConnections: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The connections. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportConnectionPage"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    createImportConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateImportConnection"];
+            };
+        };
+        responses: {
+            /** @description The connection. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportConnection"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            503: components["responses"]["ErrorResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getImportConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                connection_id: components["parameters"]["ImportConnectionParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The connection. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportConnection"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    deleteImportConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                connection_id: components["parameters"]["ImportConnectionParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    updateImportConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                connection_id: components["parameters"]["ImportConnectionParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateImportConnection"];
+            };
+        };
+        responses: {
+            /** @description The connection as changed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportConnection"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            503: components["responses"]["ErrorResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    testImportConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                connection_id: components["parameters"]["ImportConnectionParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What was found, working or not. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportConnectionTest"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            503: components["responses"]["ErrorResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    startGithubApp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StartGithubApp"];
+            };
+        };
+        responses: {
+            /** @description The form. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GithubAppRegistration"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            503: components["responses"]["ErrorResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    finishGithubApp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FinishGithubApp"];
+            };
+        };
+        responses: {
+            /** @description The connection. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportConnection"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            503: components["responses"]["ErrorResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listOrgImportConnections: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The connections. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgImportConnectionPage"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listImportSources: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["CursorParam"];
+            };
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                connection_id: components["parameters"]["ImportConnectionParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of repositories. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportSourcePage"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            503: components["responses"]["ErrorResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listImports: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["CursorParam"];
+                limit?: components["parameters"]["LimitParam"];
+            };
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of imports. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportPage"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    createImport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateImport"];
+            };
+        };
+        responses: {
+            /** @description The import, planning. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Import"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getImport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                import_id: components["parameters"]["ImportParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The import. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Import"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    updateImport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                import_id: components["parameters"]["ImportParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateImport"];
+            };
+        };
+        responses: {
+            /** @description The import. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Import"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    startImport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                import_id: components["parameters"]["ImportParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The import. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Import"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            503: components["responses"]["ErrorResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    syncImport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                import_id: components["parameters"]["ImportParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The import. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Import"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            503: components["responses"]["ErrorResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    finishImport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                import_id: components["parameters"]["ImportParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The import. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Import"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            503: components["responses"]["ErrorResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    cancelImport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                import_id: components["parameters"]["ImportParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The import. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Import"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
             503: components["responses"]["ErrorResponse"];
             default: components["responses"]["ErrorResponse"];
         };

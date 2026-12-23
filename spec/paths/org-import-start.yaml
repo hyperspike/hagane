@@ -1,0 +1,25 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OrgParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/ImportParam'}
+post:
+  operationId: startImport
+  summary: Start an import, or try its failed repos again
+  description: |
+    The repos arrive closed: only those who may run the org's imports see
+    them, and nothing is announced. 409 while a plan has errors, or finds
+    LFS files that nobody has accepted losing.
+  tags: [imports]
+  x-permission: org.imports.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: import.started}
+  responses:
+    '200':
+      description: The import.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/Import'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    '503': {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

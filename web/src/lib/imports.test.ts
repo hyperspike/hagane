@@ -1,0 +1,31 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { blockers, canRegister, expiresSoon, repoText, sizeText } from "./imports.ts";
+
+test("what keeps an import from starting", () => {
+  const lfs = { source: "old/a", state: "planned" as const, plan: [{ level: "warning" as const, code: "lfs", message: "LFS" }] };
+  const taken = { source: "old/b", state: "planned" as const, plan: [{ level: "error" as const, code: "name_taken", message: "Taken." }] };
+  assert.deepEqual(blockers({ accept_missing_lfs: false, repos: [lfs, taken] }), ["old/b: Taken.", "old/a: accept that Git LFS files won't come over."]);
+  assert.deepEqual(blockers({ accept_missing_lfs: true, repos: [lfs] }), []);
+  // One that has arrived isn't started again.
+  assert.deepEqual(blockers({ accept_missing_lfs: false, repos: [{ ...lfs, state: "imported" }] }), []);
+});
+
+test("where a repo stands", () => {
+  assert.equal(repoText({ state: "importing", phase: "scan", problem: "", plan: [] }), "Scanning its history for secrets");
+  assert.equal(repoText({ state: "importing", phase: "git", problem: "GitHub's rate limit", plan: [] }), "Waiting to try again");
+  assert.equal(repoText({ state: "planned", phase: "repo", problem: "", plan: [{ level: "error", code: "x", message: "x" }] }), "Can't start");
+});
+
+test("sizes, expiry and hosts", () => {
+  assert.equal(sizeText(12), "12 KB");
+  assert.equal(sizeText(1536), "1.5 MB");
+  assert.equal(sizeText(3 * 1024 * 1024), "3.0 GB");
+  const now = Date.parse("2026-12-23T00:00:00Z");
+  assert.equal(expiresSoon("2027-01-02T00:00:00Z", now), true);
+  assert.equal(expiresSoon("2027-02-02T00:00:00Z", now), false);
+  assert.equal(expiresSoon(undefined, now), false);
+  assert.equal(canRegister("https://acme.ghe.com"), false);
+  assert.equal(canRegister("https://github.com.evil.test"), false);
+  assert.equal(canRegister("https://git.acme.test"), false);
+});

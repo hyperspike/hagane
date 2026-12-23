@@ -2,8 +2,12 @@ package gitdb
 
 import (
 	"context"
+	"strings"
 
+	adminv1 "github.com/hyperspike/gitdb/api/gen/gitdb/admin/v1"
 	gitv1 "github.com/hyperspike/gitdb/api/gen/gitdb/git/v1"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/durationpb"
 
 	"github.com/hyperspike/hagane/internal/importer"
@@ -11,6 +15,36 @@ import (
 )
 
 var _ importer.Git = (*Git)(nil)
+
+// ImportCreate implements importer.Git.
+func (g *Git) ImportCreate(ctx context.Context, id, org string) (int64, error) {
+	name := "import-" + id
+	r, err := g.c.Admin.CreateRepo(ctx, &adminv1.CreateRepoRequest{Org: org, Name: name})
+	gid := r.GetRepo().GetId()
+	if status.Code(err) == codes.AlreadyExists {
+		// An earlier try's, whose answer was lost: nothing else has the name.
+		var found *adminv1.GetRepoResponse
+		found, err = g.c.Admin.GetRepo(ctx, &adminv1.GetRepoRequest{Repository: &gitv1.Repository{Repo: &gitv1.Repository_Path{Path: org + "/" + name}}})
+		gid = found.GetRepo().GetId()
+	}
+	if err != nil {
+		return 0, statusError(err)
+	}
+	return gid, nil
+}
+
+// ImportName implements importer.Git.
+func (g *Git) ImportName(ctx context.Context, repo int64, name string) error {
+	k := server.RepoKey{GitdbID: repo}
+	r, err := g.c.Admin.GetRepo(ctx, &adminv1.GetRepoRequest{Repository: repoOf(k)})
+	if err != nil {
+		return statusError(err)
+	}
+	if _, now, _ := strings.Cut(r.GetRepo().GetPath(), "/"); now == name {
+		return nil
+	}
+	return g.RenameRepo(ctx, k, name, 0)
+}
 
 // ImportFetch and ImportScan call as Hagane itself, never for a user:
 // gitdb asks for OP_IMPORT, which no user has.

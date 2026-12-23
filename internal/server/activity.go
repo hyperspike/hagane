@@ -32,7 +32,7 @@ var activityTypes = map[string][]string{
 	"comments": {"issue_comment.created"},
 	"reviews":  {"pull_review.submitted"},
 	"push":     {"push.created", "push.updated", "push.deleted"},
-	"repos":    {"repo.created", "repo.forked", "repo.renamed", "repo.transferred", "repo.visibility_changed", "repo.archived", "repo.unarchived"},
+	"repos":    {"repo.created", "repo.forked", "repo.imported", "repo.renamed", "repo.transferred", "repo.visibility_changed", "repo.archived", "repo.unarchived"},
 	"members":  {"member.added", "member.removed", "member.role_changed", "team_member.added", "team_member.removed"},
 	"releases": {"release.published"},
 }

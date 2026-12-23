@@ -1,0 +1,23 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OrgParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/ImportParam'}
+post:
+  operationId: cancelImport
+  summary: Cancel an import
+  description: |
+    Repos that aren't open yet are deleted. Those finished stay.
+  tags: [imports]
+  x-permission: org.imports.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: import.cancelled}
+  responses:
+    '200':
+      description: The import.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/Import'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    '503': {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

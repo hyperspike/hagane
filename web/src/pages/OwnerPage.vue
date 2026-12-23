@@ -29,6 +29,7 @@ function changed(url: string | undefined) {
 }
 const canSettings = computed(() => ORG_SETTINGS_PERMS.some((p) => info.data?.viewer_permissions.includes(p)));
 const canCreate = computed(() => !!info.data?.viewer_permissions.includes("org.repos.create"));
+const canImport = computed(() => !!info.data?.viewer_permissions.includes("org.imports.write"));
 const canTeams = computed(() => !!info.data?.viewer_permissions.includes("org.teams.read"));
 const tab = computed(() => (route.query.tab === "teams" && canTeams.value ? "teams" : route.query.tab === "activity" ? "activity" : "repos"));
 const activity = (query: FeedQuery) => call(api.GET("/orgs/{org}/activity", { params: { path: { org: org.value }, query } }));
@@ -77,6 +78,7 @@ const teams = usePaged(
           </h1>
           <span class="new field-row">
             <RouterLink v-if="canSettings" :to="orgSettingsLink(org)" class="btn btn-small"><Icon name="gear" />Settings</RouterLink>
+            <RouterLink v-if="canImport" :to="{ name: 'org-import-new', params: { org } }" class="btn btn-small"><Icon name="download" />Import</RouterLink>
             <RouterLink v-if="canCreate" :to="{ name: 'new-repo', query: { org } }" class="btn btn-primary btn-small"><Icon name="plus" />New repository</RouterLink>
           </span>
           <AvatarEditor v-if="canProfile" class="edit" :target="{ kind: 'org', org }" :has="!!info.data?.avatar_url" @changed="changed" />

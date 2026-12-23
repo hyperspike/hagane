@@ -816,6 +816,144 @@ func (e IdpKind) Valid() bool {
 	}
 }
 
+// Defines values for ImportAuth.
+const (
+	ImportAuthApp   ImportAuth = "app"
+	ImportAuthToken ImportAuth = "token"
+)
+
+// Valid indicates whether the value is a known member of the ImportAuth enum.
+func (e ImportAuth) Valid() bool {
+	switch e {
+	case ImportAuthApp:
+		return true
+	case ImportAuthToken:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ImportNoteLevel.
+const (
+	ImportNoteError   ImportNoteLevel = "error"
+	ImportNoteInfo    ImportNoteLevel = "info"
+	ImportNoteWarning ImportNoteLevel = "warning"
+)
+
+// Valid indicates whether the value is a known member of the ImportNoteLevel enum.
+func (e ImportNoteLevel) Valid() bool {
+	switch e {
+	case ImportNoteError:
+		return true
+	case ImportNoteInfo:
+		return true
+	case ImportNoteWarning:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ImportPhase.
+const (
+	ImportPhaseGit  ImportPhase = "git"
+	ImportPhaseRepo ImportPhase = "repo"
+	ImportPhaseScan ImportPhase = "scan"
+)
+
+// Valid indicates whether the value is a known member of the ImportPhase enum.
+func (e ImportPhase) Valid() bool {
+	switch e {
+	case ImportPhaseGit:
+		return true
+	case ImportPhaseRepo:
+		return true
+	case ImportPhaseScan:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ImportRepoState.
+const (
+	ImportRepoStateCancelled ImportRepoState = "cancelled"
+	ImportRepoStateFailed    ImportRepoState = "failed"
+	ImportRepoStateFinished  ImportRepoState = "finished"
+	ImportRepoStateImported  ImportRepoState = "imported"
+	ImportRepoStateImporting ImportRepoState = "importing"
+	ImportRepoStatePlanned   ImportRepoState = "planned"
+	ImportRepoStatePlanning  ImportRepoState = "planning"
+)
+
+// Valid indicates whether the value is a known member of the ImportRepoState enum.
+func (e ImportRepoState) Valid() bool {
+	switch e {
+	case ImportRepoStateCancelled:
+		return true
+	case ImportRepoStateFailed:
+		return true
+	case ImportRepoStateFinished:
+		return true
+	case ImportRepoStateImported:
+		return true
+	case ImportRepoStateImporting:
+		return true
+	case ImportRepoStatePlanned:
+		return true
+	case ImportRepoStatePlanning:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ImportSourceKind.
+const (
+	ImportSourceGithub ImportSourceKind = "github"
+)
+
+// Valid indicates whether the value is a known member of the ImportSourceKind enum.
+func (e ImportSourceKind) Valid() bool {
+	switch e {
+	case ImportSourceGithub:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ImportState.
+const (
+	ImportStateCancelled ImportState = "cancelled"
+	ImportStateFinished  ImportState = "finished"
+	ImportStateImported  ImportState = "imported"
+	ImportStateImporting ImportState = "importing"
+	ImportStatePlanned   ImportState = "planned"
+	ImportStatePlanning  ImportState = "planning"
+)
+
+// Valid indicates whether the value is a known member of the ImportState enum.
+func (e ImportState) Valid() bool {
+	switch e {
+	case ImportStateCancelled:
+		return true
+	case ImportStateFinished:
+		return true
+	case ImportStateImported:
+		return true
+	case ImportStateImporting:
+		return true
+	case ImportStatePlanned:
+		return true
+	case ImportStatePlanning:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for IssueState.
 const (
 	Closed IssueState = "closed"
@@ -1740,6 +1878,24 @@ func (e SigningKeyKind) Valid() bool {
 	case SigningKeyGPG:
 		return true
 	case SigningKeySSH:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for StartGithubAppOptionalPermissions.
+const (
+	Administration StartGithubAppOptionalPermissions = "administration"
+	Members        StartGithubAppOptionalPermissions = "members"
+)
+
+// Valid indicates whether the value is a known member of the StartGithubAppOptionalPermissions enum.
+func (e StartGithubAppOptionalPermissions) Valid() bool {
+	switch e {
+	case Administration:
+		return true
+	case Members:
 		return true
 	default:
 		return false
@@ -4237,6 +4393,43 @@ type CreateGitToken struct {
 // can do. Omitted: write if the credential asking allows it, else read.
 type CreateGitTokenAccess string
 
+// CreateImport defines model for CreateImport.
+type CreateImport struct {
+	ConnectionId openapi_types.UUID `json:"connection_id"`
+	Repos        []CreateImportRepo `json:"repos"`
+}
+
+// CreateImportConnection defines model for CreateImportConnection.
+type CreateImportConnection struct {
+	// AppId For auth app: an App that exists already.
+	AppId *int64 `json:"app_id,omitempty"`
+
+	// Auth app is a GitHub App, which acts as itself with read permissions; token is a person's access token.
+	Auth ImportAuth `json:"auth"`
+
+	// Host An https address; https://github.com by default.
+	Host *string           `json:"host,omitempty"`
+	Kind *ImportSourceKind `json:"kind,omitempty"`
+	Name string            `json:"name"`
+	Orgs *[]string         `json:"orgs,omitempty"`
+
+	// PrivateKey For auth app: its private key, in PEM form.
+	PrivateKey *string `json:"private_key,omitempty"`
+
+	// Token For auth token.
+	Token *string `json:"token,omitempty"`
+}
+
+// CreateImportRepo defines model for CreateImportRepo.
+type CreateImportRepo struct {
+	// Name The source's own by default.
+	Name   *string `json:"name,omitempty"`
+	Source string  `json:"source"`
+
+	// Visibility private by default.
+	Visibility *Visibility `json:"visibility,omitempty"`
+}
+
 // CreateIssue defines model for CreateIssue.
 type CreateIssue struct {
 	// Assignees Logins.
@@ -4672,8 +4865,8 @@ type Event struct {
 	// issue.made_public, issue_comment.created,
 	// issue_comment.edited, issue_comment.deleted, and likewise for
 	// pull requests, reviews, pushes and the rest. Changes to a repo are
-	// repo.created, repo.forked, repo.renamed, repo.transferred,
-	// repo.visibility_changed, repo.archived and repo.unarchived; to who
+	// repo.created, repo.forked, repo.imported, repo.renamed,
+	// repo.transferred, repo.visibility_changed, repo.archived and repo.unarchived; to who
 	// is on a repo, or in an org, member.added, member.role_changed and
 	// member.removed; and to a team, team_member.added and
 	// team_member.removed. An org's own (a member of it or of a team) go
@@ -4773,6 +4966,12 @@ type FileStat struct {
 // FileStatStatus defines model for FileStat.Status.
 type FileStatStatus string
 
+// FinishGithubApp defines model for FinishGithubApp.
+type FinishGithubApp struct {
+	Code  string `json:"code"`
+	State string `json:"state"`
+}
+
 // GitCommit defines model for GitCommit.
 type GitCommit struct {
 	Author Signature `json:"author"`
@@ -4803,6 +5002,13 @@ type GitToken struct {
 
 	// Username Your gitdb login, for credential helpers.
 	Username string `json:"username"`
+}
+
+// GithubAppRegistration defines model for GithubAppRegistration.
+type GithubAppRegistration struct {
+	// Action Where the browser posts a form with one field, manifest.
+	Action   string `json:"action"`
+	Manifest string `json:"manifest"`
 }
 
 // GraphAPIChange An exported declaration that differs between the versions.
@@ -6126,6 +6332,221 @@ type IdpGroupPage struct {
 // IdpKind entra pins the provider to one Entra ID tenant: its own issuer, and oid as the subject.
 type IdpKind string
 
+// Import defines model for Import.
+type Import struct {
+	// AcceptMissingLfs Repos whose LFS files won't come over are accepted without them.
+	AcceptMissingLfs bool       `json:"accept_missing_lfs"`
+	CancelledAt      *time.Time `json:"cancelled_at,omitempty"`
+
+	// Connection The connection's name; "" once it is deleted.
+	Connection string    `json:"connection"`
+	CreatedAt  time.Time `json:"created_at"`
+
+	// CreatedBy Who did something. Absent fields are empty, as for a principal that was purged (login "ghost").
+	CreatedBy   *PrincipalRef      `json:"created_by,omitempty"`
+	DoneCount   int                `json:"done_count"`
+	FailedCount int                `json:"failed_count"`
+	FinishedAt  *time.Time         `json:"finished_at,omitempty"`
+	Host        string             `json:"host"`
+	Id          openapi_types.UUID `json:"id"`
+	Kind        ImportSourceKind   `json:"kind"`
+	RepoCount   int                `json:"repo_count"`
+
+	// Repos Not in a list.
+	Repos     *[]ImportRepo `json:"repos,omitempty"`
+	StartedAt *time.Time    `json:"started_at,omitempty"`
+
+	// State planning: what each repo will bring is being found out. planned: it
+	// can start. importing: repos are arriving. imported: none are any
+	// more; those that arrived are closed until the import is finished, and
+	// any that failed can be started again. finished: they are open.
+	State ImportState `json:"state"`
+}
+
+// ImportAuth app is a GitHub App, which acts as itself with read permissions; token is a person's access token.
+type ImportAuth string
+
+// ImportConnection defines model for ImportConnection.
+type ImportConnection struct {
+	// Account Whose it is there: the App's owner, or the token's person.
+	Account string `json:"account"`
+	AppId   *int64 `json:"app_id,omitempty"`
+
+	// AppUrl The App's page, where it is installed and, once done with, removed.
+	AppUrl *string `json:"app_url,omitempty"`
+
+	// Auth app is a GitHub App, which acts as itself with read permissions; token is a person's access token.
+	Auth      ImportAuth `json:"auth"`
+	CheckedAt time.Time  `json:"checked_at"`
+	CreatedAt time.Time  `json:"created_at"`
+
+	// ExpiresAt When its token expires, if the forge says.
+	ExpiresAt *time.Time `json:"expires_at,omitempty"`
+
+	// Host The forge's address, such as https://github.com.
+	Host string             `json:"host"`
+	Id   openapi_types.UUID `json:"id"`
+
+	// InUse An import that isn't over uses it, so it can't be deleted.
+	InUse      bool             `json:"in_use"`
+	Kind       ImportSourceKind `json:"kind"`
+	LastUsedAt *time.Time       `json:"last_used_at,omitempty"`
+	Name       string           `json:"name"`
+
+	// Orgs The orgs that may import through it.
+	Orgs []string `json:"orgs"`
+
+	// Problem What the last check found wrong; "" for nothing. It is checked daily.
+	Problem string `json:"problem"`
+}
+
+// ImportConnectionPage defines model for ImportConnectionPage.
+type ImportConnectionPage struct {
+	Items []ImportConnection `json:"items"`
+}
+
+// ImportConnectionTest defines model for ImportConnectionTest.
+type ImportConnectionTest struct {
+	Account string `json:"account"`
+
+	// InstallUrl For an App: where to install it.
+	InstallUrl *string `json:"install_url,omitempty"`
+
+	// Installations For an App: where it is installed. None means it can read nothing yet.
+	Installations []ImportInstallation `json:"installations"`
+
+	// Problem Why it doesn't work; "" when it does.
+	Problem string `json:"problem"`
+}
+
+// ImportFinding defines model for ImportFinding.
+type ImportFinding struct {
+	Category string `json:"category"`
+	Findings int64  `json:"findings"`
+	Rule     string `json:"rule"`
+}
+
+// ImportInstallation defines model for ImportInstallation.
+type ImportInstallation struct {
+	Account string `json:"account"`
+
+	// AllRepos Every repo of the account's, and not only chosen ones.
+	AllRepos bool `json:"all_repos"`
+
+	// MissingPermissions What importing needs and it wasn't given.
+	MissingPermissions []string `json:"missing_permissions"`
+	Suspended          bool     `json:"suspended"`
+	Url                string   `json:"url"`
+}
+
+// ImportNote defines model for ImportNote.
+type ImportNote struct {
+	Code string `json:"code"`
+
+	// Level An error keeps the import from starting.
+	Level   ImportNoteLevel `json:"level"`
+	Message string          `json:"message"`
+}
+
+// ImportNoteLevel An error keeps the import from starting.
+type ImportNoteLevel string
+
+// ImportPage defines model for ImportPage.
+type ImportPage struct {
+	Items      []Import `json:"items"`
+	NextCursor *string  `json:"next_cursor,omitempty"`
+}
+
+// ImportPhase Making the repo, fetching its history, and scanning that for secrets.
+type ImportPhase string
+
+// ImportRefCount defines model for ImportRefCount.
+type ImportRefCount struct {
+	Arrived int `json:"arrived"`
+
+	// Missing Up to 20 names of those that are there and not here.
+	Missing []string `json:"missing"`
+	Source  int      `json:"source"`
+}
+
+// ImportRepo defines model for ImportRepo.
+type ImportRepo struct {
+	DefaultBranch string             `json:"default_branch"`
+	Description   string             `json:"description"`
+	Id            openapi_types.UUID `json:"id"`
+
+	// Name Its name here.
+	Name string `json:"name"`
+
+	// Phase Making the repo, fetching its history, and scanning that for secrets.
+	Phase ImportPhase `json:"phase"`
+
+	// Plan What the plan found.
+	Plan []ImportNote `json:"plan"`
+
+	// Problem Why it failed, or why it is waiting to be tried again.
+	Problem   string          `json:"problem"`
+	Report    ImportReport    `json:"report"`
+	RetryAt   *time.Time      `json:"retry_at,omitempty"`
+	Source    string          `json:"source"`
+	State     ImportRepoState `json:"state"`
+	UpdatedAt time.Time       `json:"updated_at"`
+
+	// Visibility public: anyone. limited: any signed-in user in the cell. internal: any
+	// member of the enterprise. private: org members with a role on the repo.
+	Visibility Visibility `json:"visibility"`
+}
+
+// ImportRepoChange defines model for ImportRepoChange.
+type ImportRepoChange struct {
+	Id         openapi_types.UUID `json:"id"`
+	Name       *string            `json:"name,omitempty"`
+	Visibility *Visibility        `json:"visibility,omitempty"`
+}
+
+// ImportRepoState defines model for ImportRepoState.
+type ImportRepoState string
+
+// ImportReport defines model for ImportReport.
+type ImportReport struct {
+	Branches    *ImportRefCount  `json:"branches,omitempty"`
+	SecretRules *[]ImportFinding `json:"secret_rules,omitempty"`
+
+	// Secrets Secrets found in the history. They are recorded, and don't stop the import.
+	Secrets *int64          `json:"secrets,omitempty"`
+	Tags    *ImportRefCount `json:"tags,omitempty"`
+}
+
+// ImportSource defines model for ImportSource.
+type ImportSource struct {
+	Archived    bool   `json:"archived"`
+	Description string `json:"description"`
+	Fork        bool   `json:"fork"`
+	Name        string `json:"name"`
+	Private     bool   `json:"private"`
+
+	// SizeKib About what it takes there.
+	SizeKib int64 `json:"size_kib"`
+
+	// Source owner/name there.
+	Source string `json:"source"`
+}
+
+// ImportSourceKind defines model for ImportSourceKind.
+type ImportSourceKind string
+
+// ImportSourcePage defines model for ImportSourcePage.
+type ImportSourcePage struct {
+	Items      []ImportSource `json:"items"`
+	NextCursor *string        `json:"next_cursor,omitempty"`
+}
+
+// ImportState planning: what each repo will bring is being found out. planned: it
+// can start. importing: repos are arriving. imported: none are any
+// more; those that arrived are closed until the import is finished, and
+// any that failed can be started again. finished: they are open.
+type ImportState string
+
 // Issue defines model for Issue.
 type Issue struct {
 	Assignees []PrincipalRef `json:"assignees"`
@@ -6702,6 +7123,21 @@ type OrgGraphSettings struct {
 	//
 	// Example: example.com/acme/*,@acme/*
 	PrivateModules string `json:"private_modules"`
+}
+
+// OrgImportConnection defines model for OrgImportConnection.
+type OrgImportConnection struct {
+	Account string             `json:"account"`
+	Host    string             `json:"host"`
+	Id      openapi_types.UUID `json:"id"`
+	Kind    ImportSourceKind   `json:"kind"`
+	Name    string             `json:"name"`
+	Problem string             `json:"problem"`
+}
+
+// OrgImportConnectionPage defines model for OrgImportConnectionPage.
+type OrgImportConnectionPage struct {
+	Items []OrgImportConnection `json:"items"`
 }
 
 // OrgMember defines model for OrgMember.
@@ -7917,6 +8353,22 @@ type StackStop struct {
 	Number int64  `json:"number"`
 }
 
+// StartGithubApp defines model for StartGithubApp.
+type StartGithubApp struct {
+	// Host Only https://github.com, the default: this page may send a form nowhere else.
+	Host *string `json:"host,omitempty"`
+
+	// Name The App's name on GitHub, and the connection's here.
+	Name                string                               `json:"name"`
+	OptionalPermissions *[]StartGithubAppOptionalPermissions `json:"optional_permissions,omitempty"`
+
+	// Organization The GitHub organization that will own it.
+	Organization string `json:"organization"`
+}
+
+// StartGithubAppOptionalPermissions defines model for StartGithubApp.OptionalPermissions.
+type StartGithubAppOptionalPermissions string
+
 // StateReason Why the issue is in its state; reopened after a reopen.
 type StateReason string
 
@@ -8354,6 +8806,22 @@ type UpdateEnterpriseIdentityProvider struct {
 type UpdateGraphSettings struct {
 	FetchDependencies *bool `json:"fetch_dependencies,omitempty"`
 	StyleFindings     *bool `json:"style_findings,omitempty"`
+}
+
+// UpdateImport defines model for UpdateImport.
+type UpdateImport struct {
+	AcceptMissingLfs *bool               `json:"accept_missing_lfs,omitempty"`
+	Repos            *[]ImportRepoChange `json:"repos,omitempty"`
+}
+
+// UpdateImportConnection defines model for UpdateImportConnection.
+type UpdateImportConnection struct {
+	Name *string   `json:"name,omitempty"`
+	Orgs *[]string `json:"orgs,omitempty"`
+
+	// PrivateKey A new key of the same App.
+	PrivateKey *string `json:"private_key,omitempty"`
+	Token      *string `json:"token,omitempty"`
 }
 
 // UpdateIssue Title and body: the author, while the issue is unlocked, or a triager. State: the author or a triager. Milestone: a triager. Confidential: the author or a triager may make it so; making it public takes a triager with repo.issues.confidential.read.
@@ -8892,6 +9360,12 @@ type IfMatchParam = string
 // IfNoneMatchParam defines model for IfNoneMatchParam.
 type IfNoneMatchParam = string
 
+// ImportConnectionParam defines model for ImportConnectionParam.
+type ImportConnectionParam = openapi_types.UUID
+
+// ImportParam defines model for ImportParam.
+type ImportParam = openapi_types.UUID
+
 // IssueAssigneeFilterParam defines model for IssueAssigneeFilterParam.
 type IssueAssigneeFilterParam = string
 
@@ -9244,6 +9718,19 @@ type ListOrgWebhookDeliveriesParams struct {
 
 // ListOrgIdpGroupsParams defines parameters for ListOrgIdpGroups.
 type ListOrgIdpGroupsParams struct {
+	// Cursor Opaque cursor from a previous page's `next_cursor`.
+	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// ListImportSourcesParams defines parameters for ListImportSources.
+type ListImportSourcesParams struct {
+	// Cursor Opaque cursor from a previous page's `next_cursor`.
+	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
+// ListImportsParams defines parameters for ListImports.
+type ListImportsParams struct {
 	// Cursor Opaque cursor from a previous page's `next_cursor`.
 	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
 	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
@@ -10672,6 +11159,18 @@ type CreateEnterpriseIdentityProviderJSONRequestBody = CreateEnterpriseIdentityP
 // UpdateEnterpriseIdentityProviderJSONRequestBody defines body for UpdateEnterpriseIdentityProvider for application/json ContentType.
 type UpdateEnterpriseIdentityProviderJSONRequestBody = UpdateEnterpriseIdentityProvider
 
+// CreateImportConnectionJSONRequestBody defines body for CreateImportConnection for application/json ContentType.
+type CreateImportConnectionJSONRequestBody = CreateImportConnection
+
+// UpdateImportConnectionJSONRequestBody defines body for UpdateImportConnection for application/json ContentType.
+type UpdateImportConnectionJSONRequestBody = UpdateImportConnection
+
+// StartGithubAppJSONRequestBody defines body for StartGithubApp for application/json ContentType.
+type StartGithubAppJSONRequestBody = StartGithubApp
+
+// FinishGithubAppJSONRequestBody defines body for FinishGithubApp for application/json ContentType.
+type FinishGithubAppJSONRequestBody = FinishGithubApp
+
 // CreateLegalHoldJSONRequestBody defines body for CreateLegalHold for application/json ContentType.
 type CreateLegalHoldJSONRequestBody = CreateLegalHold
 
@@ -10758,6 +11257,12 @@ type CreateOrgWebhookJSONRequestBody = CreateWebhook
 
 // UpdateOrgWebhookJSONRequestBody defines body for UpdateOrgWebhook for application/json ContentType.
 type UpdateOrgWebhookJSONRequestBody = UpdateWebhook
+
+// CreateImportJSONRequestBody defines body for CreateImport for application/json ContentType.
+type CreateImportJSONRequestBody = CreateImport
+
+// UpdateImportJSONRequestBody defines body for UpdateImport for application/json ContentType.
+type UpdateImportJSONRequestBody = UpdateImport
 
 // SetOrgMemberJSONRequestBody defines body for SetOrgMember for application/json ContentType.
 type SetOrgMemberJSONRequestBody = SetOrgMember
@@ -11526,6 +12031,119 @@ type ClientInterface interface {
 	//
 	// Corresponds with PATCH /enterprises/{enterprise}/identity-providers/{idp} (the `UpdateEnterpriseIdentityProvider` operationId).
 	UpdateEnterpriseIdentityProvider(ctx context.Context, enterprise EnterpriseParam, idp IdpParam, body UpdateEnterpriseIdentityProviderJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListImportConnections List the enterprise's connections to other forges
+	//
+	// Never their secrets.
+	//
+	// Corresponds with GET /enterprises/{enterprise}/import-connections (the `ListImportConnections` operationId).
+	ListImportConnections(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateImportConnectionWithBody Connect another forge
+	//
+	// With a GitHub App that exists already, or an access token. It is tried
+	// first, and 400 when the forge refuses it. The secret is sealed in the
+	// server's secret store and never read back: 503 without one.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /enterprises/{enterprise}/import-connections (the `CreateImportConnection` operationId).
+	CreateImportConnectionWithBody(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateImportConnection Connect another forge
+	//
+	// With a GitHub App that exists already, or an access token. It is tried
+	// first, and 400 when the forge refuses it. The secret is sealed in the
+	// server's secret store and never read back: 503 without one.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /enterprises/{enterprise}/import-connections (the `CreateImportConnection` operationId).
+	CreateImportConnection(ctx context.Context, enterprise EnterpriseParam, body CreateImportConnectionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteImportConnection Delete a connection
+	//
+	// 409 while an import that isn't over uses it. The App or token itself
+	// is removed on the other forge, which this can't do.
+	//
+	// Corresponds with DELETE /enterprises/{enterprise}/import-connections/{connection_id} (the `DeleteImportConnection` operationId).
+	DeleteImportConnection(ctx context.Context, enterprise EnterpriseParam, connectionId ImportConnectionParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetImportConnection Get a connection
+	//
+	// Corresponds with GET /enterprises/{enterprise}/import-connections/{connection_id} (the `GetImportConnection` operationId).
+	GetImportConnection(ctx context.Context, enterprise EnterpriseParam, connectionId ImportConnectionParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateImportConnectionWithBody Change a connection
+	//
+	// Its name, the orgs that may use it, or its secret, which is tried first.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PATCH /enterprises/{enterprise}/import-connections/{connection_id} (the `UpdateImportConnection` operationId).
+	UpdateImportConnectionWithBody(ctx context.Context, enterprise EnterpriseParam, connectionId ImportConnectionParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateImportConnection Change a connection
+	//
+	// Its name, the orgs that may use it, or its secret, which is tried first.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PATCH /enterprises/{enterprise}/import-connections/{connection_id} (the `UpdateImportConnection` operationId).
+	UpdateImportConnection(ctx context.Context, enterprise EnterpriseParam, connectionId ImportConnectionParam, body UpdateImportConnectionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// TestImportConnection Try a connection
+	//
+	// Signs in with it now, and says what it can read.
+	//
+	// Corresponds with POST /enterprises/{enterprise}/import-connections/{connection_id}/test (the `TestImportConnection` operationId).
+	TestImportConnection(ctx context.Context, enterprise EnterpriseParam, connectionId ImportConnectionParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// StartGithubAppWithBody Begin registering a GitHub App
+	//
+	// Gives a form for the browser to post to GitHub, which asks the person
+	// to confirm and sends them back with a code and the state, for
+	// finishGithubApp. Only the session that began can finish, once, within
+	// the hour. The App may only read.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /enterprises/{enterprise}/import-github-app (the `StartGithubApp` operationId).
+	StartGithubAppWithBody(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// StartGithubApp Begin registering a GitHub App
+	//
+	// Gives a form for the browser to post to GitHub, which asks the person
+	// to confirm and sends them back with a code and the state, for
+	// finishGithubApp. Only the session that began can finish, once, within
+	// the hour. The App may only read.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /enterprises/{enterprise}/import-github-app (the `StartGithubApp` operationId).
+	StartGithubApp(ctx context.Context, enterprise EnterpriseParam, body StartGithubAppJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// FinishGithubAppWithBody Finish registering a GitHub App
+	//
+	// Exchanges the code for the App's id and private key, seals the key, and
+	// makes a connection. No org may use it until it is given to them, and it
+	// reads nothing until it is installed.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /enterprises/{enterprise}/import-github-app/finish (the `FinishGithubApp` operationId).
+	FinishGithubAppWithBody(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// FinishGithubApp Finish registering a GitHub App
+	//
+	// Exchanges the code for the App's id and private key, seals the key, and
+	// makes a connection. No org may use it until it is given to them, and it
+	// reads nothing until it is installed.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /enterprises/{enterprise}/import-github-app/finish (the `FinishGithubApp` operationId).
+	FinishGithubApp(ctx context.Context, enterprise EnterpriseParam, body FinishGithubAppJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListLegalHolds List the enterprise's legal holds
 	//
@@ -12447,6 +13065,99 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /orgs/{org}/idp-groups (the `ListOrgIdpGroups` operationId).
 	ListOrgIdpGroups(ctx context.Context, org OrgParam, params *ListOrgIdpGroupsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListOrgImportConnections List the connections the org may import through
+	//
+	// Corresponds with GET /orgs/{org}/import-connections (the `ListOrgImportConnections` operationId).
+	ListOrgImportConnections(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListImportSources List the repositories a connection can read
+	//
+	// Corresponds with GET /orgs/{org}/import-connections/{connection_id}/repos (the `ListImportSources` operationId).
+	ListImportSources(ctx context.Context, org OrgParam, connectionId ImportConnectionParam, params *ListImportSourcesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListImports List the org's imports
+	//
+	// Newest first, without their repos.
+	//
+	// Corresponds with GET /orgs/{org}/imports (the `ListImports` operationId).
+	ListImports(ctx context.Context, org OrgParam, params *ListImportsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateImportWithBody Plan an import
+	//
+	// Finds out what each repo would bring, and what stands in the way.
+	// Nothing is imported until startImport.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /orgs/{org}/imports (the `CreateImport` operationId).
+	CreateImportWithBody(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateImport Plan an import
+	//
+	// Finds out what each repo would bring, and what stands in the way.
+	// Nothing is imported until startImport.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /orgs/{org}/imports (the `CreateImport` operationId).
+	CreateImport(ctx context.Context, org OrgParam, body CreateImportJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetImport Get an import, with its repos
+	//
+	// Corresponds with GET /orgs/{org}/imports/{import_id} (the `GetImport` operationId).
+	GetImport(ctx context.Context, org OrgParam, importId ImportParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateImportWithBody Change an import that hasn't started
+	//
+	// A repo whose name or visibility changes is planned again.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PATCH /orgs/{org}/imports/{import_id} (the `UpdateImport` operationId).
+	UpdateImportWithBody(ctx context.Context, org OrgParam, importId ImportParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateImport Change an import that hasn't started
+	//
+	// A repo whose name or visibility changes is planned again.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PATCH /orgs/{org}/imports/{import_id} (the `UpdateImport` operationId).
+	UpdateImport(ctx context.Context, org OrgParam, importId ImportParam, body UpdateImportJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CancelImport Cancel an import
+	//
+	// Repos that aren't open yet are deleted. Those finished stay.
+	//
+	// Corresponds with POST /orgs/{org}/imports/{import_id}/cancel (the `CancelImport` operationId).
+	CancelImport(ctx context.Context, org OrgParam, importId ImportParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// FinishImport Open the repos that have arrived
+	//
+	// From then on they are ordinary repos, and there is no more syncing.
+	// 409 while any is still arriving. Any that failed stay behind, to be
+	// started again or cancelled.
+	//
+	// Corresponds with POST /orgs/{org}/imports/{import_id}/finish (the `FinishImport` operationId).
+	FinishImport(ctx context.Context, org OrgParam, importId ImportParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// StartImport Start an import, or try its failed repos again
+	//
+	// The repos arrive closed: only those who may run the org's imports see
+	// them, and nothing is announced. 409 while a plan has errors, or finds
+	// LFS files that nobody has accepted losing.
+	//
+	// Corresponds with POST /orgs/{org}/imports/{import_id}/start (the `StartImport` operationId).
+	StartImport(ctx context.Context, org OrgParam, importId ImportParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SyncImport Fetch what has changed at the source since
+	//
+	// For repos that have arrived. Branches and tags deleted there are deleted
+	// here too. Not once the import has finished.
+	//
+	// Corresponds with POST /orgs/{org}/imports/{import_id}/sync (the `SyncImport` operationId).
+	SyncImport(ctx context.Context, org OrgParam, importId ImportParam, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListOrgMembers List an org's members
 	//
@@ -16136,6 +16847,239 @@ func (c *Client) UpdateEnterpriseIdentityProvider(ctx context.Context, enterpris
 	return c.Client.Do(req)
 }
 
+// ListImportConnections List the enterprise's connections to other forges
+//
+// Never their secrets.
+//
+// Corresponds with GET /enterprises/{enterprise}/import-connections (the `ListImportConnections` operationId).
+func (c *Client) ListImportConnections(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListImportConnectionsRequest(c.Server, enterprise)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateImportConnectionWithBody Connect another forge
+//
+// With a GitHub App that exists already, or an access token. It is tried
+// first, and 400 when the forge refuses it. The secret is sealed in the
+// server's secret store and never read back: 503 without one.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /enterprises/{enterprise}/import-connections (the `CreateImportConnection` operationId).
+func (c *Client) CreateImportConnectionWithBody(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateImportConnectionRequestWithBody(c.Server, enterprise, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateImportConnection Connect another forge
+//
+// With a GitHub App that exists already, or an access token. It is tried
+// first, and 400 when the forge refuses it. The secret is sealed in the
+// server's secret store and never read back: 503 without one.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /enterprises/{enterprise}/import-connections (the `CreateImportConnection` operationId).
+func (c *Client) CreateImportConnection(ctx context.Context, enterprise EnterpriseParam, body CreateImportConnectionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateImportConnectionRequest(c.Server, enterprise, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteImportConnection Delete a connection
+//
+// 409 while an import that isn't over uses it. The App or token itself
+// is removed on the other forge, which this can't do.
+//
+// Corresponds with DELETE /enterprises/{enterprise}/import-connections/{connection_id} (the `DeleteImportConnection` operationId).
+func (c *Client) DeleteImportConnection(ctx context.Context, enterprise EnterpriseParam, connectionId ImportConnectionParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteImportConnectionRequest(c.Server, enterprise, connectionId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetImportConnection Get a connection
+//
+// Corresponds with GET /enterprises/{enterprise}/import-connections/{connection_id} (the `GetImportConnection` operationId).
+func (c *Client) GetImportConnection(ctx context.Context, enterprise EnterpriseParam, connectionId ImportConnectionParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetImportConnectionRequest(c.Server, enterprise, connectionId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateImportConnectionWithBody Change a connection
+//
+// Its name, the orgs that may use it, or its secret, which is tried first.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PATCH /enterprises/{enterprise}/import-connections/{connection_id} (the `UpdateImportConnection` operationId).
+func (c *Client) UpdateImportConnectionWithBody(ctx context.Context, enterprise EnterpriseParam, connectionId ImportConnectionParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateImportConnectionRequestWithBody(c.Server, enterprise, connectionId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateImportConnection Change a connection
+//
+// Its name, the orgs that may use it, or its secret, which is tried first.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PATCH /enterprises/{enterprise}/import-connections/{connection_id} (the `UpdateImportConnection` operationId).
+func (c *Client) UpdateImportConnection(ctx context.Context, enterprise EnterpriseParam, connectionId ImportConnectionParam, body UpdateImportConnectionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateImportConnectionRequest(c.Server, enterprise, connectionId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// TestImportConnection Try a connection
+//
+// Signs in with it now, and says what it can read.
+//
+// Corresponds with POST /enterprises/{enterprise}/import-connections/{connection_id}/test (the `TestImportConnection` operationId).
+func (c *Client) TestImportConnection(ctx context.Context, enterprise EnterpriseParam, connectionId ImportConnectionParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewTestImportConnectionRequest(c.Server, enterprise, connectionId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// StartGithubAppWithBody Begin registering a GitHub App
+//
+// Gives a form for the browser to post to GitHub, which asks the person
+// to confirm and sends them back with a code and the state, for
+// finishGithubApp. Only the session that began can finish, once, within
+// the hour. The App may only read.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /enterprises/{enterprise}/import-github-app (the `StartGithubApp` operationId).
+func (c *Client) StartGithubAppWithBody(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewStartGithubAppRequestWithBody(c.Server, enterprise, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// StartGithubApp Begin registering a GitHub App
+//
+// Gives a form for the browser to post to GitHub, which asks the person
+// to confirm and sends them back with a code and the state, for
+// finishGithubApp. Only the session that began can finish, once, within
+// the hour. The App may only read.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /enterprises/{enterprise}/import-github-app (the `StartGithubApp` operationId).
+func (c *Client) StartGithubApp(ctx context.Context, enterprise EnterpriseParam, body StartGithubAppJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewStartGithubAppRequest(c.Server, enterprise, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// FinishGithubAppWithBody Finish registering a GitHub App
+//
+// Exchanges the code for the App's id and private key, seals the key, and
+// makes a connection. No org may use it until it is given to them, and it
+// reads nothing until it is installed.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /enterprises/{enterprise}/import-github-app/finish (the `FinishGithubApp` operationId).
+func (c *Client) FinishGithubAppWithBody(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewFinishGithubAppRequestWithBody(c.Server, enterprise, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// FinishGithubApp Finish registering a GitHub App
+//
+// Exchanges the code for the App's id and private key, seals the key, and
+// makes a connection. No org may use it until it is given to them, and it
+// reads nothing until it is installed.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /enterprises/{enterprise}/import-github-app/finish (the `FinishGithubApp` operationId).
+func (c *Client) FinishGithubApp(ctx context.Context, enterprise EnterpriseParam, body FinishGithubAppJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewFinishGithubAppRequest(c.Server, enterprise, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // ListLegalHolds List the enterprise's legal holds
 //
 // Corresponds with GET /enterprises/{enterprise}/legal-holds (the `ListLegalHolds` operationId).
@@ -18147,6 +19091,219 @@ func (c *Client) RedeliverOrgWebhookDelivery(ctx context.Context, org OrgParam, 
 // Corresponds with GET /orgs/{org}/idp-groups (the `ListOrgIdpGroups` operationId).
 func (c *Client) ListOrgIdpGroups(ctx context.Context, org OrgParam, params *ListOrgIdpGroupsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewListOrgIdpGroupsRequest(c.Server, org, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListOrgImportConnections List the connections the org may import through
+//
+// Corresponds with GET /orgs/{org}/import-connections (the `ListOrgImportConnections` operationId).
+func (c *Client) ListOrgImportConnections(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListOrgImportConnectionsRequest(c.Server, org)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListImportSources List the repositories a connection can read
+//
+// Corresponds with GET /orgs/{org}/import-connections/{connection_id}/repos (the `ListImportSources` operationId).
+func (c *Client) ListImportSources(ctx context.Context, org OrgParam, connectionId ImportConnectionParam, params *ListImportSourcesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListImportSourcesRequest(c.Server, org, connectionId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListImports List the org's imports
+//
+// Newest first, without their repos.
+//
+// Corresponds with GET /orgs/{org}/imports (the `ListImports` operationId).
+func (c *Client) ListImports(ctx context.Context, org OrgParam, params *ListImportsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListImportsRequest(c.Server, org, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateImportWithBody Plan an import
+//
+// Finds out what each repo would bring, and what stands in the way.
+// Nothing is imported until startImport.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /orgs/{org}/imports (the `CreateImport` operationId).
+func (c *Client) CreateImportWithBody(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateImportRequestWithBody(c.Server, org, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateImport Plan an import
+//
+// Finds out what each repo would bring, and what stands in the way.
+// Nothing is imported until startImport.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /orgs/{org}/imports (the `CreateImport` operationId).
+func (c *Client) CreateImport(ctx context.Context, org OrgParam, body CreateImportJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateImportRequest(c.Server, org, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetImport Get an import, with its repos
+//
+// Corresponds with GET /orgs/{org}/imports/{import_id} (the `GetImport` operationId).
+func (c *Client) GetImport(ctx context.Context, org OrgParam, importId ImportParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetImportRequest(c.Server, org, importId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateImportWithBody Change an import that hasn't started
+//
+// A repo whose name or visibility changes is planned again.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PATCH /orgs/{org}/imports/{import_id} (the `UpdateImport` operationId).
+func (c *Client) UpdateImportWithBody(ctx context.Context, org OrgParam, importId ImportParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateImportRequestWithBody(c.Server, org, importId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateImport Change an import that hasn't started
+//
+// A repo whose name or visibility changes is planned again.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PATCH /orgs/{org}/imports/{import_id} (the `UpdateImport` operationId).
+func (c *Client) UpdateImport(ctx context.Context, org OrgParam, importId ImportParam, body UpdateImportJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateImportRequest(c.Server, org, importId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CancelImport Cancel an import
+//
+// Repos that aren't open yet are deleted. Those finished stay.
+//
+// Corresponds with POST /orgs/{org}/imports/{import_id}/cancel (the `CancelImport` operationId).
+func (c *Client) CancelImport(ctx context.Context, org OrgParam, importId ImportParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCancelImportRequest(c.Server, org, importId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// FinishImport Open the repos that have arrived
+//
+// From then on they are ordinary repos, and there is no more syncing.
+// 409 while any is still arriving. Any that failed stay behind, to be
+// started again or cancelled.
+//
+// Corresponds with POST /orgs/{org}/imports/{import_id}/finish (the `FinishImport` operationId).
+func (c *Client) FinishImport(ctx context.Context, org OrgParam, importId ImportParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewFinishImportRequest(c.Server, org, importId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// StartImport Start an import, or try its failed repos again
+//
+// The repos arrive closed: only those who may run the org's imports see
+// them, and nothing is announced. 409 while a plan has errors, or finds
+// LFS files that nobody has accepted losing.
+//
+// Corresponds with POST /orgs/{org}/imports/{import_id}/start (the `StartImport` operationId).
+func (c *Client) StartImport(ctx context.Context, org OrgParam, importId ImportParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewStartImportRequest(c.Server, org, importId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SyncImport Fetch what has changed at the source since
+//
+// For repos that have arrived. Branches and tags deleted there are deleted
+// here too. Not once the import has finished.
+//
+// Corresponds with POST /orgs/{org}/imports/{import_id}/sync (the `SyncImport` operationId).
+func (c *Client) SyncImport(ctx context.Context, org OrgParam, importId ImportParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSyncImportRequest(c.Server, org, importId)
 	if err != nil {
 		return nil, err
 	}
@@ -25958,6 +27115,358 @@ func NewUpdateEnterpriseIdentityProviderRequestWithBody(server string, enterpris
 	return req, nil
 }
 
+// NewListImportConnectionsRequest constructs an http.Request for the ListImportConnections method
+func NewListImportConnectionsRequest(server string, enterprise EnterpriseParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/import-connections"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateImportConnectionRequest calls the generic CreateImportConnection builder with application/json body
+func NewCreateImportConnectionRequest(server string, enterprise EnterpriseParam, body CreateImportConnectionJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateImportConnectionRequestWithBody(server, enterprise, "application/json", bodyReader)
+}
+
+// NewCreateImportConnectionRequestWithBody constructs an http.Request for the CreateImportConnection method, with any body, and a specified content type
+func NewCreateImportConnectionRequestWithBody(server string, enterprise EnterpriseParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/import-connections"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewDeleteImportConnectionRequest constructs an http.Request for the DeleteImportConnection method
+func NewDeleteImportConnectionRequest(server string, enterprise EnterpriseParam, connectionId ImportConnectionParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "connection_id", connectionId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/import-connections/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetImportConnectionRequest constructs an http.Request for the GetImportConnection method
+func NewGetImportConnectionRequest(server string, enterprise EnterpriseParam, connectionId ImportConnectionParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "connection_id", connectionId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/import-connections/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUpdateImportConnectionRequest calls the generic UpdateImportConnection builder with application/json body
+func NewUpdateImportConnectionRequest(server string, enterprise EnterpriseParam, connectionId ImportConnectionParam, body UpdateImportConnectionJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateImportConnectionRequestWithBody(server, enterprise, connectionId, "application/json", bodyReader)
+}
+
+// NewUpdateImportConnectionRequestWithBody constructs an http.Request for the UpdateImportConnection method, with any body, and a specified content type
+func NewUpdateImportConnectionRequestWithBody(server string, enterprise EnterpriseParam, connectionId ImportConnectionParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "connection_id", connectionId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/import-connections/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewTestImportConnectionRequest constructs an http.Request for the TestImportConnection method
+func NewTestImportConnectionRequest(server string, enterprise EnterpriseParam, connectionId ImportConnectionParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "connection_id", connectionId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/import-connections/" + pathParam1 + "/test"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewStartGithubAppRequest calls the generic StartGithubApp builder with application/json body
+func NewStartGithubAppRequest(server string, enterprise EnterpriseParam, body StartGithubAppJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewStartGithubAppRequestWithBody(server, enterprise, "application/json", bodyReader)
+}
+
+// NewStartGithubAppRequestWithBody constructs an http.Request for the StartGithubApp method, with any body, and a specified content type
+func NewStartGithubAppRequestWithBody(server string, enterprise EnterpriseParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/import-github-app"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewFinishGithubAppRequest calls the generic FinishGithubApp builder with application/json body
+func NewFinishGithubAppRequest(server string, enterprise EnterpriseParam, body FinishGithubAppJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewFinishGithubAppRequestWithBody(server, enterprise, "application/json", bodyReader)
+}
+
+// NewFinishGithubAppRequestWithBody constructs an http.Request for the FinishGithubApp method, with any body, and a specified content type
+func NewFinishGithubAppRequestWithBody(server string, enterprise EnterpriseParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/import-github-app/finish"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewListLegalHoldsRequest constructs an http.Request for the ListLegalHolds method
 func NewListLegalHoldsRequest(server string, enterprise EnterpriseParam, params *ListLegalHoldsParams) (*http.Request, error) {
 	var err error
@@ -30115,6 +31624,487 @@ func NewListOrgIdpGroupsRequest(server string, org OrgParam, params *ListOrgIdpG
 	}
 
 	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewListOrgImportConnectionsRequest constructs an http.Request for the ListOrgImportConnections method
+func NewListOrgImportConnectionsRequest(server string, org OrgParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/import-connections"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewListImportSourcesRequest constructs an http.Request for the ListImportSources method
+func NewListImportSourcesRequest(server string, org OrgParam, connectionId ImportConnectionParam, params *ListImportSourcesParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "connection_id", connectionId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/import-connections/" + pathParam1 + "/repos"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewListImportsRequest constructs an http.Request for the ListImports method
+func NewListImportsRequest(server string, org OrgParam, params *ListImportsParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/imports"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateImportRequest calls the generic CreateImport builder with application/json body
+func NewCreateImportRequest(server string, org OrgParam, body CreateImportJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateImportRequestWithBody(server, org, "application/json", bodyReader)
+}
+
+// NewCreateImportRequestWithBody constructs an http.Request for the CreateImport method, with any body, and a specified content type
+func NewCreateImportRequestWithBody(server string, org OrgParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/imports"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewGetImportRequest constructs an http.Request for the GetImport method
+func NewGetImportRequest(server string, org OrgParam, importId ImportParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "import_id", importId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/imports/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUpdateImportRequest calls the generic UpdateImport builder with application/json body
+func NewUpdateImportRequest(server string, org OrgParam, importId ImportParam, body UpdateImportJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateImportRequestWithBody(server, org, importId, "application/json", bodyReader)
+}
+
+// NewUpdateImportRequestWithBody constructs an http.Request for the UpdateImport method, with any body, and a specified content type
+func NewUpdateImportRequestWithBody(server string, org OrgParam, importId ImportParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "import_id", importId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/imports/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewCancelImportRequest constructs an http.Request for the CancelImport method
+func NewCancelImportRequest(server string, org OrgParam, importId ImportParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "import_id", importId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/imports/" + pathParam1 + "/cancel"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewFinishImportRequest constructs an http.Request for the FinishImport method
+func NewFinishImportRequest(server string, org OrgParam, importId ImportParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "import_id", importId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/imports/" + pathParam1 + "/finish"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewStartImportRequest constructs an http.Request for the StartImport method
+func NewStartImportRequest(server string, org OrgParam, importId ImportParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "import_id", importId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/imports/" + pathParam1 + "/start"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewSyncImportRequest constructs an http.Request for the SyncImport method
+func NewSyncImportRequest(server string, org OrgParam, importId ImportParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "import_id", importId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/imports/" + pathParam1 + "/sync"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -47904,6 +49894,127 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with PATCH /enterprises/{enterprise}/identity-providers/{idp} (the `UpdateEnterpriseIdentityProvider` operationId).
 	UpdateEnterpriseIdentityProviderWithResponse(ctx context.Context, enterprise EnterpriseParam, idp IdpParam, body UpdateEnterpriseIdentityProviderJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateEnterpriseIdentityProviderResponse, error)
 
+	// ListImportConnectionsWithResponse List the enterprise's connections to other forges
+	//
+	// Never their secrets.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /enterprises/{enterprise}/import-connections (the `ListImportConnections` operationId).
+	ListImportConnectionsWithResponse(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*ListImportConnectionsResponse, error)
+
+	// CreateImportConnectionWithBodyWithResponse Connect another forge
+	//
+	// With a GitHub App that exists already, or an access token. It is tried
+	// first, and 400 when the forge refuses it. The secret is sealed in the
+	// server's secret store and never read back: 503 without one.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /enterprises/{enterprise}/import-connections (the `CreateImportConnection` operationId).
+	CreateImportConnectionWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateImportConnectionResponse, error)
+
+	// CreateImportConnectionWithResponse Connect another forge
+	//
+	// With a GitHub App that exists already, or an access token. It is tried
+	// first, and 400 when the forge refuses it. The secret is sealed in the
+	// server's secret store and never read back: 503 without one.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /enterprises/{enterprise}/import-connections (the `CreateImportConnection` operationId).
+	CreateImportConnectionWithResponse(ctx context.Context, enterprise EnterpriseParam, body CreateImportConnectionJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateImportConnectionResponse, error)
+
+	// DeleteImportConnectionWithResponse Delete a connection
+	//
+	// 409 while an import that isn't over uses it. The App or token itself
+	// is removed on the other forge, which this can't do.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /enterprises/{enterprise}/import-connections/{connection_id} (the `DeleteImportConnection` operationId).
+	DeleteImportConnectionWithResponse(ctx context.Context, enterprise EnterpriseParam, connectionId ImportConnectionParam, reqEditors ...RequestEditorFn) (*DeleteImportConnectionResponse, error)
+
+	// GetImportConnectionWithResponse Get a connection
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /enterprises/{enterprise}/import-connections/{connection_id} (the `GetImportConnection` operationId).
+	GetImportConnectionWithResponse(ctx context.Context, enterprise EnterpriseParam, connectionId ImportConnectionParam, reqEditors ...RequestEditorFn) (*GetImportConnectionResponse, error)
+
+	// UpdateImportConnectionWithBodyWithResponse Change a connection
+	//
+	// Its name, the orgs that may use it, or its secret, which is tried first.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /enterprises/{enterprise}/import-connections/{connection_id} (the `UpdateImportConnection` operationId).
+	UpdateImportConnectionWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, connectionId ImportConnectionParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateImportConnectionResponse, error)
+
+	// UpdateImportConnectionWithResponse Change a connection
+	//
+	// Its name, the orgs that may use it, or its secret, which is tried first.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /enterprises/{enterprise}/import-connections/{connection_id} (the `UpdateImportConnection` operationId).
+	UpdateImportConnectionWithResponse(ctx context.Context, enterprise EnterpriseParam, connectionId ImportConnectionParam, body UpdateImportConnectionJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateImportConnectionResponse, error)
+
+	// TestImportConnectionWithResponse Try a connection
+	//
+	// Signs in with it now, and says what it can read.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /enterprises/{enterprise}/import-connections/{connection_id}/test (the `TestImportConnection` operationId).
+	TestImportConnectionWithResponse(ctx context.Context, enterprise EnterpriseParam, connectionId ImportConnectionParam, reqEditors ...RequestEditorFn) (*TestImportConnectionResponse, error)
+
+	// StartGithubAppWithBodyWithResponse Begin registering a GitHub App
+	//
+	// Gives a form for the browser to post to GitHub, which asks the person
+	// to confirm and sends them back with a code and the state, for
+	// finishGithubApp. Only the session that began can finish, once, within
+	// the hour. The App may only read.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /enterprises/{enterprise}/import-github-app (the `StartGithubApp` operationId).
+	StartGithubAppWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*StartGithubAppResponse, error)
+
+	// StartGithubAppWithResponse Begin registering a GitHub App
+	//
+	// Gives a form for the browser to post to GitHub, which asks the person
+	// to confirm and sends them back with a code and the state, for
+	// finishGithubApp. Only the session that began can finish, once, within
+	// the hour. The App may only read.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /enterprises/{enterprise}/import-github-app (the `StartGithubApp` operationId).
+	StartGithubAppWithResponse(ctx context.Context, enterprise EnterpriseParam, body StartGithubAppJSONRequestBody, reqEditors ...RequestEditorFn) (*StartGithubAppResponse, error)
+
+	// FinishGithubAppWithBodyWithResponse Finish registering a GitHub App
+	//
+	// Exchanges the code for the App's id and private key, seals the key, and
+	// makes a connection. No org may use it until it is given to them, and it
+	// reads nothing until it is installed.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /enterprises/{enterprise}/import-github-app/finish (the `FinishGithubApp` operationId).
+	FinishGithubAppWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*FinishGithubAppResponse, error)
+
+	// FinishGithubAppWithResponse Finish registering a GitHub App
+	//
+	// Exchanges the code for the App's id and private key, seals the key, and
+	// makes a connection. No org may use it until it is given to them, and it
+	// reads nothing until it is installed.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /enterprises/{enterprise}/import-github-app/finish (the `FinishGithubApp` operationId).
+	FinishGithubAppWithResponse(ctx context.Context, enterprise EnterpriseParam, body FinishGithubAppJSONRequestBody, reqEditors ...RequestEditorFn) (*FinishGithubAppResponse, error)
+
 	// ListLegalHoldsWithResponse List the enterprise's legal holds
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -48926,6 +51037,115 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /orgs/{org}/idp-groups (the `ListOrgIdpGroups` operationId).
 	ListOrgIdpGroupsWithResponse(ctx context.Context, org OrgParam, params *ListOrgIdpGroupsParams, reqEditors ...RequestEditorFn) (*ListOrgIdpGroupsResponse, error)
+
+	// ListOrgImportConnectionsWithResponse List the connections the org may import through
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /orgs/{org}/import-connections (the `ListOrgImportConnections` operationId).
+	ListOrgImportConnectionsWithResponse(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*ListOrgImportConnectionsResponse, error)
+
+	// ListImportSourcesWithResponse List the repositories a connection can read
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /orgs/{org}/import-connections/{connection_id}/repos (the `ListImportSources` operationId).
+	ListImportSourcesWithResponse(ctx context.Context, org OrgParam, connectionId ImportConnectionParam, params *ListImportSourcesParams, reqEditors ...RequestEditorFn) (*ListImportSourcesResponse, error)
+
+	// ListImportsWithResponse List the org's imports
+	//
+	// Newest first, without their repos.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /orgs/{org}/imports (the `ListImports` operationId).
+	ListImportsWithResponse(ctx context.Context, org OrgParam, params *ListImportsParams, reqEditors ...RequestEditorFn) (*ListImportsResponse, error)
+
+	// CreateImportWithBodyWithResponse Plan an import
+	//
+	// Finds out what each repo would bring, and what stands in the way.
+	// Nothing is imported until startImport.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /orgs/{org}/imports (the `CreateImport` operationId).
+	CreateImportWithBodyWithResponse(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateImportResponse, error)
+
+	// CreateImportWithResponse Plan an import
+	//
+	// Finds out what each repo would bring, and what stands in the way.
+	// Nothing is imported until startImport.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /orgs/{org}/imports (the `CreateImport` operationId).
+	CreateImportWithResponse(ctx context.Context, org OrgParam, body CreateImportJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateImportResponse, error)
+
+	// GetImportWithResponse Get an import, with its repos
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /orgs/{org}/imports/{import_id} (the `GetImport` operationId).
+	GetImportWithResponse(ctx context.Context, org OrgParam, importId ImportParam, reqEditors ...RequestEditorFn) (*GetImportResponse, error)
+
+	// UpdateImportWithBodyWithResponse Change an import that hasn't started
+	//
+	// A repo whose name or visibility changes is planned again.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /orgs/{org}/imports/{import_id} (the `UpdateImport` operationId).
+	UpdateImportWithBodyWithResponse(ctx context.Context, org OrgParam, importId ImportParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateImportResponse, error)
+
+	// UpdateImportWithResponse Change an import that hasn't started
+	//
+	// A repo whose name or visibility changes is planned again.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /orgs/{org}/imports/{import_id} (the `UpdateImport` operationId).
+	UpdateImportWithResponse(ctx context.Context, org OrgParam, importId ImportParam, body UpdateImportJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateImportResponse, error)
+
+	// CancelImportWithResponse Cancel an import
+	//
+	// Repos that aren't open yet are deleted. Those finished stay.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /orgs/{org}/imports/{import_id}/cancel (the `CancelImport` operationId).
+	CancelImportWithResponse(ctx context.Context, org OrgParam, importId ImportParam, reqEditors ...RequestEditorFn) (*CancelImportResponse, error)
+
+	// FinishImportWithResponse Open the repos that have arrived
+	//
+	// From then on they are ordinary repos, and there is no more syncing.
+	// 409 while any is still arriving. Any that failed stay behind, to be
+	// started again or cancelled.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /orgs/{org}/imports/{import_id}/finish (the `FinishImport` operationId).
+	FinishImportWithResponse(ctx context.Context, org OrgParam, importId ImportParam, reqEditors ...RequestEditorFn) (*FinishImportResponse, error)
+
+	// StartImportWithResponse Start an import, or try its failed repos again
+	//
+	// The repos arrive closed: only those who may run the org's imports see
+	// them, and nothing is announced. 409 while a plan has errors, or finds
+	// LFS files that nobody has accepted losing.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /orgs/{org}/imports/{import_id}/start (the `StartImport` operationId).
+	StartImportWithResponse(ctx context.Context, org OrgParam, importId ImportParam, reqEditors ...RequestEditorFn) (*StartImportResponse, error)
+
+	// SyncImportWithResponse Fetch what has changed at the source since
+	//
+	// For repos that have arrived. Branches and tags deleted there are deleted
+	// here too. Not once the import has finished.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /orgs/{org}/imports/{import_id}/sync (the `SyncImport` operationId).
+	SyncImportWithResponse(ctx context.Context, org OrgParam, importId ImportParam, reqEditors ...RequestEditorFn) (*SyncImportResponse, error)
 
 	// ListOrgMembersWithResponse List an org's members
 	//
@@ -53969,6 +56189,530 @@ func (r UpdateEnterpriseIdentityProviderResponse) ContentType() string {
 	return ""
 }
 
+type ListImportConnectionsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ImportConnectionPage
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListImportConnectionsResponse) GetJSON200() *ImportConnectionPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListImportConnectionsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListImportConnectionsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListImportConnectionsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListImportConnectionsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListImportConnectionsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListImportConnectionsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreateImportConnectionResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *ImportConnection
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ErrorResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateImportConnectionResponse) GetJSON201() *ImportConnection {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r CreateImportConnectionResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r CreateImportConnectionResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r CreateImportConnectionResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r CreateImportConnectionResponse) GetApplicationproblemJSON503() *ErrorResponse {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CreateImportConnectionResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateImportConnectionResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateImportConnectionResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateImportConnectionResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateImportConnectionResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeleteImportConnectionResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DeleteImportConnectionResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r DeleteImportConnectionResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DeleteImportConnectionResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteImportConnectionResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteImportConnectionResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteImportConnectionResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteImportConnectionResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetImportConnectionResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ImportConnection
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetImportConnectionResponse) GetJSON200() *ImportConnection {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetImportConnectionResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetImportConnectionResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetImportConnectionResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetImportConnectionResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetImportConnectionResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetImportConnectionResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UpdateImportConnectionResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ImportConnection
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ErrorResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r UpdateImportConnectionResponse) GetJSON200() *ImportConnection {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r UpdateImportConnectionResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r UpdateImportConnectionResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r UpdateImportConnectionResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r UpdateImportConnectionResponse) GetApplicationproblemJSON503() *ErrorResponse {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r UpdateImportConnectionResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r UpdateImportConnectionResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdateImportConnectionResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdateImportConnectionResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UpdateImportConnectionResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type TestImportConnectionResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ImportConnectionTest
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ErrorResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r TestImportConnectionResponse) GetJSON200() *ImportConnectionTest {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r TestImportConnectionResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r TestImportConnectionResponse) GetApplicationproblemJSON503() *ErrorResponse {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r TestImportConnectionResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r TestImportConnectionResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r TestImportConnectionResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r TestImportConnectionResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r TestImportConnectionResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type StartGithubAppResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *GithubAppRegistration
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ErrorResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r StartGithubAppResponse) GetJSON200() *GithubAppRegistration {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r StartGithubAppResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r StartGithubAppResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r StartGithubAppResponse) GetApplicationproblemJSON503() *ErrorResponse {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r StartGithubAppResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r StartGithubAppResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r StartGithubAppResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r StartGithubAppResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r StartGithubAppResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type FinishGithubAppResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *ImportConnection
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ErrorResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r FinishGithubAppResponse) GetJSON201() *ImportConnection {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r FinishGithubAppResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r FinishGithubAppResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r FinishGithubAppResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r FinishGithubAppResponse) GetApplicationproblemJSON503() *ErrorResponse {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r FinishGithubAppResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r FinishGithubAppResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r FinishGithubAppResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r FinishGithubAppResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r FinishGithubAppResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListLegalHoldsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -58664,6 +61408,654 @@ func (r ListOrgIdpGroupsResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r ListOrgIdpGroupsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListOrgImportConnectionsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *OrgImportConnectionPage
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListOrgImportConnectionsResponse) GetJSON200() *OrgImportConnectionPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListOrgImportConnectionsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListOrgImportConnectionsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListOrgImportConnectionsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListOrgImportConnectionsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListOrgImportConnectionsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListOrgImportConnectionsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListImportSourcesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ImportSourcePage
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ErrorResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListImportSourcesResponse) GetJSON200() *ImportSourcePage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ListImportSourcesResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListImportSourcesResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r ListImportSourcesResponse) GetApplicationproblemJSON503() *ErrorResponse {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListImportSourcesResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListImportSourcesResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListImportSourcesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListImportSourcesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListImportSourcesResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListImportsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ImportPage
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListImportsResponse) GetJSON200() *ImportPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ListImportsResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListImportsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListImportsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListImportsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListImportsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListImportsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListImportsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreateImportResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *Import
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateImportResponse) GetJSON201() *Import {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r CreateImportResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r CreateImportResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CreateImportResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateImportResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateImportResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateImportResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateImportResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetImportResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Import
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetImportResponse) GetJSON200() *Import {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetImportResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetImportResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetImportResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetImportResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetImportResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetImportResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UpdateImportResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Import
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r UpdateImportResponse) GetJSON200() *Import {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r UpdateImportResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r UpdateImportResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r UpdateImportResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r UpdateImportResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r UpdateImportResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdateImportResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdateImportResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UpdateImportResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CancelImportResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Import
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ErrorResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r CancelImportResponse) GetJSON200() *Import {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r CancelImportResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r CancelImportResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r CancelImportResponse) GetApplicationproblemJSON503() *ErrorResponse {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CancelImportResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CancelImportResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CancelImportResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CancelImportResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CancelImportResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type FinishImportResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Import
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ErrorResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r FinishImportResponse) GetJSON200() *Import {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r FinishImportResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r FinishImportResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r FinishImportResponse) GetApplicationproblemJSON503() *ErrorResponse {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r FinishImportResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r FinishImportResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r FinishImportResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r FinishImportResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r FinishImportResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type StartImportResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Import
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ErrorResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r StartImportResponse) GetJSON200() *Import {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r StartImportResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r StartImportResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r StartImportResponse) GetApplicationproblemJSON503() *ErrorResponse {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r StartImportResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r StartImportResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r StartImportResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r StartImportResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r StartImportResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type SyncImportResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Import
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ErrorResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SyncImportResponse) GetJSON200() *Import {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r SyncImportResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r SyncImportResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r SyncImportResponse) GetApplicationproblemJSON503() *ErrorResponse {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r SyncImportResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r SyncImportResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SyncImportResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SyncImportResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SyncImportResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -75171,6 +78563,199 @@ func (c *ClientWithResponses) UpdateEnterpriseIdentityProviderWithResponse(ctx c
 	return ParseUpdateEnterpriseIdentityProviderResponse(rsp)
 }
 
+// ListImportConnectionsWithResponse List the enterprise's connections to other forges
+//
+// Never their secrets.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /enterprises/{enterprise}/import-connections (the `ListImportConnections` operationId).
+func (c *ClientWithResponses) ListImportConnectionsWithResponse(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*ListImportConnectionsResponse, error) {
+	rsp, err := c.ListImportConnections(ctx, enterprise, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListImportConnectionsResponse(rsp)
+}
+
+// CreateImportConnectionWithBodyWithResponse Connect another forge
+//
+// With a GitHub App that exists already, or an access token. It is tried
+// first, and 400 when the forge refuses it. The secret is sealed in the
+// server's secret store and never read back: 503 without one.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /enterprises/{enterprise}/import-connections (the `CreateImportConnection` operationId).
+func (c *ClientWithResponses) CreateImportConnectionWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateImportConnectionResponse, error) {
+	rsp, err := c.CreateImportConnectionWithBody(ctx, enterprise, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateImportConnectionResponse(rsp)
+}
+
+// CreateImportConnectionWithResponse Connect another forge
+//
+// With a GitHub App that exists already, or an access token. It is tried
+// first, and 400 when the forge refuses it. The secret is sealed in the
+// server's secret store and never read back: 503 without one.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /enterprises/{enterprise}/import-connections (the `CreateImportConnection` operationId).
+func (c *ClientWithResponses) CreateImportConnectionWithResponse(ctx context.Context, enterprise EnterpriseParam, body CreateImportConnectionJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateImportConnectionResponse, error) {
+	rsp, err := c.CreateImportConnection(ctx, enterprise, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateImportConnectionResponse(rsp)
+}
+
+// DeleteImportConnectionWithResponse Delete a connection
+//
+// 409 while an import that isn't over uses it. The App or token itself
+// is removed on the other forge, which this can't do.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /enterprises/{enterprise}/import-connections/{connection_id} (the `DeleteImportConnection` operationId).
+func (c *ClientWithResponses) DeleteImportConnectionWithResponse(ctx context.Context, enterprise EnterpriseParam, connectionId ImportConnectionParam, reqEditors ...RequestEditorFn) (*DeleteImportConnectionResponse, error) {
+	rsp, err := c.DeleteImportConnection(ctx, enterprise, connectionId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteImportConnectionResponse(rsp)
+}
+
+// GetImportConnectionWithResponse Get a connection
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /enterprises/{enterprise}/import-connections/{connection_id} (the `GetImportConnection` operationId).
+func (c *ClientWithResponses) GetImportConnectionWithResponse(ctx context.Context, enterprise EnterpriseParam, connectionId ImportConnectionParam, reqEditors ...RequestEditorFn) (*GetImportConnectionResponse, error) {
+	rsp, err := c.GetImportConnection(ctx, enterprise, connectionId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetImportConnectionResponse(rsp)
+}
+
+// UpdateImportConnectionWithBodyWithResponse Change a connection
+//
+// Its name, the orgs that may use it, or its secret, which is tried first.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /enterprises/{enterprise}/import-connections/{connection_id} (the `UpdateImportConnection` operationId).
+func (c *ClientWithResponses) UpdateImportConnectionWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, connectionId ImportConnectionParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateImportConnectionResponse, error) {
+	rsp, err := c.UpdateImportConnectionWithBody(ctx, enterprise, connectionId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateImportConnectionResponse(rsp)
+}
+
+// UpdateImportConnectionWithResponse Change a connection
+//
+// Its name, the orgs that may use it, or its secret, which is tried first.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /enterprises/{enterprise}/import-connections/{connection_id} (the `UpdateImportConnection` operationId).
+func (c *ClientWithResponses) UpdateImportConnectionWithResponse(ctx context.Context, enterprise EnterpriseParam, connectionId ImportConnectionParam, body UpdateImportConnectionJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateImportConnectionResponse, error) {
+	rsp, err := c.UpdateImportConnection(ctx, enterprise, connectionId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateImportConnectionResponse(rsp)
+}
+
+// TestImportConnectionWithResponse Try a connection
+//
+// Signs in with it now, and says what it can read.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /enterprises/{enterprise}/import-connections/{connection_id}/test (the `TestImportConnection` operationId).
+func (c *ClientWithResponses) TestImportConnectionWithResponse(ctx context.Context, enterprise EnterpriseParam, connectionId ImportConnectionParam, reqEditors ...RequestEditorFn) (*TestImportConnectionResponse, error) {
+	rsp, err := c.TestImportConnection(ctx, enterprise, connectionId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseTestImportConnectionResponse(rsp)
+}
+
+// StartGithubAppWithBodyWithResponse Begin registering a GitHub App
+//
+// Gives a form for the browser to post to GitHub, which asks the person
+// to confirm and sends them back with a code and the state, for
+// finishGithubApp. Only the session that began can finish, once, within
+// the hour. The App may only read.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /enterprises/{enterprise}/import-github-app (the `StartGithubApp` operationId).
+func (c *ClientWithResponses) StartGithubAppWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*StartGithubAppResponse, error) {
+	rsp, err := c.StartGithubAppWithBody(ctx, enterprise, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseStartGithubAppResponse(rsp)
+}
+
+// StartGithubAppWithResponse Begin registering a GitHub App
+//
+// Gives a form for the browser to post to GitHub, which asks the person
+// to confirm and sends them back with a code and the state, for
+// finishGithubApp. Only the session that began can finish, once, within
+// the hour. The App may only read.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /enterprises/{enterprise}/import-github-app (the `StartGithubApp` operationId).
+func (c *ClientWithResponses) StartGithubAppWithResponse(ctx context.Context, enterprise EnterpriseParam, body StartGithubAppJSONRequestBody, reqEditors ...RequestEditorFn) (*StartGithubAppResponse, error) {
+	rsp, err := c.StartGithubApp(ctx, enterprise, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseStartGithubAppResponse(rsp)
+}
+
+// FinishGithubAppWithBodyWithResponse Finish registering a GitHub App
+//
+// Exchanges the code for the App's id and private key, seals the key, and
+// makes a connection. No org may use it until it is given to them, and it
+// reads nothing until it is installed.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /enterprises/{enterprise}/import-github-app/finish (the `FinishGithubApp` operationId).
+func (c *ClientWithResponses) FinishGithubAppWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*FinishGithubAppResponse, error) {
+	rsp, err := c.FinishGithubAppWithBody(ctx, enterprise, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseFinishGithubAppResponse(rsp)
+}
+
+// FinishGithubAppWithResponse Finish registering a GitHub App
+//
+// Exchanges the code for the App's id and private key, seals the key, and
+// makes a connection. No org may use it until it is given to them, and it
+// reads nothing until it is installed.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /enterprises/{enterprise}/import-github-app/finish (the `FinishGithubApp` operationId).
+func (c *ClientWithResponses) FinishGithubAppWithResponse(ctx context.Context, enterprise EnterpriseParam, body FinishGithubAppJSONRequestBody, reqEditors ...RequestEditorFn) (*FinishGithubAppResponse, error) {
+	rsp, err := c.FinishGithubApp(ctx, enterprise, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseFinishGithubAppResponse(rsp)
+}
+
 // ListLegalHoldsWithResponse List the enterprise's legal holds
 //
 // Returns a wrapper object for the known response body format(s).
@@ -76852,6 +80437,187 @@ func (c *ClientWithResponses) ListOrgIdpGroupsWithResponse(ctx context.Context, 
 		return nil, err
 	}
 	return ParseListOrgIdpGroupsResponse(rsp)
+}
+
+// ListOrgImportConnectionsWithResponse List the connections the org may import through
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /orgs/{org}/import-connections (the `ListOrgImportConnections` operationId).
+func (c *ClientWithResponses) ListOrgImportConnectionsWithResponse(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*ListOrgImportConnectionsResponse, error) {
+	rsp, err := c.ListOrgImportConnections(ctx, org, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListOrgImportConnectionsResponse(rsp)
+}
+
+// ListImportSourcesWithResponse List the repositories a connection can read
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /orgs/{org}/import-connections/{connection_id}/repos (the `ListImportSources` operationId).
+func (c *ClientWithResponses) ListImportSourcesWithResponse(ctx context.Context, org OrgParam, connectionId ImportConnectionParam, params *ListImportSourcesParams, reqEditors ...RequestEditorFn) (*ListImportSourcesResponse, error) {
+	rsp, err := c.ListImportSources(ctx, org, connectionId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListImportSourcesResponse(rsp)
+}
+
+// ListImportsWithResponse List the org's imports
+//
+// Newest first, without their repos.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /orgs/{org}/imports (the `ListImports` operationId).
+func (c *ClientWithResponses) ListImportsWithResponse(ctx context.Context, org OrgParam, params *ListImportsParams, reqEditors ...RequestEditorFn) (*ListImportsResponse, error) {
+	rsp, err := c.ListImports(ctx, org, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListImportsResponse(rsp)
+}
+
+// CreateImportWithBodyWithResponse Plan an import
+//
+// Finds out what each repo would bring, and what stands in the way.
+// Nothing is imported until startImport.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /orgs/{org}/imports (the `CreateImport` operationId).
+func (c *ClientWithResponses) CreateImportWithBodyWithResponse(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateImportResponse, error) {
+	rsp, err := c.CreateImportWithBody(ctx, org, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateImportResponse(rsp)
+}
+
+// CreateImportWithResponse Plan an import
+//
+// Finds out what each repo would bring, and what stands in the way.
+// Nothing is imported until startImport.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /orgs/{org}/imports (the `CreateImport` operationId).
+func (c *ClientWithResponses) CreateImportWithResponse(ctx context.Context, org OrgParam, body CreateImportJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateImportResponse, error) {
+	rsp, err := c.CreateImport(ctx, org, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateImportResponse(rsp)
+}
+
+// GetImportWithResponse Get an import, with its repos
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /orgs/{org}/imports/{import_id} (the `GetImport` operationId).
+func (c *ClientWithResponses) GetImportWithResponse(ctx context.Context, org OrgParam, importId ImportParam, reqEditors ...RequestEditorFn) (*GetImportResponse, error) {
+	rsp, err := c.GetImport(ctx, org, importId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetImportResponse(rsp)
+}
+
+// UpdateImportWithBodyWithResponse Change an import that hasn't started
+//
+// A repo whose name or visibility changes is planned again.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /orgs/{org}/imports/{import_id} (the `UpdateImport` operationId).
+func (c *ClientWithResponses) UpdateImportWithBodyWithResponse(ctx context.Context, org OrgParam, importId ImportParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateImportResponse, error) {
+	rsp, err := c.UpdateImportWithBody(ctx, org, importId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateImportResponse(rsp)
+}
+
+// UpdateImportWithResponse Change an import that hasn't started
+//
+// A repo whose name or visibility changes is planned again.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /orgs/{org}/imports/{import_id} (the `UpdateImport` operationId).
+func (c *ClientWithResponses) UpdateImportWithResponse(ctx context.Context, org OrgParam, importId ImportParam, body UpdateImportJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateImportResponse, error) {
+	rsp, err := c.UpdateImport(ctx, org, importId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateImportResponse(rsp)
+}
+
+// CancelImportWithResponse Cancel an import
+//
+// Repos that aren't open yet are deleted. Those finished stay.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /orgs/{org}/imports/{import_id}/cancel (the `CancelImport` operationId).
+func (c *ClientWithResponses) CancelImportWithResponse(ctx context.Context, org OrgParam, importId ImportParam, reqEditors ...RequestEditorFn) (*CancelImportResponse, error) {
+	rsp, err := c.CancelImport(ctx, org, importId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCancelImportResponse(rsp)
+}
+
+// FinishImportWithResponse Open the repos that have arrived
+//
+// From then on they are ordinary repos, and there is no more syncing.
+// 409 while any is still arriving. Any that failed stay behind, to be
+// started again or cancelled.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /orgs/{org}/imports/{import_id}/finish (the `FinishImport` operationId).
+func (c *ClientWithResponses) FinishImportWithResponse(ctx context.Context, org OrgParam, importId ImportParam, reqEditors ...RequestEditorFn) (*FinishImportResponse, error) {
+	rsp, err := c.FinishImport(ctx, org, importId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseFinishImportResponse(rsp)
+}
+
+// StartImportWithResponse Start an import, or try its failed repos again
+//
+// The repos arrive closed: only those who may run the org's imports see
+// them, and nothing is announced. 409 while a plan has errors, or finds
+// LFS files that nobody has accepted losing.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /orgs/{org}/imports/{import_id}/start (the `StartImport` operationId).
+func (c *ClientWithResponses) StartImportWithResponse(ctx context.Context, org OrgParam, importId ImportParam, reqEditors ...RequestEditorFn) (*StartImportResponse, error) {
+	rsp, err := c.StartImport(ctx, org, importId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseStartImportResponse(rsp)
+}
+
+// SyncImportWithResponse Fetch what has changed at the source since
+//
+// For repos that have arrived. Branches and tags deleted there are deleted
+// here too. Not once the import has finished.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /orgs/{org}/imports/{import_id}/sync (the `SyncImport` operationId).
+func (c *ClientWithResponses) SyncImportWithResponse(ctx context.Context, org OrgParam, importId ImportParam, reqEditors ...RequestEditorFn) (*SyncImportResponse, error) {
+	rsp, err := c.SyncImport(ctx, org, importId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSyncImportResponse(rsp)
 }
 
 // ListOrgMembersWithResponse List an org's members
@@ -83461,6 +87227,413 @@ func ParseUpdateEnterpriseIdentityProviderResponse(rsp *http.Response) (*UpdateE
 	return response, nil
 }
 
+// ParseListImportConnectionsResponse parses an HTTP response from a ListImportConnectionsWithResponse call
+func ParseListImportConnectionsResponse(rsp *http.Response) (*ListImportConnectionsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListImportConnectionsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ImportConnectionPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateImportConnectionResponse parses an HTTP response from a CreateImportConnectionWithResponse call
+func ParseCreateImportConnectionResponse(rsp *http.Response) (*CreateImportConnectionResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateImportConnectionResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest ImportConnection
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteImportConnectionResponse parses an HTTP response from a DeleteImportConnectionWithResponse call
+func ParseDeleteImportConnectionResponse(rsp *http.Response) (*DeleteImportConnectionResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteImportConnectionResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetImportConnectionResponse parses an HTTP response from a GetImportConnectionWithResponse call
+func ParseGetImportConnectionResponse(rsp *http.Response) (*GetImportConnectionResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetImportConnectionResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ImportConnection
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUpdateImportConnectionResponse parses an HTTP response from a UpdateImportConnectionWithResponse call
+func ParseUpdateImportConnectionResponse(rsp *http.Response) (*UpdateImportConnectionResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdateImportConnectionResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ImportConnection
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseTestImportConnectionResponse parses an HTTP response from a TestImportConnectionWithResponse call
+func ParseTestImportConnectionResponse(rsp *http.Response) (*TestImportConnectionResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &TestImportConnectionResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ImportConnectionTest
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseStartGithubAppResponse parses an HTTP response from a StartGithubAppWithResponse call
+func ParseStartGithubAppResponse(rsp *http.Response) (*StartGithubAppResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &StartGithubAppResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest GithubAppRegistration
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseFinishGithubAppResponse parses an HTTP response from a FinishGithubAppWithResponse call
+func ParseFinishGithubAppResponse(rsp *http.Response) (*FinishGithubAppResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &FinishGithubAppResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest ImportConnection
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseListLegalHoldsResponse parses an HTTP response from a ListLegalHoldsWithResponse call
 func ParseListLegalHoldsResponse(rsp *http.Response) (*ListLegalHoldsResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -87018,6 +91191,504 @@ func ParseListOrgIdpGroupsResponse(rsp *http.Response) (*ListOrgIdpGroupsRespons
 			return nil, err
 		}
 		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListOrgImportConnectionsResponse parses an HTTP response from a ListOrgImportConnectionsWithResponse call
+func ParseListOrgImportConnectionsResponse(rsp *http.Response) (*ListOrgImportConnectionsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListOrgImportConnectionsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest OrgImportConnectionPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListImportSourcesResponse parses an HTTP response from a ListImportSourcesWithResponse call
+func ParseListImportSourcesResponse(rsp *http.Response) (*ListImportSourcesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListImportSourcesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ImportSourcePage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListImportsResponse parses an HTTP response from a ListImportsWithResponse call
+func ParseListImportsResponse(rsp *http.Response) (*ListImportsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListImportsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ImportPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateImportResponse parses an HTTP response from a CreateImportWithResponse call
+func ParseCreateImportResponse(rsp *http.Response) (*CreateImportResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateImportResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest Import
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetImportResponse parses an HTTP response from a GetImportWithResponse call
+func ParseGetImportResponse(rsp *http.Response) (*GetImportResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetImportResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Import
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUpdateImportResponse parses an HTTP response from a UpdateImportWithResponse call
+func ParseUpdateImportResponse(rsp *http.Response) (*UpdateImportResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdateImportResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Import
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCancelImportResponse parses an HTTP response from a CancelImportWithResponse call
+func ParseCancelImportResponse(rsp *http.Response) (*CancelImportResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CancelImportResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Import
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseFinishImportResponse parses an HTTP response from a FinishImportWithResponse call
+func ParseFinishImportResponse(rsp *http.Response) (*FinishImportResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &FinishImportResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Import
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseStartImportResponse parses an HTTP response from a StartImportWithResponse call
+func ParseStartImportResponse(rsp *http.Response) (*StartImportResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &StartImportResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Import
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSyncImportResponse parses an HTTP response from a SyncImportWithResponse call
+func ParseSyncImportResponse(rsp *http.Response) (*SyncImportResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SyncImportResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Import
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest ErrorResponse

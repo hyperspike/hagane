@@ -1,0 +1,254 @@
+ImportSourceKind:
+  type: string
+  enum: [github]
+  x-enum-varnames: [ImportSourceGithub]
+ImportAuth:
+  type: string
+  enum: [app, token]
+  x-enum-varnames: [ImportAuthApp, ImportAuthToken]
+  description: 'app is a GitHub App, which acts as itself with read permissions; token is a person''s access token.'
+ImportConnection:
+  type: object
+  required: [id, name, kind, host, auth, account, orgs, created_at, checked_at, problem, in_use]
+  properties:
+    id: {type: string, format: uuid}
+    name: {type: string}
+    kind: {$ref: '../openapi.yaml#/components/schemas/ImportSourceKind'}
+    host: {type: string, description: 'The forge''s address, such as https://github.com.'}
+    auth: {$ref: '../openapi.yaml#/components/schemas/ImportAuth'}
+    account: {type: string, description: 'Whose it is there: the App''s owner, or the token''s person.'}
+    app_id: {type: integer, format: int64}
+    app_url: {type: string, description: 'The App''s page, where it is installed and, once done with, removed.'}
+    orgs: {type: array, items: {type: string}, description: 'The orgs that may import through it.'}
+    created_at: {type: string, format: date-time}
+    expires_at: {type: string, format: date-time, x-go-type-skip-optional-pointer: false, description: 'When its token expires, if the forge says.'}
+    checked_at: {type: string, format: date-time}
+    last_used_at: {type: string, format: date-time, x-go-type-skip-optional-pointer: false}
+    problem: {type: string, description: 'What the last check found wrong; "" for nothing. It is checked daily.'}
+    in_use: {type: boolean, description: 'An import that isn''t over uses it, so it can''t be deleted.'}
+ImportConnectionPage:
+  type: object
+  required: [items]
+  properties:
+    items: {type: array, items: {$ref: '../openapi.yaml#/components/schemas/ImportConnection'}}
+CreateImportConnection:
+  type: object
+  required: [name, auth]
+  properties:
+    name: {type: string, minLength: 1, maxLength: 100}
+    kind: {$ref: '../openapi.yaml#/components/schemas/ImportSourceKind'}
+    host: {type: string, maxLength: 300, description: 'An https address; https://github.com by default.'}
+    auth: {$ref: '../openapi.yaml#/components/schemas/ImportAuth'}
+    app_id: {type: integer, format: int64, minimum: 1, description: 'For auth app: an App that exists already.'}
+    private_key: {type: string, writeOnly: true, maxLength: 20000, description: 'For auth app: its private key, in PEM form.'}
+    token: {type: string, writeOnly: true, maxLength: 1000, description: 'For auth token.'}
+    orgs: {type: array, maxItems: 200, items: {type: string, maxLength: 39}}
+UpdateImportConnection:
+  type: object
+  minProperties: 1
+  properties:
+    name: {type: string, minLength: 1, maxLength: 100, x-go-type-skip-optional-pointer: false}
+    orgs: {type: array, maxItems: 200, items: {type: string, maxLength: 39}, x-go-type-skip-optional-pointer: false}
+    private_key: {type: string, minLength: 1, writeOnly: true, maxLength: 20000, x-go-type-skip-optional-pointer: false, description: 'A new key of the same App.'}
+    token: {type: string, minLength: 1, writeOnly: true, maxLength: 1000, x-go-type-skip-optional-pointer: false}
+ImportConnectionTest:
+  type: object
+  required: [problem, account, installations]
+  properties:
+    problem: {type: string, description: 'Why it doesn''t work; "" when it does.'}
+    account: {type: string}
+    install_url: {type: string, description: 'For an App: where to install it.'}
+    installations:
+      type: array
+      description: 'For an App: where it is installed. None means it can read nothing yet.'
+      items: {$ref: '../openapi.yaml#/components/schemas/ImportInstallation'}
+ImportInstallation:
+  type: object
+  required: [account, all_repos, suspended, missing_permissions, url]
+  properties:
+    account: {type: string}
+    all_repos: {type: boolean, description: 'Every repo of the account''s, and not only chosen ones.'}
+    suspended: {type: boolean}
+    missing_permissions: {type: array, items: {type: string}, description: 'What importing needs and it wasn''t given.'}
+    url: {type: string}
+StartGithubApp:
+  type: object
+  required: [name, organization]
+  properties:
+    name: {type: string, minLength: 1, maxLength: 34, description: 'The App''s name on GitHub, and the connection''s here.'}
+    organization: {type: string, minLength: 1, maxLength: 39, description: 'The GitHub organization that will own it.'}
+    host: {type: string, maxLength: 300, description: 'Only https://github.com, the default: this page may send a form nowhere else.'}
+    optional_permissions:
+      type: array
+      maxItems: 2
+      items: {type: string, enum: [administration, members]}
+GithubAppRegistration:
+  type: object
+  required: [action, manifest]
+  properties:
+    action: {type: string, description: 'Where the browser posts a form with one field, manifest.'}
+    manifest: {type: string}
+FinishGithubApp:
+  type: object
+  required: [code, state]
+  properties:
+    code: {type: string, minLength: 1, maxLength: 200}
+    state: {type: string, minLength: 1, maxLength: 200}
+OrgImportConnection:
+  type: object
+  required: [id, name, kind, host, account, problem]
+  properties:
+    id: {type: string, format: uuid}
+    name: {type: string}
+    kind: {$ref: '../openapi.yaml#/components/schemas/ImportSourceKind'}
+    host: {type: string}
+    account: {type: string}
+    problem: {type: string}
+OrgImportConnectionPage:
+  type: object
+  required: [items]
+  properties:
+    items: {type: array, items: {$ref: '../openapi.yaml#/components/schemas/OrgImportConnection'}}
+ImportSource:
+  type: object
+  required: [source, name, description, private, archived, fork, size_kib]
+  properties:
+    source: {type: string, description: 'owner/name there.'}
+    name: {type: string}
+    description: {type: string}
+    private: {type: boolean}
+    archived: {type: boolean}
+    fork: {type: boolean}
+    size_kib: {type: integer, format: int64, description: 'About what it takes there.'}
+ImportSourcePage:
+  type: object
+  required: [items]
+  properties:
+    items: {type: array, items: {$ref: '../openapi.yaml#/components/schemas/ImportSource'}}
+    next_cursor: {type: string}
+ImportState:
+  type: string
+  enum: [planning, planned, importing, imported, finished, cancelled]
+  x-enum-varnames: [ImportStatePlanning, ImportStatePlanned, ImportStateImporting, ImportStateImported, ImportStateFinished, ImportStateCancelled]
+  description: |
+    planning: what each repo will bring is being found out. planned: it
+    can start. importing: repos are arriving. imported: none are any
+    more; those that arrived are closed until the import is finished, and
+    any that failed can be started again. finished: they are open.
+ImportRepoState:
+  type: string
+  enum: [planning, planned, importing, imported, failed, finished, cancelled]
+  x-enum-varnames: [ImportRepoStatePlanning, ImportRepoStatePlanned, ImportRepoStateImporting, ImportRepoStateImported, ImportRepoStateFailed, ImportRepoStateFinished, ImportRepoStateCancelled]
+ImportPhase:
+  type: string
+  enum: [repo, git, scan]
+  x-enum-varnames: [ImportPhaseRepo, ImportPhaseGit, ImportPhaseScan]
+  description: 'Making the repo, fetching its history, and scanning that for secrets.'
+ImportNote:
+  type: object
+  required: [level, code, message]
+  properties:
+    level:
+      type: string
+      enum: [error, warning, info]
+      x-enum-varnames: [ImportNoteError, ImportNoteWarning, ImportNoteInfo]
+      description: 'An error keeps the import from starting.'
+    code: {type: string}
+    message: {type: string}
+ImportRefCount:
+  type: object
+  required: [source, arrived, missing]
+  properties:
+    source: {type: integer}
+    arrived: {type: integer}
+    missing: {type: array, items: {type: string}, description: 'Up to 20 names of those that are there and not here.'}
+ImportFinding:
+  type: object
+  required: [rule, category, findings]
+  properties:
+    rule: {type: string}
+    category: {type: string}
+    findings: {type: integer, format: int64}
+ImportReport:
+  type: object
+  properties:
+    branches: {allOf: [{$ref: '../openapi.yaml#/components/schemas/ImportRefCount'}], x-go-type-skip-optional-pointer: false}
+    tags: {allOf: [{$ref: '../openapi.yaml#/components/schemas/ImportRefCount'}], x-go-type-skip-optional-pointer: false}
+    secrets: {type: integer, format: int64, x-go-type-skip-optional-pointer: false, description: 'Secrets found in the history. They are recorded, and don''t stop the import.'}
+    secret_rules: {type: array, items: {$ref: '../openapi.yaml#/components/schemas/ImportFinding'}}
+ImportRepo:
+  type: object
+  required: [id, source, name, visibility, state, phase, description, default_branch, plan, report, problem, updated_at]
+  properties:
+    id: {type: string, format: uuid}
+    source: {type: string}
+    name: {type: string, description: 'Its name here.'}
+    visibility: {$ref: '../openapi.yaml#/components/schemas/Visibility'}
+    state: {$ref: '../openapi.yaml#/components/schemas/ImportRepoState'}
+    phase: {$ref: '../openapi.yaml#/components/schemas/ImportPhase'}
+    description: {type: string}
+    default_branch: {type: string}
+    plan: {type: array, items: {$ref: '../openapi.yaml#/components/schemas/ImportNote'}, description: 'What the plan found.'}
+    report: {$ref: '../openapi.yaml#/components/schemas/ImportReport'}
+    problem: {type: string, description: 'Why it failed, or why it is waiting to be tried again.'}
+    retry_at: {type: string, format: date-time, x-go-type-skip-optional-pointer: false}
+    updated_at: {type: string, format: date-time}
+Import:
+  type: object
+  required: [id, connection, kind, host, state, accept_missing_lfs, created_at, repo_count, done_count, failed_count]
+  properties:
+    id: {type: string, format: uuid}
+    connection: {type: string, description: 'The connection''s name; "" once it is deleted.'}
+    kind: {$ref: '../openapi.yaml#/components/schemas/ImportSourceKind'}
+    host: {type: string}
+    state: {$ref: '../openapi.yaml#/components/schemas/ImportState'}
+    accept_missing_lfs: {type: boolean, description: 'Repos whose LFS files won''t come over are accepted without them.'}
+    created_by: {$ref: '../openapi.yaml#/components/schemas/PrincipalRef'}
+    created_at: {type: string, format: date-time}
+    started_at: {type: string, format: date-time, x-go-type-skip-optional-pointer: false}
+    finished_at: {type: string, format: date-time, x-go-type-skip-optional-pointer: false}
+    cancelled_at: {type: string, format: date-time, x-go-type-skip-optional-pointer: false}
+    repo_count: {type: integer}
+    done_count: {type: integer}
+    failed_count: {type: integer}
+    repos: {type: array, items: {$ref: '../openapi.yaml#/components/schemas/ImportRepo'}, description: 'Not in a list.'}
+ImportPage:
+  type: object
+  required: [items]
+  properties:
+    items: {type: array, items: {$ref: '../openapi.yaml#/components/schemas/Import'}}
+    next_cursor: {type: string}
+CreateImport:
+  type: object
+  required: [connection_id, repos]
+  properties:
+    connection_id: {type: string, format: uuid}
+    repos:
+      type: array
+      minItems: 1
+      maxItems: 100
+      items: {$ref: '../openapi.yaml#/components/schemas/CreateImportRepo'}
+CreateImportRepo:
+  type: object
+  required: [source]
+  properties:
+    source: {type: string, pattern: '^[A-Za-z0-9._-]{1,100}/[A-Za-z0-9._-]{1,100}$'}
+    name: {type: string, pattern: '^[A-Za-z0-9._-]{1,100}$', description: 'The source''s own by default.'}
+    visibility: {allOf: [{$ref: '../openapi.yaml#/components/schemas/Visibility'}], description: 'private by default.'}
+UpdateImport:
+  type: object
+  minProperties: 1
+  properties:
+    accept_missing_lfs: {type: boolean, x-go-type-skip-optional-pointer: false}
+    repos:
+      type: array
+      maxItems: 100
+      items: {$ref: '../openapi.yaml#/components/schemas/ImportRepoChange'}
+      x-go-type-skip-optional-pointer: false
+ImportRepoChange:
+  type: object
+  required: [id]
+  properties:
+    id: {type: string, format: uuid}
+    name: {type: string, pattern: '^[A-Za-z0-9._-]{1,100}$', x-go-type-skip-optional-pointer: false}
+    visibility: {allOf: [{$ref: '../openapi.yaml#/components/schemas/Visibility'}], x-go-type-skip-optional-pointer: false}

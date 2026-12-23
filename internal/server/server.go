@@ -23,6 +23,7 @@ import (
 
 	"github.com/hyperspike/hagane/internal/api"
 	"github.com/hyperspike/hagane/internal/blobstore"
+	"github.com/hyperspike/hagane/internal/egress"
 	"github.com/hyperspike/hagane/internal/issuer"
 	"github.com/hyperspike/hagane/internal/mail"
 	"github.com/hyperspike/hagane/internal/search"
@@ -63,6 +64,7 @@ type Server struct {
 	search search.Backend
 	// issueSem finds issues by meaning; none when nil.
 	issueSem IssueSemantic
+	imports  ImportOptions
 }
 
 // Options configure a Server.
@@ -105,13 +107,15 @@ type Options struct {
 	// IssueIndex answers issue searches in place of Postgres, which still
 	// answers any it can't (internal/searchidx).
 	IssueIndex search.IssueIndex
+	// Import is how other forges are reached to import from.
+	Import ImportOptions
 }
 
 // NewServer returns a server on a store (connected as hagane_app) and gitdb.
 func NewServer(st *store.Store, git Git, opts Options) *Server {
 	s := &Server{store: st, git: git, clock: opts.Now, issuer: opts.Issuer, spiffe: opts.SPIFFE, seal: opts.Secrets, gitURL: strings.TrimSuffix(opts.GitURL, "/"),
 		sshURL:  strings.TrimSuffix(opts.GitSSHURL, "/"),
-		baseURL: strings.TrimSuffix(opts.BaseURL, "/"), blobs: opts.Blobs, mail: opts.Mail, graph: opts.Graph, issueSem: opts.IssueSemantic}
+		baseURL: strings.TrimSuffix(opts.BaseURL, "/"), blobs: opts.Blobs, mail: opts.Mail, graph: opts.Graph, issueSem: opts.IssueSemantic, imports: opts.Import}
 	if s.attachmentQuota = opts.AttachmentQuota; s.attachmentQuota <= 0 {
 		s.attachmentQuota = DefaultAttachmentQuota
 	}
@@ -120,6 +124,9 @@ func NewServer(st *store.Store, git Git, opts Options) *Server {
 	}
 	if s.clock == nil {
 		s.clock = time.Now
+	}
+	if s.imports.HTTP == nil {
+		s.imports.HTTP = egress.Client(false, 30*time.Second)
 	}
 	if opts.IssueIndex != nil {
 		s.search = indexSearch{ix: opts.IssueIndex}
@@ -357,6 +364,9 @@ func (s *Server) txMiddleware(f StrictHandlerFunc, operationID string) StrictHan
 
 // Advance moves the clock forward, for expiry tests.
 func (s *Server) Advance(d time.Duration) { s.skew.Add(int64(d)) }
+
+// Clock is the time by the server's clock, for tests.
+func (s *Server) Clock() time.Time { return s.now() }
 
 func (s *Server) now() time.Time {
 	return s.clock().Add(time.Duration(s.skew.Load())).UTC().Truncate(time.Microsecond)

@@ -307,8 +307,8 @@ Event:
         issue.made_public, issue_comment.created,
         issue_comment.edited, issue_comment.deleted, and likewise for
         pull requests, reviews, pushes and the rest. Changes to a repo are
-        repo.created, repo.forked, repo.renamed, repo.transferred,
-        repo.visibility_changed, repo.archived and repo.unarchived; to who
+        repo.created, repo.forked, repo.imported, repo.renamed,
+        repo.transferred, repo.visibility_changed, repo.archived and repo.unarchived; to who
         is on a repo, or in an org, member.added, member.role_changed and
         member.removed; and to a team, team_member.added and
         team_member.removed. An org's own (a member of it or of a team) go

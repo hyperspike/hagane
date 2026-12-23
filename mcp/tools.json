@@ -4985,6 +4985,50 @@
     }
   },
   {
+    "name": "get_import",
+    "title": "Get an import, with its repos",
+    "description": "Get an import, with its repos.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "import_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "org": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "import_id",
+        "org"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "import_id": {
+          "in": "path",
+          "name": "import_id"
+        },
+        "org": {
+          "in": "path",
+          "name": "org"
+        }
+      },
+      "id": "getImport",
+      "method": "GET",
+      "path": "/orgs/{org}/imports/{import_id}"
+    }
+  },
+  {
     "name": "get_issue",
     "title": "Get an issue",
     "description": "Get an issue.",
@@ -8398,6 +8442,60 @@
       "id": "listIdentityProviders",
       "method": "GET",
       "path": "/identity-providers"
+    }
+  },
+  {
+    "name": "list_imports",
+    "title": "List the org's imports",
+    "description": "List the org's imports. Newest first, without their repos.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "cursor": {
+          "description": "Opaque cursor from a previous page's `next_cursor`.",
+          "maxLength": 512,
+          "type": "string"
+        },
+        "limit": {
+          "default": 30,
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "org": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "org"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "cursor": {
+          "in": "query",
+          "name": "cursor"
+        },
+        "limit": {
+          "in": "query",
+          "name": "limit"
+        },
+        "org": {
+          "in": "path",
+          "name": "org"
+        }
+      },
+      "id": "listImports",
+      "method": "GET",
+      "path": "/orgs/{org}/imports"
     }
   },
   {

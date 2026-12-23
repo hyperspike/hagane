@@ -1,0 +1,43 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OrgParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/ImportParam'}
+get:
+  operationId: getImport
+  summary: Get an import, with its repos
+  tags: [imports]
+  x-permission: org.imports.read
+  x-surface: both
+  x-agent: allow
+  responses:
+    '200':
+      description: The import.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/Import'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+patch:
+  operationId: updateImport
+  summary: Change an import that hasn't started
+  description: |
+    A repo whose name or visibility changes is planned again.
+  tags: [imports]
+  x-permission: org.imports.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: import.updated}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/UpdateImport'}
+  responses:
+    '200':
+      description: The import.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/Import'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

@@ -12,6 +12,12 @@ import (
 // gitdb's id. gitdb asks Hagane whether the repo is being imported
 // (internal/authz) before it does any of this.
 type Git interface {
+	// ImportCreate makes the empty repo that a Hagane repo, id, is
+	// imported into, or finds the one an earlier try made. It is named for
+	// id until ImportName.
+	ImportCreate(ctx context.Context, id, org string) (int64, error)
+	// ImportName gives it its name in its org. Again is no error.
+	ImportName(ctx context.Context, repo int64, name string) error
 	// ImportFetch fetches a repo's history from another server, and
 	// commits it at once or not at all.
 	ImportFetch(ctx context.Context, repo int64, f Fetch) (Fetched, error)

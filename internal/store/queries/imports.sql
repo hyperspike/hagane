@@ -1,0 +1,130 @@
+-- Importing from other forges (00111).
+
+-- name: ImportConnections :many
+SELECT c.id::uuid AS id, c.name::text AS name, c.kind::text AS kind, c.host::text AS host, c.auth::text AS auth,
+  c.account::text AS account, coalesce(c.app_id, 0)::bigint AS app_id, c.app_url::text AS app_url, c.orgs::text[] AS orgs,
+  c.created_at::timestamptz AS created_at, coalesce(c.expires_at, 'epoch')::timestamptz AS expires_at,
+  c.checked_at::timestamptz AS checked_at, c.check_error::text AS check_error,
+  coalesce(c.last_used_at, 'epoch')::timestamptz AS last_used_at, c.in_use::boolean AS in_use
+FROM hagane_import_connections(sqlc.arg(enterprise_id)::uuid, sqlc.narg(id)::uuid) AS c;
+
+-- name: GrantImportConnection :one
+SELECT hagane_import_connection_grant(sqlc.arg(enterprise_id)::uuid, sqlc.arg(id)::uuid, sqlc.arg(orgs)::text[])::text AS unknown;
+
+-- name: CreateImportConnection :exec
+SELECT hagane_create_import_connection(sqlc.arg(enterprise_id)::uuid, sqlc.arg(id)::uuid, sqlc.arg(name)::text, sqlc.arg(kind)::text,
+  sqlc.arg(host)::text, sqlc.arg(auth)::text, sqlc.arg(account)::text, sqlc.narg(app_id)::bigint, sqlc.arg(app_url)::text,
+  sqlc.arg(sealed)::text, sqlc.narg(expires_at)::timestamptz, sqlc.arg(now)::timestamptz);
+
+-- name: UpdateImportConnection :exec
+SELECT hagane_update_import_connection(sqlc.arg(enterprise_id)::uuid, sqlc.arg(id)::uuid, sqlc.narg(name)::text,
+  sqlc.narg(sealed)::text, sqlc.arg(account)::text, sqlc.narg(expires_at)::timestamptz, sqlc.arg(now)::timestamptz);
+
+-- name: DeleteImportConnection :one
+SELECT hagane_delete_import_connection(sqlc.arg(enterprise_id)::uuid, sqlc.arg(id)::uuid)::boolean AS deleted;
+
+-- name: UseImportConnection :many
+SELECT c.kind::text AS kind, c.host::text AS host, c.auth::text AS auth, c.app_id::bigint AS app_id, c.secret::text AS secret
+FROM hagane_import_connection_use(sqlc.arg(id)::uuid, sqlc.narg(org_id)::uuid) AS c;
+
+-- name: ImportConnectionChecked :exec
+SELECT hagane_import_connection_checked(sqlc.arg(id)::uuid, sqlc.arg(account)::text, sqlc.narg(expires_at)::timestamptz,
+  sqlc.arg(err)::text, sqlc.arg(now)::timestamptz);
+
+-- name: BeginImportApp :exec
+SELECT hagane_import_app_begin(sqlc.arg(enterprise_id)::uuid, sqlc.arg(state_hash)::bytea, sqlc.arg(name)::text, sqlc.arg(host)::text,
+  sqlc.arg(expires_at)::timestamptz, sqlc.arg(now)::timestamptz);
+
+-- name: TakeImportApp :many
+SELECT f.name::text AS name, f.host::text AS host
+FROM hagane_import_app_take(sqlc.arg(enterprise_id)::uuid, sqlc.arg(state_hash)::bytea, sqlc.arg(now)::timestamptz) AS f;
+
+-- name: OrgImportConnections :many
+SELECT c.id::uuid AS id, c.name::text AS name, c.kind::text AS kind, c.host::text AS host, c.account::text AS account,
+  c.problem::text AS problem
+FROM hagane_org_import_connections(sqlc.arg(org_id)::uuid) AS c;
+
+-- name: CreateImport :one
+SELECT coalesce(hagane_create_import(sqlc.arg(id)::uuid, sqlc.arg(org_id)::uuid, sqlc.arg(connection_id)::uuid, sqlc.arg(repos)::jsonb,
+  sqlc.arg(now)::timestamptz), '00000000-0000-0000-0000-000000000000')::uuid AS id;
+
+-- name: Imports :many
+-- Times that aren't set are the epoch.
+SELECT i.id::uuid AS id, i.connection::text AS connection, i.kind::text AS kind,
+  i.host::text AS host, i.state::text AS state, i.accept_missing_lfs::boolean AS accept_missing_lfs, coalesce(i.created_by, '00000000-0000-0000-0000-000000000000')::uuid AS created_by,
+  i.created_at::timestamptz AS created_at, coalesce(i.started_at, 'epoch')::timestamptz AS started_at,
+  coalesce(i.finished_at, 'epoch')::timestamptz AS finished_at, coalesce(i.cancelled_at, 'epoch')::timestamptz AS cancelled_at,
+  i.repos::int AS repos, i.done::int AS done, i.failed::int AS failed
+FROM hagane_imports(sqlc.arg(org_id)::uuid, sqlc.narg(id)::uuid, sqlc.narg(before_at)::timestamptz, sqlc.narg(before_id)::uuid,
+  sqlc.arg(lim)::int) AS i;
+
+-- name: ImportRepos :many
+SELECT r.id::uuid AS id, r.source::text AS source, r.name::text AS name, r.visibility::text AS visibility, r.state::text AS state,
+  r.phase::text AS phase, r.description::text AS description, r.default_branch::text AS default_branch, r.has_lfs::boolean AS has_lfs,
+  r.plan::jsonb AS plan, r.report::jsonb AS report, coalesce(r.repo_id, '00000000-0000-0000-0000-000000000000')::uuid AS repo_id,
+  r.gitdb_id::bigint AS gitdb_id, r.last_error::text AS last_error, r.not_before::timestamptz AS not_before,
+  r.updated_at::timestamptz AS updated_at
+FROM hagane_import_repos(sqlc.arg(org_id)::uuid, sqlc.arg(import_id)::uuid) AS r;
+
+-- name: UpdateImport :exec
+SELECT hagane_update_import(sqlc.arg(org_id)::uuid, sqlc.arg(id)::uuid, sqlc.narg(accept_missing_lfs)::boolean, sqlc.arg(repos)::jsonb,
+  sqlc.arg(now)::timestamptz);
+
+-- name: GoImport :one
+SELECT hagane_import_go(sqlc.arg(org_id)::uuid, sqlc.arg(id)::uuid, sqlc.arg(again)::boolean, sqlc.arg(now)::timestamptz)::int AS queued;
+
+-- name: OpenImportRepo :exec
+SELECT hagane_import_open(sqlc.arg(org_id)::uuid, sqlc.arg(import_id)::uuid, sqlc.arg(id)::uuid, sqlc.arg(tip)::text,
+  sqlc.arg(now)::timestamptz);
+
+-- name: CancelImport :many
+SELECT c.repo_id::uuid AS repo_id, c.gitdb_id::bigint AS gitdb_id
+FROM hagane_import_cancel(sqlc.arg(org_id)::uuid, sqlc.arg(id)::uuid, sqlc.arg(now)::timestamptz) AS c;
+
+-- The worker's, as no one.
+
+-- name: ImportClaim :many
+SELECT c.id::uuid AS id, c.lease::uuid AS lease, c.import_id::uuid AS import_id, c.org_id::uuid AS org_id, c.org::text AS org,
+  c.gitdb_org::text AS gitdb_org, coalesce(c.connection_id, '00000000-0000-0000-0000-000000000000')::uuid AS connection_id,
+  c.host::text AS host, c.auth::text AS auth, c.app_id::bigint AS app_id, c.secret::text AS secret, c.granted::boolean AS granted,
+  c.source::text AS source, c.name::text AS name, c.visibility::text AS visibility, c.state::text AS state, c.phase::text AS phase,
+  c.description::text AS description, c.default_branch::text AS default_branch, c.topics::text[] AS topics,
+  c.accept_missing_lfs::boolean AS accept_missing_lfs, coalesce(c.repo_id, '00000000-0000-0000-0000-000000000000')::uuid AS repo_id,
+  c.gitdb_id::bigint AS gitdb_id, c.generation::bigint AS generation, c.attempts::int AS attempts, c.credential::text AS credential
+FROM hagane_import_claim(sqlc.arg(now)::timestamptz, sqlc.arg(lasts)::interval) AS c;
+
+-- name: ImportRenew :one
+SELECT hagane_import_renew(sqlc.arg(id)::uuid, sqlc.arg(lease)::uuid, sqlc.arg(until)::timestamptz)::boolean AS held;
+
+-- name: ImportPlanned :one
+SELECT hagane_import_planned(sqlc.arg(id)::uuid, sqlc.arg(lease)::uuid, sqlc.arg(description)::text, sqlc.arg(default_branch)::text,
+  sqlc.arg(topics)::text[], sqlc.arg(archived)::boolean, sqlc.arg(has_lfs)::boolean, sqlc.arg(plan)::jsonb,
+  sqlc.arg(now)::timestamptz)::boolean AS held;
+
+-- name: ImportNameTaken :one
+SELECT hagane_import_name_taken(sqlc.arg(org_id)::uuid, sqlc.arg(name)::text)::boolean AS taken;
+
+-- name: ImportMakeRepo :one
+SELECT coalesce(hagane_import_make_repo(sqlc.arg(id)::uuid, sqlc.arg(lease)::uuid, sqlc.arg(now)::timestamptz),
+  '00000000-0000-0000-0000-000000000000')::uuid AS repo_id;
+
+-- name: ImportMade :one
+SELECT hagane_import_made(sqlc.arg(id)::uuid, sqlc.arg(lease)::uuid, sqlc.arg(gitdb_id)::bigint)::boolean AS held;
+
+-- name: ImportCredential :one
+SELECT hagane_import_credential(sqlc.arg(id)::uuid, sqlc.arg(lease)::uuid, sqlc.arg(was)::text, sqlc.arg(name)::text)::boolean AS held;
+
+-- name: ImportPhase :one
+SELECT hagane_import_phase(sqlc.arg(id)::uuid, sqlc.arg(lease)::uuid, sqlc.arg(phase)::text, sqlc.arg(generation)::bigint, sqlc.arg(branch)::text,
+  sqlc.arg(report)::jsonb, sqlc.arg(now)::timestamptz)::boolean AS held;
+
+-- name: ImportArrived :one
+SELECT hagane_import_arrived(sqlc.arg(id)::uuid, sqlc.arg(lease)::uuid, sqlc.arg(report)::jsonb, sqlc.arg(now)::timestamptz)::boolean AS held;
+
+-- name: ImportRelease :exec
+SELECT hagane_import_release(sqlc.arg(id)::uuid, sqlc.arg(lease)::uuid, sqlc.arg(err)::text, sqlc.narg(again_at)::timestamptz,
+  sqlc.arg(counts)::boolean, sqlc.arg(now)::timestamptz);
+
+-- name: ImportConnectionDue :many
+SELECT c.id::uuid AS id, c.kind::text AS kind, c.host::text AS host, c.auth::text AS auth, c.app_id::bigint AS app_id, c.secret::text AS secret
+FROM hagane_import_connection_due(sqlc.arg(now)::timestamptz) AS c;

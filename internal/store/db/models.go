@@ -396,6 +396,83 @@ type IdpGroupMember struct {
 	PrincipalID uuid.UUID
 }
 
+type Import struct {
+	ID               uuid.UUID
+	EnterpriseID     uuid.UUID
+	OrgID            uuid.UUID
+	ConnectionID     *uuid.UUID
+	Kind             string
+	Host             string
+	AcceptMissingLfs bool
+	CreatedBy        *uuid.UUID
+	CreatedAt        time.Time
+	StartedAt        *time.Time
+	FinishedAt       *time.Time
+	CancelledAt      *time.Time
+}
+
+type ImportAppFlow struct {
+	StateHash    []byte
+	EnterpriseID uuid.UUID
+	PrincipalID  uuid.UUID
+	CredentialID uuid.UUID
+	Name         string
+	Host         string
+	ExpiresAt    time.Time
+}
+
+type ImportConnection struct {
+	ID           uuid.UUID
+	EnterpriseID uuid.UUID
+	Name         string
+	Kind         string
+	Host         string
+	Auth         string
+	Account      string
+	AppID        *int64
+	AppUrl       string
+	Secret       string
+	CreatedBy    *uuid.UUID
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
+	ExpiresAt    *time.Time
+	CheckedAt    time.Time
+	CheckError   string
+	LastUsedAt   *time.Time
+}
+
+type ImportConnectionOrg struct {
+	ConnectionID uuid.UUID
+	OrgID        uuid.UUID
+}
+
+type ImportRepo struct {
+	ID            uuid.UUID
+	ImportID      uuid.UUID
+	Position      int32
+	Source        string
+	Name          string
+	Visibility    string
+	State         string
+	Phase         string
+	Description   string
+	DefaultBranch string
+	Topics        []string
+	Archived      bool
+	HasLfs        bool
+	Plan          []byte
+	Report        []byte
+	RepoID        *uuid.UUID
+	Generation    int64
+	Attempts      int32
+	LastError     string
+	NotBefore     time.Time
+	Lease         *uuid.UUID
+	LeasedUntil   *time.Time
+	Credential    string
+	UpdatedAt     time.Time
+}
+
 type Issue struct {
 	ID           uuid.UUID
 	RepoID       uuid.UUID

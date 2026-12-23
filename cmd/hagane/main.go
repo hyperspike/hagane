@@ -147,6 +147,20 @@
 //	                             an org's artifact bytes (default 10 GiB)
 //	HAGANE_ACTIONS_CACHE_QUOTA   a repo's Actions cache bytes (default 10 GiB);
 //	                             the cache keeps its entries in the blob store
+//	HAGANE_IMPORT_SECRETS        how gitdb is lent the credential of each fetch
+//	                             when importing from another forge: bao
+//	                             (OpenBao's KV v2 at HAGANE_BAO_ADDR; the
+//	                             token also needs create and update on data/,
+//	                             and delete on metadata/, of the prefix below),
+//	                             or file:<dir> that gitdb reads too, for
+//	                             development; unset imports nothing. With it:
+//	HAGANE_IMPORT_SECRET_PREFIX  gitdb's mirror_secret_prefix, such as
+//	                             kv/gitdb-mirrors
+//	HAGANE_IMPORT_ALLOW          comma-separated private ranges (CIDRs) that
+//	                             forges to import from may be in; gitdb's
+//	                             mirror_allow must have them too
+//	HAGANE_IMPORT_WORKERS        repos imported at once (default 2; 0 for a
+//	                             process that shouldn't)
 //	HAGANE_GITDB_POLICY_HOOK     "1" once gitdb's policy_hook_addr names that
 //	                             address: rulesets' creation and update rules
 //	                             are then decided by the hook, exactly; unset,
@@ -170,6 +184,7 @@ import (
 	"maps"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"os"
 	"os/signal"
@@ -807,7 +822,11 @@ func serve(ctx context.Context, args []string) error {
 		issueIndex = ix
 		defer func() { _ = ix.Close() }()
 	}
-	srv := server.NewServer(&store.Store{Pool: pool}, git, server.Options{Issuer: is, SPIFFE: sv, Secrets: seal, GitURL: gitURL, GitSSHURL: sshURL, BaseURL: base,
+	imports, importers, err := importOptions()
+	if err != nil {
+		return err
+	}
+	srv := server.NewServer(&store.Store{Pool: pool}, git, server.Options{Import: imports, Issuer: is, SPIFFE: sv, Secrets: seal, GitURL: gitURL, GitSSHURL: sshURL, BaseURL: base,
 		Blobs: blobs, AttachmentQuota: attachmentQuota, ReleaseQuota: releaseQuota, Mail: mailer, Graph: graph, IssueSemantic: issueSem, IssueIndex: issueIndex})
 	mux := http.NewServeMux()
 	mux.Handle("/api/", server.New(srv))
@@ -888,6 +907,8 @@ func serve(ctx context.Context, args []string) error {
 		}
 	}
 	go srv.RunGraphBuilds(ctx, builders, 2*time.Second)
+	// Imports: repos from other forges, planned and brought over.
+	srv.RunImports(ctx, importers, 2*time.Second)
 	// Auto-merge: pull requests merged as whoever enabled it, once nothing blocks them.
 	go srv.RunAutoMerge(ctx, 2*time.Second)
 	// Merge queues: batches built, tested by their statuses, and landed.
@@ -921,6 +942,35 @@ func serve(ctx context.Context, args []string) error {
 		return err
 	}
 	return nil
+}
+
+// importOptions is how the importer reaches other forges, and how many
+// repos it brings over at once.
+func importOptions() (server.ImportOptions, int, error) {
+	var allow []netip.Prefix
+	for _, v := range strings.FieldsFunc(os.Getenv("HAGANE_IMPORT_ALLOW"), func(r rune) bool { return r == ',' || r == ' ' }) {
+		p, err := netip.ParsePrefix(v)
+		if err != nil {
+			return server.ImportOptions{}, 0, fmt.Errorf("HAGANE_IMPORT_ALLOW: %w", err)
+		}
+		allow = append(allow, p.Masked())
+	}
+	workers := 2
+	if v := os.Getenv("HAGANE_IMPORT_WORKERS"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 0 {
+			return server.ImportOptions{}, 0, errors.New("HAGANE_IMPORT_WORKERS must be a number of repos at once")
+		}
+		workers = n
+	}
+	handoff, err := secrets.HandoffFromEnv()
+	if err != nil {
+		return server.ImportOptions{}, 0, err
+	}
+	if handoff == nil {
+		slog.Info("imports: HAGANE_IMPORT_SECRETS is unset, so no repo can be imported")
+	}
+	return server.ImportOptions{HTTP: egress.ClientAllowing(allow, 30*time.Second), Handoff: handoff}, workers, nil
 }
 
 // refreshBundles keeps the SPIFFE trust domains' bundles fresh, as their

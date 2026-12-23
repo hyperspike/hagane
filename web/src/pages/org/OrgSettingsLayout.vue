@@ -24,6 +24,7 @@ const sections = computed(() =>
     { key: "members", label: "Members", icon: "person", show: can("org.members.read") },
     { key: "teams", label: "Teams", icon: "people", show: can("org.teams.read") },
     { key: "transfers", label: "Transfers", icon: "repo", show: can("org.transfers.respond") },
+    { key: "imports", label: "Imports", icon: "download", show: can("org.imports.read") },
     // Restoring needs repo.restore on each repo, which org admins hold.
     { key: "deleted", label: "Deleted repositories", icon: "trash", show: can("org.delete") },
     { key: "bots", label: "Bots", icon: "hubot", show: can("org.bots.read") },
@@ -36,14 +37,14 @@ const sections = computed(() =>
     { key: "hooks", label: "Webhooks", icon: "webhook", show: can("org.webhooks.read") },
     { key: "audit", label: "Audit log", icon: "log", show: can("org.audit.read") },
   ].filter((s) => s.show) as {
-    key: "" | "members" | "transfers" | "deleted" | "teams" | "bots" | "agents" | "rules" | "actions-policy" | "code-graph" | "runners" | "secrets" | "hooks" | "audit";
+    key: "" | "members" | "transfers" | "imports" | "deleted" | "teams" | "bots" | "agents" | "rules" | "actions-policy" | "code-graph" | "runners" | "secrets" | "hooks" | "audit";
     label: string;
-    icon: "gear" | "person" | "people" | "repo" | "trash" | "hubot" | "cpu" | "shield-lock" | "workflow" | "graph" | "lock" | "webhook" | "log";
+    icon: "gear" | "person" | "people" | "repo" | "download" | "trash" | "hubot" | "cpu" | "shield-lock" | "workflow" | "graph" | "lock" | "webhook" | "log";
   }[],
 );
 const section = computed(() => {
   const n = String(route.name);
-  return n === "org-team" ? "teams" : n === "org-bot" ? "bots" : n === "org-agent" ? "agents" : n.startsWith("org-rule") ? "rules" : n.startsWith("org-hook") ? "hooks" : n === "org-settings" ? "" : n.replace("org-", "");
+  return n === "org-team" ? "teams" : n === "org-bot" ? "bots" : n === "org-agent" ? "agents" : n.startsWith("org-import") ? "imports" : n.startsWith("org-rule") ? "rules" : n.startsWith("org-hook") ? "hooks" : n === "org-settings" ? "" : n.replace("org-", "");
 });
 const allowed = computed(() => sections.value.some((s) => s.key === section.value));
 const denied = new ApiError(403, { title: "Forbidden", detail: "You can't change this organization's settings." });

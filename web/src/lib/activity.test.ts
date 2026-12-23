@@ -37,6 +37,7 @@ test("changes to repos and people", () => {
   assert.equal(detail(repo("repo.renamed", { from: "tool" })), "from tool to tools");
   assert.equal(detail(repo("repo.visibility_changed", { from: "public", visibility: "private" })), "private");
   assert.equal(detail(repo("repo.forked", {})), ""); // a source the viewer can't see
+  assert.equal(verb(repo("repo.imported", {})), "imported");
   assert.equal(detail(repo("repo.archived", {})), "");
   assert.equal(icon(repo("repo.forked", {})), "repo-forked");
   assert.equal(icon(repo("repo.created", {})), "repo");

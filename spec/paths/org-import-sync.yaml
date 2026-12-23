@@ -1,0 +1,24 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OrgParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/ImportParam'}
+post:
+  operationId: syncImport
+  summary: Fetch what has changed at the source since
+  description: |
+    For repos that have arrived. Branches and tags deleted there are deleted
+    here too. Not once the import has finished.
+  tags: [imports]
+  x-permission: org.imports.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: import.synced}
+  responses:
+    '200':
+      description: The import.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/Import'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    '503': {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

@@ -1,0 +1,60 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/EnterpriseParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/ImportConnectionParam'}
+get:
+  operationId: getImportConnection
+  summary: Get a connection
+  tags: [imports]
+  x-permission: enterprise.imports.read
+  x-surface: both
+  x-agent: deny
+  responses:
+    '200':
+      description: The connection.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/ImportConnection'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+patch:
+  operationId: updateImportConnection
+  summary: Change a connection
+  description: |
+    Its name, the orgs that may use it, or its secret, which is tried first.
+  tags: [imports]
+  x-permission: enterprise.imports.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: import.connection.updated}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/UpdateImportConnection'}
+  responses:
+    '200':
+      description: The connection as changed.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/ImportConnection'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    '503': {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+delete:
+  operationId: deleteImportConnection
+  summary: Delete a connection
+  description: |
+    409 while an import that isn't over uses it. The App or token itself
+    is removed on the other forge, which this can't do.
+  tags: [imports]
+  x-permission: enterprise.imports.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: import.connection.deleted}
+  responses:
+    '204': {description: Deleted.}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

@@ -112,6 +112,8 @@ tags:
     description: A repo's milestones
   - name: events
     description: The event outbox
+  - name: imports
+    description: Importing repositories from other forges, and the connections it is done through
   - name: webhooks
     description: Webhooks, the event outbox's consumer
   - name: actions
@@ -2750,6 +2752,552 @@ paths:
           $ref: '#/components/responses/BadRequestResponse'
         '404':
           $ref: '#/components/responses/NotFoundResponse'
+        '503':
+          $ref: '#/components/responses/ErrorResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /enterprises/{enterprise}/import-connections:
+    parameters:
+      - $ref: '#/components/parameters/EnterpriseParam'
+    get:
+      operationId: listImportConnections
+      summary: List the enterprise's connections to other forges
+      description: |
+        Never their secrets.
+      tags:
+        - imports
+      x-permission: enterprise.imports.read
+      x-surface: both
+      x-agent: deny
+      responses:
+        '200':
+          description: The connections.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImportConnectionPage'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    post:
+      operationId: createImportConnection
+      summary: Connect another forge
+      description: |
+        With a GitHub App that exists already, or an access token. It is tried
+        first, and 400 when the forge refuses it. The secret is sealed in the
+        server's secret store and never read back: 503 without one.
+      tags:
+        - imports
+      x-permission: enterprise.imports.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: import.connection.created
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateImportConnection'
+      responses:
+        '201':
+          description: The connection.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImportConnection'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        '503':
+          $ref: '#/components/responses/ErrorResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /enterprises/{enterprise}/import-connections/{connection_id}:
+    parameters:
+      - $ref: '#/components/parameters/EnterpriseParam'
+      - $ref: '#/components/parameters/ImportConnectionParam'
+    get:
+      operationId: getImportConnection
+      summary: Get a connection
+      tags:
+        - imports
+      x-permission: enterprise.imports.read
+      x-surface: both
+      x-agent: deny
+      responses:
+        '200':
+          description: The connection.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImportConnection'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    patch:
+      operationId: updateImportConnection
+      summary: Change a connection
+      description: |
+        Its name, the orgs that may use it, or its secret, which is tried first.
+      tags:
+        - imports
+      x-permission: enterprise.imports.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: import.connection.updated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateImportConnection'
+      responses:
+        '200':
+          description: The connection as changed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImportConnection'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        '503':
+          $ref: '#/components/responses/ErrorResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    delete:
+      operationId: deleteImportConnection
+      summary: Delete a connection
+      description: |
+        409 while an import that isn't over uses it. The App or token itself
+        is removed on the other forge, which this can't do.
+      tags:
+        - imports
+      x-permission: enterprise.imports.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: import.connection.deleted
+      responses:
+        '204':
+          description: Deleted.
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /enterprises/{enterprise}/import-connections/{connection_id}/test:
+    parameters:
+      - $ref: '#/components/parameters/EnterpriseParam'
+      - $ref: '#/components/parameters/ImportConnectionParam'
+    post:
+      operationId: testImportConnection
+      summary: Try a connection
+      description: |
+        Signs in with it now, and says what it can read.
+      tags:
+        - imports
+      x-permission: enterprise.imports.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: import.connection.tested
+      responses:
+        '200':
+          description: What was found, working or not.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImportConnectionTest'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '503':
+          $ref: '#/components/responses/ErrorResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /enterprises/{enterprise}/import-github-app:
+    parameters:
+      - $ref: '#/components/parameters/EnterpriseParam'
+    post:
+      operationId: startGithubApp
+      summary: Begin registering a GitHub App
+      description: |
+        Gives a form for the browser to post to GitHub, which asks the person
+        to confirm and sends them back with a code and the state, for
+        finishGithubApp. Only the session that began can finish, once, within
+        the hour. The App may only read.
+      tags:
+        - imports
+      x-permission: enterprise.imports.write
+      x-surface: ui
+      x-agent: deny
+      x-audit:
+        event: import.app.started
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StartGithubApp'
+      responses:
+        '200':
+          description: The form.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GithubAppRegistration'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '503':
+          $ref: '#/components/responses/ErrorResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /enterprises/{enterprise}/import-github-app/finish:
+    parameters:
+      - $ref: '#/components/parameters/EnterpriseParam'
+    post:
+      operationId: finishGithubApp
+      summary: Finish registering a GitHub App
+      description: |
+        Exchanges the code for the App's id and private key, seals the key, and
+        makes a connection. No org may use it until it is given to them, and it
+        reads nothing until it is installed.
+      tags:
+        - imports
+      x-permission: enterprise.imports.write
+      x-surface: ui
+      x-agent: deny
+      x-audit:
+        event: import.connection.created
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FinishGithubApp'
+      responses:
+        '201':
+          description: The connection.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImportConnection'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        '503':
+          $ref: '#/components/responses/ErrorResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/import-connections:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+    get:
+      operationId: listOrgImportConnections
+      summary: List the connections the org may import through
+      tags:
+        - imports
+      x-permission: org.imports.read
+      x-surface: both
+      x-agent: deny
+      responses:
+        '200':
+          description: The connections.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgImportConnectionPage'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/import-connections/{connection_id}/repos:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+      - $ref: '#/components/parameters/ImportConnectionParam'
+    get:
+      operationId: listImportSources
+      summary: List the repositories a connection can read
+      tags:
+        - imports
+      x-permission: org.imports.read
+      x-surface: both
+      x-agent: deny
+      parameters:
+        - $ref: '#/components/parameters/CursorParam'
+      responses:
+        '200':
+          description: A page of repositories.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImportSourcePage'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '503':
+          $ref: '#/components/responses/ErrorResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/imports:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+    get:
+      operationId: listImports
+      summary: List the org's imports
+      description: |
+        Newest first, without their repos.
+      tags:
+        - imports
+      x-permission: org.imports.read
+      x-surface: both
+      x-agent: allow
+      parameters:
+        - $ref: '#/components/parameters/CursorParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: A page of imports.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImportPage'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    post:
+      operationId: createImport
+      summary: Plan an import
+      description: |
+        Finds out what each repo would bring, and what stands in the way.
+        Nothing is imported until startImport.
+      tags:
+        - imports
+      x-permission: org.imports.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: import.created
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateImport'
+      responses:
+        '201':
+          description: The import, planning.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Import'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/imports/{import_id}:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+      - $ref: '#/components/parameters/ImportParam'
+    get:
+      operationId: getImport
+      summary: Get an import, with its repos
+      tags:
+        - imports
+      x-permission: org.imports.read
+      x-surface: both
+      x-agent: allow
+      responses:
+        '200':
+          description: The import.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Import'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    patch:
+      operationId: updateImport
+      summary: Change an import that hasn't started
+      description: |
+        A repo whose name or visibility changes is planned again.
+      tags:
+        - imports
+      x-permission: org.imports.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: import.updated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateImport'
+      responses:
+        '200':
+          description: The import.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Import'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/imports/{import_id}/start:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+      - $ref: '#/components/parameters/ImportParam'
+    post:
+      operationId: startImport
+      summary: Start an import, or try its failed repos again
+      description: |
+        The repos arrive closed: only those who may run the org's imports see
+        them, and nothing is announced. 409 while a plan has errors, or finds
+        LFS files that nobody has accepted losing.
+      tags:
+        - imports
+      x-permission: org.imports.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: import.started
+      responses:
+        '200':
+          description: The import.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Import'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        '503':
+          $ref: '#/components/responses/ErrorResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/imports/{import_id}/sync:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+      - $ref: '#/components/parameters/ImportParam'
+    post:
+      operationId: syncImport
+      summary: Fetch what has changed at the source since
+      description: |
+        For repos that have arrived. Branches and tags deleted there are deleted
+        here too. Not once the import has finished.
+      tags:
+        - imports
+      x-permission: org.imports.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: import.synced
+      responses:
+        '200':
+          description: The import.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Import'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        '503':
+          $ref: '#/components/responses/ErrorResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/imports/{import_id}/finish:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+      - $ref: '#/components/parameters/ImportParam'
+    post:
+      operationId: finishImport
+      summary: Open the repos that have arrived
+      description: |
+        From then on they are ordinary repos, and there is no more syncing.
+        409 while any is still arriving. Any that failed stay behind, to be
+        started again or cancelled.
+      tags:
+        - imports
+      x-permission: org.imports.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: import.finished
+      responses:
+        '200':
+          description: The import.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Import'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        '503':
+          $ref: '#/components/responses/ErrorResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/imports/{import_id}/cancel:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+      - $ref: '#/components/parameters/ImportParam'
+    post:
+      operationId: cancelImport
+      summary: Cancel an import
+      description: |
+        Repos that aren't open yet are deleted. Those finished stay.
+      tags:
+        - imports
+      x-permission: org.imports.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: import.cancelled
+      responses:
+        '200':
+          description: The import.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Import'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
         '503':
           $ref: '#/components/responses/ErrorResponse'
         default:
@@ -12398,6 +12946,8 @@ components:
             org:bots: See and manage an org's bots and their tokens.
             enterprise:bots: See and manage the enterprise's own bots and their tokens.
             enterprise:sso: Manage the enterprise's identity providers, and which one each org requires.
+            enterprise:imports: Manage the enterprise's connections to other forges.
+            org:imports: Import repositories into orgs from other forges, and see how it goes.
             org:agents: See an org's agents; create and manage your own, or every one as an owner.
             org:teams:read: See teams, their members and repositories.
             org:teams: Manage teams, their members, repositories and IdP group, as far as the user may.
@@ -12498,6 +13048,20 @@ components:
       schema:
         type: string
         pattern: ^[a-z0-9][a-z0-9_-]{0,62}$
+    ImportConnectionParam:
+      name: connection_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    ImportParam:
+      name: import_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
     IdpParam:
       name: idp
       in: path
@@ -17217,8 +17781,8 @@ components:
             issue.made_public, issue_comment.created,
             issue_comment.edited, issue_comment.deleted, and likewise for
             pull requests, reviews, pushes and the rest. Changes to a repo are
-            repo.created, repo.forked, repo.renamed, repo.transferred,
-            repo.visibility_changed, repo.archived and repo.unarchived; to who
+            repo.created, repo.forked, repo.imported, repo.renamed,
+            repo.transferred, repo.visibility_changed, repo.archived and repo.unarchived; to who
             is on a repo, or in an org, member.added, member.role_changed and
             member.removed; and to a team, team_member.added and
             team_member.removed. An org's own (a member of it or of a team) go
@@ -22616,6 +23180,628 @@ components:
         - IdpKindOidc
         - IdpKindEntra
       description: 'entra pins the provider to one Entra ID tenant: its own issuer, and oid as the subject.'
+    ImportSourceKind:
+      type: string
+      enum:
+        - github
+      x-enum-varnames:
+        - ImportSourceGithub
+    ImportAuth:
+      type: string
+      enum:
+        - app
+        - token
+      x-enum-varnames:
+        - ImportAuthApp
+        - ImportAuthToken
+      description: app is a GitHub App, which acts as itself with read permissions; token is a person's access token.
+    ImportConnection:
+      type: object
+      required:
+        - id
+        - name
+        - kind
+        - host
+        - auth
+        - account
+        - orgs
+        - created_at
+        - checked_at
+        - problem
+        - in_use
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        kind:
+          $ref: '#/components/schemas/ImportSourceKind'
+        host:
+          type: string
+          description: The forge's address, such as https://github.com.
+        auth:
+          $ref: '#/components/schemas/ImportAuth'
+        account:
+          type: string
+          description: 'Whose it is there: the App''s owner, or the token''s person.'
+        app_id:
+          type: integer
+          format: int64
+        app_url:
+          type: string
+          description: The App's page, where it is installed and, once done with, removed.
+        orgs:
+          type: array
+          items:
+            type: string
+          description: The orgs that may import through it.
+        created_at:
+          type: string
+          format: date-time
+        expires_at:
+          type: string
+          format: date-time
+          x-go-type-skip-optional-pointer: false
+          description: When its token expires, if the forge says.
+        checked_at:
+          type: string
+          format: date-time
+        last_used_at:
+          type: string
+          format: date-time
+          x-go-type-skip-optional-pointer: false
+        problem:
+          type: string
+          description: What the last check found wrong; "" for nothing. It is checked daily.
+        in_use:
+          type: boolean
+          description: An import that isn't over uses it, so it can't be deleted.
+    ImportConnectionPage:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ImportConnection'
+    CreateImportConnection:
+      type: object
+      required:
+        - name
+        - auth
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        kind:
+          $ref: '#/components/schemas/ImportSourceKind'
+        host:
+          type: string
+          maxLength: 300
+          description: An https address; https://github.com by default.
+        auth:
+          $ref: '#/components/schemas/ImportAuth'
+        app_id:
+          type: integer
+          format: int64
+          minimum: 1
+          description: 'For auth app: an App that exists already.'
+        private_key:
+          type: string
+          writeOnly: true
+          maxLength: 20000
+          description: 'For auth app: its private key, in PEM form.'
+        token:
+          type: string
+          writeOnly: true
+          maxLength: 1000
+          description: For auth token.
+        orgs:
+          type: array
+          maxItems: 200
+          items:
+            type: string
+            maxLength: 39
+    UpdateImportConnection:
+      type: object
+      minProperties: 1
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          x-go-type-skip-optional-pointer: false
+        orgs:
+          type: array
+          maxItems: 200
+          items:
+            type: string
+            maxLength: 39
+          x-go-type-skip-optional-pointer: false
+        private_key:
+          type: string
+          minLength: 1
+          writeOnly: true
+          maxLength: 20000
+          x-go-type-skip-optional-pointer: false
+          description: A new key of the same App.
+        token:
+          type: string
+          minLength: 1
+          writeOnly: true
+          maxLength: 1000
+          x-go-type-skip-optional-pointer: false
+    ImportConnectionTest:
+      type: object
+      required:
+        - problem
+        - account
+        - installations
+      properties:
+        problem:
+          type: string
+          description: Why it doesn't work; "" when it does.
+        account:
+          type: string
+        install_url:
+          type: string
+          description: 'For an App: where to install it.'
+        installations:
+          type: array
+          description: 'For an App: where it is installed. None means it can read nothing yet.'
+          items:
+            $ref: '#/components/schemas/ImportInstallation'
+    ImportInstallation:
+      type: object
+      required:
+        - account
+        - all_repos
+        - suspended
+        - missing_permissions
+        - url
+      properties:
+        account:
+          type: string
+        all_repos:
+          type: boolean
+          description: Every repo of the account's, and not only chosen ones.
+        suspended:
+          type: boolean
+        missing_permissions:
+          type: array
+          items:
+            type: string
+          description: What importing needs and it wasn't given.
+        url:
+          type: string
+    StartGithubApp:
+      type: object
+      required:
+        - name
+        - organization
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 34
+          description: The App's name on GitHub, and the connection's here.
+        organization:
+          type: string
+          minLength: 1
+          maxLength: 39
+          description: The GitHub organization that will own it.
+        host:
+          type: string
+          maxLength: 300
+          description: 'Only https://github.com, the default: this page may send a form nowhere else.'
+        optional_permissions:
+          type: array
+          maxItems: 2
+          items:
+            type: string
+            enum:
+              - administration
+              - members
+    GithubAppRegistration:
+      type: object
+      required:
+        - action
+        - manifest
+      properties:
+        action:
+          type: string
+          description: Where the browser posts a form with one field, manifest.
+        manifest:
+          type: string
+    FinishGithubApp:
+      type: object
+      required:
+        - code
+        - state
+      properties:
+        code:
+          type: string
+          minLength: 1
+          maxLength: 200
+        state:
+          type: string
+          minLength: 1
+          maxLength: 200
+    OrgImportConnection:
+      type: object
+      required:
+        - id
+        - name
+        - kind
+        - host
+        - account
+        - problem
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        kind:
+          $ref: '#/components/schemas/ImportSourceKind'
+        host:
+          type: string
+        account:
+          type: string
+        problem:
+          type: string
+    OrgImportConnectionPage:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/OrgImportConnection'
+    ImportSource:
+      type: object
+      required:
+        - source
+        - name
+        - description
+        - private
+        - archived
+        - fork
+        - size_kib
+      properties:
+        source:
+          type: string
+          description: owner/name there.
+        name:
+          type: string
+        description:
+          type: string
+        private:
+          type: boolean
+        archived:
+          type: boolean
+        fork:
+          type: boolean
+        size_kib:
+          type: integer
+          format: int64
+          description: About what it takes there.
+    ImportSourcePage:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ImportSource'
+        next_cursor:
+          type: string
+    ImportState:
+      type: string
+      enum:
+        - planning
+        - planned
+        - importing
+        - imported
+        - finished
+        - cancelled
+      x-enum-varnames:
+        - ImportStatePlanning
+        - ImportStatePlanned
+        - ImportStateImporting
+        - ImportStateImported
+        - ImportStateFinished
+        - ImportStateCancelled
+      description: |
+        planning: what each repo will bring is being found out. planned: it
+        can start. importing: repos are arriving. imported: none are any
+        more; those that arrived are closed until the import is finished, and
+        any that failed can be started again. finished: they are open.
+    ImportRepoState:
+      type: string
+      enum:
+        - planning
+        - planned
+        - importing
+        - imported
+        - failed
+        - finished
+        - cancelled
+      x-enum-varnames:
+        - ImportRepoStatePlanning
+        - ImportRepoStatePlanned
+        - ImportRepoStateImporting
+        - ImportRepoStateImported
+        - ImportRepoStateFailed
+        - ImportRepoStateFinished
+        - ImportRepoStateCancelled
+    ImportPhase:
+      type: string
+      enum:
+        - repo
+        - git
+        - scan
+      x-enum-varnames:
+        - ImportPhaseRepo
+        - ImportPhaseGit
+        - ImportPhaseScan
+      description: Making the repo, fetching its history, and scanning that for secrets.
+    ImportNote:
+      type: object
+      required:
+        - level
+        - code
+        - message
+      properties:
+        level:
+          type: string
+          enum:
+            - error
+            - warning
+            - info
+          x-enum-varnames:
+            - ImportNoteError
+            - ImportNoteWarning
+            - ImportNoteInfo
+          description: An error keeps the import from starting.
+        code:
+          type: string
+        message:
+          type: string
+    ImportRefCount:
+      type: object
+      required:
+        - source
+        - arrived
+        - missing
+      properties:
+        source:
+          type: integer
+        arrived:
+          type: integer
+        missing:
+          type: array
+          items:
+            type: string
+          description: Up to 20 names of those that are there and not here.
+    ImportFinding:
+      type: object
+      required:
+        - rule
+        - category
+        - findings
+      properties:
+        rule:
+          type: string
+        category:
+          type: string
+        findings:
+          type: integer
+          format: int64
+    ImportReport:
+      type: object
+      properties:
+        branches:
+          allOf:
+            - $ref: '#/components/schemas/ImportRefCount'
+          x-go-type-skip-optional-pointer: false
+        tags:
+          allOf:
+            - $ref: '#/components/schemas/ImportRefCount'
+          x-go-type-skip-optional-pointer: false
+        secrets:
+          type: integer
+          format: int64
+          x-go-type-skip-optional-pointer: false
+          description: Secrets found in the history. They are recorded, and don't stop the import.
+        secret_rules:
+          type: array
+          items:
+            $ref: '#/components/schemas/ImportFinding'
+    ImportRepo:
+      type: object
+      required:
+        - id
+        - source
+        - name
+        - visibility
+        - state
+        - phase
+        - description
+        - default_branch
+        - plan
+        - report
+        - problem
+        - updated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        source:
+          type: string
+        name:
+          type: string
+          description: Its name here.
+        visibility:
+          $ref: '#/components/schemas/Visibility'
+        state:
+          $ref: '#/components/schemas/ImportRepoState'
+        phase:
+          $ref: '#/components/schemas/ImportPhase'
+        description:
+          type: string
+        default_branch:
+          type: string
+        plan:
+          type: array
+          items:
+            $ref: '#/components/schemas/ImportNote'
+          description: What the plan found.
+        report:
+          $ref: '#/components/schemas/ImportReport'
+        problem:
+          type: string
+          description: Why it failed, or why it is waiting to be tried again.
+        retry_at:
+          type: string
+          format: date-time
+          x-go-type-skip-optional-pointer: false
+        updated_at:
+          type: string
+          format: date-time
+    Import:
+      type: object
+      required:
+        - id
+        - connection
+        - kind
+        - host
+        - state
+        - accept_missing_lfs
+        - created_at
+        - repo_count
+        - done_count
+        - failed_count
+      properties:
+        id:
+          type: string
+          format: uuid
+        connection:
+          type: string
+          description: The connection's name; "" once it is deleted.
+        kind:
+          $ref: '#/components/schemas/ImportSourceKind'
+        host:
+          type: string
+        state:
+          $ref: '#/components/schemas/ImportState'
+        accept_missing_lfs:
+          type: boolean
+          description: Repos whose LFS files won't come over are accepted without them.
+        created_by:
+          $ref: '#/components/schemas/PrincipalRef'
+        created_at:
+          type: string
+          format: date-time
+        started_at:
+          type: string
+          format: date-time
+          x-go-type-skip-optional-pointer: false
+        finished_at:
+          type: string
+          format: date-time
+          x-go-type-skip-optional-pointer: false
+        cancelled_at:
+          type: string
+          format: date-time
+          x-go-type-skip-optional-pointer: false
+        repo_count:
+          type: integer
+        done_count:
+          type: integer
+        failed_count:
+          type: integer
+        repos:
+          type: array
+          items:
+            $ref: '#/components/schemas/ImportRepo'
+          description: Not in a list.
+    ImportPage:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Import'
+        next_cursor:
+          type: string
+    CreateImport:
+      type: object
+      required:
+        - connection_id
+        - repos
+      properties:
+        connection_id:
+          type: string
+          format: uuid
+        repos:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/CreateImportRepo'
+    CreateImportRepo:
+      type: object
+      required:
+        - source
+      properties:
+        source:
+          type: string
+          pattern: ^[A-Za-z0-9._-]{1,100}/[A-Za-z0-9._-]{1,100}$
+        name:
+          type: string
+          pattern: ^[A-Za-z0-9._-]{1,100}$
+          description: The source's own by default.
+        visibility:
+          allOf:
+            - $ref: '#/components/schemas/Visibility'
+          description: private by default.
+    UpdateImport:
+      type: object
+      minProperties: 1
+      properties:
+        accept_missing_lfs:
+          type: boolean
+          x-go-type-skip-optional-pointer: false
+        repos:
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/ImportRepoChange'
+          x-go-type-skip-optional-pointer: false
+    ImportRepoChange:
+      type: object
+      required:
+        - id
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          pattern: ^[A-Za-z0-9._-]{1,100}$
+          x-go-type-skip-optional-pointer: false
+        visibility:
+          allOf:
+            - $ref: '#/components/schemas/Visibility'
+          x-go-type-skip-optional-pointer: false
     EnterpriseIdentityProvider:
       type: object
       required:

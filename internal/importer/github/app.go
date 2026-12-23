@@ -212,8 +212,10 @@ func (c *Client) InstallationToken(ctx context.Context, installation int64, repo
 	return out.Token, out.ExpiresAt, nil
 }
 
-// GitToken makes the token gitdb fetches one repo with: its contents, and
-// nothing else.
-func (c *Client) GitToken(ctx context.Context, installation, repo int64) (string, time.Time, error) {
-	return c.InstallationToken(ctx, installation, []int64{repo}, map[string]string{"contents": "read"})
+// RepoInstallation is the installation that gives a client signed in as
+// the App a repo; a 404 when none does.
+func (c *Client) RepoInstallation(ctx context.Context, owner, name string) (int64, error) {
+	var in Installation
+	_, err := c.do(ctx, http.MethodGet, repoPath(owner, name)+"/installation", nil, &in)
+	return in.ID, err
 }

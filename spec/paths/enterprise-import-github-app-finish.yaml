@@ -1,0 +1,30 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/EnterpriseParam'}
+post:
+  operationId: finishGithubApp
+  summary: Finish registering a GitHub App
+  description: |
+    Exchanges the code for the App's id and private key, seals the key, and
+    makes a connection. No org may use it until it is given to them, and it
+    reads nothing until it is installed.
+  tags: [imports]
+  x-permission: enterprise.imports.write
+  x-surface: ui
+  x-agent: deny
+  x-audit: {event: import.connection.created}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/FinishGithubApp'}
+  responses:
+    '201':
+      description: The connection.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/ImportConnection'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    '503': {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

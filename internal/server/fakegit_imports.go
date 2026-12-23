@@ -1,0 +1,106 @@
+package server
+
+import (
+	"context"
+	"net/http"
+	"strings"
+
+	"github.com/hyperspike/hagane/internal/importer"
+)
+
+var _ importer.Git = (*FakeGit)(nil)
+
+func (g *FakeGit) byGid(gid int64) (string, *fakeRepo, error) {
+	for id, r := range g.repos {
+		if gid != 0 && r.gid == gid {
+			return id, r, nil
+		}
+	}
+	return "", nil, problem(http.StatusNotFound, "not_found", "gitdb has no such repository.")
+}
+
+// ImportCreate implements importer.Git.
+func (g *FakeGit) ImportCreate(ctx context.Context, id, org string) (int64, error) {
+	g.mu.Lock()
+	r := g.repos[id]
+	g.mu.Unlock()
+	if r != nil {
+		return r.gid, nil
+	}
+	return g.CreateRepo(ctx, NewRepo{ID: id, Org: org, Name: "import-" + id, ObjectFormat: "sha1", DefaultBranch: importNoBranch})
+}
+
+// ImportName implements importer.Git.
+func (g *FakeGit) ImportName(ctx context.Context, gid int64, name string) error {
+	g.mu.Lock()
+	id, _, err := g.byGid(gid)
+	g.mu.Unlock()
+	if err != nil {
+		return err
+	}
+	return g.RenameRepo(ctx, RepoKey{ID: id}, name, 0)
+}
+
+// ImportFetch implements importer.Git, from Remotes.
+func (g *FakeGit) ImportFetch(ctx context.Context, gid int64, f importer.Fetch) (importer.Fetched, error) {
+	if g.Fetch != nil {
+		if err := g.Fetch(ctx, f); err != nil {
+			return importer.Fetched{}, err
+		}
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	id, r, err := g.byGid(gid)
+	if err != nil {
+		return importer.Fetched{}, err
+	}
+	src, ok := g.Remotes[f.URL]
+	if !ok {
+		return importer.Fetched{}, problem(http.StatusConflict, "failed_precondition", "The remote has no such repository.")
+	}
+	var us []RefUpdate
+	for _, spec := range f.Refspecs {
+		prefix, _, _ := strings.Cut(strings.TrimPrefix(spec, "+"), "*")
+		have := r.branches
+		if prefix == "refs/tags/" {
+			have = r.tags
+		}
+		for ref, readme := range src {
+			name, ok := strings.CutPrefix(ref, prefix)
+			if !ok || (!strings.Contains(spec, "*") && ref != prefix) {
+				continue
+			}
+			if c := r.commits[have[name]]; c != nil && c.message == readme {
+				continue
+			}
+			old := have[name]
+			r.commit(fakeChange{branch: "import/tmp", message: readme, set: map[string]string{"README.md": readme}}, g.clock())
+			tip := r.branches["import/tmp"]
+			delete(r.branches, "import/tmp")
+			have[name] = tip
+			us = append(us, RefUpdate{Name: ref, Old: old, New: tip})
+		}
+		for name, old := range have {
+			if _, ok := src[prefix+name]; !ok && f.Prune {
+				if prefix == "refs/heads/" && name == r.head {
+					return importer.Fetched{}, problem(http.StatusConflict, "failed_precondition", "the default branch can't be deleted")
+				}
+				delete(have, name)
+				us = append(us, RefUpdate{Name: prefix + name, Old: old})
+			}
+		}
+	}
+	if len(us) > 0 {
+		r.gen++
+		g.record(id, r, "api", 0, us...)
+	}
+	return importer.Fetched{Generation: r.gen, Changed: len(us)}, nil
+}
+
+// ImportScan implements importer.Git.
+func (g *FakeGit) ImportScan(context.Context, int64) (importer.Scan, error) {
+	if g.Scan != nil {
+		return g.Scan(), nil
+	}
+	return importer.Scan{Done: true}, nil
+}

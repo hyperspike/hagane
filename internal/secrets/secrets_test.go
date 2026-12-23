@@ -146,8 +146,77 @@ func TestTransit(t *testing.T) {
 	if _, err := other.Open(ctx, v, "a"); err == nil {
 		t.Fatal("another transit key opened it")
 	}
+	// Lending gitdb a credential, in KV, and taking every version back.
+	bao("POST", "sys/mounts/kv", map[string]any{"type": "kv", "options": map[string]string{"version": "2"}})
+	kv, err := secrets.NewKVHandoff(addr, "kv/gitdb/mirrors", secrets.StaticToken("root"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	stored := func(want int) {
+		t.Helper()
+		req, _ := http.NewRequest(http.MethodGet, addr+"/v1/kv/data/gitdb/mirrors/one?version=1", nil)
+		req.Header.Set("X-Vault-Token", "root")
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil || resp.StatusCode != want {
+			t.Fatalf("the first version: %v %v, want %d", resp, err, want)
+		}
+		resp.Body.Close()
+	}
+	for _, v := range []string{"first", "second"} {
+		if ref, err := kv.Put(ctx, "one", v); err != nil || ref != "kv/gitdb/mirrors/one#token" {
+			t.Fatalf("Put = %q, %v", ref, err)
+		}
+	}
+	stored(200)
+	for range 2 { // again is no error
+		if err := kv.Delete(ctx, "one"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	stored(404)
+
 	// A bad token is an error, not an empty secret.
 	if _, err := secrets.NewTransit(addr, "", "", secrets.StaticToken("nope")).Seal(ctx, "x", "a"); err == nil {
 		t.Fatal("sealed with a bad token")
+	}
+}
+
+func TestFileHandoff(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("HAGANE_IMPORT_SECRETS", "")
+	if h, err := secrets.HandoffFromEnv(); h != nil || err != nil {
+		t.Fatalf("unset: %v, %v", h, err)
+	}
+	t.Setenv("HAGANE_IMPORT_SECRETS", "file:"+dir)
+	for _, bad := range []string{"", "../up", "a//b", "a b"} {
+		t.Setenv("HAGANE_IMPORT_SECRET_PREFIX", bad)
+		if _, err := secrets.HandoffFromEnv(); err == nil {
+			t.Errorf("prefix %q was taken", bad)
+		}
+	}
+	t.Setenv("HAGANE_IMPORT_SECRET_PREFIX", "kv/mirrors")
+	h, err := secrets.HandoffFromEnv()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ref, err := h.Put(ctx, "one", `a "token"`)
+	if err != nil || ref != "kv/mirrors/one#token" {
+		t.Fatalf("Put = %q, %v", ref, err)
+	}
+	p := filepath.Join(dir, "kv", "mirrors", "one")
+	var got map[string]string
+	if b, err := os.ReadFile(p); err != nil || json.Unmarshal(b, &got) != nil || got["token"] != `a "token"` {
+		t.Fatalf("stored %v, %v", got, err)
+	}
+	if st, _ := os.Stat(p); st.Mode().Perm() != 0o600 {
+		t.Errorf("mode %v", st.Mode())
+	}
+	for range 2 {
+		if err := h.Delete(ctx, "one"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := os.Stat(p); !os.IsNotExist(err) {
+		t.Errorf("still there: %v", err)
 	}
 }

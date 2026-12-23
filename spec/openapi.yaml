@@ -112,6 +112,8 @@ tags:
     description: A repo's milestones
   - name: events
     description: The event outbox
+  - name: imports
+    description: Importing repositories from other forges, and the connections it is done through
   - name: webhooks
     description: Webhooks, the event outbox's consumer
   - name: actions
@@ -219,6 +221,32 @@ paths:
     $ref: paths/enterprise-idps.yaml
   /enterprises/{enterprise}/identity-providers/{idp}:
     $ref: paths/enterprise-idp.yaml
+  /enterprises/{enterprise}/import-connections:
+    $ref: paths/enterprise-import-connections.yaml
+  /enterprises/{enterprise}/import-connections/{connection_id}:
+    $ref: paths/enterprise-import-connection.yaml
+  /enterprises/{enterprise}/import-connections/{connection_id}/test:
+    $ref: paths/enterprise-import-connection-test.yaml
+  /enterprises/{enterprise}/import-github-app:
+    $ref: paths/enterprise-import-github-app.yaml
+  /enterprises/{enterprise}/import-github-app/finish:
+    $ref: paths/enterprise-import-github-app-finish.yaml
+  /orgs/{org}/import-connections:
+    $ref: paths/org-import-connections.yaml
+  /orgs/{org}/import-connections/{connection_id}/repos:
+    $ref: paths/org-import-sources.yaml
+  /orgs/{org}/imports:
+    $ref: paths/org-imports.yaml
+  /orgs/{org}/imports/{import_id}:
+    $ref: paths/org-import.yaml
+  /orgs/{org}/imports/{import_id}/start:
+    $ref: paths/org-import-start.yaml
+  /orgs/{org}/imports/{import_id}/sync:
+    $ref: paths/org-import-sync.yaml
+  /orgs/{org}/imports/{import_id}/finish:
+    $ref: paths/org-import-finish.yaml
+  /orgs/{org}/imports/{import_id}/cancel:
+    $ref: paths/org-import-cancel.yaml
   /enterprises/{enterprise}/orgs:
     $ref: paths/enterprise-orgs.yaml
   /enterprises/{enterprise}/orgs/{org}/sso:
@@ -651,6 +679,8 @@ components:
             org:bots: See and manage an org's bots and their tokens.
             enterprise:bots: See and manage the enterprise's own bots and their tokens.
             enterprise:sso: Manage the enterprise's identity providers, and which one each org requires.
+            enterprise:imports: Manage the enterprise's connections to other forges.
+            org:imports: Import repositories into orgs from other forges, and see how it goes.
             org:agents: See an org's agents; create and manage your own, or every one as an owner.
             org:teams:read: See teams, their members and repositories.
             org:teams: Manage teams, their members, repositories and IdP group, as far as the user may.
@@ -736,6 +766,16 @@ components:
       in: path
       required: true
       schema: {type: string, pattern: '^[a-z0-9][a-z0-9_-]{0,62}$'}
+    ImportConnectionParam:
+      name: connection_id
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    ImportParam:
+      name: import_id
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
     IdpParam:
       name: idp
       in: path
@@ -1910,6 +1950,64 @@ components:
       $ref: components/legal.yaml#/DeletedOrg
     IdpKind:
       $ref: components/sso.yaml#/IdpKind
+    ImportSourceKind:
+      $ref: components/imports.yaml#/ImportSourceKind
+    ImportAuth:
+      $ref: components/imports.yaml#/ImportAuth
+    ImportConnection:
+      $ref: components/imports.yaml#/ImportConnection
+    ImportConnectionPage:
+      $ref: components/imports.yaml#/ImportConnectionPage
+    CreateImportConnection:
+      $ref: components/imports.yaml#/CreateImportConnection
+    UpdateImportConnection:
+      $ref: components/imports.yaml#/UpdateImportConnection
+    ImportConnectionTest:
+      $ref: components/imports.yaml#/ImportConnectionTest
+    ImportInstallation:
+      $ref: components/imports.yaml#/ImportInstallation
+    StartGithubApp:
+      $ref: components/imports.yaml#/StartGithubApp
+    GithubAppRegistration:
+      $ref: components/imports.yaml#/GithubAppRegistration
+    FinishGithubApp:
+      $ref: components/imports.yaml#/FinishGithubApp
+    OrgImportConnection:
+      $ref: components/imports.yaml#/OrgImportConnection
+    OrgImportConnectionPage:
+      $ref: components/imports.yaml#/OrgImportConnectionPage
+    ImportSource:
+      $ref: components/imports.yaml#/ImportSource
+    ImportSourcePage:
+      $ref: components/imports.yaml#/ImportSourcePage
+    ImportState:
+      $ref: components/imports.yaml#/ImportState
+    ImportRepoState:
+      $ref: components/imports.yaml#/ImportRepoState
+    ImportPhase:
+      $ref: components/imports.yaml#/ImportPhase
+    ImportNote:
+      $ref: components/imports.yaml#/ImportNote
+    ImportRefCount:
+      $ref: components/imports.yaml#/ImportRefCount
+    ImportFinding:
+      $ref: components/imports.yaml#/ImportFinding
+    ImportReport:
+      $ref: components/imports.yaml#/ImportReport
+    ImportRepo:
+      $ref: components/imports.yaml#/ImportRepo
+    Import:
+      $ref: components/imports.yaml#/Import
+    ImportPage:
+      $ref: components/imports.yaml#/ImportPage
+    CreateImport:
+      $ref: components/imports.yaml#/CreateImport
+    CreateImportRepo:
+      $ref: components/imports.yaml#/CreateImportRepo
+    UpdateImport:
+      $ref: components/imports.yaml#/UpdateImport
+    ImportRepoChange:
+      $ref: components/imports.yaml#/ImportRepoChange
     EnterpriseIdentityProvider:
       $ref: components/sso.yaml#/EnterpriseIdentityProvider
     EnterpriseIdentityProviderPage:

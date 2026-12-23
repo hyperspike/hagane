@@ -1,0 +1,169 @@
+<script setup lang="ts">
+// Enterprise settings › Imports › connect GitHub: register an App there,
+// so that no secret is ever pasted; or connect an App or a token that
+// exists already.
+import { computed, reactive, ref } from "vue";
+import { useRouter } from "vue-router";
+import { api } from "@/api/client";
+import Icon from "@/components/Icon.vue";
+import { useEnterprise } from "@/lib/enterprise";
+import { canRegister } from "@/lib/imports";
+import { call } from "@/lib/load";
+import { failure } from "@/lib/mutate";
+
+const { slug, can } = useEnterprise();
+const router = useRouter();
+const write = computed(() => can("enterprise.imports.write"));
+const way = ref<"register" | "app" | "token">("register");
+const form = reactive({ host: "https://github.com", name: "", organization: "", app_id: undefined as number | undefined, private_key: "", token: "" });
+const busy = ref(false);
+const error = ref("");
+const host = computed(() => form.host.trim() || "https://github.com");
+
+// GitHub takes an App's description only as a form the browser posts. The
+// page's CSP lets forms go to github.com, and nowhere else.
+async function register() {
+  const r = await call(
+    api.POST("/enterprises/{enterprise}/import-github-app", {
+      params: { path: { enterprise: slug.value } },
+      body: { name: form.name.trim(), organization: form.organization.trim(), host: host.value },
+    }),
+  );
+  if (!r.action.startsWith("https://")) throw new Error("not an https address");
+  const f = document.createElement("form");
+  f.method = "post";
+  f.action = r.action;
+  const i = document.createElement("input");
+  i.type = "hidden";
+  i.name = "manifest";
+  i.value = r.manifest;
+  f.append(i);
+  document.body.append(f);
+  f.submit();
+}
+async function connect() {
+  const c = await call(
+    api.POST("/enterprises/{enterprise}/import-connections", {
+      params: { path: { enterprise: slug.value } },
+      body: {
+        name: form.name.trim(),
+        host: host.value,
+        ...(way.value === "app" ? { auth: "app" as const, app_id: Number(form.app_id), private_key: form.private_key } : { auth: "token" as const, token: form.token.trim() }),
+      },
+    }),
+  );
+  form.private_key = form.token = "";
+  await router.replace({ name: "enterprise-import", params: { enterprise: slug.value, id: c.id } });
+}
+async function submit() {
+  busy.value = true;
+  error.value = "";
+  try {
+    await (way.value === "register" ? register() : connect());
+  } catch (e) {
+    error.value = failure(e);
+    busy.value = false;
+    return;
+  }
+  // Registering, the browser is on its way to GitHub.
+  if (way.value !== "register") busy.value = false;
+}
+async function readKey(e: Event) {
+  const f = (e.target as HTMLInputElement).files?.[0];
+  if (f) form.private_key = await f.text();
+}
+</script>
+
+<template>
+  <div class="stack">
+    <p class="back">
+      <RouterLink :to="{ name: 'enterprise-imports', params: { enterprise: slug } }" class="small"><Icon name="arrow-left" :size="12" /> Imports</RouterLink>
+    </p>
+    <form class="box" aria-labelledby="in-h" @submit.prevent="submit">
+      <h2 id="in-h" class="box-header hh">Connect GitHub</h2>
+      <fieldset class="pad plain" :disabled="!write || busy">
+        <fieldset class="plain ways">
+          <legend class="sr-only">How to connect</legend>
+          <label class="choice"><input v-model="way" type="radio" value="register" /> <span><strong>Make a GitHub App</strong>GitHub asks you to confirm. No secret to copy. Recommended.</span></label>
+          <label class="choice"><input v-model="way" type="radio" value="app" /> <span><strong>Use an App you have</strong>With its ID and a private key.</span></label>
+          <label class="choice"><input v-model="way" type="radio" value="token" /> <span><strong>Use an access token</strong>Reads what its owner can, until it expires.</span></label>
+        </fieldset>
+        <div class="field">
+          <label for="in-host">GitHub address</label>
+          <input id="in-host" v-model="form.host" type="url" class="input mono" required maxlength="300" autocomplete="off" spellcheck="false" />
+          <p v-if="way === 'register' && !canRegister(host)" class="help small text-attention">
+            This only works on github.com. For any other GitHub address, make the App there, then choose “Use an App you have”.
+          </p>
+        </div>
+        <div class="field">
+          <label for="in-name">Name</label>
+          <input id="in-name" v-model="form.name" class="input" required :maxlength="way === 'register' ? 34 : 100" placeholder="Acme imports" />
+          <p v-if="way === 'register'" class="help small secondary">The App's name too, which must be unlike any other on GitHub.</p>
+        </div>
+        <div v-if="way === 'register'" class="field">
+          <label for="in-org">GitHub organization that will own the App</label>
+          <input id="in-org" v-model="form.organization" class="input mono" required maxlength="39" autocomplete="off" spellcheck="false" />
+          <p class="help small secondary">You must be able to manage its Apps. The App may only read: code, issues, pull requests and who wrote them.</p>
+        </div>
+        <template v-else-if="way === 'app'">
+          <div class="field">
+            <label for="in-id">App ID</label>
+            <input id="in-id" v-model.number="form.app_id" type="number" min="1" class="input mono" required />
+          </div>
+          <div class="field">
+            <label for="in-key">Private key file</label>
+            <input id="in-key" type="file" accept=".pem" required @change="readKey" />
+            <p class="help small secondary">The .pem file GitHub gave you. It is stored encrypted, and never shown again.</p>
+          </div>
+        </template>
+        <div v-else class="field">
+          <label for="in-token">Access token</label>
+          <input id="in-token" v-model="form.token" type="password" class="input mono" required maxlength="1000" autocomplete="off" />
+          <p class="help small secondary">
+            Fine-grained, with read access to contents, issues, metadata and pull requests. It is stored encrypted, and never shown again.
+          </p>
+        </div>
+        <div v-if="write" class="form-actions">
+          <button type="submit" class="btn btn-primary" :disabled="way === 'register' && !canRegister(host)">
+            {{ way === "register" ? (busy ? "Going to GitHub…" : "Continue on GitHub") : busy ? "Checking…" : "Connect" }}
+          </button>
+        </div>
+        <p v-if="error" class="text-danger err" role="alert">{{ error }}</p>
+      </fieldset>
+    </form>
+  </div>
+</template>
+
+<style scoped>
+.back,
+.err {
+  margin: 0;
+}
+
+.hh {
+  margin: 0;
+  font-size: var(--font-size-base);
+}
+
+.plain {
+  margin: 0;
+  border: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.pad {
+  padding: var(--space-4);
+}
+
+.ways {
+  padding: 0;
+  gap: var(--space-2);
+}
+
+.choice {
+  font-weight: normal;
+}
+</style>
