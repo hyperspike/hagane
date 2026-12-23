@@ -6824,6 +6824,7 @@ export interface components {
             /** @description Event types: exact (issue.opened), a prefix (issue.*), or * for all. */
             events: string[];
             active: boolean;
+            format: components["schemas"]["WebhookFormat"];
             created_by?: components["schemas"]["PrincipalRef"];
             /** Format: date-time */
             created_at: string;
@@ -6836,11 +6837,17 @@ export interface components {
             items: components["schemas"]["Webhook"][];
             next_cursor?: string | null;
         };
+        /**
+         * @description What a delivery is. hagane: the event, as listed by the API. github or gitea: the same event as GitHub's or Gitea's webhook, with its headers, for tools that read those. Events they have no equivalent of (labels, milestones, review threads, the repo's own settings and so on) aren't delivered. Ids are numbers derived from Hagane's.
+         * @enum {string}
+         */
+        WebhookFormat: "hagane" | "github" | "gitea";
         CreateWebhook: {
             url: string;
             events: string[];
             /** @default true */
             active: boolean;
+            format?: components["schemas"]["WebhookFormat"];
             /** @description The signing secret. Without one, the server makes one (whsec_...) and returns it once. */
             secret?: string;
         };
@@ -6848,6 +6855,7 @@ export interface components {
             url?: string;
             events?: string[];
             active?: boolean;
+            format?: components["schemas"]["WebhookFormat"];
             /** @description A new secret, returned once in the response. */
             rotate_secret?: boolean;
         };

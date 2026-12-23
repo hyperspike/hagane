@@ -25,6 +25,13 @@ export const EVENT_GROUPS: EventGroup[] = [
   { pattern: "repo.*", label: "Repository", help: "Its settings, collaborators and lifecycle." },
 ];
 
+/** What a delivery looks like, for the tool that reads it. */
+export const FORMATS: { format: "hagane" | "github" | "gitea"; label: string; help: string }[] = [
+  { format: "hagane", label: "Hagane", help: "Hagane's own events, as its API lists them." },
+  { format: "github", label: "GitHub", help: "For tools that read GitHub's webhooks. Events GitHub has no equivalent of aren't sent." },
+  { format: "gitea", label: "Gitea", help: "For tools that read Gitea's or Forgejo's webhooks. Events Gitea has no equivalent of aren't sent." },
+];
+
 const PATTERN = /^(\*|[a-z][a-z_]*(\.[a-z_]+)*(\.\*)?)$/;
 
 export interface EventChoice {

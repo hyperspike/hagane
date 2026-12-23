@@ -1,6 +1,14 @@
+WebhookFormat:
+  type: string
+  enum: [hagane, github, gitea]
+  x-enum-varnames: [WebhookHagane, WebhookGitHub, WebhookGitea]
+  description: >-
+    What a delivery is. hagane: the event, as listed by the API. github or gitea: the same event as GitHub's or Gitea's
+    webhook, with its headers, for tools that read those. Events they have no equivalent of (labels, milestones, review
+    threads, the repo's own settings and so on) aren't delivered. Ids are numbers derived from Hagane's.
 Webhook:
   type: object
-  required: [id, url, events, active, created_at, updated_at]
+  required: [id, url, events, active, format, created_at, updated_at]
   properties:
     id: {type: string, format: uuid}
     url: {type: string, description: HTTPS; it must resolve to a public address.}
@@ -9,6 +17,7 @@ Webhook:
       items: {type: string}
       description: 'Event types: exact (issue.opened), a prefix (issue.*), or * for all.'
     active: {type: boolean}
+    format: {$ref: '#/WebhookFormat'}
     created_by: {$ref: '../openapi.yaml#/components/schemas/PrincipalRef'}
     created_at: {type: string, format: date-time}
     updated_at: {type: string, format: date-time}
@@ -28,6 +37,7 @@ CreateWebhook:
     url: {type: string, minLength: 9, maxLength: 2000, pattern: '^https://'}
     events: {type: array, minItems: 1, maxItems: 50, items: {type: string, minLength: 1, maxLength: 100, pattern: '^(\*|[a-z][a-z_]*(\.[a-z_]+)*(\.\*)?)$'}}
     active: {type: boolean, default: true, x-go-type-skip-optional-pointer: false}
+    format: {$ref: '#/WebhookFormat'}
     secret:
       type: string
       minLength: 16
@@ -40,6 +50,7 @@ UpdateWebhook:
     url: {type: string, minLength: 9, maxLength: 2000, pattern: '^https://', x-go-type-skip-optional-pointer: false}
     events: {type: array, minItems: 1, maxItems: 50, items: {type: string, minLength: 1, maxLength: 100, pattern: '^(\*|[a-z][a-z_]*(\.[a-z_]+)*(\.\*)?)$'}, x-go-type-skip-optional-pointer: false}
     active: {type: boolean, x-go-type-skip-optional-pointer: false}
+    format: {allOf: [{$ref: '#/WebhookFormat'}], x-go-type-skip-optional-pointer: false}
     rotate_secret: {type: boolean, description: 'A new secret, returned once in the response.', x-go-type-skip-optional-pointer: false}
 WebhookDelivery:
   type: object

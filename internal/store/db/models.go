@@ -911,6 +911,7 @@ type Webhook struct {
 	CreatedBy    *uuid.UUID
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
+	Format       string
 }
 
 type WebhookDelivery struct {

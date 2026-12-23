@@ -13,10 +13,12 @@ import (
 	"bytes"
 	"context"
 	"crypto/hmac"
+	"crypto/sha1"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -26,6 +28,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/hyperspike/hagane/internal/api"
@@ -54,6 +57,9 @@ type Options struct {
 	Lease time.Duration
 	// Keep is how long deliveries are listed (default 30 days).
 	Keep time.Duration
+	// URL is Hagane's base URL, for the links in the github and gitea
+	// formats.
+	URL string
 	// Now is the clock (default time.Now).
 	Now func() time.Time
 }
@@ -160,12 +166,12 @@ func (w *Worker) Tick(ctx context.Context) (int, error) {
 func (w *Worker) deliver(ctx context.Context, q *db.Queries, d db.WebhookDueRow) {
 	start := w.opt.Now()
 	t0 := time.Now()
-	status, err := w.send(ctx, d, start)
+	status, err := w.send(ctx, q, d, start)
 	ms := int32(time.Since(t0) / time.Millisecond)
 	arg := db.WebhookAttemptParams{ID: d.ID, Ok: err == nil, Status: status, Ms: ms, At: w.opt.Now()}
 	if err != nil {
 		arg.Err = err.Error()
-		if n := int(d.Attempts); n < len(Backoff) {
+		if n := int(d.Attempts); n < len(Backoff) && !errors.Is(err, errNoRetry) {
 			next := arg.At.Add(Backoff[n])
 			arg.NextAt = &next
 		}
@@ -176,10 +182,46 @@ func (w *Worker) deliver(ctx context.Context, q *db.Queries, d db.WebhookDueRow)
 	}
 }
 
-func (w *Worker) send(ctx context.Context, d db.WebhookDueRow, at time.Time) (*int32, error) {
+// send makes d's request, or requests: a github or gitea hook's event may
+// be several messages. All go again if one fails, so each has an id that
+// stays its own.
+func (w *Worker) send(ctx context.Context, q *db.Queries, d db.WebhookDueRow, at time.Time) (*int32, error) {
 	secret, err := w.opt.Secrets.Open(ctx, d.Secret, secrets.AAD("webhooks", "secret", d.WebhookID.String()))
 	if err != nil {
 		return nil, fmt.Errorf("the hook's secret doesn't open: %w", err)
+	}
+	if d.Format != formatHagane {
+		about, err := q.WebhookContext(ctx, d.ID)
+		if err != nil {
+			return nil, err
+		}
+		ms, err := translate(d.Format, w.opt.URL, d, about)
+		if err != nil {
+			return nil, err
+		}
+		var status *int32
+		for i, m := range ms {
+			body, err := json.Marshal(m.body)
+			if err != nil {
+				return status, err
+			}
+			id, delivery := d.EventID, d.ID
+			if i > 0 {
+				part := []byte(strconv.Itoa(i))
+				id, delivery = uuid.NewSHA1(id, part), uuid.NewSHA1(delivery, part)
+			}
+			st, err := w.post(ctx, d, id, secret, at, body, formatHeaders(d.Format, m, d.WebhookID, delivery, secret, body))
+			if m.companion && st != nil && *st >= 400 && *st < 500 {
+				continue
+			}
+			if err != nil {
+				return st, fmt.Errorf("%s: %w", m.event, err)
+			}
+			if status == nil {
+				status = st
+			}
+		}
+		return status, nil
 	}
 	e := api.Event{Id: d.EventID, Seq: d.Seq, Type: d.Type, At: d.EventAt,
 		Actor: api.PrincipalRef{Login: d.ActorLogin, Kind: api.PrincipalRefKind(d.ActorKind), OnBehalfOf: d.OnBehalfLogin}}
@@ -191,11 +233,39 @@ func (w *Worker) send(ctx context.Context, d db.WebhookDueRow, at time.Time) (*i
 	if err != nil {
 		return nil, err
 	}
+	return w.post(ctx, d, d.EventID, secret, at, body, nil)
+}
+
+// formatHeaders are the headers GitHub's, or Gitea's, webhooks have. Gitea
+// sends Gogs' and GitHub's too, which is how Argo CD knows it.
+func formatHeaders(format string, m message, hook, delivery uuid.UUID, secret string, body []byte) map[string]string {
+	mac := hmac.New(sha1.New, []byte(secret))
+	mac.Write(body)
+	h := map[string]string{"X-GitHub-Event": m.event, "X-GitHub-Delivery": delivery.String(),
+		"X-Hub-Signature": "sha1=" + hex.EncodeToString(mac.Sum(nil))}
+	if format == formatGitHub {
+		h["X-GitHub-Hook-ID"] = strconv.FormatInt(numID(hook.String()), 10)
+		return h
+	}
+	typ := m.typ
+	if typ == "" {
+		typ = m.event
+	}
+	h["X-GitHub-Event-Type"] = typ
+	for _, forge := range []string{"X-Gitea-", "X-Gogs-"} {
+		h[forge+"Event"], h[forge+"Event-Type"], h[forge+"Delivery"] = m.event, typ, delivery.String()
+		h[forge+"Signature"] = strings.TrimPrefix(HubSignature(secret, body), "sha256=")
+	}
+	return h
+}
+
+// post sends one request, message id's, signed with secret.
+func (w *Worker) post(ctx context.Context, d db.WebhookDueRow, msg uuid.UUID, secret string, at time.Time, body []byte, headers map[string]string) (*int32, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, d.Url, bytes.NewReader(body))
 	if err != nil {
 		return nil, err
 	}
-	id, ts := d.EventID.String(), strconv.FormatInt(at.Unix(), 10)
+	id, ts := msg.String(), strconv.FormatInt(at.Unix(), 10)
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("User-Agent", "Hagane-Hookshot/1")
 	req.Header.Set("webhook-id", id)
@@ -204,15 +274,18 @@ func (w *Worker) send(ctx context.Context, d db.WebhookDueRow, at time.Time) (*i
 	req.Header.Set("X-Hub-Signature-256", HubSignature(secret, body))
 	req.Header.Set("X-Hagane-Event", d.Type)
 	req.Header.Set("X-Hagane-Delivery", d.ID.String())
+	for k, v := range headers {
+		req.Header.Set(k, v)
+	}
 	resp, err := w.opt.HTTP.Do(req)
 	if err != nil {
 		return nil, err
 	}
 	defer resp.Body.Close()
-	msg, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
+	said, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
 	status := int32(resp.StatusCode)
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		return &status, fmt.Errorf("%s: %s", resp.Status, strings.TrimSpace(string(msg)))
+		return &status, fmt.Errorf("%s: %s", resp.Status, strings.TrimSpace(string(said)))
 	}
 	return &status, nil
 }

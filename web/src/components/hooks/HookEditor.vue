@@ -11,7 +11,7 @@ import Icon from "@/components/Icon.vue";
 import LoadMore from "@/components/LoadMore.vue";
 import Loading from "@/components/Loading.vue";
 import RelTime from "@/components/RelTime.vue";
-import { EVENT_GROUPS, fromChoice, toChoice } from "@/lib/hooks";
+import { EVENT_GROUPS, FORMATS, fromChoice, toChoice } from "@/lib/hooks";
 import type { HookScope } from "@/lib/hookScope";
 import { useLoad } from "@/lib/load";
 import { failure } from "@/lib/mutate";
@@ -22,10 +22,10 @@ const router = useRouter();
 const id = computed(() => props.id);
 
 const hook = useLoad(() => `${props.scopeKey}#${id.value}`, () => (id.value ? props.scope.get(id.value) : Promise.resolve(undefined)));
-const form = reactive({ url: "", all: false, groups: [] as string[], other: "", active: true, secret: "" });
+const form = reactive({ url: "", all: false, groups: [] as string[], other: "", active: true, secret: "", format: "hagane" as Webhook["format"] });
 function fill(h: Webhook | undefined) {
   const c = h ? toChoice(h.events) : { all: false, groups: ["push.*", "pull.*"], other: "" };
-  Object.assign(form, { url: h?.url ?? "", ...c, active: h?.active ?? true, secret: "" });
+  Object.assign(form, { url: h?.url ?? "", ...c, active: h?.active ?? true, secret: "", format: h?.format ?? "hagane" });
 }
 watch(() => hook.data, fill, { immediate: true });
 
@@ -50,7 +50,7 @@ async function save() {
   error.value = "";
   saved.value = false;
   try {
-    const body = { url: form.url.trim(), events: chosen.value.events, active: form.active };
+    const body = { url: form.url.trim(), events: chosen.value.events, active: form.active, format: form.format };
     if (!id.value) {
       const h = await props.scope.create({ ...body, ...(form.secret ? { secret: form.secret } : {}) });
       // A secret given is the caller's own; one made is shown now, once.
@@ -164,6 +164,13 @@ const handOff = new Map<string, string>();
             <label for="hk-url">Payload address</label>
             <input id="hk-url" v-model="form.url" class="input mono" type="url" required maxlength="2000" placeholder="https://example.com/hooks/hagane" autocomplete="off" spellcheck="false" />
             <p class="help small secondary">HTTPS, at a public address.</p>
+          </div>
+          <div class="field">
+            <label for="hk-format">Format</label>
+            <select id="hk-format" v-model="form.format" class="input">
+              <option v-for="f in FORMATS" :key="f.format" :value="f.format">{{ f.label }}</option>
+            </select>
+            <p class="help small secondary">{{ FORMATS.find((f) => f.format === form.format)?.help }}</p>
           </div>
           <fieldset class="field">
             <legend>Events</legend>

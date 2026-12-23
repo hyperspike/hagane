@@ -23,7 +23,7 @@ type received struct {
 }
 
 // receiver is a TLS endpoint that records deliveries; /fail answers 500
-// until failing is cleared.
+// until failing is cleared, and /argo takes only pushes, as Argo CD does.
 type receiver struct {
 	*httptest.Server
 	mu      sync.Mutex
@@ -41,6 +41,9 @@ func newReceiver(t *testing.T) *receiver {
 		r.mu.Unlock()
 		if req.URL.Path == "/fail" && r.failing.Load() {
 			http.Error(w, "down for maintenance", http.StatusInternalServerError)
+		}
+		if ev := req.Header.Get("X-Gogs-Event"); req.URL.Path == "/argo" && ev != "push" {
+			http.Error(w, "Webhook processing failed: "+ev, http.StatusBadRequest)
 		}
 	}))
 	t.Cleanup(r.Close)

@@ -1857,6 +1857,27 @@ func (e WebhookDeliveryState) Valid() bool {
 	}
 }
 
+// Defines values for WebhookFormat.
+const (
+	WebhookGitHub WebhookFormat = "github"
+	WebhookGitea  WebhookFormat = "gitea"
+	WebhookHagane WebhookFormat = "hagane"
+)
+
+// Valid indicates whether the value is a known member of the WebhookFormat enum.
+func (e WebhookFormat) Valid() bool {
+	switch e {
+	case WebhookGitHub:
+		return true
+	case WebhookGitea:
+		return true
+	case WebhookHagane:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for WorkflowState.
 const (
 	WorkflowStateActive   WorkflowState = "active"
@@ -3843,6 +3864,9 @@ type CreateUserToken struct {
 type CreateWebhook struct {
 	Active *bool    `json:"active,omitempty"`
 	Events []string `json:"events"`
+
+	// Format What a delivery is. hagane: the event, as listed by the API. github or gitea: the same event as GitHub's or Gitea's webhook, with its headers, for tools that read those. Events they have no equivalent of (labels, milestones, review threads, the repo's own settings and so on) aren't delivered. Ids are numbers derived from Hagane's.
+	Format *WebhookFormat `json:"format,omitempty"`
 
 	// Secret The signing secret. Without one, the server makes one (whsec_...) and returns it once.
 	Secret *string `json:"secret,omitempty"`
@@ -7015,8 +7039,9 @@ type UpdateTrustDomain struct {
 
 // UpdateWebhook defines model for UpdateWebhook.
 type UpdateWebhook struct {
-	Active *bool     `json:"active,omitempty"`
-	Events *[]string `json:"events,omitempty"`
+	Active *bool          `json:"active,omitempty"`
+	Events *[]string      `json:"events,omitempty"`
+	Format *WebhookFormat `json:"format,omitempty"`
 
 	// RotateSecret A new secret, returned once in the response.
 	RotateSecret *bool   `json:"rotate_secret,omitempty"`
@@ -7054,7 +7079,10 @@ type Webhook struct {
 	CreatedBy *PrincipalRef `json:"created_by,omitempty"`
 
 	// Events Event types: exact (issue.opened), a prefix (issue.*), or * for all.
-	Events []string           `json:"events"`
+	Events []string `json:"events"`
+
+	// Format What a delivery is. hagane: the event, as listed by the API. github or gitea: the same event as GitHub's or Gitea's webhook, with its headers, for tools that read those. Events they have no equivalent of (labels, milestones, review threads, the repo's own settings and so on) aren't delivered. Ids are numbers derived from Hagane's.
+	Format WebhookFormat      `json:"format"`
 	Id     openapi_types.UUID `json:"id"`
 
 	// Secret Only on create and on rotate_secret: the signing secret, never shown again.
@@ -7095,6 +7123,9 @@ type WebhookDeliveryPage struct {
 	Items      []WebhookDelivery `json:"items"`
 	NextCursor *string           `json:"next_cursor"`
 }
+
+// WebhookFormat What a delivery is. hagane: the event, as listed by the API. github or gitea: the same event as GitHub's or Gitea's webhook, with its headers, for tools that read those. Events they have no equivalent of (labels, milestones, review threads, the repo's own settings and so on) aren't delivered. Ids are numbers derived from Hagane's.
+type WebhookFormat string
 
 // WebhookPage defines model for WebhookPage.
 type WebhookPage struct {

@@ -13,9 +13,9 @@ import (
 )
 
 const createWebhook = `-- name: CreateWebhook :one
-INSERT INTO webhooks (id, enterprise_id, org_id, repo_id, url, secret, events, active, created_by, created_at, updated_at)
+INSERT INTO webhooks (id, enterprise_id, org_id, repo_id, url, secret, events, active, format, created_by, created_at, updated_at)
 VALUES ($1, $2, $3, $4, $5, $6,
-  $7::text[], $8, $9, $10, $10)
+  $7::text[], $8, $9, $10, $11, $11)
 RETURNING id
 `
 
@@ -28,6 +28,7 @@ type CreateWebhookParams struct {
 	Secret       string
 	Events       []string
 	Active       bool
+	Format       string
 	CreatedBy    *uuid.UUID
 	At           time.Time
 }
@@ -42,6 +43,7 @@ func (q *Queries) CreateWebhook(ctx context.Context, arg CreateWebhookParams) (u
 		arg.Secret,
 		arg.Events,
 		arg.Active,
+		arg.Format,
 		arg.CreatedBy,
 		arg.At,
 	)
@@ -70,7 +72,7 @@ func (q *Queries) DeleteWebhook(ctx context.Context, arg DeleteWebhookParams) (i
 }
 
 const getWebhook = `-- name: GetWebhook :one
-SELECT id, enterprise_id, org_id, repo_id, url, secret, events, active, from_seq, created_by, created_at, updated_at FROM webhooks
+SELECT id, enterprise_id, org_id, repo_id, url, secret, events, active, from_seq, created_by, created_at, updated_at, format FROM webhooks
 WHERE id = $1 AND repo_id IS NOT DISTINCT FROM $2::uuid AND org_id IS NOT DISTINCT FROM $3::uuid
 `
 
@@ -96,6 +98,7 @@ func (q *Queries) GetWebhook(ctx context.Context, arg GetWebhookParams) (Webhook
 		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Format,
 	)
 	return i, err
 }
@@ -149,7 +152,7 @@ func (q *Queries) ListWebhookDeliveries(ctx context.Context, arg ListWebhookDeli
 }
 
 const listWebhooks = `-- name: ListWebhooks :many
-SELECT id, enterprise_id, org_id, repo_id, url, secret, events, active, from_seq, created_by, created_at, updated_at FROM webhooks
+SELECT id, enterprise_id, org_id, repo_id, url, secret, events, active, from_seq, created_by, created_at, updated_at, format FROM webhooks
 WHERE repo_id IS NOT DISTINCT FROM $1::uuid AND org_id IS NOT DISTINCT FROM $2::uuid
   AND (created_at, id) > ($3::timestamptz, $4::uuid)
 ORDER BY created_at, id LIMIT $5
@@ -192,6 +195,7 @@ func (q *Queries) ListWebhooks(ctx context.Context, arg ListWebhooksParams) ([]W
 			&i.CreatedBy,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.Format,
 		); err != nil {
 			return nil, err
 		}
@@ -239,8 +243,9 @@ func (q *Queries) RedeliverWebhookDelivery(ctx context.Context, arg RedeliverWeb
 
 const updateWebhook = `-- name: UpdateWebhook :execrows
 UPDATE webhooks SET url = coalesce($1, url), events = coalesce($2::text[], events),
-  active = coalesce($3, active), secret = coalesce($4, secret), updated_at = $5
-WHERE id = $6 AND repo_id IS NOT DISTINCT FROM $7::uuid AND org_id IS NOT DISTINCT FROM $8::uuid
+  active = coalesce($3, active), secret = coalesce($4, secret),
+  format = coalesce($5, format), updated_at = $6
+WHERE id = $7 AND repo_id IS NOT DISTINCT FROM $8::uuid AND org_id IS NOT DISTINCT FROM $9::uuid
 `
 
 type UpdateWebhookParams struct {
@@ -248,6 +253,7 @@ type UpdateWebhookParams struct {
 	Events []string
 	Active *bool
 	Secret *string
+	Format *string
 	At     time.Time
 	ID     uuid.UUID
 	RepoID *uuid.UUID
@@ -260,6 +266,7 @@ func (q *Queries) UpdateWebhook(ctx context.Context, arg UpdateWebhookParams) (i
 		arg.Events,
 		arg.Active,
 		arg.Secret,
+		arg.Format,
 		arg.At,
 		arg.ID,
 		arg.RepoID,
@@ -299,11 +306,22 @@ func (q *Queries) WebhookAttempt(ctx context.Context, arg WebhookAttemptParams) 
 	return err
 }
 
+const webhookContext = `-- name: WebhookContext :one
+SELECT coalesce(hagane_webhook_context($1::uuid), 'null')::jsonb AS context
+`
+
+func (q *Queries) WebhookContext(ctx context.Context, id uuid.UUID) ([]byte, error) {
+	row := q.db.QueryRow(ctx, webhookContext, id)
+	var context []byte
+	err := row.Scan(&context)
+	return context, err
+}
+
 const webhookDue = `-- name: WebhookDue :many
 SELECT id::uuid AS id, webhook_id::uuid AS webhook_id, attempts::int AS attempts, url::text AS url, secret::text AS secret,
   event_id::uuid AS event_id, seq::bigint AS seq, type::text AS type, event_at::timestamptz AS event_at,
   actor_login::text AS actor_login, actor_kind::text AS actor_kind, on_behalf_login::text AS on_behalf_login,
-  repo_id::uuid AS repo_id, repo_full_name::text AS repo_full_name, payload::jsonb AS payload
+  repo_id::uuid AS repo_id, repo_full_name::text AS repo_full_name, payload::jsonb AS payload, format::text AS format
 FROM hagane_webhook_due($1::int, $2::timestamptz, make_interval(secs => $3::int))
 `
 
@@ -329,6 +347,7 @@ type WebhookDueRow struct {
 	RepoID        uuid.UUID
 	RepoFullName  string
 	Payload       []byte
+	Format        string
 }
 
 func (q *Queries) WebhookDue(ctx context.Context, arg WebhookDueParams) ([]WebhookDueRow, error) {
@@ -356,6 +375,7 @@ func (q *Queries) WebhookDue(ctx context.Context, arg WebhookDueParams) ([]Webho
 			&i.RepoID,
 			&i.RepoFullName,
 			&i.Payload,
+			&i.Format,
 		); err != nil {
 			return nil, err
 		}

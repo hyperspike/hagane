@@ -13580,6 +13580,7 @@ components:
         - url
         - events
         - active
+        - format
         - created_at
         - updated_at
       properties:
@@ -13596,6 +13597,8 @@ components:
           description: 'Event types: exact (issue.opened), a prefix (issue.*), or * for all.'
         active:
           type: boolean
+        format:
+          $ref: '#/components/schemas/WebhookFormat'
         created_by:
           $ref: '#/components/schemas/PrincipalRef'
         created_at:
@@ -13619,6 +13622,17 @@ components:
         next_cursor:
           type: string
           nullable: true
+    WebhookFormat:
+      type: string
+      enum:
+        - hagane
+        - github
+        - gitea
+      x-enum-varnames:
+        - WebhookHagane
+        - WebhookGitHub
+        - WebhookGitea
+      description: 'What a delivery is. hagane: the event, as listed by the API. github or gitea: the same event as GitHub''s or Gitea''s webhook, with its headers, for tools that read those. Events they have no equivalent of (labels, milestones, review threads, the repo''s own settings and so on) aren''t delivered. Ids are numbers derived from Hagane''s.'
     CreateWebhook:
       type: object
       required:
@@ -13643,6 +13657,8 @@ components:
           type: boolean
           default: true
           x-go-type-skip-optional-pointer: false
+        format:
+          $ref: '#/components/schemas/WebhookFormat'
         secret:
           type: string
           minLength: 16
@@ -13670,6 +13686,10 @@ components:
           x-go-type-skip-optional-pointer: false
         active:
           type: boolean
+          x-go-type-skip-optional-pointer: false
+        format:
+          allOf:
+            - $ref: '#/components/schemas/WebhookFormat'
           x-go-type-skip-optional-pointer: false
         rotate_secret:
           type: boolean

@@ -1210,6 +1210,8 @@ components:
       $ref: components/webhooks.yaml#/Webhook
     WebhookPage:
       $ref: components/webhooks.yaml#/WebhookPage
+    WebhookFormat:
+      $ref: components/webhooks.yaml#/WebhookFormat
     CreateWebhook:
       $ref: components/webhooks.yaml#/CreateWebhook
     UpdateWebhook:
