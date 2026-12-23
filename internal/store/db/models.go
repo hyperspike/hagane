@@ -761,6 +761,20 @@ type LfsObject struct {
 	CreatedAt    time.Time
 }
 
+type LfsUpload struct {
+	ID           uuid.UUID
+	RepoID       uuid.UUID
+	PrincipalID  *uuid.UUID
+	CredentialID *uuid.UUID
+	SshKey       int64
+	SecretHash   []byte
+	Oid          string
+	Size         int64
+	BlobKey      string
+	ExpiresAt    time.Time
+	Result       *string
+}
+
 type LoginState struct {
 	StateHash  []byte
 	ProviderID uuid.UUID

@@ -7,19 +7,17 @@ import (
 	"errors"
 	"io"
 	"math/rand/v2"
-	"os"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
-	"github.com/aws/aws-sdk-go-v2/config"
-	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
-	"github.com/testcontainers/testcontainers-go"
-	"github.com/testcontainers/testcontainers-go/wait"
 
 	"github.com/hyperspike/hagane/internal/blobstore"
+	"github.com/hyperspike/hagane/internal/blobstore/miniotest"
 )
 
 var ctx = context.Background()
@@ -94,42 +92,14 @@ func TestDir(t *testing.T) {
 
 // TestS3 runs against MinIO.
 func TestS3(t *testing.T) {
-	if testing.Short() {
-		t.Skip("needs Docker")
-	}
-	image := os.Getenv("HAGANE_TEST_MINIO_IMAGE")
-	if image == "" {
-		image = "chainguard/minio:latest"
-	}
-	ctr, err := testcontainers.Run(ctx, image,
-		testcontainers.WithCmd("server", "/data"),
-		testcontainers.WithEnv(map[string]string{"MINIO_ROOT_USER": "hagane", "MINIO_ROOT_PASSWORD": "hagane-secret"}),
-		testcontainers.WithExposedPorts("9000/tcp"),
-		testcontainers.WithWaitStrategy(wait.ForHTTP("/minio/health/live").WithPort("9000/tcp").WithStartupTimeout(2*time.Minute)))
-	testcontainers.CleanupContainer(t, ctr)
-	if err != nil {
-		t.Skipf("no MinIO: %v", err)
-	}
-	ep, err := ctr.PortEndpoint(ctx, "9000/tcp", "http")
-	if err != nil {
-		t.Fatal(err)
-	}
-	cfg, err := config.LoadDefaultConfig(ctx, config.WithRegion("us-east-1"),
-		config.WithCredentialsProvider(credentials.NewStaticCredentialsProvider("hagane", "hagane-secret", "")))
-	if err != nil {
-		t.Fatal(err)
-	}
-	raw := s3.NewFromConfig(cfg, func(o *s3.Options) { o.UsePathStyle = true; o.BaseEndpoint = aws.String(ep) })
-	if _, err := raw.CreateBucket(ctx, &s3.CreateBucketInput{Bucket: aws.String("blobs")}); err != nil {
-		t.Fatal(err)
-	}
-	s, err := blobstore.NewS3(ctx, blobstore.S3Options{URL: "s3://blobs/hagane", PathStyle: true, Endpoint: ep,
-		AccessKey: "hagane", SecretKey: "hagane-secret", Region: "us-east-1"})
+	o, raw := miniotest.Start(t)
+	s, err := blobstore.NewS3(ctx, o)
 	if err != nil {
 		t.Fatal(err)
 	}
 	exercise(t, s)
 	large(t, s, raw)
+	direct(t, s, o)
 	// Under the prefix.
 	if _, err := raw.HeadObject(ctx, &s3.HeadObjectInput{Bucket: aws.String("blobs"), Key: aws.String("hagane/big")}); err != nil {
 		t.Fatalf("not under the prefix: %v", err)
@@ -195,5 +165,129 @@ func large(t *testing.T, s *blobstore.S3, raw *s3.Client) {
 		if len(ups.Uploads) != 0 {
 			t.Errorf("a %s body left its parts", name)
 		}
+	}
+}
+
+// send does what a client does with a signed URL.
+func send(t *testing.T, method, url string, h map[string]string, body string) (int, string, http.Header) {
+	t.Helper()
+	req, err := http.NewRequest(method, url, strings.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for k, v := range h {
+		req.Header.Set(k, v)
+	}
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	b, err := io.ReadAll(res.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return res.StatusCode, string(b), res.Header
+}
+
+// direct is what clients do by themselves: send the bytes a URL was signed
+// for and no others, and fetch.
+func direct(t *testing.T, s *blobstore.S3, o blobstore.S3Options) {
+	t.Helper()
+	const body = "the file"
+	sum := sha256.Sum256([]byte(body))
+	href, h, err := s.PresignPut(ctx, "lfs/a", sum[:], int64(len(body)), time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h["Content-Type"] = "application/octet-stream" // as git-lfs sends, unsigned
+	for what, c := range map[string]struct {
+		h    map[string]string
+		body string
+	}{
+		"wrong bytes":             {h, "the fire"},
+		"too few":                 {h, "the"},
+		"no checksum":             {nil, "the fire"},
+		"right, with no checksum": {nil, body},
+		"public":                  {map[string]string{"x-amz-checksum-sha256": h["x-amz-checksum-sha256"], "x-amz-acl": "public-read"}, body},
+	} {
+		if st, _, _ := send(t, http.MethodPut, href, c.h, c.body); st < 400 {
+			t.Errorf("%s: %d", what, st)
+		}
+	}
+	if _, _, err := s.Stat(ctx, "lfs/a"); !errors.Is(err, blobstore.ErrNotFound) {
+		t.Fatalf("something was kept: %v", err)
+	}
+	if st, b, _ := send(t, http.MethodPut, href, h, body); st != 200 {
+		t.Fatalf("put: %d %s", st, b)
+	}
+	if n, got, err := s.Stat(ctx, "lfs/a"); err != nil || n != int64(len(body)) || got != nil && !bytes.Equal(got, sum[:]) {
+		t.Errorf("stat: %d %x %v", n, got, err)
+	}
+	get, err := s.PresignGet(ctx, "lfs/a", "a b.bin", time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st, b, hd := send(t, http.MethodGet, get, nil, ""); st != 200 || b != body || hd.Get("Content-Disposition") != "attachment; filename*=UTF-8''a%20b.bin" {
+		t.Errorf("get: %d %q %v", st, b, hd)
+	}
+	if st, b, _ := send(t, http.MethodGet, get, map[string]string{"Range": "bytes=4-7"}, ""); st != 206 || b != "file" {
+		t.Errorf("resumed: %d %q", st, b)
+	}
+	if st, _, _ := send(t, http.MethodGet, strings.Replace(get, "lfs/a", "large/ok", 1), nil, ""); st != 403 {
+		t.Errorf("another key by that URL: %d", st)
+	}
+	for _, size := range []int64{0, blobstore.MaxDirectPut + 1} {
+		if _, _, err := s.PresignPut(ctx, "lfs/a", sum[:], size, time.Minute); err == nil {
+			t.Errorf("signed for %d bytes", size)
+		}
+	}
+	if err := s.CheckDirect(ctx); err != nil {
+		t.Errorf("MinIO: %v", err)
+	}
+
+	o.PublicEndpoint = "https://files.example.com"
+	pub, err := blobstore.NewS3(ctx, o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if href, _, err := pub.PresignPut(ctx, "lfs/a", sum[:], 8, time.Minute); err != nil || !strings.HasPrefix(href, "https://files.example.com/blobs/hagane/lfs/a?") {
+		t.Errorf("for clients: %s %v", href, err)
+	}
+	if err := pub.CheckDirect(ctx); err != nil {
+		t.Errorf("the check goes by Hagane's own address: %v", err)
+	}
+	if s.MaybePrivate() == pub.MaybePrivate() {
+		t.Error("a public endpoint makes no difference")
+	}
+}
+
+// TestCheckDirect: a store that takes what it shouldn't, or nothing, is
+// found out, and one that's down isn't judged.
+func TestCheckDirect(t *testing.T) {
+	for what, c := range map[string]struct {
+		put       func(r *http.Request) int
+		unchecked bool
+	}{
+		"takes anything": {func(*http.Request) int { return 200 }, true},
+		"ignores no checksum": {func(r *http.Request) int {
+			return map[bool]int{true: 200, false: 400}[r.Header.Get("X-Amz-Checksum-Sha256") == ""]
+		}, true},
+		"refuses the header": {func(*http.Request) int { return 400 }, true},
+		"is down":            {func(*http.Request) int { return 503 }, false},
+	} {
+		ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Method == http.MethodPut {
+				w.WriteHeader(c.put(r))
+			}
+		}))
+		s, err := blobstore.NewS3(ctx, blobstore.S3Options{URL: "s3://b", PathStyle: true, Endpoint: ts.URL, AccessKey: "a", SecretKey: "b", Region: "us-east-1"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := s.CheckDirect(ctx); err == nil || errors.Is(err, blobstore.ErrUnchecked) != c.unchecked {
+			t.Errorf("a store that %s: %v", what, err)
+		}
+		ts.Close()
 	}
 }

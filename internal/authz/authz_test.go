@@ -115,6 +115,11 @@ type stackOptions struct {
 	// mirrorPort lets gitdb fetch from a server on this loopback port.
 	mirrorPort int
 	secretDir  string
+	// blobs keeps the forge's files, in place of a directory; git-lfs is
+	// sent there itself, once direct uploads are checked. seen has each of
+	// git-lfs's requests to Hagane.
+	blobs blobstore.Direct
+	seen  func(*http.Request)
 }
 
 func newStackOpts(t *testing.T, o stackOptions) *stack {
@@ -173,11 +178,13 @@ func newStackOpts(t *testing.T, o stackOptions) *stack {
 		t.Fatal(err)
 	}
 	is.Register(mux)
-	blobs, err := blobstore.NewDir(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
+	var blobs blobstore.Store = o.blobs
+	if o.blobs == nil {
+		if blobs, err = blobstore.NewDir(t.TempDir()); err != nil {
+			t.Fatal(err)
+		}
 	}
-	srv := server.NewServer(&store.Store{Pool: d.App}, git, server.Options{Issuer: is, Blobs: blobs, GitURL: ts.URL, GitSSHURL: g.SSHURL(), Secrets: secrets.RandomKey(),
+	srv := server.NewServer(&store.Store{Pool: d.App}, git, server.Options{Issuer: is, Blobs: blobs, LFSDirect: o.blobs != nil, GitURL: ts.URL, GitSSHURL: g.SSHURL(), Secrets: secrets.RandomKey(),
 		Import: server.ImportOptions{HTTP: egress.Client(true, 10*time.Second), Handoff: secrets.FileHandoff{Dir: o.secretDir, Prefix: "mirrors"}, Insecure: true}})
 	native := server.New(srv)
 	mux.Handle("/api/", native)
@@ -197,6 +204,9 @@ func newStackOpts(t *testing.T, o stackOptions) *stack {
 	gitp, lfs := srv.GitProxy(gitURL), srv.LFS()
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		if server.IsLFSPath(r) {
+			if o.seen != nil {
+				o.seen(r)
+			}
 			lfs.ServeHTTP(w, r)
 			return
 		}

@@ -8,6 +8,7 @@
 - [Actions: OIDC federation](guides/actions-oidc.md)
 - [Actions: artifacts](guides/actions-artifacts.md)
 - [Actions: the cache](guides/actions-cache.md)
+- [Git LFS storage](guides/lfs.md)
 - [The OCI registry](guides/registry.md)
 - [The demo stack](guides/demo.md)
 

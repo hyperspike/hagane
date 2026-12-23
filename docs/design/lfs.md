@@ -1,11 +1,18 @@
 # Git LFS
 
-*Design, 2026-12-23. All of it is built (migrations 00115 and 00119, `internal/server/lfs.go` and `lfs_ssh.go`) except direct transfers (L2). What follows is the whole design; the next section says what is there and where it differs.*
+*Design, 2026-12-23. All of it is built (migrations 00115, 00119 and 00127, `internal/server/lfs.go`, `lfs_direct.go` and `lfs_ssh.go`). What follows is the whole design; the next section says where what was built differs.*
 
 ## As built
 
-- **Every transfer streams through Hagane**, on every store, so there is no `verify`, `lfs_uploads`, `expires_in` or `HAGANE_LFS_DIRECT` yet. Access is checked on each download. Ranged downloads aren't served: a broken one starts again.
-- **Quotas** are checked in the batch, before an upload's bytes are read, and again under a lock when it's linked. `HAGANE_LFS_QUOTA` (50 GiB a repo) and `HAGANE_LFS_MAX_OBJECT` (10 GiB) are in bytes.
+- **Direct transfers are on by default only where clients can be expected to reach the bucket:** on AWS, or with `HAGANE_BLOB_S3_PUBLIC_ENDPOINT` set. With only `HAGANE_BLOB_S3_ENDPOINT`, which is often an address inside a cluster, files stream through Hagane, and a log line says so. `HAGANE_LFS_DIRECT` (`on` or `off`) overrides it.
+- **Uploads stream until the store has passed its check.** Hagane makes the check in the background at startup, by its own address for the store, and repeats it each minute while the store can't be reached. A store that fails it isn't asked again until a restart.
+- **`verify` has a secret of its own**, in a `Hagane-Upload` header, one a batch. git-lfs sends no credential with an action marked `authenticated`, and an SSH clone's token may run out during a long upload. The secret only finds the upload: the API token or SSH key it began with must still be good, and still allowed to push.
+- **An upload may be finished for a day**, and `verify` has no `expires_in`: git-lfs would send the whole file again if it ran out during a slow upload.
+- **The `lfs_uploads` row stays for that day, finished or not.** When it goes, whatever is under its key that isn't a file's is collected. That covers uploads abandoned, second copies of a file, and a URL used again after its file was deleted.
+- **Bots with a JWT-SVID** stream their uploads, because an SVID may expire before `verify`.
+- **A file started ten times in a day** in one repo streams after that, so repeated uploads can't fill the bucket past the quota.
+- **Downloads through Hagane aren't ranged:** a broken one starts again. S3 resumes direct ones.
+- **Quotas** are checked in the batch, before an upload's bytes are read, and again under a lock when it's linked. The batch counts direct uploads under way too, each file once. One that no longer fits is refused by `verify`. `HAGANE_LFS_QUOTA` (50 GiB a repo) and `HAGANE_LFS_MAX_OBJECT` (10 GiB) are in bytes.
 - **Links.** A repo's own link and a pull request's are separate rows (`pull_number`), so closing a pull request can't take a file the repo has. Merging adds the repo's own link; it doesn't clear the pull request's.
 - **Pull requests from forks** needed no gitdb change. Before the head is mirrored, Hagane greps its tree for pointers and links those the fork has. After it, the same is done for up to 50 of the pull request's earlier commits, so history merged with its commits can be checked out too. It costs one query when the fork has no file the base lacks. A pull request keeps the links of its earlier heads until 30 days after it closes.
 - **A fork gets its upstream's files** in the same way when its branch is synced or a pull request's head is updated from the base.
@@ -16,10 +23,13 @@
 
 Known limits:
 
+- A signed URL works from any address for its 15 minutes, whatever the org's IP allowlist says. The allowlist is checked when the URL is made, and at `verify`.
+- Only MinIO has been tried. Other stores are decided by the check at startup.
+- Hagane can't tell that clients don't reach the bucket. If they don't, their transfers fail until `HAGANE_LFS_DIRECT=off`.
 - Past 50 commits, or 10,000 pointers in a tree, the rest of a fork's files aren't linked. It's logged, and the pull request doesn't say so.
 - If the search for pointers fails (gitdb is busy, say), it's logged and not tried again until the head next moves. The pull request itself isn't held up.
 - A commit pushed straight to the base whose files are only in a fork isn't noticed: git-lfs uploads them itself.
-- If Hagane dies between storing an upload and linking it, that blob stays in the store with nothing pointing to it.
+- If Hagane dies between storing an upload that streams and linking it, that blob stays in the store with nothing pointing to it.
 - A person's locks stay when they lose the repo. An admin removes them with `--force`.
 
 LFS keeps large files out of git: a commit holds a small pointer (a SHA-256 and a size), and the client fetches the file from an LFS server. Hagane is that server. The bytes go in the blob store.
@@ -39,7 +49,7 @@ Served by Hagane at `/{owner}/{repo}(.git)/info/lfs/`, not proxied to gitdb, and
 |---|---|---|
 | `POST objects/batch`, `download` | A URL per object, or a 404 on that object | `repo.contents.read` |
 | `POST objects/batch`, `upload` | A URL and a `verify` per missing object; no `actions` for one the repo has | `repo.branches.write` |
-| `POST objects/verify?upload={id}` | Finishes a direct upload (§3) | the uploader |
+| `POST objects/verify?upload={id}` | Finishes a direct upload (§3) | the upload's secret, and `repo.branches.write` still |
 | `PUT`, `GET objects/{oid}` | The bytes, when they go through Hagane | as batch |
 | `locks`, `locks/verify`, `locks/{id}/unlock` | §7 | §7 |
 
@@ -71,7 +81,7 @@ A row in `lfs_uploads` (repo, principal, oid, size, blob key, expiry) is made fo
 
 1. The batch returns a presigned `PUT` for that key, with `x-amz-checksum-sha256` (the OID in base64) and `Content-Length` **signed**. The client gets the checksum header in the action's `header` and sends it as is.
 2. S3 refuses other bytes, or another length.
-3. The client calls `verify`. Hagane does a `HEAD` on the upload's key and checks the size, plus the checksum if the store returns one. Then, in one transaction, it links the object to the repo and deletes the upload row (or keeps it for collection, when the blob is a duplicate).
+3. The client calls `verify`. Hagane does a `HEAD` on the upload's key and checks the size, plus the checksum if the store returns one. Then, in one transaction, it links the object to the repo and marks the upload finished.
 
 `verify` may be repeated (git-lfs tries three times): with the object already linked it answers 200.
 
@@ -123,7 +133,7 @@ A presigned `GET` for S3, otherwise Hagane streams it, with `Range` support so g
 
 - **Access is checked when the URL is made.** Someone who loses access can use a URL they already hold for up to 15 minutes. Releases check every time; LFS trades that for not carrying the bytes. An install that can't accept it sets `HAGANE_LFS_DIRECT=off`, which streams everything.
 - Responses are attachments (`response-content-disposition`), from the bucket's host and not Hagane's.
-- Each batch is one audit event of the high-volume `git_access` class, with the OIDs, because Hagane doesn't see the transfer itself.
+- Downloads aren't audited yet, direct or not. That comes with auditing clones and fetches, which would record each batch with its OIDs, because Hagane doesn't see the transfer itself.
 
 **The bucket must be reachable by clients,** runners included. Where Hagane reaches it by an internal name, `HAGANE_BLOB_S3_PUBLIC_ENDPOINT` names the one to sign URLs for (the host is part of the signature). An install whose bucket is private to the cluster uses `HAGANE_LFS_DIRECT=off`.
 
@@ -132,7 +142,7 @@ A presigned `GET` for S3, otherwise Hagane streams it, with `Range` support so g
 ```
 lfs_objects   id, enterprise_id, oid, size, blob_key UNIQUE   UNIQUE (enterprise_id, oid)
 lfs_links     repo_id, object_id, pull_id NULL, inherited, added_by, created_at   PRIMARY KEY (repo_id, object_id)
-lfs_uploads   id, repo_id, principal_id, oid, size, blob_key, expires_at
+lfs_uploads   id, repo_id, principal_id, credential_id, ssh_key, secret_hash, oid, size, blob_key, expires_at, result
 lfs_locks     id, repo_id, path, ref, owner_id, created_at   UNIQUE (repo_id, path)
 ```
 
@@ -199,7 +209,7 @@ Hagane must know its own address (`HAGANE_BASE_URL`), and people's machines must
 |---|---|---|---|
 | **L0** | Multipart `Put` | Built: 70 MiB to MinIO, whole or not at all | |
 | **L1** (built) | Batch, credentials, streamed transfers, quota, garbage, holds, fork links | Stock git-lfs pushes and clones through a directory store and MinIO; checkout with `lfs: true` works in a job | L0 |
-| **L2** | Direct transfers: presigning, the store test, `verify`, abandoned uploads | A push to MinIO sends no file bytes through Hagane, and wrong bytes are refused | L1 |
+| **L2** (built) | Direct transfers: presigning, the store test, `verify`, abandoned uploads | A push to MinIO sends no file bytes through Hagane, and wrong bytes are refused | L1 |
 | **L3** (built) | Pull requests from forks | CI on a fork's pull request finds its files | L1, perhaps gitdb |
 | **L4** (built) | Locks, the code view, `lfs.Import` | Importers M4 can start | L1 |
 | **L5** (built) | SSH | An SSH clone needs no configuration | gitdb |
@@ -217,5 +227,5 @@ L1 comes first because it's correct on every store, and direct transfers only ma
 ## 11. Decided (2026-12-23)
 
 1. **Limits:** 50 GiB a repo and 10 GiB an object by default.
-2. **15 minutes of access** after it's revoked, with direct downloads: accepted, with the setting to turn it off. This is for L2.
+2. **15 minutes of access** after it's revoked, with direct downloads: accepted, with the setting to turn it off.
 3. **Pushes whose LFS files are missing** are accepted in v1. GitHub refuses them; that needs a check in gitdb's push path.

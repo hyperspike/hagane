@@ -232,6 +232,44 @@ func (q *Queries) LFSFind(ctx context.Context, arg LFSFindParams) ([]LFSFindRow,
 	return items, nil
 }
 
+const lFSFinish = `-- name: LFSFinish :one
+SELECT result::text AS result, first::boolean AS first FROM hagane_lfs_finish($1::uuid, $2::bigint, $3::timestamptz)
+`
+
+type LFSFinishParams struct {
+	ID    uuid.UUID
+	Quota int64
+	Now   time.Time
+}
+
+type LFSFinishRow struct {
+	Result string
+	First  bool
+}
+
+func (q *Queries) LFSFinish(ctx context.Context, arg LFSFinishParams) (LFSFinishRow, error) {
+	row := q.db.QueryRow(ctx, lFSFinish, arg.ID, arg.Quota, arg.Now)
+	var i LFSFinishRow
+	err := row.Scan(&i.Result, &i.First)
+	return i, err
+}
+
+const lFSForgetUploads = `-- name: LFSForgetUploads :one
+SELECT hagane_lfs_forget_uploads($1::timestamptz, $2::int)::int
+`
+
+type LFSForgetUploadsParams struct {
+	Now time.Time
+	Lim int32
+}
+
+func (q *Queries) LFSForgetUploads(ctx context.Context, arg LFSForgetUploadsParams) (int32, error) {
+	row := q.db.QueryRow(ctx, lFSForgetUploads, arg.Now, arg.Lim)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const lFSImport = `-- name: LFSImport :one
 SELECT hagane_lfs_import($1::uuid, $2::text, $3::bigint, $4::text, $5::bigint,
   $6::timestamptz)::text
@@ -367,6 +405,35 @@ func (q *Queries) LFSLocks(ctx context.Context, arg LFSLocksParams) ([]LFSLocksR
 	return items, nil
 }
 
+const lFSPending = `-- name: LFSPending :one
+SELECT bytes::bigint AS bytes, crowded::text[] AS crowded
+FROM hagane_lfs_pending($1::uuid, $2::text[], $3::int, $4::timestamptz)
+`
+
+type LFSPendingParams struct {
+	Repo uuid.UUID
+	Oids []string
+	Many int32
+	Now  time.Time
+}
+
+type LFSPendingRow struct {
+	Bytes   int64
+	Crowded []string
+}
+
+func (q *Queries) LFSPending(ctx context.Context, arg LFSPendingParams) (LFSPendingRow, error) {
+	row := q.db.QueryRow(ctx, lFSPending,
+		arg.Repo,
+		arg.Oids,
+		arg.Many,
+		arg.Now,
+	)
+	var i LFSPendingRow
+	err := row.Scan(&i.Bytes, &i.Crowded)
+	return i, err
+}
+
 const lFSSSH = `-- name: LFSSSH :one
 SELECT coalesce(principal, '00000000-0000-0000-0000-000000000000')::uuid AS principal_id, owner::text AS owner, name::text AS name
 FROM hagane_lfs_ssh($1::bigint, $2::bigint)
@@ -391,6 +458,38 @@ func (q *Queries) LFSSSH(ctx context.Context, arg LFSSSHParams) (LFSSSHRow, erro
 	return i, err
 }
 
+const lFSStart = `-- name: LFSStart :exec
+SELECT hagane_lfs_start($1::uuid, $2::uuid, $3::bigint, $4::bytea,
+  $5::uuid[], $6::text[], $7::bigint[], $8::text[], $9::timestamptz)
+`
+
+type LFSStartParams struct {
+	Repo       uuid.UUID
+	Credential *uuid.UUID
+	SshKey     int64
+	SecretHash []byte
+	Ids        []uuid.UUID
+	Oids       []string
+	Sizes      []int64
+	Keys       []string
+	Expires    time.Time
+}
+
+func (q *Queries) LFSStart(ctx context.Context, arg LFSStartParams) error {
+	_, err := q.db.Exec(ctx, lFSStart,
+		arg.Repo,
+		arg.Credential,
+		arg.SshKey,
+		arg.SecretHash,
+		arg.Ids,
+		arg.Oids,
+		arg.Sizes,
+		arg.Keys,
+		arg.Expires,
+	)
+	return err
+}
+
 const lFSUnlock = `-- name: LFSUnlock :execrows
 DELETE FROM lfs_locks WHERE id = $1 AND repo_id = $2
 `
@@ -406,4 +505,48 @@ func (q *Queries) LFSUnlock(ctx context.Context, arg LFSUnlockParams) (int64, er
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const lFSUpload = `-- name: LFSUpload :one
+SELECT repo_id::uuid AS repo_id, repo_gitdb::bigint AS repo_gitdb, coalesce(principal_id, '00000000-0000-0000-0000-000000000000')::uuid AS principal_id,
+  coalesce(credential_id, '00000000-0000-0000-0000-000000000000')::uuid AS credential_id, ssh_key::bigint AS ssh_key,
+  oid::text AS oid, size::bigint AS size, blob_key::text AS blob_key, result::text AS result
+FROM hagane_lfs_upload($1::uuid, $2::bytea, $3::timestamptz)
+`
+
+type LFSUploadParams struct {
+	ID         uuid.UUID
+	SecretHash []byte
+	Now        time.Time
+}
+
+type LFSUploadRow struct {
+	RepoID       uuid.UUID
+	RepoGitdb    int64
+	PrincipalID  uuid.UUID
+	CredentialID uuid.UUID
+	SshKey       int64
+	Oid          string
+	Size         int64
+	BlobKey      string
+	Result       string
+}
+
+// The principal is the zero uuid for a deploy key's, and the credential
+// when it was a git token or an SSH key.
+func (q *Queries) LFSUpload(ctx context.Context, arg LFSUploadParams) (LFSUploadRow, error) {
+	row := q.db.QueryRow(ctx, lFSUpload, arg.ID, arg.SecretHash, arg.Now)
+	var i LFSUploadRow
+	err := row.Scan(
+		&i.RepoID,
+		&i.RepoGitdb,
+		&i.PrincipalID,
+		&i.CredentialID,
+		&i.SshKey,
+		&i.Oid,
+		&i.Size,
+		&i.BlobKey,
+		&i.Result,
+	)
+	return i, err
 }

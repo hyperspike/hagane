@@ -41,14 +41,24 @@ func (s *Service) Housekeep(ctx context.Context) (Housekept, error) {
 	if _, err := s.q().DeploymentsSettle(ctx, db.DeploymentsSettleParams{Now: s.now()}); err != nil {
 		return out, err
 	}
-	// LFS files that only a pull request closed long ago brought.
-	for {
-		n, err := s.q().LFSExpire(ctx, db.LFSExpireParams{Now: s.now(), Lim: HousekeepLimit})
-		if err != nil {
-			return out, err
-		}
-		if n < HousekeepLimit {
-			break
+	for _, round := range []func() (int32, error){
+		// LFS files that only a pull request closed long ago brought.
+		func() (int32, error) {
+			return s.q().LFSExpire(ctx, db.LFSExpireParams{Now: s.now(), Lim: HousekeepLimit})
+		},
+		// And uploads to the store itself, finished or not, a day later.
+		func() (int32, error) {
+			return s.q().LFSForgetUploads(ctx, db.LFSForgetUploadsParams{Now: s.now(), Lim: HousekeepLimit})
+		},
+	} {
+		for {
+			n, err := round()
+			if err != nil {
+				return out, err
+			}
+			if n < HousekeepLimit {
+				break
+			}
 		}
 	}
 	return out, s.collectBlobs(ctx)

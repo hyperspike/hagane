@@ -149,11 +149,18 @@
 //	                             file:///an/absolute/directory; unset keeps none,
 //	                             so nobody can upload any. With S3:
 //	HAGANE_BLOB_S3_ENDPOINT      an S3-compatible endpoint, such as MinIO's
+//	HAGANE_BLOB_S3_PUBLIC_ENDPOINT  the endpoint clients reach the bucket by, when
+//	                             it isn't Hagane's own; for Git LFS
 //	HAGANE_BLOB_S3_PATH_STYLE    "1" addresses the bucket in the path
 //	HAGANE_ATTACHMENT_QUOTA      a repo's attachment bytes (default 1 GiB)
 //	HAGANE_RELEASE_QUOTA         a repo's release files' bytes (default 20 GiB)
 //	HAGANE_LFS_QUOTA             bytes of Git LFS files uploaded to a repo (default 50 GiB)
 //	HAGANE_LFS_MAX_OBJECT        a Git LFS file's bytes (default 10 GiB)
+//	HAGANE_LFS_DIRECT            "on" sends git-lfs to the S3 bucket itself, "off"
+//	                             has every file go through Hagane; default on,
+//	                             but off with HAGANE_BLOB_S3_ENDPOINT and no
+//	                             HAGANE_BLOB_S3_PUBLIC_ENDPOINT, as clients may
+//	                             not reach it
 //	HAGANE_REGISTRY_STORAGE_URL  the private registry (CNCF distribution 3.1.5 or
 //	                             later) that keeps packages' bytes; unset serves
 //	                             no registry (docs/guides/registry.md). With it:
@@ -849,6 +856,10 @@ func serve(ctx context.Context, args []string) error {
 			}
 		}
 	}
+	lfsDirect, err := lfsDirect(os.Getenv("HAGANE_LFS_DIRECT"), blobs)
+	if err != nil {
+		return err
+	}
 	var cacheQuota int64
 	if v := os.Getenv("HAGANE_ACTIONS_CACHE_QUOTA"); v != "" {
 		if cacheQuota, err = strconv.ParseInt(v, 10, 64); err != nil || cacheQuota <= 0 {
@@ -873,7 +884,10 @@ func serve(ctx context.Context, args []string) error {
 		return err
 	}
 	srv := server.NewServer(&store.Store{Pool: pool}, git, server.Options{Import: imports, Issuer: is, SPIFFE: sv, Secrets: seal, GitURL: gitURL, GitSSHURL: sshURL, BaseURL: base,
-		Blobs: blobs, AttachmentQuota: attachmentQuota, ReleaseQuota: releaseQuota, LFSQuota: lfsQuota, LFSMaxObject: lfsMaxObject, Mail: mailer, Graph: graph, IssueSemantic: issueSem, IssueIndex: issueIndex, Registry: registry})
+		Blobs: blobs, AttachmentQuota: attachmentQuota, ReleaseQuota: releaseQuota, LFSQuota: lfsQuota, LFSMaxObject: lfsMaxObject, LFSDirect: lfsDirect, Mail: mailer, Graph: graph, IssueSemantic: issueSem, IssueIndex: issueIndex, Registry: registry})
+	if lfsDirect {
+		go srv.CheckLFSUploads(ctx, time.Minute)
+	}
 	mux := http.NewServeMux()
 	native := server.New(srv)
 	mux.Handle("/api/", native)
@@ -1317,4 +1331,26 @@ func ipAllowlistCmd(ctx context.Context, args []string) error {
 	}
 	slog.Info("IP allowlist turned off", "enterprise", args[1], "org", org)
 	return nil
+}
+
+// lfsDirect is whether git-lfs is sent to the blob store itself, by
+// HAGANE_LFS_DIRECT and what the store is.
+func lfsDirect(v string, blobs blobstore.Store) (bool, error) {
+	s3, ok := blobs.(*blobstore.S3)
+	switch v {
+	case "off":
+		return false, nil
+	case "on":
+		if !ok {
+			return false, errors.New("HAGANE_LFS_DIRECT=on needs an s3:// HAGANE_BLOB_URL")
+		}
+		return true, nil
+	case "":
+		if ok && s3.MaybePrivate() {
+			slog.Info("git lfs: files go through Hagane, as clients may not reach HAGANE_BLOB_S3_ENDPOINT; " +
+				"set HAGANE_BLOB_S3_PUBLIC_ENDPOINT, or HAGANE_LFS_DIRECT to on or off")
+		}
+		return ok && !s3.MaybePrivate(), nil
+	}
+	return false, fmt.Errorf("HAGANE_LFS_DIRECT %q is neither on nor off", v)
 }

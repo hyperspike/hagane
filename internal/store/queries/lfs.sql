@@ -61,3 +61,25 @@ FROM hagane_lfs_deploy_repo(sqlc.arg(owner)::text, sqlc.arg(name)::text);
 
 -- name: LFSAuditDeploy :exec
 SELECT hagane_lfs_audit_deploy(sqlc.arg(repo)::uuid, sqlc.arg(ip)::text, sqlc.arg(ua)::text, sqlc.arg(detail)::jsonb, sqlc.arg(now)::timestamptz);
+
+-- name: LFSPending :one
+SELECT bytes::bigint AS bytes, crowded::text[] AS crowded
+FROM hagane_lfs_pending(sqlc.arg(repo)::uuid, sqlc.arg(oids)::text[], sqlc.arg(many)::int, sqlc.arg(now)::timestamptz);
+
+-- name: LFSStart :exec
+SELECT hagane_lfs_start(sqlc.arg(repo)::uuid, sqlc.narg(credential)::uuid, sqlc.arg(ssh_key)::bigint, sqlc.arg(secret_hash)::bytea,
+  sqlc.arg(ids)::uuid[], sqlc.arg(oids)::text[], sqlc.arg(sizes)::bigint[], sqlc.arg(keys)::text[], sqlc.arg(expires)::timestamptz);
+
+-- name: LFSUpload :one
+-- The principal is the zero uuid for a deploy key's, and the credential
+-- when it was a git token or an SSH key.
+SELECT repo_id::uuid AS repo_id, repo_gitdb::bigint AS repo_gitdb, coalesce(principal_id, '00000000-0000-0000-0000-000000000000')::uuid AS principal_id,
+  coalesce(credential_id, '00000000-0000-0000-0000-000000000000')::uuid AS credential_id, ssh_key::bigint AS ssh_key,
+  oid::text AS oid, size::bigint AS size, blob_key::text AS blob_key, result::text AS result
+FROM hagane_lfs_upload(sqlc.arg(id)::uuid, sqlc.arg(secret_hash)::bytea, sqlc.arg(now)::timestamptz);
+
+-- name: LFSFinish :one
+SELECT result::text AS result, first::boolean AS first FROM hagane_lfs_finish(sqlc.arg(id)::uuid, sqlc.arg(quota)::bigint, sqlc.arg(now)::timestamptz);
+
+-- name: LFSForgetUploads :one
+SELECT hagane_lfs_forget_uploads(sqlc.arg(now)::timestamptz, sqlc.arg(lim)::int)::int;

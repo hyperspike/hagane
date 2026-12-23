@@ -20,7 +20,7 @@ What Hagane still lacks, and a proposed order for building it. It covers what Gi
 | 6 | Protected environments and deployment approvals | Listed for v1. Change control for deployments, on the rules engine | M | On main (00125) |
 | 7 | Token policy per org, and rate limits per principal | Listed for v1. Agents make both matter sooner | M | Missing |
 | 8 | Agent tasks: issue, run, pull request, cost and budget as one resource | Nothing else on the list sets Hagane apart as much | L | Missing |
-| 9 | LFS direct transfers (L2) | Large files skip Hagane. Matters with size, not for a first customer | S | [Designed](design/lfs.md) |
+| 9 | LFS direct transfers (L2) | Large files skip Hagane. Matters with size, not for a first customer | S | [Built](design/lfs.md) (00127) |
 | **Before a first enterprise customer** | | | | |
 | 10 | Emergency override: reason, time limit, audit | Decided for v1. Without it, a stuck rule means editing the rule | S | Missing |
 | 11 | Consistent backup and restore across Hagane, gitdb and S3 | A buyer's first question, and DORA evidence | M | Missing as one procedure |
@@ -68,7 +68,7 @@ What Hagane still lacks, and a proposed order for building it. It covers what Gi
 | Registry R3 and R4: retention, collecting while running | M | Later |
 | Signatures and attestations | M | After R2 |
 | npm, PyPI, Maven and the rest | L | When a customer asks (decided 2026-12-23) |
-| LFS direct transfers (L2) | S | Next |
+| LFS direct transfers (L2) | S | Done (00127) |
 
 ### Enterprise and security
 
@@ -102,7 +102,7 @@ What Hagane still lacks, and a proposed order for building it. It covers what Gi
 |---|---|
 | Reusable workflows and `lfs: true` checkouts on a real runner | Tests only |
 | The workflow run page | Tests only; not looked at in a browser |
-| LFS files on Garage, Ceph and the cloud stores | MinIO and a directory only |
+| LFS files on AWS S3, Garage, Ceph and other cloud stores, direct transfers included | MinIO and a directory only; a store that doesn't check uploads is found at startup |
 | The GitHub App flow and an import from a real GitHub org | A fake server only |
 | "Possible duplicates" with the real embedding model | 14 made-up issues |
 | gitdb's hardware soak, game day and benchmarks | Open, by the architecture's §2 |
@@ -117,7 +117,7 @@ What Hagane still lacks, and a proposed order for building it. It covers what Gi
 | SSH keys and deploy keys | 00108 |
 | Reusable workflows, web editing, releases, more triggers, source archives | 00109, 00110, 00114 |
 | GitHub imports: git, issues, pull requests, whole orgs, people, LFS files | 00111, 00113, 00118, 00121 |
-| Git LFS, over HTTPS and SSH | 00115, 00119 |
+| Git LFS, over HTTPS and SSH, and straight to S3 | 00115, 00119, 00127 |
 | Secret scanning, IP allowlists | 00116, 00117 |
 | Dependency graphs and advisories | – |
 

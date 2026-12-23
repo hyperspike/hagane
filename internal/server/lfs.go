@@ -27,7 +27,8 @@ import (
 
 // Git LFS (00115, docs/design/lfs.md): the git-lfs protocol, at
 // /{owner}/{repo}(.git)/info/lfs. Bytes stream through Hagane, which hashes
-// them on the way, so a file is linked to a repo only once whoever pushed
+// them on the way, or go straight to a store that checks the hash itself
+// (lfs_direct.go), so a file is linked to a repo only once whoever pushed
 // it has sent it. It isn't in the OpenAPI spec: the protocol is git-lfs's.
 
 const (
@@ -44,6 +45,7 @@ const (
 	// lfsUnlockAll is who may remove someone else's lock.
 	lfsUnlockAll = "repo.rulesets.write"
 	gitdbToken   = "gdb_"
+	lfsFull      = "The repository's Git LFS storage is full."
 )
 
 var (
@@ -282,6 +284,9 @@ func (s *Server) serveLFS(w http.ResponseWriter, r *http.Request) error {
 		return lfsFail(http.StatusNotFound, "Not found.")
 	}
 	owner, repo, rest := m[1], m[2], strings.Split(m[3], "/")
+	if r.Method == http.MethodPost && m[3] == "objects/verify" {
+		return s.lfsVerify(w, r, owner, repo) // it has a credential of its own
+	}
 	c, err := s.lfsAuth(r)
 	if err != nil {
 		return err
@@ -346,8 +351,11 @@ type lfsObjectError struct {
 
 type lfsObject struct {
 	lfsPointer
-	Actions map[string]lfsAction `json:"actions,omitempty"`
-	Error   *lfsObjectError      `json:"error,omitempty"`
+	// Authenticated has git-lfs send an action's own headers and no
+	// credential: a bucket refuses a request with two.
+	Authenticated bool                 `json:"authenticated,omitempty"`
+	Actions       map[string]lfsAction `json:"actions,omitempty"`
+	Error         *lfsObjectError      `json:"error,omitempty"`
 }
 
 func (s *Server) lfsBatch(w http.ResponseWriter, r *http.Request, c lfsCaller, owner, name string) error {
@@ -377,6 +385,7 @@ func (s *Server) lfsBatch(w http.ResponseWriter, r *http.Request, c lfsCaller, o
 		return lfsFail(http.StatusRequestEntityTooLarge, fmt.Sprintf("At most %d files at a time.", maxLFSBatch))
 	}
 	out := make([]lfsObject, len(in.Objects))
+	direct := s.newLFSDirect(c, perm)
 	err := s.lfsTx(r, c, owner, name, perm, func(ctx context.Context, repo *repoRow, _ []string) error {
 		rid := uuid.MustParse(repo.ID)
 		oids := make([]string, len(in.Objects))
@@ -387,18 +396,22 @@ func (s *Server) lfsBatch(w http.ResponseWriter, r *http.Request, c lfsCaller, o
 		if err != nil {
 			return err
 		}
-		has := map[string]int64{}
+		has, keys := map[string]int64{}, map[string]string{}
 		for _, o := range rows {
-			has[o.Oid] = o.Size
+			has[o.Oid], keys[o.Oid] = o.Size, o.BlobKey
 		}
 		var used int64
+		if err := direct.begin(ctx, repo, oids); err != nil {
+			return err
+		}
 		if perm == lfsWrite {
 			if used, err = q(ctx).LFSBytes(ctx, rid); err != nil {
 				return err
 			}
+			used += direct.pending
 		}
 		href := s.lfsBase(r) + "/" + repo.Owner + "/" + repo.Name + ".git/info/lfs/objects/"
-		wanted := map[string]bool{}
+		wanted := map[string]int64{}
 		for i, o := range in.Objects {
 			out[i].lfsPointer = o
 			fail := func(code int, msg string) { out[i].Error = &lfsObjectError{Code: code, Message: msg} }
@@ -410,23 +423,44 @@ func (s *Server) lfsBatch(w http.ResponseWriter, r *http.Request, c lfsCaller, o
 				fail(http.StatusUnprocessableEntity, fmt.Sprintf("The file is %d bytes, not %d.", size, o.Size))
 			case perm == lfsRead && !ok:
 				fail(http.StatusNotFound, "The file was never uploaded to this repository.")
+			case perm == lfsRead && direct.downloads:
+				a, err := direct.download(ctx, o.OID, keys[o.OID])
+				if err != nil {
+					return err
+				}
+				out[i].Authenticated, out[i].Actions = true, map[string]lfsAction{"download": a}
 			case perm == lfsRead:
 				out[i].Actions = map[string]lfsAction{"download": s.lfsAction(c, href+o.OID, nil)}
 			case ok: // nothing to send
 			case o.Size > s.lfsMaxObject:
 				fail(http.StatusUnprocessableEntity, fmt.Sprintf("The file is over this forge's limit of %d bytes.", s.lfsMaxObject))
-			case !wanted[o.OID] && used+o.Size > s.lfsQuota:
-				fail(http.StatusInsufficientStorage, "The repository's Git LFS storage is full.")
 			default:
-				if !wanted[o.OID] {
-					wanted[o.OID] = true
+				first, twice := wanted[o.OID]
+				if twice && first != o.Size {
+					fail(http.StatusUnprocessableEntity, "The batch gives the file two sizes.")
+					continue
+				}
+				if !twice {
+					if used+o.Size > s.lfsQuota {
+						fail(http.StatusInsufficientStorage, lfsFull)
+						continue
+					}
+					wanted[o.OID] = o.Size
 					used += o.Size
+				}
+				if direct.takes(o) {
+					a, err := direct.upload(ctx, repo, o, href)
+					if err != nil {
+						return err
+					}
+					out[i].Authenticated, out[i].Actions = true, a
+					continue
 				}
 				out[i].Actions = map[string]lfsAction{"upload": s.lfsAction(c, href+o.OID,
 					map[string]string{"Content-Type": "application/octet-stream"})}
 			}
 		}
-		return nil
+		return direct.start(ctx, repo)
 	})
 	if err != nil {
 		return err
@@ -477,11 +511,13 @@ func (c *checkedReader) Read(p []byte) (int, error) {
 	return n, err
 }
 
+func lfsKey(enterprise string, id uuid.UUID) string { return "lfs/" + enterprise + "/" + id.String() }
+
 // putLFS stores a file's bytes under a key of their own, checked. The key
 // is new each time, so nobody is linked to bytes another repo sent, and an
 // old key's removal can't take new bytes.
 func (s *Server) putLFS(ctx context.Context, enterprise, oid string, size int64, body io.Reader) (string, error) {
-	key := "lfs/" + enterprise + "/" + uuid.NewString()
+	key := lfsKey(enterprise, uuid.New())
 	if err := s.blobs.Put(ctx, key, newChecked(body, oid, size), size); err != nil {
 		s.dropLFS(ctx, key)
 		return "", err
@@ -503,7 +539,7 @@ func (s *Server) lfsPut(w http.ResponseWriter, r *http.Request, c lfsCaller, own
 	case size > s.lfsMaxObject:
 		return lfsFail(http.StatusRequestEntityTooLarge, fmt.Sprintf("The file is over this forge's limit of %d bytes.", s.lfsMaxObject))
 	}
-	full := lfsFail(http.StatusInsufficientStorage, "The repository's Git LFS storage is full.")
+	full := lfsFail(http.StatusInsufficientStorage, lfsFull)
 	// Checked before the bytes arrive, in a transaction that doesn't wait
 	// for them, and again to link them.
 	var enterprise string

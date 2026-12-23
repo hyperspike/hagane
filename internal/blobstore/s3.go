@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"net/url"
 	"strings"
 	"time"
@@ -19,6 +20,9 @@ import (
 // S3 keeps blobs in an S3 bucket, under a prefix.
 type S3 struct {
 	client         *s3.Client
+	public         *s3.PresignClient // for the address clients use
+	http           *http.Client
+	custom         bool
 	bucket, prefix string
 }
 
@@ -31,6 +35,9 @@ type S3Options struct {
 	PathStyle bool
 	// Endpoint overrides the S3 endpoint (AWS_ENDPOINT_URL_S3 does too).
 	Endpoint string
+	// PublicEndpoint is the endpoint clients reach the bucket by, for the
+	// URLs Hagane signs for them; Endpoint by default.
+	PublicEndpoint string
 	// Credentials, for tests; unset uses the default AWS chain.
 	AccessKey, SecretKey, Region string
 }
@@ -60,8 +67,23 @@ func NewS3(ctx context.Context, o S3Options) (*S3, error) {
 			so.BaseEndpoint = aws.String(o.Endpoint)
 		}
 	})
-	return &S3{client: client, bucket: u.Host, prefix: strings.Trim(u.Path, "/")}, nil
+	public := client
+	if o.PublicEndpoint != "" {
+		if e, err := url.Parse(o.PublicEndpoint); err != nil || e.Scheme != "https" && e.Scheme != "http" || e.Host == "" {
+			return nil, fmt.Errorf("blobstore: %q is not an S3 endpoint's URL", o.PublicEndpoint)
+		}
+		public = s3.NewFromConfig(cfg, func(so *s3.Options) {
+			so.UsePathStyle = o.PathStyle
+			so.BaseEndpoint = aws.String(o.PublicEndpoint)
+		})
+	}
+	return &S3{client: client, public: s3.NewPresignClient(public), http: &http.Client{Timeout: 30 * time.Second},
+		custom: client.Options().BaseEndpoint != nil && o.PublicEndpoint == "", bucket: u.Host, prefix: strings.Trim(u.Path, "/")}, nil
 }
+
+// MaybePrivate says whether the bucket is at an endpoint of the install's
+// own that nobody has said clients can reach.
+func (s *S3) MaybePrivate() bool { return s.custom }
 
 // Name implements Store.
 func (s *S3) Name() string { return "s3://" + s.bucket + "/" + s.prefix }

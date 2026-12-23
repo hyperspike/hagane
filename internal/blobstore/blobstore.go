@@ -48,7 +48,8 @@ func checkKey(key string) error {
 
 // FromEnv is the store HAGANE_BLOB_URL names: s3://bucket/prefix (with
 // HAGANE_BLOB_S3_ENDPOINT and HAGANE_BLOB_S3_PATH_STYLE=1 for MinIO and
-// the like; credentials from the AWS chain), or file:///a/directory. Nil
+// the like, HAGANE_BLOB_S3_PUBLIC_ENDPOINT where clients reach it by another
+// address; credentials from the AWS chain), or file:///a/directory. Nil
 // when it's unset.
 func FromEnv(ctx context.Context) (Store, error) {
 	u := os.Getenv("HAGANE_BLOB_URL")
@@ -57,7 +58,8 @@ func FromEnv(ctx context.Context) (Store, error) {
 		return nil, nil
 	case strings.HasPrefix(u, "s3://"):
 		return NewS3(ctx, S3Options{URL: u, Endpoint: os.Getenv("HAGANE_BLOB_S3_ENDPOINT"),
-			PathStyle: os.Getenv("HAGANE_BLOB_S3_PATH_STYLE") == "1"})
+			PublicEndpoint: os.Getenv("HAGANE_BLOB_S3_PUBLIC_ENDPOINT"),
+			PathStyle:      os.Getenv("HAGANE_BLOB_S3_PATH_STYLE") == "1"})
 	case strings.HasPrefix(u, "file://"):
 		return NewDir(strings.TrimPrefix(u, "file://"))
 	}

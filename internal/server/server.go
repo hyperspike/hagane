@@ -57,6 +57,8 @@ type Server struct {
 	releaseQuota    int64
 	lfsQuota        int64
 	lfsMaxObject    int64
+	lfsDirect       bool        // clients may reach the blob store
+	lfsUploads      atomic.Bool // and it checks what they send
 	mail            mail.Sender
 	spiffe          *spiffe.Verifier
 	seal            secrets.Sealer
@@ -107,6 +109,9 @@ type Options struct {
 	// LFSMaxObject one file's; DefaultLFSQuota and DefaultLFSMaxObject by
 	// default.
 	LFSQuota, LFSMaxObject int64
+	// LFSDirect sends git-lfs to the blob store itself, when that's S3:
+	// for downloads, and for uploads once CheckLFSUploads has passed.
+	LFSDirect bool
 	// Mail sends the notifications people want mailed; without it, none are.
 	Mail mail.Sender
 	// Graph reads code graphs; without it, no branch has one.
@@ -140,6 +145,7 @@ func NewServer(st *store.Store, git Git, opts Options) *Server {
 	if s.lfsMaxObject = opts.LFSMaxObject; s.lfsMaxObject <= 0 {
 		s.lfsMaxObject = DefaultLFSMaxObject
 	}
+	s.lfsDirect = opts.LFSDirect
 	if opts.Registry.Storage != nil {
 		s.registry = newRegistry(s, opts.Registry)
 	}
