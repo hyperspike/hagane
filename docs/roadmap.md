@@ -43,7 +43,8 @@ What Hagane still lacks, and a proposed order for building it. It covers what Gi
 | Wiki | Both have it | M | Later; a repo plus Markdown |
 | Mermaid and maths in Markdown | Both have them | S | Later |
 | Pull and push mirrors of repos | Both have them | M | Later; imports already fetch through gitdb |
-| A REST API that Gitea's or GitHub's tools can call | Gitea's is what they call | L | Open question: Renovate, Woodpecker and `tea` need it or drivers of their own |
+| A REST API that Gitea's tools can call | Gitea's is what they call | M | Now ([design](design/tool-compat.md)): Renovate, Argo CD, Flux |
+| API tokens as git passwords | Both have it | S | Now, with the above |
 | Release notifications, download counts | Counts, both | S | Later |
 | Confidential comments (P3) | Neither | S | With importers M5 |
 | Translations | Both have many | M | Later; no i18n plumbing found in the SPA, though the architecture called for it from day one |
@@ -122,7 +123,6 @@ What Hagane still lacks, and a proposed order for building it. It covers what Gi
 
 ## To decide
 
-1. **A compatible REST API:** build a subset of Gitea's, or write drivers for the few tools that matter?
-2. **The first customer:** a prospect who needs GitLab imports or a registry changes this order.
+1. **The first customer:** a prospect who needs GitLab imports or a registry changes this order.
 
 Nested orgs won't be built: teams nest instead (decided 2026-12-23).

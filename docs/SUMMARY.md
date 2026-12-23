@@ -21,6 +21,7 @@
 - [Stacked pull requests](design/stacks.md)
 - [Importers](design/importers.md)
 - [Confidential issues](design/confidential-issues.md)
+- [Tools made for Gitea](design/tool-compat.md)
 
 # Research
 
