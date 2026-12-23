@@ -238,6 +238,16 @@ git config --global commit.gpgsign true</pre>
   min-width: 0;
 }
 
+.tag.text-danger {
+  color: var(--color-danger-text);
+  border-color: currentColor;
+}
+
+.tag.text-attention {
+  color: var(--color-attention-text);
+  border-color: currentColor;
+}
+
 .titles {
   display: flex;
   align-items: center;
