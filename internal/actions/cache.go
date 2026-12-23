@@ -41,7 +41,7 @@ const (
 	CacheUnused = 7 * 24 * time.Hour
 	// maxCacheChunk is the most one uploaded chunk takes; the client's
 	// are 32 MiB.
-	maxCacheChunk = blobstore.MaxPut
+	maxCacheChunk = 64 << 20
 	// maxCacheKeys is the most keys one lookup tries (GitHub's 10).
 	maxCacheKeys = 10
 )

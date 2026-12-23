@@ -54,7 +54,7 @@ const (
 	DefaultArtifactQuota = 10 << 30
 	// maxBlock is the most one uploaded block takes; the client's are 8
 	// MiB.
-	maxBlock = blobstore.MaxPut
+	maxBlock = 64 << 20
 	// maxTwirp is the most a Twirp request body or a block list takes.
 	maxTwirp = 4 << 20
 )

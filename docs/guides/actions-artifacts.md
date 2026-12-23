@@ -16,6 +16,12 @@ Artifacts are kept in a blob store, which `HAGANE_BLOB_URL` names:
 | `s3://bucket/prefix` | An S3 bucket; `AWS_*` configure the client. `HAGANE_BLOB_S3_ENDPOINT` names an S3-compatible endpoint (MinIO, say), and `HAGANE_BLOB_S3_PATH_STYLE=1` addresses the bucket in the path. |
 | `file:///an/absolute/directory` | A directory, for small installs and development. |
 
+Blobs over 16 MiB go to S3 in parts. Hagane drops the parts of an upload
+that fails, which needs `s3:AbortMultipartUpload` as well as
+`s3:PutObject`, `s3:GetObject` and `s3:DeleteObject`. A server that stops
+mid-upload leaves them, so give the bucket a lifecycle rule that aborts
+incomplete multipart uploads after a day.
+
 Unset, there's no store, and jobs' uploads fail with `unavailable`. Each
 org may keep `HAGANE_ACTIONS_ARTIFACT_QUOTA` bytes of artifacts (default
 10 GiB); a block that would take it past that is refused with 413.

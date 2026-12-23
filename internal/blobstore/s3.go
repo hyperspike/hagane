@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/config"
@@ -75,9 +76,16 @@ func (s *S3) key(key string) (string, error) {
 	return s.prefix + "/" + key, nil
 }
 
-// MaxPut is the most a Put takes: it reads the blob into memory, so the
-// SDK can sign it over plain HTTP too. Callers split larger blobs.
-const MaxPut = 64 << 20
+const (
+	// partSize is how much of a blob Put holds in memory at once, so the
+	// SDK can sign it over plain HTTP too. A larger blob goes up in parts
+	// of this size (S3 takes no less than 5 MiB).
+	partSize = 16 << 20
+	// maxParts is the most parts S3 takes.
+	maxParts = 10000
+	// abortTimeout bounds dropping a failed upload's parts.
+	abortTimeout = 30 * time.Second
+)
 
 // Put implements Store.
 func (s *S3) Put(ctx context.Context, key string, r io.Reader, size int64) error {
@@ -85,8 +93,14 @@ func (s *S3) Put(ctx context.Context, key string, r io.Reader, size int64) error
 	if err != nil {
 		return err
 	}
-	if size > MaxPut {
-		return fmt.Errorf("blobstore: %s: %d bytes, more than a Put takes", key, size)
+	if size < 0 || size > partSize*maxParts {
+		return fmt.Errorf("blobstore: %s: can't put %d bytes", key, size)
+	}
+	if size > partSize {
+		if err := s.putParts(ctx, k, r, size); err != nil {
+			return fmt.Errorf("blobstore: %s: %w", key, err)
+		}
+		return nil
 	}
 	b, err := io.ReadAll(io.LimitReader(r, size+1))
 	if err != nil {
@@ -97,6 +111,54 @@ func (s *S3) Put(ctx context.Context, key string, r io.Reader, size int64) error
 	}
 	_, err = s.client.PutObject(ctx, &s3.PutObjectInput{Bucket: aws.String(s.bucket), Key: aws.String(k), Body: bytes.NewReader(b),
 		ContentLength: aws.Int64(size)})
+	return err
+}
+
+// putParts is Put for a blob over partSize. The blob appears at k only once
+// every part has arrived; on failure the parts are dropped.
+func (s *S3) putParts(ctx context.Context, k string, r io.Reader, size int64) (err error) {
+	up, err := s.client.CreateMultipartUpload(ctx, &s3.CreateMultipartUploadInput{Bucket: aws.String(s.bucket), Key: aws.String(k),
+		ChecksumAlgorithm: types.ChecksumAlgorithmCrc32})
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if err == nil {
+			return
+		}
+		// The caller may have gone, and S3 bills for parts left behind.
+		actx, cancel := context.WithTimeout(context.WithoutCancel(ctx), abortTimeout)
+		defer cancel()
+		if _, aerr := s.client.AbortMultipartUpload(actx, &s3.AbortMultipartUploadInput{Bucket: aws.String(s.bucket),
+			Key: aws.String(k), UploadId: up.UploadId}); aerr != nil {
+			err = errors.Join(err, fmt.Errorf("dropping its parts: %w", aerr))
+		}
+	}()
+	var parts []types.CompletedPart
+	buf := make([]byte, partSize)
+	for sent := int64(0); sent < size; {
+		b := buf[:min(partSize, size-sent)]
+		if n, err := io.ReadFull(r, b); err != nil {
+			return fmt.Errorf("got %d bytes, want %d: %w", sent+int64(n), size, err)
+		}
+		num := aws.Int32(int32(len(parts) + 1))
+		out, err := s.client.UploadPart(ctx, &s3.UploadPartInput{Bucket: aws.String(s.bucket), Key: aws.String(k),
+			UploadId: up.UploadId, PartNumber: num, Body: bytes.NewReader(b), ContentLength: aws.Int64(int64(len(b))),
+			ChecksumAlgorithm: types.ChecksumAlgorithmCrc32})
+		if err != nil {
+			return err
+		}
+		parts = append(parts, types.CompletedPart{PartNumber: num, ETag: out.ETag, ChecksumCRC32: out.ChecksumCRC32})
+		sent += int64(len(b))
+	}
+	switch n, err := io.ReadFull(r, buf[:1]); {
+	case n > 0:
+		return fmt.Errorf("more than the %d bytes promised", size)
+	case err != io.EOF:
+		return err
+	}
+	_, err = s.client.CompleteMultipartUpload(ctx, &s3.CompleteMultipartUploadInput{Bucket: aws.String(s.bucket), Key: aws.String(k),
+		UploadId: up.UploadId, MultipartUpload: &types.CompletedMultipartUpload{Parts: parts}})
 	return err
 }
 
