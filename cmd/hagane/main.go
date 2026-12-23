@@ -296,7 +296,10 @@ func openGraph(ctx context.Context, git server.Git, hagane *pgxpool.Pool) (serve
 	if dsn == "" {
 		return nil, nil, func() {}, nil
 	}
-	pool, err := graphdb.Open(ctx, dsn)
+	// Row-level security keys every read to the transaction's principal,
+	// so a statement outside one sees nothing rather than failing: the
+	// guard logs any such statement, which the tests forbid.
+	pool, err := graphdb.OpenWithTracer(ctx, dsn, &graphdb.TxGuard{Logger: slog.Default()})
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("graph database: %w", err)
 	}
