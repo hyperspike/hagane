@@ -1,6 +1,6 @@
 # S5: the code graph in Hagane
 
-*Design, 2026-12-22. Built so far: the import (Codeboard's history merged in, its packages under `internal/codeboard`).*
+*Design, 2026-12-22. Built so far: the import (Codeboard's history merged in, its packages under `internal/codeboard`), G4, G5 (incremental builds, purges and the reference tier for Go included) and G6's backend.*
 
 Codeboard's graph engine moved into Hagane (architecture §8, 2026-12-22). This page settles how its tenancy is replaced: who may read a graph, who may write one, and what of Codeboard goes. The graph's behaviour (extractors, analytics, queries) is unchanged and is recorded in Codeboard's own design records, now [`docs/codeboard/decisions`](../codeboard/decisions/).
 
@@ -107,7 +107,7 @@ type Grants struct {
   - **Gone:** uploads (graphs, source, decisions, analysis), agent identity, signals and the inbox, and the GitHub PR tools.
   - **Moved to the REST API:** `report` reads `getGraphReport` with `markdown`, `check` composes the branch comparison with findings against a baseline (no hotspot check), and `findings upload` uses `uploadGraphFindings`.
 - **Not ported yet:**
-  - `graph_upgrade_impact` and `graph_advisories`, which need the reference tier.
+  - `graph_upgrade_impact` and `graph_advisories`. The reference tier they read is built now (§3.2).
   - The dependency graphs' `dependency` parameter.
   - `graph_stats`, which the report covers.
 
@@ -118,18 +118,36 @@ type Grants struct {
 - **Builds run in `hagane serve`,** `HAGANE_GRAPH_BUILDERS` at a time (default 1; 0 for a process that shouldn't build). Each build:
   - reads the commit's tree as one tar stream from gitdb's archive (at most 512 MiB; files over 4 MiB are left out);
   - runs the extractors the client runs;
-  - writes a full ingest with a write grant on that repo alone. The builder is the graph's only writer, so a head it didn't expect is replaced.
+  - writes the ingest with a write grant on that repo alone. The builder is the graph's only writer, so a head it didn't expect is replaced.
   
   A failure is retried with backoff (30 s, doubling, at most an hour). After six failures it waits for the next push. A deleted branch's graph is dropped.
+- **Builds are incremental** (codeboard 00065), as the client's syncs were.
+  - Every build still extracts the whole tree. References resolve across files, so a file's extraction can change when the file didn't. Extracting is the small part: 4 to 6.5 s of a 35 s build of this repo.
+  - The builder keeps a hash of each file's extraction beside the graph, with the commit and extractor. The next build ingests only the files whose hash changed, and the paths that went.
+  - It's full when nothing is stored, when what's stored isn't the graph's head (a dropped graph, or one another writer moved), when the extractor changed, or when over half the files changed.
+  - On this repo (2,990 files, 64,600 nodes), five commits from main took 7 to 21 s each, against 33 to 47 s in full. The incremental and full graphs of a commit matched row for row.
+- **A purged repo's graphs go with it** (codeboard 00064, 00090).
+  - The purge worker removes everything the graph database holds for the repo before it purges it in Hagane: graphs, the ingest history, uploads, findings, source, settings and queued embedding jobs. If the graph database fails, the repo waits for the next round, as for gitdb.
+  - The history's append-only guards let only the purge function through.
+  - A soft-deleted repo keeps its graphs until its purge. The API already hides them, because it hides the repo.
+  - Each round also sweeps the graph database for repos Hagane no longer has, such as ones purged while it was down.
+  - An org's purge removes its private modules.
+- **A moved repo's graphs are rebuilt.** A graph's rows are its repo's org's (§1.3), so a transferred repo's next build failed. The builder now purges a repo it finds in another org, and queues every branch it had.
+- **Dependencies: the reference tier** (Go first). Codeboard's reference worker came over whole; Hagane runs it and gives it settings.
+  - `HAGANE_GRAPH_REFERENCE_DATABASE_URL`, as `codeboard_reference`, runs it in `hagane serve`. Migrating the graph database creates the tier.
+  - Fetching is a repo setting, off until an admin turns it on (`updateGraphSettings`, `repo.graph.settings.write`). The module paths leave Hagane, for the public proxy and checksum database.
+  - An org's owners list its private modules in GOPRIVATE's syntax (`updateOrgGraphSettings`). No repo fetches them. Modules under `HAGANE_BASE_URL`'s host are Hagane's own repos, and are never fetched either.
+  - Every fetch goes through the egress client: no redirects, and no private addresses unless `HAGANE_GRAPH_REFERENCE_ALLOW_PRIVATE=1`, for a mirror on the LAN. The Go proxy, its checksum database and crates.io answer without redirects.
+  - Only Go is on by default. `HAGANE_GRAPH_REFERENCE_REGISTRIES` can add Cargo. npm, PyPI, Maven and NuGet need fetchers wired in `hagane serve`; NuGet's source fetch follows GitHub's redirects, which the egress client refuses.
+  - A node's `external_uses` (`getGraphNode`) names each dependency symbol it uses, and the node in the dependency's graph it resolved to.
 - **Analytics and embeddings run beside it,** as Codeboard's worker processes did, each when its role's DSN is set:
   - `HAGANE_GRAPH_ANALYTICS_DATABASE_URL`, as `codeboard_graph`, computes hub scores, communities and the stored report;
   - `HAGANE_GRAPH_WORKER_DATABASE_URL`, as `codeboard_worker`, embeds symbols with `HAGANE_OLLAMA_URL`'s model. That model must be registered in the graph database first (`codeboard retrieval add-model`), and each ingest then queues its embedding job.
 - **Not yet:**
-  - incremental builds (each build re-extracts the whole tree);
-  - dependency fetching and the reference tier;
   - co-change edges, which need history the archive lacks;
-  - removing a deleted repo's graphs;
-  - a build's status in the API.
+  - extracting only what changed. Extractors resolve over the whole tree; caching each file's parse by blob would need every extractor split into a parse and a resolve step;
+  - the reads of the dependency graphs themselves: the `dependency` parameter, `graph_upgrade_impact` and `graph_advisories` (§3.1), and the OSV advisory import they read;
+  - the ecosystems other than Go and Cargo, and pruning dependency versions no graph uses any more.
 
 ### 3.3 What G6 decided: review tiers
 
