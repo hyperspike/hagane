@@ -69,6 +69,17 @@ func TestReposAndRefs(t *testing.T) {
 	if _, ok, err := a.Branch(ctx, k, "nope"); ok || err != nil {
 		t.Errorf("missing branch: %v %v", ok, err)
 	}
+	// A release's tag: made once.
+	tag := server.RefUpdate{Name: "refs/tags/v1/a", New: main, Full: true}
+	if err := a.UpdateRefs(ctx, k, tag); err != nil {
+		t.Fatal(err)
+	}
+	if at, ok, err := a.ResolveCommit(ctx, k, tag.Name); err != nil || !ok || at != main {
+		t.Errorf("the tag is at %q %v %v", at, ok, err)
+	}
+	if err := a.UpdateRefs(ctx, k, tag); !errors.Is(err, server.ErrRefConflict) {
+		t.Errorf("the tag again: %v", err)
+	}
 	// Create, then a lost compare-and-set, then a rename in one transaction.
 	if err := a.UpdateRefs(ctx, k, server.RefUpdate{Name: "dev", New: main}); err != nil {
 		t.Fatal(err)

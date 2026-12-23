@@ -9,7 +9,7 @@ import (
 	"github.com/hyperspike/hagane/internal/markup"
 )
 
-// renderBodies fills in body_html on the issues, comments and reviews of an answer
+// renderBodies fills in body_html on the issues, comments, reviews and releases of an answer
 // when the request asks for render=html (RenderParam). It runs closest to
 // the handler, after authorize has found the repo; the handlers know
 // nothing of it.
@@ -30,6 +30,7 @@ func (s *Server) renderBodies(f StrictHandlerFunc, _ string) StrictHandlerFunc {
 		var into []*string
 		add := func(body string, html *string) { bodies, into = append(bodies, body), append(into, html) }
 		var issue *api.Issue
+		var release *api.Release
 		switch v := resp.(type) {
 		case api.GetIssue200JSONResponse:
 			issue = (*api.Issue)(&v)
@@ -38,6 +39,16 @@ func (s *Server) renderBodies(f StrictHandlerFunc, _ string) StrictHandlerFunc {
 			for i := range v.Items {
 				add(v.Items[i].Body, &v.Items[i].BodyHtml)
 			}
+		case api.ListReleases200JSONResponse:
+			for i := range v.Items {
+				add(v.Items[i].Body, &v.Items[i].BodyHtml)
+			}
+		case api.GetRelease200JSONResponse:
+			release = (*api.Release)(&v)
+		case api.GetLatestRelease200JSONResponse:
+			release = (*api.Release)(&v)
+		case api.GetReleaseByTag200JSONResponse:
+			release = (*api.Release)(&v)
 		case api.ListIssueComments200JSONResponse:
 			for i := range v.Items {
 				add(v.Items[i].Body, &v.Items[i].BodyHtml)
@@ -57,6 +68,9 @@ func (s *Server) renderBodies(f StrictHandlerFunc, _ string) StrictHandlerFunc {
 				}
 			}
 		}
+		if release != nil {
+			add(release.Body, &release.BodyHtml)
+		}
 		links, err := s.refLinks(ctx, repo, bodies)
 		if err != nil {
 			return nil, internalError(err)
@@ -69,6 +83,14 @@ func (s *Server) renderBodies(f StrictHandlerFunc, _ string) StrictHandlerFunc {
 		}
 		if issue != nil {
 			return api.GetIssue200JSONResponse(*issue), nil
+		}
+		switch resp.(type) {
+		case api.GetRelease200JSONResponse:
+			return api.GetRelease200JSONResponse(*release), nil
+		case api.GetLatestRelease200JSONResponse:
+			return api.GetLatestRelease200JSONResponse(*release), nil
+		case api.GetReleaseByTag200JSONResponse:
+			return api.GetReleaseByTag200JSONResponse(*release), nil
 		}
 		return resp, nil
 	}

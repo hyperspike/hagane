@@ -1839,6 +1839,164 @@
     }
   },
   {
+    "name": "create_release",
+    "title": "Create a release",
+    "description": "Create a release. Publishes a release of `tag`, or keeps it as a draft. Publishing makes the tag at `target` if the repo doesn't have it, which needs\nrepo.branches.write too and passes the tag's rulesets. Needs a human's approval before it runs.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "approval_id": {
+          "description": "For agents, the approved Approval that unlocks this call.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "body": {
+          "properties": {
+            "body": {
+              "maxLength": 100000,
+              "type": "string"
+            },
+            "can_be_latest": {
+              "default": true,
+              "type": "boolean"
+            },
+            "draft": {
+              "default": false,
+              "type": "boolean"
+            },
+            "prerelease": {
+              "default": false,
+              "type": "boolean"
+            },
+            "tag": {
+              "maxLength": 255,
+              "minLength": 1,
+              "type": "string"
+            },
+            "target": {
+              "description": "A branch or full commit id, for a tag the repo doesn't have; the default branch by default.",
+              "maxLength": 255,
+              "type": "string"
+            },
+            "title": {
+              "maxLength": 255,
+              "type": "string"
+            }
+          },
+          "required": [
+            "tag"
+          ],
+          "type": "object"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "body",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "approve",
+      "args": {
+        "approval_id": {
+          "in": "header",
+          "name": "Approval-Id"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "createRelease",
+      "method": "POST",
+      "path": "/repos/{owner}/{repo}/releases"
+    }
+  },
+  {
+    "name": "create_release_asset",
+    "title": "Upload a release file",
+    "description": "Upload a release file. Adds a file, at most 2 GiB, to a release. Its name is its own within the release. An agent can only add files to a draft.\n503 not_configured without a blob store; 409 quota when the repo's release files are full.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "description": "The file's name.",
+          "maxLength": 255,
+          "minLength": 1,
+          "type": "string"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "release_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "owner",
+        "release_id",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "name": {
+          "in": "query",
+          "name": "name"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "release_id": {
+          "in": "path",
+          "name": "release_id"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "createReleaseAsset",
+      "method": "POST",
+      "path": "/repos/{owner}/{repo}/releases/{release_id}/assets"
+    }
+  },
+  {
     "name": "delete_actions_cache",
     "title": "Delete an Actions cache entry",
     "description": "Delete an Actions cache entry. Runs still running that found it can't download it any more.",
@@ -2378,6 +2536,141 @@
     }
   },
   {
+    "name": "delete_release",
+    "title": "Delete a release",
+    "description": "Delete a release. With its files. Its tag stays. 409 held while a legal hold covers the repo. Needs a human's approval before it runs.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "approval_id": {
+          "description": "For agents, the approved Approval that unlocks this call.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "release_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "owner",
+        "release_id",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "approve",
+      "args": {
+        "approval_id": {
+          "in": "header",
+          "name": "Approval-Id"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "release_id": {
+          "in": "path",
+          "name": "release_id"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "deleteRelease",
+      "method": "DELETE",
+      "path": "/repos/{owner}/{repo}/releases/{release_id}"
+    }
+  },
+  {
+    "name": "delete_release_asset",
+    "title": "Delete a release file",
+    "description": "Delete a release file. Needs a human's approval before it runs.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "approval_id": {
+          "description": "For agents, the approved Approval that unlocks this call.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "asset_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "release_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "asset_id",
+        "owner",
+        "release_id",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "approve",
+      "args": {
+        "approval_id": {
+          "in": "header",
+          "name": "Approval-Id"
+        },
+        "asset_id": {
+          "in": "path",
+          "name": "asset_id"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "release_id": {
+          "in": "path",
+          "name": "release_id"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "deleteReleaseAsset",
+      "method": "DELETE",
+      "path": "/repos/{owner}/{repo}/releases/{release_id}/assets/{asset_id}"
+    }
+  },
+  {
     "name": "dequeue_pull",
     "title": "Take a pull request out of the merge queue",
     "description": "Take a pull request out of the merge queue. Idempotent. Taking out one being tested ends its batch; the rest are\nbatched again.",
@@ -2756,6 +3049,80 @@
       "id": "downloadArtifact",
       "method": "GET",
       "path": "/repos/{owner}/{repo}/actions/artifacts/{artifact_id}/download"
+    }
+  },
+  {
+    "name": "download_release_asset",
+    "title": "Download a release file",
+    "description": "Download a release file. Its bytes, always as a download, with their SHA-256 as the ETag and in Repr-Digest. The address doesn't change, so scripts can keep it.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "if_none_match": {
+          "description": "An `ETag` from an earlier read; 304 when it still holds.",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 255,
+          "minLength": 1,
+          "type": "string"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        },
+        "tag": {
+          "description": "The release's tag, with any `/` as %2F.",
+          "maxLength": 255,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "owner",
+        "repo",
+        "tag"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "if_none_match": {
+          "in": "header",
+          "name": "If-None-Match"
+        },
+        "name": {
+          "in": "path",
+          "name": "name"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        },
+        "tag": {
+          "in": "path",
+          "name": "tag"
+        }
+      },
+      "id": "downloadReleaseAsset",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/tags/{tag}/release/assets/{name}"
     }
   },
   {
@@ -3149,6 +3516,79 @@
       "id": "findGraphPath",
       "method": "GET",
       "path": "/repos/{owner}/{repo}/graph/path"
+    }
+  },
+  {
+    "name": "generate_release_notes",
+    "title": "Write a release's notes",
+    "description": "Write a release's notes. A title and Markdown notes for `tag`: the pull requests merged since the release before, and a link to the changes. Nothing is saved.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        },
+        "since": {
+          "description": "The tag to start after; by default the newest published release's that this one contains.",
+          "maxLength": 255,
+          "type": "string"
+        },
+        "tag": {
+          "maxLength": 255,
+          "minLength": 1,
+          "type": "string"
+        },
+        "target": {
+          "description": "Where the tag would be made, if there is none; the default branch by default.",
+          "maxLength": 255,
+          "type": "string"
+        }
+      },
+      "required": [
+        "owner",
+        "repo",
+        "tag"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        },
+        "since": {
+          "in": "query",
+          "name": "since"
+        },
+        "tag": {
+          "in": "query",
+          "name": "tag"
+        },
+        "target": {
+          "in": "query",
+          "name": "target"
+        }
+      },
+      "id": "generateReleaseNotes",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/releases/notes"
     }
   },
   {
@@ -4693,6 +5133,62 @@
     }
   },
   {
+    "name": "get_latest_release",
+    "title": "Get the latest release",
+    "description": "Get the latest release. The newest published one that isn't a prerelease or kept from being the latest. 404 when there is none.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "render": {
+          "description": "html adds `body_html` to the issues, comments and reviews in the answer: the\nMarkdown body as sanitized HTML, as getRenderedFile renders a README\nat the default branch. Insert it only through a sanitizer again\n(ui-security.md §2.2).\n",
+          "enum": [
+            "html"
+          ],
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "render": {
+          "in": "query",
+          "name": "render"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "getLatestRelease",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/releases/latest"
+    }
+  },
+  {
     "name": "get_org_actions_policy",
     "title": "Get the org's Actions policy repo",
     "description": "Get the org's Actions policy repo. Which repo it is, and whether its policy file counts (and why not).",
@@ -5371,6 +5867,138 @@
       "id": "getRawBlob",
       "method": "GET",
       "path": "/repos/{owner}/{repo}/raw"
+    }
+  },
+  {
+    "name": "get_release",
+    "title": "Get a release",
+    "description": "Get a release.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "release_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "render": {
+          "description": "html adds `body_html` to the issues, comments and reviews in the answer: the\nMarkdown body as sanitized HTML, as getRenderedFile renders a README\nat the default branch. Insert it only through a sanitizer again\n(ui-security.md §2.2).\n",
+          "enum": [
+            "html"
+          ],
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "owner",
+        "release_id",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "release_id": {
+          "in": "path",
+          "name": "release_id"
+        },
+        "render": {
+          "in": "query",
+          "name": "render"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "getRelease",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/releases/{release_id}"
+    }
+  },
+  {
+    "name": "get_release_by_tag",
+    "title": "Get a tag's release",
+    "description": "Get a tag's release.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "render": {
+          "description": "html adds `body_html` to the issues, comments and reviews in the answer: the\nMarkdown body as sanitized HTML, as getRenderedFile renders a README\nat the default branch. Insert it only through a sanitizer again\n(ui-security.md §2.2).\n",
+          "enum": [
+            "html"
+          ],
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        },
+        "tag": {
+          "description": "The release's tag, with any `/` as %2F.",
+          "maxLength": 255,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "owner",
+        "repo",
+        "tag"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "render": {
+          "in": "query",
+          "name": "render"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        },
+        "tag": {
+          "in": "path",
+          "name": "tag"
+        }
+      },
+      "id": "getReleaseByTag",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/tags/{tag}/release"
     }
   },
   {
@@ -9307,6 +9935,81 @@
       "id": "listPulls",
       "method": "GET",
       "path": "/repos/{owner}/{repo}/pulls"
+    }
+  },
+  {
+    "name": "list_releases",
+    "title": "List releases",
+    "description": "List releases. The newest first. With repo.releases.write, drafts come before them.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "cursor": {
+          "description": "Opaque cursor from a previous page's `next_cursor`.",
+          "maxLength": 512,
+          "type": "string"
+        },
+        "limit": {
+          "default": 30,
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "render": {
+          "description": "html adds `body_html` to the issues, comments and reviews in the answer: the\nMarkdown body as sanitized HTML, as getRenderedFile renders a README\nat the default branch. Insert it only through a sanitizer again\n(ui-security.md §2.2).\n",
+          "enum": [
+            "html"
+          ],
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "cursor": {
+          "in": "query",
+          "name": "cursor"
+        },
+        "limit": {
+          "in": "query",
+          "name": "limit"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "render": {
+          "in": "query",
+          "name": "render"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "listReleases",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/releases"
     }
   },
   {
@@ -13688,6 +14391,102 @@
       "id": "updatePullReviewComment",
       "method": "PATCH",
       "path": "/repos/{owner}/{repo}/pulls/{number}/comments/{comment_id}"
+    }
+  },
+  {
+    "name": "update_release",
+    "title": "Change or publish a release",
+    "description": "Change or publish a release. `draft: false` publishes a draft, as createRelease does. A published release can't be made a draft again, and keeps its tag. Needs a human's approval before it runs.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "approval_id": {
+          "description": "For agents, the approved Approval that unlocks this call.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "body": {
+          "properties": {
+            "body": {
+              "maxLength": 100000,
+              "type": "string"
+            },
+            "can_be_latest": {
+              "type": "boolean"
+            },
+            "draft": {
+              "type": "boolean"
+            },
+            "prerelease": {
+              "type": "boolean"
+            },
+            "tag": {
+              "description": "A draft's.",
+              "maxLength": 255,
+              "minLength": 1,
+              "type": "string"
+            },
+            "target": {
+              "maxLength": 255,
+              "type": "string"
+            },
+            "title": {
+              "maxLength": 255,
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "release_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "body",
+        "owner",
+        "release_id",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "approve",
+      "args": {
+        "approval_id": {
+          "in": "header",
+          "name": "Approval-Id"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "release_id": {
+          "in": "path",
+          "name": "release_id"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "updateRelease",
+      "method": "PATCH",
+      "path": "/repos/{owner}/{repo}/releases/{release_id}"
     }
   },
   {

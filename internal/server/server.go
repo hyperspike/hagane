@@ -52,6 +52,7 @@ type Server struct {
 	baseURL         string
 	blobs           blobstore.Store
 	attachmentQuota int64
+	releaseQuota    int64
 	mail            mail.Sender
 	spiffe          *spiffe.Verifier
 	seal            secrets.Sealer
@@ -91,6 +92,9 @@ type Options struct {
 	// AttachmentQuota is the bytes a repo's attachments may take;
 	// DefaultAttachmentQuota by default.
 	AttachmentQuota int64
+	// ReleaseQuota is the bytes a repo's release files may take;
+	// DefaultReleaseQuota by default.
+	ReleaseQuota int64
 	// Mail sends the notifications people want mailed; without it, none are.
 	Mail mail.Sender
 	// Graph reads code graphs; without it, no branch has one.
@@ -111,6 +115,9 @@ func NewServer(st *store.Store, git Git, opts Options) *Server {
 	if s.attachmentQuota = opts.AttachmentQuota; s.attachmentQuota <= 0 {
 		s.attachmentQuota = DefaultAttachmentQuota
 	}
+	if s.releaseQuota = opts.ReleaseQuota; s.releaseQuota <= 0 {
+		s.releaseQuota = DefaultReleaseQuota
+	}
 	if s.clock == nil {
 		s.clock = time.Now
 	}
@@ -129,14 +136,24 @@ func New(s *Server) http.Handler {
 	mux := http.NewServeMux()
 	for _, m := range []struct{ prefix, surface string }{{"/api/v1", "public"}, {"/api/ui", "ui"}} {
 		strict := api.NewStrictHandlerWithOptions(s,
-			// Run order is the reverse of this list: the span's name, surface, tx, authorize, agentPolicy, audit.
-			[]StrictMiddlewareFunc{s.renderBodies, s.audit, s.agentPolicy, s.authorize, s.txMiddleware, surface(m.surface), traceOperation},
+			// Run order is the reverse of this list: the span's name, surface, a large upload's bytes, tx, authorize, agentPolicy, audit.
+			[]StrictMiddlewareFunc{s.renderBodies, s.audit, s.agentPolicy, s.authorize, s.txMiddleware, s.spoolUploads, surface(m.surface), traceOperation},
 			api.StrictHTTPServerOptions{RequestErrorHandlerFunc: requestError, ResponseErrorHandlerFunc: responseError})
 		h := api.HandlerWithOptions(strict, api.StdHTTPServerOptions{
 			BaseURL:          m.prefix,
 			ErrorHandlerFunc: requestError,
 		})
-		h = validator(m.prefix)(h)
+		// A release file is too large to read into memory for the
+		// validator: spoolUploads takes its body, and has its own limit.
+		whole, bodyless := validator(m.prefix, false)(h), validator(m.prefix, true)(h)
+		h = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if isUpload(r) {
+				bodyless.ServeHTTP(w, r)
+				return
+			}
+			r.Body = http.MaxBytesReader(w, r.Body, maxRequest)
+			whole.ServeHTTP(w, r)
+		})
 		if m.surface == "ui" {
 			h = s.sessionAuth(h)
 			cop := http.NewCrossOriginProtection()
@@ -147,14 +164,15 @@ func New(s *Server) http.Handler {
 		} else {
 			h = s.bearerAuth(h)
 		}
-		mux.Handle(m.prefix+"/", http.MaxBytesHandler(h, maxRequest))
+		mux.Handle(m.prefix+"/", h)
 	}
 	return mux
 }
 
 // validator checks requests against the spec (patterns, lengths, enums,
-// required fields), which the strict server's binding does not.
-func validator(prefix string) func(http.Handler) http.Handler {
+// required fields), which the strict server's binding does not. With
+// bodyless it leaves the body unread, and unchecked.
+func validator(prefix string, bodyless bool) func(http.Handler) http.Handler {
 	spec, err := api.GetSwagger()
 	if err != nil {
 		panic(err)
@@ -165,6 +183,7 @@ func validator(prefix string) func(http.Handler) http.Handler {
 		Options: openapi3filter.Options{
 			AuthenticationFunc: openapi3filter.NoopAuthenticationFunc, // authn is ours
 			MultiError:         true,
+			ExcludeRequestBody: bodyless,
 		},
 		ErrorHandlerWithOpts: func(ctx context.Context, err error, w http.ResponseWriter, r *http.Request, _ middleware.ErrorHandlerOpts) {
 			validationError(w, r, err)

@@ -778,6 +778,35 @@ type RefEventsSeen struct {
 	At         time.Time
 }
 
+type Release struct {
+	ID          uuid.UUID
+	RepoID      uuid.UUID
+	Tag         string
+	Target      string
+	Title       string
+	Body        string
+	Draft       bool
+	Prerelease  bool
+	Latest      bool
+	CommitSha   *string
+	AuthorID    uuid.UUID
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+	PublishedAt *time.Time
+}
+
+type ReleaseAsset struct {
+	ID         uuid.UUID
+	ReleaseID  uuid.UUID
+	RepoID     uuid.UUID
+	UploaderID uuid.UUID
+	Name       string
+	Size       int64
+	Sha256     string
+	BlobKey    string
+	CreatedAt  time.Time
+}
+
 type Repo struct {
 	ID             uuid.UUID
 	EnterpriseID   uuid.UUID

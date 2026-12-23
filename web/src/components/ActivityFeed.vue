@@ -7,7 +7,7 @@
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import type { ActivityItem, ActivityPage } from "@/api/types";
 import { CATEGORIES, detail, group, icon, isLeaving, memberPlace, pushCommits, pushRange, refName, verb, type Category, type FeedLine } from "@/lib/activity";
-import { commitLink, compareLink, issueLink, orgTeamLink, ownerLink, pullLink, repoLink, treeLink, type RepoRef } from "@/lib/links";
+import { commitLink, compareLink, issueLink, orgTeamLink, ownerLink, pullLink, releaseLink, repoLink, treeLink, type RepoRef } from "@/lib/links";
 import { usePaged } from "@/lib/paged";
 import { shortSha } from "@/lib/format";
 import Avatar from "./Avatar.vue";
@@ -164,6 +164,11 @@ const commentHash = (it: ActivityItem) => (it.subject.comment?.id ? `#comment-${
               <RouterLink :to="pullLink(repoOf(l.item), l.item.subject.pull.number)" class="target"
                 >{{ l.item.subject.pull.title }} <span class="muted">#{{ l.item.subject.pull.number }}</span></RouterLink
               >
+            </template>
+            <template v-else-if="l.item.subject.kind === 'release' && l.item.subject.release">
+              <span>{{ verb(l.item) }}</span>
+              <RouterLink :to="releaseLink(repoOf(l.item), l.item.subject.release.tag)" class="target">{{ l.item.subject.release.title || l.item.subject.release.tag }}</RouterLink>
+              <span v-if="l.item.subject.release.title && l.item.subject.release.title !== l.item.subject.release.tag" class="muted mono small">{{ l.item.subject.release.tag }}</span>
             </template>
             <template v-else-if="l.item.subject.kind === 'repo' && l.item.repository">
               <span>{{ verb(l.item) }}</span>

@@ -40,6 +40,10 @@ tags:
       a branch or tag are revalidated by ETag, which comes from the repo's
       gitdb generation, so a 304 costs one PostgreSQL read; reads that name
       commit ids are immutable and cached for good.
+  - name: releases
+    description: |
+      A tag with a title, notes and files to download
+      (docs/design/daily-use.md §3).
   - name: graph
     description: |
       The code graph: files, symbols and the edges between them, built by
@@ -9181,6 +9185,414 @@ paths:
           $ref: '#/components/responses/NotFoundResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/releases:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+    get:
+      operationId: listReleases
+      summary: List releases
+      description: |
+        The newest first. With repo.releases.write, drafts come before them.
+      tags:
+        - releases
+      x-permission: repo.contents.read
+      x-surface: both
+      x-agent: allow
+      parameters:
+        - $ref: '#/components/parameters/CursorParam'
+        - $ref: '#/components/parameters/LimitParam'
+        - $ref: '#/components/parameters/RenderParam'
+      responses:
+        '200':
+          description: A page of releases.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReleasePage'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    post:
+      operationId: createRelease
+      summary: Create a release
+      description: |
+        Publishes a release of `tag`, or keeps it as a draft. Publishing makes the tag at `target` if the repo doesn't have it, which needs
+        repo.branches.write too and passes the tag's rulesets.
+      tags:
+        - releases
+      x-permission: repo.releases.write
+      x-surface: both
+      x-agent: approve
+      x-audit:
+        event: release.created
+      parameters:
+        - $ref: '#/components/parameters/ApprovalHeaderParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateRelease'
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Release'
+        '202':
+          $ref: '#/components/responses/ApprovalRequiredResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/releases/latest:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+    get:
+      operationId: getLatestRelease
+      summary: Get the latest release
+      description: |
+        The newest published one that isn't a prerelease or kept from being the latest. 404 when there is none.
+      tags:
+        - releases
+      x-permission: repo.contents.read
+      x-surface: both
+      x-agent: allow
+      parameters:
+        - $ref: '#/components/parameters/RenderParam'
+      responses:
+        '200':
+          description: The release.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Release'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/releases/notes:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+    get:
+      operationId: generateReleaseNotes
+      summary: Write a release's notes
+      description: |
+        A title and Markdown notes for `tag`: the pull requests merged since the release before, and a link to the changes. Nothing is saved.
+      tags:
+        - releases
+      x-permission: repo.contents.read
+      x-surface: both
+      x-agent: allow
+      parameters:
+        - name: tag
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 255
+        - name: target
+          in: query
+          description: Where the tag would be made, if there is none; the default branch by default.
+          schema:
+            type: string
+            maxLength: 255
+        - name: since
+          in: query
+          description: The tag to start after; by default the newest published release's that this one contains.
+          schema:
+            type: string
+            maxLength: 255
+      responses:
+        '200':
+          description: The notes.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReleaseNotes'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/releases/{release_id}:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - name: release_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: getRelease
+      summary: Get a release
+      tags:
+        - releases
+      x-permission: repo.contents.read
+      x-surface: both
+      x-agent: allow
+      parameters:
+        - $ref: '#/components/parameters/RenderParam'
+      responses:
+        '200':
+          description: The release.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Release'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    patch:
+      operationId: updateRelease
+      summary: Change or publish a release
+      description: |
+        `draft: false` publishes a draft, as createRelease does. A published release can't be made a draft again, and keeps its tag.
+      tags:
+        - releases
+      x-permission: repo.releases.write
+      x-surface: both
+      x-agent: approve
+      x-audit:
+        event: release.updated
+      parameters:
+        - $ref: '#/components/parameters/ApprovalHeaderParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateRelease'
+      responses:
+        '200':
+          description: The release.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Release'
+        '202':
+          $ref: '#/components/responses/ApprovalRequiredResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    delete:
+      operationId: deleteRelease
+      summary: Delete a release
+      description: |
+        With its files. Its tag stays. 409 held while a legal hold covers the repo.
+      tags:
+        - releases
+      x-permission: repo.releases.write
+      x-surface: both
+      x-agent: approve
+      x-audit:
+        event: release.deleted
+      parameters:
+        - $ref: '#/components/parameters/ApprovalHeaderParam'
+      responses:
+        '202':
+          $ref: '#/components/responses/ApprovalRequiredResponse'
+        '204':
+          description: Deleted.
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/releases/{release_id}/assets:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - name: release_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: createReleaseAsset
+      summary: Upload a release file
+      description: |
+        Adds a file, at most 2 GiB, to a release. Its name is its own within the release. An agent can only add files to a draft.
+        503 not_configured without a blob store; 409 quota when the repo's release files are full.
+      tags:
+        - releases
+      x-permission: repo.releases.write
+      x-surface: both
+      x-agent: allow
+      x-audit:
+        event: release.asset.created
+      parameters:
+        - name: name
+          in: query
+          required: true
+          description: The file's name.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 255
+      requestBody:
+        required: true
+        description: The file's bytes.
+        content:
+          application/octet-stream:
+            schema:
+              type: string
+              format: binary
+      responses:
+        '201':
+          description: Kept.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReleaseAsset'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/releases/{release_id}/assets/{asset_id}:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - name: release_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: asset_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    delete:
+      operationId: deleteReleaseAsset
+      summary: Delete a release file
+      tags:
+        - releases
+      x-permission: repo.releases.write
+      x-surface: both
+      x-agent: approve
+      x-audit:
+        event: release.asset.deleted
+      parameters:
+        - $ref: '#/components/parameters/ApprovalHeaderParam'
+      responses:
+        '202':
+          $ref: '#/components/responses/ApprovalRequiredResponse'
+        '204':
+          description: Deleted.
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/tags/{tag}/release:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - name: tag
+        in: path
+        required: true
+        description: The release's tag, with any `/` as %2F.
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 255
+    get:
+      operationId: getReleaseByTag
+      summary: Get a tag's release
+      tags:
+        - releases
+      x-permission: repo.contents.read
+      x-surface: both
+      x-agent: allow
+      parameters:
+        - $ref: '#/components/parameters/RenderParam'
+      responses:
+        '200':
+          description: The release.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Release'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/tags/{tag}/release/assets/{name}:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - name: tag
+        in: path
+        required: true
+        description: The release's tag, with any `/` as %2F.
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 255
+      - name: name
+        in: path
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 255
+    get:
+      operationId: downloadReleaseAsset
+      summary: Download a release file
+      description: |
+        Its bytes, always as a download, with their SHA-256 as the ETag and in Repr-Digest. The address doesn't change, so scripts can keep it.
+      tags:
+        - releases
+      x-permission: repo.contents.read
+      x-surface: both
+      x-agent: allow
+      parameters:
+        - $ref: '#/components/parameters/IfNoneMatchParam'
+      responses:
+        '200':
+          description: The file.
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        '304':
+          $ref: '#/components/responses/NotModifiedResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /repos/{owner}/{repo}/tree:
     parameters:
       - $ref: '#/components/parameters/OwnerParam'
@@ -15193,6 +15605,7 @@ components:
           once the push consumer records them, forced, total_commits and commits.
         - repo (repo.created, .forked, .renamed, .transferred, .visibility_changed,
           .archived, .unarchived): name, visibility, from.
+        - release (release.published): release.
         - member (member.added, .removed, .role_changed on the repo or, with no
           repository, the org; team_member.added, .removed): member, role, from, team.
       required:
@@ -15244,6 +15657,8 @@ components:
           $ref: '#/components/schemas/ActivityComment'
         review:
           $ref: '#/components/schemas/ActivityReview'
+        release:
+          $ref: '#/components/schemas/ActivityRelease'
         ref:
           type: string
           example: refs/heads/main
@@ -15361,6 +15776,19 @@ components:
         excerpt:
           type: string
           description: The first 280 characters of the review's body, as plain text; empty when it has none.
+    ActivityRelease:
+      type: object
+      required:
+        - tag
+        - title
+        - prerelease
+      properties:
+        tag:
+          type: string
+        title:
+          type: string
+        prerelease:
+          type: boolean
     ActivityCommit:
       type: object
       required:
@@ -17812,6 +18240,187 @@ components:
         next_cursor:
           type: string
           nullable: true
+    Release:
+      type: object
+      required:
+        - id
+        - tag
+        - target
+        - title
+        - body
+        - draft
+        - prerelease
+        - latest
+        - can_be_latest
+        - author
+        - created_at
+        - updated_at
+        - assets
+      properties:
+        id:
+          type: string
+          format: uuid
+        tag:
+          type: string
+        target:
+          type: string
+          description: 'A draft''s: the branch or commit its tag is made at when it''s published, if there is none. Empty is the default branch.'
+        title:
+          type: string
+          description: Empty when it has none but its tag.
+        body:
+          type: string
+          description: Markdown.
+        body_html:
+          type: string
+          description: The body as sanitized HTML; only with render=html.
+        draft:
+          type: boolean
+          description: Seen only with repo.releases.write.
+        prerelease:
+          type: boolean
+        latest:
+          type: boolean
+          description: The repo's latest release.
+        can_be_latest:
+          type: boolean
+          description: False for one kept from being the latest.
+        commit_id:
+          type: string
+          description: The commit its tag was at when it was published.
+        author:
+          $ref: '#/components/schemas/PrincipalRef'
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        published_at:
+          type: string
+          format: date-time
+          nullable: true
+        assets:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReleaseAsset'
+    ReleasePage:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Release'
+        next_cursor:
+          type: string
+          nullable: true
+    ReleaseAsset:
+      type: object
+      required:
+        - id
+        - name
+        - size
+        - sha256
+        - created_at
+        - uploader
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        size:
+          type: integer
+          format: int64
+        sha256:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        uploader:
+          $ref: '#/components/schemas/PrincipalRef'
+    CreateRelease:
+      type: object
+      required:
+        - tag
+      properties:
+        tag:
+          type: string
+          minLength: 1
+          maxLength: 255
+        target:
+          type: string
+          maxLength: 255
+          description: A branch or full commit id, for a tag the repo doesn't have; the default branch by default.
+        title:
+          type: string
+          maxLength: 255
+        body:
+          type: string
+          maxLength: 100000
+        draft:
+          type: boolean
+          default: false
+        prerelease:
+          type: boolean
+          default: false
+        can_be_latest:
+          type: boolean
+          default: true
+          x-go-type-skip-optional-pointer: false
+    UpdateRelease:
+      type: object
+      properties:
+        tag:
+          type: string
+          minLength: 1
+          maxLength: 255
+          description: A draft's.
+          x-go-type-skip-optional-pointer: false
+        target:
+          type: string
+          maxLength: 255
+          x-go-type-skip-optional-pointer: false
+        title:
+          type: string
+          maxLength: 255
+          x-go-type-skip-optional-pointer: false
+        body:
+          type: string
+          maxLength: 100000
+          x-go-type-skip-optional-pointer: false
+        draft:
+          type: boolean
+          x-go-type-skip-optional-pointer: false
+        prerelease:
+          type: boolean
+          x-go-type-skip-optional-pointer: false
+        can_be_latest:
+          type: boolean
+          x-go-type-skip-optional-pointer: false
+    ReleaseNotes:
+      type: object
+      required:
+        - title
+        - body
+        - pulls
+        - truncated
+      properties:
+        title:
+          type: string
+        body:
+          type: string
+        since:
+          type: string
+          description: The tag they start after; absent when they start at the beginning.
+        pulls:
+          type: integer
+          description: How many pull requests they list.
+        truncated:
+          type: boolean
+          description: There are more commits than were read, so pull requests may be missing.
     RenderedFile:
       type: object
       required:

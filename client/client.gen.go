@@ -2973,6 +2973,51 @@ func (e ListPullReviewsParamsRender) Valid() bool {
 	}
 }
 
+// Defines values for ListReleasesParamsRender.
+const (
+	ListReleasesParamsRenderRenderHTML ListReleasesParamsRender = "html"
+)
+
+// Valid indicates whether the value is a known member of the ListReleasesParamsRender enum.
+func (e ListReleasesParamsRender) Valid() bool {
+	switch e {
+	case ListReleasesParamsRenderRenderHTML:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetLatestReleaseParamsRender.
+const (
+	GetLatestReleaseParamsRenderRenderHTML GetLatestReleaseParamsRender = "html"
+)
+
+// Valid indicates whether the value is a known member of the GetLatestReleaseParamsRender enum.
+func (e GetLatestReleaseParamsRender) Valid() bool {
+	switch e {
+	case GetLatestReleaseParamsRenderRenderHTML:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetReleaseParamsRender.
+const (
+	GetReleaseParamsRenderRenderHTML GetReleaseParamsRender = "html"
+)
+
+// Valid indicates whether the value is a known member of the GetReleaseParamsRender enum.
+func (e GetReleaseParamsRender) Valid() bool {
+	switch e {
+	case GetReleaseParamsRenderRenderHTML:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ListTagsParamsSort.
 const (
 	Created ListTagsParamsSort = "created"
@@ -2985,6 +3030,21 @@ func (e ListTagsParamsSort) Valid() bool {
 	case Created:
 		return true
 	case Name:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetReleaseByTagParamsRender.
+const (
+	GetReleaseByTagParamsRenderRenderHTML GetReleaseByTagParamsRender = "html"
+)
+
+// Valid indicates whether the value is a known member of the GetReleaseByTagParamsRender enum.
+func (e GetReleaseByTagParamsRender) Valid() bool {
+	switch e {
+	case GetReleaseByTagParamsRenderRenderHTML:
 		return true
 	default:
 		return false
@@ -3231,6 +3291,7 @@ type ActivityItem struct {
 	//   once the push consumer records them, forced, total_commits and commits.
 	// - repo (repo.created, .forked, .renamed, .transferred, .visibility_changed,
 	//   .archived, .unarchived): name, visibility, from.
+	// - release (release.published): release.
 	// - member (member.added, .removed, .role_changed on the repo or, with no
 	//   repository, the org; team_member.added, .removed): member, role, from, team.
 	Subject ActivitySubject `json:"subject"`
@@ -3264,6 +3325,13 @@ type ActivityParent struct {
 	Title  string `json:"title"`
 }
 
+// ActivityRelease defines model for ActivityRelease.
+type ActivityRelease struct {
+	Prerelease bool   `json:"prerelease"`
+	Tag        string `json:"tag"`
+	Title      string `json:"title"`
+}
+
 // ActivityRepository The repo it happened in; absent for what happened to an org itself.
 type ActivityRepository struct {
 	// FullName Example: acme/widgets
@@ -3295,6 +3363,7 @@ type ActivityReviewState string
 //     once the push consumer records them, forced, total_commits and commits.
 //   - repo (repo.created, .forked, .renamed, .transferred, .visibility_changed,
 //     .archived, .unarchived): name, visibility, from.
+//   - release (release.published): release.
 //   - member (member.added, .removed, .role_changed on the repo or, with no
 //     repository, the org; team_member.added, .removed): member, role, from, team.
 type ActivitySubject struct {
@@ -3337,6 +3406,7 @@ type ActivitySubject struct {
 	// Example: refs/heads/main
 	Ref     *string                 `json:"ref,omitempty"`
 	RefKind *ActivitySubjectRefKind `json:"ref_kind,omitempty"`
+	Release *ActivityRelease        `json:"release,omitempty"`
 	Review  *ActivityReview         `json:"review,omitempty"`
 
 	// Role The role they were given.
@@ -4305,6 +4375,19 @@ type CreatePullReviewCommentSide string
 // CreateReaction defines model for CreateReaction.
 type CreateReaction struct {
 	Content ReactionContent `json:"content"`
+}
+
+// CreateRelease defines model for CreateRelease.
+type CreateRelease struct {
+	Body        *string `json:"body,omitempty"`
+	CanBeLatest *bool   `json:"can_be_latest,omitempty"`
+	Draft       *bool   `json:"draft,omitempty"`
+	Prerelease  *bool   `json:"prerelease,omitempty"`
+	Tag         string  `json:"tag"`
+
+	// Target A branch or full commit id, for a tag the repo doesn't have; the default branch by default.
+	Target *string `json:"target,omitempty"`
+	Title  *string `json:"title,omitempty"`
 }
 
 // CreateRepository defines model for CreateRepository.
@@ -7215,6 +7298,77 @@ type RefRules struct {
 	Rules []AppliedRule `json:"rules"`
 }
 
+// Release defines model for Release.
+type Release struct {
+	Assets []ReleaseAsset `json:"assets"`
+
+	// Author Who did something. Absent fields are empty, as for a principal that was purged (login "ghost").
+	Author PrincipalRef `json:"author"`
+
+	// Body Markdown.
+	Body string `json:"body"`
+
+	// BodyHtml The body as sanitized HTML; only with render=html.
+	BodyHtml *string `json:"body_html,omitempty"`
+
+	// CanBeLatest False for one kept from being the latest.
+	CanBeLatest bool `json:"can_be_latest"`
+
+	// CommitId The commit its tag was at when it was published.
+	CommitId  *string   `json:"commit_id,omitempty"`
+	CreatedAt time.Time `json:"created_at"`
+
+	// Draft Seen only with repo.releases.write.
+	Draft bool               `json:"draft"`
+	Id    openapi_types.UUID `json:"id"`
+
+	// Latest The repo's latest release.
+	Latest      bool       `json:"latest"`
+	Prerelease  bool       `json:"prerelease"`
+	PublishedAt *time.Time `json:"published_at"`
+	Tag         string     `json:"tag"`
+
+	// Target A draft's: the branch or commit its tag is made at when it's published, if there is none. Empty is the default branch.
+	Target string `json:"target"`
+
+	// Title Empty when it has none but its tag.
+	Title     string    `json:"title"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+// ReleaseAsset defines model for ReleaseAsset.
+type ReleaseAsset struct {
+	CreatedAt time.Time          `json:"created_at"`
+	Id        openapi_types.UUID `json:"id"`
+	Name      string             `json:"name"`
+	Sha256    string             `json:"sha256"`
+	Size      int64              `json:"size"`
+
+	// Uploader Who did something. Absent fields are empty, as for a principal that was purged (login "ghost").
+	Uploader PrincipalRef `json:"uploader"`
+}
+
+// ReleaseNotes defines model for ReleaseNotes.
+type ReleaseNotes struct {
+	Body string `json:"body"`
+
+	// Pulls How many pull requests they list.
+	Pulls int `json:"pulls"`
+
+	// Since The tag they start after; absent when they start at the beginning.
+	Since *string `json:"since,omitempty"`
+	Title string  `json:"title"`
+
+	// Truncated There are more commits than were read, so pull requests may be missing.
+	Truncated bool `json:"truncated"`
+}
+
+// ReleasePage defines model for ReleasePage.
+type ReleasePage struct {
+	Items      []Release `json:"items"`
+	NextCursor *string   `json:"next_cursor"`
+}
+
 // RenameBranch defines model for RenameBranch.
 type RenameBranch struct {
 	NewName string `json:"new_name"`
@@ -8279,6 +8433,19 @@ type UpdatePullBranch struct {
 
 // UpdatePullBranchMethod merge: merge base into head. rebase: replay head's commits onto base (rewrites head).
 type UpdatePullBranchMethod string
+
+// UpdateRelease defines model for UpdateRelease.
+type UpdateRelease struct {
+	Body        *string `json:"body,omitempty"`
+	CanBeLatest *bool   `json:"can_be_latest,omitempty"`
+	Draft       *bool   `json:"draft,omitempty"`
+	Prerelease  *bool   `json:"prerelease,omitempty"`
+
+	// Tag A draft's.
+	Tag    *string `json:"tag,omitempty"`
+	Target *string `json:"target,omitempty"`
+	Title  *string `json:"title,omitempty"`
+}
 
 // UpdateRepository A partial update. Fields are pointers in Go (x-go-type-skip-optional-pointer:
 // false) so that false and empty values can be set, not mistaken for absent.
@@ -10174,6 +10341,87 @@ type GetRawBlobParams struct {
 	IfNoneMatch *IfNoneMatchParam `json:"If-None-Match,omitempty"`
 }
 
+// ListReleasesParams defines parameters for ListReleases.
+type ListReleasesParams struct {
+	// Cursor Opaque cursor from a previous page's `next_cursor`.
+	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Render html adds `body_html` to the issues, comments and reviews in the answer: the
+	// Markdown body as sanitized HTML, as getRenderedFile renders a README
+	// at the default branch. Insert it only through a sanitizer again
+	// (ui-security.md §2.2).
+	Render *ListReleasesParamsRender `form:"render,omitempty" json:"render,omitempty"`
+}
+
+// ListReleasesParamsRender defines parameters for ListReleases.
+type ListReleasesParamsRender string
+
+// CreateReleaseParams defines parameters for CreateRelease.
+type CreateReleaseParams struct {
+	// ApprovalId For agents, the approved Approval that unlocks this call.
+	ApprovalId *ApprovalHeaderParam `json:"Approval-Id,omitempty"`
+}
+
+// GetLatestReleaseParams defines parameters for GetLatestRelease.
+type GetLatestReleaseParams struct {
+	// Render html adds `body_html` to the issues, comments and reviews in the answer: the
+	// Markdown body as sanitized HTML, as getRenderedFile renders a README
+	// at the default branch. Insert it only through a sanitizer again
+	// (ui-security.md §2.2).
+	Render *GetLatestReleaseParamsRender `form:"render,omitempty" json:"render,omitempty"`
+}
+
+// GetLatestReleaseParamsRender defines parameters for GetLatestRelease.
+type GetLatestReleaseParamsRender string
+
+// GenerateReleaseNotesParams defines parameters for GenerateReleaseNotes.
+type GenerateReleaseNotesParams struct {
+	Tag string `form:"tag" json:"tag"`
+
+	// Target Where the tag would be made, if there is none; the default branch by default.
+	Target *string `form:"target,omitempty" json:"target,omitempty"`
+
+	// Since The tag to start after; by default the newest published release's that this one contains.
+	Since *string `form:"since,omitempty" json:"since,omitempty"`
+}
+
+// DeleteReleaseParams defines parameters for DeleteRelease.
+type DeleteReleaseParams struct {
+	// ApprovalId For agents, the approved Approval that unlocks this call.
+	ApprovalId *ApprovalHeaderParam `json:"Approval-Id,omitempty"`
+}
+
+// GetReleaseParams defines parameters for GetRelease.
+type GetReleaseParams struct {
+	// Render html adds `body_html` to the issues, comments and reviews in the answer: the
+	// Markdown body as sanitized HTML, as getRenderedFile renders a README
+	// at the default branch. Insert it only through a sanitizer again
+	// (ui-security.md §2.2).
+	Render *GetReleaseParamsRender `form:"render,omitempty" json:"render,omitempty"`
+}
+
+// GetReleaseParamsRender defines parameters for GetRelease.
+type GetReleaseParamsRender string
+
+// UpdateReleaseParams defines parameters for UpdateRelease.
+type UpdateReleaseParams struct {
+	// ApprovalId For agents, the approved Approval that unlocks this call.
+	ApprovalId *ApprovalHeaderParam `json:"Approval-Id,omitempty"`
+}
+
+// CreateReleaseAssetParams defines parameters for CreateReleaseAsset.
+type CreateReleaseAssetParams struct {
+	// Name The file's name.
+	Name string `form:"name" json:"name"`
+}
+
+// DeleteReleaseAssetParams defines parameters for DeleteReleaseAsset.
+type DeleteReleaseAssetParams struct {
+	// ApprovalId For agents, the approved Approval that unlocks this call.
+	ApprovalId *ApprovalHeaderParam `json:"Approval-Id,omitempty"`
+}
+
 // GetRenderedFileParams defines parameters for GetRenderedFile.
 type GetRenderedFileParams struct {
 	// Ref A branch or tag name, a full ref name or a full commit id; empty is the default branch.
@@ -10212,6 +10460,24 @@ type ListTagsParams struct {
 
 // ListTagsParamsSort defines parameters for ListTags.
 type ListTagsParamsSort string
+
+// GetReleaseByTagParams defines parameters for GetReleaseByTag.
+type GetReleaseByTagParams struct {
+	// Render html adds `body_html` to the issues, comments and reviews in the answer: the
+	// Markdown body as sanitized HTML, as getRenderedFile renders a README
+	// at the default branch. Insert it only through a sanitizer again
+	// (ui-security.md §2.2).
+	Render *GetReleaseByTagParamsRender `form:"render,omitempty" json:"render,omitempty"`
+}
+
+// GetReleaseByTagParamsRender defines parameters for GetReleaseByTag.
+type GetReleaseByTagParamsRender string
+
+// DownloadReleaseAssetParams defines parameters for DownloadReleaseAsset.
+type DownloadReleaseAssetParams struct {
+	// IfNoneMatch An `ETag` from an earlier read; 304 when it still holds.
+	IfNoneMatch *IfNoneMatchParam `json:"If-None-Match,omitempty"`
+}
 
 // GetRepoTemplatesParams defines parameters for GetRepoTemplates.
 type GetRepoTemplatesParams struct {
@@ -10660,6 +10926,12 @@ type ApplyPullSuggestionsJSONRequestBody = ApplySuggestions
 
 // UpdatePullBranchJSONRequestBody defines body for UpdatePullBranch for application/json ContentType.
 type UpdatePullBranchJSONRequestBody = UpdatePullBranch
+
+// CreateReleaseJSONRequestBody defines body for CreateRelease for application/json ContentType.
+type CreateReleaseJSONRequestBody = CreateRelease
+
+// UpdateReleaseJSONRequestBody defines body for UpdateRelease for application/json ContentType.
+type UpdateReleaseJSONRequestBody = UpdateRelease
 
 // CreateRepoRulesetJSONRequestBody defines body for CreateRepoRuleset for application/json ContentType.
 type CreateRepoRulesetJSONRequestBody = CreateRuleset
@@ -14445,6 +14717,92 @@ type ClientInterface interface {
 	// Corresponds with GET /repos/{owner}/{repo}/raw (the `GetRawBlob` operationId).
 	GetRawBlob(ctx context.Context, owner OwnerParam, repo RepoParam, params *GetRawBlobParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ListReleases List releases
+	//
+	// The newest first. With repo.releases.write, drafts come before them.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/releases (the `ListReleases` operationId).
+	ListReleases(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListReleasesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateReleaseWithBody Create a release
+	//
+	// Publishes a release of `tag`, or keeps it as a draft. Publishing makes the tag at `target` if the repo doesn't have it, which needs
+	// repo.branches.write too and passes the tag's rulesets.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/releases (the `CreateRelease` operationId).
+	CreateReleaseWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, params *CreateReleaseParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateRelease Create a release
+	//
+	// Publishes a release of `tag`, or keeps it as a draft. Publishing makes the tag at `target` if the repo doesn't have it, which needs
+	// repo.branches.write too and passes the tag's rulesets.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/releases (the `CreateRelease` operationId).
+	CreateRelease(ctx context.Context, owner OwnerParam, repo RepoParam, params *CreateReleaseParams, body CreateReleaseJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetLatestRelease Get the latest release
+	//
+	// The newest published one that isn't a prerelease or kept from being the latest. 404 when there is none.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/releases/latest (the `GetLatestRelease` operationId).
+	GetLatestRelease(ctx context.Context, owner OwnerParam, repo RepoParam, params *GetLatestReleaseParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GenerateReleaseNotes Write a release's notes
+	//
+	// A title and Markdown notes for `tag`: the pull requests merged since the release before, and a link to the changes. Nothing is saved.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/releases/notes (the `GenerateReleaseNotes` operationId).
+	GenerateReleaseNotes(ctx context.Context, owner OwnerParam, repo RepoParam, params *GenerateReleaseNotesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteRelease Delete a release
+	//
+	// With its files. Its tag stays. 409 held while a legal hold covers the repo.
+	//
+	// Corresponds with DELETE /repos/{owner}/{repo}/releases/{release_id} (the `DeleteRelease` operationId).
+	DeleteRelease(ctx context.Context, owner OwnerParam, repo RepoParam, releaseId openapi_types.UUID, params *DeleteReleaseParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetRelease Get a release
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/releases/{release_id} (the `GetRelease` operationId).
+	GetRelease(ctx context.Context, owner OwnerParam, repo RepoParam, releaseId openapi_types.UUID, params *GetReleaseParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateReleaseWithBody Change or publish a release
+	//
+	// `draft: false` publishes a draft, as createRelease does. A published release can't be made a draft again, and keeps its tag.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PATCH /repos/{owner}/{repo}/releases/{release_id} (the `UpdateRelease` operationId).
+	UpdateReleaseWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, releaseId openapi_types.UUID, params *UpdateReleaseParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateRelease Change or publish a release
+	//
+	// `draft: false` publishes a draft, as createRelease does. A published release can't be made a draft again, and keeps its tag.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PATCH /repos/{owner}/{repo}/releases/{release_id} (the `UpdateRelease` operationId).
+	UpdateRelease(ctx context.Context, owner OwnerParam, repo RepoParam, releaseId openapi_types.UUID, params *UpdateReleaseParams, body UpdateReleaseJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateReleaseAssetWithBody Upload a release file
+	//
+	// Adds a file, at most 2 GiB, to a release. Its name is its own within the release. An agent can only add files to a draft.
+	// 503 not_configured without a blob store; 409 quota when the repo's release files are full.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/releases/{release_id}/assets (the `CreateReleaseAsset` operationId).
+	CreateReleaseAssetWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, releaseId openapi_types.UUID, params *CreateReleaseAssetParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteReleaseAsset Delete a release file
+	//
+	// Corresponds with DELETE /repos/{owner}/{repo}/releases/{release_id}/assets/{asset_id} (the `DeleteReleaseAsset` operationId).
+	DeleteReleaseAsset(ctx context.Context, owner OwnerParam, repo RepoParam, releaseId openapi_types.UUID, assetId openapi_types.UUID, params *DeleteReleaseAssetParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// GetRenderedFile Get a file rendered as HTML
 	//
 	// A Markdown file (a README, or a `.md` file's page) as sanitized HTML:
@@ -14579,6 +14937,18 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /repos/{owner}/{repo}/tags (the `ListTags` operationId).
 	ListTags(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListTagsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetReleaseByTag Get a tag's release
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/tags/{tag}/release (the `GetReleaseByTag` operationId).
+	GetReleaseByTag(ctx context.Context, owner OwnerParam, repo RepoParam, tag string, params *GetReleaseByTagParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DownloadReleaseAsset Download a release file
+	//
+	// Its bytes, always as a download, with their SHA-256 as the ETag and in Repr-Digest. The address doesn't change, so scripts can keep it.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/tags/{tag}/release/assets/{name} (the `DownloadReleaseAsset` operationId).
+	DownloadReleaseAsset(ctx context.Context, owner OwnerParam, repo RepoParam, tag string, name string, params *DownloadReleaseAssetParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetRepoTemplates Get a repo's issue and pull request templates
 	//
@@ -22556,6 +22926,202 @@ func (c *Client) GetRawBlob(ctx context.Context, owner OwnerParam, repo RepoPara
 	return c.Client.Do(req)
 }
 
+// ListReleases List releases
+//
+// The newest first. With repo.releases.write, drafts come before them.
+//
+// Corresponds with GET /repos/{owner}/{repo}/releases (the `ListReleases` operationId).
+func (c *Client) ListReleases(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListReleasesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListReleasesRequest(c.Server, owner, repo, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateReleaseWithBody Create a release
+//
+// Publishes a release of `tag`, or keeps it as a draft. Publishing makes the tag at `target` if the repo doesn't have it, which needs
+// repo.branches.write too and passes the tag's rulesets.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /repos/{owner}/{repo}/releases (the `CreateRelease` operationId).
+func (c *Client) CreateReleaseWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, params *CreateReleaseParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateReleaseRequestWithBody(c.Server, owner, repo, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateRelease Create a release
+//
+// Publishes a release of `tag`, or keeps it as a draft. Publishing makes the tag at `target` if the repo doesn't have it, which needs
+// repo.branches.write too and passes the tag's rulesets.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /repos/{owner}/{repo}/releases (the `CreateRelease` operationId).
+func (c *Client) CreateRelease(ctx context.Context, owner OwnerParam, repo RepoParam, params *CreateReleaseParams, body CreateReleaseJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateReleaseRequest(c.Server, owner, repo, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetLatestRelease Get the latest release
+//
+// The newest published one that isn't a prerelease or kept from being the latest. 404 when there is none.
+//
+// Corresponds with GET /repos/{owner}/{repo}/releases/latest (the `GetLatestRelease` operationId).
+func (c *Client) GetLatestRelease(ctx context.Context, owner OwnerParam, repo RepoParam, params *GetLatestReleaseParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetLatestReleaseRequest(c.Server, owner, repo, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GenerateReleaseNotes Write a release's notes
+//
+// A title and Markdown notes for `tag`: the pull requests merged since the release before, and a link to the changes. Nothing is saved.
+//
+// Corresponds with GET /repos/{owner}/{repo}/releases/notes (the `GenerateReleaseNotes` operationId).
+func (c *Client) GenerateReleaseNotes(ctx context.Context, owner OwnerParam, repo RepoParam, params *GenerateReleaseNotesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGenerateReleaseNotesRequest(c.Server, owner, repo, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteRelease Delete a release
+//
+// With its files. Its tag stays. 409 held while a legal hold covers the repo.
+//
+// Corresponds with DELETE /repos/{owner}/{repo}/releases/{release_id} (the `DeleteRelease` operationId).
+func (c *Client) DeleteRelease(ctx context.Context, owner OwnerParam, repo RepoParam, releaseId openapi_types.UUID, params *DeleteReleaseParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteReleaseRequest(c.Server, owner, repo, releaseId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetRelease Get a release
+//
+// Corresponds with GET /repos/{owner}/{repo}/releases/{release_id} (the `GetRelease` operationId).
+func (c *Client) GetRelease(ctx context.Context, owner OwnerParam, repo RepoParam, releaseId openapi_types.UUID, params *GetReleaseParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetReleaseRequest(c.Server, owner, repo, releaseId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateReleaseWithBody Change or publish a release
+//
+// `draft: false` publishes a draft, as createRelease does. A published release can't be made a draft again, and keeps its tag.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PATCH /repos/{owner}/{repo}/releases/{release_id} (the `UpdateRelease` operationId).
+func (c *Client) UpdateReleaseWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, releaseId openapi_types.UUID, params *UpdateReleaseParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateReleaseRequestWithBody(c.Server, owner, repo, releaseId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateRelease Change or publish a release
+//
+// `draft: false` publishes a draft, as createRelease does. A published release can't be made a draft again, and keeps its tag.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PATCH /repos/{owner}/{repo}/releases/{release_id} (the `UpdateRelease` operationId).
+func (c *Client) UpdateRelease(ctx context.Context, owner OwnerParam, repo RepoParam, releaseId openapi_types.UUID, params *UpdateReleaseParams, body UpdateReleaseJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateReleaseRequest(c.Server, owner, repo, releaseId, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateReleaseAssetWithBody Upload a release file
+//
+// Adds a file, at most 2 GiB, to a release. Its name is its own within the release. An agent can only add files to a draft.
+// 503 not_configured without a blob store; 409 quota when the repo's release files are full.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /repos/{owner}/{repo}/releases/{release_id}/assets (the `CreateReleaseAsset` operationId).
+func (c *Client) CreateReleaseAssetWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, releaseId openapi_types.UUID, params *CreateReleaseAssetParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateReleaseAssetRequestWithBody(c.Server, owner, repo, releaseId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteReleaseAsset Delete a release file
+//
+// Corresponds with DELETE /repos/{owner}/{repo}/releases/{release_id}/assets/{asset_id} (the `DeleteReleaseAsset` operationId).
+func (c *Client) DeleteReleaseAsset(ctx context.Context, owner OwnerParam, repo RepoParam, releaseId openapi_types.UUID, assetId openapi_types.UUID, params *DeleteReleaseAssetParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteReleaseAssetRequest(c.Server, owner, repo, releaseId, assetId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // GetRenderedFile Get a file rendered as HTML
 //
 // A Markdown file (a README, or a `.md` file's page) as sanitized HTML:
@@ -22841,6 +23407,38 @@ func (c *Client) SetRepoSubscription(ctx context.Context, owner OwnerParam, repo
 // Corresponds with GET /repos/{owner}/{repo}/tags (the `ListTags` operationId).
 func (c *Client) ListTags(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListTagsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewListTagsRequest(c.Server, owner, repo, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetReleaseByTag Get a tag's release
+//
+// Corresponds with GET /repos/{owner}/{repo}/tags/{tag}/release (the `GetReleaseByTag` operationId).
+func (c *Client) GetReleaseByTag(ctx context.Context, owner OwnerParam, repo RepoParam, tag string, params *GetReleaseByTagParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetReleaseByTagRequest(c.Server, owner, repo, tag, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DownloadReleaseAsset Download a release file
+//
+// Its bytes, always as a download, with their SHA-256 as the ETag and in Repr-Digest. The address doesn't change, so scripts can keep it.
+//
+// Corresponds with GET /repos/{owner}/{repo}/tags/{tag}/release/assets/{name} (the `DownloadReleaseAsset` operationId).
+func (c *Client) DownloadReleaseAsset(ctx context.Context, owner OwnerParam, repo RepoParam, tag string, name string, params *DownloadReleaseAssetParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDownloadReleaseAssetRequest(c.Server, owner, repo, tag, name, params)
 	if err != nil {
 		return nil, err
 	}
@@ -43312,6 +43910,680 @@ func NewGetRawBlobRequest(server string, owner OwnerParam, repo RepoParam, param
 	return req, nil
 }
 
+// NewListReleasesRequest constructs an http.Request for the ListReleases method
+func NewListReleasesRequest(server string, owner OwnerParam, repo RepoParam, params *ListReleasesParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/releases"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Render != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "render", *params.Render, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateReleaseRequest calls the generic CreateRelease builder with application/json body
+func NewCreateReleaseRequest(server string, owner OwnerParam, repo RepoParam, params *CreateReleaseParams, body CreateReleaseJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateReleaseRequestWithBody(server, owner, repo, params, "application/json", bodyReader)
+}
+
+// NewCreateReleaseRequestWithBody constructs an http.Request for the CreateRelease method, with any body, and a specified content type
+func NewCreateReleaseRequestWithBody(server string, owner OwnerParam, repo RepoParam, params *CreateReleaseParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/releases"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		if params.ApprovalId != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Approval-Id", *params.ApprovalId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: "uuid"})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Approval-Id", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewGetLatestReleaseRequest constructs an http.Request for the GetLatestRelease method
+func NewGetLatestReleaseRequest(server string, owner OwnerParam, repo RepoParam, params *GetLatestReleaseParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/releases/latest"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Render != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "render", *params.Render, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGenerateReleaseNotesRequest constructs an http.Request for the GenerateReleaseNotes method
+func NewGenerateReleaseNotesRequest(server string, owner OwnerParam, repo RepoParam, params *GenerateReleaseNotesParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/releases/notes"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "tag", params.Tag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if params.Target != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "target", *params.Target, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Since != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "since", *params.Since, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewDeleteReleaseRequest constructs an http.Request for the DeleteRelease method
+func NewDeleteReleaseRequest(server string, owner OwnerParam, repo RepoParam, releaseId openapi_types.UUID, params *DeleteReleaseParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "release_id", releaseId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/releases/" + pathParam2
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.ApprovalId != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Approval-Id", *params.ApprovalId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: "uuid"})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Approval-Id", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewGetReleaseRequest constructs an http.Request for the GetRelease method
+func NewGetReleaseRequest(server string, owner OwnerParam, repo RepoParam, releaseId openapi_types.UUID, params *GetReleaseParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "release_id", releaseId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/releases/" + pathParam2
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Render != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "render", *params.Render, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUpdateReleaseRequest calls the generic UpdateRelease builder with application/json body
+func NewUpdateReleaseRequest(server string, owner OwnerParam, repo RepoParam, releaseId openapi_types.UUID, params *UpdateReleaseParams, body UpdateReleaseJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateReleaseRequestWithBody(server, owner, repo, releaseId, params, "application/json", bodyReader)
+}
+
+// NewUpdateReleaseRequestWithBody constructs an http.Request for the UpdateRelease method, with any body, and a specified content type
+func NewUpdateReleaseRequestWithBody(server string, owner OwnerParam, repo RepoParam, releaseId openapi_types.UUID, params *UpdateReleaseParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "release_id", releaseId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/releases/" + pathParam2
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		if params.ApprovalId != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Approval-Id", *params.ApprovalId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: "uuid"})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Approval-Id", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewCreateReleaseAssetRequestWithBody constructs an http.Request for the CreateReleaseAsset method, with any body, and a specified content type
+func NewCreateReleaseAssetRequestWithBody(server string, owner OwnerParam, repo RepoParam, releaseId openapi_types.UUID, params *CreateReleaseAssetParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "release_id", releaseId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/releases/" + pathParam2 + "/assets"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "name", params.Name, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewDeleteReleaseAssetRequest constructs an http.Request for the DeleteReleaseAsset method
+func NewDeleteReleaseAssetRequest(server string, owner OwnerParam, repo RepoParam, releaseId openapi_types.UUID, assetId openapi_types.UUID, params *DeleteReleaseAssetParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "release_id", releaseId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam3 string
+
+	pathParam3, err = runtime.StyleParamWithOptions("simple", false, "asset_id", assetId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/releases/" + pathParam2 + "/assets/" + pathParam3
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.ApprovalId != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Approval-Id", *params.ApprovalId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: "uuid"})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Approval-Id", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
 // NewGetRenderedFileRequest constructs an http.Request for the GetRenderedFile method
 func NewGetRenderedFileRequest(server string, owner OwnerParam, repo RepoParam, params *GetRenderedFileParams) (*http.Request, error) {
 	var err error
@@ -44042,6 +45314,151 @@ func NewListTagsRequest(server string, owner OwnerParam, repo RepoParam, params 
 	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
 	if err != nil {
 		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetReleaseByTagRequest constructs an http.Request for the GetReleaseByTag method
+func NewGetReleaseByTagRequest(server string, owner OwnerParam, repo RepoParam, tag string, params *GetReleaseByTagParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "tag", tag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/tags/" + pathParam2 + "/release"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Render != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "render", *params.Render, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewDownloadReleaseAssetRequest constructs an http.Request for the DownloadReleaseAsset method
+func NewDownloadReleaseAssetRequest(server string, owner OwnerParam, repo RepoParam, tag string, name string, params *DownloadReleaseAssetParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "tag", tag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam3 string
+
+	pathParam3, err = runtime.StyleParamWithOptions("simple", false, "name", name, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/tags/" + pathParam2 + "/release/assets/" + pathParam3
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.IfNoneMatch != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "If-None-Match", *params.IfNoneMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("If-None-Match", headerParam0)
+		}
+
 	}
 
 	return req, nil
@@ -50053,6 +51470,104 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /repos/{owner}/{repo}/raw (the `GetRawBlob` operationId).
 	GetRawBlobWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *GetRawBlobParams, reqEditors ...RequestEditorFn) (*GetRawBlobResponse, error)
 
+	// ListReleasesWithResponse List releases
+	//
+	// The newest first. With repo.releases.write, drafts come before them.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/releases (the `ListReleases` operationId).
+	ListReleasesWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListReleasesParams, reqEditors ...RequestEditorFn) (*ListReleasesResponse, error)
+
+	// CreateReleaseWithBodyWithResponse Create a release
+	//
+	// Publishes a release of `tag`, or keeps it as a draft. Publishing makes the tag at `target` if the repo doesn't have it, which needs
+	// repo.branches.write too and passes the tag's rulesets.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/releases (the `CreateRelease` operationId).
+	CreateReleaseWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *CreateReleaseParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateReleaseResponse, error)
+
+	// CreateReleaseWithResponse Create a release
+	//
+	// Publishes a release of `tag`, or keeps it as a draft. Publishing makes the tag at `target` if the repo doesn't have it, which needs
+	// repo.branches.write too and passes the tag's rulesets.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/releases (the `CreateRelease` operationId).
+	CreateReleaseWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *CreateReleaseParams, body CreateReleaseJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateReleaseResponse, error)
+
+	// GetLatestReleaseWithResponse Get the latest release
+	//
+	// The newest published one that isn't a prerelease or kept from being the latest. 404 when there is none.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/releases/latest (the `GetLatestRelease` operationId).
+	GetLatestReleaseWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *GetLatestReleaseParams, reqEditors ...RequestEditorFn) (*GetLatestReleaseResponse, error)
+
+	// GenerateReleaseNotesWithResponse Write a release's notes
+	//
+	// A title and Markdown notes for `tag`: the pull requests merged since the release before, and a link to the changes. Nothing is saved.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/releases/notes (the `GenerateReleaseNotes` operationId).
+	GenerateReleaseNotesWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *GenerateReleaseNotesParams, reqEditors ...RequestEditorFn) (*GenerateReleaseNotesResponse, error)
+
+	// DeleteReleaseWithResponse Delete a release
+	//
+	// With its files. Its tag stays. 409 held while a legal hold covers the repo.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /repos/{owner}/{repo}/releases/{release_id} (the `DeleteRelease` operationId).
+	DeleteReleaseWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, releaseId openapi_types.UUID, params *DeleteReleaseParams, reqEditors ...RequestEditorFn) (*DeleteReleaseResponse, error)
+
+	// GetReleaseWithResponse Get a release
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/releases/{release_id} (the `GetRelease` operationId).
+	GetReleaseWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, releaseId openapi_types.UUID, params *GetReleaseParams, reqEditors ...RequestEditorFn) (*GetReleaseResponse, error)
+
+	// UpdateReleaseWithBodyWithResponse Change or publish a release
+	//
+	// `draft: false` publishes a draft, as createRelease does. A published release can't be made a draft again, and keeps its tag.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /repos/{owner}/{repo}/releases/{release_id} (the `UpdateRelease` operationId).
+	UpdateReleaseWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, releaseId openapi_types.UUID, params *UpdateReleaseParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateReleaseResponse, error)
+
+	// UpdateReleaseWithResponse Change or publish a release
+	//
+	// `draft: false` publishes a draft, as createRelease does. A published release can't be made a draft again, and keeps its tag.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /repos/{owner}/{repo}/releases/{release_id} (the `UpdateRelease` operationId).
+	UpdateReleaseWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, releaseId openapi_types.UUID, params *UpdateReleaseParams, body UpdateReleaseJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateReleaseResponse, error)
+
+	// CreateReleaseAssetWithBodyWithResponse Upload a release file
+	//
+	// Adds a file, at most 2 GiB, to a release. Its name is its own within the release. An agent can only add files to a draft.
+	// 503 not_configured without a blob store; 409 quota when the repo's release files are full.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/releases/{release_id}/assets (the `CreateReleaseAsset` operationId).
+	CreateReleaseAssetWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, releaseId openapi_types.UUID, params *CreateReleaseAssetParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateReleaseAssetResponse, error)
+
+	// DeleteReleaseAssetWithResponse Delete a release file
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /repos/{owner}/{repo}/releases/{release_id}/assets/{asset_id} (the `DeleteReleaseAsset` operationId).
+	DeleteReleaseAssetWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, releaseId openapi_types.UUID, assetId openapi_types.UUID, params *DeleteReleaseAssetParams, reqEditors ...RequestEditorFn) (*DeleteReleaseAssetResponse, error)
+
 	// GetRenderedFileWithResponse Get a file rendered as HTML
 	//
 	// A Markdown file (a README, or a `.md` file's page) as sanitized HTML:
@@ -50203,6 +51718,22 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /repos/{owner}/{repo}/tags (the `ListTags` operationId).
 	ListTagsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListTagsParams, reqEditors ...RequestEditorFn) (*ListTagsResponse, error)
+
+	// GetReleaseByTagWithResponse Get a tag's release
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/tags/{tag}/release (the `GetReleaseByTag` operationId).
+	GetReleaseByTagWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, tag string, params *GetReleaseByTagParams, reqEditors ...RequestEditorFn) (*GetReleaseByTagResponse, error)
+
+	// DownloadReleaseAssetWithResponse Download a release file
+	//
+	// Its bytes, always as a download, with their SHA-256 as the ETag and in Repr-Digest. The address doesn't change, so scripts can keep it.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/tags/{tag}/release/assets/{name} (the `DownloadReleaseAsset` operationId).
+	DownloadReleaseAssetWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, tag string, name string, params *DownloadReleaseAssetParams, reqEditors ...RequestEditorFn) (*DownloadReleaseAssetResponse, error)
 
 	// GetRepoTemplatesWithResponse Get a repo's issue and pull request templates
 	//
@@ -69340,6 +70871,613 @@ func (r GetRawBlobResponse) ContentType() string {
 	return ""
 }
 
+type ListReleasesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ReleasePage
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListReleasesResponse) GetJSON200() *ReleasePage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ListReleasesResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListReleasesResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListReleasesResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListReleasesResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListReleasesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListReleasesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListReleasesResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// CreateReleaseResponse202Headers the declared response headers of an HTTP 202 response for CreateRelease
+type CreateReleaseResponse202Headers struct {
+	Location *string
+}
+
+type CreateReleaseResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *Release
+	// JSON202 the response for an HTTP 202 `application/json` response
+	JSON202 *ApprovalRequiredResponse
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+	// Headers202 the parsed response headers for an HTTP 202 response
+	Headers202 *CreateReleaseResponse202Headers
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateReleaseResponse) GetJSON201() *Release {
+	return r.JSON201
+}
+
+// GetJSON202 returns the response for an HTTP 202 `application/json` response
+func (r CreateReleaseResponse) GetJSON202() *ApprovalRequiredResponse {
+	return r.JSON202
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r CreateReleaseResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r CreateReleaseResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r CreateReleaseResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CreateReleaseResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateReleaseResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateReleaseResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateReleaseResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateReleaseResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetLatestReleaseResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Release
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetLatestReleaseResponse) GetJSON200() *Release {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetLatestReleaseResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetLatestReleaseResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetLatestReleaseResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetLatestReleaseResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetLatestReleaseResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetLatestReleaseResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GenerateReleaseNotesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ReleaseNotes
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GenerateReleaseNotesResponse) GetJSON200() *ReleaseNotes {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r GenerateReleaseNotesResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GenerateReleaseNotesResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GenerateReleaseNotesResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GenerateReleaseNotesResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GenerateReleaseNotesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GenerateReleaseNotesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GenerateReleaseNotesResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// DeleteReleaseResponse202Headers the declared response headers of an HTTP 202 response for DeleteRelease
+type DeleteReleaseResponse202Headers struct {
+	Location *string
+}
+
+type DeleteReleaseResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON202 the response for an HTTP 202 `application/json` response
+	JSON202 *ApprovalRequiredResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+	// Headers202 the parsed response headers for an HTTP 202 response
+	Headers202 *DeleteReleaseResponse202Headers
+}
+
+// GetJSON202 returns the response for an HTTP 202 `application/json` response
+func (r DeleteReleaseResponse) GetJSON202() *ApprovalRequiredResponse {
+	return r.JSON202
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DeleteReleaseResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r DeleteReleaseResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DeleteReleaseResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteReleaseResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteReleaseResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteReleaseResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteReleaseResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetReleaseResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Release
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetReleaseResponse) GetJSON200() *Release {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetReleaseResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetReleaseResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetReleaseResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetReleaseResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetReleaseResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetReleaseResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// UpdateReleaseResponse202Headers the declared response headers of an HTTP 202 response for UpdateRelease
+type UpdateReleaseResponse202Headers struct {
+	Location *string
+}
+
+type UpdateReleaseResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Release
+	// JSON202 the response for an HTTP 202 `application/json` response
+	JSON202 *ApprovalRequiredResponse
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+	// Headers202 the parsed response headers for an HTTP 202 response
+	Headers202 *UpdateReleaseResponse202Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r UpdateReleaseResponse) GetJSON200() *Release {
+	return r.JSON200
+}
+
+// GetJSON202 returns the response for an HTTP 202 `application/json` response
+func (r UpdateReleaseResponse) GetJSON202() *ApprovalRequiredResponse {
+	return r.JSON202
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r UpdateReleaseResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r UpdateReleaseResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r UpdateReleaseResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r UpdateReleaseResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r UpdateReleaseResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdateReleaseResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdateReleaseResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UpdateReleaseResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreateReleaseAssetResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *ReleaseAsset
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateReleaseAssetResponse) GetJSON201() *ReleaseAsset {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r CreateReleaseAssetResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r CreateReleaseAssetResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r CreateReleaseAssetResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CreateReleaseAssetResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateReleaseAssetResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateReleaseAssetResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateReleaseAssetResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateReleaseAssetResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// DeleteReleaseAssetResponse202Headers the declared response headers of an HTTP 202 response for DeleteReleaseAsset
+type DeleteReleaseAssetResponse202Headers struct {
+	Location *string
+}
+
+type DeleteReleaseAssetResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON202 the response for an HTTP 202 `application/json` response
+	JSON202 *ApprovalRequiredResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+	// Headers202 the parsed response headers for an HTTP 202 response
+	Headers202 *DeleteReleaseAssetResponse202Headers
+}
+
+// GetJSON202 returns the response for an HTTP 202 `application/json` response
+func (r DeleteReleaseAssetResponse) GetJSON202() *ApprovalRequiredResponse {
+	return r.JSON202
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DeleteReleaseAssetResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r DeleteReleaseAssetResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DeleteReleaseAssetResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteReleaseAssetResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteReleaseAssetResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteReleaseAssetResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteReleaseAssetResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 // GetRenderedFileResponse200Headers the declared response headers of an HTTP 200 response for GetRenderedFile
 type GetRenderedFileResponse200Headers struct {
 	CacheControl *string
@@ -70065,6 +72203,116 @@ func (r ListTagsResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r ListTagsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetReleaseByTagResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Release
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetReleaseByTagResponse) GetJSON200() *Release {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetReleaseByTagResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetReleaseByTagResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetReleaseByTagResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetReleaseByTagResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetReleaseByTagResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetReleaseByTagResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// DownloadReleaseAssetResponse304Headers the declared response headers of an HTTP 304 response for DownloadReleaseAsset
+type DownloadReleaseAssetResponse304Headers struct {
+	ETag *string
+}
+
+type DownloadReleaseAssetResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+	// Headers304 the parsed response headers for an HTTP 304 response
+	Headers304 *DownloadReleaseAssetResponse304Headers
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DownloadReleaseAssetResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DownloadReleaseAssetResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DownloadReleaseAssetResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DownloadReleaseAssetResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DownloadReleaseAssetResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DownloadReleaseAssetResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -78649,6 +80897,170 @@ func (c *ClientWithResponses) GetRawBlobWithResponse(ctx context.Context, owner 
 	return ParseGetRawBlobResponse(rsp)
 }
 
+// ListReleasesWithResponse List releases
+//
+// The newest first. With repo.releases.write, drafts come before them.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/releases (the `ListReleases` operationId).
+func (c *ClientWithResponses) ListReleasesWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListReleasesParams, reqEditors ...RequestEditorFn) (*ListReleasesResponse, error) {
+	rsp, err := c.ListReleases(ctx, owner, repo, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListReleasesResponse(rsp)
+}
+
+// CreateReleaseWithBodyWithResponse Create a release
+//
+// Publishes a release of `tag`, or keeps it as a draft. Publishing makes the tag at `target` if the repo doesn't have it, which needs
+// repo.branches.write too and passes the tag's rulesets.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/releases (the `CreateRelease` operationId).
+func (c *ClientWithResponses) CreateReleaseWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *CreateReleaseParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateReleaseResponse, error) {
+	rsp, err := c.CreateReleaseWithBody(ctx, owner, repo, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateReleaseResponse(rsp)
+}
+
+// CreateReleaseWithResponse Create a release
+//
+// Publishes a release of `tag`, or keeps it as a draft. Publishing makes the tag at `target` if the repo doesn't have it, which needs
+// repo.branches.write too and passes the tag's rulesets.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/releases (the `CreateRelease` operationId).
+func (c *ClientWithResponses) CreateReleaseWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *CreateReleaseParams, body CreateReleaseJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateReleaseResponse, error) {
+	rsp, err := c.CreateRelease(ctx, owner, repo, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateReleaseResponse(rsp)
+}
+
+// GetLatestReleaseWithResponse Get the latest release
+//
+// The newest published one that isn't a prerelease or kept from being the latest. 404 when there is none.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/releases/latest (the `GetLatestRelease` operationId).
+func (c *ClientWithResponses) GetLatestReleaseWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *GetLatestReleaseParams, reqEditors ...RequestEditorFn) (*GetLatestReleaseResponse, error) {
+	rsp, err := c.GetLatestRelease(ctx, owner, repo, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetLatestReleaseResponse(rsp)
+}
+
+// GenerateReleaseNotesWithResponse Write a release's notes
+//
+// A title and Markdown notes for `tag`: the pull requests merged since the release before, and a link to the changes. Nothing is saved.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/releases/notes (the `GenerateReleaseNotes` operationId).
+func (c *ClientWithResponses) GenerateReleaseNotesWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *GenerateReleaseNotesParams, reqEditors ...RequestEditorFn) (*GenerateReleaseNotesResponse, error) {
+	rsp, err := c.GenerateReleaseNotes(ctx, owner, repo, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGenerateReleaseNotesResponse(rsp)
+}
+
+// DeleteReleaseWithResponse Delete a release
+//
+// With its files. Its tag stays. 409 held while a legal hold covers the repo.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /repos/{owner}/{repo}/releases/{release_id} (the `DeleteRelease` operationId).
+func (c *ClientWithResponses) DeleteReleaseWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, releaseId openapi_types.UUID, params *DeleteReleaseParams, reqEditors ...RequestEditorFn) (*DeleteReleaseResponse, error) {
+	rsp, err := c.DeleteRelease(ctx, owner, repo, releaseId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteReleaseResponse(rsp)
+}
+
+// GetReleaseWithResponse Get a release
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/releases/{release_id} (the `GetRelease` operationId).
+func (c *ClientWithResponses) GetReleaseWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, releaseId openapi_types.UUID, params *GetReleaseParams, reqEditors ...RequestEditorFn) (*GetReleaseResponse, error) {
+	rsp, err := c.GetRelease(ctx, owner, repo, releaseId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetReleaseResponse(rsp)
+}
+
+// UpdateReleaseWithBodyWithResponse Change or publish a release
+//
+// `draft: false` publishes a draft, as createRelease does. A published release can't be made a draft again, and keeps its tag.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /repos/{owner}/{repo}/releases/{release_id} (the `UpdateRelease` operationId).
+func (c *ClientWithResponses) UpdateReleaseWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, releaseId openapi_types.UUID, params *UpdateReleaseParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateReleaseResponse, error) {
+	rsp, err := c.UpdateReleaseWithBody(ctx, owner, repo, releaseId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateReleaseResponse(rsp)
+}
+
+// UpdateReleaseWithResponse Change or publish a release
+//
+// `draft: false` publishes a draft, as createRelease does. A published release can't be made a draft again, and keeps its tag.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /repos/{owner}/{repo}/releases/{release_id} (the `UpdateRelease` operationId).
+func (c *ClientWithResponses) UpdateReleaseWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, releaseId openapi_types.UUID, params *UpdateReleaseParams, body UpdateReleaseJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateReleaseResponse, error) {
+	rsp, err := c.UpdateRelease(ctx, owner, repo, releaseId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateReleaseResponse(rsp)
+}
+
+// CreateReleaseAssetWithBodyWithResponse Upload a release file
+//
+// Adds a file, at most 2 GiB, to a release. Its name is its own within the release. An agent can only add files to a draft.
+// 503 not_configured without a blob store; 409 quota when the repo's release files are full.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/releases/{release_id}/assets (the `CreateReleaseAsset` operationId).
+func (c *ClientWithResponses) CreateReleaseAssetWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, releaseId openapi_types.UUID, params *CreateReleaseAssetParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateReleaseAssetResponse, error) {
+	rsp, err := c.CreateReleaseAssetWithBody(ctx, owner, repo, releaseId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateReleaseAssetResponse(rsp)
+}
+
+// DeleteReleaseAssetWithResponse Delete a release file
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /repos/{owner}/{repo}/releases/{release_id}/assets/{asset_id} (the `DeleteReleaseAsset` operationId).
+func (c *ClientWithResponses) DeleteReleaseAssetWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, releaseId openapi_types.UUID, assetId openapi_types.UUID, params *DeleteReleaseAssetParams, reqEditors ...RequestEditorFn) (*DeleteReleaseAssetResponse, error) {
+	rsp, err := c.DeleteReleaseAsset(ctx, owner, repo, releaseId, assetId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteReleaseAssetResponse(rsp)
+}
+
 // GetRenderedFileWithResponse Get a file rendered as HTML
 //
 // A Markdown file (a README, or a `.md` file's page) as sanitized HTML:
@@ -78894,6 +81306,34 @@ func (c *ClientWithResponses) ListTagsWithResponse(ctx context.Context, owner Ow
 		return nil, err
 	}
 	return ParseListTagsResponse(rsp)
+}
+
+// GetReleaseByTagWithResponse Get a tag's release
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/tags/{tag}/release (the `GetReleaseByTag` operationId).
+func (c *ClientWithResponses) GetReleaseByTagWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, tag string, params *GetReleaseByTagParams, reqEditors ...RequestEditorFn) (*GetReleaseByTagResponse, error) {
+	rsp, err := c.GetReleaseByTag(ctx, owner, repo, tag, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetReleaseByTagResponse(rsp)
+}
+
+// DownloadReleaseAssetWithResponse Download a release file
+//
+// Its bytes, always as a download, with their SHA-256 as the ETag and in Repr-Digest. The address doesn't change, so scripts can keep it.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/tags/{tag}/release/assets/{name} (the `DownloadReleaseAsset` operationId).
+func (c *ClientWithResponses) DownloadReleaseAssetWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, tag string, name string, params *DownloadReleaseAssetParams, reqEditors ...RequestEditorFn) (*DownloadReleaseAssetResponse, error) {
+	rsp, err := c.DownloadReleaseAsset(ctx, owner, repo, tag, name, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDownloadReleaseAssetResponse(rsp)
 }
 
 // GetRepoTemplatesWithResponse Get a repo's issue and pull request templates
@@ -94647,6 +97087,508 @@ func ParseGetRawBlobResponse(rsp *http.Response) (*GetRawBlobResponse, error) {
 	return response, nil
 }
 
+// ParseListReleasesResponse parses an HTTP response from a ListReleasesWithResponse call
+func ParseListReleasesResponse(rsp *http.Response) (*ListReleasesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListReleasesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ReleasePage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateReleaseResponse parses an HTTP response from a CreateReleaseWithResponse call
+func ParseCreateReleaseResponse(rsp *http.Response) (*CreateReleaseResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateReleaseResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest Release
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 202:
+		var dest ApprovalRequiredResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON202 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 202:
+		var headers CreateReleaseResponse202Headers
+		if values := rsp.Header.Values("Location"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Location", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.Location = &value
+		}
+		response.Headers202 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseGetLatestReleaseResponse parses an HTTP response from a GetLatestReleaseWithResponse call
+func ParseGetLatestReleaseResponse(rsp *http.Response) (*GetLatestReleaseResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetLatestReleaseResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Release
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGenerateReleaseNotesResponse parses an HTTP response from a GenerateReleaseNotesWithResponse call
+func ParseGenerateReleaseNotesResponse(rsp *http.Response) (*GenerateReleaseNotesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GenerateReleaseNotesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ReleaseNotes
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteReleaseResponse parses an HTTP response from a DeleteReleaseWithResponse call
+func ParseDeleteReleaseResponse(rsp *http.Response) (*DeleteReleaseResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteReleaseResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 202:
+		var dest ApprovalRequiredResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON202 = &dest
+
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 202:
+		var headers DeleteReleaseResponse202Headers
+		if values := rsp.Header.Values("Location"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Location", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.Location = &value
+		}
+		response.Headers202 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseGetReleaseResponse parses an HTTP response from a GetReleaseWithResponse call
+func ParseGetReleaseResponse(rsp *http.Response) (*GetReleaseResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetReleaseResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Release
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUpdateReleaseResponse parses an HTTP response from a UpdateReleaseWithResponse call
+func ParseUpdateReleaseResponse(rsp *http.Response) (*UpdateReleaseResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdateReleaseResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Release
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 202:
+		var dest ApprovalRequiredResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON202 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 202:
+		var headers UpdateReleaseResponse202Headers
+		if values := rsp.Header.Values("Location"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Location", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.Location = &value
+		}
+		response.Headers202 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseCreateReleaseAssetResponse parses an HTTP response from a CreateReleaseAssetWithResponse call
+func ParseCreateReleaseAssetResponse(rsp *http.Response) (*CreateReleaseAssetResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateReleaseAssetResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest ReleaseAsset
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteReleaseAssetResponse parses an HTTP response from a DeleteReleaseAssetWithResponse call
+func ParseDeleteReleaseAssetResponse(rsp *http.Response) (*DeleteReleaseAssetResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteReleaseAssetResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 202:
+		var dest ApprovalRequiredResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON202 = &dest
+
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 202:
+		var headers DeleteReleaseAssetResponse202Headers
+		if values := rsp.Header.Values("Location"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Location", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.Location = &value
+		}
+		response.Headers202 = &headers
+	}
+
+	return response, nil
+}
+
 // ParseGetRenderedFileResponse parses an HTTP response from a GetRenderedFileWithResponse call
 func ParseGetRenderedFileResponse(rsp *http.Response) (*GetRenderedFileResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -95214,6 +98156,95 @@ func ParseListTagsResponse(rsp *http.Response) (*ListTagsResponse, error) {
 		}
 		response.ApplicationproblemJSONDefault = &dest
 
+	}
+
+	return response, nil
+}
+
+// ParseGetReleaseByTagResponse parses an HTTP response from a GetReleaseByTagWithResponse call
+func ParseGetReleaseByTagResponse(rsp *http.Response) (*GetReleaseByTagResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetReleaseByTagResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Release
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDownloadReleaseAssetResponse parses an HTTP response from a DownloadReleaseAssetWithResponse call
+func ParseDownloadReleaseAssetResponse(rsp *http.Response) (*DownloadReleaseAssetResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DownloadReleaseAssetResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 304:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 304:
+		var headers DownloadReleaseAssetResponse304Headers
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		response.Headers304 = &headers
 	}
 
 	return response, nil

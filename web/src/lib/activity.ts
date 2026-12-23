@@ -4,14 +4,14 @@
 import type { ActivityItem } from "@/api/types";
 import type { IconName } from "@/icons.gen";
 
-// The filter chips: the categories the server takes (types=). Releases
-// join when there are any.
+// The filter chips: the categories the server takes (types=).
 export const CATEGORIES = [
   { key: "push", label: "Pushes" },
   { key: "issues", label: "Issues" },
   { key: "pulls", label: "Pull requests" },
   { key: "reviews", label: "Reviews" },
   { key: "comments", label: "Comments" },
+  { key: "releases", label: "Releases" },
   { key: "repos", label: "Repositories" },
   { key: "members", label: "People" },
 ] as const;
@@ -65,6 +65,8 @@ export function verb(it: ActivityItem): string {
     case "push.updated":
     case "push.deleted":
       return pushVerbs[s.ref_kind ?? "branch"]![it.type] ?? "pushed to";
+    case "release.published":
+      return s.release?.prerelease ? "published prerelease" : "released";
     case "repo.created":
       return "created repository";
     case "repo.forked":
@@ -140,6 +142,8 @@ export function icon(it: ActivityItem): IconName {
     case "push":
       if (it.type === "push.deleted") return "trash";
       return s.ref_kind === "tag" ? "tag" : it.type === "push.created" ? "git-branch" : "git-commit";
+    case "release":
+      return "package";
     case "repo":
       return repoIcons[it.type] ?? "repo";
     case "member":

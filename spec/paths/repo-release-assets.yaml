@@ -1,0 +1,40 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+  - name: release_id
+    in: path
+    required: true
+    schema: {type: string, format: uuid}
+post:
+  operationId: createReleaseAsset
+  summary: Upload a release file
+  description: |
+    Adds a file, at most 2 GiB, to a release. Its name is its own within the release. An agent can only add files to a draft.
+    503 not_configured without a blob store; 409 quota when the repo's release files are full.
+  tags: [releases]
+  x-permission: repo.releases.write
+  x-surface: both
+  x-agent: allow
+  x-audit: {event: release.asset.created}
+  parameters:
+    - name: name
+      in: query
+      required: true
+      description: The file's name.
+      schema: {type: string, minLength: 1, maxLength: 255}
+  requestBody:
+    required: true
+    description: The file's bytes.
+    content:
+      application/octet-stream:
+        schema: {type: string, format: binary}
+  responses:
+    '201':
+      description: Kept.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/ReleaseAsset'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

@@ -90,6 +90,7 @@ func (s *Server) TriggerActions(ctx context.Context, svc *actions.Service) error
 // trigger is an event Actions runs workflows for.
 type trigger struct {
 	event, action string
+	types         []string // other names for action, a release's
 	ref, sha      string
 	before        string // a push's old tip, a pull request's base
 	number        int64
@@ -145,6 +146,14 @@ func (s *Server) triggerEvent(ctx context.Context, svc *actions.Service, ev db.A
 		}
 		ts = []trigger{{event: "pull_request", action: strings.TrimPrefix(ev.Type, "pull."), ref: "refs/heads/" + p.Pull.Head.Ref,
 			sha: p.Pull.Head.Sha, before: p.Pull.Base.Sha, number: p.Pull.Number, headRef: p.Pull.Head.Ref, baseRef: p.Pull.Base.Ref}}
+	case "release.published":
+		var p struct {
+			Release api.Release `json:"release"`
+		}
+		if err := json.Unmarshal(ev.Payload, &p); err != nil || p.Release.CommitId == "" {
+			return nil
+		}
+		ts = []trigger{releaseTrigger(p.Release)}
 	case "workflow.dispatched":
 		var p struct {
 			Workflow, Ref, Sha string
@@ -375,7 +384,7 @@ func (s *Server) triggerRuns(ctx context.Context, svc *actions.Service, ev db.Ac
 			approval = pol.NeedsApproval(files, known, tier)
 		}
 	}
-	planned, err := actions.PlanGranted(wfs, actions.Event{Name: t.event, Action: t.action, Ref: matchRef, Git: gh,
+	planned, err := actions.PlanGranted(wfs, actions.Event{Name: t.event, Action: t.action, Types: t.types, Ref: matchRef, Git: gh,
 		Changed: changed}, d.Class, d.Trust, grants)
 	if err != nil {
 		return err

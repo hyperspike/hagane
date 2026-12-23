@@ -127,7 +127,7 @@
 //	                             HAGANE_BASE_URL)
 //	HAGANE_SPIFFE_ALLOW_PRIVATE  "1" lets SPIFFE bundle endpoints be private or
 //	                             loopback addresses (otherwise refused)
-//	HAGANE_BLOB_URL              where attachments and Actions artifacts are
+//	HAGANE_BLOB_URL              where attachments, release files and Actions artifacts are
 //	                             kept: s3://bucket/
 //	                             prefix (AWS_* configure the client), or
 //	                             file:///an/absolute/directory; unset keeps none,
@@ -135,6 +135,7 @@
 //	HAGANE_BLOB_S3_ENDPOINT      an S3-compatible endpoint, such as MinIO's
 //	HAGANE_BLOB_S3_PATH_STYLE    "1" addresses the bucket in the path
 //	HAGANE_ATTACHMENT_QUOTA      a repo's attachment bytes (default 1 GiB)
+//	HAGANE_RELEASE_QUOTA         a repo's release files' bytes (default 20 GiB)
 //	HAGANE_SMTP_URL              the mail server notifications are mailed through:
 //	                             smtp://user:password@host:587 (STARTTLS),
 //	                             smtps://user:password@host:465, or
@@ -785,6 +786,12 @@ func serve(ctx context.Context, args []string) error {
 			return fmt.Errorf("HAGANE_ATTACHMENT_QUOTA %q isn't a number of bytes", v)
 		}
 	}
+	var releaseQuota int64
+	if v := os.Getenv("HAGANE_RELEASE_QUOTA"); v != "" {
+		if releaseQuota, err = strconv.ParseInt(v, 10, 64); err != nil || releaseQuota <= 0 {
+			return fmt.Errorf("HAGANE_RELEASE_QUOTA %q isn't a number of bytes", v)
+		}
+	}
 	var cacheQuota int64
 	if v := os.Getenv("HAGANE_ACTIONS_CACHE_QUOTA"); v != "" {
 		if cacheQuota, err = strconv.ParseInt(v, 10, 64); err != nil || cacheQuota <= 0 {
@@ -801,7 +808,7 @@ func serve(ctx context.Context, args []string) error {
 		defer func() { _ = ix.Close() }()
 	}
 	srv := server.NewServer(&store.Store{Pool: pool}, git, server.Options{Issuer: is, SPIFFE: sv, Secrets: seal, GitURL: gitURL, GitSSHURL: sshURL, BaseURL: base,
-		Blobs: blobs, AttachmentQuota: attachmentQuota, Mail: mailer, Graph: graph, IssueSemantic: issueSem, IssueIndex: issueIndex})
+		Blobs: blobs, AttachmentQuota: attachmentQuota, ReleaseQuota: releaseQuota, Mail: mailer, Graph: graph, IssueSemantic: issueSem, IssueIndex: issueIndex})
 	mux := http.NewServeMux()
 	mux.Handle("/api/", server.New(srv))
 	mux.Handle("/unsubscribe/", srv.Unsubscribe())

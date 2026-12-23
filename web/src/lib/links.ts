@@ -47,6 +47,10 @@ export const commitLink = (r: RepoRef, sha: string): RouteLocationRaw => ({
 });
 
 export const branchesLink = (r: RepoRef): RouteLocationRaw => ({ name: "branches", params: { owner: r.owner, repo: r.repo } });
+export const releasesLink = (r: RepoRef): RouteLocationRaw => ({ name: "releases", params: { owner: r.owner, repo: r.repo } });
+export const newReleaseLink = (r: RepoRef): RouteLocationRaw => ({ name: "new-release", params: { owner: r.owner, repo: r.repo } });
+export const releaseLink = (r: RepoRef, tag: string): RouteLocationRaw => ({ name: "release", params: { owner: r.owner, repo: r.repo, tag } });
+export const editReleaseLink = (r: RepoRef, tag: string): RouteLocationRaw => ({ name: "edit-release", params: { owner: r.owner, repo: r.repo, tag } });
 export const activityLink = (r: RepoRef): RouteLocationRaw => ({ name: "repo-activity", params: { owner: r.owner, repo: r.repo } });
 
 export const compareLink = (r: RepoRef, base: string, head: string): RouteLocationRaw => ({

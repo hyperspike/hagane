@@ -19,7 +19,7 @@ This compares Hagane with Gitea and Forgejo in both directions: what they lack t
    - A native merge queue [merged on 2026-11-26](https://github.com/go-gitea/gitea/pull/40431) for v29, whose [release checklist is open](https://github.com/go-gitea/gitea/issues/41070).
    - v28 [added audit logging, bot account management and deploy tokens](https://github.com/go-gitea/gitea/releases/tag/v28.0.0).
 2. **Hagane's merge queue couldn't use Hagane's own Actions** (see below). Fixed on 2026-12-22.
-3. **Hagane leads on governance and trails on daily use.** Notifications, cross-references, templates, web editing, releases and importers are all missing.
+3. **Hagane leads on governance and trails on daily use.** When this was written, notifications, cross-references, templates, web editing, releases and importers were all missing; since then, all but importers are built.
 
 ## What they lack
 
@@ -57,11 +57,11 @@ Access was here too, and is built: users' SSH keys and repos' deploy keys, over 
 
 | Area | Missing |
 |---|---|
-| Code | Creating and editing files in the browser (the git layer already has `CommitFiles`); releases; LFS; archives |
+| Code | LFS; archives |
 | Migration | Importers from GitHub, GitLab, Gitea and Forgejo ([design](../design/importers.md)) |
-| Actions | Triggers for issues, releases, `workflow_run` and `repository_dispatch` |
+| Actions | Triggers for issues, `workflow_run` and `repository_dispatch` |
 
-Reusable workflows and step summaries are built ([design](../design/daily-use.md), 00109). For comparison, reusable workflows run as separate jobs since [Forgejo 15](https://forgejo.org/2026-04-release-v15-0/) and [Gitea 1.27](https://blog.gitea.com/release-of-1.27.0/). Job summaries came with Gitea 1.27 and [Forgejo 17](https://forgejo.org/2026-10-release-v17-0/).
+Creating and editing files in the browser and releases (00110) are built ([design](../design/daily-use.md)), as are reusable workflows and step summaries (00109). For comparison, reusable workflows run as separate jobs since [Forgejo 15](https://forgejo.org/2026-04-release-v15-0/) and [Gitea 1.27](https://blog.gitea.com/release-of-1.27.0/). Job summaries came with Gitea 1.27 and [Forgejo 17](https://forgejo.org/2026-10-release-v17-0/).
 
 ### Can wait
 
@@ -76,7 +76,7 @@ Reusable workflows and step summaries are built ([design](../design/daily-use.md
 1. The three "fix first" items (done).
 2. Notifications, with mentions and cross-references, since they share the same parsing.
 3. Importers. Without them nobody can move to Hagane. GitHub first, then GitLab. They depend on confidential issues and on changes in gitdb (decided 2026-12-23).
-4. Reusable workflows and web editing (done), then releases.
+4. Reusable workflows, web editing and releases (done).
 
 **Decided 2026-12-23: nested teams, not nested orgs.** Teams nest up to 8 deep within an org, and a team's members hold the repo roles of the teams above it. Their reviews count as those teams' too (00101); ruleset bypass stays with a team's direct members. The hierarchy stays enterprise > org > repo, because nested orgs would complicate tenancy, permission inheritance and URLs. The cost is GitLab's subgroups: folders of repos with their own admins.
 

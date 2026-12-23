@@ -20,7 +20,7 @@ const ref = computed(() => ({ owner: param(route.params.owner), repo: param(rout
 const repo = useLoad(ref, () => call(api.GET("/repos/{owner}/{repo}", { params: { path: ref.value } })));
 provideRepo({ ref, repo });
 
-const codeActive = computed(() => ["repo", "tree", "blob", "blame", "commits", "commit", "new-file", "edit-file", "delete-file", "upload-files"].includes(String(route.name)));
+const codeActive = computed(() => ["repo", "tree", "blob", "blame", "commits", "commit", "new-file", "edit-file", "delete-file", "upload-files", "releases", "release", "new-release", "edit-release"].includes(String(route.name)));
 const settingsActive = computed(() => String(route.name).startsWith("settings"));
 const canSettings = computed(() => SETTINGS_PERMS.some((p) => repo.data?.viewer_permissions?.includes(p)));
 const canFork = computed(() => !!repo.data?.viewer_permissions?.includes("repo.fork"));

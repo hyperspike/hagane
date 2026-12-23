@@ -39,12 +39,15 @@ type Workflow struct {
 
 // Event is what happened, for matching workflows' on: against.
 type Event struct {
-	// Name is the GitHub event: push, pull_request, pull_request_target or
-	// merge_group.
+	// Name is the GitHub event: push, pull_request, pull_request_target,
+	// merge_group or release.
 	Name string
 	// Action is a pull_request's (opened, synchronize, reopened) or a
-	// merge_group's (checks_requested).
+	// merge_group's (checks_requested), or a release's (published).
 	Action string
+	// Types are the other types: names the event answers to: a release
+	// published is GitHub's created and released, or prereleased, too.
+	Types []string
 	// Ref is the full ref: a push's, or a pull request's or merge group's
 	// base branch.
 	Ref string
@@ -297,6 +300,9 @@ func matches(e *jobparser.Event, ev Event) (bool, error) {
 			return false, nil
 		}
 		return refFilter(acts, "branches", branch), nil
+	case "release":
+		types := acts["types"]
+		return len(types) == 0 || slices.ContainsFunc(types, func(t string) bool { return t == ev.Action || slices.Contains(ev.Types, t) }), nil
 	default:
 		return false, nil
 	}

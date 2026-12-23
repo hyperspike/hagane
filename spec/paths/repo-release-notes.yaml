@@ -1,0 +1,34 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+get:
+  operationId: generateReleaseNotes
+  summary: Write a release's notes
+  description: |
+    A title and Markdown notes for `tag`: the pull requests merged since the release before, and a link to the changes. Nothing is saved.
+  tags: [releases]
+  x-permission: repo.contents.read
+  x-surface: both
+  x-agent: allow
+  parameters:
+    - name: tag
+      in: query
+      required: true
+      schema: {type: string, minLength: 1, maxLength: 255}
+    - name: target
+      in: query
+      description: Where the tag would be made, if there is none; the default branch by default.
+      schema: {type: string, maxLength: 255}
+    - name: since
+      in: query
+      description: The tag to start after; by default the newest published release's that this one contains.
+      schema: {type: string, maxLength: 255}
+  responses:
+    '200':
+      description: The notes.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/ReleaseNotes'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

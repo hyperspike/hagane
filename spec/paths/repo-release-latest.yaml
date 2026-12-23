@@ -1,0 +1,22 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+get:
+  operationId: getLatestRelease
+  summary: Get the latest release
+  description: |
+    The newest published one that isn't a prerelease or kept from being the latest. 404 when there is none.
+  tags: [releases]
+  x-permission: repo.contents.read
+  x-surface: both
+  x-agent: allow
+  parameters:
+    - {$ref: '../openapi.yaml#/components/parameters/RenderParam'}
+  responses:
+    '200':
+      description: The release.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/Release'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

@@ -437,6 +437,12 @@ func (g *FakeGit) UpdateRefs(ctx context.Context, key RepoKey, updates ...RefUpd
 			}
 			r.borrow(src, u.New)
 		}
+		if tag, ok := strings.CutPrefix(u.Name, "refs/tags/"); ok && u.Full {
+			if r.tags[tag] != u.Old {
+				return ErrRefConflict
+			}
+			continue
+		}
 		if u.Full {
 			if r.refs[u.Name] != u.Old {
 				return ErrRefConflict
@@ -462,10 +468,17 @@ func (g *FakeGit) UpdateRefs(ctx context.Context, key RepoKey, updates ...RefUpd
 			}
 			m = r.refs
 		}
+		key := u.Name
+		if tag, ok := strings.CutPrefix(u.Name, "refs/tags/"); ok && u.Full {
+			if r.tags == nil {
+				r.tags = map[string]string{}
+			}
+			m, key = r.tags, tag
+		}
 		if u.New == "" {
-			delete(m, u.Name)
+			delete(m, key)
 		} else {
-			m[u.Name] = u.New
+			m[key] = u.New
 		}
 		name := u.Name
 		if !u.Full {

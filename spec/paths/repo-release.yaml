@@ -1,0 +1,70 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+  - name: release_id
+    in: path
+    required: true
+    schema: {type: string, format: uuid}
+get:
+  operationId: getRelease
+  summary: Get a release
+  tags: [releases]
+  x-permission: repo.contents.read
+  x-surface: both
+  x-agent: allow
+  parameters:
+    - {$ref: '../openapi.yaml#/components/parameters/RenderParam'}
+  responses:
+    '200':
+      description: The release.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/Release'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+patch:
+  operationId: updateRelease
+  summary: Change or publish a release
+  description: |
+    `draft: false` publishes a draft, as createRelease does. A published release can't be made a draft again, and keeps its tag.
+  tags: [releases]
+  x-permission: repo.releases.write
+  x-surface: both
+  x-agent: approve
+  x-audit: {event: release.updated}
+  parameters:
+    - {$ref: '../openapi.yaml#/components/parameters/ApprovalHeaderParam'}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/UpdateRelease'}
+  responses:
+    '200':
+      description: The release.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/Release'}
+    '202': {$ref: '../openapi.yaml#/components/responses/ApprovalRequiredResponse'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+delete:
+  operationId: deleteRelease
+  summary: Delete a release
+  description: |
+    With its files. Its tag stays. 409 held while a legal hold covers the repo.
+  tags: [releases]
+  x-permission: repo.releases.write
+  x-surface: both
+  x-agent: approve
+  x-audit: {event: release.deleted}
+  parameters:
+    - {$ref: '../openapi.yaml#/components/parameters/ApprovalHeaderParam'}
+  responses:
+    '204': {description: Deleted.}
+    '202': {$ref: '../openapi.yaml#/components/responses/ApprovalRequiredResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

@@ -1,0 +1,25 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+  - name: tag
+    in: path
+    required: true
+    description: The release's tag, with any `/` as %2F.
+    schema: {type: string, minLength: 1, maxLength: 255}
+get:
+  operationId: getReleaseByTag
+  summary: Get a tag's release
+  tags: [releases]
+  x-permission: repo.contents.read
+  x-surface: both
+  x-agent: allow
+  parameters:
+    - {$ref: '../openapi.yaml#/components/parameters/RenderParam'}
+  responses:
+    '200':
+      description: The release.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/Release'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

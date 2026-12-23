@@ -30,13 +30,13 @@ func TestJobPermissions(t *testing.T) {
 		{"default", "", "", "trusted", "repo.contents.read,repo.metadata.read"},
 		{"none at all", "{}", "", "trusted", "repo.metadata.read"},
 		{"the job's replaces the workflow's", "write-all", "{issues: read}", "trusted", "repo.issues.read,repo.metadata.read"},
-		{"the workflow's", "{contents: write}", "", "trusted", "repo.branches.write,repo.contents.read,repo.metadata.read"},
+		{"the workflow's", "{contents: write}", "", "trusted", "repo.branches.write,repo.contents.read,repo.metadata.read,repo.releases.write"},
 		{"merge takes both", "{contents: write, pull-requests: write}", "", "trusted",
-			"repo.branches.write,repo.contents.read,repo.metadata.read,repo.pulls.create,repo.pulls.merge,repo.pulls.read"},
+			"repo.branches.write,repo.contents.read,repo.metadata.read,repo.pulls.create,repo.pulls.merge,repo.pulls.read,repo.releases.write"},
 		{"read-all", "read-all", "", "trusted", "repo.actions.read,repo.contents.read,repo.findings.read,repo.issues.read,repo.metadata.read,repo.pulls.read"},
 		{"write-all, untrusted", "write-all", "", "agent", "repo.actions.read,repo.contents.read,repo.issues.read,repo.metadata.read,repo.pulls.read"},
 		{"actions", "{actions: write}", "", "trusted", "repo.actions.read,repo.actions.write,repo.metadata.read"},
-		{"pull_request_target writes as asked", "{contents: write}", "", "default", "repo.branches.write,repo.contents.read,repo.metadata.read"},
+		{"pull_request_target writes as asked", "{contents: write}", "", "default", "repo.branches.write,repo.contents.read,repo.metadata.read,repo.releases.write"},
 		{"a fork's run only reads", "{contents: write}", "", "fork", "repo.contents.read,repo.metadata.read"},
 		{"a write, capped", "{statuses: write}", "", "fork", "repo.contents.read,repo.metadata.read"},
 		{"findings upload", "{security-events: write}", "", "trusted", "repo.findings.read,repo.findings.write,repo.metadata.read"},
@@ -80,5 +80,12 @@ func TestJobIDToken(t *testing.T) {
 		if got := JobIDToken(node(t, c.workflow), node(t, c.job), c.trust); got != c.want {
 			t.Errorf("%s: %v", c.name, got)
 		}
+	}
+}
+
+// An org that lets agent runs write contents hasn't let them release.
+func TestAgentGrantsNoReleases(t *testing.T) {
+	if got := (Grants{Write: []string{"contents"}}).Perms(); len(got) != 1 || got[0] != "repo.branches.write" {
+		t.Errorf("granted %v", got)
 	}
 }

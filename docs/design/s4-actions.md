@@ -84,7 +84,7 @@ The **trigger worker** is a consumer of the event outbox (00035), like webhooks,
    - `merge_group` (00089: a merge queue's candidates, for whoever queued them)
    - `pull_request_review` and `pull_request_review_comment`
    - `issues` and `issue_comment`
-   - `release` (later)
+   - `release` (done, when one is published: daily-use.md §3)
    - `schedule`
    - `workflow_dispatch`
    - `workflow_run` (later)

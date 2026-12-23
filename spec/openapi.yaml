@@ -40,6 +40,10 @@ tags:
       a branch or tag are revalidated by ETag, which comes from the repo's
       gitdb generation, so a 304 costs one PostgreSQL read; reads that name
       commit ids are immutable and cached for good.
+  - name: releases
+    description: |
+      A tag with a title, notes and files to download
+      (docs/design/daily-use.md §3).
   - name: graph
     description: |
       The code graph: files, symbols and the edges between them, built by
@@ -511,6 +515,22 @@ paths:
     $ref: paths/branch-sync.yaml
   /repos/{owner}/{repo}/tags:
     $ref: paths/tags.yaml
+  /repos/{owner}/{repo}/releases:
+    $ref: paths/repo-releases.yaml
+  /repos/{owner}/{repo}/releases/latest:
+    $ref: paths/repo-release-latest.yaml
+  /repos/{owner}/{repo}/releases/notes:
+    $ref: paths/repo-release-notes.yaml
+  /repos/{owner}/{repo}/releases/{release_id}:
+    $ref: paths/repo-release.yaml
+  /repos/{owner}/{repo}/releases/{release_id}/assets:
+    $ref: paths/repo-release-assets.yaml
+  /repos/{owner}/{repo}/releases/{release_id}/assets/{asset_id}:
+    $ref: paths/repo-release-asset.yaml
+  /repos/{owner}/{repo}/tags/{tag}/release:
+    $ref: paths/repo-tag-release.yaml
+  /repos/{owner}/{repo}/tags/{tag}/release/assets/{name}:
+    $ref: paths/repo-tag-release-asset.yaml
   /repos/{owner}/{repo}/tree:
     $ref: paths/code-tree.yaml
   /repos/{owner}/{repo}/blob:
@@ -1324,6 +1344,8 @@ components:
       $ref: components/activity.yaml#/ActivityComment
     ActivityReview:
       $ref: components/activity.yaml#/ActivityReview
+    ActivityRelease:
+      $ref: components/activity.yaml#/ActivityRelease
     ActivityCommit:
       $ref: components/activity.yaml#/ActivityCommit
     IssueSearchHit:
@@ -1550,6 +1572,18 @@ components:
       $ref: components/code.yaml#/Tag
     TagPage:
       $ref: components/code.yaml#/TagPage
+    Release:
+      $ref: components/releases.yaml#/Release
+    ReleasePage:
+      $ref: components/releases.yaml#/ReleasePage
+    ReleaseAsset:
+      $ref: components/releases.yaml#/ReleaseAsset
+    CreateRelease:
+      $ref: components/releases.yaml#/CreateRelease
+    UpdateRelease:
+      $ref: components/releases.yaml#/UpdateRelease
+    ReleaseNotes:
+      $ref: components/releases.yaml#/ReleaseNotes
     RenderedFile:
       $ref: components/code.yaml#/RenderedFile
     HighlightRun:

@@ -29,6 +29,14 @@ export function describe(a: Approval): Described {
       return { what: `Delete the branch ${dec(branch ?? "")}`, where, href: `${base}/branches` };
     case "renameBranch":
       return { what: `Rename the branch ${dec(branch ?? "")} to ${str(a.body, "new_name")}`, where, href: `${base}/branches` };
+    case "createRelease":
+      return { what: `${a.body?.draft ? "Draft" : "Publish"} the release ${str(a.body, "tag")}`, where, href: `${base}/releases` };
+    case "updateRelease":
+      return { what: a.body?.draft === false ? "Publish a draft release" : "Change a release", where, href: `${base}/releases` };
+    case "deleteRelease":
+      return { what: "Delete a release and its files", where, href: `${base}/releases` };
+    case "deleteReleaseAsset":
+      return { what: "Delete a release's file", where, href: `${base}/releases` };
     case "createOrgRepository":
       return { what: `Create the repository ${str(a.body, "name")}`, where, href: base };
     case "updateRepository": {

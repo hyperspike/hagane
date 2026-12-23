@@ -34,6 +34,7 @@ ActivitySubject:
       once the push consumer records them, forced, total_commits and commits.
     - repo (repo.created, .forked, .renamed, .transferred, .visibility_changed,
       .archived, .unarchived): name, visibility, from.
+    - release (release.published): release.
     - member (member.added, .removed, .role_changed on the repo or, with no
       repository, the org; team_member.added, .removed): member, role, from, team.
   required: [kind]
@@ -55,6 +56,7 @@ ActivitySubject:
     pull: {$ref: '#/ActivityParent'}
     comment: {$ref: '#/ActivityComment'}
     review: {$ref: '#/ActivityReview'}
+    release: {$ref: '#/ActivityRelease'}
     ref: {type: string, example: refs/heads/main, description: The full ref.}
     ref_kind: {type: string, enum: [branch, tag]}
     before: {type: string, description: The ref's commit before the push; empty when it was created.}
@@ -122,6 +124,13 @@ ActivityReview:
     id: {type: string, format: uuid}
     state: {type: string, enum: [approved, changes_requested, commented]}
     excerpt: {type: string, description: 'The first 280 characters of the review''s body, as plain text; empty when it has none.'}
+ActivityRelease:
+  type: object
+  required: [tag, title, prerelease]
+  properties:
+    tag: {type: string}
+    title: {type: string}
+    prerelease: {type: boolean}
 ActivityCommit:
   type: object
   required: [sha, message]

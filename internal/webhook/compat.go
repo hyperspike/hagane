@@ -58,6 +58,7 @@ var translated = map[string]bool{
 	"pull_review_comment.created": false, "pull_review_comment.edited": false, "pull_review_comment.deleted": false,
 	"status.created": true, "merge_group.checks_requested": true,
 	"workflow_run.requested": true, "workflow_run.in_progress": true, "workflow_run.completed": true,
+	"release.published": true, "release.edited": true, "release.deleted": true,
 	"workflow_job.waiting": true, "workflow_job.queued": true, "workflow_job.in_progress": true, "workflow_job.completed": true,
 }
 
@@ -156,6 +157,8 @@ func translate(format, base string, d db.WebhookDueRow, context []byte) ([]messa
 		return t.status()
 	case "merge_group":
 		return t.mergeGroup()
+	case "release":
+		return t.release(action)
 	default:
 		return t.workflow(family)
 	}
@@ -418,6 +421,40 @@ func (t *translation) push() ([]message, error) {
 		out = append(out, c)
 	}
 	return out, nil
+}
+
+// --- releases ---
+
+func (t *translation) release(action string) ([]message, error) {
+	var r api.Release
+	if err := t.field("release", &r); err != nil {
+		return nil, err
+	}
+	name, target := r.Title, r.Target
+	if name == "" {
+		name = r.Tag
+	}
+	if target == "" {
+		target = t.ctx.Repo.DefaultBranch
+	}
+	tag := url.PathEscape(r.Tag)
+	assets := make([]obj, len(r.Assets))
+	for i, a := range r.Assets {
+		assets[i] = obj{"id": numID(a.Id.String()), "name": a.Name, "size": a.Size, "download_count": 0, "created_at": optTime(a.CreatedAt),
+			"browser_download_url": t.api("/tags/" + tag + "/release/assets/" + url.PathEscape(a.Name))}
+		if !t.gitea {
+			assets[i]["digest"], assets[i]["state"] = "sha256:"+a.Sha256, "uploaded"
+			assets[i]["content_type"], assets[i]["uploader"] = "application/octet-stream", t.person(a.Uploader)
+		}
+	}
+	o := obj{"id": numID(r.Id.String()), "tag_name": r.Tag, "target_commitish": target, "name": name, "body": r.Body, "draft": r.Draft,
+		"prerelease": r.Prerelease, "created_at": optTime(r.CreatedAt), "published_at": optTime(r.PublishedAt), "author": t.person(r.Author),
+		"url": t.api("/releases/" + r.Id.String()), "html_url": t.web("/releases/tag/" + tag), "assets": assets,
+		"tarball_url": nil, "zipball_url": nil}
+	if t.gitea && action == "edited" {
+		action = "updated"
+	}
+	return []message{t.event("release", "", obj{"action": action, "release": o})}, nil
 }
 
 // --- issues and pull requests ---

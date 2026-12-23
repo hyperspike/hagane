@@ -86,6 +86,9 @@ permissions:
   repo.pulls.merge:
     resource: repo
     description: Merge pull requests, update their branches and dismiss reviews.
+  repo.releases.write:
+    resource: repo
+    description: Draft, publish, change and delete releases and their files. Making a new tag takes repo.branches.write too.
   repo.statuses.write:
     resource: repo
     description: Set commit statuses (a CI result for a commit and a context).
@@ -323,7 +326,7 @@ scopes:
     permissions: [repo.metadata.read, repo.contents.read, repo.properties.read, org.read, org.repos.list, user.git.token]
   repo:write:
     extends: repo:read
-    permissions: [repo.branches.write, repo.branches.delete, repo.fork, repo.collaborators.read, repo.rulesets.read, repo.statuses.write]
+    permissions: [repo.branches.write, repo.branches.delete, repo.fork, repo.collaborators.read, repo.rulesets.read, repo.statuses.write, repo.releases.write]
   issues:read:
     permissions: [repo.issues.read, repo.metadata.read]
   issues:confidential:
@@ -432,7 +435,7 @@ roles:
     write:
       extends: read
       permissions: [repo.branches.write, repo.branches.delete, repo.collaborators.read,
-                    repo.issues.confidential.read, repo.issues.triage, repo.labels.write, repo.pulls.merge, repo.statuses.write, repo.actions.write,
+                    repo.issues.confidential.read, repo.issues.triage, repo.labels.write, repo.pulls.merge, repo.statuses.write, repo.releases.write, repo.actions.write,
                     repo.actions.approve, repo.findings.read, repo.findings.write]
     maintain:
       extends: write

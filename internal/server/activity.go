@@ -125,6 +125,9 @@ type activityPayload struct {
 	Review *struct {
 		ID uuid.UUID `json:"id"`
 	} `json:"review"`
+	Release *struct {
+		ID uuid.UUID `json:"id"`
+	} `json:"release"`
 	Ref          string `json:"ref"`
 	Before       string `json:"before"`
 	After        string `json:"after"`
@@ -183,7 +186,7 @@ func (s *Server) activity(ctx context.Context, f activityFilter, before api.Acti
 	actors, repos, orgs := idSet{}, idSet{}, idSet{}
 	var keyRepos []uuid.UUID
 	var keyNumbers []int64
-	var comments, reviews, sources, teams []uuid.UUID
+	var comments, reviews, sources, teams, releases []uuid.UUID
 	for i, e := range events {
 		if err := json.Unmarshal(e.Payload, &payloads[i]); err != nil {
 			return page, internalError(err)
@@ -213,6 +216,9 @@ func (s *Server) activity(ctx context.Context, f activityFilter, before api.Acti
 		}
 		if p.Comment != nil {
 			comments = append(comments, p.Comment.ID)
+		}
+		if p.Release != nil {
+			releases = append(releases, p.Release.ID)
 		}
 		if p.Review != nil {
 			reviews = append(reviews, p.Review.ID)
@@ -291,6 +297,17 @@ func (s *Server) activity(ctx context.Context, f activityFilter, before api.Acti
 		}
 	}
 
+	releaseOf := map[uuid.UUID]api.ActivityRelease{}
+	if len(releases) > 0 {
+		rows, err := qs.ReleasesByID(ctx, releases)
+		if err != nil {
+			return page, internalError(err)
+		}
+		for _, r := range rows {
+			releaseOf[r.ID] = api.ActivityRelease{Tag: r.Tag, Title: r.Title, Prerelease: r.Prerelease}
+		}
+	}
+
 	for i, e := range events {
 		repo, ok := repoOf[e.RepoID]
 		if !ok && e.RepoID != uuid.Nil {
@@ -313,6 +330,9 @@ func (s *Server) activity(ctx context.Context, f activityFilter, before api.Acti
 			} else {
 				ok = true
 			}
+		case p.Release != nil:
+			subject = api.ActivitySubject{Kind: api.ActivityKindRelease}
+			subject.Release, ok = releaseOf[p.Release.ID]
 		default:
 			subject, ok = activitySubject(e.Type, p, e.RepoID, issueOf, commentOf, reviewOf)
 		}
@@ -402,7 +422,7 @@ func activitySubject(typ string, p activityPayload, repo uuid.UUID, issues map[i
 		}
 		return s, true
 	}
-	return api.ActivitySubject{}, false // release items come with their events (activity.md §4)
+	return api.ActivitySubject{}, false
 }
 
 func (s *Server) ListRepoActivity(ctx context.Context, req api.ListRepoActivityRequestObject) (api.ListRepoActivityResponseObject, error) {

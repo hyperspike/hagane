@@ -15,6 +15,7 @@ export const EVENT_GROUPS: EventGroup[] = [
   { pattern: "pull_review.*", label: "Reviews", help: "Submitted or dismissed." },
   { pattern: "pull_review_comment.*", label: "Review comments", help: "Line comments made, edited or deleted." },
   { pattern: "pull_review_thread.*", label: "Review threads", help: "Resolved or unresolved." },
+  { pattern: "release.*", label: "Releases", help: "Published, edited or deleted. Drafts send nothing." },
   { pattern: "status.*", label: "Commit statuses", help: "Checks reporting on commits." },
   { pattern: "workflow_run.*", label: "Workflow runs", help: "Requested, started and completed." },
   { pattern: "workflow_job.*", label: "Workflow jobs", help: "Waiting, queued, started and completed." },

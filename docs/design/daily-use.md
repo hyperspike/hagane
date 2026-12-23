@@ -74,3 +74,48 @@ highlighting while editing.
 
 Someone without write access isn't offered a fork to edit in; they fork
 first.
+
+## 3. Releases (D3, 00110)
+
+A release is a tag with a title, Markdown notes and files. `releases` has
+one row per tag, drafts included; `release_assets` has the files, whose
+bytes are in the blob store.
+
+- **Who.** Whoever reads the code reads releases. A draft, and every write,
+  needs `repo.releases.write`: in the `write` role, the `repo:write` scope,
+  and a workflow token's `contents: write`. Row security enforces it.
+- **Publishing** takes the commit of the tag if there is one. Otherwise it
+  makes a lightweight tag at `target`, a branch or full commit id, which
+  also needs `repo.branches.write` and passes the tag's rulesets. The tag is
+  made last, in git; if someone makes it first, the release isn't
+  published (409 `tag_exists`). The API can't make a published release a
+  draft again or change its tag. Deleting a release leaves its tag.
+- **Latest** is the newest published release that isn't a prerelease or
+  marked `can_be_latest: false`.
+- **Notes** (`GET .../releases/notes`) list the pull requests merged since
+  the newest earlier release the tag contains, and link to the comparison.
+  It's a read: nothing is saved. A first release's notes read 1000 commits.
+- **Files.** At most 2 GiB each, 200 a release and 20 GiB a repo
+  (`HAGANE_RELEASE_QUOTA`). An upload is authorized, spooled to a temporary
+  file and put in the blob store before its transaction opens, so a slow
+  one holds no database connection; it needs that much space in `TMPDIR`.
+  If the server stops between storing the bytes and committing, the blob is
+  left with nothing pointing to it.
+- **Downloads** are at `/tags/{tag}/release/assets/{name}`, which doesn't
+  change. They're always attachments, sandboxed, with their SHA-256 as the
+  ETag and in `Repr-Digest`. Access is checked every time.
+- **Agents** need approval to create, change or delete a release or delete
+  a file. They may upload, but only to a draft. An agent's workflow run can't
+  write releases, even where the org's policy grants it `contents: write`.
+- **Events.** `release.published`, `release.edited` and `release.deleted`;
+  drafts send none. An event has the first 10,000 bytes of the notes and 50
+  files. GitHub's and Gitea's webhook formats have them too.
+- **Workflows.** `on: release` runs at the tag when a release is published,
+  for the types `published`, `created` and `released` or `prereleased`.
+  Edits and deletions run nothing.
+- A legal hold on the repo keeps its releases and files (409 `held`).
+
+In the SPA, a new release with files is a draft until they've all arrived,
+so no workflow or webhook sees it without them.
+
+Not built: notifications for releases, download counts, source archives.

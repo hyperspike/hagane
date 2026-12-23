@@ -1,0 +1,66 @@
+Release:
+  type: object
+  required: [id, tag, target, title, body, draft, prerelease, latest, can_be_latest, author, created_at, updated_at, assets]
+  properties:
+    id: {type: string, format: uuid}
+    tag: {type: string}
+    target: {type: string, description: 'A draft''s: the branch or commit its tag is made at when it''s published, if there is none. Empty is the default branch.'}
+    title: {type: string, description: Empty when it has none but its tag.}
+    body: {type: string, description: Markdown.}
+    body_html: {type: string, description: 'The body as sanitized HTML; only with render=html.'}
+    draft: {type: boolean, description: Seen only with repo.releases.write.}
+    prerelease: {type: boolean}
+    latest: {type: boolean, description: The repo's latest release.}
+    can_be_latest: {type: boolean, description: False for one kept from being the latest.}
+    commit_id: {type: string, description: The commit its tag was at when it was published.}
+    author: {$ref: '../openapi.yaml#/components/schemas/PrincipalRef'}
+    created_at: {type: string, format: date-time}
+    updated_at: {type: string, format: date-time}
+    published_at: {type: string, format: date-time, nullable: true}
+    assets: {type: array, items: {$ref: '#/ReleaseAsset'}}
+ReleasePage:
+  type: object
+  required: [items]
+  properties:
+    items: {type: array, items: {$ref: '#/Release'}}
+    next_cursor: {type: string, nullable: true}
+ReleaseAsset:
+  type: object
+  required: [id, name, size, sha256, created_at, uploader]
+  properties:
+    id: {type: string, format: uuid}
+    name: {type: string}
+    size: {type: integer, format: int64}
+    sha256: {type: string}
+    created_at: {type: string, format: date-time}
+    uploader: {$ref: '../openapi.yaml#/components/schemas/PrincipalRef'}
+CreateRelease:
+  type: object
+  required: [tag]
+  properties:
+    tag: {type: string, minLength: 1, maxLength: 255}
+    target: {type: string, maxLength: 255, description: 'A branch or full commit id, for a tag the repo doesn''t have; the default branch by default.'}
+    title: {type: string, maxLength: 255}
+    body: {type: string, maxLength: 100000}
+    draft: {type: boolean, default: false}
+    prerelease: {type: boolean, default: false}
+    can_be_latest: {type: boolean, default: true, x-go-type-skip-optional-pointer: false}
+UpdateRelease:
+  type: object
+  properties:
+    tag: {type: string, minLength: 1, maxLength: 255, description: A draft's., x-go-type-skip-optional-pointer: false}
+    target: {type: string, maxLength: 255, x-go-type-skip-optional-pointer: false}
+    title: {type: string, maxLength: 255, x-go-type-skip-optional-pointer: false}
+    body: {type: string, maxLength: 100000, x-go-type-skip-optional-pointer: false}
+    draft: {type: boolean, x-go-type-skip-optional-pointer: false}
+    prerelease: {type: boolean, x-go-type-skip-optional-pointer: false}
+    can_be_latest: {type: boolean, x-go-type-skip-optional-pointer: false}
+ReleaseNotes:
+  type: object
+  required: [title, body, pulls, truncated]
+  properties:
+    title: {type: string}
+    body: {type: string}
+    since: {type: string, description: The tag they start after; absent when they start at the beginning.}
+    pulls: {type: integer, description: How many pull requests they list.}
+    truncated: {type: boolean, description: 'There are more commits than were read, so pull requests may be missing.'}

@@ -3,11 +3,11 @@
 import { onBeforeUnmount } from "vue";
 import { onBeforeRouteLeave } from "vue-router";
 
-export function guardLeaving(dirty: () => boolean): void {
+export function guardLeaving(dirty: () => boolean, without = "committing"): void {
   const unload = (e: BeforeUnloadEvent) => {
     if (dirty()) e.preventDefault();
   };
   window.addEventListener("beforeunload", unload);
   onBeforeUnmount(() => window.removeEventListener("beforeunload", unload));
-  onBeforeRouteLeave(() => !dirty() || confirm("Leave without committing? Your changes will be lost."));
+  onBeforeRouteLeave(() => !dirty() || confirm(`Leave without ${without}? Your changes will be lost.`));
 }

@@ -216,6 +216,23 @@ func TestWebhookFormats(t *testing.T) {
 	want(t, "edit it", ui, err, 200)
 	expect("edited", both([]string{"issues", "action=edited", "issue.title=It broke", "changes.title.from=It breaks"}))
 
+	tag := git.Tip(W, "main")
+	git.Tag(W, "v1/a", tag)
+	rl, err := bob.CreateReleaseWithResponse(ctx, "acme", "widgets", nil, client.CreateRelease{Tag: "v1/a", Title: ptr("One"), Body: ptr("Notes")})
+	want(t, "a release", rl, err, 201)
+	rel := []string{"release.tag_name=v1/a", "release.name=One", "release.body=Notes", "release.draft=false", "release.prerelease=false",
+		"release.target_commitish=main", "release.author.login=bob", "release.html_url=https://forge.example/acme/widgets/releases/tag/v1%2Fa"}
+	expect("a release", both(append([]string{"release", "action=published"}, rel...)))
+	ur, err := bob.UpdateReleaseWithResponse(ctx, "acme", "widgets", rl.JSON201.Id, nil, client.UpdateRelease{Title: ptr("Uno")})
+	want(t, "rename it", ur, err, 200)
+	expect("a release edited", map[string][][]string{
+		"github": {{"release", "action=edited", "release.name=Uno"}},
+		"gitea":  {{"release", "action=updated", "release.name=Uno"}},
+	})
+	dr, err := bob.DeleteReleaseWithResponse(ctx, "acme", "widgets", rl.JSON201.Id, nil)
+	want(t, "delete it", dr, err, 204)
+	expect("a release deleted", both([]string{"release", "action=deleted", "release.name=Uno"}))
+
 	// A receiver that turns down the create beside a push (as Argo CD does)
 	// has still taken the delivery; one that turns down the push hasn't.
 	u := hooks["gitea"]

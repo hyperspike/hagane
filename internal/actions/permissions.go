@@ -17,7 +17,7 @@ import (
 // (packages, pages, ...) are accepted and grant nothing; any other key
 // is a mistake, which fails the run.
 var scopes = map[string][2][]string{
-	"contents":      {{"repo.contents.read"}, {"repo.contents.read", "repo.branches.write"}},
+	"contents":      {{"repo.contents.read"}, {"repo.contents.read", "repo.branches.write", "repo.releases.write"}},
 	"pull-requests": {{"repo.pulls.read"}, {"repo.pulls.read", "repo.pulls.create"}},
 	"issues":        {{"repo.issues.read"}, {"repo.issues.read", "repo.issues.create", "repo.issues.triage", "repo.labels.write"}},
 	"statuses":      {{"repo.contents.read"}, {"repo.contents.read", "repo.statuses.write"}},
@@ -56,6 +56,7 @@ type Grants struct {
 
 // Perms are the Hagane write permissions g's keys give, as a job asking
 // for them all would hold them (merging, with contents and pull-requests).
+// Releases aren't among them: an agent publishes one only with approval.
 func (g Grants) Perms() []string {
 	if g.Held != nil {
 		return g.Held
@@ -63,7 +64,7 @@ func (g Grants) Perms() []string {
 	var out []string
 	for _, k := range g.Write {
 		if s, ok := scopes[k]; ok {
-			out = append(out, slices.DeleteFunc(slices.Clone(s[1]), isRead)...)
+			out = append(out, slices.DeleteFunc(slices.Clone(s[1]), func(p string) bool { return isRead(p) || p == "repo.releases.write" })...)
 		}
 	}
 	if slices.Contains(out, "repo.branches.write") && slices.Contains(out, "repo.pulls.create") {
