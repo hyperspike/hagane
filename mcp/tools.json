@@ -3610,6 +3610,79 @@
     }
   },
   {
+    "name": "get_graph_community_links",
+    "title": "Get how a code graph's communities connect",
+    "description": "Get how a code graph's communities connect. The branch's largest communities and how many edges join each pair:\nthe graph's shape at a glance, before any one node is chosen. Empty,\nwith `analytics_pending`, until the analytics have found communities.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "if_none_match": {
+          "description": "An `ETag` from an earlier read; 304 when it still holds.",
+          "type": "string"
+        },
+        "limit": {
+          "default": 60,
+          "description": "The most communities.",
+          "maximum": 200,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "ref": {
+          "description": "A branch name; empty is the default branch. Graphs are kept for branch heads only.",
+          "maxLength": 255,
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "if_none_match": {
+          "in": "header",
+          "name": "If-None-Match"
+        },
+        "limit": {
+          "in": "query",
+          "name": "limit"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "ref": {
+          "in": "query",
+          "name": "ref"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "getGraphCommunityLinks",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/graph/community-links"
+    }
+  },
+  {
     "name": "get_graph_impact",
     "title": "Get a change's impact on a code graph",
     "description": "Get a change's impact on a code graph. Assess a change: the declarations it changes in the base branch, what\ndepends on them within `depth` hops (by file), the tests that depend on\nthem and the commands that run just those, and the communities touched.\nWith `head`, that branch's graph is compared with the base's, so only\nchanged declarations count; with `file`, every declaration in a changed\nfile counts. `changes_with` lists files that usually change with a\nchanged one but that the change leaves alone: check whether the other\nside needs the same change. For a pull request, getPullImpact reads its\nfiles for you.",

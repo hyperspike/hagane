@@ -34,6 +34,9 @@ type GraphReads interface {
 	// UpgradeImpact and Advisories read the dependency graphs too.
 	UpgradeImpact(ctx context.Context, repo GraphRepo, p api.GetGraphUpgradeImpactParams) (api.GraphUpgradeImpact, error)
 	Advisories(ctx context.Context, repo GraphRepo, p api.ListGraphAdvisoriesParams) (api.GraphAdvisories, error)
+	// Layout and CommunityLinks are for drawing the whole graph.
+	Layout(ctx context.Context, repo GraphRepo, p api.GetGraphLayoutParams) (api.GraphLayout, error)
+	CommunityLinks(ctx context.Context, repo GraphRepo, p api.GetGraphCommunityLinksParams) (api.GraphCommunityLinks, error)
 }
 
 // GraphReadsUnimplemented answers every read with ErrNoGraph, for a Graph
@@ -106,6 +109,14 @@ func (GraphReadsUnimplemented) BranchImpact(context.Context, GraphRepo, api.GetG
 
 func (GraphReadsUnimplemented) UpgradeImpact(context.Context, GraphRepo, api.GetGraphUpgradeImpactParams) (api.GraphUpgradeImpact, error) {
 	return api.GraphUpgradeImpact{}, ErrNoGraph
+}
+
+func (GraphReadsUnimplemented) Layout(context.Context, GraphRepo, api.GetGraphLayoutParams) (api.GraphLayout, error) {
+	return api.GraphLayout{}, ErrNoGraph
+}
+
+func (GraphReadsUnimplemented) CommunityLinks(context.Context, GraphRepo, api.GetGraphCommunityLinksParams) (api.GraphCommunityLinks, error) {
+	return api.GraphCommunityLinks{}, ErrNoGraph
 }
 
 func (GraphReadsUnimplemented) Advisories(context.Context, GraphRepo, api.ListGraphAdvisoriesParams) (api.GraphAdvisories, error) {
@@ -391,4 +402,28 @@ func requested(ctx context.Context, versions []string) {
 	st := stateFrom(ctx)
 	st.wrote = true
 	st.detail = map[string]any{"dependencies": versions}
+}
+
+// GetGraphLayout is the getGraphLayout operation.
+func (s *Server) GetGraphLayout(ctx context.Context, req api.GetGraphLayoutRequestObject) (api.GetGraphLayoutResponseObject, error) {
+	p := req.Params
+	body, etag, same, err := graphRead(s, ctx, &p.Ref, "graph-layout", p.IfNoneMatch, func(repo GraphRepo) (api.GraphLayout, error) {
+		return s.graph.Layout(ctx, repo, p)
+	})
+	if err != nil || same {
+		return api.GetGraphLayout304Response{Headers: api.NotModifiedResponseResponseHeaders{ETag: etag}}, err
+	}
+	return api.GetGraphLayout200JSONResponse{Body: body, Headers: api.GetGraphLayout200ResponseHeaders{ETag: etag, CacheControl: cacheRevalidate}}, nil
+}
+
+// GetGraphCommunityLinks is the getGraphCommunityLinks operation.
+func (s *Server) GetGraphCommunityLinks(ctx context.Context, req api.GetGraphCommunityLinksRequestObject) (api.GetGraphCommunityLinksResponseObject, error) {
+	p := req.Params
+	body, etag, same, err := graphRead(s, ctx, &p.Ref, "graph-community-links", p.IfNoneMatch, func(repo GraphRepo) (api.GraphCommunityLinks, error) {
+		return s.graph.CommunityLinks(ctx, repo, p)
+	})
+	if err != nil || same {
+		return api.GetGraphCommunityLinks304Response{Headers: api.NotModifiedResponseResponseHeaders{ETag: etag}}, err
+	}
+	return api.GetGraphCommunityLinks200JSONResponse{Body: body, Headers: api.GetGraphCommunityLinks200ResponseHeaders{ETag: etag, CacheControl: cacheRevalidate}}, nil
 }

@@ -523,6 +523,10 @@ paths:
     $ref: paths/graph-communities.yaml
   /repos/{owner}/{repo}/graph/communities/{id}:
     $ref: paths/graph-community.yaml
+  /repos/{owner}/{repo}/graph/layout:
+    $ref: paths/graph-layout.yaml
+  /repos/{owner}/{repo}/graph/community-links:
+    $ref: paths/graph-community-links.yaml
   /repos/{owner}/{repo}/graph/cycles:
     $ref: paths/graph-cycles.yaml
   /repos/{owner}/{repo}/graph/query:
@@ -1559,6 +1563,16 @@ components:
       $ref: components/graph.yaml#/OrgGraphSettings
     GraphExternalUse:
       $ref: components/graph.yaml#/GraphExternalUse
+    GraphLayout:
+      $ref: components/graph.yaml#/GraphLayout
+    GraphLayoutNode:
+      $ref: components/graph.yaml#/GraphLayoutNode
+    GraphLayoutEdge:
+      $ref: components/graph.yaml#/GraphLayoutEdge
+    GraphCommunityLinks:
+      $ref: components/graph.yaml#/GraphCommunityLinks
+    GraphCommunityLink:
+      $ref: components/graph.yaml#/GraphCommunityLink
     GraphFindingsWithin:
       $ref: components/graph.yaml#/GraphFindingsWithin
     GraphFindingsOverview:

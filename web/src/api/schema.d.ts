@@ -5374,6 +5374,60 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/repos/{owner}/{repo}/graph/layout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Get a code graph drawn whole
+         * @description The branch's graph at the positions its analytics laid it out at: the
+         *     most connected nodes, up to `limit`, the structural edges between
+         *     them, and the largest communities, for drawing the whole graph. Empty,
+         *     with `analytics_pending`, until the analytics have laid it out. It's
+         *     for drawing: agents read the graph through the other reads.
+         */
+        get: operations["getGraphLayout"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/graph/community-links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Get how a code graph's communities connect
+         * @description The branch's largest communities and how many edges join each pair:
+         *     the graph's shape at a glance, before any one node is chosen. Empty,
+         *     with `analytics_pending`, until the analytics have found communities.
+         */
+        get: operations["getGraphCommunityLinks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/repos/{owner}/{repo}/graph/cycles": {
         parameters: {
             query?: never;
@@ -8908,6 +8962,71 @@ export interface components {
             resolved?: components["schemas"]["GraphNode"];
             /** @description How it resolved: extracted at the exact version, or inferred from another. */
             provenance?: string;
+        };
+        /** @description A branch's graph drawn whole, at its stored positions. */
+        GraphLayout: {
+            ref: string;
+            commit_id: string;
+            /** @description The latest build has not been laid out yet. */
+            analytics_pending: boolean;
+            /** @description Most connected first. */
+            nodes: components["schemas"]["GraphLayoutNode"][];
+            edges: components["schemas"]["GraphLayoutEdge"][];
+            /** @description The edges' kinds, which `k` indexes. */
+            kinds: string[];
+            /** @description The largest communities, for their labels. */
+            communities: components["schemas"]["GraphCommunity"][];
+            /**
+             * Format: int64
+             * @description The nodes with a position.
+             */
+            total: number;
+            /** @description Nodes or edges were left out at the limits. */
+            truncated: boolean;
+        };
+        GraphLayoutNode: {
+            key: string;
+            kind: string;
+            name: string;
+            file: string;
+            community?: number;
+            degree: number;
+            /** Format: float */
+            hub_score?: number;
+            /** Format: float */
+            x: number;
+            /** Format: float */
+            y: number;
+        };
+        /** @description An edge between two nodes, by their index in `nodes`. */
+        GraphLayoutEdge: {
+            /** @description The source's index. */
+            s: number;
+            /** @description The target's index. */
+            t: number;
+            /** @description The kind's index in `kinds`. */
+            k: number;
+        };
+        GraphCommunityLinks: {
+            ref: string;
+            commit_id: string;
+            analytics_pending: boolean;
+            /** @description Largest first. */
+            communities: components["schemas"]["GraphCommunity"][];
+            /** @description Busiest first, at most 2000. */
+            links: components["schemas"]["GraphCommunityLink"][];
+            /**
+             * Format: int64
+             * @description The communities the graph has.
+             */
+            total: number;
+        };
+        /** @description The edges between two communities, by their index in `communities`. */
+        GraphCommunityLink: {
+            src: number;
+            dst: number;
+            /** Format: int64 */
+            edges: number;
         };
         /** @description The unsuppressed findings inside a declaration, errors first. */
         GraphFindingsWithin: {
@@ -19413,6 +19532,82 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GraphCommunityDetail"];
+                };
+            };
+            304: components["responses"]["NotModifiedResponse"];
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getGraphLayout: {
+        parameters: {
+            query?: {
+                /** @description A branch name; empty is the default branch. Graphs are kept for branch heads only. */
+                ref?: components["parameters"]["GraphBranchParam"];
+                /** @description The most nodes. */
+                limit?: number;
+            };
+            header?: {
+                /** @description An `ETag` from an earlier read; 304 when it still holds. */
+                "If-None-Match"?: components["parameters"]["IfNoneMatchParam"];
+            };
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The layout. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GraphLayout"];
+                };
+            };
+            304: components["responses"]["NotModifiedResponse"];
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getGraphCommunityLinks: {
+        parameters: {
+            query?: {
+                /** @description A branch name; empty is the default branch. Graphs are kept for branch heads only. */
+                ref?: components["parameters"]["GraphBranchParam"];
+                /** @description The most communities. */
+                limit?: number;
+            };
+            header?: {
+                /** @description An `ETag` from an earlier read; 304 when it still holds. */
+                "If-None-Match"?: components["parameters"]["IfNoneMatchParam"];
+            };
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The communities and their links. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GraphCommunityLinks"];
                 };
             };
             304: components["responses"]["NotModifiedResponse"];

@@ -4468,6 +4468,29 @@ type GraphCommunityImpact struct {
 	Label      string `json:"label"`
 }
 
+// GraphCommunityLink The edges between two communities, by their index in `communities`.
+type GraphCommunityLink struct {
+	Dst   int   `json:"dst"`
+	Edges int64 `json:"edges"`
+	Src   int   `json:"src"`
+}
+
+// GraphCommunityLinks defines model for GraphCommunityLinks.
+type GraphCommunityLinks struct {
+	AnalyticsPending bool   `json:"analytics_pending"`
+	CommitId         string `json:"commit_id"`
+
+	// Communities Largest first.
+	Communities []GraphCommunity `json:"communities"`
+
+	// Links Busiest first, at most 2000.
+	Links []GraphCommunityLink `json:"links"`
+	Ref   string               `json:"ref"`
+
+	// Total The communities the graph has.
+	Total int64 `json:"total"`
+}
+
 // GraphCommunityList defines model for GraphCommunityList.
 type GraphCommunityList struct {
 	CommitId string `json:"commit_id"`
@@ -4900,6 +4923,55 @@ type GraphImpact struct {
 // file counts, because the head has no graph (a fork's branch, or one
 // not built yet).
 type GraphImpactMode string
+
+// GraphLayout A branch's graph drawn whole, at its stored positions.
+type GraphLayout struct {
+	// AnalyticsPending The latest build has not been laid out yet.
+	AnalyticsPending bool   `json:"analytics_pending"`
+	CommitId         string `json:"commit_id"`
+
+	// Communities The largest communities, for their labels.
+	Communities []GraphCommunity  `json:"communities"`
+	Edges       []GraphLayoutEdge `json:"edges"`
+
+	// Kinds The edges' kinds, which `k` indexes.
+	Kinds []string `json:"kinds"`
+
+	// Nodes Most connected first.
+	Nodes []GraphLayoutNode `json:"nodes"`
+	Ref   string            `json:"ref"`
+
+	// Total The nodes with a position.
+	Total int64 `json:"total"`
+
+	// Truncated Nodes or edges were left out at the limits.
+	Truncated bool `json:"truncated"`
+}
+
+// GraphLayoutEdge An edge between two nodes, by their index in `nodes`.
+type GraphLayoutEdge struct {
+	// K The kind's index in `kinds`.
+	K int `json:"k"`
+
+	// S The source's index.
+	S int `json:"s"`
+
+	// T The target's index.
+	T int `json:"t"`
+}
+
+// GraphLayoutNode defines model for GraphLayoutNode.
+type GraphLayoutNode struct {
+	Community *int     `json:"community,omitempty"`
+	Degree    int      `json:"degree"`
+	File      string   `json:"file"`
+	HubScore  *float32 `json:"hub_score,omitempty"`
+	Key       string   `json:"key"`
+	Kind      string   `json:"kind"`
+	Name      string   `json:"name"`
+	X         float32  `json:"x"`
+	Y         float32  `json:"y"`
+}
 
 // GraphLinkedCommunity defines model for GraphLinkedCommunity.
 type GraphLinkedCommunity struct {
@@ -8540,6 +8612,18 @@ type GetGraphCommunityParams struct {
 	IfNoneMatch *IfNoneMatchParam `json:"If-None-Match,omitempty"`
 }
 
+// GetGraphCommunityLinksParams defines parameters for GetGraphCommunityLinks.
+type GetGraphCommunityLinksParams struct {
+	// Ref A branch name; empty is the default branch. Graphs are kept for branch heads only.
+	Ref *GraphBranchParam `form:"ref,omitempty" json:"ref,omitempty"`
+
+	// Limit The most communities.
+	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// IfNoneMatch An `ETag` from an earlier read; 304 when it still holds.
+	IfNoneMatch *IfNoneMatchParam `json:"If-None-Match,omitempty"`
+}
+
 // CompareGraphBranchesParams defines parameters for CompareGraphBranches.
 type CompareGraphBranchesParams struct {
 	// Head The branch to compare, such as a feature branch.
@@ -8657,6 +8741,18 @@ type GetGraphImpactParams struct {
 
 	// Depth Hops back along dependency edges.
 	Depth *int `form:"depth,omitempty" json:"depth,omitempty"`
+
+	// IfNoneMatch An `ETag` from an earlier read; 304 when it still holds.
+	IfNoneMatch *IfNoneMatchParam `json:"If-None-Match,omitempty"`
+}
+
+// GetGraphLayoutParams defines parameters for GetGraphLayout.
+type GetGraphLayoutParams struct {
+	// Ref A branch name; empty is the default branch. Graphs are kept for branch heads only.
+	Ref *GraphBranchParam `form:"ref,omitempty" json:"ref,omitempty"`
+
+	// Limit The most nodes.
+	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
 
 	// IfNoneMatch An `ETag` from an earlier read; 304 when it still holds.
 	IfNoneMatch *IfNoneMatchParam `json:"If-None-Match,omitempty"`
@@ -11975,6 +12071,15 @@ type ClientInterface interface {
 	// Corresponds with GET /repos/{owner}/{repo}/graph/communities/{id} (the `GetGraphCommunity` operationId).
 	GetGraphCommunity(ctx context.Context, owner OwnerParam, repo RepoParam, id int, params *GetGraphCommunityParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetGraphCommunityLinks Get how a code graph's communities connect
+	//
+	// The branch's largest communities and how many edges join each pair:
+	// the graph's shape at a glance, before any one node is chosen. Empty,
+	// with `analytics_pending`, until the analytics have found communities.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/graph/community-links (the `GetGraphCommunityLinks` operationId).
+	GetGraphCommunityLinks(ctx context.Context, owner OwnerParam, repo RepoParam, params *GetGraphCommunityLinksParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// CompareGraphBranches Compare two branches' code graphs
 	//
 	// Compare two branches' code graphs: nodes added, removed or changed
@@ -12075,6 +12180,17 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /repos/{owner}/{repo}/graph/impact (the `GetGraphImpact` operationId).
 	GetGraphImpact(ctx context.Context, owner OwnerParam, repo RepoParam, params *GetGraphImpactParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetGraphLayout Get a code graph drawn whole
+	//
+	// The branch's graph at the positions its analytics laid it out at: the
+	// most connected nodes, up to `limit`, the structural edges between
+	// them, and the largest communities, for drawing the whole graph. Empty,
+	// with `analytics_pending`, until the analytics have laid it out. It's
+	// for drawing: agents read the graph through the other reads.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/graph/layout (the `GetGraphLayout` operationId).
+	GetGraphLayout(ctx context.Context, owner OwnerParam, repo RepoParam, params *GetGraphLayoutParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// LookupGraph Look a name up in a code graph
 	//
@@ -18258,6 +18374,25 @@ func (c *Client) GetGraphCommunity(ctx context.Context, owner OwnerParam, repo R
 	return c.Client.Do(req)
 }
 
+// GetGraphCommunityLinks Get how a code graph's communities connect
+//
+// The branch's largest communities and how many edges join each pair:
+// the graph's shape at a glance, before any one node is chosen. Empty,
+// with `analytics_pending`, until the analytics have found communities.
+//
+// Corresponds with GET /repos/{owner}/{repo}/graph/community-links (the `GetGraphCommunityLinks` operationId).
+func (c *Client) GetGraphCommunityLinks(ctx context.Context, owner OwnerParam, repo RepoParam, params *GetGraphCommunityLinksParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetGraphCommunityLinksRequest(c.Server, owner, repo, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // CompareGraphBranches Compare two branches' code graphs
 //
 // Compare two branches' code graphs: nodes added, removed or changed
@@ -18429,6 +18564,27 @@ func (c *Client) ListGraphHubs(ctx context.Context, owner OwnerParam, repo RepoP
 // Corresponds with GET /repos/{owner}/{repo}/graph/impact (the `GetGraphImpact` operationId).
 func (c *Client) GetGraphImpact(ctx context.Context, owner OwnerParam, repo RepoParam, params *GetGraphImpactParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetGraphImpactRequest(c.Server, owner, repo, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetGraphLayout Get a code graph drawn whole
+//
+// The branch's graph at the positions its analytics laid it out at: the
+// most connected nodes, up to `limit`, the structural edges between
+// them, and the largest communities, for drawing the whole graph. Empty,
+// with `analytics_pending`, until the analytics have laid it out. It's
+// for drawing: agents read the graph through the other reads.
+//
+// Corresponds with GET /repos/{owner}/{repo}/graph/layout (the `GetGraphLayout` operationId).
+func (c *Client) GetGraphLayout(ctx context.Context, owner OwnerParam, repo RepoParam, params *GetGraphLayoutParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetGraphLayoutRequest(c.Server, owner, repo, params)
 	if err != nil {
 		return nil, err
 	}
@@ -32838,6 +32994,101 @@ func NewGetGraphCommunityRequest(server string, owner OwnerParam, repo RepoParam
 	return req, nil
 }
 
+// NewGetGraphCommunityLinksRequest constructs an http.Request for the GetGraphCommunityLinks method
+func NewGetGraphCommunityLinksRequest(server string, owner OwnerParam, repo RepoParam, params *GetGraphCommunityLinksParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/graph/community-links"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Ref != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "ref", *params.Ref, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.IfNoneMatch != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "If-None-Match", *params.IfNoneMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("If-None-Match", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
 // NewCompareGraphBranchesRequest constructs an http.Request for the CompareGraphBranches method
 func NewCompareGraphBranchesRequest(server string, owner OwnerParam, repo RepoParam, params *CompareGraphBranchesParams) (*http.Request, error) {
 	var err error
@@ -33632,6 +33883,101 @@ func NewGetGraphImpactRequest(server string, owner OwnerParam, repo RepoParam, p
 		if params.Depth != nil {
 
 			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "depth", *params.Depth, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.IfNoneMatch != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "If-None-Match", *params.IfNoneMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("If-None-Match", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewGetGraphLayoutRequest constructs an http.Request for the GetGraphLayout method
+func NewGetGraphLayoutRequest(server string, owner OwnerParam, repo RepoParam, params *GetGraphLayoutParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/graph/layout"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Ref != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "ref", *params.Ref, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
 				return nil, err
 			} else {
 				for _, qp := range strings.Split(queryFrag, "&") {
@@ -44813,6 +45159,17 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /repos/{owner}/{repo}/graph/communities/{id} (the `GetGraphCommunity` operationId).
 	GetGraphCommunityWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, id int, params *GetGraphCommunityParams, reqEditors ...RequestEditorFn) (*GetGraphCommunityResponse, error)
 
+	// GetGraphCommunityLinksWithResponse Get how a code graph's communities connect
+	//
+	// The branch's largest communities and how many edges join each pair:
+	// the graph's shape at a glance, before any one node is chosen. Empty,
+	// with `analytics_pending`, until the analytics have found communities.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/graph/community-links (the `GetGraphCommunityLinks` operationId).
+	GetGraphCommunityLinksWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *GetGraphCommunityLinksParams, reqEditors ...RequestEditorFn) (*GetGraphCommunityLinksResponse, error)
+
 	// CompareGraphBranchesWithResponse Compare two branches' code graphs
 	//
 	// Compare two branches' code graphs: nodes added, removed or changed
@@ -44925,6 +45282,19 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /repos/{owner}/{repo}/graph/impact (the `GetGraphImpact` operationId).
 	GetGraphImpactWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *GetGraphImpactParams, reqEditors ...RequestEditorFn) (*GetGraphImpactResponse, error)
+
+	// GetGraphLayoutWithResponse Get a code graph drawn whole
+	//
+	// The branch's graph at the positions its analytics laid it out at: the
+	// most connected nodes, up to `limit`, the structural edges between
+	// them, and the largest communities, for drawing the whole graph. Empty,
+	// with `analytics_pending`, until the analytics have laid it out. It's
+	// for drawing: agents read the graph through the other reads.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/graph/layout (the `GetGraphLayout` operationId).
+	GetGraphLayoutWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *GetGraphLayoutParams, reqEditors ...RequestEditorFn) (*GetGraphLayoutResponse, error)
 
 	// LookupGraphWithResponse Look a name up in a code graph
 	//
@@ -58128,6 +58498,83 @@ func (r GetGraphCommunityResponse) ContentType() string {
 	return ""
 }
 
+// GetGraphCommunityLinksResponse200Headers the declared response headers of an HTTP 200 response for GetGraphCommunityLinks
+type GetGraphCommunityLinksResponse200Headers struct {
+	CacheControl *string
+	ETag         *string
+}
+
+// GetGraphCommunityLinksResponse304Headers the declared response headers of an HTTP 304 response for GetGraphCommunityLinks
+type GetGraphCommunityLinksResponse304Headers struct {
+	ETag *string
+}
+
+type GetGraphCommunityLinksResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *GraphCommunityLinks
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *GetGraphCommunityLinksResponse200Headers
+	// Headers304 the parsed response headers for an HTTP 304 response
+	Headers304 *GetGraphCommunityLinksResponse304Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetGraphCommunityLinksResponse) GetJSON200() *GraphCommunityLinks {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r GetGraphCommunityLinksResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetGraphCommunityLinksResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetGraphCommunityLinksResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetGraphCommunityLinksResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetGraphCommunityLinksResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetGraphCommunityLinksResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetGraphCommunityLinksResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 // CompareGraphBranchesResponse200Headers the declared response headers of an HTTP 200 response for CompareGraphBranches
 type CompareGraphBranchesResponse200Headers struct {
 	CacheControl *string
@@ -58646,6 +59093,83 @@ func (r GetGraphImpactResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r GetGraphImpactResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// GetGraphLayoutResponse200Headers the declared response headers of an HTTP 200 response for GetGraphLayout
+type GetGraphLayoutResponse200Headers struct {
+	CacheControl *string
+	ETag         *string
+}
+
+// GetGraphLayoutResponse304Headers the declared response headers of an HTTP 304 response for GetGraphLayout
+type GetGraphLayoutResponse304Headers struct {
+	ETag *string
+}
+
+type GetGraphLayoutResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *GraphLayout
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *GetGraphLayoutResponse200Headers
+	// Headers304 the parsed response headers for an HTTP 304 response
+	Headers304 *GetGraphLayoutResponse304Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetGraphLayoutResponse) GetJSON200() *GraphLayout {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r GetGraphLayoutResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetGraphLayoutResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetGraphLayoutResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetGraphLayoutResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetGraphLayoutResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetGraphLayoutResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetGraphLayoutResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -70427,6 +70951,23 @@ func (c *ClientWithResponses) GetGraphCommunityWithResponse(ctx context.Context,
 	return ParseGetGraphCommunityResponse(rsp)
 }
 
+// GetGraphCommunityLinksWithResponse Get how a code graph's communities connect
+//
+// The branch's largest communities and how many edges join each pair:
+// the graph's shape at a glance, before any one node is chosen. Empty,
+// with `analytics_pending`, until the analytics have found communities.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/graph/community-links (the `GetGraphCommunityLinks` operationId).
+func (c *ClientWithResponses) GetGraphCommunityLinksWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *GetGraphCommunityLinksParams, reqEditors ...RequestEditorFn) (*GetGraphCommunityLinksResponse, error) {
+	rsp, err := c.GetGraphCommunityLinks(ctx, owner, repo, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetGraphCommunityLinksResponse(rsp)
+}
+
 // CompareGraphBranchesWithResponse Compare two branches' code graphs
 //
 // Compare two branches' code graphs: nodes added, removed or changed
@@ -70586,6 +71127,25 @@ func (c *ClientWithResponses) GetGraphImpactWithResponse(ctx context.Context, ow
 		return nil, err
 	}
 	return ParseGetGraphImpactResponse(rsp)
+}
+
+// GetGraphLayoutWithResponse Get a code graph drawn whole
+//
+// The branch's graph at the positions its analytics laid it out at: the
+// most connected nodes, up to `limit`, the structural edges between
+// them, and the largest communities, for drawing the whole graph. Empty,
+// with `analytics_pending`, until the analytics have laid it out. It's
+// for drawing: agents read the graph through the other reads.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/graph/layout (the `GetGraphLayout` operationId).
+func (c *ClientWithResponses) GetGraphLayoutWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *GetGraphLayoutParams, reqEditors ...RequestEditorFn) (*GetGraphLayoutResponse, error) {
+	rsp, err := c.GetGraphLayout(ctx, owner, repo, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetGraphLayoutResponse(rsp)
 }
 
 // LookupGraphWithResponse Look a name up in a code graph
@@ -82316,6 +82876,86 @@ func ParseGetGraphCommunityResponse(rsp *http.Response) (*GetGraphCommunityRespo
 	return response, nil
 }
 
+// ParseGetGraphCommunityLinksResponse parses an HTTP response from a GetGraphCommunityLinksWithResponse call
+func ParseGetGraphCommunityLinksResponse(rsp *http.Response) (*GetGraphCommunityLinksResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetGraphCommunityLinksResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest GraphCommunityLinks
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case rsp.StatusCode == 304:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers GetGraphCommunityLinksResponse200Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 304:
+		var headers GetGraphCommunityLinksResponse304Headers
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		response.Headers304 = &headers
+	}
+
+	return response, nil
+}
+
 // ParseCompareGraphBranchesResponse parses an HTTP response from a CompareGraphBranchesWithResponse call
 func ParseCompareGraphBranchesResponse(rsp *http.Response) (*CompareGraphBranchesResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -82830,6 +83470,86 @@ func ParseGetGraphImpactResponse(rsp *http.Response) (*GetGraphImpactResponse, e
 		response.Headers200 = &headers
 	case rsp.StatusCode == 304:
 		var headers GetGraphImpactResponse304Headers
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		response.Headers304 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseGetGraphLayoutResponse parses an HTTP response from a GetGraphLayoutWithResponse call
+func ParseGetGraphLayoutResponse(rsp *http.Response) (*GetGraphLayoutResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetGraphLayoutResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest GraphLayout
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case rsp.StatusCode == 304:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers GetGraphLayoutResponse200Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 304:
+		var headers GetGraphLayoutResponse304Headers
 		if values := rsp.Header.Values("ETag"); len(values) > 0 {
 			var value string
 			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {

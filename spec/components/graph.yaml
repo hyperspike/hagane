@@ -1122,3 +1122,78 @@ GraphFindingNodeCount:
     node: {type: string, description: The declaration's key.}
     n: {type: integer}
     security: {type: integer, description: 'Of them, security findings.'}
+GraphLayout:
+  type: object
+  description: A branch's graph drawn whole, at its stored positions.
+  required: [ref, commit_id, analytics_pending, nodes, edges, kinds, communities, total, truncated]
+  properties:
+    ref: {type: string}
+    commit_id: {type: string}
+    analytics_pending: {type: boolean, description: 'The latest build has not been laid out yet.'}
+    nodes:
+      type: array
+      description: Most connected first.
+      items: {$ref: '#/GraphLayoutNode'}
+    edges:
+      type: array
+      items: {$ref: '#/GraphLayoutEdge'}
+    kinds:
+      type: array
+      description: "The edges' kinds, which `k` indexes."
+      items: {type: string}
+    communities:
+      type: array
+      description: The largest communities, for their labels.
+      items: {$ref: '#/GraphCommunity'}
+    total: {type: integer, format: int64, description: The nodes with a position.}
+    truncated: {type: boolean, description: Nodes or edges were left out at the limits.}
+GraphLayoutNode:
+  type: object
+  required: [key, kind, name, file, degree, x, y]
+  properties:
+    key: {type: string}
+    kind: {type: string}
+    name: {type: string}
+    file: {type: string}
+    community:
+      type: integer
+      x-go-type-skip-optional-pointer: false
+    degree: {type: integer}
+    hub_score:
+      type: number
+      format: float
+      x-go-type-skip-optional-pointer: false
+    x: {type: number, format: float}
+    y: {type: number, format: float}
+GraphLayoutEdge:
+  type: object
+  description: An edge between two nodes, by their index in `nodes`.
+  required: [s, t, k]
+  properties:
+    s: {type: integer, description: The source's index.}
+    t: {type: integer, description: The target's index.}
+    k: {type: integer, description: The kind's index in `kinds`.}
+GraphCommunityLinks:
+  type: object
+  required: [ref, commit_id, analytics_pending, communities, links, total]
+  properties:
+    ref: {type: string}
+    commit_id: {type: string}
+    analytics_pending: {type: boolean}
+    communities:
+      type: array
+      description: Largest first.
+      items: {$ref: '#/GraphCommunity'}
+    links:
+      type: array
+      description: 'Busiest first, at most 2000.'
+      items: {$ref: '#/GraphCommunityLink'}
+    total: {type: integer, format: int64, description: The communities the graph has.}
+GraphCommunityLink:
+  type: object
+  description: The edges between two communities, by their index in `communities`.
+  required: [src, dst, edges]
+  properties:
+    src: {type: integer}
+    dst: {type: integer}
+    edges: {type: integer, format: int64}

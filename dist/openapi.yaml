@@ -9736,6 +9736,102 @@ paths:
           $ref: '#/components/responses/NotFoundResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/graph/layout:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+    get:
+      operationId: getGraphLayout
+      summary: Get a code graph drawn whole
+      description: |
+        The branch's graph at the positions its analytics laid it out at: the
+        most connected nodes, up to `limit`, the structural edges between
+        them, and the largest communities, for drawing the whole graph. Empty,
+        with `analytics_pending`, until the analytics have laid it out. It's
+        for drawing: agents read the graph through the other reads.
+      tags:
+        - graph
+      x-permission: repo.contents.read
+      x-surface: both
+      x-agent: deny
+      parameters:
+        - $ref: '#/components/parameters/GraphBranchParam'
+        - name: limit
+          in: query
+          description: The most nodes.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100000
+            default: 10000
+        - $ref: '#/components/parameters/IfNoneMatchParam'
+      responses:
+        '200':
+          description: The layout.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GraphLayout'
+        '304':
+          $ref: '#/components/responses/NotModifiedResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/graph/community-links:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+    get:
+      operationId: getGraphCommunityLinks
+      summary: Get how a code graph's communities connect
+      description: |
+        The branch's largest communities and how many edges join each pair:
+        the graph's shape at a glance, before any one node is chosen. Empty,
+        with `analytics_pending`, until the analytics have found communities.
+      tags:
+        - graph
+      x-permission: repo.contents.read
+      x-surface: both
+      x-agent: allow
+      parameters:
+        - $ref: '#/components/parameters/GraphBranchParam'
+        - name: limit
+          in: query
+          description: The most communities.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 60
+        - $ref: '#/components/parameters/IfNoneMatchParam'
+      responses:
+        '200':
+          description: The communities and their links.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GraphCommunityLinks'
+        '304':
+          $ref: '#/components/responses/NotModifiedResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /repos/{owner}/{repo}/graph/cycles:
     parameters:
       - $ref: '#/components/parameters/OwnerParam'
@@ -18127,6 +18223,149 @@ components:
         provenance:
           type: string
           description: 'How it resolved: extracted at the exact version, or inferred from another.'
+    GraphLayout:
+      type: object
+      description: A branch's graph drawn whole, at its stored positions.
+      required:
+        - ref
+        - commit_id
+        - analytics_pending
+        - nodes
+        - edges
+        - kinds
+        - communities
+        - total
+        - truncated
+      properties:
+        ref:
+          type: string
+        commit_id:
+          type: string
+        analytics_pending:
+          type: boolean
+          description: The latest build has not been laid out yet.
+        nodes:
+          type: array
+          description: Most connected first.
+          items:
+            $ref: '#/components/schemas/GraphLayoutNode'
+        edges:
+          type: array
+          items:
+            $ref: '#/components/schemas/GraphLayoutEdge'
+        kinds:
+          type: array
+          description: The edges' kinds, which `k` indexes.
+          items:
+            type: string
+        communities:
+          type: array
+          description: The largest communities, for their labels.
+          items:
+            $ref: '#/components/schemas/GraphCommunity'
+        total:
+          type: integer
+          format: int64
+          description: The nodes with a position.
+        truncated:
+          type: boolean
+          description: Nodes or edges were left out at the limits.
+    GraphLayoutNode:
+      type: object
+      required:
+        - key
+        - kind
+        - name
+        - file
+        - degree
+        - x
+        - 'y'
+      properties:
+        key:
+          type: string
+        kind:
+          type: string
+        name:
+          type: string
+        file:
+          type: string
+        community:
+          type: integer
+          x-go-type-skip-optional-pointer: false
+        degree:
+          type: integer
+        hub_score:
+          type: number
+          format: float
+          x-go-type-skip-optional-pointer: false
+        x:
+          type: number
+          format: float
+        'y':
+          type: number
+          format: float
+    GraphLayoutEdge:
+      type: object
+      description: An edge between two nodes, by their index in `nodes`.
+      required:
+        - s
+        - t
+        - k
+      properties:
+        s:
+          type: integer
+          description: The source's index.
+        t:
+          type: integer
+          description: The target's index.
+        k:
+          type: integer
+          description: The kind's index in `kinds`.
+    GraphCommunityLinks:
+      type: object
+      required:
+        - ref
+        - commit_id
+        - analytics_pending
+        - communities
+        - links
+        - total
+      properties:
+        ref:
+          type: string
+        commit_id:
+          type: string
+        analytics_pending:
+          type: boolean
+        communities:
+          type: array
+          description: Largest first.
+          items:
+            $ref: '#/components/schemas/GraphCommunity'
+        links:
+          type: array
+          description: Busiest first, at most 2000.
+          items:
+            $ref: '#/components/schemas/GraphCommunityLink'
+        total:
+          type: integer
+          format: int64
+          description: The communities the graph has.
+    GraphCommunityLink:
+      type: object
+      description: The edges between two communities, by their index in `communities`.
+      required:
+        - src
+        - dst
+        - edges
+      properties:
+        src:
+          type: integer
+        dst:
+          type: integer
+        edges:
+          type: integer
+          format: int64
     GraphFindingsWithin:
       type: object
       description: The unsuppressed findings inside a declaration, errors first.
