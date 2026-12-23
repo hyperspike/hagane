@@ -64,6 +64,10 @@ func (s *Service) Build(ctx context.Context, b server.GraphBuild) (server.GraphB
 	if err != nil {
 		return server.GraphBuilt{}, fmt.Errorf("graph: org id %q: %w", b.Repo.OrgID, err)
 	}
+	moved, err := s.moved(ctx, c, repo, org, b.Branch)
+	if err != nil {
+		return server.GraphBuilt{}, err
+	}
 	head, cur, err := s.head(ctx, c, repo, b.Branch)
 	if err != nil {
 		return server.GraphBuilt{}, err
@@ -102,7 +106,7 @@ func (s *Service) Build(ctx context.Context, b server.GraphBuild) (server.GraphB
 	if _, err := s.graph.IndexText(ctx, c, repo, b.Branch, b.Commit, fsys); err != nil {
 		return server.GraphBuilt{}, fmt.Errorf("graph: %w", err)
 	}
-	out := server.GraphBuilt{Files: len(res.Files), Warnings: len(res.Warnings)}
+	out := server.GraphBuilt{Files: len(res.Files), Warnings: len(res.Warnings), Moved: moved}
 	for _, f := range res.Files {
 		out.Nodes += len(f.Nodes)
 	}
@@ -140,6 +144,33 @@ func (s *Service) textAt(ctx context.Context, c access.Caller, repo uuid.UUID, b
 		return fmt.Errorf("graph: %w", err)
 	}
 	return nil
+}
+
+// moved purges repo's graphs when the graph database holds them in an org
+// other than org: Hagane has moved the repo (a transfer), and a graph's
+// rows are its repo's org's (§1.3). It returns the other branches whose
+// graphs it purged, for the server to rebuild.
+func (s *Service) moved(ctx context.Context, c access.Caller, repo, org uuid.UUID, branch string) ([]string, error) {
+	had, ok, err := s.graph.RepoOrg(ctx, c, repo)
+	if err != nil || !ok || had == org {
+		return nil, err
+	}
+	gs, err := s.graph.ListGraphs(ctx, c, repo)
+	if err != nil && !errors.Is(err, codegraph.ErrNoGraph) && !errors.Is(err, access.ErrNotFound) {
+		return nil, err
+	}
+	var others []string
+	for _, g := range gs {
+		if g.Dependency == "" && g.Ref != branch {
+			others = append(others, g.Ref)
+		}
+	}
+	if _, err := s.graph.PurgeRepo(ctx, purger(repo, uuid.Nil), repo); err != nil {
+		return nil, fmt.Errorf("graph: purge the moved repo: %w", err)
+	}
+	slog.Info("graph: repo moved to another org; its graphs are rebuilt there", "repo", repo, "from", had, "to", org,
+		"branches", len(others)+1)
+	return others, nil
 }
 
 // head is the branch graph's commit and extractor, "" for none.

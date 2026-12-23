@@ -285,6 +285,9 @@ type GraphBuilt struct {
 	Files    int
 	Nodes    int
 	Warnings int
+	// Moved are the repo's other branches whose graphs the build removed,
+	// because the repo had moved to another org: they're to build again.
+	Moved []string
 }
 
 // GraphBuilder builds branches' graphs from their trees. Only the graph

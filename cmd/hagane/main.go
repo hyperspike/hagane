@@ -667,7 +667,11 @@ func serve(ctx context.Context, args []string) error {
 	if g, ok := git.(*gitdb.Git); ok {
 		purger = g
 	}
-	go purge.New(pool, purger, nil).Run(ctx, time.Hour)
+	pw := purge.New(pool, purger, nil)
+	if g, ok := graph.(purge.Graph); ok {
+		pw.Graph = g // a purged repo's graphs go with it
+	}
+	go pw.Run(ctx, time.Hour)
 	// Push events: gitdb's ref stream into the outbox and open pull requests.
 	go srv.RunPushes(ctx)
 	// The code graph: every pushed branch's graph built from gitdb.

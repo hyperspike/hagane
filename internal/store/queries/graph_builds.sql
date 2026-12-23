@@ -18,3 +18,11 @@ SELECT b.branch::text AS branch, b.commit_id::text AS commit_id, b.state::text A
   b.last_error::text AS last_error, b.queued_at::timestamptz AS queued_at, coalesce(b.started_at, 'epoch')::timestamptz AS started_at,
   coalesce(b.failed_at, 'epoch')::timestamptz AS failed_at
 FROM hagane_graph_builds_of(sqlc.arg(repo_id)::uuid, sqlc.arg(now)::timestamptz) AS b;
+
+-- name: GraphReposPresent :many
+-- Which of ids Hagane still has, and their orgs (00090).
+SELECT p.id::uuid AS id, p.org_id::uuid AS org_id FROM hagane_graph_repos_present(sqlc.arg(ids)::uuid[]) AS p;
+
+-- name: GraphRequeue :one
+SELECT hagane_graph_requeue(sqlc.arg(repo_id)::uuid, sqlc.arg(branches)::text[], sqlc.arg(commits)::text[],
+  sqlc.arg(now)::timestamptz)::int AS queued;

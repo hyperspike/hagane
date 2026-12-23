@@ -1,7 +1,8 @@
 // Package purge erases soft-deleted data once its enterprise's retention
 // has passed: deleted repos and the restore points of deleted branches
 // (00023), then users, bots and agents, then orgs (00024), each from gitdb
-// first and then Hagane. Nothing a legal hold covers is purged.
+// and the code graph first and then Hagane. Nothing a legal hold covers is
+// purged.
 package purge
 
 import (
@@ -25,14 +26,29 @@ type Git interface {
 	EraseOrg(ctx context.Context, gitdbOrg string) error
 }
 
-// Counts are what one round purged.
-type Counts struct{ Repos, Principals, Orgs int }
+// Graph erases from the code graph's database (docs/design/s5-graph.md,
+// §3.2). Something it doesn't have is no error.
+type Graph interface {
+	// PurgeGraphRepo removes everything the graph database holds for a repo.
+	PurgeGraphRepo(ctx context.Context, id uuid.UUID) error
+	// PurgeGraphOrg removes an org's own graph settings.
+	PurgeGraphOrg(ctx context.Context, id uuid.UUID) error
+	// GraphRepoIDs lists the repos the graph database holds, by id after
+	// after, at most limit.
+	GraphRepoIDs(ctx context.Context, after uuid.UUID, limit int) ([]uuid.UUID, error)
+}
+
+// Counts are what one round purged. GraphRepos are repos whose graphs the
+// sweep removed because Hagane no longer had them.
+type Counts struct{ Repos, Principals, Orgs, GraphRepos int }
 
 // Worker purges. Its pool is hagane_app with no principal.
 type Worker struct {
 	pool *pgxpool.Pool
 	git  Git
 	now  func() time.Time
+	// Graph, when set, has repos' graphs purged with them.
+	Graph Graph
 }
 
 // New returns a worker; now is its clock (time.Now if nil).
@@ -53,7 +69,7 @@ func (w *Worker) Run(ctx context.Context, every time.Duration) {
 			slog.Error("purge", "err", err)
 		}
 		if c != (Counts{}) {
-			slog.Info("purge", "repos", c.Repos, "principals", c.Principals, "orgs", c.Orgs)
+			slog.Info("purge", "repos", c.Repos, "principals", c.Principals, "orgs", c.Orgs, "graph_repos", c.GraphRepos)
 		}
 		select {
 		case <-ctx.Done():
@@ -103,7 +119,48 @@ func (w *Worker) PurgeAll(ctx context.Context) (Counts, error) {
 		ok, err := w.purgeOrg(ctx, id, at)
 		errs, c.Orgs = tally(errs, err, ok, c.Orgs)
 	}
+	n, err := w.SweepGraphs(ctx)
+	c.GraphRepos = n
+	if err != nil {
+		errs = append(errs, err)
+	}
 	return c, errors.Join(errs...)
+}
+
+// SweepGraphs removes the graphs of repos Hagane no longer has: purged
+// while the graph database was unreachable, or before graphs were purged
+// with their repos. It says how many repos' graphs it removed.
+func (w *Worker) SweepGraphs(ctx context.Context) (int, error) {
+	if w.Graph == nil {
+		return 0, nil
+	}
+	q := db.New(w.pool)
+	n := 0
+	after := uuid.Nil
+	for {
+		ids, err := w.Graph.GraphRepoIDs(ctx, after, 500)
+		if err != nil || len(ids) == 0 {
+			return n, err
+		}
+		after = ids[len(ids)-1]
+		present, err := q.GraphReposPresent(ctx, ids)
+		if err != nil {
+			return n, err
+		}
+		have := make(map[uuid.UUID]bool, len(present))
+		for _, p := range present {
+			have[p.ID] = true
+		}
+		for _, id := range ids {
+			if have[id] {
+				continue
+			}
+			if err := w.Graph.PurgeGraphRepo(ctx, id); err != nil {
+				return n, err
+			}
+			n++
+		}
+	}
 }
 
 func tally(errs []error, err error, ok bool, n int) ([]error, int) {
@@ -145,6 +202,11 @@ func (w *Worker) purgeOrg(ctx context.Context, id uuid.UUID, at time.Time) (bool
 		if err != nil || !c.Claimed {
 			return err
 		}
+		if w.Graph != nil {
+			if err := w.Graph.PurgeGraphOrg(ctx, id); err != nil {
+				return err
+			}
+		}
 		if c.GitdbOrg != nil && *c.GitdbOrg != "" {
 			if err := w.git.EraseOrg(ctx, *c.GitdbOrg); err != nil {
 				return err
@@ -158,8 +220,8 @@ func (w *Worker) purgeOrg(ctx context.Context, id uuid.UUID, at time.Time) (bool
 
 // purgeRepo erases one repo in one transaction: it claims the repo (which
 // holds off holds and restores until it commits), erases it from gitdb,
-// then from Hagane. If gitdb fails, Hagane keeps the repo and the next
-// round tries again.
+// and the code graph, then from Hagane. If either fails, Hagane keeps the
+// repo and the next round tries again.
 func (w *Worker) purgeRepo(ctx context.Context, id uuid.UUID, at time.Time) (bool, error) {
 	purged := false
 	err := pgx.BeginFunc(ctx, w.pool, func(tx pgx.Tx) error {
@@ -170,6 +232,11 @@ func (w *Worker) purgeRepo(ctx context.Context, id uuid.UUID, at time.Time) (boo
 		}
 		if c.GitdbID != nil {
 			if err := w.git.PurgeRepo(ctx, *c.GitdbID); err != nil {
+				return err
+			}
+		}
+		if w.Graph != nil {
+			if err := w.Graph.PurgeGraphRepo(ctx, id); err != nil {
 				return err
 			}
 		}

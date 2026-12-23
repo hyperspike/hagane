@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/hyperspike/hagane/internal/store/db"
@@ -92,12 +93,16 @@ func (s *Server) BuildGraph(ctx context.Context, b GraphBuilder) (bool, error) {
 	c := rows[0]
 	repo := GraphRepo{RepoKey: RepoKey{ID: c.RepoID.String(), GitdbID: c.GitdbID}, OrgID: c.OrgID.String()}
 	bctx, cancel := context.WithTimeout(ctx, graphBuildTimeout)
+	var built GraphBuilt
 	if c.CommitID == "" {
 		err = b.DropBranch(bctx, repo, c.Branch)
 	} else {
-		_, err = b.Build(bctx, GraphBuild{Repo: repo, Name: c.Name, Branch: c.Branch, Commit: c.CommitID})
+		built, err = b.Build(bctx, GraphBuild{Repo: repo, Name: c.Name, Branch: c.Branch, Commit: c.CommitID})
 	}
 	cancel()
+	if len(built.Moved) > 0 {
+		s.requeueGraphs(ctx, repo.RepoKey, c.RepoID, built.Moved)
+	}
 	if ctx.Err() != nil {
 		return true, ctx.Err() // shutting down: the lease runs out, and another process builds it
 	}
@@ -109,4 +114,27 @@ func (s *Server) BuildGraph(ctx context.Context, b GraphBuilder) (bool, error) {
 	}
 	return true, qs.GraphDone(context.WithoutCancel(ctx), db.GraphDoneParams{RepoID: c.RepoID, Branch: c.Branch,
 		CommitID: c.CommitID, Err: msg, Now: s.now()})
+}
+
+// requeueGraphs queues builds of a repo's branches at their tips: the
+// graphs a move to another org removed.
+func (s *Server) requeueGraphs(ctx context.Context, repo RepoKey, id uuid.UUID, branches []string) {
+	var names, commits []string
+	for _, b := range branches {
+		commit, ok, err := s.git.Branch(AsService(ctx), repo, b)
+		if err != nil {
+			slog.Warn("graph builds: requeue", "repo", id, "branch", b, "err", err)
+			continue
+		}
+		if ok {
+			names, commits = append(names, b), append(commits, commit)
+		}
+	}
+	if len(names) == 0 {
+		return
+	}
+	if _, err := s.store.Queries().GraphRequeue(ctx, db.GraphRequeueParams{RepoID: id, Branches: names, Commits: commits,
+		Now: s.now()}); err != nil {
+		slog.Warn("graph builds: requeue", "repo", id, "err", err)
+	}
 }

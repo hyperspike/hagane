@@ -158,3 +158,57 @@ func (q *Queries) GraphQueue(ctx context.Context, arg GraphQueueParams) (int32, 
 	err := row.Scan(&queued)
 	return queued, err
 }
+
+const graphReposPresent = `-- name: GraphReposPresent :many
+SELECT p.id::uuid AS id, p.org_id::uuid AS org_id FROM hagane_graph_repos_present($1::uuid[]) AS p
+`
+
+type GraphReposPresentRow struct {
+	ID    uuid.UUID
+	OrgID uuid.UUID
+}
+
+// Which of ids Hagane still has, and their orgs (00090).
+func (q *Queries) GraphReposPresent(ctx context.Context, ids []uuid.UUID) ([]GraphReposPresentRow, error) {
+	rows, err := q.db.Query(ctx, graphReposPresent, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []GraphReposPresentRow{}
+	for rows.Next() {
+		var i GraphReposPresentRow
+		if err := rows.Scan(&i.ID, &i.OrgID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const graphRequeue = `-- name: GraphRequeue :one
+SELECT hagane_graph_requeue($1::uuid, $2::text[], $3::text[],
+  $4::timestamptz)::int AS queued
+`
+
+type GraphRequeueParams struct {
+	RepoID   uuid.UUID
+	Branches []string
+	Commits  []string
+	Now      time.Time
+}
+
+func (q *Queries) GraphRequeue(ctx context.Context, arg GraphRequeueParams) (int32, error) {
+	row := q.db.QueryRow(ctx, graphRequeue,
+		arg.RepoID,
+		arg.Branches,
+		arg.Commits,
+		arg.Now,
+	)
+	var queued int32
+	err := row.Scan(&queued)
+	return queued, err
+}
