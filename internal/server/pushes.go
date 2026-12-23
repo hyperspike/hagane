@@ -10,6 +10,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/hyperspike/hagane/internal/api"
 	"github.com/hyperspike/hagane/internal/store/db"
 )
 
@@ -128,8 +129,13 @@ func (s *Server) handlePush(ctx context.Context, ev RefEvent) error {
 		case u.New == "":
 			typ = "push.deleted"
 		}
-		payload, _ := json.Marshal(map[string]any{"ref": u.Name, "before": u.Old, "after": u.New, "via": ev.Via,
-			"repository": map[string]any{"id": repo.ID, "full_name": repo.FullName}, "pusher": pusher})
+		body := map[string]any{"ref": u.Name, "before": u.Old, "after": u.New, "via": ev.Via,
+			"repository": map[string]any{"id": repo.ID, "full_name": repo.FullName}, "pusher": pusher,
+			"created": u.Old == "", "deleted": u.New == "", "forced": false}
+		if isBranch && u.New != "" {
+			s.pushCommits(ctx, key, u, ev.Updates, body)
+		}
+		payload, _ := json.Marshal(body)
 		if err := qs.PushEvent(ctx, db.PushEventParams{RepoID: repo.ID, Type: typ, Perm: "repo.contents.read", Actor: actor,
 			Payload: payload, At: at}); err != nil {
 			return err
@@ -182,4 +188,83 @@ func (s *Server) handlePush(ctx context.Context, ev RefEvent) error {
 		}
 	}
 	return tx.Commit(ctx)
+}
+
+// pushMaxCommits is how many of a push's commits its payload lists, as
+// GitHub's push webhook does.
+const pushMaxCommits = 20
+
+// pushCommits adds what a branch push added to its payload, as GitHub's
+// push webhook has them: commits (the newest pushMaxCommits, oldest
+// first), total_commits, and forced when the old tip is no longer in the
+// branch. A new branch's commits are those its repo's HEAD lacks, and
+// the first push to an empty repo (every branch is new) lists its history.
+// Best effort: when gitdb can't say, the payload goes without them, and
+// the feed shows none.
+func (s *Server) pushCommits(ctx context.Context, key RepoKey, u RefUpdate, all []RefUpdate, body map[string]any) {
+	ctx = AsService(ctx)
+	var commits []api.GitCommit
+	total := 0
+	view, _, err := s.git.CompareView(ctx, key, u.Old, u.New, false, false)
+	if u.Old != "" && isNotFound(err) {
+		// The old tip is in no ref now, so gitdb won't read it: the push
+		// dropped it, which a fast-forward can't. Its commits are those
+		// HEAD lacks, as for a new branch.
+		body["forced"] = true
+		if view, _, err = s.git.CompareView(ctx, key, "", u.New, false, false); err == nil {
+			body["commits"], body["total_commits"] = pushPayloadCommits(view.Commits), view.Ahead
+		}
+		return
+	}
+	switch {
+	case err != nil:
+		return
+	case u.Old != "" || view.BaseId != view.HeadId || !s.firstPush(ctx, key, all):
+		commits, total = view.Commits, view.Ahead
+		body["forced"] = u.Old != "" && view.Behind > 0
+	default:
+		list, next, _, err := s.git.ListCommits(ctx, key, u.New, "", "", pushMaxCommits)
+		if err != nil || next != "" {
+			return // too long a history to count cheaply
+		}
+		commits, total = list, len(list)
+	}
+	body["commits"], body["total_commits"] = pushPayloadCommits(commits), total
+}
+
+// pushPayloadCommits is the newest pushMaxCommits of commits (newest
+// first, as gitdb lists them) as a push payload has them: oldest first.
+func pushPayloadCommits(commits []api.GitCommit) []map[string]any {
+	if len(commits) > pushMaxCommits {
+		commits = commits[:pushMaxCommits]
+	}
+	out := make([]map[string]any, 0, len(commits))
+	for i := len(commits) - 1; i >= 0; i-- {
+		c := commits[i]
+		out = append(out, map[string]any{"id": c.Id, "message": c.Subject, "timestamp": c.Committer.Date,
+			"author":    map[string]any{"name": c.Author.Name, "email": c.Author.Email},
+			"committer": map[string]any{"name": c.Committer.Name, "email": c.Committer.Email}})
+	}
+	return out
+}
+
+// firstPush says whether every branch the repo has came with these
+// updates: its first push, whose branch at HEAD brings its whole history.
+func (s *Server) firstPush(ctx context.Context, key RepoKey, all []RefUpdate) bool {
+	created := map[string]bool{}
+	for _, u := range all {
+		if u.Old == "" {
+			created[strings.TrimPrefix(u.Name, "refs/heads/")] = true
+		}
+	}
+	branches, next, err := s.git.ListBranches(ctx, key, "", 100)
+	if err != nil || next != "" {
+		return false
+	}
+	for _, b := range branches {
+		if !created[strings.TrimPrefix(b.Name, "refs/heads/")] {
+			return false
+		}
+	}
+	return true
 }

@@ -96,3 +96,87 @@ func TestPushes(t *testing.T) {
 		t.Fatal("the outside merge isn't audited")
 	}
 }
+
+// TestPushCommits: a branch push's payload carries what it added, as
+// GitHub's push webhook does: total_commits, commits oldest first, and
+// forced when the old tip left the branch. A new branch counts what HEAD
+// lacks, and an empty repo's first push its history.
+func TestPushCommits(t *testing.T) {
+	h := newHarness(t)
+	bob := h.as(fixture.TokenBob)
+	git := h.srv.Git
+	W := fixture.RepoWidgets
+	drain := func() {
+		t.Helper()
+		if err := h.srv.Pushes(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	type commit struct{ ID, Message string }
+	type payload struct {
+		Ref          string
+		Created      bool
+		Forced       bool
+		TotalCommits *int `json:"total_commits"`
+		Commits      []commit
+	}
+	last := func(repo string) payload {
+		t.Helper()
+		var p payload
+		if err := h.srv.DB.Super.QueryRow(ctx, `SELECT payload FROM events WHERE repo_id = $1 AND type LIKE 'push.%'
+			ORDER BY seq DESC LIMIT 1`, repo).Scan(&p); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	check := func(name, repo string, total int, forced bool, msgs ...string) payload {
+		t.Helper()
+		p := last(repo)
+		var got []string
+		for _, c := range p.Commits {
+			got = append(got, c.Message)
+		}
+		if p.TotalCommits == nil || *p.TotalCommits != total || p.Forced != forced || strings.Join(got, ",") != strings.Join(msgs, ",") {
+			t.Errorf("%s: total %v forced %v commits %v; want %d %v %v", name, p.TotalCommits, p.Forced, got, total, forced, msgs)
+		}
+		return p
+	}
+	drain() // the first run starts from now
+
+	start := git.Tip(W, "feature/x")
+	git.Push(W, "feature/x", "One", map[string]string{"a.txt": "1"})
+	b := git.Push(W, "feature/x", "Two", map[string]string{"b.txt": "2"})
+	drain()
+	check("a push", W, 1, false, "Two")
+	git.MoveAs(W, "feature/x", start, 0)
+	drain()
+	// The old tip is in no ref now: forced, with what the branch has over
+	// HEAD (the fixture's two commits on feature/x).
+	check("a force push back", W, 2, true, "Add the w package", "Drop the guide")
+	git.MoveAs(W, "feature/x", b, 0)
+	drain()
+	if p := check("forward over two", W, 2, false, "One", "Two"); p.Commits[1].ID != b {
+		t.Errorf("the newest commit is last: %+v", p.Commits)
+	}
+
+	br, err := bob.CreateBranchWithResponse(ctx, "acme", "widgets", client.CreateBranch{Name: "topic", From: "main"})
+	want(t, "branch at HEAD", br, err, 201)
+	drain()
+	if p := check("a branch at HEAD", W, 0, false); !p.Created {
+		t.Errorf("not created: %+v", p)
+	}
+	git.Push(W, "topic", "On topic", map[string]string{"t.txt": "t"})
+	drain()
+	check("topic's first commit", W, 1, false, "On topic")
+
+	key := &client.CreateOrgRepositoryParams{IdempotencyKey: ptr(client.IdempotencyKeyParam("push-empty"))}
+	cr, err := h.as(fixture.TokenAlice).CreateOrgRepositoryWithResponse(ctx, "acme", key, client.CreateRepository{Name: "empty"})
+	want(t, "an empty repo", cr, err, 201)
+	E := cr.JSON201.Id.String()
+	git.Push(E, "main", "Initial", map[string]string{"README": "hi"})
+	drain()
+	check("an empty repo's first push", E, 1, false, "Initial")
+	git.Push(E, "main", "Second", map[string]string{"README": "hi!"})
+	drain()
+	check("an empty repo's second push", E, 1, false, "Second")
+}

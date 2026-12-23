@@ -325,10 +325,10 @@ func activitySubject(typ string, p activityPayload, repo uuid.UUID, issues map[i
 		if p.TotalCommits != nil {
 			s.TotalCommits = *p.TotalCommits
 		}
-		for _, c := range p.Commits {
-			if len(s.Commits) == 3 {
-				break
-			}
+		// The payload lists them oldest first, as GitHub's does; the feed
+		// shows the newest few.
+		for i := len(p.Commits) - 1; i >= 0 && len(s.Commits) < 3; i-- {
+			c := p.Commits[i]
 			msg, _, _ := strings.Cut(c.Message, "\n")
 			s.Commits = append(s.Commits, api.ActivityCommit{Sha: c.ID, Message: msg})
 		}

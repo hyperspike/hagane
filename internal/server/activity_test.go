@@ -134,6 +134,11 @@ func TestActivity(t *testing.T) {
 	if p := all.Items[2].Subject; val(p.Before) == "" || val(p.After) == "" || val(p.RefKind) != client.ActivitySubjectRefKindBranch {
 		t.Errorf("push subject: %+v", p)
 	}
+	// The push consumer counted the commit the push added (F3).
+	if p := all.Items[2].Subject; val(p.TotalCommits) != 1 || val(p.Forced) || p.Commits == nil || len(*p.Commits) != 1 ||
+		(*p.Commits)[0].Message != "More" || (*p.Commits)[0].Sha != val(p.After) {
+		t.Errorf("push commits: total %d forced %v commits %+v", val(p.TotalCommits), val(p.Forced), p.Commits)
+	}
 	if s := all.Items[3].Subject; val(s.BaseRef) != "main" || val(s.HeadRef) != "feature/x" || val(s.State) != client.Open {
 		t.Errorf("pull subject: %+v", all.Items[3].Subject)
 	}

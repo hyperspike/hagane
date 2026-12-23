@@ -1,6 +1,6 @@
 # Activity feed
 
-*Design, 2026-12-22, agreed with the UI session the same day (§5 records its answers). Built: F1 (migration 00082, `internal/server/activity.go`, the SPA's `ActivityFeed`) and F2 (00087).*
+*Design, 2026-12-22, agreed with the UI session the same day (§5 records its answers). Built: F1 (migration 00082, `internal/server/activity.go`, the SPA's `ActivityFeed`) F2 (00087) and F3 (`internal/server/pushes.go`).*
 
 An activity feed shows what happened across many repos, newest first: in an org, by a user, and in one repo. It is read from the event outbox (00035). It is not a copy of the outbox, and its items have a shape of their own.
 
@@ -116,6 +116,12 @@ Also asked for, and in §2: `actor` is the usual `PrincipalRef` with `avatar_url
 
 - **F1 (built):** the three read operations over the types emitted today: issues, pulls, reviews, comments and pushes. This includes the indexes, the live join and the item shape. In the SPA: an Activity tab on the org page and the repo, and a section on the profile.
 - **F2 (built):** `GET /user/activity` (listMyActivity), the home dashboard: the orgs the caller belongs to (the first 200 by login) and their personal org. `hagane_activity` takes a list of orgs (00087) and walks each org's index on its own, merging after, since one index can't walk several keys in time order. In the SPA: a section under Your organizations on the home page.
-- **F3:** push commits in the push consumer. Until F3, push items carry `before` and `after`, with no commits.
+- **F3 (built):** push commits in the push consumer. A branch push's payload gains `created`, `deleted`, `forced`, `total_commits` and `commits` (the newest 20, oldest first, each with `id`, `message`, `timestamp`, `author` and `committer`), as GitHub's push webhook has them; webhooks send the payload as it is. The consumer asks gitdb to compare the old tip with the new:
+  - An update counts what the new tip adds, and is forced when commits were dropped.
+  - A new branch counts what the repo's HEAD lacks, so a branch made at HEAD adds none. The first push to an empty repo (every branch is new) counts its history, up to 20; a longer one goes uncounted.
+  - A force push whose old tip is in no ref any more can't be compared, since gitdb reads only reachable commits. It is forced, and counts what HEAD lacks, as a new branch does.
+  - When gitdb can't answer, the payload goes without the commits, and the feed shows none. Tags carry no commits.
+
+  The feed shows the newest three.
 - **F4:** the repo and member events (§4), with the org read policy and webhook fan-out.
 - **Later:** releases.
