@@ -128,6 +128,35 @@ func (q *Queries) EnterpriseIdps(ctx context.Context, arg EnterpriseIdpsParams) 
 	return items, nil
 }
 
+const enterpriseIdpsSAML = `-- name: EnterpriseIdpsSAML :many
+SELECT slug::text AS slug, metadata::text AS metadata FROM hagane_idps_saml($1::uuid)
+`
+
+type EnterpriseIdpsSAMLRow struct {
+	Slug     string
+	Metadata string
+}
+
+func (q *Queries) EnterpriseIdpsSAML(ctx context.Context, enterpriseID uuid.UUID) ([]EnterpriseIdpsSAMLRow, error) {
+	rows, err := q.db.Query(ctx, enterpriseIdpsSAML, enterpriseID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []EnterpriseIdpsSAMLRow{}
+	for rows.Next() {
+		var i EnterpriseIdpsSAMLRow
+		if err := rows.Scan(&i.Slug, &i.Metadata); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const orgSso = `-- name: OrgSso :one
 SELECT coalesce(hagane_org_sso($1::uuid, $2::text), '-')::text AS slug
 `
@@ -142,6 +171,30 @@ func (q *Queries) OrgSso(ctx context.Context, arg OrgSsoParams) (string, error) 
 	var slug string
 	err := row.Scan(&slug)
 	return slug, err
+}
+
+const setIdpSAML = `-- name: SetIdpSAML :one
+SELECT hagane_set_idp_saml($1::uuid, $2::text, $3::text,
+  $4::text)::text AS problem
+`
+
+type SetIdpSAMLParams struct {
+	EnterpriseID uuid.UUID
+	Slug         string
+	EntityID     string
+	Metadata     string
+}
+
+func (q *Queries) SetIdpSAML(ctx context.Context, arg SetIdpSAMLParams) (string, error) {
+	row := q.db.QueryRow(ctx, setIdpSAML,
+		arg.EnterpriseID,
+		arg.Slug,
+		arg.EntityID,
+		arg.Metadata,
+	)
+	var problem string
+	err := row.Scan(&problem)
+	return problem, err
 }
 
 const setIdpSecret = `-- name: SetIdpSecret :one

@@ -30,3 +30,10 @@ SELECT hagane_set_org_sso(sqlc.arg(enterprise_id)::uuid, sqlc.arg(org)::text, sq
 
 -- name: SetIdpSecret :one
 SELECT hagane_set_idp_secret(sqlc.arg(enterprise_id)::uuid, sqlc.arg(slug)::text, sqlc.arg(sealed)::text)::boolean AS ok;
+
+-- name: SetIdpSAML :one
+SELECT hagane_set_idp_saml(sqlc.arg(enterprise_id)::uuid, sqlc.arg(slug)::text, sqlc.arg(entity_id)::text,
+  sqlc.arg(metadata)::text)::text AS problem;
+
+-- name: EnterpriseIdpsSAML :many
+SELECT slug::text AS slug, metadata::text AS metadata FROM hagane_idps_saml(sqlc.arg(enterprise_id)::uuid);

@@ -36,3 +36,12 @@ SELECT hagane_audit_auth(sqlc.narg(provider_id)::uuid, sqlc.narg(credential_id):
 
 -- name: SignInProviders :many
 SELECT slug::text AS slug, display_name::text AS display_name FROM hagane_sign_in_providers();
+
+-- name: SAMLMetadata :one
+-- A SAML provider's metadata, for sign-in.
+SELECT coalesce(hagane_saml_metadata(sqlc.arg(slug)::text), '')::text AS metadata;
+
+-- name: SAMLConsume :one
+-- Records an assertion as used: false if it already was.
+SELECT hagane_saml_consume(sqlc.arg(provider_id)::uuid, sqlc.arg(id_hash)::bytea, sqlc.arg(expires_at)::timestamptz,
+  sqlc.arg(at)::timestamptz)::boolean AS fresh;

@@ -808,6 +808,7 @@ func (e GraphUpgradeTargetChange) Valid() bool {
 const (
 	IdpKindEntra IdpKind = "entra"
 	IdpKindOidc  IdpKind = "oidc"
+	IdpKindSaml  IdpKind = "saml"
 )
 
 // Valid indicates whether the value is a known member of the IdpKind enum.
@@ -816,6 +817,8 @@ func (e IdpKind) Valid() bool {
 	case IdpKindEntra:
 		return true
 	case IdpKindOidc:
+		return true
+	case IdpKindSaml:
 		return true
 	default:
 		return false
@@ -4586,27 +4589,32 @@ type CreateCommitStatus struct {
 
 // CreateEnterpriseIdentityProvider defines model for CreateEnterpriseIdentityProvider.
 type CreateEnterpriseIdentityProvider struct {
-	AutoProvision *bool  `json:"auto_provision,omitempty"`
-	ClientId      string `json:"client_id"`
+	AutoProvision *bool `json:"auto_provision,omitempty"`
+
+	// ClientId Required for kinds oidc and entra; not for saml.
+	ClientId *string `json:"client_id,omitempty"`
 
 	// ClientSecret For a confidential client. Sealed in the secret store (OpenBao), never returned; 503 when the server has no secret store.
 	ClientSecret *string `json:"client_secret,omitempty"`
 	DisplayName  *string `json:"display_name,omitempty"`
 	IdleTimeout  *int    `json:"idle_timeout,omitempty"`
 
-	// Issuer An https URL; not for kind entra, whose issuer follows from its tenant.
+	// Issuer An https URL; not for kind entra, whose issuer follows from its tenant, nor saml, whose is its metadata's entity ID.
 	Issuer *string `json:"issuer,omitempty"`
 
-	// Kind entra pins the provider to one Entra ID tenant: its own issuer, and oid as the subject.
+	// Kind entra pins the provider to one Entra ID tenant: its own issuer, and oid as the subject. saml is a SAML 2.0 IdP, set up from its metadata: its issuer is its entity ID.
 	Kind        *IdpKind  `json:"kind,omitempty"`
 	RequiredAcr *[]string `json:"required_acr,omitempty"`
 
-	// Scopes Must include openid; openid, profile and email by default.
+	// SamlMetadata For kind saml, and required for it: the IdP's metadata XML. It must take AuthnRequests by HTTP-Redirect at an https URL, not want them signed, and name a signing certificate.
+	SamlMetadata *string `json:"saml_metadata,omitempty"`
+
+	// Scopes Must include openid; openid, profile and email by default. Not for kind saml.
 	Scopes     *[]string `json:"scopes,omitempty"`
 	SessionTtl *int      `json:"session_ttl,omitempty"`
 	Slug       string    `json:"slug"`
 
-	// SubjectClaim The ID-token claim that is the subject; sub by default. Not for kind entra (oid).
+	// SubjectClaim The ID-token claim that is the subject; sub by default. Not for kind entra (oid). For kind saml, nameid (the default: a persistent or other non-transient NameID) or an attribute's name.
 	SubjectClaim *string `json:"subject_claim,omitempty"`
 
 	// TenantId For kind entra: the tenant's id, a GUID (not common or organizations).
@@ -5056,7 +5064,7 @@ type EnterpriseIdentityProvider struct {
 	// AutoProvision An unknown subject's first sign-in creates a user.
 	AutoProvision bool `json:"auto_provision"`
 
-	// CallbackPath The redirect URI to register at the provider, under this site.
+	// CallbackPath The redirect URI to register at the provider, under this site; for kind saml, the assertion consumer service.
 	CallbackPath string `json:"callback_path"`
 	ClientId     string `json:"client_id"`
 
@@ -5073,12 +5081,15 @@ type EnterpriseIdentityProvider struct {
 	IdleTimeout int    `json:"idle_timeout"`
 	Issuer      string `json:"issuer"`
 
-	// Kind entra pins the provider to one Entra ID tenant: its own issuer, and oid as the subject.
+	// Kind entra pins the provider to one Entra ID tenant: its own issuer, and oid as the subject. saml is a SAML 2.0 IdP, set up from its metadata: its issuer is its entity ID.
 	Kind IdpKind `json:"kind"`
 
 	// RequiredAcr Sign-in asks for these (acr_values) and refuses an ID token whose acr is none of them; empty for none.
 	RequiredAcr []string `json:"required_acr"`
-	Scopes      []string `json:"scopes"`
+
+	// Saml For kind saml: Hagane as the service provider, and the IdP as its metadata says.
+	Saml   *IdpSAML `json:"saml,omitempty"`
+	Scopes []string `json:"scopes"`
 
 	// SessionTtl Seconds a session lives.
 	SessionTtl int `json:"session_ttl"`
@@ -6606,8 +6617,36 @@ type IdpGroupPage struct {
 	NextCursor *string    `json:"next_cursor"`
 }
 
-// IdpKind entra pins the provider to one Entra ID tenant: its own issuer, and oid as the subject.
+// IdpKind entra pins the provider to one Entra ID tenant: its own issuer, and oid as the subject. saml is a SAML 2.0 IdP, set up from its metadata: its issuer is its entity ID.
 type IdpKind string
+
+// IdpSAML For kind saml: Hagane as the service provider, and the IdP as its metadata says.
+type IdpSAML struct {
+	// AcsUrl Where the IdP posts its Response (HTTP-POST).
+	AcsUrl string `json:"acs_url"`
+
+	// Certificates The certificates the IdP signs with; a response signed with no other is taken.
+	Certificates []IdpSAMLCertificate `json:"certificates"`
+
+	// SpEntityId Hagane's entity ID, the audience its assertions must name.
+	SpEntityId string `json:"sp_entity_id"`
+
+	// SpMetadataUrl Hagane's service-provider metadata, to load into the IdP.
+	SpMetadataUrl string `json:"sp_metadata_url"`
+
+	// SsoUrl The IdP's HTTP-Redirect SingleSignOnService.
+	SsoUrl string `json:"sso_url"`
+}
+
+// IdpSAMLCertificate defines model for IdpSAMLCertificate.
+type IdpSAMLCertificate struct {
+	// NotAfter Responses signed with it are refused after this.
+	NotAfter time.Time `json:"not_after"`
+
+	// Sha256 The certificate's SHA-256 fingerprint, hex.
+	Sha256  string `json:"sha256"`
+	Subject string `json:"subject"`
+}
 
 // Import defines model for Import.
 type Import struct {
@@ -9264,6 +9303,9 @@ type UpdateEnterpriseIdentityProvider struct {
 	DisplayName  *string   `json:"display_name,omitempty"`
 	IdleTimeout  *int      `json:"idle_timeout,omitempty"`
 	RequiredAcr  *[]string `json:"required_acr,omitempty"`
+
+	// SamlMetadata For kind saml: new metadata, such as for a new signing certificate. Its entity ID must be the provider's.
+	SamlMetadata *string   `json:"saml_metadata,omitempty"`
 	Scopes       *[]string `json:"scopes,omitempty"`
 	SessionTtl   *int      `json:"session_ttl,omitempty"`
 }

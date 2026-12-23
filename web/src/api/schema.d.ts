@@ -11787,10 +11787,10 @@ export interface components {
             repos: number;
         };
         /**
-         * @description entra pins the provider to one Entra ID tenant: its own issuer, and oid as the subject.
+         * @description entra pins the provider to one Entra ID tenant: its own issuer, and oid as the subject. saml is a SAML 2.0 IdP, set up from its metadata: its issuer is its entity ID.
          * @enum {string}
          */
-        IdpKind: "oidc" | "entra";
+        IdpKind: "oidc" | "entra" | "saml";
         /** @enum {string} */
         ImportSourceKind: "github";
         /**
@@ -12082,24 +12082,51 @@ export interface components {
             disabled: boolean;
             /** @description /login/{slug}. */
             sign_in_path: string;
-            /** @description The redirect URI to register at the provider, under this site. */
+            /** @description The redirect URI to register at the provider, under this site; for kind saml, the assertion consumer service. */
             callback_path: string;
+            saml?: components["schemas"]["IdpSAML"];
         };
         EnterpriseIdentityProviderPage: {
             items: components["schemas"]["EnterpriseIdentityProvider"][];
         };
+        /** @description For kind saml: Hagane as the service provider, and the IdP as its metadata says. */
+        IdpSAML: {
+            /** @description Hagane's entity ID, the audience its assertions must name. */
+            sp_entity_id: string;
+            /** @description Where the IdP posts its Response (HTTP-POST). */
+            acs_url: string;
+            /** @description Hagane's service-provider metadata, to load into the IdP. */
+            sp_metadata_url: string;
+            /** @description The IdP's HTTP-Redirect SingleSignOnService. */
+            sso_url: string;
+            /** @description The certificates the IdP signs with; a response signed with no other is taken. */
+            certificates: components["schemas"]["IdpSAMLCertificate"][];
+        };
+        IdpSAMLCertificate: {
+            subject: string;
+            /**
+             * Format: date-time
+             * @description Responses signed with it are refused after this.
+             */
+            not_after: string;
+            /** @description The certificate's SHA-256 fingerprint, hex. */
+            sha256: string;
+        };
         CreateEnterpriseIdentityProvider: {
             slug: string;
             kind?: components["schemas"]["IdpKind"];
-            /** @description An https URL; not for kind entra, whose issuer follows from its tenant. */
+            /** @description An https URL; not for kind entra, whose issuer follows from its tenant, nor saml, whose is its metadata's entity ID. */
             issuer?: string;
             /** @description For kind entra: the tenant's id, a GUID (not common or organizations). */
             tenant_id?: string;
-            client_id: string;
-            /** @description The ID-token claim that is the subject; sub by default. Not for kind entra (oid). */
+            /** @description Required for kinds oidc and entra; not for saml. */
+            client_id?: string;
+            /** @description The ID-token claim that is the subject; sub by default. Not for kind entra (oid). For kind saml, nameid (the default: a persistent or other non-transient NameID) or an attribute's name. */
             subject_claim?: string;
-            /** @description Must include openid; openid, profile and email by default. */
+            /** @description Must include openid; openid, profile and email by default. Not for kind saml. */
             scopes?: string[];
+            /** @description For kind saml, and required for it: the IdP's metadata XML. It must take AuthnRequests by HTTP-Redirect at an https URL, not want them signed, and name a signing certificate. */
+            saml_metadata?: string;
             display_name?: string;
             auto_provision?: boolean;
             session_ttl?: number;
@@ -12112,6 +12139,8 @@ export interface components {
         UpdateEnterpriseIdentityProvider: {
             client_id?: string;
             scopes?: string[];
+            /** @description For kind saml: new metadata, such as for a new signing certificate. Its entity ID must be the provider's. */
+            saml_metadata?: string;
             display_name?: string;
             auto_provision?: boolean;
             session_ttl?: number;

@@ -12,18 +12,18 @@ func TestEnterpriseSSO(t *testing.T) {
 	h := newHarness(t)
 	alice, bob := h.as(fixture.TokenAlice), h.as(fixture.TokenBob)
 
-	okta := client.CreateEnterpriseIdentityProvider{Slug: "okta", Issuer: ptr("https://acme.okta.example"), ClientId: "hagane",
+	okta := client.CreateEnterpriseIdentityProvider{Slug: "okta", Issuer: ptr("https://acme.okta.example"), ClientId: ptr("hagane"),
 		DisplayName: ptr("Acme SSO"), RequiredAcr: &[]string{"phr"}}
 	c, err := bob.CreateEnterpriseIdentityProviderWithResponse(ctx, "acme", okta)
 	want(t, "a member adds a provider", c, err, 403)
 	c, err = h.as(fixture.TokenAgentBob).CreateEnterpriseIdentityProviderWithResponse(ctx, "acme", okta)
 	want(t, "an agent does", c, err, 403)
 	for what, b := range map[string]client.CreateEnterpriseIdentityProvider{
-		"an http issuer":            {Slug: "x", Issuer: ptr("http://idp.example"), ClientId: "c"},
-		"Entra as plain OIDC":       {Slug: "x", Issuer: ptr("https://login.microsoftonline.com/common/v2.0"), ClientId: "c"},
-		"Entra on /common":          {Slug: "x", Kind: ptr(client.IdpKindEntra), TenantId: ptr("common"), ClientId: "c"},
-		"Entra with its own issuer": {Slug: "x", Kind: ptr(client.IdpKindEntra), TenantId: ptr("0b3f2c1e-1111-4222-8333-444455556666"), Issuer: ptr("https://x.example"), ClientId: "c"},
-		"no openid scope":           {Slug: "x", Issuer: ptr("https://idp.example"), ClientId: "c", Scopes: &[]string{"email"}},
+		"an http issuer":            {Slug: "x", Issuer: ptr("http://idp.example"), ClientId: ptr("c")},
+		"Entra as plain OIDC":       {Slug: "x", Issuer: ptr("https://login.microsoftonline.com/common/v2.0"), ClientId: ptr("c")},
+		"Entra on /common":          {Slug: "x", Kind: ptr(client.IdpKindEntra), TenantId: ptr("common"), ClientId: ptr("c")},
+		"Entra with its own issuer": {Slug: "x", Kind: ptr(client.IdpKindEntra), TenantId: ptr("0b3f2c1e-1111-4222-8333-444455556666"), Issuer: ptr("https://x.example"), ClientId: ptr("c")},
+		"no openid scope":           {Slug: "x", Issuer: ptr("https://idp.example"), ClientId: ptr("c"), Scopes: &[]string{"email"}},
 	} {
 		c, err := alice.CreateEnterpriseIdentityProviderWithResponse(ctx, "acme", b)
 		want(t, what, c, err, 400)
@@ -40,7 +40,7 @@ func TestEnterpriseSSO(t *testing.T) {
 	c, err = alice.CreateEnterpriseIdentityProviderWithResponse(ctx, "acme", okta)
 	want(t, "again", c, err, 409)
 	e, err := alice.CreateEnterpriseIdentityProviderWithResponse(ctx, "acme", client.CreateEnterpriseIdentityProvider{
-		Slug: "entra", Kind: ptr(client.IdpKindEntra), TenantId: ptr("0B3F2C1E-1111-4222-8333-444455556666"), ClientId: "c"})
+		Slug: "entra", Kind: ptr(client.IdpKindEntra), TenantId: ptr("0B3F2C1E-1111-4222-8333-444455556666"), ClientId: ptr("c")})
 	want(t, "an Entra provider", e, err, 201)
 	if e.JSON201.Issuer != "https://login.microsoftonline.com/0b3f2c1e-1111-4222-8333-444455556666/v2.0" || e.JSON201.SubjectClaim != "oid" {
 		t.Fatalf("provider %+v", e.JSON201)

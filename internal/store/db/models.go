@@ -379,6 +379,7 @@ type IdentityProvider struct {
 	TenantID      *string
 	DisplayName   string
 	RequiredAcr   []string
+	SamlMetadata  string
 }
 
 type IdpGroup struct {
@@ -1097,6 +1098,12 @@ type RunnerToken struct {
 	CreatedBy    *uuid.UUID
 	CreatedAt    time.Time
 	ExpiresAt    time.Time
+}
+
+type SamlAssertion struct {
+	ProviderID uuid.UUID
+	IDHash     []byte
+	ExpiresAt  time.Time
 }
 
 type ScimToken struct {

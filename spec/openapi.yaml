@@ -2067,6 +2067,10 @@ components:
       $ref: components/sso.yaml#/EnterpriseIdentityProvider
     EnterpriseIdentityProviderPage:
       $ref: components/sso.yaml#/EnterpriseIdentityProviderPage
+    IdpSAML:
+      $ref: components/sso.yaml#/IdpSAML
+    IdpSAMLCertificate:
+      $ref: components/sso.yaml#/IdpSAMLCertificate
     CreateEnterpriseIdentityProvider:
       $ref: components/sso.yaml#/CreateEnterpriseIdentityProvider
     UpdateEnterpriseIdentityProvider:

@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/hyperspike/hagane/internal/api"
+	"github.com/hyperspike/hagane/internal/login/samlmeta"
 	"github.com/hyperspike/hagane/internal/secrets"
 	"github.com/hyperspike/hagane/internal/store"
 	"github.com/hyperspike/hagane/internal/store/db"
@@ -31,11 +32,69 @@ const (
 )
 
 func idpAPI(r db.EnterpriseIdpsRow) api.EnterpriseIdentityProvider {
-	return api.EnterpriseIdentityProvider{Slug: r.Slug, Kind: api.IdpKind(r.Kind), Issuer: r.Issuer, TenantId: r.TenantID,
+	out := api.EnterpriseIdentityProvider{Slug: r.Slug, Kind: api.IdpKind(r.Kind), Issuer: r.Issuer, TenantId: r.TenantID,
 		ClientId: r.ClientID, SubjectClaim: r.SubjectClaim, Scopes: orEmpty(r.Scopes), DisplayName: r.DisplayName,
 		AutoProvision: r.AutoProvision, SessionTtl: int(r.SessionTtl), IdleTimeout: int(r.IdleTimeout),
 		RequiredAcr: orEmpty(r.RequiredAcr), HasClientSecret: r.HasClientSecret, Disabled: r.Disabled,
 		SignInPath: "/login/" + r.Slug, CallbackPath: "/login/" + r.Slug + "/callback"}
+	if r.Kind == "saml" {
+		_, out.CallbackPath = samlmeta.SPPaths(r.Slug)
+	}
+	return out
+}
+
+// withSAML adds a SAML provider's service provider and metadata to out.
+func (s *Server) withSAML(ctx context.Context, eid uuid.UUID, out *api.EnterpriseIdentityProvider, md map[string]string) error {
+	if out.Kind != api.IdpKindSaml {
+		return nil
+	}
+	if md == nil {
+		rows, err := q(ctx).EnterpriseIdpsSAML(ctx, eid)
+		if err != nil {
+			return internalError(err)
+		}
+		md = map[string]string{}
+		for _, r := range rows {
+			md[r.Slug] = r.Metadata
+		}
+	}
+	entity, acs := samlmeta.SPPaths(out.Slug)
+	out.Saml = api.IdpSAML{SpEntityId: s.baseURL + entity, SpMetadataUrl: s.baseURL + entity, AcsUrl: s.baseURL + acs,
+		Certificates: []api.IdpSAMLCertificate{}}
+	if m, err := samlmeta.Parse([]byte(md[out.Slug])); err == nil {
+		out.Saml.SsoUrl = m.SSOURL
+		for _, c := range m.Certs {
+			d := samlmeta.Describe(c)
+			out.Saml.Certificates = append(out.Saml.Certificates, api.IdpSAMLCertificate{Subject: d.Subject, NotAfter: d.NotAfter, Sha256: d.SHA256})
+		}
+	}
+	return nil
+}
+
+// samlMetadata is the IdP metadata a request gives, checked as sign-in will
+// read it.
+func samlMetadata(md string) (*samlmeta.IdP, error) {
+	m, err := samlmeta.Parse([]byte(md))
+	if err != nil {
+		return nil, invalid("saml_metadata", err.Error())
+	}
+	return m, nil
+}
+
+func (s *Server) setIdpSAML(ctx context.Context, eid uuid.UUID, slug, entityID, md string) error {
+	switch p, err := q(ctx).SetIdpSAML(ctx, db.SetIdpSAMLParams{EnterpriseID: eid, Slug: slug, EntityID: entityID, Metadata: md}); {
+	case err != nil:
+		return internalError(err)
+	case p == "forbidden":
+		return problem(http.StatusForbidden, "forbidden", "Only the enterprise's owners change identity providers.")
+	case p == "not_saml":
+		return invalid("saml_metadata", "only a provider of kind saml has SAML metadata")
+	case p == "other_entity":
+		return invalid("saml_metadata", "the metadata is for entity "+entityID+", not this provider's: a provider's entity ID can't change (its people are subjects of it)")
+	case p != "":
+		return internalError(errors.New("set saml: " + p))
+	}
+	return nil
 }
 
 func enterpriseIdp(ctx context.Context, eid uuid.UUID, slug string) (db.EnterpriseIdpsRow, error) {
@@ -66,8 +125,23 @@ func (s *Server) ListEnterpriseIdentityProviders(ctx context.Context, req api.Li
 		return nil, internalError(err)
 	}
 	page := api.EnterpriseIdentityProviderPage{Items: []api.EnterpriseIdentityProvider{}}
+	var md map[string]string
 	for _, r := range rows {
-		page.Items = append(page.Items, idpAPI(r))
+		out := idpAPI(r)
+		if out.Kind == api.IdpKindSaml && md == nil {
+			sr, err := q(ctx).EnterpriseIdpsSAML(ctx, eid)
+			if err != nil {
+				return nil, internalError(err)
+			}
+			md = map[string]string{}
+			for _, x := range sr {
+				md[x.Slug] = x.Metadata
+			}
+		}
+		if err := s.withSAML(ctx, eid, &out, md); err != nil {
+			return nil, err
+		}
+		page.Items = append(page.Items, out)
 	}
 	return api.ListEnterpriseIdentityProviders200JSONResponse(page), nil
 }
@@ -81,7 +155,11 @@ func (s *Server) GetEnterpriseIdentityProvider(ctx context.Context, req api.GetE
 	if err != nil {
 		return nil, err
 	}
-	return api.GetEnterpriseIdentityProvider200JSONResponse(idpAPI(r)), nil
+	out := idpAPI(r)
+	if err := s.withSAML(ctx, eid, &out, nil); err != nil {
+		return nil, err
+	}
+	return api.GetEnterpriseIdentityProvider200JSONResponse(out), nil
 }
 
 func (s *Server) CreateEnterpriseIdentityProvider(ctx context.Context, req api.CreateEnterpriseIdentityProviderRequestObject) (api.CreateEnterpriseIdentityProviderResponseObject, error) {
@@ -96,7 +174,31 @@ func (s *Server) CreateEnterpriseIdentityProvider(ctx context.Context, req api.C
 	if arg.Kind == "" {
 		arg.Kind = "oidc"
 	}
+	var saml *samlmeta.IdP
+	if arg.Kind != "saml" {
+		if b.ClientId == "" {
+			return nil, invalid("client_id", "an OIDC provider needs Hagane's client id at it")
+		}
+		if b.SamlMetadata != "" {
+			return nil, invalid("saml_metadata", "only a provider of kind saml has SAML metadata")
+		}
+	}
 	switch arg.Kind {
+	case "saml":
+		// The issuer is the entity ID; there's no client, secret or scope.
+		if b.ClientId != "" || b.ClientSecret != "" || b.Scopes != nil || b.TenantId != "" {
+			return nil, invalid("client_id", "a SAML provider has no client id, client secret, scopes or tenant: give its saml_metadata")
+		}
+		if saml, err = samlMetadata(b.SamlMetadata); err != nil {
+			return nil, err
+		}
+		if b.Issuer != "" && b.Issuer != saml.EntityID {
+			return nil, invalid("issuer", "a SAML provider's issuer is its metadata's entity ID, "+saml.EntityID+": leave it out")
+		}
+		arg.Issuer, arg.Scopes = saml.EntityID, []string{}
+		if arg.SubjectClaim == "" {
+			arg.SubjectClaim = "nameid"
+		}
 	case "entra":
 		// What hagane idp add --entra-tenant does: the tenant's own issuer,
 		// and oid, Entra's subject (its sub is pairwise).
@@ -126,8 +228,10 @@ func (s *Server) CreateEnterpriseIdentityProvider(ctx context.Context, req api.C
 	if arg.Scopes == nil {
 		arg.Scopes = []string{"openid", "profile", "email"}
 	}
-	if err := checkScopes(arg.Scopes); err != nil {
-		return nil, err
+	if arg.Kind != "saml" {
+		if err := checkScopes(arg.Scopes); err != nil {
+			return nil, err
+		}
 	}
 	if arg.SessionTtl == 0 {
 		arg.SessionTtl = defaultSessionTTL
@@ -137,6 +241,8 @@ func (s *Server) CreateEnterpriseIdentityProvider(ctx context.Context, req api.C
 	}
 	id, err := q(ctx).CreateIdp(ctx, arg)
 	switch {
+	case store.IsUniqueViolation(err, "") && arg.Kind == "saml":
+		return nil, problem(http.StatusConflict, "already_exists", "That slug, or that entity ID, is already a provider.")
 	case store.IsUniqueViolation(err, ""):
 		return nil, problem(http.StatusConflict, "already_exists", "That slug, or that issuer and client id, is already a provider.")
 	case store.IsCode(err, "23514"):
@@ -151,11 +257,19 @@ func (s *Server) CreateEnterpriseIdentityProvider(ctx context.Context, req api.C
 			return nil, err
 		}
 	}
+	if saml != nil {
+		if err := s.setIdpSAML(ctx, eid, b.Slug, saml.EntityID, b.SamlMetadata); err != nil {
+			return nil, err
+		}
+	}
 	r, err := enterpriseIdp(ctx, eid, b.Slug)
 	if err != nil {
 		return nil, err
 	}
 	out := idpAPI(r)
+	if err := s.withSAML(ctx, eid, &out, nil); err != nil {
+		return nil, err
+	}
 	st := stateFrom(ctx)
 	st.resource, st.detail = "idp:"+id.String(), map[string]any{"provider": out}
 	return api.CreateEnterpriseIdentityProvider201JSONResponse(out), nil
@@ -171,7 +285,23 @@ func (s *Server) UpdateEnterpriseIdentityProvider(ctx context.Context, req api.U
 		return nil, err
 	}
 	was := idpAPI(r)
+	if err := s.withSAML(ctx, eid, &was, nil); err != nil {
+		return nil, err
+	}
 	b := req.Body
+	var saml *samlmeta.IdP
+	if r.Kind == "saml" {
+		if b.ClientId != nil || b.ClientSecret != nil || b.Scopes != nil {
+			return nil, invalid("client_id", "a SAML provider has no client id, client secret or scopes")
+		}
+		if b.SamlMetadata != nil {
+			if saml, err = samlMetadata(*b.SamlMetadata); err != nil {
+				return nil, err
+			}
+		}
+	} else if b.SamlMetadata != nil {
+		return nil, invalid("saml_metadata", "only a provider of kind saml has SAML metadata")
+	}
 	arg := db.UpdateIdpParams{EnterpriseID: eid, Slug: r.Slug, ClientID: r.ClientID, Scopes: r.Scopes, DisplayName: r.DisplayName,
 		AutoProvision: r.AutoProvision, SessionTtl: r.SessionTtl, IdleTimeout: r.IdleTimeout, RequiredAcr: r.RequiredAcr,
 		Disabled: r.Disabled, At: s.now()}
@@ -216,11 +346,19 @@ func (s *Server) UpdateEnterpriseIdentityProvider(ctx context.Context, req api.U
 			return nil, err
 		}
 	}
+	if saml != nil {
+		if err := s.setIdpSAML(ctx, eid, r.Slug, saml.EntityID, *b.SamlMetadata); err != nil {
+			return nil, err
+		}
+	}
 	r, err = enterpriseIdp(ctx, eid, req.Idp)
 	if err != nil {
 		return nil, err
 	}
 	out := idpAPI(r)
+	if err := s.withSAML(ctx, eid, &out, nil); err != nil {
+		return nil, err
+	}
 	st := stateFrom(ctx)
 	st.resource, st.detail = "idp:"+r.ID.String(), map[string]any{"provider": out, "was": was,
 		"secret_changed": b.ClientSecret != nil}

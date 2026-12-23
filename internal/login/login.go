@@ -1,9 +1,12 @@
-// Package login is Hagane's OIDC sign-in for the SPA: the authorization
-// code flow with PKCE, a nonce, and a state bound to the browser. Each
-// enterprise names its identity providers (identity_providers), by slug:
+// Package login is Hagane's OIDC and SAML sign-in for the SPA. OIDC is the
+// authorization code flow with PKCE, a nonce, and a state bound to the
+// browser; SAML is SP-initiated Web Browser SSO (saml.go). Each enterprise
+// names its identity providers (identity_providers), by slug:
 //
 //	GET  /login/{idp}?return_to=/path   start: redirect to the IdP
-//	GET  /login/{idp}/callback          finish: verify, sign in, redirect
+//	GET  /login/{idp}/callback          OIDC: verify, sign in, redirect
+//	POST /login/{idp}/saml/acs          SAML: verify, sign in, redirect
+//	GET  /login/{idp}/saml/metadata     SAML: Hagane's SP metadata
 //	POST /logout                        revoke this browser's session
 //
 // A person is linked to an IdP subject (external_identities) by SCIM or,
@@ -87,6 +90,11 @@ const (
 func (h *Handler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /login/{idp}", h.begin)
 	mux.HandleFunc("GET /login/{idp}/callback", h.callback)
+	// SAML's answer is a cross-site form post by design: no
+	// cross-origin protection here; the state cookie and the signed,
+	// once-only assertion are what make it safe.
+	mux.HandleFunc("POST /login/{idp}/saml/acs", h.samlACS)
+	mux.HandleFunc("GET /login/{idp}/saml/metadata", h.samlMetadata)
 	cop := http.NewCrossOriginProtection()
 	mux.Handle("POST /logout", cop.Handler(http.HandlerFunc(h.logout)))
 }
@@ -139,6 +147,10 @@ func (h *Handler) begin(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if idp.Kind == "saml" {
+		h.samlBegin(w, r, idp)
+		return
+	}
 	p, err := h.provider(h.ctx(r), idp.Issuer)
 	if err != nil {
 		slog.Error("login: discovery", "issuer", idp.Issuer, "err", err)
@@ -186,6 +198,10 @@ func (c claims) verifiedEmail() string {
 func (h *Handler) callback(w http.ResponseWriter, r *http.Request) {
 	idp, ok := h.idp(w, r)
 	if !ok {
+		return
+	}
+	if idp.Kind == "saml" {
+		http.Error(w, "This provider signs in with SAML: its answers go to /login/"+r.PathValue("idp")+"/saml/acs.", http.StatusNotFound)
 		return
 	}
 	ev := event{h: h, r: r, provider: idp.ID, idp: r.PathValue("idp")}
@@ -267,9 +283,24 @@ func (h *Handler) callback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	h.finish(w, r, &ev, idp, st.ReturnTo, profile{subject: subject, login: c.PreferredUsername, name: c.Name,
+		email: c.verifiedEmail(), amr: c.AMR, acr: c.ACR}, http.StatusFound)
+}
+
+// profile is who the provider says signed in, as either protocol says it.
+type profile struct {
+	subject, login, name, email string
+	amr                         []string
+	acr                         string
+}
+
+// finish signs p in, after the provider's answer verified: the session,
+// the email to mail them at, the audit record and the cookie, then back to
+// returnTo.
+func (h *Handler) finish(w http.ResponseWriter, r *http.Request, ev *event, idp db.IdentityProviderRow, returnTo string, p profile, redirect int) {
 	secret := random()
-	res, err := h.q.Login(r.Context(), db.LoginParams{ProviderID: idp.ID, Subject: subject,
-		Login: c.PreferredUsername, DisplayName: c.Name, SecretHash: hash(secret), Amr: nonNil(c.AMR), Acr: c.ACR, At: h.now()})
+	res, err := h.q.Login(r.Context(), db.LoginParams{ProviderID: idp.ID, Subject: p.subject,
+		Login: p.login, DisplayName: p.name, SecretHash: hash(secret), Amr: nonNil(p.amr), Acr: p.acr, At: h.now()})
 	if err != nil {
 		fail(w, err)
 		return
@@ -277,13 +308,13 @@ func (h *Handler) callback(w http.ResponseWriter, r *http.Request) {
 	switch res.Outcome {
 	case "signed_in", "provisioned":
 	case "unknown_user":
-		ev.failed(w, res.Outcome, c.PreferredUsername, "You don't have a Hagane account. Ask an administrator to add you.")
+		ev.failed(w, res.Outcome, p.login, "You don't have a Hagane account. Ask an administrator to add you.")
 		return
 	case "taken_login":
-		ev.failed(w, res.Outcome, c.PreferredUsername, "The name "+c.PreferredUsername+" is taken. Ask an administrator to add you.")
+		ev.failed(w, res.Outcome, p.login, "The name "+p.login+" is taken. Ask an administrator to add you.")
 		return
 	case "invalid_login":
-		ev.failed(w, res.Outcome, c.PreferredUsername, "Your sign-in name can't be a Hagane login. Ask an administrator to add you.")
+		ev.failed(w, res.Outcome, p.login, "Your sign-in name can't be a Hagane login. Ask an administrator to add you.")
 		return
 	default: // disabled
 		ev.login = res.PrincipalLogin
@@ -293,7 +324,7 @@ func (h *Handler) callback(w http.ResponseWriter, r *http.Request) {
 	ev.login, ev.credential = res.PrincipalLogin, res.CredentialID
 	// Where to mail them: kept as of their last sign-in. Without it they are
 	// still signed in.
-	if err := h.q.LoginEmail(r.Context(), db.LoginEmailParams{ProviderID: idp.ID, Subject: subject, Email: c.verifiedEmail()}); err != nil {
+	if err := h.q.LoginEmail(r.Context(), db.LoginEmailParams{ProviderID: idp.ID, Subject: p.subject, Email: p.email}); err != nil {
 		slog.Error("login: email", "idp", ev.idp, "err", err)
 	}
 	if err := ev.record("auth.login", map[string]any{"outcome": res.Outcome}); err != nil {
@@ -302,7 +333,7 @@ func (h *Handler) callback(w http.ResponseWriter, r *http.Request) {
 	}
 	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: secret, Path: "/", Secure: true, HttpOnly: true,
 		SameSite: http.SameSiteLaxMode})
-	http.Redirect(w, r, st.ReturnTo, http.StatusFound)
+	http.Redirect(w, r, returnTo, redirect)
 }
 
 // subjectOf is the person's subject at the IdP: the ID token's sub, or the

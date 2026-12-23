@@ -208,6 +208,43 @@ func (q *Queries) Logout(ctx context.Context, arg LogoutParams) (uuid.UUID, erro
 	return credential_id, err
 }
 
+const sAMLConsume = `-- name: SAMLConsume :one
+SELECT hagane_saml_consume($1::uuid, $2::bytea, $3::timestamptz,
+  $4::timestamptz)::boolean AS fresh
+`
+
+type SAMLConsumeParams struct {
+	ProviderID uuid.UUID
+	IDHash     []byte
+	ExpiresAt  time.Time
+	At         time.Time
+}
+
+// Records an assertion as used: false if it already was.
+func (q *Queries) SAMLConsume(ctx context.Context, arg SAMLConsumeParams) (bool, error) {
+	row := q.db.QueryRow(ctx, sAMLConsume,
+		arg.ProviderID,
+		arg.IDHash,
+		arg.ExpiresAt,
+		arg.At,
+	)
+	var fresh bool
+	err := row.Scan(&fresh)
+	return fresh, err
+}
+
+const sAMLMetadata = `-- name: SAMLMetadata :one
+SELECT coalesce(hagane_saml_metadata($1::text), '')::text AS metadata
+`
+
+// A SAML provider's metadata, for sign-in.
+func (q *Queries) SAMLMetadata(ctx context.Context, slug string) (string, error) {
+	row := q.db.QueryRow(ctx, sAMLMetadata, slug)
+	var metadata string
+	err := row.Scan(&metadata)
+	return metadata, err
+}
+
 const signInProviders = `-- name: SignInProviders :many
 SELECT slug::text AS slug, display_name::text AS display_name FROM hagane_sign_in_providers()
 `

@@ -12,7 +12,7 @@ What Hagane still lacks, and a proposed order for building it. It covers what Gi
 |---|---|---|---|---|
 | **Now** | | | | |
 | 1 | Try what only tests have covered ([below](#built-but-not-tried-for-real)) | Faults here would hit the first users, and it's cheap | S | Not started |
-| 2 | Importers M4: mapping people, whole orgs, syncing, LFS files | Nobody can move an org over without it | M | Being built (00120) |
+| 2 | Importers M4: mapping people, whole orgs, syncing, LFS files | Nobody can move an org over without it | M | Being built (00122) |
 | 3 | forge-operator driver for Hagane | Runners, the cache's settings and agents' sandboxes are set up by hand until then | M | Not found in forge-operator |
 | **Next** | | | | |
 | 4 | Importers M5: GitLab | The second source, agreed 2026-12-23. Internal notes need confidential comments (P3) | M | [Designed](design/importers.md) |
@@ -79,7 +79,7 @@ What Hagane still lacks, and a proposed order for building it. It covers what Gi
 | Emergency override | S | Before a first customer |
 | Backup and restore, full export, clone auditing, SBOM export | M | Before a first customer |
 | Admin impersonation, audited | S | Later |
-| SAML | M | When a customer can't use OIDC |
+| SAML | M | On main (00120, 2026-12-23): SP-initiated sign-in from the IdP's metadata; not encrypted assertions, artifacts, IdP-initiated sign-in or single logout |
 | Audit log as Iceberg tables | M | When a customer's SIEM pulls; streams already push |
 | Crypto-shred of a user's audit trail | S | Later |
 | Customers' own keys (AWS, GCP, Azure KMS) | M | Later; OpenBao works now |
@@ -123,6 +123,6 @@ What Hagane still lacks, and a proposed order for building it. It covers what Gi
 ## To decide
 
 1. **A compatible REST API:** build a subset of Gitea's, or write drivers for the few tools that matter?
-2. **The first customer:** a prospect who needs SAML, GitLab imports or a registry changes this order.
+2. **The first customer:** a prospect who needs GitLab imports or a registry changes this order.
 
 Nested orgs won't be built: teams nest instead (decided 2026-12-23).

@@ -2,7 +2,9 @@
 // Enterprise settings › Sign-in › one identity provider (or a new one).
 // Its kind, issuer and subject claim are fixed once made: the identities
 // linked to it are subjects at that issuer. The client secret goes in and
-// never comes back out.
+// never comes back out. A SAML provider is set up from its IdP's
+// metadata instead: its issuer is the metadata's entity ID, and new
+// metadata (a new signing certificate) can replace it.
 import { computed, reactive, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { api } from "@/api/client";
@@ -42,6 +44,7 @@ const blank = () => ({
   idle_hours: 2,
   required_acr: "",
   disabled: false,
+  saml_metadata: "",
 });
 const form = reactive(blank());
 watch(
@@ -64,10 +67,26 @@ watch(
       idle_hours: p.idle_timeout / 3600,
       required_acr: p.required_acr.join(" "),
       disabled: p.disabled,
+      saml_metadata: "",
     });
   },
   { immediate: true },
 );
+const saml = computed(() => form.kind === "saml");
+// Each kind's own default subject.
+watch(
+  () => form.kind,
+  (k) => {
+    if (!isNew.value) return;
+    if (k === "saml" && form.subject_claim === "sub") form.subject_claim = "nameid";
+    if (k !== "saml" && form.subject_claim === "nameid") form.subject_claim = "sub";
+  },
+);
+async function readMetadata(e: Event) {
+  const f = (e.target as HTMLInputElement).files?.[0];
+  if (f) form.saml_metadata = await f.text();
+}
+const day = (s: string) => new Date(s).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
 const words = (s: string) => s.split(/\s+/).filter(Boolean);
 const busy = ref(false);
 const error = ref("");
@@ -79,8 +98,7 @@ async function save() {
   saved.value = false;
   try {
     const common = {
-      client_id: form.client_id.trim(),
-      scopes: words(form.scopes),
+      ...(saml.value ? {} : { client_id: form.client_id.trim(), scopes: words(form.scopes) }),
       display_name: form.display_name.trim(),
       auto_provision: form.auto_provision,
       session_ttl: Math.round(form.session_hours * 3600),
@@ -95,7 +113,11 @@ async function save() {
             slug: form.slug.trim(),
             kind: form.kind,
             ...common,
-            ...(form.kind === "entra" ? { tenant_id: form.tenant_id.trim() } : { issuer: form.issuer.trim(), subject_claim: form.subject_claim.trim() || "sub" }),
+            ...(form.kind === "entra"
+              ? { tenant_id: form.tenant_id.trim() }
+              : saml.value
+                ? { saml_metadata: form.saml_metadata, subject_claim: form.subject_claim.trim() || "nameid" }
+                : { issuer: form.issuer.trim(), subject_claim: form.subject_claim.trim() || "sub" }),
             ...(form.client_secret ? { client_secret: form.client_secret } : {}),
           },
         }),
@@ -105,11 +127,24 @@ async function save() {
       idp.data = await call(
         api.PATCH("/enterprises/{enterprise}/identity-providers/{idp}", {
           params: { path: { enterprise: slug.value, idp: id.value } },
-          body: { ...common, disabled: form.disabled, ...(form.client_secret ? { client_secret: form.client_secret } : form.clearSecret ? { client_secret: "" } : {}) },
+          body: {
+            ...common,
+            disabled: form.disabled,
+            ...(saml.value
+              ? form.saml_metadata
+                ? { saml_metadata: form.saml_metadata }
+                : {}
+              : form.client_secret
+                ? { client_secret: form.client_secret }
+                : form.clearSecret
+                  ? { client_secret: "" }
+                  : {}),
+          },
         }),
       );
     }
     saved.value = true;
+    form.saml_metadata = "";
   } catch (e) {
     error.value = failure(e);
   } finally {
@@ -138,6 +173,7 @@ const origin = window.location.origin;
             <select id="eid-kind" v-model="form.kind" class="input" :disabled="!isNew">
               <option value="oidc">OpenID Connect</option>
               <option value="entra">Microsoft Entra ID (one tenant)</option>
+              <option value="saml">SAML 2.0</option>
             </select>
           </div>
         </div>
@@ -146,6 +182,23 @@ const origin = window.location.origin;
           <input id="eid-tenant" v-model="form.tenant_id" class="input mono" required :disabled="!isNew" autocomplete="off" spellcheck="false" placeholder="00000000-0000-0000-0000-000000000000" />
           <p class="help small secondary">A tenant's GUID, not common or organizations. The issuer follows from it, and the subject is oid.</p>
         </div>
+        <template v-else-if="saml">
+          <div v-if="!isNew" class="field">
+            <span class="label">Entity ID</span>
+            <p class="mono small">{{ form.issuer }}</p>
+          </div>
+          <div class="field">
+            <label for="eid-md">IdP metadata <span class="muted">{{ isNew ? "(XML)" : "(paste or load new metadata to replace it, such as for a new signing certificate)" }}</span></label>
+            <textarea id="eid-md" v-model="form.saml_metadata" class="input mono md" :required="isNew" maxlength="200000" spellcheck="false" placeholder="<EntityDescriptor …>"></textarea>
+            <input type="file" accept=".xml,application/samlmetadata+xml,text/xml" class="small" aria-label="Load the metadata from a file" @change="readMetadata" />
+            <p class="help small secondary">It must send sign-ins by HTTP-Redirect to an https URL and name the certificate it signs with. Hagane doesn't sign its requests.</p>
+          </div>
+          <div class="field">
+            <label for="eid-sub">Subject</label>
+            <input id="eid-sub" v-model="form.subject_claim" class="input mono narrow" maxlength="100" :disabled="!isNew" autocomplete="off" spellcheck="false" />
+            <p class="help small secondary">nameid for the assertion's NameID (persistent, not transient), or the name of the attribute that is the person's ID, as SCIM provisions it.</p>
+          </div>
+        </template>
         <div v-else class="two">
           <div class="field">
             <label for="eid-issuer">Issuer</label>
@@ -157,7 +210,7 @@ const origin = window.location.origin;
           </div>
         </div>
         <p v-if="!isNew" class="help small secondary">Its kind, issuer and subject claim can't change: the identities linked to it are subjects at that issuer.</p>
-        <div class="two">
+        <div v-if="!saml" class="two">
           <div class="field">
             <label for="eid-client">Client ID</label>
             <input id="eid-client" v-model="form.client_id" class="input mono" required maxlength="500" autocomplete="off" spellcheck="false" />
@@ -168,15 +221,30 @@ const origin = window.location.origin;
             <label v-if="!isNew && idp.data?.has_client_secret" class="choice small"><input v-model="form.clearSecret" type="checkbox" /> Remove the secret</label>
           </div>
         </div>
-        <p v-if="!isNew && idp.data" class="small">
+        <p v-if="!isNew && idp.data && !saml" class="small">
           Register <span class="mono">{{ origin }}{{ idp.data.callback_path }}</span> as the redirect URI at the provider.
         </p>
+        <div v-if="!isNew && idp.data?.saml" class="sp small">
+          <p>At the IdP, add Hagane as a service provider from its metadata, <a :href="idp.data.saml.sp_metadata_url" class="mono">{{ idp.data.saml.sp_metadata_url }}</a>, or by hand:</p>
+          <dl>
+            <dt>Entity ID (audience)</dt>
+            <dd class="mono">{{ idp.data.saml.sp_entity_id }}</dd>
+            <dt>Assertion consumer service (HTTP-POST)</dt>
+            <dd class="mono">{{ idp.data.saml.acs_url }}</dd>
+            <dt>Its sign-in URL</dt>
+            <dd class="mono">{{ idp.data.saml.sso_url || "(the metadata doesn't read)" }}</dd>
+            <dt>Signing certificates</dt>
+            <dd v-for="c in idp.data.saml.certificates" :key="c.sha256">
+              {{ c.subject }}, until {{ day(c.not_after) }}<br /><span class="mono secondary fp">SHA-256 {{ c.sha256 }}</span>
+            </dd>
+          </dl>
+        </div>
         <div class="two">
           <div class="field">
             <label for="eid-name">Button label</label>
             <input id="eid-name" v-model="form.display_name" class="input" maxlength="100" placeholder="Sign in with Okta" />
           </div>
-          <div class="field">
+          <div v-if="!saml" class="field">
             <label for="eid-scopes">Scopes</label>
             <input id="eid-scopes" v-model="form.scopes" class="input mono" autocomplete="off" spellcheck="false" />
             <p class="help small secondary">Separated by spaces; must include openid.</p>
@@ -192,7 +260,7 @@ const origin = window.location.origin;
             <input id="eid-idle" v-model.number="form.idle_hours" type="number" min="0.25" max="720" step="0.25" class="input" />
           </div>
           <div class="field">
-            <label for="eid-acr">Required ACR <span class="muted">(optional)</span></label>
+            <label for="eid-acr">{{ saml ? "Required authentication context" : "Required ACR" }} <span class="muted">(optional)</span></label>
             <input id="eid-acr" v-model="form.required_acr" class="input mono" autocomplete="off" spellcheck="false" placeholder="phr" />
           </div>
         </div>
@@ -248,6 +316,49 @@ const origin = window.location.origin;
   display: grid;
   grid-template-columns: 1fr 1fr 1fr;
   gap: var(--space-3);
+}
+
+.md {
+  min-height: 8rem;
+  font-size: var(--font-size-sm);
+}
+
+.narrow {
+  max-width: 260px;
+}
+
+.label {
+  font-weight: 600;
+}
+
+.field > p {
+  margin: 0;
+}
+
+.sp p {
+  margin: 0 0 var(--space-2);
+}
+
+.sp dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--space-1) var(--space-3);
+  margin: 0;
+}
+
+.sp dt {
+  grid-column: 1;
+  color: var(--color-text-secondary);
+}
+
+.sp dd {
+  grid-column: 2;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.fp {
+  font-size: var(--font-size-sm);
 }
 
 .choice {

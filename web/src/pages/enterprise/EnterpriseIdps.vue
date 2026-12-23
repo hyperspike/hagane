@@ -48,6 +48,7 @@ async function setSso() {
   }
 }
 const origin = window.location.origin;
+const kinds: Record<string, string> = { oidc: "OIDC", entra: "Entra ID", saml: "SAML" };
 </script>
 
 <template>
@@ -55,7 +56,7 @@ const origin = window.location.origin;
     <div class="head">
       <div>
         <h2 class="h">Sign-in</h2>
-        <p class="secondary small intro">The OpenID Connect providers people sign in with. An organization can require one of them of its members.</p>
+        <p class="secondary small intro">The OpenID Connect and SAML providers people sign in with. An organization can require one of them of its members.</p>
       </div>
       <RouterLink v-if="write" :to="link()" class="btn btn-primary"><Icon name="plus" />New provider</RouterLink>
     </div>
@@ -71,7 +72,7 @@ const origin = window.location.origin;
           <div class="grow">
             <p>
               <RouterLink :to="link(p.slug)" class="strong">{{ p.display_name || p.slug }}</RouterLink>
-              {{ " " }}<span class="mono small secondary">{{ p.slug }}</span>{{ " " }}<span class="tag tag-outline">{{ p.kind === "entra" ? "Entra ID" : "OIDC" }}</span
+              {{ " " }}<span class="mono small secondary">{{ p.slug }}</span>{{ " " }}<span class="tag tag-outline">{{ kinds[p.kind] ?? p.kind }}</span
               >{{ " " }}<span v-if="p.disabled" class="tag tag-outline muted">Disabled</span>
             </p>
             <p class="small secondary mono ellipsis">{{ p.issuer }}</p>

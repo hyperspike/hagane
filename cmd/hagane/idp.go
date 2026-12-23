@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/hyperspike/hagane/internal/login/samlmeta"
 	"github.com/hyperspike/hagane/internal/secrets"
 )
 
@@ -31,18 +32,34 @@ func idpAdd(ctx context.Context, args []string) error {
 	claim := fs.String("subject-claim", "sub", "the ID-token claim that is the person's subject (not with --entra-tenant)")
 	autoProvision := fs.Bool("auto-provision", false, "create a user on an unknown subject's first sign-in")
 	name := fs.String("name", "", `what the sign-in button says, such as "Acme SSO" (default: the slug)`)
-	usage := errors.New("usage: hagane idp add <slug> --enterprise <slug> (--entra-tenant <id> | --issuer <url> [--subject-claim <claim>]) --client-id <id> [--client-secret-file <file>] [--name <name>] [--auto-provision]")
+	samlFile := fs.String("saml-metadata-file", "", "a SAML IdP's metadata XML: a SAML provider, whose issuer is its entity ID (not with --issuer, --entra-tenant, --client-id or --client-secret-file)")
+	usage := errors.New("usage: hagane idp add <slug> --enterprise <slug> ((--entra-tenant <id> | --issuer <url> [--subject-claim <claim>]) --client-id <id> [--client-secret-file <file>] | --saml-metadata-file <file> [--subject-claim nameid|<attribute>]) [--name <name>] [--auto-provision]")
 	if len(args) == 0 || strings.HasPrefix(args[0], "-") {
 		return usage
 	}
 	slug := args[0]
-	if err := fs.Parse(args[1:]); err != nil || fs.NArg() != 0 || *enterprise == "" || *clientID == "" {
+	if err := fs.Parse(args[1:]); err != nil || fs.NArg() != 0 || *enterprise == "" || (*clientID == "" && *samlFile == "") {
 		return usage
 	}
 	set := map[string]bool{}
 	fs.Visit(func(f *flag.Flag) { set[f.Name] = true })
-	kind, tenant := "oidc", ""
+	kind, tenant, metadata := "oidc", "", ""
 	switch {
+	case *samlFile != "" && (set["issuer"] || set["entra-tenant"] || set["client-id"] || set["client-secret-file"]):
+		return errors.New("--saml-metadata-file sets the issuer (its entity ID), and a SAML provider has no client: leave out --issuer, --entra-tenant, --client-id and --client-secret-file")
+	case *samlFile != "":
+		b, err := os.ReadFile(*samlFile)
+		if err != nil {
+			return err
+		}
+		m, err := samlmeta.Parse(b)
+		if err != nil {
+			return err
+		}
+		kind, metadata, *iss = "saml", string(b), m.EntityID
+		if !set["subject-claim"] {
+			*claim = "nameid"
+		}
 	case *entra != "" && (set["issuer"] || set["subject-claim"]):
 		return errors.New("--entra-tenant sets the issuer and subject claim; leave out --issuer and --subject-claim")
 	case *entra != "":
@@ -79,11 +96,15 @@ func idpAdd(ctx context.Context, args []string) error {
 	defer pool.Close()
 	return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 		var id, ent string
+		scopes := []string{"openid", "profile", "email"}
+		if kind == "saml" {
+			scopes = []string{}
+		}
 		err := tx.QueryRow(ctx, `INSERT INTO identity_providers (enterprise_id, slug, issuer, client_id,
-				auto_provision, subject_claim, kind, tenant_id, display_name)
-			SELECT e.id, $2, $3, $4, $5, $6, $7, nullif($8, ''), $9 FROM enterprises e WHERE lower(e.slug) = lower($1)
+				auto_provision, subject_claim, kind, tenant_id, display_name, saml_metadata, scopes)
+			SELECT e.id, $2, $3, $4, $5, $6, $7, nullif($8, ''), $9, $10, $11 FROM enterprises e WHERE lower(e.slug) = lower($1)
 			RETURNING id::text, enterprise_id::text`,
-			*enterprise, slug, *iss, *clientID, *autoProvision, *claim, kind, tenant, *name).Scan(&id, &ent)
+			*enterprise, slug, *iss, *clientID, *autoProvision, *claim, kind, tenant, *name, metadata, scopes).Scan(&id, &ent)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return fmt.Errorf("no enterprise %q", *enterprise)
 		}
@@ -105,8 +126,15 @@ func idpAdd(ctx context.Context, args []string) error {
 			ent, id, slug, kind, *iss, *claim, *name); err != nil {
 			return err
 		}
-		fmt.Printf("Added %s (%s, issuer %s, subject %s).\nSign-in: %s/login/%s\nRedirect URI to register at the IdP: %s/login/%s/callback\n",
-			slug, kind, *iss, *claim, baseURL(listenAddr()), slug, baseURL(listenAddr()), slug)
+		base := baseURL(listenAddr())
+		fmt.Printf("Added %s (%s, issuer %s, subject %s).\nSign-in: %s/login/%s\n", slug, kind, *iss, *claim, base, slug)
+		if kind == "saml" {
+			entity, acs := samlmeta.SPPaths(slug)
+			fmt.Printf("At the IdP, add Hagane as a service provider from its metadata, %s%s:\nits entity ID is that URL, and its assertion consumer service (HTTP-POST) is %s%s\n",
+				base, entity, base, acs)
+			return nil
+		}
+		fmt.Printf("Redirect URI to register at the IdP: %s/login/%s/callback\n", base, slug)
 		return nil
 	})
 }

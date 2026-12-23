@@ -1,8 +1,8 @@
 IdpKind:
   type: string
-  enum: [oidc, entra]
-  x-enum-varnames: [IdpKindOidc, IdpKindEntra]
-  description: 'entra pins the provider to one Entra ID tenant: its own issuer, and oid as the subject.'
+  enum: [oidc, entra, saml]
+  x-enum-varnames: [IdpKindOidc, IdpKindEntra, IdpKindSaml]
+  description: 'entra pins the provider to one Entra ID tenant: its own issuer, and oid as the subject. saml is a SAML 2.0 IdP, set up from its metadata: its issuer is its entity ID.'
 EnterpriseIdentityProvider:
   type: object
   required: [slug, kind, issuer, client_id, subject_claim, scopes, display_name, auto_provision, session_ttl,
@@ -26,7 +26,28 @@ EnterpriseIdentityProvider:
     has_client_secret: {type: boolean, description: 'Whether it has a client secret. The secret is write-only: it is sealed in the secret store and never read back.'}
     disabled: {type: boolean, description: 'Nobody signs in with it, and its sessions stop working.'}
     sign_in_path: {type: string, description: '/login/{slug}.'}
-    callback_path: {type: string, description: 'The redirect URI to register at the provider, under this site.'}
+    callback_path: {type: string, description: 'The redirect URI to register at the provider, under this site; for kind saml, the assertion consumer service.'}
+    saml: {$ref: '../openapi.yaml#/components/schemas/IdpSAML'}
+IdpSAML:
+  type: object
+  description: 'For kind saml: Hagane as the service provider, and the IdP as its metadata says.'
+  required: [sp_entity_id, acs_url, sp_metadata_url, sso_url, certificates]
+  properties:
+    sp_entity_id: {type: string, description: 'Hagane''s entity ID, the audience its assertions must name.'}
+    acs_url: {type: string, description: 'Where the IdP posts its Response (HTTP-POST).'}
+    sp_metadata_url: {type: string, description: 'Hagane''s service-provider metadata, to load into the IdP.'}
+    sso_url: {type: string, description: 'The IdP''s HTTP-Redirect SingleSignOnService.'}
+    certificates:
+      type: array
+      description: 'The certificates the IdP signs with; a response signed with no other is taken.'
+      items: {$ref: '../openapi.yaml#/components/schemas/IdpSAMLCertificate'}
+IdpSAMLCertificate:
+  type: object
+  required: [subject, not_after, sha256]
+  properties:
+    subject: {type: string}
+    not_after: {type: string, format: date-time, description: 'Responses signed with it are refused after this.'}
+    sha256: {type: string, description: 'The certificate''s SHA-256 fingerprint, hex.'}
 EnterpriseIdentityProviderPage:
   type: object
   required: [items]
@@ -36,15 +57,16 @@ EnterpriseIdentityProviderPage:
       items: {$ref: '../openapi.yaml#/components/schemas/EnterpriseIdentityProvider'}
 CreateEnterpriseIdentityProvider:
   type: object
-  required: [slug, client_id]
+  required: [slug]
   properties:
     slug: {type: string, pattern: '^[a-z0-9][a-z0-9-]{0,62}$'}
     kind: {$ref: '../openapi.yaml#/components/schemas/IdpKind'}
-    issuer: {type: string, maxLength: 500, description: 'An https URL; not for kind entra, whose issuer follows from its tenant.'}
+    issuer: {type: string, maxLength: 500, description: 'An https URL; not for kind entra, whose issuer follows from its tenant, nor saml, whose is its metadata''s entity ID.'}
     tenant_id: {type: string, description: 'For kind entra: the tenant''s id, a GUID (not common or organizations).'}
-    client_id: {type: string, minLength: 1, maxLength: 500}
-    subject_claim: {type: string, maxLength: 100, description: 'The ID-token claim that is the subject; sub by default. Not for kind entra (oid).'}
-    scopes: {type: array, maxItems: 20, items: {type: string, maxLength: 100}, description: 'Must include openid; openid, profile and email by default.'}
+    client_id: {type: string, maxLength: 500, description: 'Required for kinds oidc and entra; not for saml.'}
+    subject_claim: {type: string, maxLength: 100, description: 'The ID-token claim that is the subject; sub by default. Not for kind entra (oid). For kind saml, nameid (the default: a persistent or other non-transient NameID) or an attribute''s name.'}
+    scopes: {type: array, maxItems: 20, items: {type: string, maxLength: 100}, description: 'Must include openid; openid, profile and email by default. Not for kind saml.'}
+    saml_metadata: {type: string, maxLength: 200000, description: 'For kind saml, and required for it: the IdP''s metadata XML. It must take AuthnRequests by HTTP-Redirect at an https URL, not want them signed, and name a signing certificate.'}
     display_name: {type: string, maxLength: 100}
     auto_provision: {type: boolean}
     session_ttl: {type: integer, minimum: 300, maximum: 2592000}
@@ -62,6 +84,7 @@ UpdateEnterpriseIdentityProvider:
   properties:
     client_id: {type: string, minLength: 1, maxLength: 500, x-go-type-skip-optional-pointer: false}
     scopes: {type: array, maxItems: 20, items: {type: string, maxLength: 100}, x-go-type-skip-optional-pointer: false}
+    saml_metadata: {type: string, maxLength: 200000, description: 'For kind saml: new metadata, such as for a new signing certificate. Its entity ID must be the provider''s.', x-go-type-skip-optional-pointer: false}
     display_name: {type: string, maxLength: 100, x-go-type-skip-optional-pointer: false}
     auto_provision: {type: boolean, x-go-type-skip-optional-pointer: false}
     session_ttl: {type: integer, minimum: 300, maximum: 2592000, x-go-type-skip-optional-pointer: false}

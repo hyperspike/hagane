@@ -39,7 +39,7 @@ func TestSealedSecrets(t *testing.T) {
 
 	// A provider with a client secret, through the API.
 	c, err := alice.CreateEnterpriseIdentityProviderWithResponse(ctx, "acme", client.CreateEnterpriseIdentityProvider{
-		Slug: "okta", Issuer: ptr("https://acme.okta.example"), ClientId: "hagane", ClientSecret: ptr("okta-s3cret")})
+		Slug: "okta", Issuer: ptr("https://acme.okta.example"), ClientId: ptr("hagane"), ClientSecret: ptr("okta-s3cret")})
 	want(t, "add okta with a secret", c, err, 201)
 	if !c.JSON201.HasClientSecret || strings.Contains(string(c.Body), "okta-s3cret") {
 		t.Fatalf("provider %s", c.Body)

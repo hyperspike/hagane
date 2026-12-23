@@ -24009,10 +24009,12 @@ components:
       enum:
         - oidc
         - entra
+        - saml
       x-enum-varnames:
         - IdpKindOidc
         - IdpKindEntra
-      description: 'entra pins the provider to one Entra ID tenant: its own issuer, and oid as the subject.'
+        - IdpKindSaml
+      description: 'entra pins the provider to one Entra ID tenant: its own issuer, and oid as the subject. saml is a SAML 2.0 IdP, set up from its metadata: its issuer is its entity ID.'
     ImportSourceKind:
       type: string
       enum:
@@ -24762,7 +24764,9 @@ components:
           description: /login/{slug}.
         callback_path:
           type: string
-          description: The redirect URI to register at the provider, under this site.
+          description: The redirect URI to register at the provider, under this site; for kind saml, the assertion consumer service.
+        saml:
+          $ref: '#/components/schemas/IdpSAML'
     EnterpriseIdentityProviderPage:
       type: object
       required:
@@ -24772,11 +24776,53 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/EnterpriseIdentityProvider'
+    IdpSAML:
+      type: object
+      description: 'For kind saml: Hagane as the service provider, and the IdP as its metadata says.'
+      required:
+        - sp_entity_id
+        - acs_url
+        - sp_metadata_url
+        - sso_url
+        - certificates
+      properties:
+        sp_entity_id:
+          type: string
+          description: Hagane's entity ID, the audience its assertions must name.
+        acs_url:
+          type: string
+          description: Where the IdP posts its Response (HTTP-POST).
+        sp_metadata_url:
+          type: string
+          description: Hagane's service-provider metadata, to load into the IdP.
+        sso_url:
+          type: string
+          description: The IdP's HTTP-Redirect SingleSignOnService.
+        certificates:
+          type: array
+          description: The certificates the IdP signs with; a response signed with no other is taken.
+          items:
+            $ref: '#/components/schemas/IdpSAMLCertificate'
+    IdpSAMLCertificate:
+      type: object
+      required:
+        - subject
+        - not_after
+        - sha256
+      properties:
+        subject:
+          type: string
+        not_after:
+          type: string
+          format: date-time
+          description: Responses signed with it are refused after this.
+        sha256:
+          type: string
+          description: The certificate's SHA-256 fingerprint, hex.
     CreateEnterpriseIdentityProvider:
       type: object
       required:
         - slug
-        - client_id
       properties:
         slug:
           type: string
@@ -24786,25 +24832,29 @@ components:
         issuer:
           type: string
           maxLength: 500
-          description: An https URL; not for kind entra, whose issuer follows from its tenant.
+          description: An https URL; not for kind entra, whose issuer follows from its tenant, nor saml, whose is its metadata's entity ID.
         tenant_id:
           type: string
           description: 'For kind entra: the tenant''s id, a GUID (not common or organizations).'
         client_id:
           type: string
-          minLength: 1
           maxLength: 500
+          description: Required for kinds oidc and entra; not for saml.
         subject_claim:
           type: string
           maxLength: 100
-          description: The ID-token claim that is the subject; sub by default. Not for kind entra (oid).
+          description: 'The ID-token claim that is the subject; sub by default. Not for kind entra (oid). For kind saml, nameid (the default: a persistent or other non-transient NameID) or an attribute''s name.'
         scopes:
           type: array
           maxItems: 20
           items:
             type: string
             maxLength: 100
-          description: Must include openid; openid, profile and email by default.
+          description: Must include openid; openid, profile and email by default. Not for kind saml.
+        saml_metadata:
+          type: string
+          maxLength: 200000
+          description: 'For kind saml, and required for it: the IdP''s metadata XML. It must take AuthnRequests by HTTP-Redirect at an https URL, not want them signed, and name a signing certificate.'
         display_name:
           type: string
           maxLength: 100
@@ -24846,6 +24896,11 @@ components:
           items:
             type: string
             maxLength: 100
+          x-go-type-skip-optional-pointer: false
+        saml_metadata:
+          type: string
+          maxLength: 200000
+          description: 'For kind saml: new metadata, such as for a new signing certificate. Its entity ID must be the provider''s.'
           x-go-type-skip-optional-pointer: false
         display_name:
           type: string
