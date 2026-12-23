@@ -16,7 +16,7 @@ const addCommitKey = `-- name: AddCommitKey :one
 INSERT INTO commit_signing_keys (enterprise_id, principal_id, kind, title, public_key, fingerprint, key_ids, emails, created_at)
 VALUES (hagane_current_enterprise(), hagane_current_principal(), $1, $2, $3,
   $4, $5::text[], $6::text[], $7)
-RETURNING id, kind, title, fingerprint, emails, created_at
+RETURNING id, kind, title, public_key, fingerprint, emails, created_at
 `
 
 type AddCommitKeyParams struct {
@@ -33,6 +33,7 @@ type AddCommitKeyRow struct {
 	ID          uuid.UUID
 	Kind        string
 	Title       string
+	PublicKey   string
 	Fingerprint string
 	Emails      []string
 	CreatedAt   time.Time
@@ -53,6 +54,7 @@ func (q *Queries) AddCommitKey(ctx context.Context, arg AddCommitKeyParams) (Add
 		&i.ID,
 		&i.Kind,
 		&i.Title,
+		&i.PublicKey,
 		&i.Fingerprint,
 		&i.Emails,
 		&i.CreatedAt,
@@ -168,7 +170,7 @@ func (q *Queries) GitdbCommitKeysFor(ctx context.Context, arg GitdbCommitKeysFor
 }
 
 const listMyCommitKeys = `-- name: ListMyCommitKeys :many
-SELECT id, kind, title, fingerprint, emails, created_at FROM commit_signing_keys
+SELECT id, kind, title, public_key, fingerprint, emails, created_at FROM commit_signing_keys
 WHERE principal_id = hagane_current_principal() AND deleted_at IS NULL
 ORDER BY created_at, id
 `
@@ -177,6 +179,7 @@ type ListMyCommitKeysRow struct {
 	ID          uuid.UUID
 	Kind        string
 	Title       string
+	PublicKey   string
 	Fingerprint string
 	Emails      []string
 	CreatedAt   time.Time
@@ -195,6 +198,7 @@ func (q *Queries) ListMyCommitKeys(ctx context.Context) ([]ListMyCommitKeysRow, 
 			&i.ID,
 			&i.Kind,
 			&i.Title,
+			&i.PublicKey,
 			&i.Fingerprint,
 			&i.Emails,
 			&i.CreatedAt,
@@ -207,6 +211,18 @@ func (q *Queries) ListMyCommitKeys(ctx context.Context) ([]ListMyCommitKeysRow, 
 		return nil, err
 	}
 	return items, nil
+}
+
+const myCommitEmails = `-- name: MyCommitEmails :one
+SELECT hagane_my_commit_emails()::text[] AS emails
+`
+
+// The emails the request's own commits verify by.
+func (q *Queries) MyCommitEmails(ctx context.Context) ([]string, error) {
+	row := q.db.QueryRow(ctx, myCommitEmails)
+	var emails []string
+	err := row.Scan(&emails)
+	return emails, err
 }
 
 const removeCommitKey = `-- name: RemoveCommitKey :execrows

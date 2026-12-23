@@ -6,6 +6,8 @@ export const reasonWords: Record<CommitVerification["reason"], string> = {
   unsigned: "Not signed.",
   unknown_key: "Signed with a key no one in the enterprise has added.",
   bad_signature: "The signature doesn't match the commit.",
+  expired_key: "Signed with an OpenPGP key that has since expired. Hagane checks a key as it is now, so extending the key's expiry and adding it again verifies the commit.",
+  revoked_key: "Signed with an OpenPGP key that has since been revoked.",
   unverified_email: "Signed with a key whose owner doesn't have the committer's email.",
   unsupported: "Signed with an X.509 certificate, which Hagane doesn't check.",
   malformed: "The signature can't be read.",

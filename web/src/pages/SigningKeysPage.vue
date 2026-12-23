@@ -1,17 +1,19 @@
 <script setup lang="ts">
-// Your SSH and GPG keys: the SSH keys you clone and push with, and the
-// signing keys, SSH and OpenPGP, your commits' signatures verify with. A
-// commit shows as Verified when it's signed with one of them and its
-// committer's email is one of yours.
-import { ref } from "vue";
+// Your SSH and GPG keys: the SSH keys you clone and push with, the GPG
+// keys and SSH signing keys your commits' signatures verify with, and the
+// emails they verify by. A commit shows as Verified when it's signed with
+// one of your keys and its committer's email is one of yours.
+import { computed, ref } from "vue";
 import { api } from "@/api/client";
 import ErrorState from "@/components/ErrorState.vue";
+import GPGKeysPanel from "@/components/GPGKeysPanel.vue";
 import Icon from "@/components/Icon.vue";
 import Loading from "@/components/Loading.vue";
 import RelTime from "@/components/RelTime.vue";
 import SSHKeysPanel from "@/components/SSHKeysPanel.vue";
 import { call, useLoad } from "@/lib/load";
 import { done, failure } from "@/lib/mutate";
+import { keyKind } from "@/lib/gpg";
 import { session } from "@/lib/session";
 
 const round = ref(0);
@@ -22,7 +24,16 @@ const key = ref("");
 const busy = ref(false);
 const error = ref("");
 const removing = ref("");
-const guess = (k: string) => (k.trim().startsWith("-----BEGIN PGP") ? "An OpenPGP key" : /^(ssh-|ecdsa-|sk-)/.test(k.trim()) ? "An SSH key" : "");
+const gpgKeys = computed(() => keys.data?.items.filter((k) => k.kind === "gpg") ?? []);
+const sshKeys = computed(() => keys.data?.items.filter((k) => k.kind === "ssh") ?? []);
+const refusal = computed(() => {
+  const k = keyKind(key.value);
+  return k === "gpg" || k === "gpg-private"
+    ? "That's a GPG key: add it under GPG keys."
+    : k === "ssh-private"
+      ? "That's a private key. Give the public one, from the .pub file."
+      : "";
+});
 async function add() {
   busy.value = true;
   error.value = "";
@@ -56,65 +67,77 @@ async function remove(id: string) {
 <template>
   <div class="container page narrow stack">
     <h1 class="h1">SSH and GPG keys</h1>
-    <p class="secondary intro">SSH keys clone and push over SSH as you. Signing keys make the commits you sign show as <strong>Verified</strong>.</p>
+    <p class="secondary intro">
+      SSH keys clone and push over SSH as you. GPG keys and SSH signing keys make the commits you sign show as <strong>Verified</strong>.
+    </p>
+    <p v-if="keys.data && keys.data.commit_emails.length" class="small secondary intro">
+      A signed commit verifies when its committer email is one of yours:
+      <template v-for="(e, i) in keys.data.commit_emails" :key="e"><span v-if="i">, </span><strong class="mono">{{ e }}</strong></template>.
+    </p>
+    <p v-else-if="keys.data" class="small text-attention intro" role="note">
+      <Icon name="alert" :size="12" /> Your identity provider hasn't given Hagane an email of yours, so no commit you sign verifies yet.
+    </p>
     <SSHKeysPanel @signing="round++" />
-    <section class="box" aria-labelledby="sk-h">
-      <header class="box-header head">
-        <h2 id="sk-h" class="h">Signing keys</h2>
-        <button v-if="!adding" type="button" class="btn btn-small btn-primary" @click="adding = true">Add a signing key</button>
-      </header>
-      <form v-if="adding" class="pad stack-sm note" aria-label="Add a signing key" @submit.prevent="add">
-        <div class="field">
-          <label for="sk-title">Title <span class="muted">(optional)</span></label>
-          <input id="sk-title" v-model="title" class="input" maxlength="255" placeholder="Work laptop" />
-        </div>
-        <div class="field">
-          <label for="sk-key">Public key</label>
-          <textarea
-            id="sk-key"
-            v-model="key"
-            class="input mono"
-            rows="6"
-            required
-            spellcheck="false"
-            autocomplete="off"
-            placeholder="ssh-ed25519 AAAA… or -----BEGIN PGP PUBLIC KEY BLOCK-----"
-          />
-          <p class="help small secondary">{{ guess(key) || "An SSH public key, or an armored OpenPGP public key. Never the private key." }}</p>
-        </div>
-        <div class="form-actions">
-          <button type="submit" class="btn btn-primary" :disabled="busy || !key.trim()">Add key</button>
-          <button type="button" class="btn" @click="adding = false">Cancel</button>
-        </div>
-      </form>
-      <p v-if="error" class="text-danger pad err" role="alert">{{ error }}</p>
-      <ErrorState v-if="keys.error" :error="keys.error" />
-      <Loading v-else-if="!keys.data" />
-      <p v-else-if="!keys.data.items.length" class="box-empty">No signing keys yet.</p>
-      <ul v-else class="list">
-        <li v-for="k in keys.data.items" :key="k.id" class="box-row row key">
-          <Icon name="key" class="muted" />
-          <div class="grow">
-            <p>
-              <strong>{{ k.title || (k.kind === "gpg" ? "OpenPGP key" : "SSH key") }}</strong>
-              <span class="tag tag-outline">{{ k.kind === "gpg" ? "OpenPGP" : "SSH" }}</span>
-            </p>
-            <p class="small mono secondary fp">{{ k.fingerprint }}</p>
-            <p class="small secondary">
-              Added <RelTime :at="k.created_at" /><template v-if="k.emails.length"> · the key names {{ k.emails.join(", ") }}</template>
+    <ErrorState v-if="keys.error" :error="keys.error" />
+    <Loading v-else-if="!keys.data" />
+    <template v-else>
+      <GPGKeysPanel :keys="gpgKeys" :emails="keys.data.commit_emails" @changed="round++" />
+      <section class="box" aria-labelledby="sk-h">
+        <header class="box-header head">
+          <h2 id="sk-h" class="h">SSH signing keys</h2>
+          <button v-if="!adding" type="button" class="btn btn-small btn-primary" @click="adding = true">Add an SSH signing key</button>
+        </header>
+        <form v-if="adding" class="pad stack-sm note" aria-label="Add an SSH signing key" @submit.prevent="add">
+          <div class="field">
+            <label for="sk-title">Title <span class="muted">(optional)</span></label>
+            <input id="sk-title" v-model="title" class="input" maxlength="255" placeholder="Work laptop" />
+          </div>
+          <div class="field">
+            <label for="sk-key">Public key</label>
+            <textarea
+              id="sk-key"
+              v-model="key"
+              class="input mono"
+              rows="3"
+              required
+              spellcheck="false"
+              autocomplete="off"
+              placeholder="ssh-ed25519 AAAA…"
+              :aria-invalid="refusal ? 'true' : undefined"
+              aria-describedby="sk-key-help"
+            />
+            <p id="sk-key-help" class="help small" :class="refusal ? 'text-danger' : 'secondary'">
+              {{ refusal || "An SSH public key, as git's user.signingkey names it with gpg.format ssh. Never the private key." }}
             </p>
           </div>
-          <button v-if="removing !== k.id" type="button" class="btn btn-small" :aria-label="`Delete ${k.title || k.fingerprint}`" @click="removing = k.id">Delete</button>
-          <span v-else class="field-row">
-            <button type="button" class="btn btn-small btn-danger" :disabled="busy" @click="remove(k.id)">Delete key</button>
-            <button type="button" class="btn btn-small" @click="removing = ''">Cancel</button>
-          </span>
-        </li>
-      </ul>
-    </section>
+          <div class="form-actions">
+            <button type="submit" class="btn btn-primary" :disabled="busy || !key.trim() || !!refusal">Add key</button>
+            <button type="button" class="btn" @click="adding = false">Cancel</button>
+          </div>
+        </form>
+        <p v-if="error" class="text-danger pad err" role="alert">{{ error }}</p>
+        <p v-if="!sshKeys.length" class="box-empty">No SSH signing keys yet.</p>
+        <ul v-else class="list">
+          <li v-for="k in sshKeys" :key="k.id" class="box-row row key">
+            <Icon name="key" class="muted" />
+            <div class="grow">
+              <p><strong>{{ k.title || "SSH key" }}</strong></p>
+              <p class="small mono secondary fp">{{ k.fingerprint }}</p>
+              <p class="small secondary">Added <RelTime :at="k.created_at" /></p>
+            </div>
+            <button v-if="removing !== k.id" type="button" class="btn btn-small" :aria-label="`Delete ${k.title || k.fingerprint}`" @click="removing = k.id">Delete</button>
+            <span v-else class="field-row">
+              <button type="button" class="btn btn-small btn-danger" :disabled="busy" @click="remove(k.id)">Delete key</button>
+              <button type="button" class="btn btn-small" @click="removing = ''">Cancel</button>
+            </span>
+          </li>
+        </ul>
+      </section>
+    </template>
     <p class="small secondary">
-      A signed commit verifies when its committer's email is one of yours. Hagane only checks signatures: sign with git
-      (<span class="mono">git config commit.gpgsign true</span>). Deleting a signing key turns the commits it signed Unverified.
+      Hagane only checks signatures: sign with git (<span class="mono">git config commit.gpgsign true</span>, and
+      <span class="mono">gpg.format ssh</span> for an SSH key). A key is checked as it is now, so deleting, revoking or letting a key expire
+      turns the commits it signed Unverified.
     </p>
   </div>
 </template>

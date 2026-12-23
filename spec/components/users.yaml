@@ -47,7 +47,7 @@ CreateOrganization:
     name: {type: string, maxLength: 255, description: The display name.}
 SigningKey:
   type: object
-  required: [id, kind, title, fingerprint, emails, created_at]
+  required: [id, kind, title, fingerprint, emails, state, created_at]
   properties:
     id: {type: string, format: uuid}
     kind: {type: string, enum: [ssh, gpg], x-enum-varnames: [SigningKeySSH, SigningKeyGPG]}
@@ -57,12 +57,43 @@ SigningKey:
       type: array
       items: {type: string}
       description: An OpenPGP key's user ids' addresses, as the key states them; a commit verifies by your own emails, not these.
-    created_at: {type: string, format: date-time}
+    state:
+      type: string
+      enum: [valid, expired, revoked, cannot_sign]
+      x-enum-varnames: [SigningKeyValid, SigningKeyExpired, SigningKeyRevoked, SigningKeyCannotSign]
+      description: |
+        Whether the key's signatures verify now: an OpenPGP key that has
+        expired or been revoked, or has no key that may sign
+        (cannot_sign), verifies nothing, and the commits it signed show
+        as Unverified. Verification checks a key as of now, not as of the
+        commit. An SSH key is always valid.
+    key_id:
+      type: string
+      description: An OpenPGP key's long id (16 hex digits), as `gpg --list-secret-keys --keyid-format long` shows it and git's user.signingkey takes it; absent for SSH keys.
+    expires_at: {type: string, format: date-time, description: 'When an OpenPGP key expires; absent when it doesn''t (and for SSH keys).'}
+    subkeys:
+      type: array
+      items: {$ref: '#/SigningSubkey'}
+      description: An OpenPGP key's subkeys, as the key states them; absent for SSH keys.
+    created_at: {type: string, format: date-time, description: When it was added.}
+SigningSubkey:
+  type: object
+  required: [key_id, created_at, can_sign, state]
+  properties:
+    key_id: {type: string, description: The subkey's long id (16 hex digits).}
+    created_at: {type: string, format: date-time, description: When the subkey was made.}
+    expires_at: {type: string, format: date-time, description: When it expires; absent when it doesn't.}
+    can_sign: {type: boolean, description: Whether it may sign (else it encrypts or authenticates).}
+    state: {type: string, enum: [valid, expired, revoked], x-enum-varnames: [SigningSubkeyValid, SigningSubkeyExpired, SigningSubkeyRevoked]}
 SigningKeyList:
   type: object
-  required: [items]
+  required: [items, commit_emails]
   properties:
     items: {type: array, items: {$ref: '#/SigningKey'}}
+    commit_emails:
+      type: array
+      items: {type: string}
+      description: Your emails, from your identity provider, in lower case. A commit signed with one of your keys verifies when its committer email is one of these.
 AddSigningKey:
   type: object
   required: [key]

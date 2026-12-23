@@ -1,10 +1,15 @@
 package server_test
 
 import (
+	"bytes"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/ProtonMail/go-crypto/openpgp"
+	"github.com/ProtonMail/go-crypto/openpgp/armor"
+	"github.com/ProtonMail/go-crypto/openpgp/packet"
 	"github.com/hyperspike/hagane/client"
 	"github.com/hyperspike/hagane/internal/fixture"
 	"github.com/hyperspike/hagane/internal/server"
@@ -43,6 +48,42 @@ func TestSigningKeys(t *testing.T) {
 	if len(ls.JSON200.Items) != 0 {
 		t.Fatalf("bob sees %+v", ls.JSON200.Items)
 	}
+	if len(ls.JSON200.CommitEmails) != 0 {
+		t.Fatalf("bob, with no SCIM emails, has %v", ls.JSON200.CommitEmails)
+	}
+
+	// A GPG key comes with its key id, expiry, subkeys and state; alice's
+	// emails are SCIM's, in lower case.
+	made := time.Now().Add(-2 * time.Hour)
+	cfg := &packet.Config{Time: func() time.Time { return made }, KeyLifetimeSecs: 3600}
+	e, err := openpgp.NewEntity("Alice", "", "alice@acme.test", cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var armored bytes.Buffer
+	aw, _ := armor.Encode(&armored, openpgp.PublicKeyType, nil)
+	_ = e.Serialize(aw)
+	_ = aw.Close()
+	gpg, err := alice.AddSigningKeyWithResponse(ctx, client.AddSigningKey{Key: armored.String()})
+	want(t, "add a GPG key", gpg, err, 201)
+	g := gpg.JSON201
+	if g.Kind != client.SigningKeyGPG || g.State != client.SigningKeyExpired || g.KeyId == nil || *g.KeyId != fmt.Sprintf("%016X", e.PrimaryKey.KeyId) ||
+		g.ExpiresAt == nil || !g.ExpiresAt.Equal(made.Add(time.Hour).Truncate(time.Second)) || g.Subkeys == nil || len(*g.Subkeys) != 1 || (*g.Subkeys)[0].CanSign {
+		t.Fatalf("the GPG key: %+v", g)
+	}
+	mine, err := alice.ListSigningKeysWithResponse(ctx)
+	want(t, "alice's keys", mine, err, 200)
+	byKind := map[client.SigningKeyKind]client.SigningKey{}
+	for _, k := range mine.JSON200.Items {
+		byKind[k.Kind] = k
+	}
+	if fmt.Sprint(mine.JSON200.CommitEmails) != "[alice@acme.test]" || len(mine.JSON200.Items) != 2 ||
+		byKind[client.SigningKeySSH].State != client.SigningKeyValid || byKind[client.SigningKeySSH].KeyId != nil ||
+		byKind[client.SigningKeyGPG].State != client.SigningKeyExpired {
+		t.Fatalf("alice's keys: %+v", mine.JSON200)
+	}
+	gdel, err := alice.DeleteSigningKeyWithResponse(ctx, g.Id)
+	want(t, "delete the GPG key", gdel, err, 204)
 
 	W := server.RepoKey{ID: fixture.RepoWidgets}
 	tip, _, _ := h.srv.Git.Branch(ctx, W, "main")

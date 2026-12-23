@@ -20,6 +20,7 @@ import (
 
 	"github.com/ProtonMail/go-crypto/openpgp"
 	"github.com/ProtonMail/go-crypto/openpgp/armor"
+	pgperrors "github.com/ProtonMail/go-crypto/openpgp/errors"
 	"github.com/ProtonMail/go-crypto/openpgp/packet"
 	"golang.org/x/crypto/ssh"
 )
@@ -217,6 +218,14 @@ func ParseSignature(armored []byte) (Signature, error) {
 // ErrBadSignature is a signature that doesn't verify with the key.
 var ErrBadSignature = errors.New("signing: the signature doesn't verify")
 
+// ErrKeyExpired and ErrKeyRevoked come with ErrBadSignature when an
+// OpenPGP signature checks out but its key has since expired or been
+// revoked.
+var (
+	ErrKeyExpired = errors.New("signing: the key has expired")
+	ErrKeyRevoked = errors.New("signing: the key is revoked")
+)
+
 // Verify checks s over payload with k, at now (for OpenPGP expiry and
 // revocation).
 func (s Signature) Verify(payload []byte, k Key, now time.Time) error {
@@ -253,6 +262,12 @@ func (s Signature) Verify(payload []byte, k Key, now time.Time) error {
 		}
 		cfg := &packet.Config{Time: func() time.Time { return now }}
 		if _, err := openpgp.CheckDetachedSignature(el, bytes.NewReader(payload), &buf, cfg); err != nil {
+			switch {
+			case errors.Is(err, pgperrors.ErrKeyRevoked):
+				return fmt.Errorf("%w: %w", ErrBadSignature, ErrKeyRevoked)
+			case errors.Is(err, pgperrors.ErrKeyExpired), errors.Is(err, pgperrors.ErrSignatureExpired):
+				return fmt.Errorf("%w: %w", ErrBadSignature, ErrKeyExpired)
+			}
 			return fmt.Errorf("%w: %v", ErrBadSignature, err)
 		}
 		return nil
@@ -396,7 +411,9 @@ type Owned struct {
 }
 
 // Result is a commit's verification. Reason is valid, unsigned,
-// unknown_key, bad_signature, unverified_email, unsupported or malformed.
+// unknown_key, bad_signature, expired_key, revoked_key, unverified_email,
+// unsupported or malformed. expired_key and revoked_key are a signature
+// that checks out with a key that has since expired or been revoked.
 type Result struct {
 	Verified                  bool
 	Reason, Kind, Signer, Key string
@@ -445,8 +462,15 @@ func Check(sig, payload []byte, forge []Key, lookup func(ids []string) ([]Owned,
 		if k.Kind != s.Kind || !named(k.Key) {
 			continue
 		}
-		if s.Verify(payload, k.Key, now) != nil {
-			out = Result{Reason: "bad_signature", Kind: s.Kind, Key: k.Fingerprint}
+		if err := s.Verify(payload, k.Key, now); err != nil {
+			switch {
+			case errors.Is(err, ErrKeyRevoked):
+				out = Result{Reason: "revoked_key", Kind: s.Kind, Signer: k.Login, Key: k.Fingerprint}
+			case errors.Is(err, ErrKeyExpired):
+				out = Result{Reason: "expired_key", Kind: s.Kind, Signer: k.Login, Key: k.Fingerprint}
+			default:
+				out = Result{Reason: "bad_signature", Kind: s.Kind, Key: k.Fingerprint}
+			}
 			continue
 		}
 		for _, e := range k.Emails {

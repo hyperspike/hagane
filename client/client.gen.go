@@ -342,7 +342,9 @@ func (e CommitVerificationKind) Valid() bool {
 // Defines values for CommitVerificationReason.
 const (
 	VerifyBadSignature    CommitVerificationReason = "bad_signature"
+	VerifyExpiredKey      CommitVerificationReason = "expired_key"
 	VerifyMalformed       CommitVerificationReason = "malformed"
+	VerifyRevokedKey      CommitVerificationReason = "revoked_key"
 	VerifyUnknownKey      CommitVerificationReason = "unknown_key"
 	VerifyUnsigned        CommitVerificationReason = "unsigned"
 	VerifyUnsupported     CommitVerificationReason = "unsupported"
@@ -355,7 +357,11 @@ func (e CommitVerificationReason) Valid() bool {
 	switch e {
 	case VerifyBadSignature:
 		return true
+	case VerifyExpiredKey:
+		return true
 	case VerifyMalformed:
+		return true
+	case VerifyRevokedKey:
 		return true
 	case VerifyUnknownKey:
 		return true
@@ -1878,6 +1884,51 @@ func (e SigningKeyKind) Valid() bool {
 	case SigningKeyGPG:
 		return true
 	case SigningKeySSH:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SigningKeyState.
+const (
+	SigningKeyCannotSign SigningKeyState = "cannot_sign"
+	SigningKeyExpired    SigningKeyState = "expired"
+	SigningKeyRevoked    SigningKeyState = "revoked"
+	SigningKeyValid      SigningKeyState = "valid"
+)
+
+// Valid indicates whether the value is a known member of the SigningKeyState enum.
+func (e SigningKeyState) Valid() bool {
+	switch e {
+	case SigningKeyCannotSign:
+		return true
+	case SigningKeyExpired:
+		return true
+	case SigningKeyRevoked:
+		return true
+	case SigningKeyValid:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SigningSubkeyState.
+const (
+	SigningSubkeyExpired SigningSubkeyState = "expired"
+	SigningSubkeyRevoked SigningSubkeyState = "revoked"
+	SigningSubkeyValid   SigningSubkeyState = "valid"
+)
+
+// Valid indicates whether the value is a known member of the SigningSubkeyState enum.
+func (e SigningSubkeyState) Valid() bool {
+	switch e {
+	case SigningSubkeyExpired:
+		return true
+	case SigningSubkeyRevoked:
+		return true
+	case SigningSubkeyValid:
 		return true
 	default:
 		return false
@@ -4193,9 +4244,11 @@ type CommitVerification struct {
 
 	// Reason valid: signed with a key of the signer, whose emails include the
 	// committer's (or by Hagane itself, for what it wrote). unknown_key:
-	// no one in the enterprise has added the key. unverified_email: the
-	// key's owner doesn't have the committer's email. unsupported: an
-	// X.509 signature.
+	// no one in the enterprise has added the key. expired_key and
+	// revoked_key: the signature checks out, but its OpenPGP key has
+	// since expired or been revoked (a key is checked as of now, not as
+	// of the commit). unverified_email: the key's owner doesn't have the
+	// committer's email. unsupported: an X.509 signature.
 	Reason CommitVerificationReason `json:"reason"`
 
 	// Signer The key's owner's login, or "hagane" for what Hagane wrote.
@@ -4208,9 +4261,11 @@ type CommitVerificationKind string
 
 // CommitVerificationReason valid: signed with a key of the signer, whose emails include the
 // committer's (or by Hagane itself, for what it wrote). unknown_key:
-// no one in the enterprise has added the key. unverified_email: the
-// key's owner doesn't have the committer's email. unsupported: an
-// X.509 signature.
+// no one in the enterprise has added the key. expired_key and
+// revoked_key: the signature checks out, but its OpenPGP key has
+// since expired or been revoked (a key is checked as of now, not as
+// of the commit). unverified_email: the key's owner doesn't have the
+// committer's email. unsupported: an X.509 signature.
 type CommitVerificationReason string
 
 // CommitView A commit and its changes against its first parent, for the commit page.
@@ -8317,25 +8372,70 @@ type Signature struct {
 
 // SigningKey defines model for SigningKey.
 type SigningKey struct {
+	// CreatedAt When it was added.
 	CreatedAt time.Time `json:"created_at"`
 
 	// Emails An OpenPGP key's user ids' addresses, as the key states them; a commit verifies by your own emails, not these.
 	Emails []string `json:"emails"`
 
+	// ExpiresAt When an OpenPGP key expires; absent when it doesn't (and for SSH keys).
+	ExpiresAt *time.Time `json:"expires_at,omitempty"`
+
 	// Fingerprint OpenSSH's ("SHA256:...") or the OpenPGP primary key's, in hex.
 	Fingerprint string             `json:"fingerprint"`
 	Id          openapi_types.UUID `json:"id"`
-	Kind        SigningKeyKind     `json:"kind"`
-	Title       string             `json:"title"`
+
+	// KeyId An OpenPGP key's long id (16 hex digits), as `gpg --list-secret-keys --keyid-format long` shows it and git's user.signingkey takes it; absent for SSH keys.
+	KeyId *string        `json:"key_id,omitempty"`
+	Kind  SigningKeyKind `json:"kind"`
+
+	// State Whether the key's signatures verify now: an OpenPGP key that has
+	// expired or been revoked, or has no key that may sign
+	// (cannot_sign), verifies nothing, and the commits it signed show
+	// as Unverified. Verification checks a key as of now, not as of the
+	// commit. An SSH key is always valid.
+	State SigningKeyState `json:"state"`
+
+	// Subkeys An OpenPGP key's subkeys, as the key states them; absent for SSH keys.
+	Subkeys *[]SigningSubkey `json:"subkeys,omitempty"`
+	Title   string           `json:"title"`
 }
 
 // SigningKeyKind defines model for SigningKey.Kind.
 type SigningKeyKind string
 
+// SigningKeyState Whether the key's signatures verify now: an OpenPGP key that has
+// expired or been revoked, or has no key that may sign
+// (cannot_sign), verifies nothing, and the commits it signed show
+// as Unverified. Verification checks a key as of now, not as of the
+// commit. An SSH key is always valid.
+type SigningKeyState string
+
 // SigningKeyList defines model for SigningKeyList.
 type SigningKeyList struct {
-	Items []SigningKey `json:"items"`
+	// CommitEmails Your emails, from your identity provider, in lower case. A commit signed with one of your keys verifies when its committer email is one of these.
+	CommitEmails []string     `json:"commit_emails"`
+	Items        []SigningKey `json:"items"`
 }
+
+// SigningSubkey defines model for SigningSubkey.
+type SigningSubkey struct {
+	// CanSign Whether it may sign (else it encrypts or authenticates).
+	CanSign bool `json:"can_sign"`
+
+	// CreatedAt When the subkey was made.
+	CreatedAt time.Time `json:"created_at"`
+
+	// ExpiresAt When it expires; absent when it doesn't.
+	ExpiresAt *time.Time `json:"expires_at,omitempty"`
+
+	// KeyId The subkey's long id (16 hex digits).
+	KeyId string             `json:"key_id"`
+	State SigningSubkeyState `json:"state"`
+}
+
+// SigningSubkeyState defines model for SigningSubkey.State.
+type SigningSubkeyState string
 
 // SimilarIssueList Issues and pull requests closest in meaning to one, most similar first. Each one's score is its cosine similarity.
 type SimilarIssueList struct {

@@ -9268,11 +9268,52 @@ export interface components {
             fingerprint: string;
             /** @description An OpenPGP key's user ids' addresses, as the key states them; a commit verifies by your own emails, not these. */
             emails: string[];
-            /** Format: date-time */
+            /**
+             * @description Whether the key's signatures verify now: an OpenPGP key that has
+             *     expired or been revoked, or has no key that may sign
+             *     (cannot_sign), verifies nothing, and the commits it signed show
+             *     as Unverified. Verification checks a key as of now, not as of the
+             *     commit. An SSH key is always valid.
+             * @enum {string}
+             */
+            state: "valid" | "expired" | "revoked" | "cannot_sign";
+            /** @description An OpenPGP key's long id (16 hex digits), as `gpg --list-secret-keys --keyid-format long` shows it and git's user.signingkey takes it; absent for SSH keys. */
+            key_id?: string;
+            /**
+             * Format: date-time
+             * @description When an OpenPGP key expires; absent when it doesn't (and for SSH keys).
+             */
+            expires_at?: string;
+            /** @description An OpenPGP key's subkeys, as the key states them; absent for SSH keys. */
+            subkeys?: components["schemas"]["SigningSubkey"][];
+            /**
+             * Format: date-time
+             * @description When it was added.
+             */
             created_at: string;
+        };
+        SigningSubkey: {
+            /** @description The subkey's long id (16 hex digits). */
+            key_id: string;
+            /**
+             * Format: date-time
+             * @description When the subkey was made.
+             */
+            created_at: string;
+            /**
+             * Format: date-time
+             * @description When it expires; absent when it doesn't.
+             */
+            expires_at?: string;
+            /** @description Whether it may sign (else it encrypts or authenticates). */
+            can_sign: boolean;
+            /** @enum {string} */
+            state: "valid" | "expired" | "revoked";
         };
         SigningKeyList: {
             items: components["schemas"]["SigningKey"][];
+            /** @description Your emails, from your identity provider, in lower case. A commit signed with one of your keys verifies when its committer email is one of these. */
+            commit_emails: string[];
         };
         AddSigningKey: {
             title?: string;
@@ -9330,12 +9371,14 @@ export interface components {
             /**
              * @description valid: signed with a key of the signer, whose emails include the
              *     committer's (or by Hagane itself, for what it wrote). unknown_key:
-             *     no one in the enterprise has added the key. unverified_email: the
-             *     key's owner doesn't have the committer's email. unsupported: an
-             *     X.509 signature.
+             *     no one in the enterprise has added the key. expired_key and
+             *     revoked_key: the signature checks out, but its OpenPGP key has
+             *     since expired or been revoked (a key is checked as of now, not as
+             *     of the commit). unverified_email: the key's owner doesn't have the
+             *     committer's email. unsupported: an X.509 signature.
              * @enum {string}
              */
-            reason: "valid" | "unsigned" | "unknown_key" | "bad_signature" | "unverified_email" | "unsupported" | "malformed";
+            reason: "valid" | "unsigned" | "unknown_key" | "bad_signature" | "expired_key" | "revoked_key" | "unverified_email" | "unsupported" | "malformed";
             /** @enum {string} */
             kind?: "ssh" | "gpg";
             /** @description The key's owner's login, or "hagane" for what Hagane wrote. */

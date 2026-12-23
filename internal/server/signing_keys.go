@@ -4,6 +4,9 @@ import (
 	"context"
 	"net/http"
 	"strings"
+	"time"
+
+	"github.com/google/uuid"
 
 	"github.com/hyperspike/hagane/internal/api"
 	"github.com/hyperspike/hagane/internal/signing"
@@ -16,12 +19,46 @@ func (s *Server) ListSigningKeys(ctx context.Context, _ api.ListSigningKeysReque
 	if err != nil {
 		return nil, internalError(err)
 	}
-	out := api.SigningKeyList{Items: make([]api.SigningKey, len(rows))}
+	emails, err := q(ctx).MyCommitEmails(ctx)
+	if err != nil {
+		return nil, internalError(err)
+	}
+	if emails == nil {
+		emails = []string{}
+	}
+	out := api.SigningKeyList{Items: make([]api.SigningKey, len(rows)), CommitEmails: emails}
+	now := s.now()
 	for i, r := range rows {
-		out.Items[i] = api.SigningKey{Id: r.ID, Kind: api.SigningKeyKind(r.Kind), Title: r.Title, Fingerprint: r.Fingerprint,
-			Emails: r.Emails, CreatedAt: r.CreatedAt}
+		out.Items[i] = signingKeyAPI(r.ID, r.Kind, r.Title, r.PublicKey, r.Fingerprint, r.Emails, r.CreatedAt, now)
 	}
 	return api.ListSigningKeys200JSONResponse(out), nil
+}
+
+// signingKeyAPI is a stored key as the API gives it: an OpenPGP key with
+// its key id, expiry, subkeys and state as of now.
+func signingKeyAPI(id uuid.UUID, kind, title, public, fp string, emails []string, created, now time.Time) api.SigningKey {
+	k := api.SigningKey{Id: id, Kind: api.SigningKeyKind(kind), Title: title, Fingerprint: fp, Emails: emails,
+		State: api.SigningKeyValid, CreatedAt: created}
+	if k.Emails == nil {
+		k.Emails = []string{}
+	}
+	if kind != signing.GPG {
+		return k
+	}
+	d, err := signing.DescribePGP(public, now)
+	if err != nil {
+		// ParseKey read it when it was added; a key that no longer reads
+		// verifies nothing.
+		k.State = api.SigningKeyCannotSign
+		return k
+	}
+	k.KeyId, k.ExpiresAt, k.State = d.KeyID, d.Expires, api.SigningKeyState(d.State)
+	k.Subkeys = make([]api.SigningSubkey, len(d.Subkeys))
+	for i, sk := range d.Subkeys {
+		k.Subkeys[i] = api.SigningSubkey{KeyId: sk.KeyID, CreatedAt: sk.Created, ExpiresAt: sk.Expires, CanSign: sk.CanSign,
+			State: api.SigningSubkeyState(sk.State)}
+	}
+	return k
 }
 
 func (s *Server) AddSigningKey(ctx context.Context, req api.AddSigningKeyRequestObject) (api.AddSigningKeyResponseObject, error) {
@@ -52,8 +89,8 @@ func (s *Server) AddSigningKey(ctx context.Context, req api.AddSigningKeyRequest
 	st := stateFrom(ctx)
 	st.resource = "signing_key:" + r.ID.String()
 	st.detail = map[string]any{"key_id": r.ID, "kind": r.Kind, "fingerprint": r.Fingerprint}
-	return api.AddSigningKey201JSONResponse(api.SigningKey{Id: r.ID, Kind: api.SigningKeyKind(r.Kind), Title: r.Title,
-		Fingerprint: r.Fingerprint, Emails: r.Emails, CreatedAt: r.CreatedAt}), nil
+	return api.AddSigningKey201JSONResponse(signingKeyAPI(r.ID, r.Kind, r.Title, r.PublicKey, r.Fingerprint, r.Emails,
+		r.CreatedAt, s.now())), nil
 }
 
 func (s *Server) DeleteSigningKey(ctx context.Context, req api.DeleteSigningKeyRequestObject) (api.DeleteSigningKeyResponseObject, error) {

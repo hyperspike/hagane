@@ -1584,6 +1584,8 @@ components:
       $ref: components/users.yaml#/CreateOrganization
     SigningKey:
       $ref: components/users.yaml#/SigningKey
+    SigningSubkey:
+      $ref: components/users.yaml#/SigningSubkey
     SigningKeyList:
       $ref: components/users.yaml#/SigningKeyList
     AddSigningKey:

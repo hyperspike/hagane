@@ -38,14 +38,16 @@ CommitVerification:
     verified: {type: boolean}
     reason:
       type: string
-      enum: [valid, unsigned, unknown_key, bad_signature, unverified_email, unsupported, malformed]
-      x-enum-varnames: [VerifyValid, VerifyUnsigned, VerifyUnknownKey, VerifyBadSignature, VerifyUnverifiedEmail, VerifyUnsupported, VerifyMalformed]
+      enum: [valid, unsigned, unknown_key, bad_signature, expired_key, revoked_key, unverified_email, unsupported, malformed]
+      x-enum-varnames: [VerifyValid, VerifyUnsigned, VerifyUnknownKey, VerifyBadSignature, VerifyExpiredKey, VerifyRevokedKey, VerifyUnverifiedEmail, VerifyUnsupported, VerifyMalformed]
       description: |
         valid: signed with a key of the signer, whose emails include the
         committer's (or by Hagane itself, for what it wrote). unknown_key:
-        no one in the enterprise has added the key. unverified_email: the
-        key's owner doesn't have the committer's email. unsupported: an
-        X.509 signature.
+        no one in the enterprise has added the key. expired_key and
+        revoked_key: the signature checks out, but its OpenPGP key has
+        since expired or been revoked (a key is checked as of now, not as
+        of the commit). unverified_email: the key's owner doesn't have the
+        committer's email. unsupported: an X.509 signature.
     kind: {type: string, enum: [ssh, gpg], x-enum-varnames: [VerifySSH, VerifyGPG]}
     signer: {type: string, description: 'The key''s owner''s login, or "hagane" for what Hagane wrote.'}
     key_fingerprint: {type: string}
