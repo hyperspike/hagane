@@ -1,5 +1,5 @@
-// The theme and colour-vision preference, kept in localStorage until there
-// are user settings to keep them in. Applied as data-theme and data-cvd on
+// The theme and colour-vision preference, kept in localStorage: it is this
+// browser's, not the account's. Applied as data-theme and data-cvd on
 // <html>, which tokens.css keys on.
 import { ref, watch } from "vue";
 
@@ -7,6 +7,11 @@ export const THEMES = ["auto", "light", "dark"] as const;
 export const CVDS = ["none", "deuteranopia-protanopia", "tritanopia"] as const;
 export type Theme = (typeof THEMES)[number];
 export type Cvd = (typeof CVDS)[number];
+export const CVD_LABELS: Record<Cvd, string> = {
+  none: "Default colours",
+  "deuteranopia-protanopia": "Deuteranopia / protanopia",
+  tritanopia: "Tritanopia",
+};
 
 function read<T extends string>(key: string, allowed: readonly T[], fallback: T): T {
   try {

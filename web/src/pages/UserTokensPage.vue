@@ -15,8 +15,8 @@ const revoke = (id: string) => done(api.DELETE("/user/tokens/{token_id}", { para
 </script>
 
 <template>
-  <div class="container page narrow stack">
-    <h1 class="h1">API tokens</h1>
+  <div class="stack">
+    <h2 class="title">API tokens</h2>
     <p class="secondary intro">
       A token lets a script or another tool use Hagane's API as you. Give it only the scopes and repositories it needs. It also works as
       git's password over HTTPS; for a one-off, a <RouterLink :to="{ name: 'user-git' }">git token</RouterLink> lasts only hours.
@@ -26,13 +26,9 @@ const revoke = (id: string) => done(api.DELETE("/user/tokens/{token_id}", { para
 </template>
 
 <style scoped>
-.narrow {
-  max-width: 760px;
-}
-
-.h1 {
+.title {
   margin: 0;
-  font-size: var(--font-size-h2);
+  font-size: var(--font-size-h3);
   font-weight: normal;
 }
 

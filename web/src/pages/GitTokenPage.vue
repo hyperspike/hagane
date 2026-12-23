@@ -58,8 +58,8 @@ async function copy(what: string, text: string) {
 </script>
 
 <template>
-  <div class="container page narrow stack">
-    <h1 class="h1">Git over HTTPS</h1>
+  <div class="stack">
+    <h2 class="title">Git over HTTPS</h2>
     <p class="secondary intro">
       Make a token when you need one and use it as git's password; it lasts at most 8 hours and is shown only once. It can do no more than you
       can: the git server asks Hagane about every fetch and push.
@@ -119,13 +119,9 @@ async function copy(what: string, text: string) {
 </template>
 
 <style scoped>
-.narrow {
-  max-width: 760px;
-}
-
-.h1 {
+.title {
   margin: 0;
-  font-size: var(--font-size-h2);
+  font-size: var(--font-size-h3);
   font-weight: normal;
 }
 

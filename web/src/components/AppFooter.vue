@@ -1,11 +1,5 @@
 <script setup lang="ts">
-import { CVDS, THEMES, cvd, theme } from "@/lib/theme";
-
-const cvdLabel: Record<(typeof CVDS)[number], string> = {
-  none: "Default colours",
-  "deuteranopia-protanopia": "Deuteranopia / protanopia",
-  tritanopia: "Tritanopia",
-};
+import { CVDS, CVD_LABELS, THEMES, cvd, theme } from "@/lib/theme";
 </script>
 
 <template>
@@ -22,7 +16,7 @@ const cvdLabel: Record<(typeof CVDS)[number], string> = {
       <label class="pick">
         <span class="sr-only">Colour vision</span>
         <select v-model="cvd" class="select">
-          <option v-for="c in CVDS" :key="c" :value="c">{{ cvdLabel[c] }}</option>
+          <option v-for="c in CVDS" :key="c" :value="c">{{ CVD_LABELS[c] }}</option>
         </select>
       </label>
     </div>

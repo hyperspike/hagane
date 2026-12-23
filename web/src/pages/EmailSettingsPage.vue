@@ -43,8 +43,8 @@ async function save() {
 </script>
 
 <template>
-  <div class="container page narrow stack">
-    <h1 class="h1">Email notifications</h1>
+  <div class="stack">
+    <h2 class="title">Email notifications</h2>
     <ErrorState v-if="settings.error" :error="settings.error" />
     <Loading v-else-if="!settings.data" />
     <template v-else>
@@ -108,13 +108,9 @@ async function save() {
   font-weight: normal;
 }
 
-.narrow {
-  max-width: 760px;
-}
-
-.h1 {
+.title {
   margin: 0;
-  font-size: var(--font-size-h2);
+  font-size: var(--font-size-h3);
   font-weight: normal;
 }
 

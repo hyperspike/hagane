@@ -65,8 +65,8 @@ async function remove(id: string) {
 </script>
 
 <template>
-  <div class="container page narrow stack">
-    <h1 class="h1">SSH and GPG keys</h1>
+  <div class="stack">
+    <h2 class="title">SSH and GPG keys</h2>
     <p class="secondary intro">
       SSH keys clone and push over SSH as you. GPG keys and SSH signing keys make the commits you sign show as <strong>Verified</strong>.
     </p>
@@ -143,13 +143,9 @@ async function remove(id: string) {
 </template>
 
 <style scoped>
-.narrow {
-  max-width: 880px;
-}
-
-.h1 {
+.title {
   margin: 0;
-  font-size: var(--font-size-h2);
+  font-size: var(--font-size-h3);
   font-weight: normal;
 }
 

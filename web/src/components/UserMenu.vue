@@ -52,10 +52,7 @@ async function out() {
       </div>
       <RouterLink :to="`/${session.user.login}`" role="menuitem" class="item">Your profile</RouterLink>
       <RouterLink :to="{ name: 'approvals' }" role="menuitem" class="item">Approvals</RouterLink>
-      <RouterLink v-if="session.user.kind === 'user'" :to="{ name: 'user-keys' }" role="menuitem" class="item">SSH and GPG keys</RouterLink>
-      <RouterLink v-if="session.user.kind === 'user'" :to="{ name: 'user-tokens' }" role="menuitem" class="item">API tokens</RouterLink>
-      <RouterLink v-if="session.user.kind === 'user'" :to="{ name: 'user-git' }" role="menuitem" class="item">Git over HTTPS</RouterLink>
-      <RouterLink v-if="session.user.kind === 'user'" :to="{ name: 'user-email' }" role="menuitem" class="item">Email notifications</RouterLink>
+      <RouterLink :to="{ name: 'user-settings' }" role="menuitem" class="item">Settings</RouterLink>
       <RouterLink v-if="myEnterprise" :to="{ name: 'enterprise', params: { enterprise: myEnterprise } }" role="menuitem" class="item">Enterprise settings</RouterLink>
       <button type="button" role="menuitem" class="item" :disabled="signingOut" @click="out">
         {{ signingOut ? "Signing out…" : "Sign out" }}
