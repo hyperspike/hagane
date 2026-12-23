@@ -1221,6 +1221,22 @@ func (g *FakeGit) CommitSignatures(ctx context.Context, key RepoKey, ids []strin
 	return out, nil
 }
 
+func (g *FakeGit) CommitMessages(_ context.Context, key RepoKey, ids []string) ([]string, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	r, err := g.open(key.ID)
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, id := range ids {
+		if c := r.commits[id]; c != nil {
+			out = append(out, c.message)
+		}
+	}
+	return out, nil
+}
+
 func (g *FakeGit) ForgeKeys(context.Context) ([]signing.ForgeKey, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()

@@ -128,6 +128,10 @@ Issue:
     updated_at: {type: string, format: date-time}
     closed_at: {type: string, format: date-time, nullable: true}
     closed_by: {$ref: '#/PrincipalRef'}
+    closing_pulls:
+      type: array
+      items: {$ref: '#/IssueLink'}
+      description: 'Open pull requests that close it when they merge, that you can read. Only from getIssue.'
     viewer_can:
       type: object
       description: What the caller may do to this issue, so a client can show only that.
@@ -138,6 +142,15 @@ Issue:
         triage: {type: boolean, description: 'Labels, assignees, milestone and the lock.'}
         comment: {type: boolean}
         delete: {type: boolean}
+IssueLink:
+  type: object
+  description: An issue or a pull request, of this repo or another.
+  required: [repository, number, title, state]
+  properties:
+    repository: {type: string, description: Its repo's full name., example: acme/widgets}
+    number: {type: integer, format: int64}
+    title: {type: string}
+    state: {$ref: '#/IssueState'}
 IssuePage:
   type: object
   required: [items]
@@ -233,7 +246,11 @@ TimelineItem:
     one below it after that one was: data pull (the number it was on),
     base_from and base_to (when its base changed), head_from and head_to
     (when its head was rebased), and reason and conflicts when its head
-    needed rebasing but wasn't.
+    needed rebasing but wasn't. referenced is another issue or pull
+    request that names this one, once, where it first did, and only if you
+    can read it: data repository, number, title, state, pull_request,
+    merged, and comment_id when a comment did. closed has pull or commit in
+    data when a closing keyword (fixes #12) in one of this repo's did it.
   required: [id, kind, at]
   properties:
     id: {type: string, format: uuid}
@@ -242,13 +259,13 @@ TimelineItem:
       enum: [comment, closed, reopened, renamed, labeled, unlabeled, assigned, unassigned, milestoned, demilestoned, locked, unlocked,
              merged, base_changed, head_updated, converted_to_draft, ready_for_review, reviewed, review_dismissed,
              review_requested, review_request_removed, auto_merge_enabled, auto_merge_disabled,
-             added_to_merge_queue, removed_from_merge_queue, line_commented, restacked]
+             added_to_merge_queue, removed_from_merge_queue, line_commented, restacked, referenced]
       x-enum-varnames: [TimelineComment, TimelineClosed, TimelineReopened, TimelineRenamed, TimelineLabeled, TimelineUnlabeled,
                         TimelineAssigned, TimelineUnassigned, TimelineMilestoned, TimelineDemilestoned, TimelineLocked, TimelineUnlocked,
                         TimelineMerged, TimelineBaseChanged, TimelineHeadUpdated, TimelineConvertedToDraft, TimelineReadyForReview,
                         TimelineReviewed, TimelineReviewDismissed, TimelineReviewRequested, TimelineReviewRequestRemoved,
                         TimelineAutoMergeEnabled, TimelineAutoMergeDisabled,
-                        TimelineAddedToMergeQueue, TimelineRemovedFromMergeQueue, TimelineLineCommented, TimelineRestacked]
+                        TimelineAddedToMergeQueue, TimelineRemovedFromMergeQueue, TimelineLineCommented, TimelineRestacked, TimelineReferenced]
     at: {type: string, format: date-time}
     actor: {$ref: '#/PrincipalRef'}
     comment: {$ref: '#/IssueComment'}

@@ -55,6 +55,12 @@ Pull:
     requested_reviewers: {type: array, items: {$ref: '../openapi.yaml#/components/schemas/PrincipalRef'}}
     requested_teams: {type: array, items: {$ref: '#/PullTeamRef'}, description: 'Teams asked for a review; a review by any member, or any member of a team below, answers.'}
     review_decision: {$ref: '#/ReviewDecision'}
+    closes:
+      type: array
+      items: {$ref: '../openapi.yaml#/components/schemas/IssueLink'}
+      description: |
+        The issues its description names with a closing keyword (fixes #12), that you can read: only from getPull, and only while its base is the
+        default branch. Merging it closes those that whoever merges it could close themselves.
     merge_blockers:
       type: array
       items: {$ref: '#/MergeBlocker'}

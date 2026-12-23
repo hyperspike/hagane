@@ -1,6 +1,6 @@
 # Collaboration: references, mentions, notifications, templates, attachments, email
 
-*Design, 2026-12-23. Nothing here is built yet. It fills the "Collaboration" row of the [gap document](../research/gitea-forgejo-gaps.md). Behaviour follows the [inventory](../research/inventory/issues.md) except where this says otherwise.*
+*Design, 2026-12-23. C1 is built (00102, `internal/refs`, `internal/server/issue_refs.go`); the rest isn't yet. It fills the "Collaboration" row of the [gap document](../research/gitea-forgejo-gaps.md). Behaviour follows the [inventory](../research/inventory/issues.md) except where this says otherwise.*
 
 ## 1. Decisions
 
@@ -14,14 +14,18 @@
 
 **Syntax:** `#12`, `!12`, `owner/repo#12`, this server's own issue and pull request URLs, `@login` and `@org/team`. Closing: `close[sd]`, `fix(es|ed)` and `resolve[sd]`, in any case, with an optional colon, right before a reference.
 
+References are read from issue and pull request bodies and their comments. Reviews and line comments render links but record no references yet, and bodies written before 00102 have none until they are edited.
+
 **Storage:** `issue_refs` has the source (an issue or pull request, and the comment if it was one), the target, who wrote it, whether it closes, and when. A row is written only if the author can read the target. Editing the source replaces its rows; deleting it removes them.
 
 **The target's timeline** gains a `referenced` entry, read from `issue_refs` rather than copied into `issue_events`: the author of a reference may have no write access to the target, and each viewer must be able to read the source.
 
 **Closing** happens when a pull request merges into the default branch, from its description and its commits' messages, and when a commit is pushed to the default branch.
-- It is authorized **when it closes, as whoever merges or pushes**: they need `repo.issues.triage` on the target's repo, or to be the issue's author. Otherwise the reference stays and nothing closes. What the pull request's author could do doesn't matter.
-- Auto-merge and the queue close as whoever enabled or queued it, with the limits of the credential they used.
-- Another repo's issue can be closed, by the same test there, but not one in another enterprise.
+- It is authorized **when it closes, as whoever merges or pushes**: they need `repo.issues.triage` on the target's repo, or to be the issue's author. Otherwise the reference stays and nothing closes. The pull request's author needn't be able to close it, but must have been able to read it, or there is no reference.
+- A merge, and an auto-merge, close with the limits of the credential used. The queue and a push close with the person's own permissions: Hagane doesn't keep the credential of either.
+- A pull request's **description** can close another repo's issue, by the same test there, but not one in another enterprise. That issue's timeline doesn't name the pull request, whose repo its readers may not be able to see.
+- A **commit message** closes only its own repo's issues. Whoever merges sees what the description closes, listed on the page, but not what each commit says. At most a push's or a merge's newest 250 commits are read.
+- A push that creates the default branch, or that Hagane made itself, closes nothing.
 - A failure to close never fails the merge.
 - `reopen` keywords are not supported. GitHub has none, and they surprise people.
 

@@ -126,6 +126,9 @@ func (s *Server) CreateIssueComment(ctx context.Context, req api.CreateIssueComm
 	if err := q(ctx).TouchIssue(ctx, db.TouchIssueParams{ID: i.ID, At: s.now()}); err != nil {
 		return nil, internalError(err)
 	}
+	if err := s.setRefs(ctx, i.ID, &c.ID, c.Body); err != nil {
+		return nil, err
+	}
 	out, err := s.commentAPI(ctx, sc, i, c)
 	if err != nil {
 		return nil, err
@@ -163,6 +166,9 @@ func (s *Server) UpdateIssueComment(ctx context.Context, req api.UpdateIssueComm
 	if req.Body.Body != from {
 		if c, err = q(ctx).UpdateComment(ctx, db.UpdateCommentParams{ID: c.ID, Body: req.Body.Body, At: s.now()}); err != nil {
 			return nil, internalError(err)
+		}
+		if err := s.setRefs(ctx, i.ID, &c.ID, c.Body); err != nil {
+			return nil, err
 		}
 	}
 	out, err := s.commentAPI(ctx, sc, i, c)

@@ -117,6 +117,10 @@ func (s *Server) handlePush(ctx context.Context, ev RefEvent) error {
 	if at.IsZero() {
 		at = s.now()
 	}
+	// What the push closes, once what it did is recorded.
+	var closing []func()
+	owner, name, _ := strings.Cut(repo.FullName, "/")
+	row := workerRepo(repo.ID, repo.GitdbID, owner, name)
 	for _, u := range ev.Updates {
 		branch, isBranch := strings.CutPrefix(u.Name, "refs/heads/")
 		if !isBranch && !strings.HasPrefix(u.Name, "refs/tags/") {
@@ -142,6 +146,24 @@ func (s *Server) handlePush(ctx context.Context, ev RefEvent) error {
 		}
 		if !isBranch || u.New == "" {
 			continue
+		}
+		if actor != nil && !byHagane && u.Old != "" {
+			main, err := qs.PushDefaultBranch(ctx, db.PushDefaultBranchParams{RepoID: repo.ID, Branch: branch})
+			if err != nil {
+				return err
+			}
+			if main {
+				closing = append(closing, func() {
+					numbers, err := s.commitsClose(ctx, row, u.Old, u.New)
+					if err != nil {
+						slog.Warn("refs: reading a push's commits", "repo", row.ID, "err", err)
+						return
+					}
+					if len(numbers) > 0 {
+						s.closePushed(ctx, s.store.Queries(), row, *actor, nil, numbers, map[string]any{"commit": u.New}, "push")
+					}
+				})
+			}
 		}
 		prs, err := qs.PushPulls(ctx, db.PushPullsParams{RepoID: repo.ID, Ref: branch})
 		if err != nil {
@@ -180,14 +202,26 @@ func (s *Server) handlePush(ctx context.Context, ev RefEvent) error {
 				}
 				pull["base"] = map[string]any{"ref": pr.BaseRef, "sha": u.New}
 				b, _ := json.Marshal(map[string]any{"pull": pull, "outside": true, "pusher": pusher})
-				if _, err := qs.PullMergedOutside(ctx, db.PullMergedOutsideParams{IssueID: pr.IssueID, Sha: u.New, Actor: actor,
-					Payload: b, At: at}); err != nil {
+				merged, err := qs.PullMergedOutside(ctx, db.PullMergedOutsideParams{IssueID: pr.IssueID, Sha: u.New, Actor: actor,
+					Payload: b, At: at})
+				if err != nil {
 					return err
+				}
+				if merged && actor != nil {
+					closing = append(closing, func() {
+						s.closePushed(ctx, s.store.Queries(), row, *actor, &pr.IssueID, []int64{}, map[string]any{"pull": pr.Number}, "push")
+					})
 				}
 			}
 		}
 	}
-	return tx.Commit(ctx)
+	if err := tx.Commit(ctx); err != nil {
+		return err
+	}
+	for _, f := range closing {
+		f()
+	}
+	return nil
 }
 
 // pushMaxCommits is how many of a push's commits its payload lists, as

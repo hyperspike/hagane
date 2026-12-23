@@ -45,10 +45,12 @@ type Server struct {
 	skew   atomic.Int64 // Advance, for expiry tests
 	issuer *issuer.Issuer
 	gitURL string
-	blobs  blobstore.Store
-	spiffe *spiffe.Verifier
-	seal   secrets.Sealer
-	graph  Graph
+	// baseURL is Hagane's own URL, to know references written as one.
+	baseURL string
+	blobs   blobstore.Store
+	spiffe  *spiffe.Verifier
+	seal    secrets.Sealer
+	graph   Graph
 	// policies caches policy files read, by policy repo and commit.
 	policies policyCache
 	// search answers forge-wide searches; Postgres's indexes when nil.
@@ -72,6 +74,9 @@ type Options struct {
 	// proxies git to gitdb): repositories' clone_url is under it. Empty
 	// gives none.
 	GitURL string
+	// BaseURL is Hagane's external URL: a link to an issue under it is a
+	// reference to the issue. Empty knows none.
+	BaseURL string
 	// Blobs keeps Actions artifacts; without it, downloading one is 503.
 	Blobs blobstore.Store
 	// Graph reads code graphs; without it, no branch has one.
@@ -87,7 +92,7 @@ type Options struct {
 // NewServer returns a server on a store (connected as hagane_app) and gitdb.
 func NewServer(st *store.Store, git Git, opts Options) *Server {
 	s := &Server{store: st, git: git, clock: opts.Now, issuer: opts.Issuer, spiffe: opts.SPIFFE, seal: opts.Secrets, gitURL: strings.TrimSuffix(opts.GitURL, "/"),
-		blobs: opts.Blobs, graph: opts.Graph, issueSem: opts.IssueSemantic}
+		baseURL: strings.TrimSuffix(opts.BaseURL, "/"), blobs: opts.Blobs, graph: opts.Graph, issueSem: opts.IssueSemantic}
 	if s.clock == nil {
 		s.clock = time.Now
 	}

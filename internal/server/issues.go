@@ -546,6 +546,11 @@ func (s *Server) GetIssue(ctx context.Context, req api.GetIssueRequestObject) (a
 	if err != nil {
 		return nil, err
 	}
+	if i.Kind == "issue" {
+		if out.ClosingPulls, err = closingLinks(ctx, i.ID); err != nil {
+			return nil, err
+		}
+	}
 	return api.GetIssue200JSONResponse(out), nil
 }
 
@@ -588,6 +593,9 @@ func (s *Server) CreateIssue(ctx context.Context, req api.CreateIssueRequestObje
 		AuthorID: actor, OnBehalfOf: behalf, MilestoneID: mid, At: s.now()})
 	if err != nil {
 		return nil, internalError(err)
+	}
+	if err := s.setRefs(ctx, i.ID, nil, i.Body); err != nil {
+		return nil, err
 	}
 	changes, err := s.applyLabels(ctx, sc, i.ID, nil, labels)
 	if err != nil {
@@ -712,6 +720,11 @@ func (s *Server) UpdateIssue(ctx context.Context, req api.UpdateIssueRequestObje
 		for _, t := range tl {
 			if err := t(); err != nil {
 				return nil, internalError(err)
+			}
+		}
+		if changes["body"] != nil {
+			if err := s.setRefs(ctx, i.ID, nil, i.Body); err != nil {
+				return nil, err
 			}
 		}
 	}

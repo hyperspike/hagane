@@ -14,7 +14,9 @@ import LoadMore from "@/components/LoadMore.vue";
 import Loading from "@/components/Loading.vue";
 import RelTime from "@/components/RelTime.vue";
 import type { IconName } from "@/icons.gen";
-import { issuesLink, type RepoRef } from "@/lib/links";
+import { shortSha } from "@/lib/format";
+import { commitLink, issuesLink, pullLink, type RepoRef } from "@/lib/links";
+import { referrer, referrerLink, shortRef } from "@/lib/refs";
 import { session } from "@/lib/session";
 import { str, type CloseReason, type LockReason, type Thread } from "@/lib/thread";
 import CommentBox from "./CommentBox.vue";
@@ -31,7 +33,7 @@ defineSlots<{
 const i = computed(() => props.t.issue.data!);
 const can = computed(() => i.value.viewer_can);
 const signedIn = computed(() => !!session.user);
-const ISSUE_KINDS = new Set(["comment", "closed", "reopened", "renamed", "labeled", "unlabeled", "assigned", "unassigned", "milestoned", "demilestoned", "locked", "unlocked"]);
+const ISSUE_KINDS = new Set(["comment", "closed", "reopened", "renamed", "labeled", "unlabeled", "assigned", "unassigned", "milestoned", "demilestoned", "locked", "unlocked", "referenced"]);
 
 const draft = ref("");
 const closeAs = ref<CloseReason>("completed");
@@ -79,6 +81,7 @@ const ICONS: Record<string, IconName> = {
   demilestoned: "milestone",
   locked: "lock",
   unlocked: "unlock",
+  referenced: "link",
 };
 const label = (t: TimelineItem) => (t.data?.label ?? {}) as { name?: string; color?: string };
 const c = (t: TimelineItem) => t.comment as IssueComment;
@@ -128,7 +131,18 @@ const c = (t: TimelineItem) => t.comment as IssueComment;
           <Icon :name="ICONS[item.kind] ?? 'dot-fill'" class="muted" />
           <Avatar v-if="item.actor" :name="item.actor.login" :src="item.actor.avatar_url" :size="16" />
           <strong>{{ item.actor?.login ?? "ghost" }}</strong>{{ " " }}
-          <template v-if="item.kind === 'closed'">closed this {{ reasons[str(item, 'state_reason')] ?? "" }}</template>
+          <template v-if="item.kind === 'closed'">closed this
+            <template v-if="item.data?.pull">in <RouterLink :to="pullLink(repo, Number(item.data.pull))">#{{ item.data.pull }}</RouterLink></template>
+            <template v-else-if="str(item, 'commit')">in <RouterLink :to="commitLink(repo, str(item, 'commit'))" class="sha">{{ shortSha(str(item, "commit")) }}</RouterLink></template>
+            <template v-else>{{ reasons[str(item, "state_reason")] ?? "" }}</template>
+          </template>
+          <template v-else-if="item.kind === 'referenced'">
+            <template v-if="referrer(item)">
+              mentioned this in <RouterLink :to="referrerLink(referrer(item)!)">{{ referrer(item)!.title }} {{ shortRef(repo, referrer(item)!.repo, referrer(item)!.number) }}</RouterLink>
+              <template v-if="referrer(item)!.merged"> (merged)</template><template v-else-if="referrer(item)!.state === 'closed'"> (closed)</template>
+            </template>
+            <template v-else>mentioned this</template>
+          </template>
           <template v-else-if="item.kind === 'reopened'">reopened this</template>
           <template v-else-if="item.kind === 'renamed'">changed the title from <del>{{ str(item, "from") }}</del> to <ins>{{ str(item, "to") }}</ins></template>
           <template v-else-if="item.kind === 'labeled' || item.kind === 'unlabeled'">

@@ -36,6 +36,16 @@ type Base struct {
 	// Raw is the raw-file endpoint's path, such as /api/ui/repos/acme/widgets/raw;
 	// images in the repository load from Raw?ref=…&path=….
 	Raw string
+	// Links are links to put on stretches of the source's plain text, in
+	// order and not overlapping: what a comment refers to and mentions.
+	Links []Link
+}
+
+// Link goes to Href, a path of this site, from the source's bytes Start to
+// End. One whose bytes aren't all in one piece of plain text is left out.
+type Link struct {
+	Start, End  int
+	Href, Title string
 }
 
 // IsMarkdown says whether a file is rendered as Markdown.
@@ -52,7 +62,7 @@ func Render(src []byte, b Base) (string, error) {
 	md := goldmark.New(
 		goldmark.WithExtensions(extension.GFM),
 		goldmark.WithParserOptions(parser.WithAutoHeadingID(),
-			parser.WithASTTransformers(util.Prioritized(rewriter{b}, 100))),
+			parser.WithASTTransformers(util.Prioritized(rewriter{b}, 100), util.Prioritized(linker(b.Links), 200))),
 	)
 	var out bytes.Buffer
 	if err := md.Convert(src, &out); err != nil {
@@ -68,6 +78,8 @@ var policy = func() *bluemonday.Policy {
 	// GFM task lists.
 	p.AllowAttrs("type").Matching(regexp.MustCompile(`^checkbox$`)).OnElements("input")
 	p.AllowAttrs("checked", "disabled").OnElements("input")
+	// An issue's title, on a link to it: any text, which is escaped.
+	p.AllowAttrs("title").OnElements("a")
 	p.AllowURLSchemes("http", "https", "mailto")
 	p.RequireNoFollowOnLinks(true)
 	p.AddTargetBlankToFullyQualifiedLinks(true)
@@ -134,4 +146,61 @@ func (r rewriter) link(dest string, image bool) string {
 		out += "#" + IDPrefix + u.Fragment
 	}
 	return out
+}
+
+// linker puts links on the text. It runs after rewriter, which would take
+// theirs for a document's own.
+type linker []Link
+
+func (l linker) Transform(doc *ast.Document, _ text.Reader, _ parser.Context) {
+	if len(l) == 0 {
+		return
+	}
+	var texts []*ast.Text
+	_ = ast.Walk(doc, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
+		switch n := n.(type) {
+		case *ast.Link, *ast.Image, *ast.AutoLink, *ast.CodeSpan:
+			return ast.WalkSkipChildren, nil
+		case *ast.Text:
+			if entering {
+				texts = append(texts, n)
+			}
+		}
+		return ast.WalkContinue, nil
+	})
+	for _, t := range texts {
+		if t.Parent() == nil {
+			continue // joined to the one before
+		}
+		// The parser may leave one run of text in pieces, as at the _ of
+		// @bob_smith.
+		for !t.SoftLineBreak() && !t.HardLineBreak() {
+			next, ok := t.NextSibling().(*ast.Text)
+			if !ok || next.Segment.Start != t.Segment.Stop {
+				break
+			}
+			t.Segment = text.NewSegment(t.Segment.Start, next.Segment.Stop)
+			t.SetSoftLineBreak(next.SoftLineBreak())
+			t.SetHardLineBreak(next.HardLineBreak())
+			t.Parent().RemoveChild(t.Parent(), next)
+		}
+		for _, x := range l {
+			if x.Start < t.Segment.Start || x.End > t.Segment.Stop {
+				continue
+			}
+			// t keeps what is after the link, and its line break.
+			parent := t.Parent()
+			if x.Start > t.Segment.Start {
+				parent.InsertBefore(parent, t, ast.NewTextSegment(text.NewSegment(t.Segment.Start, x.Start)))
+			}
+			a := ast.NewLink()
+			a.Destination = []byte(x.Href)
+			if x.Title != "" {
+				a.Title = []byte(x.Title)
+			}
+			a.AppendChild(a, ast.NewTextSegment(text.NewSegment(x.Start, x.End)))
+			parent.InsertBefore(parent, t, a)
+			t.Segment = text.NewSegment(x.End, t.Segment.Stop)
+		}
+	}
 }

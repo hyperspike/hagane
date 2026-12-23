@@ -1665,6 +1665,7 @@ const (
 	TimelineMerged                TimelineItemKind = "merged"
 	TimelineMilestoned            TimelineItemKind = "milestoned"
 	TimelineReadyForReview        TimelineItemKind = "ready_for_review"
+	TimelineReferenced            TimelineItemKind = "referenced"
 	TimelineRemovedFromMergeQueue TimelineItemKind = "removed_from_merge_queue"
 	TimelineRenamed               TimelineItemKind = "renamed"
 	TimelineReopened              TimelineItemKind = "reopened"
@@ -1712,6 +1713,8 @@ func (e TimelineItemKind) Valid() bool {
 	case TimelineMilestoned:
 		return true
 	case TimelineReadyForReview:
+		return true
+	case TimelineReferenced:
 		return true
 	case TimelineRemovedFromMergeQueue:
 		return true
@@ -5451,14 +5454,17 @@ type Issue struct {
 	ClosedAt *time.Time `json:"closed_at"`
 
 	// ClosedBy Who did something. Absent fields are empty, as for a principal that was purged (login "ghost").
-	ClosedBy   *PrincipalRef      `json:"closed_by,omitempty"`
-	Comments   int                `json:"comments"`
-	CreatedAt  time.Time          `json:"created_at"`
-	Id         openapi_types.UUID `json:"id"`
-	Labels     []Label            `json:"labels"`
-	LockReason *LockReason        `json:"lock_reason,omitempty"`
-	Locked     bool               `json:"locked"`
-	Milestone  *Milestone         `json:"milestone,omitempty"`
+	ClosedBy *PrincipalRef `json:"closed_by,omitempty"`
+
+	// ClosingPulls Open pull requests that close it when they merge, that you can read. Only from getIssue.
+	ClosingPulls *[]IssueLink       `json:"closing_pulls,omitempty"`
+	Comments     int                `json:"comments"`
+	CreatedAt    time.Time          `json:"created_at"`
+	Id           openapi_types.UUID `json:"id"`
+	Labels       []Label            `json:"labels"`
+	LockReason   *LockReason        `json:"lock_reason,omitempty"`
+	Locked       bool               `json:"locked"`
+	Milestone    *Milestone         `json:"milestone,omitempty"`
 
 	// Number Per repo, shared with pull requests; never reused.
 	Number int64 `json:"number"`
@@ -5532,6 +5538,18 @@ type IssueCommentPage struct {
 // IssueLabelNames defines model for IssueLabelNames.
 type IssueLabelNames struct {
 	Labels []string `json:"labels"`
+}
+
+// IssueLink An issue or a pull request, of this repo or another.
+type IssueLink struct {
+	Number int64 `json:"number"`
+
+	// Repository Its repo's full name.
+	//
+	// Example: acme/widgets
+	Repository string     `json:"repository"`
+	State      IssueState `json:"state"`
+	Title      string     `json:"title"`
 }
 
 // IssuePage defines model for IssuePage.
@@ -6015,6 +6033,10 @@ type Pull struct {
 	// Behind Commits on base that head doesn't have.
 	Behind       int `json:"behind"`
 	ChangedFiles int `json:"changed_files"`
+
+	// Closes The issues its description names with a closing keyword (fixes #12), that you can read: only from getPull, and only while its base is the
+	// default branch. Merging it closes those that whoever merges it could close themselves.
+	Closes *[]IssueLink `json:"closes,omitempty"`
 
 	// Commits Commits on head that base doesn't have.
 	Commits         int        `json:"commits"`
@@ -7077,7 +7099,11 @@ type TierThresholdsFrom struct {
 // one below it after that one was: data pull (the number it was on),
 // base_from and base_to (when its base changed), head_from and head_to
 // (when its head was rebased), and reason and conflicts when its head
-// needed rebasing but wasn't.
+// needed rebasing but wasn't. referenced is another issue or pull
+// request that names this one, once, where it first did, and only if you
+// can read it: data repository, number, title, state, pull_request,
+// merged, and comment_id when a comment did. closed has pull or commit in
+// data when a closing keyword (fixes #12) in one of this repo's did it.
 type TimelineItem struct {
 	// Actor Who did something. Absent fields are empty, as for a principal that was purged (login "ghost").
 	Actor   *PrincipalRef      `json:"actor,omitempty"`

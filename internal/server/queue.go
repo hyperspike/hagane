@@ -488,6 +488,17 @@ func (s *Server) testBatch(ctx context.Context, key RepoKey, es []db.QueueStateR
 		if err := qs.QueueLand(ctx, db.QueueLandParams{BatchID: batch, Landed: landed, At: now}); err != nil {
 			return fmt.Errorf("the branch moved to %s but the pull requests weren't marked merged: %w", es[passed].CandidateSha, err)
 		}
+		for _, e := range es[:passed+1] {
+			if e.BaseRef != e.DefaultBranch {
+				break
+			}
+			r := workerRepo(e.RepoID, e.GitdbID, e.Owner, e.Repo)
+			closes, err := s.commitsClose(ctx, r, e.BatchBase, e.HeadSha)
+			if err != nil {
+				slog.Warn("refs: reading a queued pull request's commits", "repo", r.ID, "pull", e.Number, "err", err)
+			}
+			s.closePushed(ctx, qs, r, e.EnqueuedBy, &e.IssueID, closes, map[string]any{"pull": e.Number}, "mergeQueue")
+		}
 	}
 	if failed >= 0 {
 		if err := qs.QueueRemove(ctx, db.QueueRemoveParams{EntryID: es[failed].EntryID, State: "failed", Reason: failReason, At: now}); err != nil {

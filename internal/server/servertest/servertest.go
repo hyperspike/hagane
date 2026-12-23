@@ -21,6 +21,9 @@ import (
 	"github.com/hyperspike/hagane/internal/store/pgtest"
 )
 
+// BaseURL is the test server's own URL, as references are written with it.
+const BaseURL = "https://hagane.test"
+
 // SPIFFEAudience is the aud the test server's JWT-SVIDs must name.
 const SPIFFEAudience = "https://hagane.test"
 
@@ -112,7 +115,7 @@ func newWith(t testing.TB, git server.Git, now func() time.Time, graph server.Gr
 	for _, mk := range index {
 		ix = mk(d)
 	}
-	s := server.NewServer(&store.Store{Pool: d.App}, git, server.Options{Now: now, SPIFFE: v, Secrets: sk, Blobs: bs, Graph: graph,
+	s := server.NewServer(&store.Store{Pool: d.App}, git, server.Options{Now: now, BaseURL: BaseURL, SPIFFE: v, Secrets: sk, Blobs: bs, Graph: graph,
 		IssueSemantic: sem, IssueIndex: ix})
 	return &Fixture{Server: s, DB: d, SPIFFEClient: hc, SPIFFE: v, Secrets: sk, Blobs: bs, Graph: fake}
 }

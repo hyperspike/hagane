@@ -25,60 +25,50 @@ func (s *Server) renderBodies(f StrictHandlerFunc, _ string) StrictHandlerFunc {
 		}
 		base := markup.Base{Owner: repo.Owner, Repo: repo.Name, Ref: repo.DefaultBranch,
 			Raw: mountFrom(ctx) + "/repos/" + url.PathEscape(repo.Owner) + "/" + url.PathEscape(repo.Name) + "/raw"}
-		html := func(body string) (string, error) { return markup.Render([]byte(body), base) }
-		issue := func(i *api.Issue) error {
-			h, err := html(i.Body)
-			i.BodyHtml = h
-			return err
-		}
-		comment := func(c *api.IssueComment) error {
-			h, err := html(c.Body)
-			c.BodyHtml = h
-			return err
-		}
+		// Each body, and where its HTML goes.
+		var bodies []string
+		var into []*string
+		add := func(body string, html *string) { bodies, into = append(bodies, body), append(into, html) }
+		var issue *api.Issue
 		switch v := resp.(type) {
 		case api.GetIssue200JSONResponse:
-			err = issue((*api.Issue)(&v))
-			resp = v
+			issue = (*api.Issue)(&v)
+			add(issue.Body, &issue.BodyHtml)
 		case api.ListIssues200JSONResponse:
 			for i := range v.Items {
-				if err = issue(&v.Items[i]); err != nil {
-					break
-				}
+				add(v.Items[i].Body, &v.Items[i].BodyHtml)
 			}
 		case api.ListIssueComments200JSONResponse:
 			for i := range v.Items {
-				if err = comment(&v.Items[i]); err != nil {
-					break
-				}
+				add(v.Items[i].Body, &v.Items[i].BodyHtml)
 			}
 		case api.ListPullReviews200JSONResponse:
 			for i := range v.Items {
-				h, e := html(v.Items[i].Body)
-				v.Items[i].BodyHtml, err = h, e
-				if err != nil {
-					break
-				}
+				add(v.Items[i].Body, &v.Items[i].BodyHtml)
 			}
 		case api.ListPullReviewComments200JSONResponse:
 			for i := range v.Items {
-				h, e := html(v.Items[i].Body)
-				v.Items[i].BodyHtml, err = h, e
-				if err != nil {
-					break
-				}
+				add(v.Items[i].Body, &v.Items[i].BodyHtml)
 			}
 		case api.ListIssueTimeline200JSONResponse:
 			for i := range v.Items {
 				if v.Items[i].Kind == api.TimelineComment {
-					if err = comment(&v.Items[i].Comment); err != nil {
-						break
-					}
+					add(v.Items[i].Comment.Body, &v.Items[i].Comment.BodyHtml)
 				}
 			}
 		}
+		links, err := s.refLinks(ctx, repo, bodies)
 		if err != nil {
 			return nil, internalError(err)
+		}
+		for i, b := range bodies {
+			base.Links = links[i]
+			if *into[i], err = markup.Render([]byte(b), base); err != nil {
+				return nil, internalError(err)
+			}
+		}
+		if issue != nil {
+			return api.GetIssue200JSONResponse(*issue), nil
 		}
 		return resp, nil
 	}

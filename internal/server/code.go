@@ -100,6 +100,9 @@ type Git interface {
 	// each signed one's signature and what it signs. CommitService.GetCommits
 	// with include_signature.
 	CommitSignatures(ctx context.Context, repo RepoKey, ids []string) (map[string]SignedPayload, error)
+	// CommitMessages reads commits' whole messages (at most 1000), in the
+	// order gitdb answers: CommitService.GetCommits.
+	CommitMessages(ctx context.Context, repo RepoKey, ids []string) ([]string, error)
 	// ForgeKeys are gitdb's own signing keys, which sign what Hagane's
 	// writes make: AdminService.ListSigningKeys.
 	ForgeKeys(ctx context.Context) ([]signing.ForgeKey, error)

@@ -16,6 +16,7 @@ import Icon from "@/components/Icon.vue";
 import Loading from "@/components/Loading.vue";
 import RelTime from "@/components/RelTime.vue";
 import SafeHtml from "@/components/SafeHtml.vue";
+import ClosingLinks from "@/components/issues/ClosingLinks.vue";
 import Conversation from "@/components/issues/Conversation.vue";
 import IssueHeader from "@/components/issues/IssueHeader.vue";
 import StateBadge from "@/components/issues/StateBadge.vue";
@@ -518,6 +519,7 @@ const review_ = (item: TimelineItem) => reviewById.value.get(str(item, "review_i
               </li>
             </ul>
           </section>
+          <ClosingLinks :repo="repoRef" :items="p.closes" :merged="p.merged" />
         </template>
       </Conversation>
 

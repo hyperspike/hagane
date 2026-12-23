@@ -1311,6 +1311,8 @@ components:
       $ref: components/issues.yaml#/UpdateMilestone
     Issue:
       $ref: components/issues.yaml#/Issue
+    IssueLink:
+      $ref: components/issues.yaml#/IssueLink
     IssuePage:
       $ref: components/issues.yaml#/IssuePage
     CreateIssue:

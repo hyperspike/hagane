@@ -401,6 +401,17 @@ type IssueNumber struct {
 	Last   int64
 }
 
+type IssueRef struct {
+	ID            uuid.UUID
+	SourceIssue   uuid.UUID
+	SourceComment *uuid.UUID
+	TargetIssue   uuid.UUID
+	ActorID       *uuid.UUID
+	Closes        bool
+	At            time.Time
+	Pos           int64
+}
+
 type JobLogLine struct {
 	TaskID  int64
 	Idx     int64

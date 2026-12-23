@@ -758,7 +758,7 @@ func serve(ctx context.Context, args []string) error {
 		issueIndex = ix
 		defer func() { _ = ix.Close() }()
 	}
-	srv := server.NewServer(&store.Store{Pool: pool}, git, server.Options{Issuer: is, SPIFFE: sv, Secrets: seal, GitURL: gitURL,
+	srv := server.NewServer(&store.Store{Pool: pool}, git, server.Options{Issuer: is, SPIFFE: sv, Secrets: seal, GitURL: gitURL, BaseURL: base,
 		Blobs: blobs, Graph: graph, IssueSemantic: issueSem, IssueIndex: issueIndex})
 	mux := http.NewServeMux()
 	mux.Handle("/api/", server.New(srv))

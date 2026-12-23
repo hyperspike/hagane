@@ -373,6 +373,9 @@ func (s *Server) GetPull(ctx context.Context, req api.GetPullRequestObject) (api
 	if err != nil {
 		return nil, err
 	}
+	if out.Closes, err = closingLinks(ctx, out.Issue.Id); err != nil {
+		return nil, err
+	}
 	return api.GetPull200JSONResponse(out), nil
 }
 
@@ -456,6 +459,9 @@ func (s *Server) CreatePull(ctx context.Context, req api.CreatePullRequestObject
 	if err := q(ctx).CreatePull(ctx, db.CreatePullParams{IssueID: i.ID, RepoID: sc.rid, HeadRef: b.Head, BaseRef: b.Base,
 		HeadSha: head, BaseSha: base, Draft: b.Draft, HeadRepoID: headRepoID}); err != nil {
 		return nil, internalError(err)
+	}
+	if err := s.setRefs(ctx, i.ID, nil, i.Body); err != nil {
+		return nil, err
 	}
 	files := make([]string, len(view.Files))
 	for n, f := range view.Files {
@@ -590,6 +596,11 @@ func (s *Server) UpdatePull(ctx context.Context, req api.UpdatePullRequestObject
 		for _, t := range tl {
 			if err := t(); err != nil {
 				return nil, internalError(err)
+			}
+		}
+		if changes["body"] != nil {
+			if err := s.setRefs(ctx, i.ID, nil, i.Body); err != nil {
+				return nil, err
 			}
 		}
 	}
@@ -746,6 +757,14 @@ func (s *Server) mergeOne(ctx context.Context, sc scope, i db.Issue, p db.Pull, 
 			msg += "\n" + a.message + "\n"
 		}
 	}
+	// What its commits close, read while its head is sure to be there.
+	var closes []int64
+	if p.BaseRef == sc.repo.DefaultBranch {
+		var err error
+		if closes, err = s.commitsClose(ctx, sc.repo, base, head, msg); err != nil {
+			slog.Warn("refs: reading a pull request's commits", "repo", sc.repo.ID, "pull", i.Number, "err", err)
+		}
+	}
 	now := s.now()
 	who := authorOf(sc.p, now)
 	// The merge commits in gitdb now, outside this transaction, as the
@@ -773,6 +792,7 @@ func (s *Server) mergeOne(ctx context.Context, sc scope, i db.Issue, p db.Pull, 
 	if _, err := q(ctx).DisableAutoMerge(ctx, i.ID); err != nil { // done with
 		return api.Pull{}, nil, internalError(err)
 	}
+	s.closeMerged(ctx, sc, i, p, closes)
 	// Those stacked on it move to its base before its head can go.
 	restacks, err := s.restackAbove(ctx, sc, p)
 	if err != nil {

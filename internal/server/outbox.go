@@ -21,12 +21,21 @@ type outEvent struct {
 	// repo the repo in it, nil for the org's own.
 	org  uuid.UUID
 	repo *uuid.UUID
+	// in is the repo emitIn's event is about; nil for the request's.
+	in *repoRow
 }
 
 // emit queues an event about the request's repo, readable with perm.
 func emit(ctx context.Context, typ, perm string, payload map[string]any) {
 	st := stateFrom(ctx)
 	st.events = append(st.events, outEvent{typ: typ, perm: perm, payload: payload})
+}
+
+// emitIn is emit about repo r, of the request's enterprise, whose change the
+// caller could make.
+func emitIn(ctx context.Context, r *repoRow, typ, perm string, payload map[string]any) {
+	st := stateFrom(ctx)
+	st.events = append(st.events, outEvent{typ: typ, perm: perm, payload: payload, in: r})
 }
 
 // emitChange queues a repo.*, member.* or team_member.* event, about a repo
@@ -100,11 +109,15 @@ func (s *Server) writeEvents(ctx context.Context, events []outEvent) error {
 			}
 			continue
 		}
-		if repo == nil {
+		in := repo
+		if e.in != nil {
+			in = e.in
+		}
+		if in == nil {
 			continue // emit's are about the request's repo
 		}
-		rid, oid := uuid.MustParse(repo.ID), uuid.MustParse(repo.OrgID)
-		if err := q(ctx).InsertEvent(ctx, db.InsertEventParams{EnterpriseID: uuid.MustParse(repo.Enterprise), Type: e.typ,
+		rid, oid := uuid.MustParse(in.ID), uuid.MustParse(in.OrgID)
+		if err := q(ctx).InsertEvent(ctx, db.InsertEventParams{EnterpriseID: uuid.MustParse(in.Enterprise), Type: e.typ,
 			OrgID: &oid, RepoID: &rid, Perm: e.perm, ActorID: uuidPtr(p.ID), ActorLogin: p.Login, ActorKind: p.Kind,
 			OnBehalfOf: uuidPtr(p.OnBehalfOf), OnBehalfLogin: p.OnBehalfLogin, Payload: b, At: s.now()}); err != nil {
 			return err

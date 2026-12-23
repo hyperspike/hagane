@@ -841,6 +841,22 @@ func (g *Git) CommitSignatures(ctx context.Context, k server.RepoKey, ids []stri
 	return out, nil
 }
 
+// CommitMessages reads commits' whole messages.
+func (g *Git) CommitMessages(ctx context.Context, k server.RepoKey, ids []string) ([]string, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	r, err := g.c.Commit.GetCommits(as(ctx), &gitv1.GetCommitsRequest{Header: read(k), Revisions: ids})
+	if err != nil {
+		return nil, statusError(err)
+	}
+	out := make([]string, 0, len(r.GetCommits()))
+	for _, c := range r.GetCommits() {
+		out = append(out, commit(c, true).Body)
+	}
+	return out, nil
+}
+
 // forgeKeysTTL is how long gitdb's signing keys are kept: a rotation adds a
 // version, and every older one stays listed, so a stale list only misses
 // the newest key for a while.

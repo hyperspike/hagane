@@ -6269,6 +6269,11 @@ export interface components {
             /** @description Teams asked for a review; a review by any member, or any member of a team below, answers. */
             requested_teams: components["schemas"]["PullTeamRef"][];
             review_decision: components["schemas"]["ReviewDecision"];
+            /**
+             * @description The issues its description names with a closing keyword (fixes #12), that you can read: only from getPull, and only while its base is the
+             *     default branch. Merging it closes those that whoever merges it could close themselves.
+             */
+            closes?: components["schemas"]["IssueLink"][];
             /** @description What the base's pull_request rules still need, from getPull (empty from listPulls); viewer_can.merge is false while any applies to you. */
             merge_blockers?: components["schemas"]["MergeBlocker"][];
             /** @description Set while it's in its base's merge queue. */
@@ -7397,6 +7402,8 @@ export interface components {
             /** Format: date-time */
             closed_at?: string | null;
             closed_by?: components["schemas"]["PrincipalRef"];
+            /** @description Open pull requests that close it when they merge, that you can read. Only from getIssue. */
+            closing_pulls?: components["schemas"]["IssueLink"][];
             /** @description What the caller may do to this issue, so a client can show only that. */
             viewer_can: {
                 /** @description Change the title and body. */
@@ -7408,6 +7415,18 @@ export interface components {
                 comment: boolean;
                 delete: boolean;
             };
+        };
+        /** @description An issue or a pull request, of this repo or another. */
+        IssueLink: {
+            /**
+             * @description Its repo's full name.
+             * @example acme/widgets
+             */
+            repository: string;
+            /** Format: int64 */
+            number: number;
+            title: string;
+            state: components["schemas"]["IssueState"];
         };
         IssuePage: {
             items: components["schemas"]["Issue"][];
@@ -7490,13 +7509,17 @@ export interface components {
          *     one below it after that one was: data pull (the number it was on),
          *     base_from and base_to (when its base changed), head_from and head_to
          *     (when its head was rebased), and reason and conflicts when its head
-         *     needed rebasing but wasn't.
+         *     needed rebasing but wasn't. referenced is another issue or pull
+         *     request that names this one, once, where it first did, and only if you
+         *     can read it: data repository, number, title, state, pull_request,
+         *     merged, and comment_id when a comment did. closed has pull or commit in
+         *     data when a closing keyword (fixes #12) in one of this repo's did it.
          */
         TimelineItem: {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
-            kind: "comment" | "closed" | "reopened" | "renamed" | "labeled" | "unlabeled" | "assigned" | "unassigned" | "milestoned" | "demilestoned" | "locked" | "unlocked" | "merged" | "base_changed" | "head_updated" | "converted_to_draft" | "ready_for_review" | "reviewed" | "review_dismissed" | "review_requested" | "review_request_removed" | "auto_merge_enabled" | "auto_merge_disabled" | "added_to_merge_queue" | "removed_from_merge_queue" | "line_commented" | "restacked";
+            kind: "comment" | "closed" | "reopened" | "renamed" | "labeled" | "unlabeled" | "assigned" | "unassigned" | "milestoned" | "demilestoned" | "locked" | "unlocked" | "merged" | "base_changed" | "head_updated" | "converted_to_draft" | "ready_for_review" | "reviewed" | "review_dismissed" | "review_requested" | "review_request_removed" | "auto_merge_enabled" | "auto_merge_disabled" | "added_to_merge_queue" | "removed_from_merge_queue" | "line_commented" | "restacked" | "referenced";
             /** Format: date-time */
             at: string;
             actor?: components["schemas"]["PrincipalRef"];

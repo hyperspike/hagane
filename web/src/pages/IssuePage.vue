@@ -6,6 +6,7 @@ import { useRoute, useRouter } from "vue-router";
 import ErrorState from "@/components/ErrorState.vue";
 import Loading from "@/components/Loading.vue";
 import RelTime from "@/components/RelTime.vue";
+import ClosingLinks from "@/components/issues/ClosingLinks.vue";
 import Conversation from "@/components/issues/Conversation.vue";
 import IssueHeader from "@/components/issues/IssueHeader.vue";
 import SimilarIssues from "@/components/issues/SimilarIssues.vue";
@@ -38,6 +39,7 @@ watch(i, (v) => v?.pull_request && router.replace(pullLink(repoRef.value, v.numb
         </template>
       </IssueHeader>
       <Conversation :t="t" :repo="repoRef" @deleted="router.push(issuesLink(repoRef))">
+        <template v-if="!i.pull_request" #sidebar-top><ClosingLinks :repo="repoRef" :items="i.closing_pulls" pulls /></template>
         <template v-if="!i.pull_request" #sidebar-bottom><SimilarIssues :repo="repoRef" :number="i.number" /></template>
       </Conversation>
     </template>

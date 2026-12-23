@@ -65,3 +65,26 @@ func TestRenderIsSafe(t *testing.T) {
 		}
 	}
 }
+
+// TestLinks: links go on plain text only, whole, wherever it is.
+func TestLinks(t *testing.T) {
+	src := "See #1 and *#2*,\n@bob_smith `#3` [x #4](https://x.com)\n\n- #5\n"
+	b := base
+	for _, w := range []string{"#1", "#2", "@bob_smith", "#3", "#4", "#5"} {
+		i := strings.Index(src, w)
+		b.Links = append(b.Links, markup.Link{Start: i, End: i + len(w), Href: "/to/" + w[1:], Title: `"<b>`})
+	}
+	got, err := markup.Render([]byte(src), b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := func(href, text string) string {
+		return `<a href="/to/` + href + `" title="&#34;&lt;b&gt;" rel="nofollow">` + text + `</a>`
+	}
+	for _, w := range []string{"See " + a("1", "#1") + " and <em>" + a("2", "#2") + "</em>,\n" + a("bob_smith", "@bob_smith") + " <code>#3</code>",
+		">x #4</a>", "<li>" + a("5", "#5") + "</li>"} {
+		if !strings.Contains(got, w) {
+			t.Errorf("no %s in\n%s", w, got)
+		}
+	}
+}
