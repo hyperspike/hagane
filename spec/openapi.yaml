@@ -1401,6 +1401,8 @@ components:
       $ref: components/webhooks.yaml#/WebhookDeliveryPage
     PrincipalRef:
       $ref: components/issues.yaml#/PrincipalRef
+    ImportedAccount:
+      $ref: components/issues.yaml#/ImportedAccount
     ActivityItem:
       $ref: components/activity.yaml#/ActivityItem
     ActivityRepository:

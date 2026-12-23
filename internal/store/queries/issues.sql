@@ -117,7 +117,7 @@ SELECT t.kind, t.id, t.at, t.actor_id, t.import_actor_id, t.data FROM (
   SELECT 'comment'::text AS kind, c.id, c.created_at AS at, c.author_id AS actor_id, c.import_author_id AS import_actor_id, '{}'::jsonb AS data, c.pos
   FROM issue_comments c WHERE c.issue_id = sqlc.arg(issue_id) AND c.deleted_at IS NULL
   UNION ALL
-  SELECT e.kind, e.id, e.at, e.actor_id, NULL::uuid, e.data, e.pos FROM issue_events e WHERE e.issue_id = sqlc.arg(issue_id)
+  SELECT e.kind, e.id, e.at, e.actor_id, e.import_actor_id, e.data, e.pos FROM issue_events e WHERE e.issue_id = sqlc.arg(issue_id)
   UNION ALL
   SELECT 'referenced'::text, f.id, f.at, f.actor_id, f.import_actor_id, f.data, f.pos FROM hagane_issue_referrers(sqlc.arg(issue_id)) f
 ) t

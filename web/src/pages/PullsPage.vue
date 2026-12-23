@@ -8,6 +8,7 @@ import { useRoute } from "vue-router";
 import { api } from "@/api/client";
 import type { Pull } from "@/api/types";
 import Avatar from "@/components/Avatar.vue";
+import { foreign, from, nameOf } from "@/lib/byline";
 import ErrorState from "@/components/ErrorState.vue";
 import Icon from "@/components/Icon.vue";
 import LabelChip from "@/components/LabelChip.vue";
@@ -92,7 +93,7 @@ const decision: Record<string, string> = { approved: "Approved", changes_request
               <template v-if="p.merged && p.merged_at">merged <RelTime :at="p.merged_at" /></template>
               <template v-else-if="p.issue.state === 'closed' && p.issue.closed_at">closed <RelTime :at="p.issue.closed_at" /></template>
               <template v-else>opened <RelTime :at="p.issue.created_at" /></template>
-              by <RouterLink :to="pullsLink(repoRef, { ...(state === 'open' ? {} : { state }), author: p.issue.author.login })" class="link-plain">{{ p.issue.author.login }}</RouterLink>
+              by <template v-if="foreign(p.issue.author)">{{ nameOf(p.issue.author) }} ({{ from(p.issue.author) }})</template><RouterLink v-else :to="pullsLink(repoRef, { ...(state === 'open' ? {} : { state }), author: p.issue.author.login })" class="link-plain">{{ p.issue.author.login }}</RouterLink>
               · <span class="mono">{{ headLabel(p) }}</span> → <span class="mono">{{ p.base.ref }}</span>
               <template v-if="decision[p.review_decision] && !p.merged"> · <span :class="p.review_decision === 'approved' ? 'text-success' : 'text-danger'">{{ decision[p.review_decision] }}</span></template>
             </p>

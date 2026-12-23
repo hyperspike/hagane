@@ -6,7 +6,9 @@ import { computed, ref, watch } from "vue";
 import type { PullReviewComment } from "@/api/types";
 import MarkdownInput from "@/components/MarkdownInput.vue";
 import Avatar from "@/components/Avatar.vue";
+import Byline from "@/components/Byline.vue";
 import Icon from "@/components/Icon.vue";
+import { nameOf } from "@/lib/byline";
 import RelTime from "@/components/RelTime.vue";
 import SafeHtml from "@/components/SafeHtml.vue";
 
@@ -19,6 +21,9 @@ const emit = defineEmits<{
   apply: [c: PullReviewComment];
 }>();
 const root = computed(() => props.comments[0]!);
+// The last lines of the diff it came with, from an import: the commit it
+// was made on may be gone.
+const code = computed(() => (root.value.diff_hunk ? root.value.diff_hunk.split("\n").filter((l) => !l.startsWith("@@")).slice(-6) : []));
 const open = ref(!root.value.resolved);
 // Resolving folds it; unresolving opens it again.
 watch(() => root.value.resolved, (r) => (open.value = !r));
@@ -38,15 +43,17 @@ function reply() {
       <span v-if="showPath" class="mono">{{ root.path }}:{{ root.line }}<template v-if="root.side === 'left'"> (removed)</template></span>
       <span v-if="root.pending" class="tag tag-outline">Pending: only you see it</span>
       <span v-if="root.outdated" class="tag tag-outline">Outdated</span>
-      <span v-if="root.resolved" class="secondary"><Icon name="check" :size="12" /> Resolved by {{ root.resolved_by?.login ?? "someone" }}</span>
+      <span v-if="root.resolved" class="secondary"><Icon name="check" :size="12" /> Resolved by {{ root.resolved_by ? nameOf(root.resolved_by) : "someone" }}</span>
       <span class="spacer" />
       <button v-if="root.resolved" type="button" class="link-button" :aria-expanded="open" @click="open = !open">{{ open ? "Hide" : "Show" }}</button>
     </header>
     <template v-if="open">
+      <pre v-if="showPath && code.length" class="hunk mono small" aria-label="The lines it is about"><span v-for="(l, n) in code" :key="n" :class="{ add: l.startsWith('+'), del: l.startsWith('-') }">{{ l }}
+</span></pre>
       <article v-for="c in comments" :key="c.id" :id="`rc-${c.id}`" class="rc">
         <div class="rc-head small">
-          <Avatar :name="c.author.login" :src="c.author.avatar_url" :size="16" />
-          <strong>{{ c.author.login }}</strong>
+          <Avatar :name="nameOf(c.author)" :src="c.author.avatar_url" :size="16" />
+          <Byline :who="c.author" />
           <span class="muted"><RelTime :at="c.created_at" /><template v-if="c.edited_at"> · edited</template></span>
           <span class="spacer" />
           <template v-if="editing !== c.id">
@@ -123,6 +130,14 @@ function reply() {
   display: flex;
   align-items: center;
   gap: var(--space-1);
+}
+
+.hunk {
+  margin: 0;
+  padding: var(--space-2);
+  overflow-x: auto;
+  border: var(--border-width) solid var(--color-border-subtle);
+  border-radius: var(--radius-default);
 }
 
 .plain {

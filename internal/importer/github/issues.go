@@ -193,7 +193,7 @@ func (c *Client) query(ctx context.Context, q string, vars map[string]any, out a
 	return json.Unmarshal(a.Data, out)
 }
 
-// Counts is how many a repo has, and its highest number.
+// Counts is how many a repo has, and its highest number of either.
 type Counts struct {
 	Issues, Pulls int
 	Last          int64

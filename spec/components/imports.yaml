@@ -141,9 +141,9 @@ ImportRepoState:
   x-enum-varnames: [ImportRepoStatePlanning, ImportRepoStatePlanned, ImportRepoStateImporting, ImportRepoStateImported, ImportRepoStateFailed, ImportRepoStateFinished, ImportRepoStateCancelled]
 ImportPhase:
   type: string
-  enum: [repo, git, labels, issues, comments, reactions, refs, scan]
-  x-enum-varnames: [ImportPhaseRepo, ImportPhaseGit, ImportPhaseLabels, ImportPhaseIssues, ImportPhaseComments, ImportPhaseReactions, ImportPhaseRefs, ImportPhaseScan]
-  description: 'Making the repo, fetching its history, bringing its labels and milestones, issues, comments and reactions, following the references between them, and scanning the history for secrets.'
+  enum: [repo, git, labels, issues, comments, pulls, events, reactions, refs, scan]
+  x-enum-varnames: [ImportPhaseRepo, ImportPhaseGit, ImportPhaseLabels, ImportPhaseIssues, ImportPhaseComments, ImportPhasePulls, ImportPhaseEvents, ImportPhaseReactions, ImportPhaseRefs, ImportPhaseScan]
+  description: 'Making the repo, fetching its history, bringing its labels and milestones, issues and pull requests, comments, reviews, timelines and reactions, following the references between them, and scanning the history for secrets.'
 ImportNote:
   type: object
   required: [level, code, message]
@@ -174,7 +174,7 @@ ImportCount:
   required: [source, arrived]
   properties:
     source: {type: integer, description: How many the source says it has.}
-    arrived: {type: integer, description: 'How many are here. A reaction by an account since deleted isn''t.'}
+    arrived: {type: integer, description: 'How many are here. A reaction by an account since deleted isn''t, nor one to a review or a line comment.'}
 ImportReport:
   type: object
   properties:
@@ -186,6 +186,10 @@ ImportReport:
     milestones: {allOf: [{$ref: '../openapi.yaml#/components/schemas/ImportCount'}], x-go-type-skip-optional-pointer: false}
     issues: {allOf: [{$ref: '../openapi.yaml#/components/schemas/ImportCount'}], x-go-type-skip-optional-pointer: false}
     comments: {allOf: [{$ref: '../openapi.yaml#/components/schemas/ImportCount'}], x-go-type-skip-optional-pointer: false}
+    pulls: {allOf: [{$ref: '../openapi.yaml#/components/schemas/ImportCount'}], x-go-type-skip-optional-pointer: false}
+    pull_heads: {allOf: [{$ref: '../openapi.yaml#/components/schemas/ImportRefCount'}], x-go-type-skip-optional-pointer: false, description: 'The open pull requests, and those whose commits are here. missing has numbers. One opened during the import comes with the next sync.'}
+    reviews: {allOf: [{$ref: '../openapi.yaml#/components/schemas/ImportCount'}], x-go-type-skip-optional-pointer: false}
+    line_comments: {allOf: [{$ref: '../openapi.yaml#/components/schemas/ImportCount'}], x-go-type-skip-optional-pointer: false}
     reactions: {allOf: [{$ref: '../openapi.yaml#/components/schemas/ImportCount'}], x-go-type-skip-optional-pointer: false}
 ImportRepo:
   type: object

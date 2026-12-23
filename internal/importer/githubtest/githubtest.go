@@ -68,6 +68,9 @@ type Server struct {
 	Tokens []string
 	// Page, when set, is told of each page of issues asked for.
 	Page func(path string)
+	// Queries counts what GraphQL was asked. Heavy, when set, is how many
+	// nodes it can answer for before it runs out of time.
+	Queries, Heavy int
 	// Git serves the repos themselves, when set.
 	Git http.Handler
 	now func() time.Time

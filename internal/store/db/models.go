@@ -476,6 +476,8 @@ type ImportItem struct {
 	Reactions    int32
 	Run          int32
 	Linked       bool
+	Reviews      int32
+	Lines        int32
 }
 
 type ImportRepo struct {
@@ -506,6 +508,11 @@ type ImportRepo struct {
 	Run           int32
 	Cursor        string
 	LastNumber    int64
+}
+
+type ImportReviewer struct {
+	IssueID    uuid.UUID
+	IdentityID uuid.UUID
 }
 
 type IpAllowlistEntry struct {
@@ -565,15 +572,16 @@ type IssueComment struct {
 }
 
 type IssueEvent struct {
-	ID         uuid.UUID
-	IssueID    uuid.UUID
-	RepoID     uuid.UUID
-	Kind       string
-	ActorID    *uuid.UUID
-	OnBehalfOf *uuid.UUID
-	Data       []byte
-	At         time.Time
-	Pos        int64
+	ID            uuid.UUID
+	IssueID       uuid.UUID
+	RepoID        uuid.UUID
+	Kind          string
+	ActorID       *uuid.UUID
+	OnBehalfOf    *uuid.UUID
+	Data          []byte
+	At            time.Time
+	Pos           int64
+	ImportActorID *uuid.UUID
 }
 
 type IssueLabel struct {
@@ -833,6 +841,9 @@ type Pull struct {
 	MergeMethod    *string
 	HeadRepoID     *uuid.UUID
 	CrossRepo      bool
+	Imported       bool
+	ImportHeadRepo string
+	ImportMergedBy *uuid.UUID
 }
 
 type PullAutoMerge struct {
@@ -860,45 +871,51 @@ type PullRestack struct {
 }
 
 type PullReview struct {
-	ID             uuid.UUID
-	IssueID        uuid.UUID
-	RepoID         uuid.UUID
-	AuthorID       *uuid.UUID
-	OnBehalfOf     *uuid.UUID
-	State          string
-	Body           string
-	CommitSha      string
-	SubmittedAt    time.Time
-	DismissedAt    *time.Time
-	DismissedBy    *uuid.UUID
-	DismissMessage string
-	Pos            int64
+	ID                uuid.UUID
+	IssueID           uuid.UUID
+	RepoID            uuid.UUID
+	AuthorID          *uuid.UUID
+	OnBehalfOf        *uuid.UUID
+	State             string
+	Body              string
+	CommitSha         string
+	SubmittedAt       time.Time
+	DismissedAt       *time.Time
+	DismissedBy       *uuid.UUID
+	DismissMessage    string
+	Pos               int64
+	Imported          bool
+	ImportAuthorID    *uuid.UUID
+	ImportDismissedBy *uuid.UUID
 }
 
 type PullReviewComment struct {
-	ID         uuid.UUID
-	IssueID    uuid.UUID
-	RepoID     uuid.UUID
-	ReviewID   *uuid.UUID
-	InReplyTo  *uuid.UUID
-	AuthorID   *uuid.UUID
-	OnBehalfOf *uuid.UUID
-	Path       string
-	Line       int32
-	Side       string
-	CommitSha  string
-	Body       string
-	CreatedAt  time.Time
-	UpdatedAt  time.Time
-	EditedAt   *time.Time
-	DeletedAt  *time.Time
-	ResolvedAt *time.Time
-	ResolvedBy *uuid.UUID
-	Pos        int64
-	Pending    bool
-	StartLine  *int32
-	AppliedSha *string
-	AppliedBy  *uuid.UUID
+	ID               uuid.UUID
+	IssueID          uuid.UUID
+	RepoID           uuid.UUID
+	ReviewID         *uuid.UUID
+	InReplyTo        *uuid.UUID
+	AuthorID         *uuid.UUID
+	OnBehalfOf       *uuid.UUID
+	Path             string
+	Line             int32
+	Side             string
+	CommitSha        string
+	Body             string
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
+	EditedAt         *time.Time
+	DeletedAt        *time.Time
+	ResolvedAt       *time.Time
+	ResolvedBy       *uuid.UUID
+	Pos              int64
+	Pending          bool
+	StartLine        *int32
+	AppliedSha       *string
+	AppliedBy        *uuid.UUID
+	ImportAuthorID   *uuid.UUID
+	ImportResolvedBy *uuid.UUID
+	DiffHunk         string
 }
 
 type PullReviewRequest struct {

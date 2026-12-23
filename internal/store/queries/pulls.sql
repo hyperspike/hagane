@@ -10,10 +10,11 @@ SELECT * FROM pulls WHERE issue_id = sqlc.arg(issue_id);
 SELECT * FROM pulls WHERE issue_id = ANY(sqlc.arg(ids)::uuid[]);
 
 -- name: OpenPullFor :one
--- The open pull request from head into base, if any.
+-- The open pull request from head into base, if any. One imported from
+-- another repo has no head repo here, and is no other's double.
 SELECT i.number FROM pulls p JOIN issues i ON i.id = p.issue_id
 WHERE p.repo_id = sqlc.arg(repo_id) AND p.head_ref = sqlc.arg(head_ref) AND p.base_ref = sqlc.arg(base_ref)
-  AND p.head_repo_id IS NOT DISTINCT FROM sqlc.narg(head_repo_id)::uuid
+  AND CASE WHEN sqlc.arg(cross_repo)::boolean THEN p.head_repo_id = sqlc.narg(head_repo_id)::uuid ELSE NOT p.cross_repo END
   AND i.state = 'open' AND i.deleted_at IS NULL
 LIMIT 1;
 
@@ -91,7 +92,7 @@ UPDATE pull_review_comments SET deleted_at = sqlc.arg(at)::timestamptz, updated_
 WHERE id = sqlc.arg(id) AND deleted_at IS NULL;
 
 -- name: ResolveReviewThread :one
-UPDATE pull_review_comments SET resolved_at = sqlc.narg(at)::timestamptz, resolved_by = sqlc.narg(by)::uuid
+UPDATE pull_review_comments SET resolved_at = sqlc.narg(at)::timestamptz, resolved_by = sqlc.narg(by)::uuid, import_resolved_by = NULL
 WHERE id = sqlc.arg(id) AND in_reply_to IS NULL AND deleted_at IS NULL
 RETURNING *;
 
@@ -165,3 +166,6 @@ SELECT * FROM pull_review_team_requests WHERE issue_id = ANY(sqlc.arg(ids)::uuid
 SELECT h.issue_id::uuid AS issue_id, h.repo_id::uuid AS repo_id, h.owner_login::text AS owner_login, h.name::text AS name,
   h.gitdb_id::bigint AS gitdb_id, h.default_branch::text AS default_branch
 FROM hagane_pull_head_repos(sqlc.arg(ids)::uuid[]) AS h;
+
+-- name: ImportPullReviewers :many
+SELECT r.issue_id::uuid AS issue_id, r.identity_id::uuid AS identity_id FROM hagane_import_pull_reviewers(sqlc.arg(ids)::uuid[]) AS r;

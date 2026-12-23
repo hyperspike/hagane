@@ -183,9 +183,23 @@ func TestImportFromGitHub(t *testing.T) {
 	git(src, "commit", "-q", "--allow-empty", "-m", "later")
 	tip := git(src, "rev-parse", "HEAD")
 	git(src, "push", "-q", up, "trunk", "HEAD~1:refs/heads/v/1.x", "HEAD~1:refs/tags/v1.0", "trunk:refs/pull/1/head")
+	// Someone's fork has a commit more, that only its pull request holds.
+	git(src, "checkout", "-q", "-b", "fork")
+	if err := os.WriteFile(filepath.Join(src, "fix.txt"), []byte("fixed\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	git(src, "add", "fix.txt")
+	git(src, "commit", "-q", "-m", "Fix it")
+	theirs := git(src, "rev-parse", "HEAD")
+	git(src, "push", "-q", up, "fork:refs/pull/2/head", "fork:refs/pull/2/merge")
+	zoe := githubtest.Account{ID: 502, Login: "zoe"}
+	day := time.Date(2019, 3, 1, 12, 0, 0, 0, time.UTC)
 
 	gh := githubtest.New(t, time.Now, &githubtest.Repo{ID: 7, FullName: "old-acme/Tools", Private: true, DefaultBranch: "trunk",
-		Branches: []string{"trunk", "v/1.x"}, Tags: []string{"v1.0"}})
+		Branches: []string{"trunk", "v/1.x"}, Tags: []string{"v1.0"}, Issues: []*githubtest.Issue{
+			{ID: 101, Number: 1, Title: "An issue", By: zoe, At: day, Updated: day},
+			{ID: 102, Number: 2, Title: "Fix it", By: zoe, At: day, Updated: day, Pull: &githubtest.Pull{HeadRef: "trunk", HeadRepo: "zoe/Tools", BaseRef: "trunk",
+				HeadSHA: theirs, BaseSHA: tip, Reviews: []*githubtest.Review{{ID: "R1", State: "APPROVED", Commit: theirs, By: zoe, At: day}}}}}})
 	backend := &cgi.Handler{Path: filepath.Join(git(root, "--exec-path"), "git-http-backend"), Root: "/",
 		Env: []string{"GIT_PROJECT_ROOT=" + root, "GIT_HTTP_EXPORT_ALL=1", "GIT_CONFIG_NOSYSTEM=1", "HOME=" + t.TempDir()}}
 	var fetches atomic.Int32
@@ -268,7 +282,7 @@ func TestImportFromGitHub(t *testing.T) {
 	})
 	// The source renames its default branch, and a sync follows.
 	git(up, "branch", "-m", "trunk", "main")
-	gh.With(func() { gh.Repos[0].DefaultBranch, gh.Repos[0].Branches = "main", []string{"main", "v/1.x"} })
+	gh.With(func() { gh.Repos[0].DefaultBranch, gh.Repos[0].Branches, gh.Repos[0].Issues[1].Pull.BaseRef = "main", []string{"main", "v/1.x"}, "main" })
 	if s, _ := alice.SyncImportWithResponse(ctx, "acme", id); s.StatusCode() != 200 {
 		t.Fatalf("sync: %d %s", s.StatusCode(), s.Body)
 	}
@@ -307,7 +321,7 @@ func TestImportFromGitHub(t *testing.T) {
 		t.Errorf("the import ended at generation %d, and gitdb is at %d (%v)", upTo, now, err)
 	}
 	if refs := st.g.RemoteURL("acme/tools", st.g.ForgeToken); refs != "" {
-		if out := git(src, "ls-remote", refs); strings.Contains(out, "refs/pull/") || !strings.Contains(out, "refs/heads/v/1.x") {
+		if out := git(src, "ls-remote", refs); strings.Contains(out, "/merge") || !strings.Contains(out, theirs+"\trefs/pull/2/head") || !strings.Contains(out, "refs/heads/v/1.x") {
 			t.Errorf("refs here:\n%s", out)
 		}
 	}
@@ -317,5 +331,24 @@ func TestImportFromGitHub(t *testing.T) {
 	}
 	if len(events) != 1 || events[0] != "repo.imported" {
 		t.Errorf("events %v", events)
+	}
+
+	// The fork's pull request came with its commit, and is merged here.
+	p, _ := alice.GetPullWithResponse(ctx, "acme", "Tools", 2)
+	if p.StatusCode() != 200 || p.JSON200.Head.Sha != theirs || p.JSON200.Mergeable == nil || !*p.JSON200.Mergeable || p.JSON200.ReviewDecision != "none" {
+		t.Fatalf("the pull request: %d %s", p.StatusCode(), p.Body)
+	}
+	if f, _ := alice.ListCompareFilesWithResponse(ctx, "acme", "Tools", &client.ListCompareFilesParams{BaseId: tip, HeadId: theirs}); f.StatusCode() != 200 || !strings.Contains(string(f.Body), "fix.txt") {
+		t.Errorf("its files: %d %s", f.StatusCode(), f.Body)
+	}
+	if a, _ := alice.CreatePullReviewWithResponse(ctx, "acme", "Tools", 2, client.CreatePullReview{Event: "approve"}); a.StatusCode() != 201 {
+		t.Errorf("approve: %d %s", a.StatusCode(), a.Body)
+	}
+	m, _ := alice.MergePullWithResponse(ctx, "acme", "Tools", 2, nil, client.MergePull{})
+	if m.StatusCode() != 200 || !m.JSON200.Merged {
+		t.Fatalf("merge: %d %s", m.StatusCode(), m.Body)
+	}
+	if c, _ := alice.GetBlobWithResponse(ctx, "acme", "Tools", &client.GetBlobParams{Path: "fix.txt"}); c.StatusCode() != 200 {
+		t.Errorf("fix.txt isn't on main: %d %s", c.StatusCode(), c.Body)
 	}
 }

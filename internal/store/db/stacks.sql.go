@@ -143,7 +143,7 @@ func (q *Queries) RestackRetry(ctx context.Context, arg RestackRetryParams) erro
 }
 
 const stackPulls = `-- name: StackPulls :many
-SELECT i.id, i.number, i.title, i.author_id, i.created_at, p.draft, p.head_ref, p.base_ref, p.cross_repo
+SELECT i.id, i.number, i.title, i.author_id, i.import_author_id, i.created_at, p.draft, p.head_ref, p.base_ref, p.cross_repo
 FROM pulls p JOIN issues i ON i.id = p.issue_id
 WHERE p.repo_id = $1 AND p.merged_at IS NULL AND i.state = 'open' AND i.deleted_at IS NULL
 ORDER BY i.number
@@ -151,15 +151,16 @@ LIMIT 2000
 `
 
 type StackPullsRow struct {
-	ID        uuid.UUID
-	Number    int64
-	Title     string
-	AuthorID  *uuid.UUID
-	CreatedAt time.Time
-	Draft     bool
-	HeadRef   string
-	BaseRef   string
-	CrossRepo bool
+	ID             uuid.UUID
+	Number         int64
+	Title          string
+	AuthorID       *uuid.UUID
+	ImportAuthorID *uuid.UUID
+	CreatedAt      time.Time
+	Draft          bool
+	HeadRef        string
+	BaseRef        string
+	CrossRepo      bool
 }
 
 // The repo's open pull requests, for stacks: one is stacked on another
@@ -178,6 +179,7 @@ func (q *Queries) StackPulls(ctx context.Context, repoID uuid.UUID) ([]StackPull
 			&i.Number,
 			&i.Title,
 			&i.AuthorID,
+			&i.ImportAuthorID,
 			&i.CreatedAt,
 			&i.Draft,
 			&i.HeadRef,

@@ -20,6 +20,10 @@ import (
 // head, so compare, review and merge work in the base alone. Writes to the
 // head (updating the branch, applying suggestions) go to the fork as the
 // caller, and need what writing there needs.
+//
+// One imported from another forge has its head there, in no repo here:
+// refs/pull/N/head, which the import brought, is all there is of it. It is
+// reviewed and merged like any other, and can't be pushed to.
 
 func pullRef(n int64) string { return "refs/pull/" + strconv.FormatInt(n, 10) + "/head" }
 
@@ -50,8 +54,18 @@ func (s *Server) headRepoOf(ctx context.Context, sc scope, p db.Pull) (headRepo,
 // mirrored into the base for a fork's.
 func (s *Server) headTip(ctx context.Context, sc scope, number int64, p db.Pull) (string, error) {
 	h, err := s.headRepoOf(ctx, sc, p)
-	if err != nil || h.gone {
+	if err != nil {
 		return "", err
+	}
+	if h.gone {
+		if !p.Imported {
+			return "", nil
+		}
+		tip, _, err := s.git.Ref(AsService(ctx), sc.repo.key(), pullRef(number))
+		if err != nil {
+			return "", gitError(err)
+		}
+		return tip, nil
 	}
 	if !h.cross {
 		tip, _, err := s.git.Branch(ctx, h.key, p.HeadRef)
@@ -160,6 +174,9 @@ func (s *Server) forkHead(ctx context.Context, sc scope, full string) (*repoRow,
 func (s *Server) headForWrite(ctx context.Context, sc scope, p db.Pull) (*repoRow, error) {
 	if !p.CrossRepo {
 		return sc.repo, nil
+	}
+	if p.HeadRepoID == nil && p.Imported {
+		return nil, problem(http.StatusConflict, "head_imported", "The head came with an import and is in no repository here. Open a new pull request to change it.")
 	}
 	if p.HeadRepoID == nil {
 		return nil, problem(http.StatusConflict, "head_missing", "The fork the head was in is gone.")

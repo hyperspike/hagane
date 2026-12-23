@@ -70,11 +70,12 @@ func pullOpen(i db.Issue, p db.Pull) error {
 }
 
 // reviewDecision is from each reviewer's latest approval or request for
-// changes that isn't dismissed.
+// changes that isn't dismissed. One that was imported is history, and decides
+// nothing.
 func reviewDecision(reviews []db.PullReview) api.ReviewDecision {
 	latest := map[uuid.UUID]string{}
 	for _, r := range reviews { // oldest first
-		if r.AuthorID == nil || r.DismissedAt != nil || r.State == "commented" {
+		if r.AuthorID == nil || r.Imported || r.DismissedAt != nil || r.State == "commented" {
 			continue
 		}
 		latest[*r.AuthorID] = r.State
@@ -116,7 +117,7 @@ func (s *Server) pullsAPI(ctx context.Context, sc scope, issues []db.Issue, lv m
 	who := idSet{}
 	for _, p := range prows {
 		pulls[p.IssueID] = p
-		who.add(p.MergedBy)
+		who.add(p.MergedBy, p.ImportMergedBy)
 	}
 	reviews, err := q(ctx).ReviewsByPull(ctx, ids)
 	if err != nil {
@@ -146,6 +147,13 @@ func (s *Server) pullsAPI(ctx context.Context, sc scope, issues []db.Issue, lv m
 		for _, t := range trs {
 			teams[t.ID] = api.PullTeamRef{Slug: t.Slug, Name: t.Name}
 		}
+	}
+	asked, err := q(ctx).ImportPullReviewers(ctx, ids)
+	if err != nil {
+		return nil, internalError(err)
+	}
+	for _, r := range asked {
+		who.add(&r.IdentityID)
 	}
 	by, err := refs(ctx, who.list())
 	if err != nil {
@@ -203,11 +211,11 @@ func (s *Server) pullsAPI(ctx context.Context, sc scope, issues []db.Issue, lv m
 	canWrite := sc.p != nil && !sc.repo.Archived
 	for n, i := range issues {
 		p := pulls[i.ID]
-		a := api.Pull{Number: i.Number, Issue: is[n], Head: api.PullBranch{Ref: p.HeadRef, Sha: p.HeadSha, CrossRepo: p.CrossRepo, Repo: headRepos[i.ID]},
+		a := api.Pull{Number: i.Number, Issue: is[n], Head: api.PullBranch{Ref: p.HeadRef, Sha: p.HeadSha, CrossRepo: p.CrossRepo, Repo: headRepos[i.ID], ImportedRepo: p.ImportHeadRepo},
 			Base: api.PullBranch{Ref: p.BaseRef, Sha: p.BaseSha}, Draft: p.Draft, Merged: p.MergedAt != nil,
 			RequestedReviewers: []api.PrincipalRef{}, RequestedTeams: []api.PullTeamRef{}}
 		if p.MergedAt != nil {
-			a.MergedAt, a.MergedBy = *p.MergedAt, refOf(by, p.MergedBy)
+			a.MergedAt, a.MergedBy = *p.MergedAt, bylineOf(by, p.MergedBy, p.ImportMergedBy)
 			a.MergeCommitSha = *p.MergeCommitSha
 			if p.MergeMethod != nil { // none: merged outside Hagane
 				a.MergeMethod = api.MergeMethod(*p.MergeMethod)
@@ -223,6 +231,11 @@ func (s *Server) pullsAPI(ctx context.Context, sc scope, issues []db.Issue, lv m
 		for _, r := range reqs {
 			if r.IssueID == i.ID {
 				a.RequestedReviewers = append(a.RequestedReviewers, refOf(by, &r.PrincipalID))
+			}
+		}
+		for _, r := range asked {
+			if r.IssueID == i.ID {
+				a.ImportedReviewers = append(a.ImportedReviewers, refOf(by, &r.IdentityID).Imported)
 			}
 		}
 		for _, t := range treqs {
@@ -269,7 +282,7 @@ func (s *Server) pullsAPI(ctx context.Context, sc scope, issues []db.Issue, lv m
 			}
 		}
 		a.ViewerCan.Review = canWrite && open && !mine && sc.has("repo.pulls.create") && (!locked || sc.triage())
-		a.ViewerCan.UpdateBranch = canWrite && open && sc.has("repo.pulls.merge")
+		a.ViewerCan.UpdateBranch = canWrite && open && sc.has("repo.pulls.merge") && !(p.Imported && p.CrossRepo && p.HeadRepoID == nil)
 		a.ViewerCan.AutoMerge = canWrite && open && sc.has("repo.pulls.merge") && sc.p.Kind != "agent"
 		if am, ok := autos[i.ID]; ok && open {
 			a.AutoMerge = autoMergeAPI(am, by)
@@ -423,7 +436,7 @@ func (s *Server) CreatePull(ctx context.Context, req api.CreatePullRequestObject
 	if !ok {
 		return nil, noBranch("base", b.Base)
 	}
-	if n, err := q(ctx).OpenPullFor(ctx, db.OpenPullForParams{RepoID: sc.rid, HeadRef: b.Head, BaseRef: b.Base, HeadRepoID: headRepoID}); err == nil {
+	if n, err := q(ctx).OpenPullFor(ctx, db.OpenPullForParams{RepoID: sc.rid, HeadRef: b.Head, BaseRef: b.Base, HeadRepoID: headRepoID, CrossRepo: headRepoID != nil}); err == nil {
 		return nil, problem(http.StatusConflict, "pull_exists", "Pull request "+strconv.FormatInt(n, 10)+" from "+b.Head+" into "+b.Base+" is open.")
 	} else if !store.NotFound(err) {
 		return nil, internalError(err)
@@ -534,7 +547,7 @@ func (s *Server) UpdatePull(ctx context.Context, req api.UpdatePullRequestObject
 		if !ok {
 			return nil, noBranch("base", *b.Base)
 		}
-		if n, err := q(ctx).OpenPullFor(ctx, db.OpenPullForParams{RepoID: sc.rid, HeadRef: p.HeadRef, BaseRef: *b.Base, HeadRepoID: p.HeadRepoID}); err == nil {
+		if n, err := q(ctx).OpenPullFor(ctx, db.OpenPullForParams{RepoID: sc.rid, HeadRef: p.HeadRef, BaseRef: *b.Base, HeadRepoID: p.HeadRepoID, CrossRepo: p.CrossRepo}); err == nil {
 			return nil, problem(http.StatusConflict, "pull_exists", "Pull request "+strconv.FormatInt(n, 10)+" from "+p.HeadRef+" into "+*b.Base+" is open.")
 		} else if !store.NotFound(err) {
 			return nil, internalError(err)
@@ -575,7 +588,7 @@ func (s *Server) UpdatePull(ctx context.Context, req api.UpdatePullRequestObject
 			if p.MergedAt != nil {
 				return nil, problem(http.StatusConflict, "merged", "A merged pull request can't be reopened.")
 			}
-			if n, err := q(ctx).OpenPullFor(ctx, db.OpenPullForParams{RepoID: sc.rid, HeadRef: p.HeadRef, BaseRef: p.BaseRef, HeadRepoID: p.HeadRepoID}); err == nil {
+			if n, err := q(ctx).OpenPullFor(ctx, db.OpenPullForParams{RepoID: sc.rid, HeadRef: p.HeadRef, BaseRef: p.BaseRef, HeadRepoID: p.HeadRepoID, CrossRepo: p.CrossRepo}); err == nil {
 				return nil, problem(http.StatusConflict, "pull_exists", "Pull request "+strconv.FormatInt(n, 10)+" from "+p.HeadRef+" into "+p.BaseRef+" is open.")
 			} else if !store.NotFound(err) {
 				return nil, internalError(err)

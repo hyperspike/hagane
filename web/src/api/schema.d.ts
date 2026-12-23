@@ -7318,6 +7318,11 @@ export interface components {
             repo?: string;
             /** @description The head is in another repo of the base's fork network. */
             cross_repo?: boolean;
+            /**
+             * @description For a pull request imported from another forge: the fork there its head was in, as owner/name. It is no repo here. Its commits are, so it can be
+             *     reviewed and merged, but not pushed to.
+             */
+            imported_repo?: string;
         };
         PullRequestRuleParameters: {
             /** @description Approvals from those who may merge, other than the author. */
@@ -7581,6 +7586,8 @@ export interface components {
             /** Format: int64 */
             deletions: number;
             requested_reviewers: components["schemas"]["PrincipalRef"][];
+            /** @description Who was asked for a review on the forge it was imported from, and hadn't given one. */
+            imported_reviewers?: components["schemas"]["ImportedAccount"][];
             /** @description Teams asked for a review; a review by any member, or any member of a team below, answers. */
             requested_teams: components["schemas"]["PullTeamRef"][];
             review_decision: components["schemas"]["ReviewDecision"];
@@ -7826,6 +7833,8 @@ export interface components {
             commit_sha: string;
             /** @description The head has moved since. */
             stale: boolean;
+            /** @description It was given on the forge this was imported from. It counts toward no merge, as an approval or a request for changes. */
+            imported?: boolean;
             /** Format: date-time */
             submitted_at: string;
             /** Format: date-time */
@@ -7887,6 +7896,8 @@ export interface components {
             commit_sha: string;
             /** @description The head has moved since it was written. */
             outdated: boolean;
+            /** @description The diff around it as the forge it was imported from had it, on a thread's first comment. Its commit may not be here. */
+            diff_hunk?: string;
             body: string;
             /** @description The body as sanitized HTML; only with render=html. */
             body_html?: string;
@@ -8416,6 +8427,15 @@ export interface components {
             /** @description An agent's: the login of the user it acts for. */
             on_behalf_of?: string;
             imported?: components["schemas"]["ImportedAccount"];
+        };
+        /** @description Who it was on the forge this was imported from. They are no user here: a user here with the same login is someone else, so login is "ghost" beside this. */
+        ImportedAccount: {
+            /** @description Their login there. */
+            login: string;
+            /** @description The forge, as https://github.com. */
+            host: string;
+            /** @description Their page there. */
+            url?: string;
         };
         /**
          * @description Something that happened, for a feed: an event from the outbox
@@ -9148,6 +9168,9 @@ export interface components {
          *     merged, and comment_id, review_id or review_comment_id when a comment, a
          *     submitted review or a line comment did. closed has pull or commit in
          *     data when a closing keyword (fixes #12) in one of this repo's did it.
+         *     On what was imported, assigned and unassigned have imported_assignee,
+         *     and review_requested and review_request_removed imported_reviewer: a
+         *     login on the forge it came from, and no user's here.
          */
         TimelineItem: {
             /** Format: uuid */
@@ -11911,10 +11934,10 @@ export interface components {
         /** @enum {string} */
         ImportRepoState: "planning" | "planned" | "importing" | "imported" | "failed" | "finished" | "cancelled";
         /**
-         * @description Making the repo, fetching its history, bringing its labels and milestones, issues, comments and reactions, following the references between them, and scanning the history for secrets.
+         * @description Making the repo, fetching its history, bringing its labels and milestones, issues and pull requests, comments, reviews, timelines and reactions, following the references between them, and scanning the history for secrets.
          * @enum {string}
          */
-        ImportPhase: "repo" | "git" | "labels" | "issues" | "comments" | "reactions" | "refs" | "scan";
+        ImportPhase: "repo" | "git" | "labels" | "issues" | "comments" | "pulls" | "events" | "reactions" | "refs" | "scan";
         ImportNote: {
             /**
              * @description An error keeps the import from starting.
@@ -11927,7 +11950,7 @@ export interface components {
         ImportCount: {
             /** @description How many the source says it has. */
             source: number;
-            /** @description How many are here. A reaction by an account since deleted isn't. */
+            /** @description How many are here. A reaction by an account since deleted isn't, nor one to a review or a line comment. */
             arrived: number;
         };
         ImportRefCount: {
@@ -11955,6 +11978,11 @@ export interface components {
             milestones?: components["schemas"]["ImportCount"];
             issues?: components["schemas"]["ImportCount"];
             comments?: components["schemas"]["ImportCount"];
+            pulls?: components["schemas"]["ImportCount"];
+            /** @description The open pull requests, and those whose commits are here. missing has numbers. One opened during the import comes with the next sync. */
+            pull_heads?: components["schemas"]["ImportRefCount"];
+            reviews?: components["schemas"]["ImportCount"];
+            line_comments?: components["schemas"]["ImportCount"];
             reactions?: components["schemas"]["ImportCount"];
         };
         ImportRepo: {
@@ -12252,15 +12280,6 @@ export interface components {
         };
         ApprovalDecision: {
             reason?: string;
-        };
-        /** @description Who it was on the forge this was imported from. They are no user here: a user here with the same login is someone else, so login is "ghost" beside this. */
-        ImportedAccount: {
-            /** @description Their login there. */
-            login: string;
-            /** @description The forge, as https://github.com. */
-            host: string;
-            /** @description Their page there. */
-            url?: string;
         };
         ActivityTeam: {
             slug: string;

@@ -82,19 +82,26 @@ func Localize(body string, h Host, repo string) string {
 	return apply(body, merge(rs, ms))
 }
 
+// Named is an issue or pull request that a body names, by number. Closes
+// says a closing keyword came before it.
+type Named struct {
+	Number int64
+	Closes bool
+}
+
 // Numbers are those a localized body names in its own repo.
-func Numbers(body string) []int64 {
-	var out []int64
+func Numbers(body string) []Named {
+	var out []Named
 	for _, r := range refs.MarkdownAll(body, "").Refs {
 		if r.Owner == "" {
-			out = append(out, r.Number)
+			out = append(out, Named{r.Number, r.Closes})
 		}
 	}
 	return out
 }
 
-// Link makes what a localized body names that isn't here (a pull request,
-// or an issue since deleted) a link to it on GitHub. Doing it twice
+// Link makes what a localized body names that isn't here (one since
+// deleted, or moved away) a link to it on GitHub. Doing it twice
 // changes nothing more.
 func Link(body string, h Host, repo string, here func(int64) bool) string {
 	var es []edit

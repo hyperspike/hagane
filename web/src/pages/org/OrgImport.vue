@@ -171,7 +171,10 @@ const noteClass = { error: "text-danger", warning: "text-attention", info: "seco
               >
             </p>
             <p v-if="r.report.reactions && r.report.reactions.source > r.report.reactions.arrived" class="small secondary">
-              {{ plural(r.report.reactions.source - r.report.reactions.arrived, "reaction") }} didn't come: GitHub no longer says whose.
+              {{ plural(r.report.reactions.source - r.report.reactions.arrived, "reaction") }} didn't come. Those on reviews and line comments are left behind, and GitHub no longer says whose some others are.
+            </p>
+            <p v-if="r.report.pull_heads?.missing.length" class="small text-attention">
+              The commits of {{ plural(r.report.pull_heads.source - r.report.pull_heads.arrived, "open pull request") }} aren't here ({{ r.report.pull_heads.missing.map((n) => `#${n}`).join(", ") }}).<template v-if="r.state === 'imported'"> Sync to try for them again.</template>
             </p>
           </template>
         </li>

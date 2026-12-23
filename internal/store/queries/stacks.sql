@@ -1,7 +1,7 @@
 -- name: StackPulls :many
 -- The repo's open pull requests, for stacks: one is stacked on another
 -- when its base is the other's (same-repo) head.
-SELECT i.id, i.number, i.title, i.author_id, i.created_at, p.draft, p.head_ref, p.base_ref, p.cross_repo
+SELECT i.id, i.number, i.title, i.author_id, i.import_author_id, i.created_at, p.draft, p.head_ref, p.base_ref, p.cross_repo
 FROM pulls p JOIN issues i ON i.id = p.issue_id
 WHERE p.repo_id = sqlc.arg(repo_id) AND p.merged_at IS NULL AND i.state = 'open' AND i.deleted_at IS NULL
 ORDER BY i.number

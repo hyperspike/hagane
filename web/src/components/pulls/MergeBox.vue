@@ -7,6 +7,7 @@ import { headLabel } from "@/lib/pulls";
 import { computed, ref, watch } from "vue";
 import { api } from "@/api/client";
 import type { MergeMethod, Pull } from "@/api/types";
+import Byline from "@/components/Byline.vue";
 import Icon from "@/components/Icon.vue";
 import RelTime from "@/components/RelTime.vue";
 import { shortSha } from "@/lib/format";
@@ -101,7 +102,7 @@ function merge() {
       <div class="row">
         <Icon name="git-merge" class="merged" />
         <p>
-          <strong>{{ p.merged_by?.login ?? "Someone" }}</strong> merged this into <span class="mono">{{ p.base.ref }}</span>
+          <Byline v-if="p.merged_by" :who="p.merged_by" /><strong v-else>Someone</strong> merged this into <span class="mono">{{ p.base.ref }}</span>
           <template v-if="p.merged_at">{{ " " }}<RelTime :at="p.merged_at" /></template>
           <template v-if="p.merge_commit_sha"> as <RouterLink :to="commitLink(repo, p.merge_commit_sha)" class="sha">{{ shortSha(p.merge_commit_sha) }}</RouterLink></template>.
         </p>

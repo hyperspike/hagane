@@ -345,15 +345,21 @@ func (j *importJob) plan(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	issues := fmt.Sprintf("%d issues", n.Issues)
-	if n.Issues == 1 {
-		issues = "1 issue"
+	many := func(n int, one string) string {
+		if n == 1 {
+			return "1 " + one
+		}
+		return fmt.Sprintf("%d %ss", n, one)
 	}
+	issues := many(n.Issues, "issue")
 	if !r.HasIssues {
 		issues = "no issues, which are turned off there"
 	}
-	note(api.ImportNoteInfo, "brings", "Branches, tags, labels and milestones come over, and "+issues+".")
-	note(api.ImportNoteInfo, "leaves", fmt.Sprintf("Pull requests (%d), releases, projects, and who labelled or closed an issue when don't, in this version.", n.Pulls))
+	note(api.ImportNoteInfo, "brings", "Branches, tags, labels and milestones come over, with "+many(n.Pulls, "pull request")+" and "+issues+".")
+	note(api.ImportNoteInfo, "leaves", "Releases and projects don't, in this version.")
+	if n.Pulls > 0 {
+		note(api.ImportNoteInfo, "reviews", "Approvals from there are shown, and count toward no merge here.")
+	}
 	if r.HasWiki {
 		note(api.ImportNoteInfo, "wiki", "If it has a wiki, that doesn't come over.")
 	}
@@ -425,11 +431,17 @@ func (j *importJob) makeRepo(ctx context.Context) error {
 	return j.phase(ctx, "git", 0, "", api.ImportReport{})
 }
 
-// fetch brings the branches and tags. The source's are listed before and
+// fetch brings the branches, the tags and the heads of pull requests. The source's are listed before and
 // after: one that is in both lists and not here was lost, where one that
 // is in either alone came or went meanwhile.
 func (j *importJob) fetch(ctx context.Context) error {
 	c, r, tok, err := j.source(ctx, map[string]string{"contents": "read"})
+	if err != nil {
+		return err
+	}
+	// The token above goes to gitdb, so it may read contents alone: the
+	// highest number takes another.
+	last, err := j.lastNumber(ctx)
 	if err != nil {
 		return err
 	}
@@ -452,9 +464,9 @@ func (j *importJob) fetch(ctx context.Context) error {
 	report := api.ImportReport{}
 	if len(before["branches"])+len(before["tags"]) > 0 { // an empty repo has nothing to fetch
 		err = j.withCredential(ctx, tok, func(ref string) error {
-			get := func(spec string, prune bool) error {
+			fetch := func(prune bool, specs ...string) error {
 				_, err := j.git.ImportFetch(ctx, j.c.GitdbID, importer.Fetch{URL: j.c.Host + "/" + r.FullName + ".git",
-					Username: "x-access-token", SecretRef: ref, Refspecs: []string{spec}, Prune: prune, Timeout: importTimeout})
+					Username: "x-access-token", SecretRef: ref, Refspecs: specs, Prune: prune, Timeout: importTimeout})
 				return err
 			}
 			// A default branch renamed since the last fetch: HEAD goes to
@@ -462,7 +474,7 @@ func (j *importJob) fetch(ctx context.Context) error {
 			if _, had, err := j.s.git.Branch(ctx, key, j.c.DefaultBranch); err != nil {
 				return err
 			} else if had && branch != j.c.DefaultBranch && slices.Contains(before["branches"], branch) {
-				if err := get("+refs/heads/"+branch+":refs/heads/"+branch, false); err != nil {
+				if err := fetch(false, "+refs/heads/"+branch+":refs/heads/"+branch); err != nil {
 					return err
 				}
 				if err := j.s.git.SetHead(ctx, key, branch); err != nil {
@@ -470,10 +482,20 @@ func (j *importJob) fetch(ctx context.Context) error {
 				}
 			}
 			// Tags apart, so that neither need count for the other's limit.
-			if err := get("+refs/heads/*:refs/heads/*", true); err != nil {
+			if err := fetch(true, "+refs/heads/*:refs/heads/*"); err != nil {
 				return err
 			}
-			return get("+refs/tags/*:refs/tags/*", true)
+			if err := fetch(true, "+refs/tags/*:refs/tags/*"); err != nil {
+				return err
+			}
+			// Pull requests' heads keep GitHub's names, which are ours. Not
+			// refs/pull/N/merge, which is GitHub's own trial of merging.
+			for _, specs := range importPullSpecs(last, importRefs*3/4) {
+				if err := fetch(true, specs...); err != nil {
+					return err
+				}
+			}
+			return nil
 		})
 		if err != nil {
 			return err
@@ -525,6 +547,17 @@ func (j *importJob) fetch(ctx context.Context) error {
 		return err
 	}
 	return j.phase(ctx, "labels", gen, branch, report)
+}
+
+// lastNumber is the highest an issue or pull request has at the source.
+func (j *importJob) lastNumber(ctx context.Context) (int64, error) {
+	c, r, _, err := j.source(ctx, map[string]string{"issues": "read", "metadata": "read", "pull_requests": "read"})
+	if err != nil {
+		return 0, err
+	}
+	owner, name, _ := strings.Cut(r.FullName, "/")
+	n, err := c.Counts(ctx, owner, name)
+	return n.Last, err
 }
 
 // refNames is the branches or tags the repo has here.

@@ -26,6 +26,8 @@ import PullFiles, { type Draft } from "@/components/pulls/PullFiles.vue";
 import PullImpact from "@/components/graph/PullImpact.vue";
 import TierTag from "@/components/graph/TierTag.vue";
 import ReviewThread from "@/components/pulls/ReviewThread.vue";
+import Byline from "@/components/Byline.vue";
+import { from, nameOf } from "@/lib/byline";
 import { plural, shortSha } from "@/lib/format";
 import { commitLink, param, pullLink, pullsLink, treeLink } from "@/lib/links";
 import { call, useLoad } from "@/lib/load";
@@ -242,7 +244,7 @@ const threadsOf = (reviewId: string): PullReviewComment[][] => {
 /** Latest verdict per reviewer, for the sidebar. */
 const verdicts = computed(() => {
   const m = new Map<string, PullReview>();
-  for (const r of reviews.data ?? []) if (r.state !== "commented" && r.state !== "pending") m.set(r.author.login, r);
+  for (const r of reviews.data ?? []) if (r.state !== "commented" && r.state !== "pending") m.set(`${r.author.login} ${from(r.author)} ${nameOf(r.author)}`, r);
   return [...m.values()];
 });
 const verdictWords: Record<string, string> = { approved: "approved", changes_requested: "requested changes", commented: "reviewed", dismissed: "reviewed (dismissed)" };
@@ -290,7 +292,7 @@ const headWords: Record<string, string> = {
   suggestions: "applied suggested changes",
 };
 /** A review request's person, or its team. */
-const who = (item: TimelineItem) => str(item, "reviewer") || (str(item, "team") ? `the ${str(item, "team")} team` : "someone");
+const who = (item: TimelineItem) => str(item, "reviewer") || str(item, "imported_reviewer") || (str(item, "team") ? `the ${str(item, "team")} team` : "someone");
 const triage = computed(() => !!i.value?.viewer_can.triage && open.value);
 const review_ = (item: TimelineItem) => reviewById.value.get(str(item, "review_id"));
 </script>
@@ -304,7 +306,7 @@ const review_ = (item: TimelineItem) => reviewById.value.get(str(item, "review_i
         <template #badge><StateBadge :state="i.state" pull :merged="p.merged" :draft="p.draft" /></template>
         <template #sub>
           <span class="secondary">
-            <strong>{{ i.author.login }}</strong>
+            <Byline :who="(p.merged && p.merged_by) || i.author" />
             <template v-if="p.merged"> merged {{ plural(p.commits, "commit") }} into </template>
             <template v-else> wants to merge {{ plural(p.commits, "commit") }} into </template>
             <RouterLink :to="treeLink(repoRef, p.base.ref)" class="branch">{{ p.base.ref }}</RouterLink> from
@@ -342,14 +344,15 @@ const review_ = (item: TimelineItem) => reviewById.value.get(str(item, "review_i
                 :name="review_(item)!.state === 'approved' ? 'check' : review_(item)!.state === 'changes_requested' ? 'x' : 'eye'"
                 :class="review_(item)!.state === 'approved' ? 'text-success' : review_(item)!.state === 'changes_requested' ? 'text-danger' : 'muted'"
               />
-              <Avatar :name="review_(item)!.author.login" :src="review_(item)!.author.avatar_url" :size="20" />
-              <strong>{{ review_(item)!.author.login }}</strong>
+              <Avatar :name="nameOf(review_(item)!.author)" :src="review_(item)!.author.avatar_url" :size="20" />
+              <Byline :who="review_(item)!.author" />
               <span>{{ verdictWords[review_(item)!.state] }}</span>
               <span class="muted small"><RelTime :at="review_(item)!.submitted_at" /></span>
               <span v-if="review_(item)!.stale" class="tag tag-outline" title="The branch has changed since">Outdated</span>
               <span v-if="review_(item)!.state === 'dismissed'" class="tag tag-outline">Dismissed</span>
+              <span v-if="review_(item)!.imported && (review_(item)!.state === 'approved' || review_(item)!.state === 'changes_requested')" class="tag tag-outline" title="It was given before the import. Review it here for it to count.">Doesn't count here</span>
               <span class="spacer" />
-              <template v-if="p.viewer_can.merge && open && (review_(item)!.state === 'approved' || review_(item)!.state === 'changes_requested')">
+              <template v-if="p.viewer_can.merge && open && !review_(item)!.imported && (review_(item)!.state === 'approved' || review_(item)!.state === 'changes_requested')">
                 <button v-if="dismissing !== review_(item)!.id" type="button" class="btn btn-small" @click="dismissing = review_(item)!.id">Dismiss</button>
               </template>
             </header>
@@ -360,7 +363,7 @@ const review_ = (item: TimelineItem) => reviewById.value.get(str(item, "review_i
                 <button type="submit" class="btn btn-small btn-danger" :disabled="t.busy || !dismissMessage.trim()">Dismiss review</button>
                 <button type="button" class="btn btn-small" @click="dismissing = ''">Cancel</button>
               </form>
-              <p v-if="review_(item)!.dismiss_message" class="small secondary">Dismissed by {{ review_(item)!.dismissed_by?.login }}: {{ review_(item)!.dismiss_message }}</p>
+              <p v-if="review_(item)!.dismiss_message" class="small secondary">Dismissed by {{ nameOf(review_(item)!.dismissed_by) }}: {{ review_(item)!.dismiss_message }}</p>
               <SafeHtml v-if="review_(item)!.body_html" :html="review_(item)!.body_html!" />
               <ReviewThread
                 v-for="th in threadsOf(review_(item)!.id)"
@@ -414,8 +417,8 @@ const review_ = (item: TimelineItem) => reviewById.value.get(str(item, "review_i
               class="muted"
             />
             <template v-if="!actorless(item)">
-              <Avatar v-if="item.actor" :name="item.actor.login" :src="item.actor.avatar_url" :size="16" />
-              <strong>{{ item.actor?.login ?? "ghost" }}</strong>{{ " " }}
+              <Avatar v-if="item.actor" :name="nameOf(item.actor)" :src="item.actor.avatar_url" :size="16" />
+              <Byline :who="item.actor" />{{ " " }}
             </template>
             <template v-if="item.kind === 'merged'">
               merged <RouterLink v-if="str(item, 'sha')" :to="commitLink(repoRef, str(item, 'sha'))" class="sha">{{ shortSha(str(item, "sha")) }}</RouterLink> into
@@ -494,15 +497,16 @@ const review_ = (item: TimelineItem) => reviewById.value.get(str(item, "review_i
               <input id="rq-login" v-model="reviewer" class="input input-small grow" :placeholder="reviewerKind === 'team' ? 'Team slug' : 'Login'" autocomplete="off" spellcheck="false" />
               <button type="submit" class="btn btn-small" :disabled="t.busy || !reviewer.trim()">Request</button>
             </form>
+            <p v-if="p.imported_reviewers?.length" class="small secondary">Asked before the import: {{ p.imported_reviewers.map((a) => a.login).join(", ") }} on {{ from({ login: "ghost", imported: p.imported_reviewers[0]! }) }}.</p>
             <p v-if="!p.requested_reviewers.length && !p.requested_teams.length && !verdicts.length" class="small muted">None yet</p>
             <ul class="people">
               <li v-for="r in verdicts" :key="r.id">
-                <Avatar :name="r.author.login" :src="r.author.avatar_url" :size="20" />
-                <span class="login">{{ r.author.login }}</span>
+                <Avatar :name="nameOf(r.author)" :src="r.author.avatar_url" :size="20" />
+                <span class="login"><Byline :who="r.author" /></span>
                 <Icon
                   :name="r.state === 'approved' ? 'check' : r.state === 'changes_requested' ? 'x' : 'skip'"
-                  :class="r.state === 'approved' ? 'text-success' : r.state === 'changes_requested' ? 'text-danger' : 'muted'"
-                  :label="verdictWords[r.state] ?? r.state"
+                  :class="r.imported ? 'muted' : r.state === 'approved' ? 'text-success' : r.state === 'changes_requested' ? 'text-danger' : 'muted'"
+                  :label="(verdictWords[r.state] ?? r.state) + (r.imported ? ' before the import, so it doesn\'t count here' : '')"
                 />
               </li>
               <li v-for="r in p.requested_reviewers" :key="r.login">

@@ -11,7 +11,7 @@ import (
 )
 
 // PageSize is how many things a listing gives at a time, whatever is asked.
-const PageSize = 2
+var PageSize = 2
 
 // Account is a person there. A zero one has been deleted.
 type Account struct {
@@ -53,15 +53,26 @@ type Issue struct {
 	Title, Body string
 	By          Account
 	Closed      bool
-	Pull        bool
+	Pull        *Pull // for a pull request
 	Labels      []int64
 	Milestone   int64
 	Assignees   []Account
 	At, Updated time.Time
 	Comments    []*Comment
 	Reactions   []Reaction
+	Events      []Event
+	// Deleted answers as if it were gone, though it is listed.
+	Deleted bool
 	// Skipped leaves it out of listings, as when one slips past a page.
 	Skipped bool
+}
+
+// node is its id in GraphQL.
+func (i *Issue) node() string {
+	if i.Pull != nil {
+		return fmt.Sprintf("PR_%d", i.ID)
+	}
+	return fmt.Sprintf("I_%d", i.ID)
 }
 
 func (s *Server) account(a Account) any {
@@ -90,7 +101,7 @@ func (s *Server) issue(x *Repo, i *Issue) map[string]any {
 	for _, a := range i.Assignees {
 		who = append(who, s.account(a))
 	}
-	out := map[string]any{"id": i.ID, "node_id": fmt.Sprintf("I_%d", i.ID), "number": i.Number, "title": i.Title, "body": i.Body, "state": "open",
+	out := map[string]any{"id": i.ID, "node_id": i.node(), "number": i.Number, "title": i.Title, "body": i.Body, "state": "open",
 		"user": s.account(i.By), "labels": labels, "assignees": who, "comments": len(i.Comments), "reactions": map[string]any{"total_count": len(i.Reactions)},
 		"created_at": i.At, "updated_at": i.Updated, "milestone": nil, "locked": false}
 	if i.Body == "" {
@@ -99,7 +110,7 @@ func (s *Server) issue(x *Repo, i *Issue) map[string]any {
 	if i.Closed {
 		out["state"], out["state_reason"], out["closed_at"] = "closed", "completed", i.Updated
 	}
-	if i.Pull {
+	if i.Pull != nil {
 		out["pull_request"] = map[string]any{"url": "x"}
 	}
 	for _, m := range x.Milestones {
@@ -155,7 +166,7 @@ func (s *Server) issues(w http.ResponseWriter, r *http.Request, x *Repo, path st
 	case strings.HasPrefix(path, "issues/"):
 		n, rest, _ := strings.Cut(strings.TrimPrefix(path, "issues/"), "/")
 		for _, i := range x.Issues {
-			if fmt.Sprint(i.Number) != n {
+			if fmt.Sprint(i.Number) != n || i.Deleted {
 				continue
 			}
 			if rest == "" {
@@ -179,16 +190,26 @@ func (s *Server) issues(w http.ResponseWriter, r *http.Request, x *Repo, path st
 	return true
 }
 
-// graphql answers the two questions the importer asks it.
+// graphql answers the questions the importer asks it.
 func (s *Server) graphql(w http.ResponseWriter, r *http.Request, bearer string) {
 	var in struct {
 		Query string `json:"query"`
 		Vars  struct {
 			Owner, Name string
 			IDs         []string `json:"ids"`
+			ID, After   string
 		} `json:"variables"`
 	}
 	_ = json.NewDecoder(r.Body).Decode(&in)
+	s.Queries++
+	if s.Heavy > 0 && len(in.Vars.IDs) > s.Heavy {
+		reply(w, http.StatusBadGateway, map[string]any{"message": "This may be the result of a timeout"})
+		return
+	}
+	if d, ok := s.about(bearer, in.Query, in.Vars.IDs, in.Vars.ID, in.Vars.After); ok {
+		reply(w, http.StatusOK, map[string]any{"data": d})
+		return
+	}
 	if !strings.Contains(in.Query, "nodes(ids: $ids)") {
 		x := s.repo(in.Vars.Owner + "/" + in.Vars.Name)
 		if x == nil || !s.may(bearer, "issues", x) || !s.may(bearer, "pull_requests", x) {
@@ -198,7 +219,7 @@ func (s *Server) graphql(w http.ResponseWriter, r *http.Request, bearer string) 
 		count := func(pull bool) map[string]any {
 			n, last := 0, []any{}
 			for _, i := range x.Issues {
-				if i.Pull == pull {
+				if (i.Pull != nil) == pull {
 					n, last = n+1, []any{map[string]any{"number": i.Number}}
 				}
 			}
@@ -213,7 +234,7 @@ func (s *Server) graphql(w http.ResponseWriter, r *http.Request, bearer string) 
 			continue
 		}
 		for _, i := range x.Issues {
-			found[fmt.Sprintf("I_%d", i.ID)] = i.Reactions
+			found[i.node()] = i.Reactions
 			for _, c := range i.Comments {
 				found[fmt.Sprintf("C_%d", c.ID)] = c.Reactions
 			}

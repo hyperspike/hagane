@@ -32,5 +32,6 @@ test("sizes, expiry and hosts", () => {
 
 test("what came over leaves out what there was none of", () => {
   assert.equal(broughtText({ issues: { source: 1200, arrived: 1200 }, comments: { source: 1, arrived: 1 }, labels: { source: 0, arrived: 0 } }), "1,200 issues, 1 comment");
+  assert.equal(broughtText({ pulls: { source: 1, arrived: 1 }, reviews: { source: 2, arrived: 2 }, line_comments: { source: 1, arrived: 1 } }), "1 pull request, 2 reviews, 1 line comment");
   assert.equal(broughtText({}), "");
 });

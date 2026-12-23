@@ -113,7 +113,8 @@ func (s *Server) reviewsOf(ctx context.Context, sc scope, i db.Issue) ([]db.Pull
 // countApprovals are the approvals that count for merging at head: each
 // reviewer's latest, from those who may merge, not the author, and (with
 // dismissStale) of head itself. asked are those whose latest requested
-// changes.
+// changes. An imported review never counts, even once its author is mapped
+// to someone who may merge: nobody gave it here.
 func countApprovals(i db.Issue, reviews []db.PullReview, mergers map[uuid.UUID]bool, by map[uuid.UUID]api.PrincipalRef,
 	head string, dismissStale bool) (map[uuid.UUID]bool, []string) {
 	author := func(id uuid.UUID) bool {
@@ -121,7 +122,7 @@ func countApprovals(i db.Issue, reviews []db.PullReview, mergers map[uuid.UUID]b
 	}
 	latest := map[uuid.UUID]db.PullReview{}
 	for _, r := range reviews {
-		if r.AuthorID == nil || r.DismissedAt != nil || r.State == "commented" || author(*r.AuthorID) || !mergers[*r.AuthorID] {
+		if r.AuthorID == nil || r.Imported || r.DismissedAt != nil || r.State == "commented" || author(*r.AuthorID) || !mergers[*r.AuthorID] {
 			continue
 		}
 		latest[*r.AuthorID] = r

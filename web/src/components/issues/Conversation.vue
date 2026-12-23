@@ -92,6 +92,8 @@ const ICONS: Record<string, IconName> = {
 };
 const label = (t: TimelineItem) => (t.data?.label ?? {}) as { name?: string; color?: string };
 const c = (t: TimelineItem) => t.comment as IssueComment;
+/** Who was assigned: someone here, or on the forge an issue came from. */
+const whom = (t: TimelineItem) => str(t, "assignee") || str(t, "imported_assignee");
 </script>
 
 <template>
@@ -156,8 +158,8 @@ const c = (t: TimelineItem) => t.comment as IssueComment;
             {{ item.kind === "labeled" ? "added" : "removed" }}
             <LabelChip :name="label(item).name ?? ''" :color="label(item).color ?? '#808080'" />
           </template>
-          <template v-else-if="item.kind === 'assigned'">{{ str(item, "assignee") === item.actor?.login ? "self-assigned this" : `assigned ${str(item, "assignee")}` }}</template>
-          <template v-else-if="item.kind === 'unassigned'">{{ str(item, "assignee") === item.actor?.login ? "removed their assignment" : `unassigned ${str(item, "assignee")}` }}</template>
+          <template v-else-if="item.kind === 'assigned'">{{ whom(item) === nameOf(item.actor) ? "self-assigned this" : `assigned ${whom(item)}` }}</template>
+          <template v-else-if="item.kind === 'unassigned'">{{ whom(item) === nameOf(item.actor) ? "removed their assignment" : `unassigned ${whom(item)}` }}</template>
           <template v-else-if="item.kind === 'milestoned'">added this to <strong>{{ str(item, "milestone") }}</strong></template>
           <template v-else-if="item.kind === 'demilestoned'">removed this from <strong>{{ str(item, "milestone") }}</strong></template>
           <template v-else-if="item.kind === 'locked'">locked this {{ locks[str(item, "reason")] ?? "" }}</template>

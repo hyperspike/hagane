@@ -3,7 +3,8 @@ import type { RepoRef } from "@/lib/links";
 
 /** The head as people write it: "owner:branch" when it is in a fork. */
 export function headLabel(p: Pull): string {
-  return p.head.cross_repo && p.head.repo ? `${p.head.repo.split("/")[0]}:${p.head.ref}` : p.head.ref;
+  const repo = p.head.repo || p.head.imported_repo;
+  return p.head.cross_repo && repo ? `${repo.split("/")[0]}:${p.head.ref}` : p.head.ref;
 }
 
 /** The repo the head branch is in, or undefined once a fork is gone. */

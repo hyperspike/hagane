@@ -60,9 +60,14 @@ func (g *FakeGit) ImportFetch(ctx context.Context, gid int64, f importer.Fetch) 
 	}
 	var us []RefUpdate
 	for _, spec := range f.Refspecs {
-		prefix, _, _ := strings.Cut(strings.TrimPrefix(spec, "+"), "*")
+		from, _, _ := strings.Cut(strings.TrimPrefix(spec, "+"), ":")
+		prefix, suffix, _ := strings.Cut(from, "*")
 		have := r.branches
-		if prefix == "refs/tags/" {
+		switch {
+		case strings.HasPrefix(prefix, "refs/pull/"):
+			g.fetchPulls(r, src, prefix, suffix, f.Prune, &us)
+			continue
+		case prefix == "refs/tags/":
 			have = r.tags
 		}
 		for ref, readme := range src {
@@ -95,6 +100,28 @@ func (g *FakeGit) ImportFetch(ctx context.Context, gid int64, f importer.Fetch) 
 		g.record(id, r, "api", 0, us...)
 	}
 	return importer.Fetched{Generation: r.gen, Changed: len(us)}, nil
+}
+
+// fetchPulls brings the heads of pull requests, each a commit on main.
+func (g *FakeGit) fetchPulls(r *fakeRepo, src map[string]string, prefix, suffix string, prune bool, us *[]RefUpdate) {
+	if r.refs == nil {
+		r.refs = map[string]string{}
+	}
+	in := func(ref string) bool { return strings.HasPrefix(ref, prefix) && strings.HasSuffix(ref, suffix) }
+	for ref, text := range src {
+		if old := r.refs[ref]; in(ref) && (r.commits[old] == nil || r.commits[old].message != text) {
+			r.commit(fakeChange{branch: "import/tmp", from: "main", message: text, set: map[string]string{"change.txt": text}}, g.clock())
+			r.refs[ref] = r.branches["import/tmp"]
+			delete(r.branches, "import/tmp")
+			*us = append(*us, RefUpdate{Name: ref, Old: old, New: r.refs[ref]})
+		}
+	}
+	for ref, old := range r.refs {
+		if _, ok := src[ref]; prune && in(ref) && !ok {
+			delete(r.refs, ref)
+			*us = append(*us, RefUpdate{Name: ref, Old: old})
+		}
+	}
 }
 
 // ImportScan implements importer.Git.

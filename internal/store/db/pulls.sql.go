@@ -69,7 +69,7 @@ const createPullReview = `-- name: CreatePullReview :one
 INSERT INTO pull_reviews (issue_id, repo_id, author_id, on_behalf_of, state, body, commit_sha, submitted_at)
 VALUES ($1, $2, $3, $4, $5, $6,
   $7, $8)
-RETURNING id, issue_id, repo_id, author_id, on_behalf_of, state, body, commit_sha, submitted_at, dismissed_at, dismissed_by, dismiss_message, pos
+RETURNING id, issue_id, repo_id, author_id, on_behalf_of, state, body, commit_sha, submitted_at, dismissed_at, dismissed_by, dismiss_message, pos, imported, import_author_id, import_dismissed_by
 `
 
 type CreatePullReviewParams struct {
@@ -109,6 +109,9 @@ func (q *Queries) CreatePullReview(ctx context.Context, arg CreatePullReviewPara
 		&i.DismissedBy,
 		&i.DismissMessage,
 		&i.Pos,
+		&i.Imported,
+		&i.ImportAuthorID,
+		&i.ImportDismissedBy,
 	)
 	return i, err
 }
@@ -119,7 +122,7 @@ INSERT INTO pull_review_comments (issue_id, repo_id, review_id, in_reply_to, aut
 VALUES ($1, $2, $3, $4, $5,
   $6, $7, $8, $9, $10, $11, $12,
   $13, $13, $14)
-RETURNING id, issue_id, repo_id, review_id, in_reply_to, author_id, on_behalf_of, path, line, side, commit_sha, body, created_at, updated_at, edited_at, deleted_at, resolved_at, resolved_by, pos, pending, start_line, applied_sha, applied_by
+RETURNING id, issue_id, repo_id, review_id, in_reply_to, author_id, on_behalf_of, path, line, side, commit_sha, body, created_at, updated_at, edited_at, deleted_at, resolved_at, resolved_by, pos, pending, start_line, applied_sha, applied_by, import_author_id, import_resolved_by, diff_hunk
 `
 
 type CreateReviewCommentParams struct {
@@ -181,6 +184,9 @@ func (q *Queries) CreateReviewComment(ctx context.Context, arg CreateReviewComme
 		&i.StartLine,
 		&i.AppliedSha,
 		&i.AppliedBy,
+		&i.ImportAuthorID,
+		&i.ImportResolvedBy,
+		&i.DiffHunk,
 	)
 	return i, err
 }
@@ -215,7 +221,7 @@ func (q *Queries) DeleteReviewComment(ctx context.Context, arg DeleteReviewComme
 const dismissPullReview = `-- name: DismissPullReview :one
 UPDATE pull_reviews SET dismissed_at = $1::timestamptz, dismissed_by = $2, dismiss_message = $3
 WHERE id = $4 AND issue_id = $5 AND dismissed_at IS NULL
-RETURNING id, issue_id, repo_id, author_id, on_behalf_of, state, body, commit_sha, submitted_at, dismissed_at, dismissed_by, dismiss_message, pos
+RETURNING id, issue_id, repo_id, author_id, on_behalf_of, state, body, commit_sha, submitted_at, dismissed_at, dismissed_by, dismiss_message, pos, imported, import_author_id, import_dismissed_by
 `
 
 type DismissPullReviewParams struct {
@@ -249,12 +255,15 @@ func (q *Queries) DismissPullReview(ctx context.Context, arg DismissPullReviewPa
 		&i.DismissedBy,
 		&i.DismissMessage,
 		&i.Pos,
+		&i.Imported,
+		&i.ImportAuthorID,
+		&i.ImportDismissedBy,
 	)
 	return i, err
 }
 
 const getPull = `-- name: GetPull :one
-SELECT issue_id, repo_id, head_ref, base_ref, head_sha, base_sha, draft, merged_at, merged_by, merge_commit_sha, merge_method, head_repo_id, cross_repo FROM pulls WHERE issue_id = $1
+SELECT issue_id, repo_id, head_ref, base_ref, head_sha, base_sha, draft, merged_at, merged_by, merge_commit_sha, merge_method, head_repo_id, cross_repo, imported, import_head_repo, import_merged_by FROM pulls WHERE issue_id = $1
 `
 
 func (q *Queries) GetPull(ctx context.Context, issueID uuid.UUID) (Pull, error) {
@@ -274,12 +283,15 @@ func (q *Queries) GetPull(ctx context.Context, issueID uuid.UUID) (Pull, error) 
 		&i.MergeMethod,
 		&i.HeadRepoID,
 		&i.CrossRepo,
+		&i.Imported,
+		&i.ImportHeadRepo,
+		&i.ImportMergedBy,
 	)
 	return i, err
 }
 
 const getPullReview = `-- name: GetPullReview :one
-SELECT id, issue_id, repo_id, author_id, on_behalf_of, state, body, commit_sha, submitted_at, dismissed_at, dismissed_by, dismiss_message, pos FROM pull_reviews WHERE id = $1 AND issue_id = $2
+SELECT id, issue_id, repo_id, author_id, on_behalf_of, state, body, commit_sha, submitted_at, dismissed_at, dismissed_by, dismiss_message, pos, imported, import_author_id, import_dismissed_by FROM pull_reviews WHERE id = $1 AND issue_id = $2
 `
 
 type GetPullReviewParams struct {
@@ -304,12 +316,15 @@ func (q *Queries) GetPullReview(ctx context.Context, arg GetPullReviewParams) (P
 		&i.DismissedBy,
 		&i.DismissMessage,
 		&i.Pos,
+		&i.Imported,
+		&i.ImportAuthorID,
+		&i.ImportDismissedBy,
 	)
 	return i, err
 }
 
 const getReviewComment = `-- name: GetReviewComment :one
-SELECT id, issue_id, repo_id, review_id, in_reply_to, author_id, on_behalf_of, path, line, side, commit_sha, body, created_at, updated_at, edited_at, deleted_at, resolved_at, resolved_by, pos, pending, start_line, applied_sha, applied_by FROM pull_review_comments WHERE id = $1 AND issue_id = $2 AND deleted_at IS NULL
+SELECT id, issue_id, repo_id, review_id, in_reply_to, author_id, on_behalf_of, path, line, side, commit_sha, body, created_at, updated_at, edited_at, deleted_at, resolved_at, resolved_by, pos, pending, start_line, applied_sha, applied_by, import_author_id, import_resolved_by, diff_hunk FROM pull_review_comments WHERE id = $1 AND issue_id = $2 AND deleted_at IS NULL
 `
 
 type GetReviewCommentParams struct {
@@ -344,12 +359,44 @@ func (q *Queries) GetReviewComment(ctx context.Context, arg GetReviewCommentPara
 		&i.StartLine,
 		&i.AppliedSha,
 		&i.AppliedBy,
+		&i.ImportAuthorID,
+		&i.ImportResolvedBy,
+		&i.DiffHunk,
 	)
 	return i, err
 }
 
+const importPullReviewers = `-- name: ImportPullReviewers :many
+SELECT r.issue_id::uuid AS issue_id, r.identity_id::uuid AS identity_id FROM hagane_import_pull_reviewers($1::uuid[]) AS r
+`
+
+type ImportPullReviewersRow struct {
+	IssueID    uuid.UUID
+	IdentityID uuid.UUID
+}
+
+func (q *Queries) ImportPullReviewers(ctx context.Context, ids []uuid.UUID) ([]ImportPullReviewersRow, error) {
+	rows, err := q.db.Query(ctx, importPullReviewers, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ImportPullReviewersRow{}
+	for rows.Next() {
+		var i ImportPullReviewersRow
+		if err := rows.Scan(&i.IssueID, &i.IdentityID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPullReviews = `-- name: ListPullReviews :many
-SELECT id, issue_id, repo_id, author_id, on_behalf_of, state, body, commit_sha, submitted_at, dismissed_at, dismissed_by, dismiss_message, pos FROM pull_reviews WHERE issue_id = $1 ORDER BY submitted_at, pos
+SELECT id, issue_id, repo_id, author_id, on_behalf_of, state, body, commit_sha, submitted_at, dismissed_at, dismissed_by, dismiss_message, pos, imported, import_author_id, import_dismissed_by FROM pull_reviews WHERE issue_id = $1 ORDER BY submitted_at, pos
 `
 
 func (q *Queries) ListPullReviews(ctx context.Context, issueID uuid.UUID) ([]PullReview, error) {
@@ -375,6 +422,9 @@ func (q *Queries) ListPullReviews(ctx context.Context, issueID uuid.UUID) ([]Pul
 			&i.DismissedBy,
 			&i.DismissMessage,
 			&i.Pos,
+			&i.Imported,
+			&i.ImportAuthorID,
+			&i.ImportDismissedBy,
 		); err != nil {
 			return nil, err
 		}
@@ -469,7 +519,7 @@ func (q *Queries) ListPulls(ctx context.Context, arg ListPullsParams) ([]Issue, 
 }
 
 const listReviewComments = `-- name: ListReviewComments :many
-SELECT id, issue_id, repo_id, review_id, in_reply_to, author_id, on_behalf_of, path, line, side, commit_sha, body, created_at, updated_at, edited_at, deleted_at, resolved_at, resolved_by, pos, pending, start_line, applied_sha, applied_by FROM pull_review_comments WHERE issue_id = $1 AND deleted_at IS NULL
+SELECT id, issue_id, repo_id, review_id, in_reply_to, author_id, on_behalf_of, path, line, side, commit_sha, body, created_at, updated_at, edited_at, deleted_at, resolved_at, resolved_by, pos, pending, start_line, applied_sha, applied_by, import_author_id, import_resolved_by, diff_hunk FROM pull_review_comments WHERE issue_id = $1 AND deleted_at IS NULL
 ORDER BY pos LIMIT $3 OFFSET $2
 `
 
@@ -512,6 +562,9 @@ func (q *Queries) ListReviewComments(ctx context.Context, arg ListReviewComments
 			&i.StartLine,
 			&i.AppliedSha,
 			&i.AppliedBy,
+			&i.ImportAuthorID,
+			&i.ImportResolvedBy,
+			&i.DiffHunk,
 		); err != nil {
 			return nil, err
 		}
@@ -553,7 +606,7 @@ func (q *Queries) MarkPullMerged(ctx context.Context, arg MarkPullMergedParams) 
 }
 
 const myPendingReview = `-- name: MyPendingReview :one
-SELECT id, issue_id, repo_id, author_id, on_behalf_of, state, body, commit_sha, submitted_at, dismissed_at, dismissed_by, dismiss_message, pos FROM pull_reviews WHERE issue_id = $1 AND author_id = $2 AND state = 'pending'
+SELECT id, issue_id, repo_id, author_id, on_behalf_of, state, body, commit_sha, submitted_at, dismissed_at, dismissed_by, dismiss_message, pos, imported, import_author_id, import_dismissed_by FROM pull_reviews WHERE issue_id = $1 AND author_id = $2 AND state = 'pending'
 `
 
 type MyPendingReviewParams struct {
@@ -578,6 +631,9 @@ func (q *Queries) MyPendingReview(ctx context.Context, arg MyPendingReviewParams
 		&i.DismissedBy,
 		&i.DismissMessage,
 		&i.Pos,
+		&i.Imported,
+		&i.ImportAuthorID,
+		&i.ImportDismissedBy,
 	)
 	return i, err
 }
@@ -585,7 +641,7 @@ func (q *Queries) MyPendingReview(ctx context.Context, arg MyPendingReviewParams
 const openPullFor = `-- name: OpenPullFor :one
 SELECT i.number FROM pulls p JOIN issues i ON i.id = p.issue_id
 WHERE p.repo_id = $1 AND p.head_ref = $2 AND p.base_ref = $3
-  AND p.head_repo_id IS NOT DISTINCT FROM $4::uuid
+  AND CASE WHEN $4::boolean THEN p.head_repo_id = $5::uuid ELSE NOT p.cross_repo END
   AND i.state = 'open' AND i.deleted_at IS NULL
 LIMIT 1
 `
@@ -594,15 +650,18 @@ type OpenPullForParams struct {
 	RepoID     uuid.UUID
 	HeadRef    string
 	BaseRef    string
+	CrossRepo  bool
 	HeadRepoID *uuid.UUID
 }
 
-// The open pull request from head into base, if any.
+// The open pull request from head into base, if any. One imported from
+// another repo has no head repo here, and is no other's double.
 func (q *Queries) OpenPullFor(ctx context.Context, arg OpenPullForParams) (int64, error) {
 	row := q.db.QueryRow(ctx, openPullFor,
 		arg.RepoID,
 		arg.HeadRef,
 		arg.BaseRef,
+		arg.CrossRepo,
 		arg.HeadRepoID,
 	)
 	var number int64
@@ -718,7 +777,7 @@ func (q *Queries) PullReviewer(ctx context.Context, arg PullReviewerParams) (str
 }
 
 const pullsByIssue = `-- name: PullsByIssue :many
-SELECT issue_id, repo_id, head_ref, base_ref, head_sha, base_sha, draft, merged_at, merged_by, merge_commit_sha, merge_method, head_repo_id, cross_repo FROM pulls WHERE issue_id = ANY($1::uuid[])
+SELECT issue_id, repo_id, head_ref, base_ref, head_sha, base_sha, draft, merged_at, merged_by, merge_commit_sha, merge_method, head_repo_id, cross_repo, imported, import_head_repo, import_merged_by FROM pulls WHERE issue_id = ANY($1::uuid[])
 `
 
 func (q *Queries) PullsByIssue(ctx context.Context, ids []uuid.UUID) ([]Pull, error) {
@@ -744,6 +803,9 @@ func (q *Queries) PullsByIssue(ctx context.Context, ids []uuid.UUID) ([]Pull, er
 			&i.MergeMethod,
 			&i.HeadRepoID,
 			&i.CrossRepo,
+			&i.Imported,
+			&i.ImportHeadRepo,
+			&i.ImportMergedBy,
 		); err != nil {
 			return nil, err
 		}
@@ -903,9 +965,9 @@ func (q *Queries) RequestTeamReview(ctx context.Context, arg RequestTeamReviewPa
 }
 
 const resolveReviewThread = `-- name: ResolveReviewThread :one
-UPDATE pull_review_comments SET resolved_at = $1::timestamptz, resolved_by = $2::uuid
+UPDATE pull_review_comments SET resolved_at = $1::timestamptz, resolved_by = $2::uuid, import_resolved_by = NULL
 WHERE id = $3 AND in_reply_to IS NULL AND deleted_at IS NULL
-RETURNING id, issue_id, repo_id, review_id, in_reply_to, author_id, on_behalf_of, path, line, side, commit_sha, body, created_at, updated_at, edited_at, deleted_at, resolved_at, resolved_by, pos, pending, start_line, applied_sha, applied_by
+RETURNING id, issue_id, repo_id, review_id, in_reply_to, author_id, on_behalf_of, path, line, side, commit_sha, body, created_at, updated_at, edited_at, deleted_at, resolved_at, resolved_by, pos, pending, start_line, applied_sha, applied_by, import_author_id, import_resolved_by, diff_hunk
 `
 
 type ResolveReviewThreadParams struct {
@@ -941,6 +1003,9 @@ func (q *Queries) ResolveReviewThread(ctx context.Context, arg ResolveReviewThre
 		&i.StartLine,
 		&i.AppliedSha,
 		&i.AppliedBy,
+		&i.ImportAuthorID,
+		&i.ImportResolvedBy,
+		&i.DiffHunk,
 	)
 	return i, err
 }
@@ -1004,7 +1069,7 @@ func (q *Queries) ReviewRequests(ctx context.Context, ids []uuid.UUID) ([]PullRe
 }
 
 const reviewsByPull = `-- name: ReviewsByPull :many
-SELECT id, issue_id, repo_id, author_id, on_behalf_of, state, body, commit_sha, submitted_at, dismissed_at, dismissed_by, dismiss_message, pos FROM pull_reviews WHERE issue_id = ANY($1::uuid[]) ORDER BY submitted_at, pos
+SELECT id, issue_id, repo_id, author_id, on_behalf_of, state, body, commit_sha, submitted_at, dismissed_at, dismissed_by, dismiss_message, pos, imported, import_author_id, import_dismissed_by FROM pull_reviews WHERE issue_id = ANY($1::uuid[]) ORDER BY submitted_at, pos
 `
 
 func (q *Queries) ReviewsByPull(ctx context.Context, ids []uuid.UUID) ([]PullReview, error) {
@@ -1030,6 +1095,9 @@ func (q *Queries) ReviewsByPull(ctx context.Context, ids []uuid.UUID) ([]PullRev
 			&i.DismissedBy,
 			&i.DismissMessage,
 			&i.Pos,
+			&i.Imported,
+			&i.ImportAuthorID,
+			&i.ImportDismissedBy,
 		); err != nil {
 			return nil, err
 		}
@@ -1045,7 +1113,7 @@ const submitPullReview = `-- name: SubmitPullReview :one
 UPDATE pull_reviews SET state = $1, body = $2, commit_sha = $3,
   submitted_at = $4, pos = nextval('issue_timeline_pos')
 WHERE id = $5 AND state = 'pending'
-RETURNING id, issue_id, repo_id, author_id, on_behalf_of, state, body, commit_sha, submitted_at, dismissed_at, dismissed_by, dismiss_message, pos
+RETURNING id, issue_id, repo_id, author_id, on_behalf_of, state, body, commit_sha, submitted_at, dismissed_at, dismissed_by, dismiss_message, pos, imported, import_author_id, import_dismissed_by
 `
 
 type SubmitPullReviewParams struct {
@@ -1079,6 +1147,9 @@ func (q *Queries) SubmitPullReview(ctx context.Context, arg SubmitPullReviewPara
 		&i.DismissedBy,
 		&i.DismissMessage,
 		&i.Pos,
+		&i.Imported,
+		&i.ImportAuthorID,
+		&i.ImportDismissedBy,
 	)
 	return i, err
 }
@@ -1187,7 +1258,7 @@ func (q *Queries) UpdatePull(ctx context.Context, arg UpdatePullParams) error {
 const updateReviewComment = `-- name: UpdateReviewComment :one
 UPDATE pull_review_comments SET body = $1, edited_at = $2::timestamptz, updated_at = $2::timestamptz
 WHERE id = $3 AND deleted_at IS NULL
-RETURNING id, issue_id, repo_id, review_id, in_reply_to, author_id, on_behalf_of, path, line, side, commit_sha, body, created_at, updated_at, edited_at, deleted_at, resolved_at, resolved_by, pos, pending, start_line, applied_sha, applied_by
+RETURNING id, issue_id, repo_id, review_id, in_reply_to, author_id, on_behalf_of, path, line, side, commit_sha, body, created_at, updated_at, edited_at, deleted_at, resolved_at, resolved_by, pos, pending, start_line, applied_sha, applied_by, import_author_id, import_resolved_by, diff_hunk
 `
 
 type UpdateReviewCommentParams struct {
@@ -1223,6 +1294,9 @@ func (q *Queries) UpdateReviewComment(ctx context.Context, arg UpdateReviewComme
 		&i.StartLine,
 		&i.AppliedSha,
 		&i.AppliedBy,
+		&i.ImportAuthorID,
+		&i.ImportResolvedBy,
+		&i.DiffHunk,
 	)
 	return i, err
 }

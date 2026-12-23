@@ -163,7 +163,7 @@ func (s *Server) GetPullStack(ctx context.Context, req api.GetPullStackRequestOb
 	who := idSet{}
 	for n, e := range es {
 		ids[n] = e.pull.ID
-		who.add(e.pull.AuthorID)
+		who.add(e.pull.AuthorID, e.pull.ImportAuthorID)
 	}
 	by, err := refs(ctx, who.list())
 	if err != nil {
@@ -182,7 +182,7 @@ func (s *Server) GetPullStack(ctx context.Context, req api.GetPullStackRequestOb
 			}
 		}
 		out.Pulls[n] = api.PullStackEntry{Number: e.pull.Number, Title: e.pull.Title, Draft: e.pull.Draft, Head: e.pull.HeadRef,
-			Base: e.pull.BaseRef, Depth: e.depth, Below: e.below, Author: refOf(by, e.pull.AuthorID), ReviewDecision: reviewDecision(rs),
+			Base: e.pull.BaseRef, Depth: e.depth, Below: e.below, Author: bylineOf(by, e.pull.AuthorID, e.pull.ImportAuthorID), ReviewDecision: reviewDecision(rs),
 			Current: e.pull.Number == i.Number}
 	}
 	if i.State == "open" && p.MergedAt == nil {
@@ -321,7 +321,7 @@ func (s *Server) restack(ctx context.Context, sc scope, i db.Issue, p db.Pull) (
 	if !ok {
 		return api.PullRestack{}, problem(http.StatusConflict, "base_missing", "The branch "+to+", which #"+strconv.FormatInt(m.Number, 10)+" merged into, is gone.")
 	}
-	if n, err := q(ctx).OpenPullFor(ctx, db.OpenPullForParams{RepoID: sc.rid, HeadRef: p.HeadRef, BaseRef: to, HeadRepoID: p.HeadRepoID}); err == nil {
+	if n, err := q(ctx).OpenPullFor(ctx, db.OpenPullForParams{RepoID: sc.rid, HeadRef: p.HeadRef, BaseRef: to, HeadRepoID: p.HeadRepoID, CrossRepo: p.CrossRepo}); err == nil {
 		return api.PullRestack{}, problem(http.StatusConflict, "pull_exists", "Pull request "+strconv.FormatInt(n, 10)+" from "+p.HeadRef+" into "+to+" is open.")
 	} else if !store.NotFound(err) {
 		return api.PullRestack{}, internalError(err)

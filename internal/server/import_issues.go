@@ -56,6 +56,7 @@ type (
 		ID          string       `json:"id"`
 		Node        string       `json:"node"`
 		Number      int64        `json:"number"`
+		Pull        bool         `json:"pull"`
 		Title       string       `json:"title"`
 		Body        string       `json:"body"`
 		State       string       `json:"state"`
@@ -96,6 +97,7 @@ type (
 		Key     string  `json:"key"`
 		Body    string  `json:"body"`
 		Numbers []int64 `json:"numbers"`
+		Closes  []int64 `json:"closes"` // those after a closing keyword
 	}
 )
 
@@ -143,6 +145,7 @@ type issueJob struct {
 	src         *github.Client
 	owner, name string
 	counts      *github.Counts // before the listing, when this worker saw it
+	noIssues    bool           // turned off there: pull requests are listed all the same
 }
 
 func (j *importJob) metadata(ctx context.Context) error {
@@ -151,19 +154,13 @@ func (j *importJob) metadata(ctx context.Context) error {
 		return err
 	}
 	owner, name, _ := strings.Cut(r.FullName, "/")
-	m := &issueJob{importJob: j, src: c, owner: owner, name: name}
+	m := &issueJob{importJob: j, src: c, owner: owner, name: name, noIssues: !r.HasIssues}
 	steps := []struct {
 		phase string
 		do    func(context.Context) error
-	}{{"labels", m.labels}, {"issues", m.issues}, {"comments", m.comments}, {"reactions", m.reactions}, {"refs", m.references}}
+	}{{"labels", m.labels}, {"issues", m.issues}, {"comments", m.comments}, {"pulls", m.pulls}, {"events", m.events}, {"reactions", m.reactions}, {"refs", m.references}}
 	for _, s := range steps {
 		if j.c.Phase != s.phase {
-			continue
-		}
-		if s.phase != "labels" && !r.HasIssues { // turned off: GitHub lists none
-			if err := j.phase(ctx, "refs", 0, "", api.ImportReport{Issues: &api.ImportCount{}}); err != nil {
-				return err
-			}
 			continue
 		}
 		if err := s.do(ctx); err != nil {
@@ -266,10 +263,7 @@ func or(t *time.Time, other time.Time) *time.Time {
 func (m *issueJob) writeIssues(ctx context.Context, is []github.Issue, cursor string) error {
 	rows := []importIssue{}
 	for _, i := range is {
-		if i.IsPull() {
-			continue
-		}
-		r := importIssue{ID: strconv.FormatInt(i.ID, 10), Node: i.NodeID, Number: i.Number, Title: line(i.Title, 256, "Untitled"), Body: m.text(i.Body, i.Number),
+		r := importIssue{ID: strconv.FormatInt(i.ID, 10), Node: i.NodeID, Number: i.Number, Pull: i.IsPull(), Title: line(i.Title, 256, "Untitled"), Body: m.text(i.Body, i.Number),
 			State: "open", StateReason: oneOf(i.StateReason, importReasons), Author: importWhoOf(i.User), Labels: []string{}, Assignees: []*importWho{},
 			Locked: i.Locked, CreatedAt: i.CreatedAt, UpdatedAt: i.UpdatedAt, Comments: i.Comments, Reactions: i.Reactions.Total}
 		if i.State == "closed" {
@@ -327,17 +321,26 @@ func (m *issueJob) issues(ctx context.Context) error {
 		return err
 	}
 	// One made or deleted meanwhile is in one count and not the other.
-	least := after.Issues
-	if m.counts != nil {
-		least = min(least, m.counts.Issues)
+	if m.noIssues {
+		after.Issues = 0 // it may still count those from before
 	}
-	if int(p.Seen) < least {
-		return importFatal(fmt.Sprintf("GitHub says it has %d issues, and listed %d. Try again.", after.Issues, p.Seen))
+	before := after
+	if m.counts != nil {
+		before = *m.counts
+	}
+	for _, x := range []struct {
+		what               string
+		before, after, saw int
+	}{{"issues", before.Issues, after.Issues, int(p.Seen)}, {"pull requests", before.Pulls, after.Pulls, int(p.SeenPulls)}} {
+		if x.saw < min(x.before, x.after) {
+			return importFatal(fmt.Sprintf("GitHub says it has %d %s, and listed %d. Try again.", x.after, x.what, x.saw))
+		}
 	}
 	if err := held(m.q.ImportLastNumber(ctx, db.ImportLastNumberParams{ID: m.c.ID, Lease: m.c.Lease, N: after.Last})); err != nil {
 		return err
 	}
-	return m.phase(ctx, "comments", 0, "", api.ImportReport{Issues: &api.ImportCount{Source: after.Issues, Arrived: int(p.Issues)}})
+	return m.phase(ctx, "comments", 0, "", api.ImportReport{Issues: &api.ImportCount{Source: after.Issues, Arrived: int(p.Issues)},
+		Pulls: &api.ImportCount{Source: after.Pulls, Arrived: int(p.Pulls)}})
 }
 
 // unseen looks at each issue that came before and wasn't listed now. It
@@ -413,7 +416,11 @@ func (m *issueJob) comments(ctx context.Context) error {
 	}
 	for next := p.Cursor; ; {
 		var cs []github.Comment
-		if cs, next, err = m.src.CommentsPage(ctx, m.owner, m.name, next); err != nil {
+		cs, next, err = m.src.CommentsPage(ctx, m.owner, m.name, next)
+		if github.Status(err) == http.StatusNotFound && p.CommentsSource == 0 {
+			break // neither issues nor pull requests are turned on
+		}
+		if err != nil {
 			return err
 		}
 		if _, err := m.writeComments(ctx, cs, 0, next); err != nil {
@@ -456,7 +463,7 @@ func (m *issueJob) comments(ctx context.Context) error {
 	if p, err = m.progress(ctx); err != nil {
 		return err
 	}
-	return m.phase(ctx, "reactions", 0, "", api.ImportReport{Comments: &api.ImportCount{Source: int(p.CommentsSource), Arrived: int(p.Comments)}})
+	return m.phase(ctx, "pulls", 0, "", api.ImportReport{Comments: &api.ImportCount{Source: int(p.CommentsSource), Arrived: int(p.Comments)}})
 }
 
 // --- reactions, and references ---
@@ -515,10 +522,12 @@ func (m *issueJob) references(ctx context.Context) error {
 		if len(rows) == 0 {
 			break
 		}
-		named, all := make([][]int64, len(rows)), []int64{}
+		named, all := make([][]github.Named, len(rows)), []int64{}
 		for i, r := range rows {
 			named[i] = github.Numbers(r.Body)
-			all = append(all, named[i]...)
+			for _, n := range named[i] {
+				all = append(all, n.Number)
+			}
 		}
 		found, err := m.q.ImportNumbers(ctx, db.ImportNumbersParams{ID: m.c.ID, Lease: m.c.Lease, Numbers: all})
 		if err != nil {
@@ -530,11 +539,14 @@ func (m *issueJob) references(ctx context.Context) error {
 		}
 		out := make([]importText, len(rows))
 		for i, r := range rows {
-			out[i] = importText{Key: r.Key, Numbers: []int64{},
+			out[i] = importText{Key: r.Key, Numbers: []int64{}, Closes: []int64{},
 				Body: github.Fit(github.Link(r.Body, m.src.Host, m.repo(), func(n int64) bool { return here[n] }), m.url(r.Number))}
 			for _, n := range named[i] {
-				if here[n] {
-					out[i].Numbers = append(out[i].Numbers, n)
+				if here[n.Number] {
+					out[i].Numbers = append(out[i].Numbers, n.Number)
+					if n.Closes {
+						out[i].Closes = append(out[i].Closes, n.Number)
+					}
 				}
 			}
 		}

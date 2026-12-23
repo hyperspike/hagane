@@ -26,14 +26,14 @@ func TestImportIssues(t *testing.T) {
 		Labels:     []*githubtest.Label{{ID: 1, Name: "bug", Color: "D73A4A"}, {ID: 2, Name: "Bug ", Color: "nonsense"}, {ID: 3, Name: "docs", Color: "0075ca"}},
 		Milestones: []*githubtest.Milestone{{ID: 1, Title: "v1", Closed: true}},
 		Issues: []*githubtest.Issue{
-			{ID: 101, Number: 1, Title: "First", Body: "@alice see #4, #5 and #2", By: theirs, Labels: []int64{1, 2}, Milestone: 1, Assignees: []githubtest.Account{zoe}, At: at(1), Updated: at(2), Closed: true,
+			{ID: 101, Number: 1, Title: "First", Body: "@alice see #4, #5, #2 and #7", By: theirs, Labels: []int64{1, 2}, Milestone: 1, Assignees: []githubtest.Account{zoe}, At: at(1), Updated: at(2), Closed: true,
 				Reactions: []githubtest.Reaction{{Content: "HEART", By: theirs}, {Content: "HEART", By: zoe}, {Content: "THUMBS_UP"}},
 				Comments: []*githubtest.Comment{{ID: 11, Body: "like #4", By: zoe, At: at(3), Reactions: []githubtest.Reaction{{Content: "ROCKET", By: zoe}}},
 					{ID: 12, Body: "me too", At: at(4)}, {ID: 13, Body: "", By: zoe, At: at(5)}}},
-			{ID: 102, Number: 2, Title: "A pull", Pull: true, By: zoe, At: at(2), Updated: at(2), Comments: []*githubtest.Comment{{ID: 21, Body: "not this", By: zoe, At: at(2)}}},
+			{ID: 102, Number: 2, Title: "A pull", Body: "Fixes #4 and see #5", Pull: &githubtest.Pull{HeadRef: "p", BaseRef: "main", HeadSHA: "x", BaseSHA: "y"}, By: zoe, At: at(2), Updated: at(2), Comments: []*githubtest.Comment{{ID: 21, Body: "not this", By: zoe, At: at(2)}}},
 			{ID: 104, Number: 4, Title: "Fourth", Body: "unfindable walrus", By: zoe, At: at(4), Updated: at(4)},
 			{ID: 105, Number: 5, Title: "Fifth", By: zoe, At: at(5), Updated: at(5), Comments: []*githubtest.Comment{{ID: 51, Body: "bye", By: zoe, At: at(5)}}},
-			{ID: 109, Number: 9, Title: "Last pull", Pull: true, By: zoe, At: at(9), Updated: at(9)}}}
+			{ID: 109, Number: 9, Title: "Last pull", Pull: &githubtest.Pull{HeadRef: "p", BaseRef: "main", HeadSHA: "x", BaseSHA: "y"}, By: zoe, At: at(9), Updated: at(9)}}}
 	gh := h.github(repo)
 	h.srv.Git.Remotes = map[string]map[string]string{gh.URL + "/old-acme/kit.git": {"refs/heads/main": "# kit\n"}}
 	conn := h.connect(gh, "acme")
@@ -90,7 +90,7 @@ func TestImportIssues(t *testing.T) {
 		t.Errorf("only %d pages read", stops)
 	}
 	for what, x := range map[string][3]int{"labels": {3, r.Report.Labels.Source, r.Report.Labels.Arrived}, "milestones": {1, r.Report.Milestones.Source, r.Report.Milestones.Arrived},
-		"issues": {3, r.Report.Issues.Source, r.Report.Issues.Arrived}, "comments": {4, r.Report.Comments.Source, r.Report.Comments.Arrived}} {
+		"issues": {3, r.Report.Issues.Source, r.Report.Issues.Arrived}, "comments": {5, r.Report.Comments.Source, r.Report.Comments.Arrived}} {
 		if x[0] != x[1] || x[0] != x[2] {
 			t.Errorf("%s: %v", what, x)
 		}
@@ -108,9 +108,14 @@ func TestImportIssues(t *testing.T) {
 		want(t, "issue", i, err, 200)
 		return i.JSON200
 	}
+	pr, err := alice.GetPullWithResponse(ctx, "acme", "kit", 2)
+	want(t, "the pull request", pr, err, 200)
+	if cl := pr.JSON200.Closes; cl == nil || len(*cl) != 1 || (*cl)[0].Number != 4 {
+		t.Errorf("it closes %+v", cl)
+	}
 	one := issue(1)
 	link := func(n string) string { return "[#" + n + "](" + gh.URL + "/old-acme/kit/issues/" + n + ")" }
-	if want := "[@alice](" + gh.URL + "/alice) see #4, #5 and " + link("2"); one.Body != want {
+	if want := "[@alice](" + gh.URL + "/alice) see #4, #5, #2 and " + link("7"); one.Body != want {
 		t.Errorf("body %q, want %q", one.Body, want)
 	}
 	if one.Author.Login != "ghost" || one.Author.Imported == nil || one.Author.Imported.Login != "alice" || one.Author.Imported.Host != gh.URL {
@@ -129,7 +134,7 @@ func TestImportIssues(t *testing.T) {
 	}
 	tl, err := alice.ListIssueTimelineWithResponse(ctx, "acme", "kit", 4, nil)
 	want(t, "timeline", tl, err, 200)
-	if b := string(tl.Body); strings.Count(b, `"referenced"`) != 1 || !strings.Contains(b, `"imported"`) {
+	if b := string(tl.Body); strings.Count(b, `"referenced"`) != 2 || !strings.Contains(b, `"imported"`) {
 		t.Errorf("timeline of 4: %s", b)
 	}
 	if n := count(`SELECT count(*) FROM issues i JOIN repos r ON r.id = i.repo_id WHERE r.name = 'kit' AND (i.author_id IS NOT NULL OR i.closed_by IS NOT NULL)`); n != 0 {
@@ -154,10 +159,10 @@ func TestImportIssues(t *testing.T) {
 	y, err := alice.SyncImportWithResponse(ctx, "acme", id)
 	want(t, "sync", y, err, 200)
 	h.work()
-	if r = get(); r.State != client.ImportRepoStateImported || r.Report.Issues.Arrived != 3 || r.Report.Comments.Arrived != 2 {
+	if r = get(); r.State != client.ImportRepoStateImported || r.Report.Issues.Arrived != 3 || r.Report.Comments.Arrived != 3 {
 		t.Fatalf("after a sync: %s %s %+v %+v", r.State, r.Problem, r.Report.Issues, r.Report.Comments)
 	}
-	if one = issue(1); one.Id != first || !strings.HasSuffix(one.Body, link("2")) || one.Labels[len(one.Labels)-1].Name != "docs" {
+	if one = issue(1); one.Id != first || !strings.HasSuffix(one.Body, "#2 and "+link("7")) || one.Labels[len(one.Labels)-1].Name != "docs" {
 		t.Errorf("issue 1 after a sync: %+v", one)
 	}
 	if issue(4).Body != "unfindable walrus" || issue(10).Title != "New" {
@@ -206,7 +211,7 @@ func TestImportIssuesWrong(t *testing.T) {
 	who := githubtest.Account{ID: 1, Login: "zoe"}
 	odd := &githubtest.Repo{ID: 7, FullName: "old-acme/odd", Issues: []*githubtest.Issue{{ID: 1, Number: 1, Title: "One", By: who, At: at, Updated: at},
 		{ID: 2, Number: 2, Title: "Two", By: who, At: at, Updated: at, Skipped: true}}}
-	off := &githubtest.Repo{ID: 8, FullName: "old-acme/off", NoIssues: true, Issues: []*githubtest.Issue{{ID: 3, Number: 6, Title: "P", Pull: true, By: who, At: at, Updated: at}}}
+	off := &githubtest.Repo{ID: 8, FullName: "old-acme/off", NoIssues: true, Issues: []*githubtest.Issue{{ID: 3, Number: 6, Title: "P", Pull: &githubtest.Pull{HeadRef: "p", BaseRef: "main", HeadSHA: "x", BaseSHA: "y"}, By: who, At: at, Updated: at}}}
 	gh := h.github(odd, off)
 	conn := h.connect(gh, "acme")
 	c, err := alice.CreateImportWithResponse(ctx, "acme", client.CreateImport{ConnectionId: conn, Repos: []client.CreateImportRepo{{Source: "old-acme/odd"}, {Source: "old-acme/off"}}})

@@ -52,7 +52,7 @@ Status: **stage S2 in progress.** The spec toolchain from spike 2 runs at the ro
 
 `hagane secrets check` says whether the store answers. `hagane secrets migrate` seals, in place, the secrets stored before sealing; until then they're still used as they are. AWS, GCP and Azure KMS come later, behind the same interface.
 
-**Importing.** An enterprise's owners connect GitHub under *Enterprise settings › Imports*, by a GitHub App made from there or a token, and choose which orgs may import through it. An org's owners then import repos, with their branches, tags and issues, under *Settings › Imports* ([design](docs/design/importers.md)). It needs:
+**Importing.** An enterprise's owners connect GitHub under *Enterprise settings › Imports*, by a GitHub App made from there or a token, and choose which orgs may import through it. An org's owners then import repos, with their branches, tags, issues and pull requests, under *Settings › Imports* ([design](docs/design/importers.md)). It needs:
 - a secret store, as above, for the connection's key;
 - `HAGANE_IMPORT_SECRETS`: where Hagane lends gitdb each fetch's credential, which must be gitdb's `mirror_secrets`. `bao` is OpenBao's KV v2 (with `HAGANE_BAO_ADDR` and `HAGANE_BAO_TOKEN_FILE`; the token also needs create and update on `<mount>/data/<path>/*`, and delete on `<mount>/metadata/<path>/*`), and `file:<dir>` a directory gitdb reads too, for development. Unset, nothing can be imported;
 - `HAGANE_IMPORT_SECRET_PREFIX`: gitdb's `mirror_secret_prefix`, such as `kv/gitdb-mirrors`;

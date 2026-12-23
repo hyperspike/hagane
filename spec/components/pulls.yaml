@@ -6,6 +6,11 @@ PullBranch:
     sha: {type: string, description: 'Its commit as last seen: the tip while open (or "" when the branch is gone), the one merged.'}
     repo: {type: string, description: 'The fork the head is in, as owner/name: only for a head from another repo ("" once that repo is gone).'}
     cross_repo: {type: boolean, description: The head is in another repo of the base's fork network.}
+    imported_repo:
+      type: string
+      description: |
+        For a pull request imported from another forge: the fork there its head was in, as owner/name. It is no repo here. Its commits are, so it can be
+        reviewed and merged, but not pushed to.
 MergeMethod:
   type: string
   enum: [merge, squash, rebase, fast_forward]
@@ -53,6 +58,7 @@ Pull:
     additions: {type: integer, format: int64}
     deletions: {type: integer, format: int64}
     requested_reviewers: {type: array, items: {$ref: '../openapi.yaml#/components/schemas/PrincipalRef'}}
+    imported_reviewers: {type: array, items: {$ref: '../openapi.yaml#/components/schemas/ImportedAccount'}, description: 'Who was asked for a review on the forge it was imported from, and hadn''t given one.'}
     requested_teams: {type: array, items: {$ref: '#/PullTeamRef'}, description: 'Teams asked for a review; a review by any member, or any member of a team below, answers.'}
     review_decision: {$ref: '#/ReviewDecision'}
     closes:
@@ -233,6 +239,7 @@ PullReview:
     body_html: {type: string, description: 'The body as sanitized HTML; only with render=html.'}
     commit_sha: {type: string, description: The head commit reviewed.}
     stale: {type: boolean, description: The head has moved since.}
+    imported: {type: boolean, description: 'It was given on the forge this was imported from. It counts toward no merge, as an approval or a request for changes.'}
     submitted_at: {type: string, format: date-time}
     dismissed_at: {type: string, format: date-time, nullable: true}
     dismissed_by: {$ref: '../openapi.yaml#/components/schemas/PrincipalRef'}
@@ -292,6 +299,7 @@ PullReviewComment:
     suggestion: {$ref: '#/Suggestion'}
     commit_sha: {type: string}
     outdated: {type: boolean, description: The head has moved since it was written.}
+    diff_hunk: {type: string, description: 'The diff around it as the forge it was imported from had it, on a thread''s first comment. Its commit may not be here.'}
     body: {type: string}
     body_html: {type: string, description: 'The body as sanitized HTML; only with render=html.'}
     resolved: {type: boolean, description: 'The thread''s; on its first comment.'}

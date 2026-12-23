@@ -132,8 +132,9 @@ FROM hagane_import_connection_due(sqlc.arg(now)::timestamptz) AS c;
 -- Issues, under the lease (00113). Rows are JSON, as the functions say.
 
 -- name: ImportProgress :many
-SELECT p.cursor_::text AS cursor, p.seen::int AS seen, p.issues::int AS issues, p.comments_source::int AS comments_source,
-  p.comments::int AS comments, p.reactions_source::int AS reactions_source, p.reactions::int AS reactions
+SELECT p.cursor_::text AS cursor, p.seen::int AS seen, p.seen_pulls::int AS seen_pulls, p.issues::int AS issues, p.pulls::int AS pulls,
+  p.comments_source::int AS comments_source, p.comments::int AS comments, p.reviews_source::int AS reviews_source, p.reviews::int AS reviews,
+  p.lines_source::int AS lines_source, p.lines::int AS lines, p.reactions_source::int AS reactions_source, p.reactions::int AS reactions
 FROM hagane_import_progress(sqlc.arg(id)::uuid, sqlc.arg(lease)::uuid) p;
 
 -- name: ImportLastNumber :one
@@ -177,3 +178,18 @@ SELECT hagane_import_numbers(sqlc.arg(id)::uuid, sqlc.arg(lease)::uuid, sqlc.arg
 
 -- name: ImportLink :one
 SELECT hagane_import_link(sqlc.arg(id)::uuid, sqlc.arg(lease)::uuid, sqlc.arg(rows)::jsonb, sqlc.arg(now)::timestamptz)::boolean AS held;
+
+-- Pull requests, and timelines (00118).
+
+-- name: ImportNodes :many
+SELECT n.key::text AS key, n.number::bigint AS number, n.node::text AS node
+FROM hagane_import_nodes(sqlc.arg(id)::uuid, sqlc.arg(lease)::uuid, sqlc.arg(only_pulls)::boolean, sqlc.arg(after)::bigint, sqlc.arg(lim)::int) n;
+
+-- name: ImportPulls :one
+SELECT hagane_import_pulls(sqlc.arg(id)::uuid, sqlc.arg(lease)::uuid, sqlc.arg(rows)::jsonb, sqlc.arg(cursor)::text, sqlc.arg(now)::timestamptz)::boolean AS held;
+
+-- name: ImportEvents :one
+SELECT hagane_import_events(sqlc.arg(id)::uuid, sqlc.arg(lease)::uuid, sqlc.arg(rows)::jsonb, sqlc.arg(cursor)::text, sqlc.arg(now)::timestamptz)::boolean AS held;
+
+-- name: ImportOpenPulls :one
+SELECT hagane_import_open_pulls(sqlc.arg(id)::uuid, sqlc.arg(lease)::uuid)::bigint[] AS numbers;

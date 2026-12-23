@@ -14151,6 +14151,11 @@ components:
         cross_repo:
           type: boolean
           description: The head is in another repo of the base's fork network.
+        imported_repo:
+          type: string
+          description: |
+            For a pull request imported from another forge: the fork there its head was in, as owner/name. It is no repo here. Its commits are, so it can be
+            reviewed and merged, but not pushed to.
     PullRequestRuleParameters:
       type: object
       properties:
@@ -14806,6 +14811,11 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/PrincipalRef'
+        imported_reviewers:
+          type: array
+          items:
+            $ref: '#/components/schemas/ImportedAccount'
+          description: Who was asked for a review on the forge it was imported from, and hadn't given one.
         requested_teams:
           type: array
           items:
@@ -15360,6 +15370,9 @@ components:
         stale:
           type: boolean
           description: The head has moved since.
+        imported:
+          type: boolean
+          description: It was given on the forge this was imported from. It counts toward no merge, as an approval or a request for changes.
         submitted_at:
           type: string
           format: date-time
@@ -15508,6 +15521,9 @@ components:
         outdated:
           type: boolean
           description: The head has moved since it was written.
+        diff_hunk:
+          type: string
+          description: The diff around it as the forge it was imported from had it, on a thread's first comment. Its commit may not be here.
         body:
           type: string
         body_html:
@@ -16642,6 +16658,22 @@ components:
           description: 'An agent''s: the login of the user it acts for.'
         imported:
           $ref: '#/components/schemas/ImportedAccount'
+    ImportedAccount:
+      type: object
+      description: 'Who it was on the forge this was imported from. They are no user here: a user here with the same login is someone else, so login is "ghost" beside this.'
+      required:
+        - login
+        - host
+      properties:
+        login:
+          type: string
+          description: Their login there.
+        host:
+          type: string
+          description: The forge, as https://github.com.
+        url:
+          type: string
+          description: Their page there.
     ActivityItem:
       type: object
       description: |
@@ -18192,6 +18224,9 @@ components:
         merged, and comment_id, review_id or review_comment_id when a comment, a
         submitted review or a line comment did. closed has pull or commit in
         data when a closing keyword (fixes #12) in one of this repo's did it.
+        On what was imported, assigned and unassigned have imported_assignee,
+        and review_requested and review_request_removed imported_reviewer: a
+        login on the forge it came from, and no user's here.
       required:
         - id
         - kind
@@ -24346,6 +24381,8 @@ components:
         - labels
         - issues
         - comments
+        - pulls
+        - events
         - reactions
         - refs
         - scan
@@ -24355,10 +24392,12 @@ components:
         - ImportPhaseLabels
         - ImportPhaseIssues
         - ImportPhaseComments
+        - ImportPhasePulls
+        - ImportPhaseEvents
         - ImportPhaseReactions
         - ImportPhaseRefs
         - ImportPhaseScan
-      description: Making the repo, fetching its history, bringing its labels and milestones, issues, comments and reactions, following the references between them, and scanning the history for secrets.
+      description: Making the repo, fetching its history, bringing its labels and milestones, issues and pull requests, comments, reviews, timelines and reactions, following the references between them, and scanning the history for secrets.
     ImportNote:
       type: object
       required:
@@ -24392,7 +24431,7 @@ components:
           description: How many the source says it has.
         arrived:
           type: integer
-          description: How many are here. A reaction by an account since deleted isn't.
+          description: How many are here. A reaction by an account since deleted isn't, nor one to a review or a line comment.
     ImportRefCount:
       type: object
       required:
@@ -24456,6 +24495,23 @@ components:
             - $ref: '#/components/schemas/ImportCount'
           x-go-type-skip-optional-pointer: false
         comments:
+          allOf:
+            - $ref: '#/components/schemas/ImportCount'
+          x-go-type-skip-optional-pointer: false
+        pulls:
+          allOf:
+            - $ref: '#/components/schemas/ImportCount'
+          x-go-type-skip-optional-pointer: false
+        pull_heads:
+          allOf:
+            - $ref: '#/components/schemas/ImportRefCount'
+          x-go-type-skip-optional-pointer: false
+          description: The open pull requests, and those whose commits are here. missing has numbers. One opened during the import comes with the next sync.
+        reviews:
+          allOf:
+            - $ref: '#/components/schemas/ImportCount'
+          x-go-type-skip-optional-pointer: false
+        line_comments:
           allOf:
             - $ref: '#/components/schemas/ImportCount'
           x-go-type-skip-optional-pointer: false
@@ -25212,22 +25268,6 @@ components:
         reason:
           type: string
           maxLength: 1024
-    ImportedAccount:
-      type: object
-      description: 'Who it was on the forge this was imported from. They are no user here: a user here with the same login is someone else, so login is "ghost" beside this.'
-      required:
-        - login
-        - host
-      properties:
-        login:
-          type: string
-          description: Their login there.
-        host:
-          type: string
-          description: The forge, as https://github.com.
-        url:
-          type: string
-          description: Their page there.
     ActivityTeam:
       type: object
       required:

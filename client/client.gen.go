@@ -864,9 +864,11 @@ func (e ImportNoteLevel) Valid() bool {
 // Defines values for ImportPhase.
 const (
 	ImportPhaseComments  ImportPhase = "comments"
+	ImportPhaseEvents    ImportPhase = "events"
 	ImportPhaseGit       ImportPhase = "git"
 	ImportPhaseIssues    ImportPhase = "issues"
 	ImportPhaseLabels    ImportPhase = "labels"
+	ImportPhasePulls     ImportPhase = "pulls"
 	ImportPhaseReactions ImportPhase = "reactions"
 	ImportPhaseRefs      ImportPhase = "refs"
 	ImportPhaseRepo      ImportPhase = "repo"
@@ -878,11 +880,15 @@ func (e ImportPhase) Valid() bool {
 	switch e {
 	case ImportPhaseComments:
 		return true
+	case ImportPhaseEvents:
+		return true
 	case ImportPhaseGit:
 		return true
 	case ImportPhaseIssues:
 		return true
 	case ImportPhaseLabels:
+		return true
+	case ImportPhasePulls:
 		return true
 	case ImportPhaseReactions:
 		return true
@@ -6692,7 +6698,7 @@ type ImportConnectionTest struct {
 
 // ImportCount defines model for ImportCount.
 type ImportCount struct {
-	// Arrived How many are here. A reaction by an account since deleted isn't.
+	// Arrived How many are here. A reaction by an account since deleted isn't, nor one to a review or a line comment.
 	Arrived int `json:"arrived"`
 
 	// Source How many the source says it has.
@@ -6737,7 +6743,7 @@ type ImportPage struct {
 	NextCursor *string  `json:"next_cursor,omitempty"`
 }
 
-// ImportPhase Making the repo, fetching its history, bringing its labels and milestones, issues, comments and reactions, following the references between them, and scanning the history for secrets.
+// ImportPhase Making the repo, fetching its history, bringing its labels and milestones, issues and pull requests, comments, reviews, timelines and reactions, following the references between them, and scanning the history for secrets.
 type ImportPhase string
 
 // ImportRefCount defines model for ImportRefCount.
@@ -6758,7 +6764,7 @@ type ImportRepo struct {
 	// Name Its name here.
 	Name string `json:"name"`
 
-	// Phase Making the repo, fetching its history, bringing its labels and milestones, issues, comments and reactions, following the references between them, and scanning the history for secrets.
+	// Phase Making the repo, fetching its history, bringing its labels and milestones, issues and pull requests, comments, reviews, timelines and reactions, following the references between them, and scanning the history for secrets.
 	Phase ImportPhase `json:"phase"`
 
 	// Plan What the plan found.
@@ -6789,12 +6795,18 @@ type ImportRepoState string
 
 // ImportReport defines model for ImportReport.
 type ImportReport struct {
-	Branches    *ImportRefCount  `json:"branches,omitempty"`
-	Comments    *ImportCount     `json:"comments,omitempty"`
-	Issues      *ImportCount     `json:"issues,omitempty"`
-	Labels      *ImportCount     `json:"labels,omitempty"`
-	Milestones  *ImportCount     `json:"milestones,omitempty"`
+	Branches     *ImportRefCount `json:"branches,omitempty"`
+	Comments     *ImportCount    `json:"comments,omitempty"`
+	Issues       *ImportCount    `json:"issues,omitempty"`
+	Labels       *ImportCount    `json:"labels,omitempty"`
+	LineComments *ImportCount    `json:"line_comments,omitempty"`
+	Milestones   *ImportCount    `json:"milestones,omitempty"`
+
+	// PullHeads The open pull requests, and those whose commits are here. missing has numbers. One opened during the import comes with the next sync.
+	PullHeads   *ImportRefCount  `json:"pull_heads,omitempty"`
+	Pulls       *ImportCount     `json:"pulls,omitempty"`
 	Reactions   *ImportCount     `json:"reactions,omitempty"`
+	Reviews     *ImportCount     `json:"reviews,omitempty"`
 	SecretRules *[]ImportFinding `json:"secret_rules,omitempty"`
 
 	// Secrets Secrets found in the history. They are recorded, and don't stop the import.
@@ -7670,6 +7682,9 @@ type Pull struct {
 	Draft           bool       `json:"draft"`
 	Head            PullBranch `json:"head"`
 
+	// ImportedReviewers Who was asked for a review on the forge it was imported from, and hadn't given one.
+	ImportedReviewers *[]ImportedAccount `json:"imported_reviewers,omitempty"`
+
 	// Issue The conversation: title, body, state, labels, assignees, milestone, comments and lock, through the issues API at the same number.
 	Issue        Issue  `json:"issue"`
 	MergeBaseSha string `json:"merge_base_sha"`
@@ -7722,6 +7737,10 @@ type Pull struct {
 type PullBranch struct {
 	// CrossRepo The head is in another repo of the base's fork network.
 	CrossRepo *bool `json:"cross_repo,omitempty"`
+
+	// ImportedRepo For a pull request imported from another forge: the fork there its head was in, as owner/name. It is no repo here. Its commits are, so it can be
+	// reviewed and merged, but not pushed to.
+	ImportedRepo *string `json:"imported_repo,omitempty"`
 
 	// Ref The branch.
 	Ref string `json:"ref"`
@@ -7862,6 +7881,9 @@ type PullReview struct {
 	DismissedBy *PrincipalRef      `json:"dismissed_by,omitempty"`
 	Id          openapi_types.UUID `json:"id"`
 
+	// Imported It was given on the forge this was imported from. It counts toward no merge, as an approval or a request for changes.
+	Imported *bool `json:"imported,omitempty"`
+
 	// Stale The head has moved since.
 	Stale bool `json:"stale"`
 
@@ -7877,11 +7899,14 @@ type PullReviewComment struct {
 	Body   string       `json:"body"`
 
 	// BodyHtml The body as sanitized HTML; only with render=html.
-	BodyHtml  *string            `json:"body_html,omitempty"`
-	CommitSha string             `json:"commit_sha"`
-	CreatedAt time.Time          `json:"created_at"`
-	EditedAt  *time.Time         `json:"edited_at"`
-	Id        openapi_types.UUID `json:"id"`
+	BodyHtml  *string   `json:"body_html,omitempty"`
+	CommitSha string    `json:"commit_sha"`
+	CreatedAt time.Time `json:"created_at"`
+
+	// DiffHunk The diff around it as the forge it was imported from had it, on a thread's first comment. Its commit may not be here.
+	DiffHunk *string            `json:"diff_hunk,omitempty"`
+	EditedAt *time.Time         `json:"edited_at"`
+	Id       openapi_types.UUID `json:"id"`
 
 	// InReplyTo The thread's first comment.
 	InReplyTo *openapi_types.UUID `json:"in_reply_to"`
@@ -9050,6 +9075,9 @@ type TierThresholdsFrom struct {
 // merged, and comment_id, review_id or review_comment_id when a comment, a
 // submitted review or a line comment did. closed has pull or commit in
 // data when a closing keyword (fixes #12) in one of this repo's did it.
+// On what was imported, assigned and unassigned have imported_assignee,
+// and review_requested and review_request_removed imported_reviewer: a
+// login on the forge it came from, and no user's here.
 type TimelineItem struct {
 	// Actor Who did something. Absent fields are empty, as for a principal that was purged (login "ghost").
 	Actor   *PrincipalRef      `json:"actor,omitempty"`

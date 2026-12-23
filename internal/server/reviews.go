@@ -40,7 +40,7 @@ func (s *Server) headNow(ctx context.Context, sc scope, i db.Issue, p db.Pull) (
 func (s *Server) reviewsAPI(ctx context.Context, rs []db.PullReview, head string) ([]api.PullReview, error) {
 	who := idSet{}
 	for _, r := range rs {
-		who.add(r.AuthorID, r.DismissedBy)
+		who.add(r.AuthorID, r.DismissedBy, r.ImportAuthorID, r.ImportDismissedBy)
 	}
 	by, err := refs(ctx, who.list())
 	if err != nil {
@@ -48,10 +48,10 @@ func (s *Server) reviewsAPI(ctx context.Context, rs []db.PullReview, head string
 	}
 	out := make([]api.PullReview, 0, len(rs))
 	for _, r := range rs {
-		a := api.PullReview{Id: r.ID, Author: refOf(by, r.AuthorID), State: api.PullReviewState(r.State), Body: r.Body,
+		a := api.PullReview{Id: r.ID, Author: bylineOf(by, r.AuthorID, r.ImportAuthorID), State: api.PullReviewState(r.State), Body: r.Body, Imported: r.Imported,
 			CommitSha: r.CommitSha, Stale: r.CommitSha != head, SubmittedAt: r.SubmittedAt, DismissMessage: r.DismissMessage}
 		if r.DismissedAt != nil {
-			a.State, a.DismissedAt, a.DismissedBy = api.ReviewDismissed, *r.DismissedAt, refOf(by, r.DismissedBy)
+			a.State, a.DismissedAt, a.DismissedBy = api.ReviewDismissed, *r.DismissedAt, bylineOf(by, r.DismissedBy, r.ImportDismissedBy)
 		}
 		out = append(out, a)
 	}
@@ -61,7 +61,7 @@ func (s *Server) reviewsAPI(ctx context.Context, rs []db.PullReview, head string
 func (s *Server) commentsOfReview(ctx context.Context, sc scope, i db.Issue, p db.Pull, cs []db.PullReviewComment, head string) ([]api.PullReviewComment, error) {
 	who := idSet{}
 	for _, c := range cs {
-		who.add(c.AuthorID, c.ResolvedBy)
+		who.add(c.AuthorID, c.ResolvedBy, c.ImportAuthorID, c.ImportResolvedBy)
 	}
 	by, err := refs(ctx, who.list())
 	if err != nil {
@@ -71,7 +71,7 @@ func (s *Server) commentsOfReview(ctx context.Context, sc scope, i db.Issue, p d
 	pullMine := sc.mine(i.AuthorID, i.OnBehalfOf)
 	out := make([]api.PullReviewComment, 0, len(cs))
 	for _, c := range cs {
-		a := api.PullReviewComment{Id: c.ID, Author: refOf(by, c.AuthorID), Path: c.Path, Line: int(c.Line),
+		a := api.PullReviewComment{Id: c.ID, Author: bylineOf(by, c.AuthorID, c.ImportAuthorID), DiffHunk: c.DiffHunk, Path: c.Path, Line: int(c.Line),
 			Side: api.PullReviewCommentSide(c.Side), CommitSha: c.CommitSha, Outdated: c.CommitSha != head, Body: c.Body,
 			Resolved: c.ResolvedAt != nil, Pending: c.Pending, CreatedAt: c.CreatedAt, UpdatedAt: c.UpdatedAt}
 		if c.StartLine != nil {
@@ -94,7 +94,7 @@ func (s *Server) commentsOfReview(ctx context.Context, sc scope, i db.Issue, p d
 			a.EditedAt = *c.EditedAt
 		}
 		if c.ResolvedAt != nil {
-			a.ResolvedBy = refOf(by, c.ResolvedBy)
+			a.ResolvedBy = bylineOf(by, c.ResolvedBy, c.ImportResolvedBy)
 		}
 		mine := sc.mine(c.AuthorID, c.OnBehalfOf)
 		locked := i.LockedAt != nil && !sc.triage()

@@ -267,6 +267,9 @@ TimelineItem:
     merged, and comment_id, review_id or review_comment_id when a comment, a
     submitted review or a line comment did. closed has pull or commit in
     data when a closing keyword (fixes #12) in one of this repo's did it.
+    On what was imported, assigned and unassigned have imported_assignee,
+    and review_requested and review_request_removed imported_reviewer: a
+    login on the forge it came from, and no user's here.
   required: [id, kind, at]
   properties:
     id: {type: string, format: uuid}
