@@ -1,0 +1,208 @@
+# The OCI registry
+
+*Design, 2026-12-23. Nothing here is built. It refines architecture §4.8. Facts about other projects are from their source and documentation (distribution v3.1.5, Zot v2.1.24); nothing was run. R0 checks what matters.*
+
+Images, Helm charts and anything else OCI, at `{host}/{owner}/{repo}[/{image}]`. Hagane decides who may do what and keeps the record; an existing registry keeps the bytes.
+
+**The main choices:**
+
+1. **CNCF distribution stores the bytes**, on a private network. Clients never reach it.
+2. In front is Hagane's **door**: it serves `/v2/`, checks every request against Hagane's own permissions, and passes blobs on.
+3. **Manifests, tags and referrers are recorded in Postgres** by the door, in the same transaction as the audit entry. A push that isn't in Postgres didn't happen.
+4. Images are stored under the **repo's id**, not its name.
+5. Publishing has **permissions of its own**. Being able to push code doesn't mean being able to publish images.
+
+## 1. Why a door, and not only tokens
+
+The first idea was smaller: let clients talk to a stock registry, have Hagane issue its tokens, and learn of pushes from its webhooks. It fails on four points:
+
+| Need | Tokens and webhooks alone |
+|---|---|
+| Know of every push and delete | distribution queues events in memory and loses them if the instance dies. Zot only logs a failed delivery, and its garbage collector removes images with no event |
+| Renames and transfers | Images are stored by name. A renamed repo loses them, and **whoever takes the old name inherits them** |
+| Revocation | A token is good until it expires, whatever happened to its owner |
+| Immutable tags, quotas, legal holds | distribution has none; Zot's tag rules don't apply to bearer tokens |
+
+GitLab issues tokens and receives webhooks, and had to fork the registry and move its metadata to Postgres. Harbor puts its own core in front of stock distribution. This is Harbor's shape.
+
+**Why distribution and not Zot.** Zot has more built in: referrers, online garbage collection, retention, quotas. But the door needs most of those in Postgres anyway, and Zot has had many authorization advisories in 2026, several in its bearer mode. distribution does less, and what's asked of it here is little: store blobs, check digests, redirect pulls to S3. The price is garbage collection (§8).
+
+**It stays replaceable.** Everything Hagane knows is in Postgres, so the storage behind the door could change without clients noticing.
+
+## 2. Shape
+
+```
+docker, helm, oras, a kubelet
+   │ 1. GET /v2/…  → 401, "get a token there"
+   │ 2. GET /api/registry/token   (Basic: a Hagane credential)
+   │ 3. GET /v2/…  (Bearer)
+   ▼
+ the door ── Postgres (permissions, manifests, tags, audit)
+   │ rewritten path, an internal token for that one repo
+   ▼
+ distribution (private) ── S3
+   │
+   └─ blob pulls: a redirect to a presigned URL, bytes straight from S3
+```
+
+- The door is stateless, in the `hagane` binary: served by the main server in small installs, or alone with `hagane registry` so image pushes scale apart from the API.
+- **Pulls** don't carry blobs through Hagane. **Uploads** do pass through the door and distribution, streamed, as in both registries compared.
+- `/v2/` is on Hagane's own host, or on `HAGANE_REGISTRY_URL`'s. `v2` becomes a reserved name. If someone has it already, a separate host is needed.
+- Without `HAGANE_REGISTRY_STORAGE_URL`, `/v2/` is a 404 and packages aren't shown.
+
+## 3. Names
+
+The first two segments are always the owner and the repo; the rest, if any, is the image: `hagane.example/acme/widgets`, `hagane.example/acme/widgets/api`.
+
+- Behind the door they're `r/{repo id}` and `r/{repo id}/api`. So a rename or a transfer moves nothing, and a new repo under an old name starts empty.
+- The door rewrites the path, `from=` on a mount, and the `Location` and `Link` headers. Tag lists it writes itself.
+- OCI names are lower case, and Hagane's aren't. The door looks repos up ignoring case. A repo or owner whose name OCI can't express (`widgets-`, `a._b`) can't hold images, and its page says so.
+- `_catalog` is refused. The API lists packages, by permission.
+
+## 4. Permissions
+
+New ones, checked on the repo:
+
+| Permission | Allows | Built-in role |
+|---|---|---|
+| `repo.packages.read` | Pull, list tags and referrers | read |
+| `repo.packages.write` | Push, and move tags | write |
+| `repo.packages.delete` | Delete a tag or a manifest | admin |
+
+- **Visibility is the repo's:** a public repo's images can be pulled by anyone, without signing in. Publishing public images from a private repo is open question 1.
+- Token scopes `packages:read`, `packages:write`, `packages:delete`. Existing tokens and custom roles gain nothing, and `repo:write` doesn't include them.
+- An archived repo refuses pushes. A deleted one refuses everything, and restoring it brings its images back. One being imported refuses everything.
+- Forks start with no images.
+
+**Workflows.** `packages: read` and `packages: write` in `permissions:` are accepted today and grant nothing; they'll grant the first two. A default job gets `packages: read`, as on GitHub. A job reaches only its own repo's packages. Runs that may not write (forks, untrusted) only read, as with everything else.
+
+This means a workflow that already says `packages: write` **starts to hold it** when this ships. That's what it asked for, but the release notes should say so.
+
+**Agents.** An image tag is what gets deployed, so moving one is publishing, and agents publish releases only with approval. `docker push` can't wait for an approval, so:
+
+- An agent, or an agent's workflow run, may push manifests **by digest** or to tags starting `agent-`.
+- Any other tag is refused, with a message that says how to get it.
+- A person, or the agent with approval (`x-agent: approve`), then points the real tag at that digest through the API (§7). Nothing is rebuilt, so what was tested is what ships.
+- For agent runs, the org's workflow policy must also name `packages`. No existing policy does.
+
+## 5. Tokens
+
+### What clients get
+
+`GET /api/registry/token?service=…&scope=repository:acme/widgets:pull,push`, with Basic. The username is ignored: people type anything there, and the secret says who they are.
+
+| Credential | Result |
+|---|---|
+| API token, SVID | Its permissions, its repos |
+| Job token (`hgj_`) | The task's repo, until the task ends |
+| None | Pulls from public repos |
+| Git tokens (`aud: gitdb`), gitdb's own | Refused. They were issued for git, and shouldn't gain the right to publish |
+
+The answer is a JWT from Hagane's issuer (ES256): `aud` the registry, `sub` the principal, the credential's id, and `access` with what was both asked for and allowed. As the protocol expects, what isn't allowed is left out, not an error; bad credentials are a 401.
+
+- **The token narrows, it never grants.** On each request the door looks up the credential and the permission again. A revoked token, a finished job or a removed member stops working at once, except for presigned URLs already given out (distribution's last 20 minutes).
+- So its lifetime matters little: **15 minutes**, always with `expires_in`. A token is checked when a request starts, so a long upload isn't cut off, and clients fetch a new one between requests.
+- A push does outlive its credential if that ends first: a job that times out while pushing leaves no tag.
+- **No refresh tokens, and no `POST`** (405) in v1. Docker and Podman use `POST` only once they've been given a refresh token; containerd falls back to `GET` on a 405, and ORAS should too (R0 checks). Clients then keep the Hagane credential itself, which can be scoped and expires.
+
+### What distribution gets
+
+The door makes a second token per request, for distribution only: `aud` of its own, one minute, and `access` for exactly one internal repo (and `pull` on the source, for a mount).
+
+Harbor uses one shared password here. A token per repo costs a signature, but a mistake in the door's path handling then hits a 401 at distribution, not another company's images.
+
+- It's signed with a **key of its own**. distribution v3.1.5 reads its JWKS file only at startup, so rotating means publishing both keys, restarting its replicas in turn, then signing with the new one. Fetching a JWKS by URL is merged for 3.2.0 but not released.
+- distribution's `signingalgorithms` is set to ES256 alone. Its default list includes the symmetric ones.
+
+## 6. Pushing and pulling
+
+**Pushing a manifest** is where a push becomes real:
+
+1. The door reads it (at most 4 MiB), checks its digest and media type, and checks the caller, the tag's rules (§4, §7) and the quota.
+2. It puts the manifest into distribution **by digest**, never by tag. distribution checks that the layers are there.
+3. In one transaction: the manifest, its layers, the tag, the audit record and the event.
+4. The client gets its 201.
+
+If the door dies between 2 and 3, distribution holds a manifest nobody can see, and the client's retry succeeds. Two pushes to one tag are ordered by the database.
+
+**Pulling:** the door finds a tag's digest in Postgres and fetches the manifest by digest. A manifest that isn't in Postgres is a 404, whatever distribution has.
+
+**Tags exist only in Postgres.** So do **referrers** (signatures, SBOMs, attestations), found by the manifest's `subject`. distribution v3.1.5 has no referrers API; the door serves it, and answers a push that has a subject with `OCI-Subject`, so clients don't fall back to tags for it.
+
+**Blobs** pass straight through once the repo is checked; distribution checks digests. The door records each finished upload's size, for the quota.
+
+**Mounting** a layer from another repo needs `repo.packages.read` there, checked for the caller and the token. If it isn't allowed, or the layer or repo doesn't exist, the answer is the same: an ordinary upload begins. Nobody learns that another repo has a layer, as with LFS.
+
+**Pull addresses.** Clients, kubelets included, must reach the bucket. Where they can't, distribution's redirect is turned off and blobs stream through.
+
+## 7. What Hagane adds
+
+**Provenance.** Each manifest has the server's own record: who pushed it, for whom if an agent, with which credential, and for a job its run, workflow and commit. An image's `org.opencontainers.image.revision` label is a claim by whoever built it; this is a fact, and the pages show them apart. It says which run *pushed* the image. It can't prove what was in it, which is what signed attestations are for.
+
+**Audit and events.** `package.published`, `package.tagged` and `package.deleted` go to the audit log and the outbox. A pull is one `git_access`-class record per manifest.
+
+**API and pages:** list a repo's and an org's packages; an image's tags, digests, sizes, provenance and referrers; point a tag at a digest; delete a tag or a manifest.
+
+**Immutable tags.** A repo setting with patterns (`v*`). A matching tag can be created but not moved, and only deleted with `repo.packages.delete`. Pushing the same digest again is fine.
+
+**Quota.** `HAGANE_PACKAGE_QUOTA` a repo, 50 GiB by default, each layer counted once per repo. It's checked when an upload starts and again at the manifest.
+
+**Legal holds** refuse deletion. Deleting a manifest that an index still names is refused too.
+
+```
+packages           id, repo_id, image ('' for the repo's own)            UNIQUE (repo_id, image)
+package_manifests  package_id, digest, media_type, artifact_type, subject, size,
+                   pushed_by, on_behalf_of, credential_id, task_id, commit_sha, created_at, deleted_at
+package_tags       package_id, tag, digest, moved_by, moved_at
+package_layers     package_id, manifest_digest, layer_digest
+package_blobs      repo_id, digest, size, created_at                     PRIMARY KEY (repo_id, digest)
+```
+
+Row security follows `repo.packages.read`, as for releases.
+
+## 8. Garbage collection
+
+**This is the design's weak point.** distribution collects garbage only while nothing is uploading, and by walking the whole bucket.
+
+- **At first:** a deletion is immediate for users and for the quota, but the bytes stay. An operator can reclaim them in a window: the door answers uploads with 503 while pulls go on, and distribution's collector runs. In a large bucket that may take hours, so many installs won't.
+- **Later (R4):** Hagane collects while running, since Postgres knows which layers are used. A layer no manifest names, and untouched for a day, is deleted from the bucket. That ties us to distribution's layout in S3, and needs care where a push reuses a layer as it's being deleted. GitLab and Harbor both ended up here.
+
+Whether R4 is urgent depends on how much CI pushes. Retention rules (R3) don't help the bill without it.
+
+## 9. Running it
+
+- distribution **v3.1.5 or later**: that release fixed several security problems. Its debug port off, and reachable only from the door.
+- Several replicas share one bucket and one `http.secret`. The bucket or prefix is its own, apart from `HAGANE_BLOB_URL`'s.
+- Small installs: one replica with a directory.
+- forge-operator deploys it as a resource of its own. It can also renew clusters' pull secrets, which need a bot's token with `packages:read`: Hagane's tokens always expire.
+
+## 10. Slices
+
+| | What | Done when | Needs |
+|---|---|---|---|
+| **R0** | A spike: distribution behind a stub that rewrites names | docker, podman, containerd, helm, oras and cosign push and pull through it, on MinIO; the list below is answered | |
+| **R1** | Permissions, tokens, the door, Postgres records, quota, audit and events, `packages:` in workflows. Agents can't push yet | A job pushes an image; a kubelet pulls it; a rename keeps it; a revoked token stops at the next request | R0; the LFS credential code split so both use it |
+| **R2** | Pages and API, provenance, deletion, immutable tags, agents' pushes and promotion | An agent's image reaches `v1.2.0` only by approval, with its run shown | R1 |
+| **R3** | Retention rules, the collection window | Old untagged images go by themselves | R2 |
+| **R4** | Collecting while running | Bytes are freed with pushes going on, under a race test | R3 |
+| **Later** | Signed attestations, `on: registry_package`, pull-through caching, other package formats over the same door | | |
+
+**R0 must answer:**
+- Does cosign v3 use the door's referrers API, and store what it needs?
+- Do all the clients cope with a 405 on `POST`, rewritten `Location`s, and a redirect to S3?
+- Does distribution serve manifests well when none has a tag?
+- What does the second hop cost a large push?
+
+**Tests that matter most:**
+- A repo that takes a renamed or deleted repo's name sees none of its images.
+- No path (encoded, `..`, odd case) reaches another repo, with the door's check removed, so that distribution's own is tested too.
+- A mount the caller may not make looks the same as one of a layer that doesn't exist.
+- A fork's job, a read-only job and an agent can't move a tag.
+- Killing the door at each step of a push never leaves a tag without a manifest, or a push without an audit record.
+
+## 11. Open questions
+
+1. **Public images from a private repo.** Common for products with closed source. Proposed: not in R1, then a per-image setting that only admins may change, and that is audited.
+2. **Agents' tags.** Proposed: `agent-*` freely, anything else by promotion with approval (§4).
+3. **Quota:** 50 GiB a repo.
+4. **Is late reclaiming of storage acceptable** for the first releases (§8), or must R4 come before R3?

@@ -266,6 +266,8 @@ Everything cut from v1 in §4.2 is on the roadmap. Each is built API-first in th
 
 **OCI registry: its own service, like gitdb**
 
+*Refined 2026-12-23 in [design/registry.md](design/registry.md): the front end is Hagane's, and CNCF distribution stores the bytes behind it.*
+
 Hagane should not serve registry traffic itself, any more than it serves git packs. Image pushes and pulls are large, bursty and need their own scaling and storage. CI and agents will drive them as hard as they drive git.
 
 - **Shape:** a stateless **registry front end** implementing the OCI Distribution Spec (push, pull, referrers, tags, catalog).
