@@ -1,0 +1,191 @@
+# Git LFS
+
+*Design, 2026-12-23. Nothing here is built except L0. Migration 00115 is set aside for it.*
+
+LFS keeps large files out of git: a commit holds a small pointer (a SHA-256 and a size), and the client fetches the file from an LFS server. Hagane is that server. The bytes go in the blob store.
+
+**The main choices:**
+
+1. With S3, files go **straight between the client and the bucket** by presigned URL. Hagane handles only the JSON.
+2. That's allowed for uploads only when **the store itself checks the SHA-256**, which Hagane tests. Otherwise uploads stream through Hagane, which hashes them on the way.
+3. **An upload never lands on a shared key.** Each has a key of its own, so nobody can claim a file they haven't sent.
+4. LFS lives in Hagane, not in a service of its own. With presigned URLs there's little load to scale.
+
+## 1. Protocol
+
+Served by Hagane at `/{owner}/{repo}(.git)/info/lfs/`, not proxied to gitdb, and not in the OpenAPI spec, since the protocol is git-lfs's.
+
+| Request | Does | Needs |
+|---|---|---|
+| `POST objects/batch`, `download` | A URL per object, or a 404 on that object | `repo.contents.read` |
+| `POST objects/batch`, `upload` | A URL and a `verify` per missing object; no `actions` for one the repo has | `repo.branches.write` |
+| `POST objects/verify?upload={id}` | Finishes a direct upload (§3) | the uploader |
+| `PUT`, `GET objects/{oid}` | The bytes, when they go through Hagane | as batch |
+| `locks`, `locks/verify`, `locks/{id}/unlock` | §7 | §7 |
+
+- Only the `basic` transfer and `sha256`; another `hash_algo` is a 409. At most 1000 objects a batch (the client sends 100).
+- A repo the caller can't see is a 404 for the whole batch, as elsewhere. An archived repo refuses uploads with 403.
+- Every URL has `expires_in`: 15 minutes. The client asks for a new batch when one runs out before its turn, and S3 checks the expiry only when a request starts, so a slow transfer isn't cut off.
+- Presigned actions are marked `authenticated: true`, so the client doesn't send Hagane's credentials to the bucket.
+- With no blob store, a batch is a 501.
+
+## 2. Credentials
+
+The `Authorization` header only, Basic (the password is the token) or Bearer. Never a cookie. All of them end as a principal and a scope, and row security decides, as for the API.
+
+| Credential | Result |
+|---|---|
+| Hagane API token, SVID | As in the API |
+| Job token (`hgj_`; checkout sends it as Basic) | The task's repo, and uploads only if the job may push |
+| Git token Hagane signed (`aud: gitdb`) | Verified against Hagane's own keys. The principal in `sub`, if still active, held to `gitdb_scope`: its repos, and read-only for `max_role: read` |
+| gitdb's own tokens (`gdb_`) | **403**, with a message to use a Hagane token |
+| None | Public repos' downloads |
+
+**gitdb's own tokens** get a 403 and not a 401 on purpose: on a 401 git-lfs tells the credential helper to forget the password, which would delete a token that works for git. A user whose helper holds one must replace it to use LFS. gitdb could verify them for Hagane later, if anyone needs that.
+
+## 3. Uploads
+
+A row in `lfs_uploads` (repo, principal, oid, size, blob key, expiry) is made for each object in the batch, under a **new random key**: `lfs/{enterprise}/{upload id}`.
+
+### Direct, to S3
+
+1. The batch returns a presigned `PUT` for that key, with `x-amz-checksum-sha256` (the OID in base64) and `Content-Length` **signed**. The client gets the checksum header in the action's `header` and sends it as is.
+2. S3 refuses other bytes, or another length.
+3. The client calls `verify`. Hagane does a `HEAD` on the upload's key and checks the size, plus the checksum if the store returns one. Then, in one transaction, it links the object to the repo and deletes the upload row (or keeps it for collection, when the blob is a duplicate).
+
+`verify` may be repeated (git-lfs tries three times): with the object already linked it answers 200.
+
+**The checksum must be a signed header, not a query parameter.** S3 ignores it in the query and accepts any bytes. The Go SDK put it there before core v1.43.7; Hagane has v1.49.1. A test must assert that `SignedHeaders` contains `x-amz-checksum-sha256` and `content-length`, so an SDK change can't silently turn the check off.
+
+### Through Hagane
+
+The `PUT` goes to Hagane, which hashes as it streams into `blobstore.Put`. When the hash or size is wrong the reader returns an error at the end, so `Put` fails and no blob appears. Nothing is spooled to disk, and memory is one 16 MiB part an upload. The link is made in the same request, so there's no `verify`.
+
+This is used when:
+
+- the store is a directory;
+- the store failed the check below, or `HAGANE_LFS_DIRECT=off`;
+- the object is over **5 GB**, the most S3 takes in one `PUT`. The stock client can't upload in parts, so Hagane does it (`Put` is multipart since L0);
+- the object is empty, since the SDK doesn't sign a zero length.
+
+### Which stores can be trusted
+
+At startup Hagane presigns a `PUT` with a checksum, sends **wrong bytes**, and expects a refusal; then sends the right ones and expects success. Only a store that passes both gets direct uploads. Anything else, an error included, means streaming, with a log line saying why. Downloads are presigned either way.
+
+| Store | SHA-256 on a presigned `PUT` | Expected |
+|---|---|---|
+| AWS S3 | Enforced as a signed header | Direct |
+| MinIO, Garage | Checked, from their source | Direct |
+| Ceph RGW | Checked on its main branch; first release unknown | The test decides |
+| Cloudflare R2 | Supported on `PUT`; presigned not documented | The test decides |
+| Google Cloud Storage | Not documented | Probably streamed |
+| Backblaze B2 | Probably refuses the header | Probably streamed |
+
+This is from documentation and source, not from trying each store. Our tests run MinIO only.
+
+**Why not read the object back to hash it?** It costs a full download through Hagane for every upload, and makes the client wait for it. Streaming costs the same traffic once and needs no second step. For multipart uploads S3 has no whole-object SHA-256 either, only a hash of the parts' hashes.
+
+### Never "we already have it"
+
+If the repo has no link to an object, the client must send the bytes, **even when another repo in the enterprise has them**. Otherwise anyone who learns a hash could claim the file and download it.
+
+This is also why an upload has its own key. If uploads went to `lfs/{oid}`, a client could skip the `PUT`, call `verify`, and be linked to a blob someone else put there. With its own key, `verify` finds nothing.
+
+When the enterprise already has the object, the verified upload is linked to the existing blob. Its own copy is collected as an abandoned upload is, once its URL has long expired, so a repeated `PUT` can't bring it back. So content is stored once, and the cost is the extra upload.
+
+### Abandoned uploads
+
+A row past its expiry by a day goes to `blob_garbage`, which housekeeping empties. The day is longer than any URL lives and than a slow transfer should take, so a late `PUT` can't leave a blob nobody knows of. The bucket also needs the lifecycle rule for incomplete multipart uploads (in the [artifacts guide](../guides/actions-artifacts.md)).
+
+## 4. Downloads
+
+A presigned `GET` for S3, otherwise Hagane streams it, with `Range` support so git-lfs can resume (`blobstore.Store` gains a ranged `Get`).
+
+- **Access is checked when the URL is made.** Someone who loses access can use a URL they already hold for up to 15 minutes. Releases check every time; LFS trades that for not carrying the bytes. An install that can't accept it sets `HAGANE_LFS_DIRECT=off`, which streams everything.
+- Responses are attachments (`response-content-disposition`), from the bucket's host and not Hagane's.
+- Each batch is one audit event of the high-volume `git_access` class, with the OIDs, because Hagane doesn't see the transfer itself.
+
+**The bucket must be reachable by clients,** runners included. Where Hagane reaches it by an internal name, `HAGANE_BLOB_S3_PUBLIC_ENDPOINT` names the one to sign URLs for (the host is part of the signature). An install whose bucket is private to the cluster uses `HAGANE_LFS_DIRECT=off`.
+
+## 5. Data
+
+```
+lfs_objects   id, enterprise_id, oid, size, blob_key UNIQUE   UNIQUE (enterprise_id, oid)
+lfs_links     repo_id, object_id, pull_id NULL, inherited, added_by, created_at   PRIMARY KEY (repo_id, object_id)
+lfs_uploads   id, repo_id, principal_id, oid, size, blob_key, expires_at
+lfs_locks     id, repo_id, path, ref, owner_id, created_at   UNIQUE (repo_id, path)
+```
+
+- **Access is by link, never by object.** Row security on `lfs_links` follows `repo.contents.read`. `lfs_objects` has no policy: only definer functions reach it.
+- **The last link going** deletes the object and puts its key in `blob_garbage`. The trigger locks the object row before it counts links, so a link added at the same moment either keeps the object or makes a new one. Since a key is never reused, a file uploaded again can't be deleted by an old garbage row.
+- **A legal hold** refuses a link's deletion (409 `held`), as for releases.
+- **Moving a repo** needs nothing: transfers stay within an enterprise. A fork into another enterprise, if one is ever allowed, would need its objects copied.
+
+**Quota.** `HAGANE_LFS_QUOTA` a repo, and `HAGANE_LFS_MAX_OBJECT` an object. The batch counts links plus unexpired uploads under a lock, because with direct uploads there's no later chance to refuse. Over it, the objects get a 507, and one that's too large a 422. Links that are inherited or from a pull request don't count: those bytes were counted where they were uploaded.
+
+**Not collected in v1:** objects no commit names any more, after a force-push for instance. Finding them means scanning all history for pointers. They go when the repo does.
+
+## 6. Forks and pull requests
+
+**A fork** gets links to all its source's objects, marked `inherited`, in the transaction that makes it. Whoever forks can already read them all.
+
+**A pull request from a fork** has pointers whose files only the fork has. The first idea was to let the base read any object of the head repo. That's too wide: readers of the base could fetch any file of a private fork whose hash they know, on branches never proposed.
+
+Instead, when the head is mirrored into the base as `refs/pull/N/head`, Hagane reads the **new commits' pointers** and links to the base those the head repo has, with `pull_id` set.
+
+- It must finish **before the pull request's event is emitted**. Otherwise CI starts and its checkout finds no files.
+- Merging clears `pull_id`. The merge queue needs nothing more: its candidates are in the base, which has the links.
+- 30 days after a pull request closes unmerged, its links go.
+- A pointer whose file the head repo lacks shows as a warning on the pull request.
+- At most 10,000 new pointers a push. Past that the rest aren't linked, and the pull request says so.
+
+**To check while building:** whether gitdb can list a commit range's small blobs cheaply. If not, it needs an RPC, and that is the one gitdb change the design needs.
+
+## 7. Locks
+
+Advisory, as on GitHub: git-lfs checks them before a push and stops on someone else's, but Hagane doesn't refuse the push. Refusing it would need a check in gitdb.
+
+- Locking and unlocking need `repo.branches.write`, listing `repo.contents.read`.
+- Someone else's lock is removed with `force`, which needs `repo.rulesets.write`, so repo admins, and is audited.
+- A lock covers its path on every branch. The `ref` is kept but not used.
+- A person's locks go when they lose the repo or the account is purged.
+
+## 8. SSH remotes
+
+git-lfs runs `git-lfs-authenticate` over SSH to get an HTTPS URL and a header. It's a later slice, in gitdb's SSH door: the answer is Hagane's LFS URL and a short-lived git token for that repo and operation.
+
+Until then, gitdb should refuse with **exit status 127**, or `git-lfs-authenticate: not found` on stderr. Current git-lfs then falls back to `https://{host}/{owner}/{repo}.git/info/lfs` and asks for credentials, so SSH clones work without setting `lfs.url`. Any other failure stops the client. This is in git-lfs's main branch; which release has it first is still to check, and older clients need `lfs.url`. The fallback also assumes SSH and HTTPS share a host name.
+
+## 9. Elsewhere in Hagane
+
+- **Importers (M4)** store objects by a function, not over HTTP: `lfs.Import(ctx, repo, oid, size, reader)`, for the worker only, with no signed-in user and while the repo is `importing`. It's the streamed path: hashed on the way, then linked. The plan compares the source's total with the quota before anything starts.
+- **The code view** recognises a pointer and shows the file's size and a download, or the image. Its bytes come through Hagane, because the page's CSP doesn't allow the bucket.
+- **Editing in the browser** refuses LFS files at first.
+- **Agents** upload as they push, with no approval of its own.
+
+## 10. Slices
+
+| | What | Done when | Needs |
+|---|---|---|---|
+| **L0** | Multipart `Put` | Built: 70 MiB to MinIO, whole or not at all | |
+| **L1** | Batch, credentials, streamed transfers, quota, garbage, holds, fork links | Stock git-lfs pushes and clones through a directory store and MinIO; checkout with `lfs: true` works in a job | L0 |
+| **L2** | Direct transfers: presigning, the store test, `verify`, abandoned uploads | A push to MinIO sends no file bytes through Hagane, and wrong bytes are refused | L1 |
+| **L3** | Pull requests from forks | CI on a fork's pull request finds its files | L1, perhaps gitdb |
+| **L4** | Locks, the code view, `lfs.Import` | Importers M4 can start | L1 |
+| **L5** | SSH | An SSH clone needs no configuration | gitdb |
+
+L1 comes first because it's correct on every store, and direct transfers only make it faster.
+
+**Tests that matter most:**
+
+- `verify` with no `PUT`, for an object another repo has, links nothing.
+- Wrong bytes, a short body and a missing checksum header leave no link, on both paths.
+- A read-only job, a `max_role: read` token, and a token for another repo can't upload.
+- A base reader can't fetch a private fork's object that no pull request proposes.
+- Removing the last link while another repo adds one never leaves a link without a blob.
+
+## 11. Open questions
+
+1. **Limits.** Proposed: 50 GiB a repo and 10 GiB an object by default.
+2. **15 minutes of access** after it's revoked, with direct downloads. Proposed: accept it by default, with the setting to turn it off.
+3. **Pushes whose LFS files are missing.** GitHub refuses them. Proposed: accept them in v1, since refusing needs a check in gitdb's push path.
