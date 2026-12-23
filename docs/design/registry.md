@@ -105,6 +105,8 @@ The answer is a JWT from Hagane's issuer (ES256): `aud` the registry, `sub` the 
 - A push does outlive its credential if that ends first: a job that times out while pushing leaves no tag.
 - **No refresh tokens, and no `POST`** (405) in v1. Docker and Podman use `POST` only once they've been given a refresh token; containerd falls back to `GET` on a 405, and ORAS should too (R0 checks). Clients then keep the Hagane credential itself, which can be scoped and expires.
 
+- **IP allowlists and single sign-on** (00117) apply here too, for the token and again on every request. Postgres enforces them where permissions are worked out, so the door must run its checks in a transaction that sets `hagane.client_ip`, as the API and LFS do. A presigned URL already given out isn't covered: S3 serves it to any address.
+
 ### What distribution gets
 
 The door makes a second token per request, for distribution only: `aud` of its own, one minute, and `access` for exactly one internal repo (and `pull` on the source, for a mount).
@@ -198,6 +200,7 @@ Whether R4 is urgent depends on how much CI pushes. Retention rules (R3) don't h
 - No path (encoded, `..`, odd case) reaches another repo, with the door's check removed, so that distribution's own is tested too.
 - A mount the caller may not make looks the same as one of a layer that doesn't exist.
 - A fork's job, a read-only job and an agent can't move a tag.
+- A token fetched from an allowed address is refused from one that isn't.
 - Killing the door at each step of a push never leaves a tag without a manifest, or a push without an audit record.
 
 ## 11. Decided (Dan, 2026-12-23)
