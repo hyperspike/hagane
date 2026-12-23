@@ -7688,6 +7688,22 @@ type StateReason string
 // StatusState defines model for StatusState.
 type StatusState string
 
+// StepSummary defines model for StepSummary.
+type StepSummary struct {
+	// BodyHtml What the step wrote to $GITHUB_STEP_SUMMARY: Markdown, rendered and sanitized.
+	BodyHtml string `json:"body_html"`
+	JobId    int64  `json:"job_id"`
+	JobName  string `json:"job_name"`
+
+	// Step The step's place in the job, from 0.
+	Step int `json:"step"`
+}
+
+// StepSummaryPage defines model for StepSummaryPage.
+type StepSummaryPage struct {
+	Items []StepSummary `json:"items"`
+}
+
 // SubmitPullReview defines model for SubmitPullReview.
 type SubmitPullReview struct {
 	// Body Replaces the pending review's body if given; required to request changes or comment without line comments.
@@ -8410,14 +8426,20 @@ type WorkflowInputType string
 // WorkflowJob defines model for WorkflowJob.
 type WorkflowJob struct {
 	// Attempt Its latest task's; 0 before it first ran.
-	Attempt    int        `json:"attempt"`
+	Attempt int `json:"attempt"`
+
+	// Error Why its workflow couldn't be called, when it couldn't.
+	Error      *string    `json:"error,omitempty"`
 	FinishedAt *time.Time `json:"finished_at,omitempty"`
 	Id         int64      `json:"id"`
 
 	// Key Its id in the workflow, which needs: names; a matrix's jobs share it.
-	Key       string            `json:"key"`
-	Name      string            `json:"name"`
-	Needs     []string          `json:"needs"`
+	Key   string   `json:"key"`
+	Name  string   `json:"name"`
+	Needs []string `json:"needs"`
+
+	// ParentId The job that called the workflow this job is of. Absent for the run's own jobs.
+	ParentId  *int64            `json:"parent_id,omitempty"`
 	RunnerId  *int64            `json:"runner_id,omitempty"`
 	RunsOn    []string          `json:"runs_on"`
 	StartedAt *time.Time        `json:"started_at,omitempty"`
@@ -8425,6 +8447,9 @@ type WorkflowJob struct {
 
 	// Steps Its latest task's steps, as its runner reported them.
 	Steps *[]WorkflowStep `json:"steps,omitempty"`
+
+	// Uses The reusable workflow the job calls. Such a job has no steps or log: the jobs it called name it in parent_id, and its status is theirs together.
+	Uses *string `json:"uses,omitempty"`
 }
 
 // WorkflowJobStatus defines model for WorkflowJob.Status.
@@ -12527,6 +12552,13 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /repos/{owner}/{repo}/actions/runs/{run_number}/rerun-failed-jobs (the `RerunFailedJobs` operationId).
 	RerunFailedJobs(ctx context.Context, owner OwnerParam, repo RepoParam, runNumber RunNumberParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListRunSummaries List a workflow run's step summaries
+	//
+	// What steps wrote to $GITHUB_STEP_SUMMARY in each job's latest attempt, the first 200. Secrets are masked in them, as in logs.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/actions/runs/{run_number}/summaries (the `ListRunSummaries` operationId).
+	ListRunSummaries(ctx context.Context, owner OwnerParam, repo RepoParam, runNumber RunNumberParam, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListRepoSecrets List the repo's Actions secrets
 	//
@@ -18708,6 +18740,23 @@ func (c *Client) RerunWorkflowRun(ctx context.Context, owner OwnerParam, repo Re
 // Corresponds with POST /repos/{owner}/{repo}/actions/runs/{run_number}/rerun-failed-jobs (the `RerunFailedJobs` operationId).
 func (c *Client) RerunFailedJobs(ctx context.Context, owner OwnerParam, repo RepoParam, runNumber RunNumberParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewRerunFailedJobsRequest(c.Server, owner, repo, runNumber)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListRunSummaries List a workflow run's step summaries
+//
+// What steps wrote to $GITHUB_STEP_SUMMARY in each job's latest attempt, the first 200. Secrets are masked in them, as in logs.
+//
+// Corresponds with GET /repos/{owner}/{repo}/actions/runs/{run_number}/summaries (the `ListRunSummaries` operationId).
+func (c *Client) ListRunSummaries(ctx context.Context, owner OwnerParam, repo RepoParam, runNumber RunNumberParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListRunSummariesRequest(c.Server, owner, repo, runNumber)
 	if err != nil {
 		return nil, err
 	}
@@ -32128,6 +32177,54 @@ func NewRerunFailedJobsRequest(server string, owner OwnerParam, repo RepoParam, 
 	}
 
 	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewListRunSummariesRequest constructs an http.Request for the ListRunSummaries method
+func NewListRunSummariesRequest(server string, owner OwnerParam, repo RepoParam, runNumber RunNumberParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "run_number", runNumber, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/actions/runs/" + pathParam2 + "/summaries"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -47738,6 +47835,15 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /repos/{owner}/{repo}/actions/runs/{run_number}/rerun-failed-jobs (the `RerunFailedJobs` operationId).
 	RerunFailedJobsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, runNumber RunNumberParam, reqEditors ...RequestEditorFn) (*RerunFailedJobsResponse, error)
 
+	// ListRunSummariesWithResponse List a workflow run's step summaries
+	//
+	// What steps wrote to $GITHUB_STEP_SUMMARY in each job's latest attempt, the first 200. Secrets are masked in them, as in logs.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/actions/runs/{run_number}/summaries (the `ListRunSummaries` operationId).
+	ListRunSummariesWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, runNumber RunNumberParam, reqEditors ...RequestEditorFn) (*ListRunSummariesResponse, error)
+
 	// ListRepoSecretsWithResponse List the repo's Actions secrets
 	//
 	// Names only: a secret's value is never shown.
@@ -59570,6 +59676,61 @@ func (r RerunFailedJobsResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r RerunFailedJobsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListRunSummariesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *StepSummaryPage
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListRunSummariesResponse) GetJSON200() *StepSummaryPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListRunSummariesResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListRunSummariesResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListRunSummariesResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListRunSummariesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListRunSummariesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListRunSummariesResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -75043,6 +75204,21 @@ func (c *ClientWithResponses) RerunFailedJobsWithResponse(ctx context.Context, o
 	return ParseRerunFailedJobsResponse(rsp)
 }
 
+// ListRunSummariesWithResponse List a workflow run's step summaries
+//
+// What steps wrote to $GITHUB_STEP_SUMMARY in each job's latest attempt, the first 200. Secrets are masked in them, as in logs.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/actions/runs/{run_number}/summaries (the `ListRunSummaries` operationId).
+func (c *ClientWithResponses) ListRunSummariesWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, runNumber RunNumberParam, reqEditors ...RequestEditorFn) (*ListRunSummariesResponse, error) {
+	rsp, err := c.ListRunSummaries(ctx, owner, repo, runNumber, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListRunSummariesResponse(rsp)
+}
+
 // ListRepoSecretsWithResponse List the repo's Actions secrets
 //
 // Names only: a secret's value is never shown.
@@ -86177,6 +86353,46 @@ func ParseRerunFailedJobsResponse(rsp *http.Response) (*RerunFailedJobsResponse,
 			return nil, err
 		}
 		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListRunSummariesResponse parses an HTTP response from a ListRunSummariesWithResponse call
+func ParseListRunSummariesResponse(rsp *http.Response) (*ListRunSummariesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListRunSummariesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest StepSummaryPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest ErrorResponse

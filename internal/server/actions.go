@@ -37,6 +37,9 @@ func (s *Server) RunActions(ctx context.Context, svc *actions.Service, every tim
 		if err := s.FireSchedules(ctx, svc); err != nil && !errors.Is(err, context.Canceled) {
 			slog.Warn("actions: schedules", "err", err)
 		}
+		if err := s.ExpandCalls(ctx, svc); err != nil && !errors.Is(err, context.Canceled) {
+			slog.Warn("actions: called workflows", "err", err)
+		}
 		select {
 		case <-ctx.Done():
 			return

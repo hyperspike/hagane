@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -15,6 +16,7 @@ import (
 
 	"github.com/hyperspike/hagane/internal/actions"
 	"github.com/hyperspike/hagane/internal/api"
+	"github.com/hyperspike/hagane/internal/markup"
 	"github.com/hyperspike/hagane/internal/secrets"
 	"github.com/hyperspike/hagane/internal/store"
 	"github.com/hyperspike/hagane/internal/store/db"
@@ -121,6 +123,10 @@ func (s *Server) ListRunJobs(ctx context.Context, req api.ListRunJobsRequestObje
 	for _, j := range rows {
 		out := api.WorkflowJob{Id: j.ID, Key: j.JobKey, Name: j.Name, Status: api.WorkflowJobStatus(j.Status), RunsOn: j.RunsOn,
 			Needs: j.Needs, Attempt: int(j.Attempts), RunnerId: j.RunnerID}
+		out.Uses, out.Error = j.Uses, j.Error
+		if j.ParentID != nil {
+			out.ParentId = *j.ParentID
+		}
 		if j.StartedAt != nil {
 			out.StartedAt = *j.StartedAt
 		}
@@ -131,6 +137,31 @@ func (s *Server) ListRunJobs(ctx context.Context, req api.ListRunJobsRequestObje
 		page.Items = append(page.Items, out)
 	}
 	return api.ListRunJobs200JSONResponse(page), nil
+}
+
+// ListRunSummaries are what the run's jobs' steps wrote to their
+// summaries, rendered as comments are.
+func (s *Server) ListRunSummaries(ctx context.Context, req api.ListRunSummariesRequestObject) (api.ListRunSummariesResponseObject, error) {
+	r, _, err := s.run(ctx, req.RunNumber)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := q(ctx).ListRunSummaries(ctx, r.ID)
+	if err != nil {
+		return nil, internalError(err)
+	}
+	repo := s.repoFrom(ctx)
+	base := markup.Base{Owner: repo.Owner, Repo: repo.Name, Ref: r.Sha,
+		Raw: mountFrom(ctx) + "/repos/" + url.PathEscape(repo.Owner) + "/" + url.PathEscape(repo.Name) + "/raw"}
+	page := api.StepSummaryPage{Items: []api.StepSummary{}}
+	for _, x := range rows {
+		html, err := markup.Render([]byte(x.Content), base)
+		if err != nil {
+			return nil, internalError(err)
+		}
+		page.Items = append(page.Items, api.StepSummary{JobId: x.JobID, JobName: x.JobName, Step: int(x.Step), BodyHtml: html})
+	}
+	return api.ListRunSummaries200JSONResponse(page), nil
 }
 
 const (

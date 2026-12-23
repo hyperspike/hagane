@@ -6262,6 +6262,31 @@ paths:
           $ref: '#/components/responses/NotFoundResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/actions/runs/{run_number}/summaries:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/RunNumberParam'
+    get:
+      operationId: listRunSummaries
+      summary: List a workflow run's step summaries
+      description: What steps wrote to $GITHUB_STEP_SUMMARY in each job's latest attempt, the first 200. Secrets are masked in them, as in logs.
+      tags:
+        - actions
+      x-permission: repo.actions.read
+      x-surface: both
+      x-agent: allow
+      responses:
+        '200':
+          description: The summaries, by job and step.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StepSummaryPage'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /repos/{owner}/{repo}/actions/runs/{run_number}/cancel:
     parameters:
       - $ref: '#/components/parameters/OwnerParam'
@@ -14359,6 +14384,16 @@ components:
           type: array
           items:
             type: string
+        parent_id:
+          type: integer
+          format: int64
+          description: The job that called the workflow this job is of. Absent for the run's own jobs.
+        uses:
+          type: string
+          description: 'The reusable workflow the job calls. Such a job has no steps or log: the jobs it called name it in parent_id, and its status is theirs together.'
+        error:
+          type: string
+          description: Why its workflow couldn't be called, when it couldn't.
         attempt:
           type: integer
           description: Its latest task's; 0 before it first ran.
@@ -14658,6 +14693,34 @@ components:
             $ref: '#/components/schemas/ActionsCache'
         next_cursor:
           type: string
+    StepSummary:
+      type: object
+      required:
+        - job_id
+        - job_name
+        - step
+        - body_html
+      properties:
+        job_id:
+          type: integer
+          format: int64
+        job_name:
+          type: string
+        step:
+          type: integer
+          description: The step's place in the job, from 0.
+        body_html:
+          type: string
+          description: 'What the step wrote to $GITHUB_STEP_SUMMARY: Markdown, rendered and sanitized.'
+    StepSummaryPage:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/StepSummary'
     JobLog:
       type: object
       required:

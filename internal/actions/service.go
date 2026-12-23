@@ -364,33 +364,22 @@ func (s *Service) task(ctx context.Context, r runner, id int64) (*runnerv1.Task,
 	if err != nil {
 		return nil, internal(ctx, "a task's context", err)
 	}
-	needs := map[string]*runnerv1.TaskNeed{}
 	ns, err := s.q().TaskNeeds(ctx, db.TaskNeedsParams{Runner: r.ID, Task: id})
 	if err != nil {
 		return nil, internal(ctx, "a task's needs", err)
 	}
-	// A matrix's jobs make one need: failed if any failed (else cancelled
-	// if any was, skipped if all were), with all their outputs.
-	rank := map[runnerv1.Result]int{runnerv1.Result_RESULT_SKIPPED: 1, runnerv1.Result_RESULT_SUCCESS: 2,
-		runnerv1.Result_RESULT_CANCELLED: 3, runnerv1.Result_RESULT_FAILURE: 4}
-	for _, n := range ns {
-		need := needs[n.JobKey]
-		if need == nil {
-			need = &runnerv1.TaskNeed{Outputs: map[string]string{}, Result: runnerv1.Result_RESULT_SKIPPED}
-			needs[n.JobKey] = need
-		}
-		outs := map[string]string{}
-		_ = json.Unmarshal(n.Outputs, &outs)
-		for k, v := range outs {
-			need.Outputs[k] = v
-		}
-		if r := resultOf(n.Status); rank[r] > rank[need.Result] {
-			need.Result = r
-		}
+	needs := map[string]*runnerv1.TaskNeed{}
+	for k, n := range needResults(ns) {
+		needs[k] = &runnerv1.TaskNeed{Outputs: n.Outputs, Result: resultOf(n.Result)}
 	}
-	given, vars, err := s.inputs(ctx, r, id, true)
+	given, vars, names, err := s.inputs(ctx, r, id, true)
 	if err != nil {
 		return nil, err
+	}
+	for alias, source := range names {
+		if isJobToken(source) {
+			given[alias] = token
+		}
 	}
 	given["GITHUB_TOKEN"], given["GITEA_TOKEN"], given["FORGEJO_TOKEN"] = token, token, token
 	return &runnerv1.Task{Id: t.TaskID, WorkflowPayload: t.Payload, Context: c, Secrets: given,
@@ -516,12 +505,16 @@ func (s *Service) UpdateStepSummary(ctx context.Context, req *connect.Request[ru
 	if err != nil {
 		return nil, err
 	}
+	masks, err := s.masksOf(ctx, r, req.Msg.GetTaskId())
+	if err != nil {
+		return nil, err
+	}
 	for _, sm := range req.Msg.GetSummaries() {
 		if len(sm.GetContent()) > maxSummary || sm.GetStepNumber() < 0 || sm.GetStepNumber() > 1<<20 {
 			return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("a step summary is over 1 MiB"))
 		}
 		err := s.q().RunnerSummary(ctx, db.RunnerSummaryParams{Runner: r.ID, Task: req.Msg.GetTaskId(), Step: int32(sm.GetStepNumber()),
-			Content: strings.ToValidUTF8(sm.GetContent(), "\uFFFD")})
+			Content: summaryText(sm.GetContent(), masks)})
 		switch {
 		case store.IsCode(err, "P0002"):
 			return nil, connect.NewError(connect.CodeNotFound, errors.New("no such task"))
@@ -530,4 +523,14 @@ func (s *Service) UpdateStepSummary(ctx context.Context, req *connect.Request[ru
 		}
 	}
 	return connect.NewResponse(&runnerv1.UpdateStepSummaryResponse{}), nil
+}
+
+// summaryText is a step summary as it's stored: valid, masked, and still
+// within the limit when masking made it longer.
+func summaryText(c string, masks []string) string {
+	c = mask(strings.ToValidUTF8(strings.ReplaceAll(c, "\x00", ""), "\uFFFD"), masks)
+	if len(c) > maxSummary {
+		c = strings.ToValidUTF8(c[:maxSummary], "")
+	}
+	return c
 }

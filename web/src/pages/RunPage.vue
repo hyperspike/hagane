@@ -9,12 +9,13 @@ import { api } from "@/api/client";
 import type { WorkflowJob, WorkflowRun } from "@/api/types";
 import JobLog from "@/components/actions/JobLog.vue";
 import RunArtifacts from "@/components/actions/RunArtifacts.vue";
+import RunSummaries from "@/components/actions/RunSummaries.vue";
 import Avatar from "@/components/Avatar.vue";
 import ErrorState from "@/components/ErrorState.vue";
 import Icon from "@/components/Icon.vue";
 import Loading from "@/components/Loading.vue";
 import RelTime from "@/components/RelTime.vue";
-import { duration, eventWords, finished, refWords, statusClass, statusIcon, statusWords, workflowFile } from "@/lib/actions";
+import { duration, eventWords, finished, jobTree, refWords, statusClass, statusIcon, statusWords, workflowFile } from "@/lib/actions";
 import { actionsLink, commitLink, param, pullLink, runLink, treeLink } from "@/lib/links";
 import { ApiError, call } from "@/lib/load";
 import { failure } from "@/lib/mutate";
@@ -67,14 +68,18 @@ onBeforeUnmount(() => {
 // The job shown: ?job=, else the first that failed, is running, or ran.
 const job = computed(() => {
   const want = Number(route.query.job);
+  // A job that calls a workflow has no log: one it called says more, unless the call itself failed.
+  const own = jobs.value.filter((j) => !j.uses || j.error);
   return (
     jobs.value.find((j) => j.id === want) ??
-    jobs.value.find((j) => j.status === "failure") ??
-    jobs.value.find((j) => j.status === "running") ??
-    jobs.value.find((j) => j.attempt > 0) ??
+    own.find((j) => j.status === "failure") ??
+    own.find((j) => j.status === "running") ??
+    own.find((j) => j.attempt > 0) ??
     jobs.value[0]
   );
 });
+const tree = computed(() => jobTree(jobs.value));
+const called = computed(() => jobs.value.filter((j) => j.parent_id === job.value?.id));
 const attempt = ref(0);
 watch(
   () => `${job.value?.id}#${job.value?.attempt}`,
@@ -197,17 +202,18 @@ async function decide(what: "approve" | "always" | "deny") {
           <h3 class="box-header hh">Jobs</h3>
           <p v-if="!jobs.length" class="pad small secondary">No jobs.</p>
           <RouterLink
-            v-for="j in jobs"
+            v-for="{ job: j, depth, label } in tree"
             :key="j.id"
             :to="runLink(repoRef, run.number, j.id)"
             replace
             class="job link-plain"
+            :style="{ '--depth': depth }"
             :class="{ on: job?.id === j.id }"
             :aria-current="job?.id === j.id ? 'true' : undefined"
           >
             <Icon :name="statusIcon[j.status]" :class="statusClass[j.status]" :size="14" :aria-label="statusWords[j.status]" role="img" />
-            <span class="grow ellipsis">{{ j.name }}</span>
-            <span class="small secondary">{{ duration(j.started_at, j.finished_at) }}</span>
+            <span class="grow ellipsis" :title="j.name">{{ label }}</span>
+            <span v-if="!j.uses" class="small secondary">{{ duration(j.started_at, j.finished_at) }}</span>
           </RouterLink>
         </nav>
         <div v-if="job" class="box log">
@@ -215,20 +221,37 @@ async function decide(what: "approve" | "always" | "deny") {
             <h3 class="hh grow">
               {{ job.name }}
               <span class="small secondary normal">
-                {{ statusWords[job.status] }}<template v-if="job.needs.length"> · needs {{ job.needs.join(", ") }}</template> · runs on
-                <span class="mono">{{ job.runs_on.join(", ") }}</span>
+                {{ statusWords[job.status] }}<template v-if="job.needs.length"> · needs {{ job.needs.join(", ") }}</template>
+                <template v-if="job.uses"> · calls <span class="mono">{{ job.uses }}</span></template>
+                <template v-else> · runs on <span class="mono">{{ job.runs_on.join(", ") }}</span></template>
               </span>
             </h3>
-            <template v-if="job.attempt > 1">
+            <template v-if="job.attempt > 1 && !job.uses">
               <label :for="`rl-att`" class="sr-only">Attempt</label>
               <select id="rl-att" v-model.number="attempt" class="input small att">
                 <option v-for="a in job.attempt" :key="a" :value="a">Attempt {{ a }}{{ a === job.attempt ? " (latest)" : "" }}</option>
               </select>
             </template>
           </div>
-          <JobLog :repo="repoRef" :job="job" :attempt="attempt" />
+          <div v-if="job.uses" class="callpad">
+            <p v-if="job.error" class="text-danger" role="alert"><Icon name="alert" /> {{ job.error }}</p>
+            <template v-if="called.length">
+              <p class="small secondary">Its jobs are the called workflow's:</p>
+              <ul class="called">
+                <li v-for="c in called" :key="c.id">
+                  <Icon :name="statusIcon[c.status]" :class="statusClass[c.status]" :size="14" :aria-label="statusWords[c.status]" role="img" />{{ " " }}
+                  <RouterLink :to="runLink(repoRef, run.number, c.id)" replace>{{ c.name }}</RouterLink>
+                </li>
+              </ul>
+            </template>
+            <p v-else-if="!job.error" class="small secondary">
+              {{ finished(job.status) ? "The workflow it calls wasn't run." : "The workflow it calls is read once what this job needs has finished." }}
+            </p>
+          </div>
+          <JobLog v-else :repo="repoRef" :job="job" :attempt="attempt" />
         </div>
       </div>
+      <RunSummaries :repo="repoRef" :run="run.number" :state="`${run.attempt} ${jobs.map((j) => j.status).join()}`" />
       <RunArtifacts :repo="repoRef" :run="run.number" :jobs="jobs" :can-delete="can" />
     </template>
   </div>
@@ -315,6 +338,7 @@ async function decide(what: "approve" | "always" | "deny") {
   align-items: center;
   gap: var(--space-2);
   padding: var(--space-2) var(--space-3);
+  padding-left: calc(var(--space-3) + var(--depth, 0) * var(--space-4));
   border-left: 2px solid transparent;
 }
 
@@ -336,6 +360,24 @@ async function decide(what: "approve" | "always" | "deny") {
   display: flex;
   align-items: center;
   gap: var(--space-3);
+}
+
+.callpad {
+  padding: var(--space-3) var(--space-4);
+}
+
+.callpad p {
+  margin: 0 0 var(--space-2);
+}
+
+.called {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.called li {
+  padding: var(--space-1) 0;
 }
 
 .att {

@@ -65,3 +65,20 @@ export const workflowFile = (w: string) => {
   const m = REQUIRED.exec(w);
   return m && !w.startsWith(".") ? `${m[2]!.split("/").pop()} (required, from ${m[1]})` : (w.split("/").pop() ?? w);
 };
+
+/** A run's jobs, each called one under the job that called it, with how deep it is and its name there. */
+export function jobTree<J extends { id: number; name: string; parent_id?: number }>(jobs: J[]): { job: J; depth: number; label: string }[] {
+  const out: { job: J; depth: number; label: string }[] = [];
+  const ids = new Set(jobs.map((j) => j.id));
+  const add = (parent: J | undefined, depth: number) => {
+    for (const job of jobs) {
+      const under = job.parent_id && ids.has(job.parent_id) ? job.parent_id : undefined;
+      if (under !== parent?.id) continue;
+      const prefix = parent ? `${parent.name} / ` : "";
+      out.push({ job, depth, label: prefix && job.name.startsWith(prefix) ? job.name.slice(prefix.length) : job.name });
+      add(job, depth + 1);
+    }
+  };
+  add(undefined, 0);
+  return out;
+}

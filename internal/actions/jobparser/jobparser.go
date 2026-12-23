@@ -194,11 +194,10 @@ func encodeRunsOn(runsOn []string) yaml.Node {
 }
 
 func nameWithMatrix(name string, m map[string]any, evaluator *ExpressionEvaluator) (string, error) {
-	if len(m) == 0 {
-		return name, nil
-	}
-
 	if !strings.Contains(name, "${{") || !strings.Contains(name, "}}") {
+		if len(m) == 0 {
+			return name, nil
+		}
 		return name + " " + matrixName(m), nil
 	}
 

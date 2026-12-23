@@ -380,12 +380,40 @@ func (g *FakeGit) Branch(_ context.Context, key RepoKey, name string) (string, b
 
 // UpdateRefs applies every update or none, each a compare-and-set, and
 // bumps the generation once, as gitdb's ref transaction does.
+// ResolveCommit is the commit revision names, if any.
+func (g *FakeGit) ResolveCommit(_ context.Context, key RepoKey, revision string) (string, bool, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	r, err := g.open(key.ID)
+	if err != nil {
+		return "", false, err
+	}
+	c, err := r.resolve(revision)
+	if isNotFound(err) || err == nil && c == nil {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, err
+	}
+	return c.id, true, nil
+}
+
 func (g *FakeGit) Ref(_ context.Context, key RepoKey, full string) (string, bool, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	r, err := g.open(key.ID)
 	if err != nil {
 		return "", false, err
+	}
+	if n, ok := strings.CutPrefix(full, "refs/tags/"); ok {
+		c, ok := r.tags[n]
+		if ok {
+			return c, true, nil
+		}
+	}
+	if n, ok := strings.CutPrefix(full, "refs/heads/"); ok {
+		c, ok := r.branches[n]
+		return c, ok, nil
 	}
 	c, ok := r.refs[full]
 	return c, ok, nil

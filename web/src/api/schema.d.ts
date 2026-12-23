@@ -3270,6 +3270,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/repos/{owner}/{repo}/actions/runs/{run_number}/summaries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                /** @description The run's number in the repo. */
+                run_number: components["parameters"]["RunNumberParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List a workflow run's step summaries
+         * @description What steps wrote to $GITHUB_STEP_SUMMARY in each job's latest attempt, the first 200. Secrets are masked in them, as in logs.
+         */
+        get: operations["listRunSummaries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/repos/{owner}/{repo}/actions/runs/{run_number}/cancel": {
         parameters: {
             query?: never;
@@ -7209,6 +7235,15 @@ export interface components {
             status: "waiting" | "blocked" | "queued" | "running" | "success" | "failure" | "cancelled" | "skipped";
             runs_on: string[];
             needs: string[];
+            /**
+             * Format: int64
+             * @description The job that called the workflow this job is of. Absent for the run's own jobs.
+             */
+            parent_id?: number;
+            /** @description The reusable workflow the job calls. Such a job has no steps or log: the jobs it called name it in parent_id, and its status is theirs together. */
+            uses?: string;
+            /** @description Why its workflow couldn't be called, when it couldn't. */
+            error?: string;
             /** @description Its latest task's; 0 before it first ran. */
             attempt: number;
             /** Format: int64 */
@@ -7373,6 +7408,18 @@ export interface components {
         ActionsCachePage: {
             items: components["schemas"]["ActionsCache"][];
             next_cursor?: string;
+        };
+        StepSummary: {
+            /** Format: int64 */
+            job_id: number;
+            job_name: string;
+            /** @description The step's place in the job, from 0. */
+            step: number;
+            /** @description What the step wrote to $GITHUB_STEP_SUMMARY: Markdown, rendered and sanitized. */
+            body_html: string;
+        };
+        StepSummaryPage: {
+            items: components["schemas"]["StepSummary"][];
         };
         JobLog: {
             lines: components["schemas"]["JobLogLine"][];
@@ -17135,6 +17182,34 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WorkflowJobPage"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listRunSummaries: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                /** @description The run's number in the repo. */
+                run_number: components["parameters"]["RunNumberParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The summaries, by job and step. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StepSummaryPage"];
                 };
             };
             404: components["responses"]["NotFoundResponse"];

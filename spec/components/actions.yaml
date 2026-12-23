@@ -117,6 +117,16 @@ WorkflowJob:
     needs:
       type: array
       items: {type: string}
+    parent_id:
+      type: integer
+      format: int64
+      description: The job that called the workflow this job is of. Absent for the run's own jobs.
+    uses:
+      type: string
+      description: >-
+        The reusable workflow the job calls. Such a job has no steps or log: the jobs it called name it in parent_id, and its status is
+        theirs together.
+    error: {type: string, description: 'Why its workflow couldn''t be called, when it couldn''t.'}
     attempt: {type: integer, description: 'Its latest task''s; 0 before it first ran.'}
     runner_id: {type: integer, format: int64}
     started_at: {type: string, format: date-time}
@@ -132,6 +142,21 @@ WorkflowJobPage:
     items:
       type: array
       items: {$ref: '#/WorkflowJob'}
+StepSummary:
+  type: object
+  required: [job_id, job_name, step, body_html]
+  properties:
+    job_id: {type: integer, format: int64}
+    job_name: {type: string}
+    step: {type: integer, description: 'The step''s place in the job, from 0.'}
+    body_html: {type: string, description: 'What the step wrote to $GITHUB_STEP_SUMMARY: Markdown, rendered and sanitized.'}
+StepSummaryPage:
+  type: object
+  required: [items]
+  properties:
+    items:
+      type: array
+      items: {$ref: '#/StepSummary'}
 JobLog:
   type: object
   required: [lines, next_cursor, complete]

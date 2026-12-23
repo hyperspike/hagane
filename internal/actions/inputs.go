@@ -2,6 +2,7 @@ package actions
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"sort"
 	"strings"
@@ -34,37 +35,60 @@ const maxMasks = 4096
 
 // inputs are task's secrets (opened) and variables; deliver audits the
 // secrets' names and keeps their values for masking.
-func (s *Service) inputs(ctx context.Context, r runner, task int64, deliver bool) (map[string]string, map[string]string, error) {
+func (s *Service) inputs(ctx context.Context, r runner, task int64, deliver bool) (given, vars, passed map[string]string, err error) {
 	rows, err := s.q().TaskInputs(ctx, db.TaskInputsParams{Runner: r.ID, Task: task})
 	if err != nil {
-		return nil, nil, internal(ctx, "a task's secrets", err)
+		return nil, nil, nil, internal(ctx, "a task's secrets", err)
 	}
-	given, vars := map[string]string{}, map[string]string{}
+	// A called workflow's job gets the secrets it was passed, by its own
+	// names for them.
+	js, err := s.q().TaskSecretNames(ctx, db.TaskSecretNamesParams{Runner: r.ID, Task: task})
+	if err != nil {
+		return nil, nil, nil, internal(ctx, "a task's secrets", err)
+	}
+	if err := json.Unmarshal(js, &passed); err != nil {
+		return nil, nil, nil, internal(ctx, "a task's secrets", err)
+	}
+	given, vars = map[string]string{}, map[string]string{}
 	var names, values []string
 	for _, in := range rows {
 		if in.Kind == "variable" {
 			vars[in.Name] = in.Value
 			continue
 		}
+		as := []string{in.Name}
+		if passed != nil {
+			as = as[:0]
+			for alias, source := range passed {
+				if source == in.Name {
+					as = append(as, alias)
+				}
+			}
+			if len(as) == 0 {
+				continue
+			}
+		}
 		v, err := s.seal.Open(ctx, in.Value, SecretAAD(in.Scope, in.Name))
 		if errors.Is(err, secrets.ErrNoStore) {
 			continue // no secret store: secrets can't have been set
 		}
 		if err != nil {
-			return nil, nil, internal(ctx, "opening a secret", err)
+			return nil, nil, nil, internal(ctx, "opening a secret", err)
 		}
-		given[in.Name] = v
+		for _, n := range as {
+			given[n] = v
+		}
 		names = append(names, in.Name)
 		values = append(values, maskValues(v)...)
 	}
 	sort.Strings(names)
 	if deliver && len(names) > 0 {
 		if err := s.q().ActionsDelivered(ctx, db.ActionsDeliveredParams{Runner: r.ID, Task: task, Names: names, Now: s.now()}); err != nil {
-			return nil, nil, internal(ctx, "auditing a task's secrets", err)
+			return nil, nil, nil, internal(ctx, "auditing a task's secrets", err)
 		}
 	}
 	s.keepMasks(task, values)
-	return given, vars, nil
+	return given, vars, passed, nil
 }
 
 // maskValues are what of a secret a log line is masked of: the value, and
@@ -106,7 +130,7 @@ func (s *Service) masksOf(ctx context.Context, r runner, task int64) ([]string, 
 	if ok {
 		return m, nil
 	}
-	if _, _, err := s.inputs(ctx, r, task, false); err != nil {
+	if _, _, _, err := s.inputs(ctx, r, task, false); err != nil {
 		var ce *connect.Error
 		if errors.As(err, &ce) {
 			return nil, err

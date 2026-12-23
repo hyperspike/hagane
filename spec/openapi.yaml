@@ -365,6 +365,8 @@ paths:
     $ref: paths/repo-run.yaml
   /repos/{owner}/{repo}/actions/runs/{run_number}/jobs:
     $ref: paths/repo-run-jobs.yaml
+  /repos/{owner}/{repo}/actions/runs/{run_number}/summaries:
+    $ref: paths/repo-run-summaries.yaml
   /repos/{owner}/{repo}/actions/runs/{run_number}/cancel:
     $ref: paths/repo-run-cancel.yaml
   /repos/{owner}/{repo}/actions/runs/{run_number}/rerun:
@@ -1262,6 +1264,10 @@ components:
       $ref: components/actions.yaml#/ActionsCache
     ActionsCachePage:
       $ref: components/actions.yaml#/ActionsCachePage
+    StepSummary:
+      $ref: components/actions.yaml#/StepSummary
+    StepSummaryPage:
+      $ref: components/actions.yaml#/StepSummaryPage
     JobLog:
       $ref: components/actions.yaml#/JobLog
     JobLogLine:

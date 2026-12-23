@@ -9710,6 +9710,62 @@
     }
   },
   {
+    "name": "list_run_summaries",
+    "title": "List a workflow run's step summaries",
+    "description": "List a workflow run's step summaries. What steps wrote to $GITHUB_STEP_SUMMARY in each job's latest attempt, the first 200. Secrets are masked in them, as in logs.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        },
+        "run_number": {
+          "description": "The run's number in the repo.",
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "owner",
+        "repo",
+        "run_number"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        },
+        "run_number": {
+          "in": "path",
+          "name": "run_number"
+        }
+      },
+      "id": "listRunSummaries",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/actions/runs/{run_number}/summaries"
+    }
+  },
+  {
     "name": "list_similar_issues",
     "title": "Issues like this one",
     "description": "Issues like this one. Issues and pull requests closest in meaning to this one (its title and\nbody), in every repo you can read them in, most similar first: likely\nduplicates. 503 semantic_unavailable when this Hagane has no embedding\nmodel. An issue is embedded shortly after it's written; until then\n`pending` is true and nothing is listed.",

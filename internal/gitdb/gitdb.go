@@ -669,6 +669,18 @@ func (g *Git) Branch(ctx context.Context, k server.RepoKey, name string) (string
 	return r.GetRef().GetTarget(), true, nil
 }
 
+// ResolveCommit is the commit revision names, if any.
+func (g *Git) ResolveCommit(ctx context.Context, k server.RepoKey, revision string) (string, bool, error) {
+	c, err := g.c.Commit.GetCommit(as(ctx), &gitv1.GetCommitRequest{Header: read(k), Revision: revision})
+	switch status.Code(err) {
+	case codes.OK:
+		return c.GetCommit().GetId(), true, nil
+	case codes.NotFound:
+		return "", false, nil
+	}
+	return "", false, statusError(err)
+}
+
 func (g *Git) Ref(ctx context.Context, k server.RepoKey, full string) (string, bool, error) {
 	r, err := g.c.Ref.ListRefs(as(ctx), &gitv1.ListRefsRequest{Header: read(k), Prefixes: []string{full}})
 	if err != nil {

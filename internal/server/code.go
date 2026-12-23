@@ -87,7 +87,11 @@ type Git interface {
 	SetHead(ctx context.Context, repo RepoKey, branch string) error
 	ListBranches(ctx context.Context, repo RepoKey, pageToken string, limit int) (refs []Ref, next string, err error)
 	Branch(ctx context.Context, repo RepoKey, name string) (commit string, ok bool, err error)
-	// Ref is a full ref's target (refs/pull/N/head), if it exists.
+	// ResolveCommit is the commit a revision names, through an annotated
+	// tag, if there is one: CommitService.GetCommit.
+	ResolveCommit(ctx context.Context, repo RepoKey, revision string) (commit string, ok bool, err error)
+	// Ref is a full ref's target (refs/pull/N/head), if it exists; an
+	// annotated tag's is the tag object.
 	Ref(ctx context.Context, repo RepoKey, full string) (commit string, ok bool, err error)
 	UpdateRefs(ctx context.Context, repo RepoKey, updates ...RefUpdate) error
 

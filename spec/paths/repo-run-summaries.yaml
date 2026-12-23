@@ -1,0 +1,20 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RunNumberParam'}
+get:
+  operationId: listRunSummaries
+  summary: List a workflow run's step summaries
+  description: What steps wrote to $GITHUB_STEP_SUMMARY in each job's latest attempt, the first 200. Secrets are masked in them, as in logs.
+  tags: [actions]
+  x-permission: repo.actions.read
+  x-surface: both
+  x-agent: allow
+  responses:
+    '200':
+      description: The summaries, by job and step.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/StepSummaryPage'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

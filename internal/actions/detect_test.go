@@ -69,7 +69,7 @@ func TestPlan(t *testing.T) {
 	for name, content := range map[string]string{
 		"yaml":         "on: push\njobs: [\n",
 		"cycle":        "on: push\njobs:\n  a:\n    needs: b\n    runs-on: x\n    steps: [{run: echo}]\n  b:\n    needs: a\n    runs-on: x\n    steps: [{run: echo}]\n",
-		"uses":         "on: push\njobs:\n  a:\n    uses: ./.github/workflows/other.yml\n",
+		"uses":         "on: push\njobs:\n  a:\n    uses: ./ci/other.yml\n",
 		"unknown need": "on: push\njobs:\n  a:\n    needs: z\n    runs-on: x\n    steps: [{run: echo}]\n",
 	} {
 		ps, err := Plan([]Workflow{{Path: "w.yml", Content: []byte(content)}}, Event{Name: "push", Ref: "refs/heads/main"}, "standard", "trusted")

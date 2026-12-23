@@ -46,7 +46,8 @@ SELECT id::bigint AS id, number::bigint AS number FROM hagane_actions_create_run
 -- name: ActionsAddJob :one
 SELECT hagane_actions_add_job(sqlc.arg(run)::bigint, sqlc.arg(key)::text, sqlc.arg(name)::text, sqlc.arg(payload)::bytea,
   sqlc.arg(runs_on)::text[], sqlc.arg(class)::text, sqlc.arg(needs)::text[], sqlc.arg(if_expr)::text, sqlc.arg(permissions)::text[],
-  sqlc.arg(id_token)::boolean, sqlc.arg(now)::timestamptz)::bigint AS id;
+  sqlc.arg(id_token)::boolean, sqlc.arg(now)::timestamptz, sqlc.narg(parent)::bigint, sqlc.arg(uses)::text, sqlc.narg(source_repo)::uuid,
+  sqlc.arg(source_sha)::text, sqlc.arg(workflow_ref)::text, sqlc.narg(secret_names)::jsonb)::bigint AS id;
 
 -- name: RunnerTake :many
 SELECT task_id::bigint AS task_id, job_id::bigint AS job_id, attempt::int AS attempt
@@ -118,7 +119,7 @@ FROM workflow_runs WHERE repo_id = sqlc.arg(repo)::uuid AND number = sqlc.arg(nu
 
 -- name: ListRunJobs :many
 -- Each job with its latest task's runner, times and steps.
-SELECT j.id, j.job_key, j.name, j.status, j.runs_on, j.needs, j.attempts,
+SELECT j.id, j.job_key, j.name, j.status, j.runs_on, j.needs, j.attempts, j.parent_id, j.uses, j.error,
   coalesce(t.runner_id, 0)::bigint AS runner_id, t.started_at, t.stopped_at, coalesce(t.steps, '[]')::jsonb AS steps
 FROM workflow_jobs j
 LEFT JOIN job_tasks t ON t.job_id = j.id AND t.attempt = (SELECT max(x.attempt) FROM job_tasks x WHERE x.job_id = j.id)
@@ -195,7 +196,8 @@ SELECT sub::text AS sub, repository::text AS repository, repository_owner::text 
   repository_visibility::text AS repository_visibility, run_id::bigint AS run_id, run_number::bigint AS run_number,
   run_attempt::int AS run_attempt, workflow::text AS workflow, workflow_path::text AS workflow_path, event_name::text AS event_name,
   ref::text AS ref, sha::text AS sha, source_sha::text AS source_sha, actor::text AS actor, coalesce(actor_id, '00000000-0000-0000-0000-000000000000')::uuid AS actor_id, job::text AS job,
-  trust::text AS trust, default_branch::text AS default_branch
+  trust::text AS trust, default_branch::text AS default_branch, job_workflow_ref::text AS job_workflow_ref,
+  job_workflow_sha::text AS job_workflow_sha
 FROM hagane_actions_oidc(sqlc.arg(secret)::bytea, sqlc.arg(run)::bigint, sqlc.arg(audience)::text, sqlc.arg(now)::timestamptz);
 
 -- name: RunnerTaskJob :one
@@ -378,3 +380,47 @@ FROM hagane_actions_merge_group(sqlc.arg(repo)::uuid, sqlc.arg(base)::text, sqlc
 -- name: QueueRequired :many
 SELECT sha::text AS sha, workflow::text AS workflow, status::text AS status
 FROM hagane_queue_required(sqlc.arg(repo)::uuid, sqlc.arg(shas)::text[], sqlc.arg(workflows)::text[]);
+
+-- name: TaskSecretNames :one
+SELECT coalesce(hagane_task_secret_names(sqlc.arg(runner)::bigint, sqlc.arg(task)::bigint), 'null')::jsonb AS names;
+
+-- name: ActionsCalls :many
+SELECT what::text AS what, job_id::bigint AS job_id, attempts::int AS attempts, job_key::text AS job_key, job_name::text AS job_name,
+  payload::bytea AS payload, class::text AS class, if_expr::text AS if_expr, permissions::text[] AS permissions, id_token::boolean AS id_token,
+  uses::text AS uses, coalesce(source_repo, '00000000-0000-0000-0000-000000000000')::uuid AS source_repo, source_sha::text AS source_sha,
+  workflow_ref::text AS workflow_ref, coalesce(secret_names, 'null')::jsonb AS secret_names, call_outputs::jsonb AS call_outputs,
+  depth::int AS depth, own_group::text AS own_group, groups::text[] AS groups, run_id::bigint AS run_id, run_number::bigint AS run_number, run_attempt::int AS run_attempt,
+  workflow::text AS workflow, run_name::text AS run_name, event::text AS event, ref::text AS ref, sha::text AS sha,
+  run_source_sha::text AS run_source_sha, trust::text AS trust, event_payload::jsonb AS event_payload, agent_grants::text[] AS agent_grants,
+  agent_oidc::boolean AS agent_oidc, repo_id::uuid AS repo_id, gitdb_id::bigint AS gitdb_id, repo_name::text AS repo_name,
+  org_login::text AS org_login, visibility::text AS visibility, default_branch::text AS default_branch, actor_login::text AS actor_login
+FROM hagane_actions_calls(sqlc.arg(lim)::int);
+
+-- name: ActionsCallJobs :many
+SELECT job_key::text AS job_key, status::text AS status, outputs::jsonb AS outputs
+FROM hagane_actions_call_jobs(sqlc.arg(job)::bigint, sqlc.arg(called)::boolean);
+
+-- name: ActionsRunVars :many
+SELECT name::text AS name, value::text AS value FROM hagane_actions_run_vars(sqlc.arg(run)::bigint);
+
+-- name: ActionsCalledRepo :many
+SELECT id::uuid AS id, gitdb_id::bigint AS gitdb_id, owner::text AS owner, name::text AS name, visibility::text AS visibility
+FROM hagane_actions_called_repo(sqlc.arg(repo)::uuid, sqlc.arg(owner)::text, sqlc.arg(name)::text, sqlc.narg(id)::uuid);
+
+-- name: ActionsCallStart :one
+SELECT hagane_actions_call_start(sqlc.arg(job)::bigint, sqlc.arg(outputs)::jsonb, sqlc.arg(now)::timestamptz)::boolean AS ok;
+
+-- name: ActionsCallStarted :exec
+SELECT hagane_actions_call_started(sqlc.arg(job)::bigint, sqlc.arg(keep)::bigint[], sqlc.arg(now)::timestamptz);
+
+-- name: ActionsCallFinish :one
+SELECT hagane_actions_call_finish(sqlc.arg(job)::bigint, sqlc.arg(from_status)::text, sqlc.arg(result)::text, sqlc.arg(outputs)::jsonb,
+  sqlc.arg(error)::text, sqlc.arg(now)::timestamptz)::boolean AS ok;
+
+-- name: ListRunSummaries :many
+-- Each job's latest task's step summaries.
+SELECT j.id AS job_id, j.name AS job_name, s.step, s.content
+FROM workflow_jobs j
+JOIN job_tasks t ON t.job_id = j.id AND t.attempt = (SELECT max(x.attempt) FROM job_tasks x WHERE x.job_id = j.id)
+JOIN job_step_summaries s ON s.task_id = t.id
+WHERE j.run_id = sqlc.arg(run)::bigint AND s.content <> '' ORDER BY j.id, s.step LIMIT 200;

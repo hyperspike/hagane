@@ -39,7 +39,8 @@ func (q *Queries) ActionsActor(ctx context.Context, arg ActionsActorParams) (Act
 const actionsAddJob = `-- name: ActionsAddJob :one
 SELECT hagane_actions_add_job($1::bigint, $2::text, $3::text, $4::bytea,
   $5::text[], $6::text, $7::text[], $8::text, $9::text[],
-  $10::boolean, $11::timestamptz)::bigint AS id
+  $10::boolean, $11::timestamptz, $12::bigint, $13::text, $14::uuid,
+  $15::text, $16::text, $17::jsonb)::bigint AS id
 `
 
 type ActionsAddJobParams struct {
@@ -54,6 +55,12 @@ type ActionsAddJobParams struct {
 	Permissions []string
 	IDToken     bool
 	Now         time.Time
+	Parent      *int64
+	Uses        string
+	SourceRepo  *uuid.UUID
+	SourceSha   string
+	WorkflowRef string
+	SecretNames []byte
 }
 
 func (q *Queries) ActionsAddJob(ctx context.Context, arg ActionsAddJobParams) (int64, error) {
@@ -69,6 +76,12 @@ func (q *Queries) ActionsAddJob(ctx context.Context, arg ActionsAddJobParams) (i
 		arg.Permissions,
 		arg.IDToken,
 		arg.Now,
+		arg.Parent,
+		arg.Uses,
+		arg.SourceRepo,
+		arg.SourceSha,
+		arg.WorkflowRef,
+		arg.SecretNames,
 	)
 	var id int64
 	err := row.Scan(&id)
@@ -342,6 +355,268 @@ func (q *Queries) ActionsCacheReserve(ctx context.Context, arg ActionsCacheReser
 	var i ActionsCacheReserveRow
 	err := row.Scan(&i.ID, &i.Problem)
 	return i, err
+}
+
+const actionsCallFinish = `-- name: ActionsCallFinish :one
+SELECT hagane_actions_call_finish($1::bigint, $2::text, $3::text, $4::jsonb,
+  $5::text, $6::timestamptz)::boolean AS ok
+`
+
+type ActionsCallFinishParams struct {
+	Job        int64
+	FromStatus string
+	Result     string
+	Outputs    []byte
+	Error      string
+	Now        time.Time
+}
+
+func (q *Queries) ActionsCallFinish(ctx context.Context, arg ActionsCallFinishParams) (bool, error) {
+	row := q.db.QueryRow(ctx, actionsCallFinish,
+		arg.Job,
+		arg.FromStatus,
+		arg.Result,
+		arg.Outputs,
+		arg.Error,
+		arg.Now,
+	)
+	var ok bool
+	err := row.Scan(&ok)
+	return ok, err
+}
+
+const actionsCallJobs = `-- name: ActionsCallJobs :many
+SELECT job_key::text AS job_key, status::text AS status, outputs::jsonb AS outputs
+FROM hagane_actions_call_jobs($1::bigint, $2::boolean)
+`
+
+type ActionsCallJobsParams struct {
+	Job    int64
+	Called bool
+}
+
+type ActionsCallJobsRow struct {
+	JobKey  string
+	Status  string
+	Outputs []byte
+}
+
+func (q *Queries) ActionsCallJobs(ctx context.Context, arg ActionsCallJobsParams) ([]ActionsCallJobsRow, error) {
+	rows, err := q.db.Query(ctx, actionsCallJobs, arg.Job, arg.Called)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ActionsCallJobsRow{}
+	for rows.Next() {
+		var i ActionsCallJobsRow
+		if err := rows.Scan(&i.JobKey, &i.Status, &i.Outputs); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const actionsCallStart = `-- name: ActionsCallStart :one
+SELECT hagane_actions_call_start($1::bigint, $2::jsonb, $3::timestamptz)::boolean AS ok
+`
+
+type ActionsCallStartParams struct {
+	Job     int64
+	Outputs []byte
+	Now     time.Time
+}
+
+func (q *Queries) ActionsCallStart(ctx context.Context, arg ActionsCallStartParams) (bool, error) {
+	row := q.db.QueryRow(ctx, actionsCallStart, arg.Job, arg.Outputs, arg.Now)
+	var ok bool
+	err := row.Scan(&ok)
+	return ok, err
+}
+
+const actionsCallStarted = `-- name: ActionsCallStarted :exec
+SELECT hagane_actions_call_started($1::bigint, $2::bigint[], $3::timestamptz)
+`
+
+type ActionsCallStartedParams struct {
+	Job  int64
+	Keep []int64
+	Now  time.Time
+}
+
+func (q *Queries) ActionsCallStarted(ctx context.Context, arg ActionsCallStartedParams) error {
+	_, err := q.db.Exec(ctx, actionsCallStarted, arg.Job, arg.Keep, arg.Now)
+	return err
+}
+
+const actionsCalledRepo = `-- name: ActionsCalledRepo :many
+SELECT id::uuid AS id, gitdb_id::bigint AS gitdb_id, owner::text AS owner, name::text AS name, visibility::text AS visibility
+FROM hagane_actions_called_repo($1::uuid, $2::text, $3::text, $4::uuid)
+`
+
+type ActionsCalledRepoParams struct {
+	Repo  uuid.UUID
+	Owner string
+	Name  string
+	ID    *uuid.UUID
+}
+
+type ActionsCalledRepoRow struct {
+	ID         uuid.UUID
+	GitdbID    int64
+	Owner      string
+	Name       string
+	Visibility string
+}
+
+func (q *Queries) ActionsCalledRepo(ctx context.Context, arg ActionsCalledRepoParams) ([]ActionsCalledRepoRow, error) {
+	rows, err := q.db.Query(ctx, actionsCalledRepo,
+		arg.Repo,
+		arg.Owner,
+		arg.Name,
+		arg.ID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ActionsCalledRepoRow{}
+	for rows.Next() {
+		var i ActionsCalledRepoRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.GitdbID,
+			&i.Owner,
+			&i.Name,
+			&i.Visibility,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const actionsCalls = `-- name: ActionsCalls :many
+SELECT what::text AS what, job_id::bigint AS job_id, attempts::int AS attempts, job_key::text AS job_key, job_name::text AS job_name,
+  payload::bytea AS payload, class::text AS class, if_expr::text AS if_expr, permissions::text[] AS permissions, id_token::boolean AS id_token,
+  uses::text AS uses, coalesce(source_repo, '00000000-0000-0000-0000-000000000000')::uuid AS source_repo, source_sha::text AS source_sha,
+  workflow_ref::text AS workflow_ref, coalesce(secret_names, 'null')::jsonb AS secret_names, call_outputs::jsonb AS call_outputs,
+  depth::int AS depth, own_group::text AS own_group, groups::text[] AS groups, run_id::bigint AS run_id, run_number::bigint AS run_number, run_attempt::int AS run_attempt,
+  workflow::text AS workflow, run_name::text AS run_name, event::text AS event, ref::text AS ref, sha::text AS sha,
+  run_source_sha::text AS run_source_sha, trust::text AS trust, event_payload::jsonb AS event_payload, agent_grants::text[] AS agent_grants,
+  agent_oidc::boolean AS agent_oidc, repo_id::uuid AS repo_id, gitdb_id::bigint AS gitdb_id, repo_name::text AS repo_name,
+  org_login::text AS org_login, visibility::text AS visibility, default_branch::text AS default_branch, actor_login::text AS actor_login
+FROM hagane_actions_calls($1::int)
+`
+
+type ActionsCallsRow struct {
+	What          string
+	JobID         int64
+	Attempts      int32
+	JobKey        string
+	JobName       string
+	Payload       []byte
+	Class         string
+	IfExpr        string
+	Permissions   []string
+	IDToken       bool
+	Uses          string
+	SourceRepo    uuid.UUID
+	SourceSha     string
+	WorkflowRef   string
+	SecretNames   []byte
+	CallOutputs   []byte
+	Depth         int32
+	OwnGroup      string
+	Groups        []string
+	RunID         int64
+	RunNumber     int64
+	RunAttempt    int32
+	Workflow      string
+	RunName       string
+	Event         string
+	Ref           string
+	Sha           string
+	RunSourceSha  string
+	Trust         string
+	EventPayload  []byte
+	AgentGrants   []string
+	AgentOidc     bool
+	RepoID        uuid.UUID
+	GitdbID       int64
+	RepoName      string
+	OrgLogin      string
+	Visibility    string
+	DefaultBranch string
+	ActorLogin    string
+}
+
+func (q *Queries) ActionsCalls(ctx context.Context, lim int32) ([]ActionsCallsRow, error) {
+	rows, err := q.db.Query(ctx, actionsCalls, lim)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ActionsCallsRow{}
+	for rows.Next() {
+		var i ActionsCallsRow
+		if err := rows.Scan(
+			&i.What,
+			&i.JobID,
+			&i.Attempts,
+			&i.JobKey,
+			&i.JobName,
+			&i.Payload,
+			&i.Class,
+			&i.IfExpr,
+			&i.Permissions,
+			&i.IDToken,
+			&i.Uses,
+			&i.SourceRepo,
+			&i.SourceSha,
+			&i.WorkflowRef,
+			&i.SecretNames,
+			&i.CallOutputs,
+			&i.Depth,
+			&i.OwnGroup,
+			&i.Groups,
+			&i.RunID,
+			&i.RunNumber,
+			&i.RunAttempt,
+			&i.Workflow,
+			&i.RunName,
+			&i.Event,
+			&i.Ref,
+			&i.Sha,
+			&i.RunSourceSha,
+			&i.Trust,
+			&i.EventPayload,
+			&i.AgentGrants,
+			&i.AgentOidc,
+			&i.RepoID,
+			&i.GitdbID,
+			&i.RepoName,
+			&i.OrgLogin,
+			&i.Visibility,
+			&i.DefaultBranch,
+			&i.ActorLogin,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const actionsCancel = `-- name: ActionsCancel :one
@@ -754,7 +1029,8 @@ SELECT sub::text AS sub, repository::text AS repository, repository_owner::text 
   repository_visibility::text AS repository_visibility, run_id::bigint AS run_id, run_number::bigint AS run_number,
   run_attempt::int AS run_attempt, workflow::text AS workflow, workflow_path::text AS workflow_path, event_name::text AS event_name,
   ref::text AS ref, sha::text AS sha, source_sha::text AS source_sha, actor::text AS actor, coalesce(actor_id, '00000000-0000-0000-0000-000000000000')::uuid AS actor_id, job::text AS job,
-  trust::text AS trust, default_branch::text AS default_branch
+  trust::text AS trust, default_branch::text AS default_branch, job_workflow_ref::text AS job_workflow_ref,
+  job_workflow_sha::text AS job_workflow_sha
 FROM hagane_actions_oidc($1::bytea, $2::bigint, $3::text, $4::timestamptz)
 `
 
@@ -786,6 +1062,8 @@ type ActionsOIDCRow struct {
 	Job                  string
 	Trust                string
 	DefaultBranch        string
+	JobWorkflowRef       string
+	JobWorkflowSha       string
 }
 
 func (q *Queries) ActionsOIDC(ctx context.Context, arg ActionsOIDCParams) ([]ActionsOIDCRow, error) {
@@ -823,6 +1101,8 @@ func (q *Queries) ActionsOIDC(ctx context.Context, arg ActionsOIDCParams) ([]Act
 			&i.Job,
 			&i.Trust,
 			&i.DefaultBranch,
+			&i.JobWorkflowRef,
+			&i.JobWorkflowSha,
 		); err != nil {
 			return nil, err
 		}
@@ -1070,6 +1350,35 @@ func (q *Queries) ActionsRunPolicy(ctx context.Context, arg ActionsRunPolicyPara
 		arg.Oidc,
 	)
 	return err
+}
+
+const actionsRunVars = `-- name: ActionsRunVars :many
+SELECT name::text AS name, value::text AS value FROM hagane_actions_run_vars($1::bigint)
+`
+
+type ActionsRunVarsRow struct {
+	Name  string
+	Value string
+}
+
+func (q *Queries) ActionsRunVars(ctx context.Context, run int64) ([]ActionsRunVarsRow, error) {
+	rows, err := q.db.Query(ctx, actionsRunVars, run)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ActionsRunVarsRow{}
+	for rows.Next() {
+		var i ActionsRunVarsRow
+		if err := rows.Scan(&i.Name, &i.Value); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const actionsRuntime = `-- name: ActionsRuntime :many
@@ -2043,7 +2352,7 @@ func (q *Queries) ListRepoRunners(ctx context.Context, arg ListRepoRunnersParams
 }
 
 const listRunJobs = `-- name: ListRunJobs :many
-SELECT j.id, j.job_key, j.name, j.status, j.runs_on, j.needs, j.attempts,
+SELECT j.id, j.job_key, j.name, j.status, j.runs_on, j.needs, j.attempts, j.parent_id, j.uses, j.error,
   coalesce(t.runner_id, 0)::bigint AS runner_id, t.started_at, t.stopped_at, coalesce(t.steps, '[]')::jsonb AS steps
 FROM workflow_jobs j
 LEFT JOIN job_tasks t ON t.job_id = j.id AND t.attempt = (SELECT max(x.attempt) FROM job_tasks x WHERE x.job_id = j.id)
@@ -2058,6 +2367,9 @@ type ListRunJobsRow struct {
 	RunsOn    []string
 	Needs     []string
 	Attempts  int32
+	ParentID  *int64
+	Uses      string
+	Error     string
 	RunnerID  int64
 	StartedAt *time.Time
 	StoppedAt *time.Time
@@ -2082,10 +2394,54 @@ func (q *Queries) ListRunJobs(ctx context.Context, run int64) ([]ListRunJobsRow,
 			&i.RunsOn,
 			&i.Needs,
 			&i.Attempts,
+			&i.ParentID,
+			&i.Uses,
+			&i.Error,
 			&i.RunnerID,
 			&i.StartedAt,
 			&i.StoppedAt,
 			&i.Steps,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listRunSummaries = `-- name: ListRunSummaries :many
+SELECT j.id AS job_id, j.name AS job_name, s.step, s.content
+FROM workflow_jobs j
+JOIN job_tasks t ON t.job_id = j.id AND t.attempt = (SELECT max(x.attempt) FROM job_tasks x WHERE x.job_id = j.id)
+JOIN job_step_summaries s ON s.task_id = t.id
+WHERE j.run_id = $1::bigint AND s.content <> '' ORDER BY j.id, s.step LIMIT 200
+`
+
+type ListRunSummariesRow struct {
+	JobID   int64
+	JobName string
+	Step    int32
+	Content string
+}
+
+// Each job's latest task's step summaries.
+func (q *Queries) ListRunSummaries(ctx context.Context, run int64) ([]ListRunSummariesRow, error) {
+	rows, err := q.db.Query(ctx, listRunSummaries, run)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListRunSummariesRow{}
+	for rows.Next() {
+		var i ListRunSummariesRow
+		if err := rows.Scan(
+			&i.JobID,
+			&i.JobName,
+			&i.Step,
+			&i.Content,
 		); err != nil {
 			return nil, err
 		}
@@ -2909,4 +3265,20 @@ func (q *Queries) TaskNeeds(ctx context.Context, arg TaskNeedsParams) ([]TaskNee
 		return nil, err
 	}
 	return items, nil
+}
+
+const taskSecretNames = `-- name: TaskSecretNames :one
+SELECT coalesce(hagane_task_secret_names($1::bigint, $2::bigint), 'null')::jsonb AS names
+`
+
+type TaskSecretNamesParams struct {
+	Runner int64
+	Task   int64
+}
+
+func (q *Queries) TaskSecretNames(ctx context.Context, arg TaskSecretNamesParams) ([]byte, error) {
+	row := q.db.QueryRow(ctx, taskSecretNames, arg.Runner, arg.Task)
+	var names []byte
+	err := row.Scan(&names)
+	return names, err
 }

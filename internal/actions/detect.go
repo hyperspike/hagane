@@ -115,7 +115,7 @@ func PlanGranted(wfs []Workflow, ev Event, class, trust string, g Grants) ([]Pla
 			git = &g
 		}
 		if p.Concurrency, p.Err = concurrencyOf(w.RawConcurrency, "", nil, git); p.Err == nil {
-			p.Jobs, p.Err = jobsOf(wf.Content, git, class, trust, g)
+			p.Jobs, p.Err = jobsOf(wf.Content, git, class, trust, g, nil)
 		}
 		out = append(out, p)
 	}
@@ -129,8 +129,9 @@ func workflowName(name, file string) string {
 	return path.Base(file)
 }
 
-// jobsOf splits a workflow into single-job workflows.
-func jobsOf(content []byte, git *model.GithubContext, class, trust string, g Grants) ([]Job, error) {
+// jobsOf splits a workflow into single-job workflows. held are the calling
+// job's permissions, when the workflow is called.
+func jobsOf(content []byte, git *model.GithubContext, class, trust string, g Grants, held *held) ([]Job, error) {
 	opts := []jobparser.ParseOption{}
 	if git != nil {
 		opts = append(opts, jobparser.WithGitContext(git))
@@ -147,7 +148,12 @@ func jobsOf(content []byte, git *model.GithubContext, class, trust string, g Gra
 			continue
 		}
 		if job.Uses != "" {
-			return nil, fmt.Errorf("job %s: reusable workflows (uses:) aren't supported yet", id)
+			if _, err := ParseUses(job.Uses); err != nil {
+				return nil, fmt.Errorf("job %s: %w", id, err)
+			}
+			if _, _, err := jobparser.ParseCallerSecrets(job.RawSecrets); err != nil {
+				return nil, fmt.Errorf("job %s: %w", id, err)
+			}
 		}
 		payload, err := swf.Marshal()
 		if err != nil {
@@ -171,10 +177,19 @@ func jobsOf(content []byte, git *model.GithubContext, class, trust string, g Gra
 		if err != nil {
 			return nil, fmt.Errorf("job %s: %w", id, err)
 		}
-		jobs = append(jobs, Job{Key: key, Name: name, Payload: payload, RunsOn: job.RunsOn(), Class: class,
+		idToken := GrantedIDToken(&swf.RawPermissions, &job.RawPermissions, trust, g)
+		if held != nil {
+			if perms, idToken, err = held.within(&swf.RawPermissions, &job.RawPermissions, perms, idToken); err != nil {
+				return nil, fmt.Errorf("job %s: %w", id, err)
+			}
+		}
+		j := Job{Key: key, Name: name, Payload: payload, RunsOn: job.RunsOn(), Class: class,
 			Needs: job.Needs(), If: strings.TrimSpace(job.If.Value), Permissions: perms,
-			IDToken: GrantedIDToken(&swf.RawPermissions, &job.RawPermissions, trust, g), Timeout: timeoutOf(job.TimeoutMinutes),
-			Concurrency: cc})
+			IDToken: idToken, Timeout: timeoutOf(job.TimeoutMinutes), Concurrency: cc}
+		if job.Uses != "" {
+			j.Uses, j.RunsOn, j.Timeout = strings.TrimSpace(job.Uses), nil, 0 // Hagane's, not a runner's
+		}
+		jobs = append(jobs, j)
 	}
 	if len(jobs) == 0 {
 		return nil, fmt.Errorf("no jobs")

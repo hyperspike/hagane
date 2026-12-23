@@ -1096,6 +1096,14 @@ type WorkflowJob struct {
 	TimeoutMinutes    int32
 	ConcurrencyGroup  string
 	ConcurrencyCancel bool
+	ParentID          *int64
+	Uses              string
+	SourceRepo        *uuid.UUID
+	SourceSha         string
+	WorkflowRef       string
+	SecretNames       []byte
+	CallOutputs       []byte
+	Error             string
 }
 
 type WorkflowRun struct {

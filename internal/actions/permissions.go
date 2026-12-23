@@ -49,11 +49,17 @@ func JobPermissions(workflow, job *yaml.Node, trust string) ([]string, error) {
 type Grants struct {
 	Write []string
 	OIDC  bool
+	// Held are the write permissions themselves, when the run has them
+	// already (Perms).
+	Held []string
 }
 
 // Perms are the Hagane write permissions g's keys give, as a job asking
 // for them all would hold them (merging, with contents and pull-requests).
 func (g Grants) Perms() []string {
+	if g.Held != nil {
+		return g.Held
+	}
 	var out []string
 	for _, k := range g.Write {
 		if s, ok := scopes[k]; ok {

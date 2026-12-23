@@ -64,6 +64,8 @@ type Job struct {
 	Timeout int
 	// Concurrency is the job's concurrency: group, if any.
 	Concurrency Concurrency
+	// Uses is the workflow a call calls (calls.go); no runner runs it.
+	Uses string
 }
 
 // MaxTimeout is the most minutes a job runs (and its default), as on
@@ -116,26 +118,35 @@ func (s *Service) Enqueue(ctx context.Context, r Run) (id, number int64, err err
 	}
 	if r.Err == "" {
 		for _, j := range r.Jobs {
-			jid, err := q.ActionsAddJob(ctx, db.ActionsAddJobParams{Run: run.ID, Key: j.Key, Name: j.Name, Payload: j.Payload,
-				RunsOn: orEmpty(j.RunsOn), Class: j.Class, Needs: orEmpty(j.Needs), IfExpr: j.If,
-				Permissions: permsOr(j.Permissions), IDToken: j.IDToken, Now: now})
-			if err != nil {
-				return 0, 0, fmt.Errorf("actions: job %s: %w", j.Key, err)
-			}
-			if j.Concurrency.Group != "" {
-				if err := q.ActionsJobConcurrency(ctx, db.ActionsJobConcurrencyParams{Job: jid, Grp: j.Concurrency.Group,
-					Cancel: j.Concurrency.CancelInProgress, Now: now}); err != nil {
-					return 0, 0, fmt.Errorf("actions: job %s: %w", j.Key, err)
-				}
-			}
-			if j.Timeout > 0 && j.Timeout < MaxTimeout {
-				if err := q.ActionsJobTimeout(ctx, db.ActionsJobTimeoutParams{Job: jid, Minutes: int32(j.Timeout)}); err != nil {
-					return 0, 0, fmt.Errorf("actions: job %s: %w", j.Key, err)
-				}
+			if _, err := addJob(ctx, q, run.ID, j, called{}, now); err != nil {
+				return 0, 0, err
 			}
 		}
 	}
 	return run.ID, run.Number, tx.Commit(ctx)
+}
+
+// addJob adds a job to run, of c's call when it has one.
+func addJob(ctx context.Context, q *db.Queries, run int64, j Job, c called, now time.Time) (int64, error) {
+	jid, err := q.ActionsAddJob(ctx, db.ActionsAddJobParams{Run: run, Key: j.Key, Name: j.Name, Payload: j.Payload,
+		RunsOn: orEmpty(j.RunsOn), Class: j.Class, Needs: orEmpty(j.Needs), IfExpr: j.If,
+		Permissions: permsOr(j.Permissions), IDToken: j.IDToken, Now: now, Uses: j.Uses,
+		Parent: c.parent, SourceRepo: c.repo, SourceSha: c.sha, WorkflowRef: c.ref, SecretNames: c.secrets})
+	if err != nil {
+		return 0, fmt.Errorf("actions: job %s: %w", j.Key, err)
+	}
+	if j.Concurrency.Group != "" {
+		if err := q.ActionsJobConcurrency(ctx, db.ActionsJobConcurrencyParams{Job: jid, Grp: j.Concurrency.Group,
+			Cancel: j.Concurrency.CancelInProgress, Now: now}); err != nil {
+			return 0, fmt.Errorf("actions: job %s: %w", j.Key, err)
+		}
+	}
+	if j.Timeout > 0 && j.Timeout < MaxTimeout {
+		if err := q.ActionsJobTimeout(ctx, db.ActionsJobTimeoutParams{Job: jid, Minutes: int32(j.Timeout)}); err != nil {
+			return 0, fmt.Errorf("actions: job %s: %w", j.Key, err)
+		}
+	}
+	return jid, nil
 }
 
 // LogLine is a line of a task's log.

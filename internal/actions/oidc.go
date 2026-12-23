@@ -135,6 +135,9 @@ func oidcClaims(c db.ActionsOIDCRow) map[string]any {
 		"run_attempt": strconv.Itoa(int(c.RunAttempt)),
 		"actor":       c.Actor, "event_name": c.EventName, "runner_environment": "self-hosted",
 	}
+	if c.JobWorkflowRef != "" { // a called workflow's job
+		out["job_workflow_ref"], out["job_workflow_sha"] = c.JobWorkflowRef, c.JobWorkflowSha
+	}
 	if refType != "" {
 		out["ref_type"] = refType
 	}

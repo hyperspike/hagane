@@ -32,7 +32,7 @@ This compares Hagane with Gitea and Forgejo in both directions: what they lack t
 | Resolving conflicts in the browser | [No](https://docs.gitea.com/installation/comparison) | Not found | Built |
 | Review suggestions | [Open request, 63 👍](https://github.com/go-gitea/gitea/issues/14765) | Not checked | Built |
 | Nested groups | [Top open request, 263 👍](https://github.com/go-gitea/gitea/issues/1872) | [Open request](https://codeberg.org/forgejo/forgejo/issues/12873) | Nested teams built (00014), as on GitHub; nested orgs won't be (decided 2026-12-23) |
-| Confidential issues | [Open request, 188 👍](https://github.com/go-gitea/gitea/issues/3217) | [Open request](https://codeberg.org/forgejo/forgejo/issues/4944) | **Missing** |
+| Confidential issues | [Open request, 188 👍](https://github.com/go-gitea/gitea/issues/3217) | [Open request](https://codeberg.org/forgejo/forgejo/issues/4944) | Built (00104) |
 | Secret scanning | Not found | [Open request](https://codeberg.org/forgejo/forgejo/issues/3721) | **Missing** (planned, enterprise.md) |
 
 [Gitea Enterprise](https://about.gitea.com/products/gitea-enterprise/) also sells SAML, IP allowlists and dependency scanning. Hagane has no SAML or IP allowlists yet; IP allowlists are planned (architecture §4.9). Dependency graphs and OSV advisories landed on 2026-12-23 (7ca33d53), fetched only once a repo's admin turns that on.
@@ -59,9 +59,9 @@ Access was here too, and is built: users' SSH keys and repos' deploy keys, over 
 |---|---|
 | Code | Creating and editing files in the browser (the git layer already has `CommitFiles`); releases; LFS; archives |
 | Migration | Importers from GitHub, GitLab, Gitea and Forgejo ([design](../design/importers.md)) |
-| Actions | Reusable workflows (`uses:` on a job is refused); triggers for issues, releases, `workflow_run` and `repository_dispatch`; showing step summaries, which are stored but not served |
+| Actions | Triggers for issues, releases, `workflow_run` and `repository_dispatch` |
 
-For comparison, reusable workflows run as separate jobs since [Forgejo 15](https://forgejo.org/2026-04-release-v15-0/) and [Gitea 1.27](https://blog.gitea.com/release-of-1.27.0/). Job summaries came with Gitea 1.27 and [Forgejo 17](https://forgejo.org/2026-10-release-v17-0/).
+Reusable workflows and step summaries are built ([design](../design/daily-use.md), 00109). For comparison, reusable workflows run as separate jobs since [Forgejo 15](https://forgejo.org/2026-04-release-v15-0/) and [Gitea 1.27](https://blog.gitea.com/release-of-1.27.0/). Job summaries came with Gitea 1.27 and [Forgejo 17](https://forgejo.org/2026-10-release-v17-0/).
 
 ### Can wait
 
@@ -76,7 +76,7 @@ For comparison, reusable workflows run as separate jobs since [Forgejo 15](https
 1. The three "fix first" items (done).
 2. Notifications, with mentions and cross-references, since they share the same parsing.
 3. Importers. Without them nobody can move to Hagane. GitHub first, then GitLab. They depend on confidential issues and on changes in gitdb (decided 2026-12-23).
-4. Reusable workflows, then web editing and releases.
+4. Reusable workflows (done), then web editing and releases.
 
 **Decided 2026-12-23: nested teams, not nested orgs.** Teams nest up to 8 deep within an org, and a team's members hold the repo roles of the teams above it. Their reviews count as those teams' too (00101); ruleset bypass stays with a team's direct members. The hierarchy stays enterprise > org > repo, because nested orgs would complicate tenancy, permission inheritance and URLs. The cost is GitLab's subgroups: folders of repos with their own admins.
 
