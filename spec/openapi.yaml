@@ -389,6 +389,8 @@ paths:
     $ref: paths/repo-workflow-enable.yaml
   /repos/{owner}/{repo}/actions/workflows/{workflow}/disable:
     $ref: paths/repo-workflow-disable.yaml
+  /repos/{owner}/{repo}/dispatches:
+    $ref: paths/repo-dispatches.yaml
   /repos/{owner}/{repo}/actions/workflows/{workflow}/dispatches:
     $ref: paths/repo-workflow-dispatch.yaml
   /repos/{owner}/{repo}/actions/runs:
@@ -565,6 +567,8 @@ paths:
     $ref: paths/code-blob.yaml
   /repos/{owner}/{repo}/rendered:
     $ref: paths/code-rendered.yaml
+  /repos/{owner}/{repo}/archive:
+    $ref: paths/code-archive.yaml
   /repos/{owner}/{repo}/raw:
     $ref: paths/code-raw.yaml
   /repos/{owner}/{repo}/commits:
@@ -1312,6 +1316,8 @@ components:
       $ref: components/actions.yaml#/WorkflowPage
     DispatchWorkflow:
       $ref: components/actions.yaml#/DispatchWorkflow
+    DispatchRepository:
+      $ref: components/actions.yaml#/DispatchRepository
     ActionsPolicy:
       $ref: components/actions.yaml#/ActionsPolicy
     SetActionsPolicy:

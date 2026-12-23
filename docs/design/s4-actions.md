@@ -87,7 +87,7 @@ The **trigger worker** is a consumer of the event outbox (00035), like webhooks,
    - `release` (done, when one is published: daily-use.md §3)
    - `schedule`
    - `workflow_dispatch`
-   - `workflow_run` (later)
+   - `workflow_run` and `repository_dispatch`
 2. **Read the workflows from gitdb** at the event's source commit (§4 picks which commit). It reads `*.yml` and `*.yaml` in the first of `.forgejo/workflows`, `.gitea/workflows` and `.github/workflows` that exists, with one tree read and one blob read per file. Only blobs under 256 KiB are parsed.
 3. **Filter and plan:**
    - Match `on:` and the filters (`branches`, `tags`, `paths` against the push's or PR's changed paths, `types`).
@@ -114,7 +114,7 @@ Every run is given one **trust level** when it's created. Everything downstream 
 | A **person with write**: push, or a same-repo PR | the head commit | yes | yes | standard | as `permissions:` asks | none |
 | A **fork PR** from a person who is trusted (write on the base, or an `actions_trust` row) | the head commit | no (fork) | no | standard | read | none |
 | A **fork PR**, untrusted poster | the **base** commit | no | no | standard | read | **needed**, with actions.approve: once, always (writes trust), or deny |
-| `pull_request_target`, and default-branch events (`issues*`, `issue_comment`, `schedule`, `workflow_dispatch`, `delete`, `fork`) | the **default branch** tip | yes | yes | standard | as asked | none |
+| `pull_request_target`, and default-branch events (`issues*`, `issue_comment`, `workflow_run`, `repository_dispatch`, `schedule`, `delete`, `fork`) | the **default branch** tip | yes | yes | standard | as asked | none |
 | **A bot or agent**: push, or its PR, from a fork or not (**trusted-workflow policy**) | the **default branch** tip, never the pushed ref | **no** | only if a ruleset grants it | **`agent` class only**, and only org- or repo-scoped | read, unless a ruleset widens it | **none** for review tiers at or below the policy's threshold, else as a fork PR |
 
 Notes:
@@ -125,6 +125,15 @@ Notes:
 - Agent runs schedule **only on `agent`-class runners**, which can't be enterprise-scoped. So an instance-wide runner never takes agent work (architecture §5, #2). A standard runner never takes an agent run, even when the labels match.
 - **The escape spike** (architecture §5, #10) runs against this table before A5 lands: an agent PR that edits `.github/workflows` must not run its edit, see a secret, or write with its token.
 - *As built (A5):* `actions.Trust` is the table, with a table test. Whether a pull request is a fork's comes from the database, never the event's payload. An untrusted fork's run and its jobs are `waiting`, which only approval moves; `repo.actions.approve` (writers; never agents) approves once, or always (an `actions_trust` row), or denies. A rerun of a run that wasn't approved waits again. `pull_request_target` runs the default branch's workflows at its tip, as that commit, so a default checkout is no one's change. Agent runs need no approval until `workflow_policy` brings the threshold (A8). The escape spike is `TestEscapeSpike`.
+
+- *As built (default-branch events, 00114, `actions_default.go`):* `issues`, `issue_comment`, `workflow_run` and `repository_dispatch` run the default branch's workflows at its tip.
+  - **`issues`** has GitHub's types except those Hagane has no event for (`transferred`, `pinned`, `unpinned`). **`issue_comment`** covers pull requests' comments too; `github.event.issue.pull_request` says it's one. As on GitHub, anyone who can open an issue can start these, and they get secrets: pass an issue's text to a script through `env:`, never inside `run:`.
+  - **A confidential issue runs nothing**, nor does an event from while it was one: everyone with `repo.actions.read` reads a run's logs. Making an issue confidential later doesn't take back what earlier runs were given.
+  - **What a job does to an issue with its own token runs nothing**, so a workflow that comments can't start itself.
+  - **`workflow_run`** needs `workflows:` (names, or paths), and takes `types` and `branches`. It's for whoever the first run was for, with agent trust if that run had it. A chain stops three runs deep (`workflow_runs.chain`), as on GitHub. After a fork's pull request it still gets secrets, as on GitHub, so it must treat that run's artifacts and branch name as untrusted.
+  - **`repository_dispatch`** comes from `dispatchRepository` (`POST /repos/{owner}/{repo}/dispatches`, `repo.actions.write`), whose `client_payload` is up to 32 KiB of JSON. GitHub's is a little under 64 KiB.
+  - `github.event` is cut to fit a run (64 KiB): an edit's `changes` are dropped first, then the texts of the issue and comment are shortened.
+  - These runs post no commit status: they aren't checks of the commit the default branch happens to be at. A workflow that doesn't parse makes no failed run for them; the push that broke it did.
 
 ## 5. Tokens
 

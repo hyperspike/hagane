@@ -17,7 +17,7 @@ import RefSelector from "@/components/RefSelector.vue";
 import RelTime from "@/components/RelTime.vue";
 import type { IconName } from "@/icons.gen";
 import { plural } from "@/lib/format";
-import { blobLink, branchesLink, commitLink, fileActionLink, historyLink, releasesLink, param, treeLink } from "@/lib/links";
+import { archiveURL, blobLink, branchesLink, commitLink, fileActionLink, historyLink, releasesLink, param, treeLink } from "@/lib/links";
 import { mayEdit } from "@/lib/edit";
 import { call, useLoad } from "@/lib/load";
 import { useRepo } from "@/lib/repo";
@@ -109,6 +109,11 @@ const editable = computed(() => mayEdit(repo.data, gitRef.value));
         </RouterLink>
         <RouterLink :to="branchesLink(repoRef)" class="item link-plain"><Icon name="git-branch" />Branches</RouterLink>
         <RouterLink :to="releasesLink(repoRef)" class="item link-plain"><Icon name="tag" />Releases</RouterLink>
+        <span v-if="tree.data" class="item download">
+          <Icon name="download" /><span class="hide-mobile">Download</span>
+          <a :href="archiveURL(repoRef, gitRef, 'zip')" download :aria-label="`Download ${gitRef} as a zip`">zip</a>
+          <a :href="archiveURL(repoRef, gitRef, 'tar.gz')" download :aria-label="`Download ${gitRef} as a tar.gz`">tar.gz</a>
+        </span>
       </div>
     </template>
 

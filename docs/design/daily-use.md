@@ -118,4 +118,17 @@ bytes are in the blob store.
 In the SPA, a new release with files is a draft until they've all arrived,
 so no workflow or webhook sees it without them.
 
-Not built: notifications for releases, download counts, source archives.
+Not built: notifications for releases, download counts.
+
+## 4. Source archives
+
+`GET /repos/{owner}/{repo}/archive?ref=v1.2&format=zip` (or `tar.gz`, the
+default) sends a ref's files in one directory, `site-1.2/`. gitdb makes the
+archive as it's sent, so Hagane stores nothing. Whoever reads the code
+(`repo.contents.read`) can download it.
+
+- Its length isn't known beforehand. If the stream breaks, Hagane drops the
+  connection, so the download fails rather than looking whole.
+- Submodules' files aren't in it, and a file kept in Git LFS is its pointer.
+- The code page and each published release link to both formats, and release
+  webhooks have them as `tarball_url` and `zipball_url`.

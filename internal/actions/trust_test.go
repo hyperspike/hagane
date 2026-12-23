@@ -25,6 +25,12 @@ func TestTrust(t *testing.T) {
 		{"an agent's pull request", "pull_request", false, agent, Decision{"agent", "agent", FromDefault, false}},
 		{"an agent's fork", "pull_request", true, agent, Decision{"agent", "agent", FromDefault, false}},
 		{"an agent's pull_request_target", "pull_request_target", true, agent, Decision{"agent", "agent", FromDefault, false}},
+		{"anyone's issue", "issues", false, person, Decision{"default", "standard", FromDefault, false}},
+		{"anyone's comment", "issue_comment", false, person, Decision{"default", "standard", FromDefault, false}},
+		{"another run", "workflow_run", false, person, Decision{"default", "standard", FromDefault, false}},
+		{"a dispatch", "repository_dispatch", false, writer, Decision{"default", "standard", FromDefault, false}},
+		{"an agent's comment", "issue_comment", false, agent, Decision{"agent", "agent", FromDefault, false}},
+		{"after an agent's run", "workflow_run", false, agent, Decision{"agent", "agent", FromDefault, false}},
 		{"a bot's push", "push", false, bot, Decision{"agent", "agent", FromDefault, false}},
 	} {
 		if got := Trust(c.event, c.fork, c.who); got != c.want {

@@ -2,7 +2,9 @@ package server
 
 import (
 	"archive/tar"
+	"archive/zip"
 	"bytes"
+	"compress/gzip"
 	"context"
 	"crypto/sha1" //nolint:gosec // fake commit ids, as git's
 	"encoding/base64"
@@ -19,6 +21,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"testing/iotest"
 	"time"
 	"unicode/utf8"
 
@@ -32,6 +35,8 @@ import (
 // conformance checker. It answers what the gitdb RPCs in Git's comment
 // would, not how they compute it.
 type FakeGit struct {
+	// ArchiveBreaks makes SourceArchive's stream fail partway.
+	ArchiveBreaks bool
 	mu     sync.Mutex
 	repos  map[string]*fakeRepo
 	nextID int64
@@ -762,6 +767,10 @@ func (g *FakeGit) RawBlob(_ context.Context, key RepoKey, ref, p string) (io.Rea
 
 // Archive is the commit's files as a tar archive, in path order.
 func (g *FakeGit) Archive(_ context.Context, key RepoKey, revision string) (io.ReadCloser, string, error) {
+	return g.archive(key, revision, "")
+}
+
+func (g *FakeGit) archive(key RepoKey, revision, prefix string) (io.ReadCloser, string, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	r, err := g.open(key.ID)
@@ -776,7 +785,7 @@ func (g *FakeGit) Archive(_ context.Context, key RepoKey, revision string) (io.R
 	tw := tar.NewWriter(&b)
 	for _, p := range slices.Sorted(maps.Keys(c.files)) {
 		data := c.files[p]
-		if err := tw.WriteHeader(&tar.Header{Name: p, Mode: 0o644, Size: int64(len(data)), ModTime: c.when,
+		if err := tw.WriteHeader(&tar.Header{Name: prefix + p, Mode: 0o644, Size: int64(len(data)), ModTime: c.when,
 			Typeflag: tar.TypeReg}); err != nil {
 			return nil, "", err
 		}
@@ -788,6 +797,36 @@ func (g *FakeGit) Archive(_ context.Context, key RepoKey, revision string) (io.R
 		return nil, "", err
 	}
 	return io.NopCloser(&b), c.id, nil
+}
+
+// SourceArchive is Archive, gzipped or as a zip.
+func (g *FakeGit) SourceArchive(_ context.Context, key RepoKey, revision string, format ArchiveFormat, prefix string) (io.ReadCloser, error) {
+	rc, _, err := g.archive(key, revision, prefix)
+	if err != nil {
+		return nil, err
+	}
+	var b bytes.Buffer
+	if format == ArchiveZip {
+		tr, zw := tar.NewReader(rc), zip.NewWriter(&b)
+		for h, err := tr.Next(); err == nil; h, err = tr.Next() {
+			w, err := zw.Create(h.Name)
+			if err != nil {
+				return nil, err
+			}
+			if _, err := io.Copy(w, tr); err != nil {
+				return nil, err
+			}
+		}
+		err = zw.Close()
+	} else {
+		zw := gzip.NewWriter(&b)
+		_, err = io.Copy(zw, rc)
+		err = errors.Join(err, zw.Close())
+	}
+	if g.ArchiveBreaks {
+		return io.NopCloser(io.MultiReader(bytes.NewReader(b.Bytes()[:10]), iotest.ErrReader(errors.New("gitdb went away")))), nil
+	}
+	return io.NopCloser(&b), err
 }
 
 // Grep searches the commit's files with Go's regexp, close enough to

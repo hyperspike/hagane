@@ -369,9 +369,23 @@ func (g *Git) RawBlob(ctx context.Context, k server.RepoKey, ref, p string) (io.
 // Archive streams revision's tree as a tar archive. The first message,
 // which names the commit, is read before returning.
 func (g *Git) Archive(ctx context.Context, k server.RepoKey, revision string) (io.ReadCloser, string, error) {
+	return g.archive(ctx, k, revision, gitv1.ArchiveFormat_ARCHIVE_FORMAT_TAR, "")
+}
+
+// SourceArchive streams revision's files in format, each path after prefix.
+func (g *Git) SourceArchive(ctx context.Context, k server.RepoKey, revision string, format server.ArchiveFormat, prefix string) (io.ReadCloser, error) {
+	f := gitv1.ArchiveFormat_ARCHIVE_FORMAT_TAR_GZ
+	if format == server.ArchiveZip {
+		f = gitv1.ArchiveFormat_ARCHIVE_FORMAT_ZIP
+	}
+	rc, _, err := g.archive(ctx, k, revision, f, prefix)
+	return rc, err
+}
+
+func (g *Git) archive(ctx context.Context, k server.RepoKey, revision string, format gitv1.ArchiveFormat, prefix string) (io.ReadCloser, string, error) {
 	ctx, cancel := context.WithCancel(ctx)
 	stream, err := g.c.Archive.GetArchive(as(ctx), &gitv1.GetArchiveRequest{Header: read(k), Revision: revision,
-		Format: gitv1.ArchiveFormat_ARCHIVE_FORMAT_TAR})
+		Format: format, Prefix: prefix})
 	if err != nil {
 		cancel()
 		return nil, "", statusError(err)

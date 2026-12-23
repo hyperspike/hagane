@@ -1282,6 +1282,7 @@ type WorkflowRun struct {
 	PolicyApproval    bool
 	AgentGrants       []string
 	AgentOidc         bool
+	Chain             int16
 }
 
 type WorkflowSchedule struct {

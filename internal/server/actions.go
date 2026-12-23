@@ -101,7 +101,12 @@ type trigger struct {
 	// workflow is the only workflow a schedule or a dispatch runs; nonce
 	// tells its runs apart (the fire time, the dispatch's event).
 	workflow, nonce string
-	payload         map[string]any // github.event, when not a pull request's
+	// names are the workflow a workflow_run is about, chain how deep the
+	// run it triggers is, and filterRef the branch its branches: match.
+	names     []string
+	chain     int
+	filterRef string
+	payload   map[string]any // github.event, when not a pull request's
 }
 
 func (s *Server) triggerEvent(ctx context.Context, svc *actions.Service, ev db.ActionsEventsRow) error {
@@ -111,11 +116,16 @@ func (s *Server) triggerEvent(ctx context.Context, svc *actions.Service, ev db.A
 	if ev.Type == "merge_group.checks_requested" {
 		return s.triggerMergeGroup(ctx, svc, ev) // Hagane's, for those who queued
 	}
+	if strings.HasPrefix(ev.Type, "workflow_run.") {
+		return s.triggerWorkflowRun(ctx, svc, ev) // for whoever that run was for
+	}
 	if ev.ActorID == uuid.Nil {
 		return nil // Hagane itself, for no one: nothing runs
 	}
 	var ts []trigger
 	switch ev.Type {
+	case "repository.dispatched":
+		return s.triggerDispatch(ctx, svc, ev)
 	case "push.created", "push.updated":
 		var p struct{ Ref, Before, After string }
 		if err := json.Unmarshal(ev.Payload, &p); err != nil || p.After == "" {
@@ -165,6 +175,9 @@ func (s *Server) triggerEvent(ctx context.Context, svc *actions.Service, ev db.A
 		ts = []trigger{{event: "workflow_dispatch", ref: p.Ref, sha: p.Sha, workflow: p.Workflow,
 			nonce: strconv.FormatInt(ev.Seq, 10), payload: map[string]any{"inputs": p.Inputs, "ref": p.Ref, "workflow": p.Workflow}}}
 	default:
+		if strings.HasPrefix(ev.Type, "issue.") || strings.HasPrefix(ev.Type, "issue_comment.") {
+			return s.triggerIssue(ctx, svc, ev)
+		}
 		return nil
 	}
 	key := RepoKey{ID: ev.RepoID.String(), GitdbID: ev.GitdbID}
@@ -384,7 +397,11 @@ func (s *Server) triggerRuns(ctx context.Context, svc *actions.Service, ev db.Ac
 			approval = pol.NeedsApproval(files, known, tier)
 		}
 	}
-	planned, err := actions.PlanGranted(wfs, actions.Event{Name: t.event, Action: t.action, Types: t.types, Ref: matchRef, Git: gh,
+	filterRef := matchRef
+	if t.filterRef != "" {
+		filterRef = t.filterRef
+	}
+	planned, err := actions.PlanGranted(wfs, actions.Event{Name: t.event, Action: t.action, Types: t.types, Workflows: t.names, Ref: filterRef, Git: gh,
 		Changed: changed}, d.Class, d.Trust, grants)
 	if err != nil {
 		return err
@@ -404,7 +421,7 @@ func (s *Server) triggerRuns(ctx context.Context, svc *actions.Service, ev db.Ac
 		}
 		run := actions.Run{Repo: ev.RepoID, Workflow: p.Workflow, Name: p.Name, Event: t.event, Ref: ref, Sha: sha,
 			Source: src, Actor: &ev.ActorID, Trust: d.Trust, Jobs: p.Jobs, Concurrency: p.Concurrency, Payload: gh.Event,
-			Approval: approval, Grants: grants.Perms(), OIDC: grants.OIDC,
+			Approval: approval, Grants: grants.Perms(), OIDC: grants.OIDC, Chain: t.chain,
 			TriggerKey: strings.Join([]string{t.event, t.action, strconv.FormatInt(t.number, 10), t.ref, t.sha, p.Workflow, t.nonce}, ":")}
 		if ev.ActorID == uuid.Nil {
 			run.Actor = nil

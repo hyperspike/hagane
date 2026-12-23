@@ -64,6 +64,8 @@ type Git interface {
 	// ArchiveService), and says which commit it resolved to. The graph
 	// builder reads trees this way.
 	Archive(ctx context.Context, repo RepoKey, revision string) (r io.ReadCloser, commit string, err error)
+	// SourceArchive streams revision's files in format, each path after prefix.
+	SourceArchive(ctx context.Context, repo RepoKey, revision string, format ArchiveFormat, prefix string) (io.ReadCloser, error)
 
 	// Repos and refs:
 	//

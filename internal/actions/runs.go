@@ -42,7 +42,12 @@ type Run struct {
 	Grants   []string
 	OIDC     bool
 	Jobs     []Job
+	// Chain is how many workflow_run triggers led to it, at most MaxChain.
+	Chain int
 }
+
+// MaxChain is how deep workflow_run triggers go, as on GitHub.
+const MaxChain = 3
 
 // Job is one job of a run, as the single-job workflow a runner is given.
 type Job struct {
@@ -97,6 +102,11 @@ func (s *Service) Enqueue(ctx context.Context, r Run) (id, number int64, err err
 		if err := q.ActionsRunPolicy(ctx, db.ActionsRunPolicyParams{Run: run.ID, Approval: r.Approval, Grants: append([]string{}, r.Grants...),
 			Oidc: r.OIDC}); err != nil {
 			return 0, 0, fmt.Errorf("actions: a run's policy: %w", err)
+		}
+	}
+	if r.Chain > 0 {
+		if err := q.ActionsRunChain(ctx, db.ActionsRunChainParams{Run: run.ID, Chain: int32(r.Chain)}); err != nil {
+			return 0, 0, fmt.Errorf("actions: a run's chain: %w", err)
 		}
 	}
 	if len(r.Payload) > 0 {

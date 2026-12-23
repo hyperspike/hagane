@@ -2923,6 +2923,70 @@
     }
   },
   {
+    "name": "dispatch_repository",
+    "title": "Run the workflows for an outside event",
+    "description": "Run the workflows for an outside event. Runs the default branch's `on: repository_dispatch` workflows, those\nwhose `types` have `event_type` (or that name none), shortly after and\nfor the caller (an agent's with agent trust). They get\n`client_payload` as `github.event.client_payload`. It's GitHub's\ncreate-a-repository-dispatch-event call. Whoever reads the repo's\nActions can read the payload: put no secrets in it.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "properties": {
+            "client_payload": {
+              "description": "Anything the workflows need, up to 32 KiB of JSON.",
+              "type": "object"
+            },
+            "event_type": {
+              "description": "What happened, for a workflow's `types`.",
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [
+            "event_type"
+          ],
+          "type": "object"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "body",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "dispatchRepository",
+      "method": "POST",
+      "path": "/repos/{owner}/{repo}/dispatches"
+    }
+  },
+  {
     "name": "dispatch_workflow",
     "title": "Run a workflow by hand",
     "description": "Run a workflow by hand. Its on.workflow_dispatch, at ref as it is now: the run is made shortly\nafter, by the trigger worker, for the caller (an agent's runs as the\ndefault branch, with agent trust). Inputs are checked against the\nworkflow's as GitHub does: 400 for an unknown or missing one, or a\nvalue its type doesn't take, or a workflow with no workflow_dispatch;\n409 when the workflow is disabled.",
@@ -3669,6 +3733,80 @@
       "id": "getApproval",
       "method": "GET",
       "path": "/approvals/{approval_id}"
+    }
+  },
+  {
+    "name": "get_archive",
+    "title": "Download the source at a ref",
+    "description": "Download the source at a ref. The files of a branch, tag or commit as a tar.gz or zip archive, made\nas it's sent, in one directory named after the repo and the ref\n(`site-1.2/` for the tag `v1.2`). It holds no history, no submodules'\nfiles, and the pointers of files kept in Git LFS. A stream that breaks\nends without the end of the archive: check the download finished.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "format": {
+          "default": "tar.gz",
+          "enum": [
+            "tar.gz",
+            "zip"
+          ],
+          "type": "string"
+        },
+        "if_none_match": {
+          "description": "An `ETag` from an earlier read; 304 when it still holds.",
+          "type": "string"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "ref": {
+          "description": "A branch or tag name, a full ref name or a full commit id; empty is the default branch.",
+          "maxLength": 255,
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "format": {
+          "in": "query",
+          "name": "format"
+        },
+        "if_none_match": {
+          "in": "header",
+          "name": "If-None-Match"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "ref": {
+          "in": "query",
+          "name": "ref"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "getArchive",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/archive"
     }
   },
   {

@@ -353,6 +353,15 @@ DispatchWorkflow:
       maxProperties: 25
       additionalProperties: {type: string, maxLength: 65535}
       description: Its workflow_dispatch inputs; booleans as true or false.
+DispatchRepository:
+  type: object
+  required: [event_type]
+  properties:
+    event_type: {type: string, minLength: 1, maxLength: 100, description: "What happened, for a workflow's `types`."}
+    client_payload:
+      type: object
+      additionalProperties: true
+      description: Anything the workflows need, up to 32 KiB of JSON.
 ActionsPolicy:
   type: object
   description: |

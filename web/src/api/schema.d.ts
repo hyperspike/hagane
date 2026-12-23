@@ -3487,6 +3487,35 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/repos/{owner}/{repo}/dispatches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run the workflows for an outside event
+         * @description Runs the default branch's `on: repository_dispatch` workflows, those
+         *     whose `types` have `event_type` (or that name none), shortly after and
+         *     for the caller (an agent's with agent trust). They get
+         *     `client_payload` as `github.event.client_payload`. It's GitHub's
+         *     create-a-repository-dispatch-event call. Whoever reads the repo's
+         *     Actions can read the payload: put no secrets in it.
+         */
+        post: operations["dispatchRepository"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/repos/{owner}/{repo}/actions/workflows/{workflow}/dispatches": {
         parameters: {
             query?: never;
@@ -5719,6 +5748,34 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/repos/{owner}/{repo}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Download the source at a ref
+         * @description The files of a branch, tag or commit as a tar.gz or zip archive, made
+         *     as it's sent, in one directory named after the repo and the ref
+         *     (`site-1.2/` for the tag `v1.2`). It holds no history, no submodules'
+         *     files, and the pointers of files kept in Git LFS. A stream that breaks
+         *     ends without the end of the archive: check the download finished.
+         */
+        get: operations["getArchive"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/repos/{owner}/{repo}/raw": {
         parameters: {
             query?: never;
@@ -7839,6 +7896,14 @@ export interface components {
             /** @description Its workflow_dispatch inputs; booleans as true or false. */
             inputs?: {
                 [key: string]: string;
+            };
+        };
+        DispatchRepository: {
+            /** @description What happened, for a workflow's `types`. */
+            event_type: string;
+            /** @description Anything the workflows need, up to 32 KiB of JSON. */
+            client_payload?: {
+                [key: string]: unknown;
             };
         };
         /**
@@ -18538,6 +18603,36 @@ export interface operations {
             default: components["responses"]["ErrorResponse"];
         };
     };
+    dispatchRepository: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DispatchRepository"];
+            };
+        };
+        responses: {
+            /** @description Dispatched. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
     dispatchWorkflow: {
         parameters: {
             query?: never;
@@ -21960,6 +22055,43 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RenderedFile"];
+                };
+            };
+            304: components["responses"]["NotModifiedResponse"];
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getArchive: {
+        parameters: {
+            query?: {
+                /** @description A branch or tag name, a full ref name or a full commit id; empty is the default branch. */
+                ref?: components["parameters"]["RefParam"];
+                format?: "tar.gz" | "zip";
+            };
+            header?: {
+                /** @description An `ETag` from an earlier read; 304 when it still holds. */
+                "If-None-Match"?: components["parameters"]["IfNoneMatchParam"];
+            };
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The archive. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
                 };
             };
             304: components["responses"]["NotModifiedResponse"];

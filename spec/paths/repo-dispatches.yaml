@@ -1,0 +1,29 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+post:
+  operationId: dispatchRepository
+  summary: Run the workflows for an outside event
+  description: |
+    Runs the default branch's `on: repository_dispatch` workflows, those
+    whose `types` have `event_type` (or that name none), shortly after and
+    for the caller (an agent's with agent trust). They get
+    `client_payload` as `github.event.client_payload`. It's GitHub's
+    create-a-repository-dispatch-event call. Whoever reads the repo's
+    Actions can read the payload: put no secrets in it.
+  tags: [actions]
+  x-permission: repo.actions.write
+  x-surface: both
+  x-agent: allow
+  x-audit: {event: repository.dispatched}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/DispatchRepository'}
+  responses:
+    '204': {description: Dispatched.}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

@@ -36,6 +36,10 @@ export const fileActionLink = (name: "new-file" | "upload-files" | "edit-file" |
   params: { owner: r.owner, repo: r.repo, ref, path: segs(path) },
 });
 
+/** The source at a ref, as an archive: a download, from the UI API. */
+export const archiveURL = (r: RepoRef, ref: string, format: "zip" | "tar.gz"): string =>
+  `/api/ui/repos/${encodeURIComponent(r.owner)}/${encodeURIComponent(r.repo)}/archive?${new URLSearchParams({ ref, format })}`;
+
 export const historyLink = (r: RepoRef, ref: string, path = ""): RouteLocationRaw => ({
   name: "commits",
   params: { owner: r.owner, repo: r.repo, ref, path: segs(path) },

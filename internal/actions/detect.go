@@ -40,7 +40,8 @@ type Workflow struct {
 // Event is what happened, for matching workflows' on: against.
 type Event struct {
 	// Name is the GitHub event: push, pull_request, pull_request_target,
-	// merge_group or release.
+	// merge_group, release, issues, issue_comment, workflow_run or
+	// repository_dispatch.
 	Name string
 	// Action is a pull_request's (opened, synchronize, reopened) or a
 	// merge_group's (checks_requested), or a release's (published).
@@ -48,8 +49,11 @@ type Event struct {
 	// Types are the other types: names the event answers to: a release
 	// published is GitHub's created and released, or prereleased, too.
 	Types []string
+	// Workflows are a workflow_run's: the finished (or started) run's
+	// workflow, by the names workflows: may give it.
+	Workflows []string
 	// Ref is the full ref: a push's, or a pull request's or merge group's
-	// base branch.
+	// base branch, or the branch a workflow_run's run was for.
 	Ref string
 	// Changed lists the paths the push or pull request changes; ok false
 	// when that isn't known (a new branch, a diff too large), when paths
@@ -84,12 +88,16 @@ func PlanGranted(wfs []Workflow, ev Event, class, trust string, g Grants) ([]Pla
 	for _, wf := range wfs {
 		w, err := jobparser.ReadWorkflow(wf.Content)
 		if err != nil {
-			out = append(out, Planned{Workflow: wf.Path, Name: wf.Path, Err: err})
+			if !OnDefault(ev.Name) {
+				out = append(out, Planned{Workflow: wf.Path, Name: wf.Path, Err: err})
+			}
 			continue
 		}
 		events, err := jobparser.ParseRawOn(&w.RawOn)
 		if err != nil {
-			out = append(out, Planned{Workflow: wf.Path, Name: workflowName(w.Name, wf.Path), Err: err})
+			if !OnDefault(ev.Name) {
+				out = append(out, Planned{Workflow: wf.Path, Name: workflowName(w.Name, wf.Path), Err: err})
+			}
 			continue
 		}
 		matched := wf.Required
@@ -303,10 +311,54 @@ func matches(e *jobparser.Event, ev Event) (bool, error) {
 	case "release":
 		types := acts["types"]
 		return len(types) == 0 || slices.ContainsFunc(types, func(t string) bool { return t == ev.Action || slices.Contains(ev.Types, t) }), nil
+	case "issues", "issue_comment", "repository_dispatch":
+		types := acts["types"]
+		return len(types) == 0 || slices.Contains(types, ev.Action), nil
+	case "workflow_run":
+		// workflows: is required, as on GitHub: without it a workflow would
+		// run for every run, its own included.
+		if types := acts["types"]; len(types) > 0 && !slices.Contains(types, ev.Action) {
+			return false, nil
+		}
+		if !slices.ContainsFunc(acts["workflows"], func(w string) bool { return slices.Contains(ev.Workflows, w) }) {
+			return false, nil
+		}
+		return refFilter(acts, "branches", branch), nil
 	default:
 		return false, nil
 	}
 	return pathFilter(acts, ev)
+}
+
+// OnDefault says event runs the default branch's workflows, at its tip,
+// for something that isn't a change to the repo's code. A workflow that
+// doesn't parse makes no failed run for one: the push that broke it did,
+// and there may be many of these.
+func OnDefault(event string) bool {
+	switch event {
+	case "issues", "issue_comment", "workflow_run", "repository_dispatch":
+		return true
+	}
+	return false
+}
+
+// Listens are the events the workflows that parse run on.
+func Listens(wfs []Workflow) map[string]bool {
+	out := map[string]bool{}
+	for _, wf := range wfs {
+		w, err := jobparser.ReadWorkflow(wf.Content)
+		if err != nil {
+			continue
+		}
+		events, err := jobparser.ParseRawOn(&w.RawOn)
+		if err != nil {
+			continue
+		}
+		for _, e := range events {
+			out[e.Name] = true
+		}
+	}
+	return out
 }
 
 // refFilter applies a kind's include and -ignore filters to name.

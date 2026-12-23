@@ -2778,6 +2778,24 @@ func (e ListOrgRepositoriesParamsState) Valid() bool {
 	}
 }
 
+// Defines values for GetArchiveParamsFormat.
+const (
+	TarGz GetArchiveParamsFormat = "tar.gz"
+	Zip   GetArchiveParamsFormat = "zip"
+)
+
+// Valid indicates whether the value is a known member of the GetArchiveParamsFormat enum.
+func (e GetArchiveParamsFormat) Valid() bool {
+	switch e {
+	case TarGz:
+		return true
+	case Zip:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ListBranchesParamsState.
 const (
 	ListBranchesParamsStateActive  ListBranchesParamsState = "active"
@@ -4831,6 +4849,15 @@ type DeployKeyList struct {
 // DismissPullReview defines model for DismissPullReview.
 type DismissPullReview struct {
 	Message string `json:"message"`
+}
+
+// DispatchRepository defines model for DispatchRepository.
+type DispatchRepository struct {
+	// ClientPayload Anything the workflows need, up to 32 KiB of JSON.
+	ClientPayload *map[string]any `json:"client_payload,omitempty"`
+
+	// EventType What happened, for a workflow's `types`.
+	EventType string `json:"event_type"`
 }
 
 // DispatchWorkflow defines model for DispatchWorkflow.
@@ -10028,6 +10055,19 @@ type ListRepoActivityParams struct {
 	Types *ActivityTypesParam `form:"types,omitempty" json:"types,omitempty"`
 }
 
+// GetArchiveParams defines parameters for GetArchive.
+type GetArchiveParams struct {
+	// Ref A branch or tag name, a full ref name or a full commit id; empty is the default branch.
+	Ref    *RefParam               `form:"ref,omitempty" json:"ref,omitempty"`
+	Format *GetArchiveParamsFormat `form:"format,omitempty" json:"format,omitempty"`
+
+	// IfNoneMatch An `ETag` from an earlier read; 304 when it still holds.
+	IfNoneMatch *IfNoneMatchParam `json:"If-None-Match,omitempty"`
+}
+
+// GetArchiveParamsFormat defines parameters for GetArchive.
+type GetArchiveParamsFormat string
+
 // CreateAttachmentParams defines parameters for CreateAttachment.
 type CreateAttachmentParams struct {
 	// Name The file's name.
@@ -11473,6 +11513,9 @@ type CommitFilesJSONRequestBody = CreateCommit
 
 // AddDeployKeyJSONRequestBody defines body for AddDeployKey for application/json ContentType.
 type AddDeployKeyJSONRequestBody = AddDeployKey
+
+// DispatchRepositoryJSONRequestBody defines body for DispatchRepository for application/json ContentType.
+type DispatchRepositoryJSONRequestBody = DispatchRepository
 
 // CreateForkJSONRequestBody defines body for CreateFork for application/json ContentType.
 type CreateForkJSONRequestBody = CreateFork
@@ -13907,6 +13950,17 @@ type ClientInterface interface {
 	// Corresponds with GET /repos/{owner}/{repo}/activity (the `ListRepoActivity` operationId).
 	ListRepoActivity(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListRepoActivityParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetArchive Download the source at a ref
+	//
+	// The files of a branch, tag or commit as a tar.gz or zip archive, made
+	// as it's sent, in one directory named after the repo and the ref
+	// (`site-1.2/` for the tag `v1.2`). It holds no history, no submodules'
+	// files, and the pointers of files kept in Git LFS. A stream that breaks
+	// ends without the end of the archive: check the download finished.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/archive (the `GetArchive` operationId).
+	GetArchive(ctx context.Context, owner OwnerParam, repo RepoParam, params *GetArchiveParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// GetAttachmentLimits Get what may be attached
 	//
 	// Corresponds with GET /repos/{owner}/{repo}/attachments (the `GetAttachmentLimits` operationId).
@@ -14152,6 +14206,34 @@ type ClientInterface interface {
 	//
 	// Corresponds with DELETE /repos/{owner}/{repo}/deploy-keys/{key_id} (the `DeleteDeployKey` operationId).
 	DeleteDeployKey(ctx context.Context, owner OwnerParam, repo RepoParam, keyId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DispatchRepositoryWithBody Run the workflows for an outside event
+	//
+	// Runs the default branch's `on: repository_dispatch` workflows, those
+	// whose `types` have `event_type` (or that name none), shortly after and
+	// for the caller (an agent's with agent trust). They get
+	// `client_payload` as `github.event.client_payload`. It's GitHub's
+	// create-a-repository-dispatch-event call. Whoever reads the repo's
+	// Actions can read the payload: put no secrets in it.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/dispatches (the `DispatchRepository` operationId).
+	DispatchRepositoryWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DispatchRepository Run the workflows for an outside event
+	//
+	// Runs the default branch's `on: repository_dispatch` workflows, those
+	// whose `types` have `event_type` (or that name none), shortly after and
+	// for the caller (an agent's with agent trust). They get
+	// `client_payload` as `github.event.client_payload`. It's GitHub's
+	// create-a-repository-dispatch-event call. Whoever reads the repo's
+	// Actions can read the payload: put no secrets in it.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/dispatches (the `DispatchRepository` operationId).
+	DispatchRepository(ctx context.Context, owner OwnerParam, repo RepoParam, body DispatchRepositoryJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListRepoEvents Read the repo's events
 	//
@@ -20842,6 +20924,27 @@ func (c *Client) ListRepoActivity(ctx context.Context, owner OwnerParam, repo Re
 	return c.Client.Do(req)
 }
 
+// GetArchive Download the source at a ref
+//
+// The files of a branch, tag or commit as a tar.gz or zip archive, made
+// as it's sent, in one directory named after the repo and the ref
+// (`site-1.2/` for the tag `v1.2`). It holds no history, no submodules'
+// files, and the pointers of files kept in Git LFS. A stream that breaks
+// ends without the end of the archive: check the download finished.
+//
+// Corresponds with GET /repos/{owner}/{repo}/archive (the `GetArchive` operationId).
+func (c *Client) GetArchive(ctx context.Context, owner OwnerParam, repo RepoParam, params *GetArchiveParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetArchiveRequest(c.Server, owner, repo, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // GetAttachmentLimits Get what may be attached
 //
 // Corresponds with GET /repos/{owner}/{repo}/attachments (the `GetAttachmentLimits` operationId).
@@ -21368,6 +21471,54 @@ func (c *Client) AddDeployKey(ctx context.Context, owner OwnerParam, repo RepoPa
 // Corresponds with DELETE /repos/{owner}/{repo}/deploy-keys/{key_id} (the `DeleteDeployKey` operationId).
 func (c *Client) DeleteDeployKey(ctx context.Context, owner OwnerParam, repo RepoParam, keyId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewDeleteDeployKeyRequest(c.Server, owner, repo, keyId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DispatchRepositoryWithBody Run the workflows for an outside event
+//
+// Runs the default branch's `on: repository_dispatch` workflows, those
+// whose `types` have `event_type` (or that name none), shortly after and
+// for the caller (an agent's with agent trust). They get
+// `client_payload` as `github.event.client_payload`. It's GitHub's
+// create-a-repository-dispatch-event call. Whoever reads the repo's
+// Actions can read the payload: put no secrets in it.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /repos/{owner}/{repo}/dispatches (the `DispatchRepository` operationId).
+func (c *Client) DispatchRepositoryWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDispatchRepositoryRequestWithBody(c.Server, owner, repo, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DispatchRepository Run the workflows for an outside event
+//
+// Runs the default branch's `on: repository_dispatch` workflows, those
+// whose `types` have `event_type` (or that name none), shortly after and
+// for the caller (an agent's with agent trust). They get
+// `client_payload` as `github.event.client_payload`. It's GitHub's
+// create-a-repository-dispatch-event call. Whoever reads the repo's
+// Actions can read the payload: put no secrets in it.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /repos/{owner}/{repo}/dispatches (the `DispatchRepository` operationId).
+func (c *Client) DispatchRepository(ctx context.Context, owner OwnerParam, repo RepoParam, body DispatchRepositoryJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDispatchRepositoryRequest(c.Server, owner, repo, body)
 	if err != nil {
 		return nil, err
 	}
@@ -35828,6 +35979,101 @@ func NewListRepoActivityRequest(server string, owner OwnerParam, repo RepoParam,
 	return req, nil
 }
 
+// NewGetArchiveRequest constructs an http.Request for the GetArchive method
+func NewGetArchiveRequest(server string, owner OwnerParam, repo RepoParam, params *GetArchiveParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/archive"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Ref != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "ref", *params.Ref, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Format != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "format", *params.Format, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.IfNoneMatch != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "If-None-Match", *params.IfNoneMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("If-None-Match", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
 // NewGetAttachmentLimitsRequest constructs an http.Request for the GetAttachmentLimits method
 func NewGetAttachmentLimitsRequest(server string, owner OwnerParam, repo RepoParam) (*http.Request, error) {
 	var err error
@@ -37530,6 +37776,60 @@ func NewDeleteDeployKeyRequest(server string, owner OwnerParam, repo RepoParam, 
 	if err != nil {
 		return nil, err
 	}
+
+	return req, nil
+}
+
+// NewDispatchRepositoryRequest calls the generic DispatchRepository builder with application/json body
+func NewDispatchRepositoryRequest(server string, owner OwnerParam, repo RepoParam, body DispatchRepositoryJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewDispatchRepositoryRequestWithBody(server, owner, repo, "application/json", bodyReader)
+}
+
+// NewDispatchRepositoryRequestWithBody constructs an http.Request for the DispatchRepository method, with any body, and a specified content type
+func NewDispatchRepositoryRequestWithBody(server string, owner OwnerParam, repo RepoParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/dispatches"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -51987,6 +52287,19 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /repos/{owner}/{repo}/activity (the `ListRepoActivity` operationId).
 	ListRepoActivityWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListRepoActivityParams, reqEditors ...RequestEditorFn) (*ListRepoActivityResponse, error)
 
+	// GetArchiveWithResponse Download the source at a ref
+	//
+	// The files of a branch, tag or commit as a tar.gz or zip archive, made
+	// as it's sent, in one directory named after the repo and the ref
+	// (`site-1.2/` for the tag `v1.2`). It holds no history, no submodules'
+	// files, and the pointers of files kept in Git LFS. A stream that breaks
+	// ends without the end of the archive: check the download finished.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/archive (the `GetArchive` operationId).
+	GetArchiveWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *GetArchiveParams, reqEditors ...RequestEditorFn) (*GetArchiveResponse, error)
+
 	// GetAttachmentLimitsWithResponse Get what may be attached
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -52268,6 +52581,34 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with DELETE /repos/{owner}/{repo}/deploy-keys/{key_id} (the `DeleteDeployKey` operationId).
 	DeleteDeployKeyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, keyId openapi_types.UUID, reqEditors ...RequestEditorFn) (*DeleteDeployKeyResponse, error)
+
+	// DispatchRepositoryWithBodyWithResponse Run the workflows for an outside event
+	//
+	// Runs the default branch's `on: repository_dispatch` workflows, those
+	// whose `types` have `event_type` (or that name none), shortly after and
+	// for the caller (an agent's with agent trust). They get
+	// `client_payload` as `github.event.client_payload`. It's GitHub's
+	// create-a-repository-dispatch-event call. Whoever reads the repo's
+	// Actions can read the payload: put no secrets in it.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/dispatches (the `DispatchRepository` operationId).
+	DispatchRepositoryWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*DispatchRepositoryResponse, error)
+
+	// DispatchRepositoryWithResponse Run the workflows for an outside event
+	//
+	// Runs the default branch's `on: repository_dispatch` workflows, those
+	// whose `types` have `event_type` (or that name none), shortly after and
+	// for the caller (an agent's with agent trust). They get
+	// `client_payload` as `github.event.client_payload`. It's GitHub's
+	// create-a-repository-dispatch-event call. Whoever reads the repo's
+	// Actions can read the payload: put no secrets in it.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/dispatches (the `DispatchRepository` operationId).
+	DispatchRepositoryWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, body DispatchRepositoryJSONRequestBody, reqEditors ...RequestEditorFn) (*DispatchRepositoryResponse, error)
 
 	// ListRepoEventsWithResponse Read the repo's events
 	//
@@ -65759,6 +66100,76 @@ func (r ListRepoActivityResponse) ContentType() string {
 	return ""
 }
 
+// GetArchiveResponse200Headers the declared response headers of an HTTP 200 response for GetArchive
+type GetArchiveResponse200Headers struct {
+	CacheControl *string
+	ETag         *string
+}
+
+// GetArchiveResponse304Headers the declared response headers of an HTTP 304 response for GetArchive
+type GetArchiveResponse304Headers struct {
+	ETag *string
+}
+
+type GetArchiveResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *GetArchiveResponse200Headers
+	// Headers304 the parsed response headers for an HTTP 304 response
+	Headers304 *GetArchiveResponse304Headers
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r GetArchiveResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetArchiveResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetArchiveResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetArchiveResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetArchiveResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetArchiveResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetArchiveResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type GetAttachmentLimitsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -67317,6 +67728,68 @@ func (r DeleteDeployKeyResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r DeleteDeployKeyResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DispatchRepositoryResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r DispatchRepositoryResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DispatchRepositoryResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r DispatchRepositoryResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DispatchRepositoryResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DispatchRepositoryResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DispatchRepositoryResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DispatchRepositoryResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DispatchRepositoryResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -81928,6 +82401,25 @@ func (c *ClientWithResponses) ListRepoActivityWithResponse(ctx context.Context, 
 	return ParseListRepoActivityResponse(rsp)
 }
 
+// GetArchiveWithResponse Download the source at a ref
+//
+// The files of a branch, tag or commit as a tar.gz or zip archive, made
+// as it's sent, in one directory named after the repo and the ref
+// (`site-1.2/` for the tag `v1.2`). It holds no history, no submodules'
+// files, and the pointers of files kept in Git LFS. A stream that breaks
+// ends without the end of the archive: check the download finished.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/archive (the `GetArchive` operationId).
+func (c *ClientWithResponses) GetArchiveWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *GetArchiveParams, reqEditors ...RequestEditorFn) (*GetArchiveResponse, error) {
+	rsp, err := c.GetArchive(ctx, owner, repo, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetArchiveResponse(rsp)
+}
+
 // GetAttachmentLimitsWithResponse Get what may be attached
 //
 // Returns a wrapper object for the known response body format(s).
@@ -82382,6 +82874,46 @@ func (c *ClientWithResponses) DeleteDeployKeyWithResponse(ctx context.Context, o
 		return nil, err
 	}
 	return ParseDeleteDeployKeyResponse(rsp)
+}
+
+// DispatchRepositoryWithBodyWithResponse Run the workflows for an outside event
+//
+// Runs the default branch's `on: repository_dispatch` workflows, those
+// whose `types` have `event_type` (or that name none), shortly after and
+// for the caller (an agent's with agent trust). They get
+// `client_payload` as `github.event.client_payload`. It's GitHub's
+// create-a-repository-dispatch-event call. Whoever reads the repo's
+// Actions can read the payload: put no secrets in it.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/dispatches (the `DispatchRepository` operationId).
+func (c *ClientWithResponses) DispatchRepositoryWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*DispatchRepositoryResponse, error) {
+	rsp, err := c.DispatchRepositoryWithBody(ctx, owner, repo, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDispatchRepositoryResponse(rsp)
+}
+
+// DispatchRepositoryWithResponse Run the workflows for an outside event
+//
+// Runs the default branch's `on: repository_dispatch` workflows, those
+// whose `types` have `event_type` (or that name none), shortly after and
+// for the caller (an agent's with agent trust). They get
+// `client_payload` as `github.event.client_payload`. It's GitHub's
+// create-a-repository-dispatch-event call. Whoever reads the repo's
+// Actions can read the payload: put no secrets in it.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/dispatches (the `DispatchRepository` operationId).
+func (c *ClientWithResponses) DispatchRepositoryWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, body DispatchRepositoryJSONRequestBody, reqEditors ...RequestEditorFn) (*DispatchRepositoryResponse, error) {
+	rsp, err := c.DispatchRepository(ctx, owner, repo, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDispatchRepositoryResponse(rsp)
 }
 
 // ListRepoEventsWithResponse Read the repo's events
@@ -94568,6 +95100,79 @@ func ParseListRepoActivityResponse(rsp *http.Response) (*ListRepoActivityRespons
 	return response, nil
 }
 
+// ParseGetArchiveResponse parses an HTTP response from a GetArchiveWithResponse call
+func ParseGetArchiveResponse(rsp *http.Response) (*GetArchiveResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetArchiveResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 304:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers GetArchiveResponse200Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 304:
+		var headers GetArchiveResponse304Headers
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		response.Headers304 = &headers
+	}
+
+	return response, nil
+}
+
 // ParseGetAttachmentLimitsResponse parses an HTTP response from a GetAttachmentLimitsWithResponse call
 func ParseGetAttachmentLimitsResponse(rsp *http.Response) (*GetAttachmentLimitsResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -95897,6 +96502,56 @@ func ParseDeleteDeployKeyResponse(rsp *http.Response) (*DeleteDeployKeyResponse,
 			return nil, err
 		}
 		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDispatchRepositoryResponse parses an HTTP response from a DispatchRepositoryWithResponse call
+func ParseDispatchRepositoryResponse(rsp *http.Response) (*DispatchRepositoryResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DispatchRepositoryResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest ErrorResponse

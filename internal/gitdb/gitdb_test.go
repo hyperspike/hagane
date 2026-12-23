@@ -2,7 +2,9 @@ package gitdb_test
 
 import (
 	"archive/tar"
+	"archive/zip"
 	"bytes"
+	"compress/gzip"
 	"context"
 	"errors"
 	"fmt"
@@ -235,6 +237,43 @@ func TestPages(t *testing.T) {
 		_ = rc.Close()
 		if !strings.Contains(found["cmd/site/main.go"], "fmt.Println(1)") {
 			t.Errorf("archive files: %v", found)
+		}
+	}
+
+	// And as people download it, in one directory.
+	for _, format := range []server.ArchiveFormat{server.ArchiveTarGz, server.ArchiveZip} {
+		rc, err := a.SourceArchive(ctx, k, second, format, "site-1/")
+		if err != nil {
+			t.Errorf("%s: %v", format, err)
+			continue
+		}
+		b, err := io.ReadAll(rc)
+		_ = rc.Close()
+		names := []string{}
+		if format == server.ArchiveZip {
+			zr, zerr := zip.NewReader(bytes.NewReader(b), int64(len(b)))
+			if zerr != nil {
+				t.Fatal(err, zerr)
+			}
+			for _, f := range zr.File {
+				names = append(names, f.Name)
+			}
+		} else {
+			gz, zerr := gzip.NewReader(bytes.NewReader(b))
+			if zerr != nil {
+				t.Fatal(err, zerr)
+			}
+			tr := tar.NewReader(gz)
+			for {
+				h, terr := tr.Next()
+				if terr != nil {
+					break
+				}
+				names = append(names, h.Name)
+			}
+		}
+		if err != nil || !slices.Contains(names, "site-1/cmd/site/main.go") {
+			t.Errorf("%s: %v %v", format, names, err)
 		}
 	}
 

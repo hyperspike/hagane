@@ -33,7 +33,7 @@ type Decision struct {
 }
 
 // Trust is the trust table: event is push, pull_request,
-// pull_request_target or merge_group; fork says a pull request's head is in another repo.
+// pull_request_target, merge_group or one of OnDefault's; fork says a pull request's head is in another repo.
 //
 // A bot's or agent's run always reads the default branch's workflows,
 // never what it pushed, gets no secrets and only reads, and runs only on
@@ -43,7 +43,7 @@ func Trust(event string, fork bool, a Actor) Decision {
 	switch {
 	case a.Kind == "bot" || a.Kind == "agent":
 		return Decision{Trust: "agent", Class: "agent", From: FromDefault}
-	case event == "pull_request_target":
+	case event == "pull_request_target" || OnDefault(event):
 		return Decision{Trust: "default", Class: "standard", From: FromDefault}
 	case event == "pull_request" && fork && (a.Writes || a.Trusted):
 		return Decision{Trust: "fork", Class: "standard", From: FromHead}

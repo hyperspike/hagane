@@ -7,12 +7,13 @@ import Avatar from "@/components/Avatar.vue";
 import Icon from "@/components/Icon.vue";
 import RelTime from "@/components/RelTime.vue";
 import SafeHtml from "@/components/SafeHtml.vue";
-import { bytes, plural, shortSha } from "@/lib/format";
-import { commitLink, ownerLink, releaseLink, treeLink, type RepoRef } from "@/lib/links";
+import { bytes, shortSha } from "@/lib/format";
+import { archiveURL, commitLink, ownerLink, releaseLink, treeLink, type RepoRef } from "@/lib/links";
 import { assetURL } from "@/lib/release";
 
 const props = defineProps<{ repo: RepoRef; release: Release; heading: "h1" | "h2" }>();
 const r = computed(() => props.release);
+const archives = ["zip", "tar.gz"] as const;
 </script>
 
 <template>
@@ -40,8 +41,8 @@ const r = computed(() => props.release);
     </header>
     <SafeHtml v-if="r.body_html" :html="r.body_html" class="notes" />
     <p v-else class="notes secondary">No notes.</p>
-    <section v-if="r.assets.length" class="files" :aria-label="plural(r.assets.length, 'file')">
-      <component :is="heading === 'h1' ? 'h2' : 'h3'" class="files-h small">{{ plural(r.assets.length, "file") }}</component>
+    <section v-if="r.assets.length || !r.draft" class="files" aria-label="Downloads">
+      <component :is="heading === 'h1' ? 'h2' : 'h3'" class="files-h small">Downloads</component>
       <ul>
         <li v-for="a in r.assets" :key="a.id">
           <Icon name="package" class="secondary" />
@@ -50,6 +51,12 @@ const r = computed(() => props.release);
           <span class="mono small muted sum hide-mobile" :title="`SHA-256: ${a.sha256}`">sha256:{{ a.sha256.slice(0, 12) }}…</span>
           <span class="small secondary size">{{ bytes(a.size) }}</span>
         </li>
+        <template v-if="!r.draft">
+          <li v-for="f in archives" :key="f">
+            <Icon name="file-zip" class="secondary" />
+            <a :href="archiveURL(repo, `refs/tags/${r.tag}`, f)" download class="name">Source code ({{ f }})</a>
+          </li>
+        </template>
       </ul>
     </section>
   </article>

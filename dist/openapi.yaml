@@ -6679,6 +6679,44 @@ paths:
           $ref: '#/components/responses/NotFoundResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/dispatches:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+    post:
+      operationId: dispatchRepository
+      summary: Run the workflows for an outside event
+      description: |
+        Runs the default branch's `on: repository_dispatch` workflows, those
+        whose `types` have `event_type` (or that name none), shortly after and
+        for the caller (an agent's with agent trust). They get
+        `client_payload` as `github.event.client_payload`. It's GitHub's
+        create-a-repository-dispatch-event call. Whoever reads the repo's
+        Actions can read the payload: put no secrets in it.
+      tags:
+        - actions
+      x-permission: repo.actions.write
+      x-surface: both
+      x-agent: allow
+      x-audit:
+        event: repository.dispatched
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DispatchRepository'
+      responses:
+        '204':
+          description: Dispatched.
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /repos/{owner}/{repo}/actions/workflows/{workflow}/dispatches:
     parameters:
       - $ref: '#/components/parameters/OwnerParam'
@@ -10270,6 +10308,56 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/RenderedFile'
+        '304':
+          $ref: '#/components/responses/NotModifiedResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/archive:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+    get:
+      operationId: getArchive
+      summary: Download the source at a ref
+      description: |
+        The files of a branch, tag or commit as a tar.gz or zip archive, made
+        as it's sent, in one directory named after the repo and the ref
+        (`site-1.2/` for the tag `v1.2`). It holds no history, no submodules'
+        files, and the pointers of files kept in Git LFS. A stream that breaks
+        ends without the end of the archive: check the download finished.
+      tags:
+        - code
+      x-permission: repo.contents.read
+      x-surface: both
+      x-agent: allow
+      parameters:
+        - $ref: '#/components/parameters/RefParam'
+        - name: format
+          in: query
+          schema:
+            type: string
+            enum:
+              - tar.gz
+              - zip
+            default: tar.gz
+        - $ref: '#/components/parameters/IfNoneMatchParam'
+      responses:
+        '200':
+          description: The archive.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
         '304':
           $ref: '#/components/responses/NotModifiedResponse'
         '400':
@@ -15548,6 +15636,20 @@ components:
             type: string
             maxLength: 65535
           description: Its workflow_dispatch inputs; booleans as true or false.
+    DispatchRepository:
+      type: object
+      required:
+        - event_type
+      properties:
+        event_type:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: What happened, for a workflow's `types`.
+        client_payload:
+          type: object
+          additionalProperties: true
+          description: Anything the workflows need, up to 32 KiB of JSON.
     ActionsPolicy:
       type: object
       description: |

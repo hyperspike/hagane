@@ -451,6 +451,10 @@ func (t *translation) release(action string) ([]message, error) {
 		"prerelease": r.Prerelease, "created_at": optTime(r.CreatedAt), "published_at": optTime(r.PublishedAt), "author": t.person(r.Author),
 		"url": t.api("/releases/" + r.Id.String()), "html_url": t.web("/releases/tag/" + tag), "assets": assets,
 		"tarball_url": nil, "zipball_url": nil}
+	if !r.Draft {
+		src := t.api("/archive?ref=" + url.QueryEscape("refs/tags/"+r.Tag) + "&format=")
+		o["tarball_url"], o["zipball_url"] = src+"tar.gz", src+"zip"
+	}
 	if t.gitea && action == "edited" {
 		action = "updated"
 	}

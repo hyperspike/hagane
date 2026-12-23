@@ -920,6 +920,22 @@ func (q *Queries) ActionsHousekeep(ctx context.Context, arg ActionsHousekeepPara
 	return items, nil
 }
 
+const actionsIssue = `-- name: ActionsIssue :one
+SELECT coalesce(hagane_actions_issue($1::uuid, $2::bigint), 'null')::jsonb AS issue
+`
+
+type ActionsIssueParams struct {
+	Enterprise uuid.UUID
+	Seq        int64
+}
+
+func (q *Queries) ActionsIssue(ctx context.Context, arg ActionsIssueParams) ([]byte, error) {
+	row := q.db.QueryRow(ctx, actionsIssue, arg.Enterprise, arg.Seq)
+	var issue []byte
+	err := row.Scan(&issue)
+	return issue, err
+}
+
 const actionsJobConcurrency = `-- name: ActionsJobConcurrency :exec
 SELECT hagane_actions_job_concurrency($1::bigint, $2::text, $3::boolean, $4::timestamptz)
 `
@@ -1202,6 +1218,17 @@ func (q *Queries) ActionsRepoName(ctx context.Context, repo uuid.UUID) (string, 
 	return column_1, err
 }
 
+const actionsRepoPath = `-- name: ActionsRepoPath :one
+SELECT coalesce(hagane_actions_repo_path($1::uuid), '')::text
+`
+
+func (q *Queries) ActionsRepoPath(ctx context.Context, repo uuid.UUID) (string, error) {
+	row := q.db.QueryRow(ctx, actionsRepoPath, repo)
+	var column_1 string
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const actionsRequiredSource = `-- name: ActionsRequiredSource :many
 SELECT id::uuid AS id, gitdb_id::bigint AS gitdb_id FROM hagane_actions_required_source($1::uuid, $2::text, $3::text)
 `
@@ -1294,6 +1321,64 @@ func (q *Queries) ActionsRerun(ctx context.Context, arg ActionsRerunParams) (str
 	var result string
 	err := row.Scan(&result)
 	return result, err
+}
+
+const actionsRunCause = `-- name: ActionsRunCause :many
+SELECT actor_id::uuid AS actor_id, actor_kind::text AS actor_kind, trust::text AS trust, chain::int AS chain, head_ref::text AS head_ref
+FROM hagane_actions_run_cause($1::uuid, $2::bigint)
+`
+
+type ActionsRunCauseParams struct {
+	Repo uuid.UUID
+	Run  int64
+}
+
+type ActionsRunCauseRow struct {
+	ActorID   uuid.UUID
+	ActorKind string
+	Trust     string
+	Chain     int32
+	HeadRef   string
+}
+
+func (q *Queries) ActionsRunCause(ctx context.Context, arg ActionsRunCauseParams) ([]ActionsRunCauseRow, error) {
+	rows, err := q.db.Query(ctx, actionsRunCause, arg.Repo, arg.Run)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ActionsRunCauseRow{}
+	for rows.Next() {
+		var i ActionsRunCauseRow
+		if err := rows.Scan(
+			&i.ActorID,
+			&i.ActorKind,
+			&i.Trust,
+			&i.Chain,
+			&i.HeadRef,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const actionsRunChain = `-- name: ActionsRunChain :exec
+SELECT hagane_actions_run_chain($1::bigint, $2::int)
+`
+
+type ActionsRunChainParams struct {
+	Run   int64
+	Chain int32
+}
+
+func (q *Queries) ActionsRunChain(ctx context.Context, arg ActionsRunChainParams) error {
+	_, err := q.db.Exec(ctx, actionsRunChain, arg.Run, arg.Chain)
+	return err
 }
 
 const actionsRunConcurrency = `-- name: ActionsRunConcurrency :exec

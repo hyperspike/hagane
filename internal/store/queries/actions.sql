@@ -424,3 +424,16 @@ FROM workflow_jobs j
 JOIN job_tasks t ON t.job_id = j.id AND t.attempt = (SELECT max(x.attempt) FROM job_tasks x WHERE x.job_id = j.id)
 JOIN job_step_summaries s ON s.task_id = t.id
 WHERE j.run_id = sqlc.arg(run)::bigint AND s.content <> '' ORDER BY j.id, s.step LIMIT 200;
+
+-- name: ActionsRunChain :exec
+SELECT hagane_actions_run_chain(sqlc.arg(run)::bigint, sqlc.arg(chain)::int);
+
+-- name: ActionsRunCause :many
+SELECT actor_id::uuid AS actor_id, actor_kind::text AS actor_kind, trust::text AS trust, chain::int AS chain, head_ref::text AS head_ref
+FROM hagane_actions_run_cause(sqlc.arg(repo)::uuid, sqlc.arg(run)::bigint);
+
+-- name: ActionsIssue :one
+SELECT coalesce(hagane_actions_issue(sqlc.arg(enterprise)::uuid, sqlc.arg(seq)::bigint), 'null')::jsonb AS issue;
+
+-- name: ActionsRepoPath :one
+SELECT coalesce(hagane_actions_repo_path(sqlc.arg(repo)::uuid), '')::text;

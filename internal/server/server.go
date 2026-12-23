@@ -60,6 +60,8 @@ type Server struct {
 	graph           Graph
 	// policies caches policy files read, by policy repo and commit.
 	policies policyCache
+	// listens caches the events a commit's workflows run on.
+	listens listenCache
 	// search answers forge-wide searches; Postgres's indexes when nil.
 	search search.Backend
 	// issueSem finds issues by meaning; none when nil.
