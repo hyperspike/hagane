@@ -45,3 +45,32 @@ Another repo's workflow must be **no less visible than the run's repo**: its job
 ### 1.6 Step summaries
 
 What steps write to `$GITHUB_STEP_SUMMARY` has been stored since A1. `listRunSummaries` serves each job's latest, rendered by the same sanitizing Markdown as comments, and the run page shows them under the jobs. Secrets are masked before they're stored. Whether a runner sends summaries is up to it.
+
+## 2. Web editing (D2)
+
+`commitFiles` (`POST /repos/{owner}/{repo}/commits`) makes one commit of up
+to 100 changes, as the caller, through gitdb's `CommitFiles`: `create`,
+`update`, `delete`, and `move` with new content if it has some. Content is
+text or base64, at most 25 MiB a file and 64 MiB a request.
+
+- **Which branch.** `branch` as it is, or a new one started `from` a branch
+  or commit. An empty repo's first commit needs neither.
+- **What it was made against.** `expected_head` is the commit the person was
+  looking at. When the branch has moved since, the changes go on top unless
+  a file they touch changed too: then 409 `file_changed`. gitdb's own
+  compare-and-set catches a push in between.
+- **Rules.** The permission is `repo.branches.write` and the ref's rulesets
+  apply as to any push; gitdb's policy hook sees the write too. A path can't
+  have a part named `.`, `..` or `.git`. An updated file keeps its mode,
+  and a symbolic link can be moved or deleted but not written.
+- It's audited as `commit.created`, with the branch, commit and paths.
+
+The SPA has New file, Upload files, Edit and Delete, on branches only. Each
+ends in the same form: a message, and the branch itself or a new branch,
+which leads to the pull request form. Where a ruleset wants a pull request,
+only the new branch is offered. A textarea turns CRLF into LF, so the
+file's own line endings are put back. There's no preview and no
+highlighting while editing.
+
+Someone without write access isn't offered a fork to edit in; they fork
+first.

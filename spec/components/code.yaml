@@ -78,6 +78,51 @@ FileContent:
     truncated: {type: boolean, description: '`content` is the first part only; read the rest with getRawBlob.'}
     encoding: {type: string, enum: [utf-8, base64], description: '`base64` for binary or non-UTF-8 content.'}
     content: {type: string}
+CreateCommit:
+  type: object
+  required: [branch, message, changes]
+  properties:
+    branch: {type: string, minLength: 1, maxLength: 255}
+    from:
+      type: string
+      minLength: 1
+      maxLength: 255
+      description: The branch or full commit id a new `branch` starts from. Without it, `branch` must exist.
+    expected_head:
+      type: string
+      pattern: '^([0-9a-f]{40}|[0-9a-f]{64})$'
+      description: >-
+        The commit the changes were made against. When the branch (or `from`) has moved since, they're refused if a file they touch
+        changed, and otherwise go on top.
+    message: {type: string, minLength: 1, maxLength: 65536}
+    changes:
+      type: array
+      minItems: 1
+      maxItems: 100
+      items: {$ref: '#/CommitChange'}
+CommitChange:
+  type: object
+  required: [action, path]
+  properties:
+    action:
+      type: string
+      description: '`move` renames `from_path` to `path`, with new content when it has some. An update keeps the file''s mode.'
+      enum: [create, update, delete, move]
+      x-enum-varnames: [ChangeCreate, ChangeUpdate, ChangeDelete, ChangeMove]
+    path: {type: string, minLength: 1, maxLength: 4096}
+    from_path: {type: string, minLength: 1, maxLength: 4096}
+    content: {type: string, description: 'For create and update, and optionally move: at most 25 MiB, decoded.', x-go-type-skip-optional-pointer: false}
+    encoding:
+      type: string
+      description: Of `content`; utf-8 when left out.
+      enum: [utf-8, base64]
+      x-enum-varnames: [ChangeText, ChangeBase64]
+CommittedFiles:
+  type: object
+  required: [commit_id, branch]
+  properties:
+    commit_id: {type: string}
+    branch: {type: string}
 TreeView:
   type: object
   description: |

@@ -17,7 +17,8 @@ import RefSelector from "@/components/RefSelector.vue";
 import RelTime from "@/components/RelTime.vue";
 import type { IconName } from "@/icons.gen";
 import { plural } from "@/lib/format";
-import { blobLink, branchesLink, commitLink, historyLink, param, treeLink } from "@/lib/links";
+import { blobLink, branchesLink, commitLink, fileActionLink, historyLink, param, treeLink } from "@/lib/links";
+import { mayEdit } from "@/lib/edit";
 import { call, useLoad } from "@/lib/load";
 import { useRepo } from "@/lib/repo";
 
@@ -79,6 +80,13 @@ const parentPath = computed(() => path.value.split("/").slice(0, -1).join("/"));
 const icon = (e: TreeEntry): IconName =>
   e.type === "tree" ? "file-directory-fill" : e.type === "submodule" ? "file-submodule" : e.type === "symlink" ? "file-symlink-file" : "file";
 const link = (e: TreeEntry) => (e.type === "tree" ? treeLink(repoRef.value, gitRef.value, e.path) : blobLink(repoRef.value, gitRef.value, e.path));
+// A repo with no branches has no tree: say so rather than "not found".
+const empty = useLoad(
+  () => (isRoot.value && !!tree.error && [404, 409].includes(tree.error.status) ? repoRef.value : ""),
+  async (): Promise<boolean> =>
+    isRoot.value && !!tree.error && (await call(api.GET("/repos/{owner}/{repo}/branches", { params: { path: repoRef.value, query: { limit: 1 } } }))).items.length === 0,
+);
+const editable = computed(() => mayEdit(repo.data, gitRef.value));
 </script>
 
 <template>
@@ -106,10 +114,19 @@ const link = (e: TreeEntry) => (e.type === "tree" ? treeLink(repoRef.value, gitR
     <div class="toolbar">
       <RefSelector :repo="repoRef" :current="gitRef" :default-branch="repo.data?.default_branch" :to="(r) => treeLink(repoRef, r, path)" />
       <Breadcrumb v-if="!isRoot" :repo="repoRef" :git-ref="gitRef" :path="path" />
+      <div v-if="editable" class="btn-group">
+        <RouterLink :to="fileActionLink('new-file', repoRef, gitRef, path)" class="btn btn-small"><Icon name="plus" />New file</RouterLink>
+        <RouterLink v-if="tree.data" :to="fileActionLink('upload-files', repoRef, gitRef, path)" class="btn btn-small">Upload files</RouterLink>
+      </div>
       <CloneUrl v-if="isRoot && (repo.data?.clone_url || repo.data?.ssh_url)" v-bind="cloneProps" />
     </div>
 
-    <ErrorState v-if="tree.error" :error="tree.error" />
+    <div v-if="empty.data" class="box pad-empty">
+      <p class="strong">This repository has no commits yet.</p>
+      <p class="secondary">Push a branch to it{{ editable ? ", or make its first file here" : "" }}.</p>
+      <RouterLink v-if="editable" :to="fileActionLink('new-file', repoRef, gitRef)" class="btn btn-primary"><Icon name="plus" />New file</RouterLink>
+    </div>
+    <ErrorState v-else-if="tree.error" :error="tree.error" />
     <Loading v-else-if="tree.loading && !tree.data" />
     <template v-else-if="tree.data">
       <div class="box files">
@@ -157,6 +174,18 @@ const link = (e: TreeEntry) => (e.type === "tree" ? treeLink(repoRef.value, gitR
 .description {
   font-size: var(--font-size-lg);
   line-height: var(--line-height-lg);
+}
+
+.pad-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-5);
+}
+
+.pad-empty p {
+  margin: 0;
 }
 
 .summary {

@@ -525,6 +525,128 @@
     }
   },
   {
+    "name": "commit_files",
+    "title": "Commit changes to files",
+    "description": "Commit changes to files. One commit on a branch, as the caller, without cloning: files created,\nupdated, moved and deleted, applied in order. With `from`, the branch is\nnew and starts there; an empty repository needs neither. Rulesets\napply as to a push.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "properties": {
+            "branch": {
+              "maxLength": 255,
+              "minLength": 1,
+              "type": "string"
+            },
+            "changes": {
+              "items": {
+                "properties": {
+                  "action": {
+                    "description": "`move` renames `from_path` to `path`, with new content when it has some. An update keeps the file's mode.",
+                    "enum": [
+                      "create",
+                      "update",
+                      "delete",
+                      "move"
+                    ],
+                    "type": "string"
+                  },
+                  "content": {
+                    "description": "For create and update, and optionally move: at most 25 MiB, decoded.",
+                    "type": "string"
+                  },
+                  "encoding": {
+                    "description": "Of `content`; utf-8 when left out.",
+                    "enum": [
+                      "utf-8",
+                      "base64"
+                    ],
+                    "type": "string"
+                  },
+                  "from_path": {
+                    "maxLength": 4096,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "path": {
+                    "maxLength": 4096,
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "action",
+                  "path"
+                ],
+                "type": "object"
+              },
+              "maxItems": 100,
+              "type": "array"
+            },
+            "expected_head": {
+              "description": "The commit the changes were made against. When the branch (or `from`) has moved since, they're refused if a file they touch changed, and otherwise go on top.",
+              "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$",
+              "type": "string"
+            },
+            "from": {
+              "description": "The branch or full commit id a new `branch` starts from. Without it, `branch` must exist.",
+              "maxLength": 255,
+              "minLength": 1,
+              "type": "string"
+            },
+            "message": {
+              "maxLength": 65536,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [
+            "branch",
+            "message",
+            "changes"
+          ],
+          "type": "object"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "body",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "commitFiles",
+      "method": "POST",
+      "path": "/repos/{owner}/{repo}/commits"
+    }
+  },
+  {
     "name": "compare_commits",
     "title": "Compare two revisions",
     "description": "Compare two revisions. The compare page, and a pull request's header and file tree: gitdb\n`ViewService.GetCompareView`. Patches are paged with listCompareFiles,\nusing `diff_base_id` and `head_id`.",

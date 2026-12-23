@@ -1350,24 +1350,60 @@ func (g *FakeGit) CommitFiles(ctx context.Context, key RepoKey, c Commit) (strin
 	if err != nil {
 		return "", err
 	}
-	tip, ok := r.branches[c.Branch]
-	if !ok {
-		return "", notFound()
-	}
-	if tip != c.ExpectedTarget {
+	old := r.branches[c.Branch]
+	if old != c.ExpectedTarget {
 		return "", ErrRefConflict
 	}
-	files := maps.Clone(r.commits[tip].files)
+	tip, files := old, map[string]string{}
+	if old == "" && c.StartPoint != "" {
+		at, err := r.resolve(c.StartPoint)
+		if err != nil {
+			return "", err
+		}
+		tip = at.id
+	}
+	if tip != "" {
+		files = maps.Clone(r.commits[tip].files)
+	}
+	refuse := func(format string, a ...any) (string, error) {
+		return "", problem(http.StatusConflict, "failed_precondition", fmt.Sprintf(format, a...))
+	}
 	for p, v := range c.Files {
 		if _, ok := files[p]; !ok {
 			return "", notFound()
 		}
 		files[p] = v
 	}
+	for _, ch := range c.Changes {
+		_, has := files[ch.Path]
+		switch ch.Kind {
+		case "create", "move":
+			if has {
+				return refuse("%s already exists", ch.Path)
+			}
+		default:
+			if !has {
+				return refuse("%s is not a file", ch.Path)
+			}
+		}
+		switch ch.Kind {
+		case "create", "update":
+			files[ch.Path] = string(ch.Content)
+		case "delete":
+			delete(files, ch.Path)
+		case "move":
+			v, ok := files[ch.From]
+			if !ok {
+				return refuse("%s is not a file", ch.From)
+			}
+			delete(files, ch.From)
+			files[ch.Path] = v
+		}
+	}
 	out := r.add(tip, "", c.Message, files, c.Author.Date)
 	r.branches[c.Branch] = out.id
 	r.gen++
-	g.record(key.ID, r, "api", g.actor(ctx), RefUpdate{Name: "refs/heads/" + c.Branch, Old: tip, New: out.id})
+	g.record(key.ID, r, "api", g.actor(ctx), RefUpdate{Name: "refs/heads/" + c.Branch, Old: old, New: out.id})
 	return out.id, nil
 }
 

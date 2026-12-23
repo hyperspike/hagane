@@ -81,7 +81,10 @@ const bothGraphs = computed(() => {
 const graphCompare = computed(() =>
   graphCompareLink(repoRef.value, "", { base: base.value === repo.data!.default_branch ? undefined : base.value, head: head.value }),
 );
-const bothBranches = computed(() => branchNames.value.has(base.value) && branchNames.value.has(head.value));
+// ?open=1 is the file editor's, sending a branch it just made: both are
+// branches, and the form opens by itself.
+const opening = computed(() => route.query.open === "1");
+const bothBranches = computed(() => opening.value || (branchNames.value.has(base.value) && branchNames.value.has(head.value)));
 const pr = reactive({ open: false, title: "", body: "", draft: false, busy: false, error: "" });
 async function startPR() {
   const first = view.data?.commits.at(-1);
@@ -92,6 +95,11 @@ async function startPR() {
   const t = await call(api.GET("/repos/{owner}/{repo}/templates", { params: { path: repoRef.value } })).catch(() => undefined);
   if (!pr.body) pr.body = t?.pull_request?.body ?? "";
 }
+watch(
+  () => opening.value && canOpen.value && !!view.data,
+  (ok) => ok && !pr.open && void startPR(),
+  { immediate: true },
+);
 async function openPR() {
   pr.busy = true;
   pr.error = "";

@@ -105,7 +105,8 @@ type Git interface {
 	// CommitFiles commits c.Files (path to new content) on the branch
 	// c.Branch, which must be at c.ExpectedTarget (ErrRefConflict when it
 	// isn't), as the request's user: OperationService.CommitFiles. Each
-	// path must exist. It returns the new tip.
+	// path must exist. c.Changes makes any other change, and c.StartPoint
+	// a new branch. It returns the new tip.
 	CommitFiles(ctx context.Context, repo RepoKey, c Commit) (commit string, err error)
 	// CommitSignatures reads the signatures of commits (at most 1000):
 	// each signed one's signature and what it signs. CommitService.GetCommits
@@ -223,7 +224,21 @@ type SpecResult struct {
 type Commit struct {
 	Branch, ExpectedTarget, Message string
 	Author                          api.Signature
-	Files                           map[string]string
+	// StartPoint starts Branch, which mustn't exist then (ExpectedTarget is
+	// ""); with neither, the commit is the branch's first, of no parent.
+	StartPoint string
+	// Files are new contents for regular files the branch has; Changes is
+	// for anything else, in order.
+	Files   map[string]string
+	Changes []FileChange
+}
+
+// FileChange is one change to a commit's tree: create, update (Content and
+// Executable), delete, or move (From to Path, as it is).
+type FileChange struct {
+	Kind, Path, From string
+	Content          []byte
+	Executable       bool
 }
 
 // Conflict is one conflicted path of a merge: Type is the API's

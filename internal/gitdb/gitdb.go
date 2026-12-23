@@ -797,21 +797,42 @@ func (g *Git) CommitFiles(ctx context.Context, k server.RepoKey, c server.Commit
 		paths = append(paths, p)
 	}
 	sort.Strings(paths)
-	acts := make([]*gitv1.FileAction, len(paths))
-	for i, p := range paths {
-		acts[i] = &gitv1.FileAction{Kind: gitv1.FileAction_KIND_UPDATE, Path: []byte(p)}
+	var acts []*gitv1.FileAction
+	var contents [][]byte
+	for _, p := range paths {
+		acts = append(acts, &gitv1.FileAction{Kind: gitv1.FileAction_KIND_UPDATE, Path: []byte(p)})
+		contents = append(contents, []byte(c.Files[p]))
+	}
+	for _, ch := range c.Changes {
+		a := &gitv1.FileAction{Kind: changeKinds[ch.Kind], Path: []byte(ch.Path), Executable: ch.Executable}
+		switch ch.Kind {
+		case "create", "update":
+			contents = append(contents, ch.Content)
+		case "move":
+			a.PreviousPath = []byte(ch.From)
+		}
+		acts = append(acts, a)
 	}
 	who := &gitv1.Signature{Name: []byte(c.Author.Name), Email: []byte(c.Author.Email),
 		When: timestamppb.New(c.Author.Date), Timezone: "+0000"}
 	if err := stream.Send(&gitv1.CommitFilesRequest{Msg: &gitv1.CommitFilesRequest_Header{Header: &gitv1.CommitFilesHeader{
-		Header: write(k), Branch: heads + c.Branch, ExpectedTarget: c.ExpectedTarget, Author: who, Committer: who,
+		Header: write(k), Branch: heads + c.Branch, ExpectedTarget: c.ExpectedTarget, StartPoint: c.StartPoint, Author: who, Committer: who,
 		Message: []byte(c.Message), Actions: acts}}}); err != nil {
 		return "", statusError(err)
 	}
-	for _, p := range paths {
-		if err := stream.Send(&gitv1.CommitFilesRequest{Msg: &gitv1.CommitFilesRequest_Content{Content: &gitv1.FileContent{
-			Data: []byte(c.Files[p]), Last: true}}}); err != nil {
-			return "", statusError(err)
+	for _, b := range contents {
+		for last := false; !last; {
+			n := min(len(b), contentChunk)
+			last = n == len(b)
+			if err := stream.Send(&gitv1.CommitFilesRequest{Msg: &gitv1.CommitFilesRequest_Content{Content: &gitv1.FileContent{
+				Data: b[:n], Last: last}}}); err != nil {
+				// The stream's own error says why it ended.
+				if _, rerr := stream.CloseAndRecv(); rerr != nil {
+					err = rerr
+				}
+				return "", statusError(err)
+			}
+			b = b[n:]
 		}
 	}
 	r, err := stream.CloseAndRecv()
@@ -820,6 +841,12 @@ func (g *Git) CommitFiles(ctx context.Context, k server.RepoKey, c server.Commit
 	}
 	return r.GetCommitId(), nil
 }
+
+// contentChunk is the most of a file sent in one message.
+const contentChunk = 1 << 20
+
+var changeKinds = map[string]gitv1.FileAction_Kind{"create": gitv1.FileAction_KIND_CREATE, "update": gitv1.FileAction_KIND_UPDATE,
+	"delete": gitv1.FileAction_KIND_DELETE, "move": gitv1.FileAction_KIND_MOVE}
 
 var conflictTypes = map[gitv1.Conflict_Type]string{
 	gitv1.Conflict_TYPE_CONTENT: "content", gitv1.Conflict_TYPE_MODIFY_DELETE: "modify_delete",

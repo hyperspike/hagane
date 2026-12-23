@@ -5237,7 +5237,14 @@ export interface paths {
          */
         get: operations["listCommits"];
         put?: never;
-        post?: never;
+        /**
+         * Commit changes to files
+         * @description One commit on a branch, as the caller, without cloning: files created,
+         *     updated, moved and deleted, applied in order. With `from`, the branch is
+         *     new and starts there; an empty repository needs neither. Rulesets
+         *     apply as to a push.
+         */
+        post: operations["commitFiles"];
         delete?: never;
         options?: never;
         head?: never;
@@ -8624,6 +8631,35 @@ export interface components {
             /** @description Carries a signature. */
             signed?: boolean;
             verification?: components["schemas"]["CommitVerification"];
+        };
+        CreateCommit: {
+            branch: string;
+            /** @description The branch or full commit id a new `branch` starts from. Without it, `branch` must exist. */
+            from?: string;
+            /** @description The commit the changes were made against. When the branch (or `from`) has moved since, they're refused if a file they touch changed, and otherwise go on top. */
+            expected_head?: string;
+            message: string;
+            changes: components["schemas"]["CommitChange"][];
+        };
+        CommitChange: {
+            /**
+             * @description `move` renames `from_path` to `path`, with new content when it has some. An update keeps the file's mode.
+             * @enum {string}
+             */
+            action: "create" | "update" | "delete" | "move";
+            path: string;
+            from_path?: string;
+            /** @description For create and update, and optionally move: at most 25 MiB, decoded. */
+            content?: string;
+            /**
+             * @description Of `content`; utf-8 when left out.
+             * @enum {string}
+             */
+            encoding?: "utf-8" | "base64";
+        };
+        CommittedFiles: {
+            commit_id: string;
+            branch: string;
         };
         AuthenticatedUser: {
             login: string;
@@ -20190,6 +20226,38 @@ export interface operations {
             304: components["responses"]["NotModifiedResponse"];
             400: components["responses"]["BadRequestResponse"];
             404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    commitFiles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateCommit"];
+            };
+        };
+        responses: {
+            /** @description Committed. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommittedFiles"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
             default: components["responses"]["ErrorResponse"];
         };
     };

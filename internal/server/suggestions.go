@@ -149,7 +149,7 @@ func (s *Server) ApplyPullSuggestions(ctx context.Context, req api.ApplyPullSugg
 		byFile[c.Path] = append(byFile[c.Path], patch{start: start, end: int(c.Line), with: repl, comment: c})
 		applied = append(applied, c)
 	}
-	files := map[string]string{}
+	var files []FileChange
 	for path, ps := range byFile {
 		b, _, err := s.git.BlobView(ctx, sc.repo.key(), head, path)
 		var pr *Problem
@@ -162,9 +162,11 @@ func (s *Server) ApplyPullSuggestions(ctx context.Context, req api.ApplyPullSugg
 		if b.File.Binary || b.File.Truncated || (b.File.Encoding != "" && b.File.Encoding != "utf-8") {
 			return nil, problem(http.StatusConflict, "not_text", path+" can't be changed here.")
 		}
-		if files[path], err = applyPatches(b.File.Content, ps); err != nil {
+		text, err := applyPatches(b.File.Content, ps)
+		if err != nil {
 			return nil, err
 		}
+		files = append(files, FileChange{Kind: "update", Path: path, Content: []byte(text), Executable: b.Mode == api.BlobViewModeN100755})
 	}
 	if err := s.checkRules(ctx, hr, fullRef(p.HeadRef), rules.Update, "applyPullSuggestions"); err != nil {
 		return nil, err
@@ -193,7 +195,7 @@ func (s *Server) ApplyPullSuggestions(ctx context.Context, req api.ApplyPullSugg
 	}
 	// The commit is in gitdb now, as the caller, outside this transaction.
 	sha, err := s.git.CommitFiles(ctx, hr.key(), Commit{Branch: p.HeadRef, ExpectedTarget: head, Message: msg,
-		Author: authorOf(sc.p, s.now()), Files: files})
+		Author: authorOf(sc.p, s.now()), Changes: files})
 	if errors.Is(err, ErrRefConflict) {
 		return nil, headMoved(head)
 	}

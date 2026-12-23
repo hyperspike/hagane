@@ -1500,6 +1500,12 @@ components:
       $ref: components/branches.yaml#/SyncResult
     GitCommit:
       $ref: components/code.yaml#/GitCommit
+    CreateCommit:
+      $ref: components/code.yaml#/CreateCommit
+    CommitChange:
+      $ref: components/code.yaml#/CommitChange
+    CommittedFiles:
+      $ref: components/code.yaml#/CommittedFiles
     AuthenticatedUser:
       $ref: components/users.yaml#/AuthenticatedUser
     AvatarRef:

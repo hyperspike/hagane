@@ -76,7 +76,7 @@ Reusable workflows and step summaries are built ([design](../design/daily-use.md
 1. The three "fix first" items (done).
 2. Notifications, with mentions and cross-references, since they share the same parsing.
 3. Importers. Without them nobody can move to Hagane. GitHub first, then GitLab. They depend on confidential issues and on changes in gitdb (decided 2026-12-23).
-4. Reusable workflows (done), then web editing and releases.
+4. Reusable workflows and web editing (done), then releases.
 
 **Decided 2026-12-23: nested teams, not nested orgs.** Teams nest up to 8 deep within an org, and a team's members hold the repo roles of the teams above it. Their reviews count as those teams' too (00101); ruleset bypass stays with a team's direct members. The hierarchy stays enterprise > org > repo, because nested orgs would complicate tenancy, permission inheritance and URLs. The cost is GitLab's subgroups: folders of repos with their own admins.
 

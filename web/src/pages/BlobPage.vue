@@ -13,7 +13,8 @@ import FileOutline from "@/components/graph/FileOutline.vue";
 import { useGraphBranches } from "@/lib/graphref";
 import RefSelector from "@/components/RefSelector.vue";
 import { bytes, plural } from "@/lib/format";
-import { blameLink, blobLink, historyLink, param } from "@/lib/links";
+import { blameLink, blobLink, fileActionLink, historyLink, param } from "@/lib/links";
+import { mayEdit } from "@/lib/edit";
 import { call, useLoad } from "@/lib/load";
 import { useRepo } from "@/lib/repo";
 import { linesOf } from "@/lib/text";
@@ -46,6 +47,7 @@ const rawHref = computed(
   () => `/api/ui/repos/${encodeURIComponent(repoRef.value.owner)}/${encodeURIComponent(repoRef.value.repo)}/raw?${new URLSearchParams({ ref: gitRef.value, path: path.value })}`,
 );
 const showable = computed(() => blob.data && !blob.data.file.binary && !blob.data.file.lfs_pointer && blob.data.file.encoding === "utf-8");
+const editable = computed(() => mayEdit(repo.data, gitRef.value));
 </script>
 
 <template>
@@ -86,6 +88,10 @@ const showable = computed(() => blob.data && !blob.data.file.binary && !blob.dat
               <RouterLink :to="blobLink(repoRef, blob.data.commit_id, path)" class="btn btn-small">Permalink</RouterLink>
               <RouterLink v-if="showable" :to="blameLink(repoRef, gitRef, path)" class="btn btn-small">Blame</RouterLink>
               <a :href="rawHref" class="btn btn-small" download><Icon name="download" />Raw</a>
+            </div>
+            <div v-if="editable" class="btn-group">
+              <RouterLink :to="fileActionLink('edit-file', repoRef, gitRef, path)" class="btn btn-small"><Icon name="pencil" />Edit</RouterLink>
+              <RouterLink :to="fileActionLink('delete-file', repoRef, gitRef, path)" class="btn btn-small icon-only" aria-label="Delete this file" title="Delete this file"><Icon name="trash" /></RouterLink>
             </div>
           </header>
           <p v-if="blob.data.file.lfs_pointer" class="box-empty">Stored with Git LFS.</p>

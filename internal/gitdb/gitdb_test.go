@@ -2,6 +2,7 @@ package gitdb_test
 
 import (
 	"archive/tar"
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -410,6 +411,52 @@ func TestCommitFiles(t *testing.T) {
 	cv, _, err := a.CommitView(ctx, k, c)
 	if err != nil || len(cv.Commit.ParentIds) != 1 || cv.Commit.ParentIds[0] != main || cv.Commit.Author.Name != "bob" {
 		t.Fatalf("commit %+v: %v", cv.Commit, err)
+	}
+
+	// A new branch from c: a file made, over a megabyte and binary, one
+	// moved and changed.
+	big := bytes.Repeat([]byte{0, 1, 2, 3}, 700<<10)
+	n, err := a.CommitFiles(ctx, k, server.Commit{Branch: "edit/x", StartPoint: c, Message: "Edit\n", Author: who, Changes: []server.FileChange{
+		{Kind: "create", Path: "data/big.bin", Content: big},
+		{Kind: "create", Path: "run.sh", Content: []byte("#!/bin/sh\n"), Executable: true},
+		{Kind: "create", Path: "empty"},
+		{Kind: "move", Path: "docs/README.md", From: "README.md"},
+		{Kind: "update", Path: "docs/README.md", Content: []byte("# moved\n")},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tip, ok, err := a.Branch(ctx, k, "edit/x"); err != nil || !ok || tip != n {
+		t.Fatalf("the new branch %s %v %v", tip, ok, err)
+	}
+	r, size, _, err := a.RawBlob(ctx, k, n, "data/big.bin")
+	if err != nil || size != int64(len(big)) {
+		t.Fatalf("big.bin: %d %v", size, err)
+	}
+	if got, err := io.ReadAll(r); err != nil || !bytes.Equal(got, big) {
+		t.Fatalf("big.bin came back as %d bytes: %v", len(got), err)
+	}
+	if b, _, err = a.BlobView(ctx, k, n, "run.sh"); err != nil || b.Mode != api.BlobViewModeN100755 {
+		t.Fatalf("run.sh %s: %v", b.Mode, err)
+	}
+	if b, _, err = a.BlobView(ctx, k, n, "docs/README.md"); err != nil || b.File.Content != "# moved\n" {
+		t.Fatalf("the moved file %q: %v", b.File.Content, err)
+	}
+	if _, err = a.CommitFiles(ctx, k, server.Commit{Branch: "edit/x", ExpectedTarget: n, Message: "Gone\n", Author: who,
+		Changes: []server.FileChange{{Kind: "delete", Path: "empty"}}}); err != nil {
+		t.Fatal(err)
+	}
+	var pr *server.Problem
+	if _, err = a.CommitFiles(ctx, k, server.Commit{Branch: "main", ExpectedTarget: c, Message: "Again\n", Author: who,
+		Changes: []server.FileChange{{Kind: "create", Path: "README.md"}}}); !errors.As(err, &pr) || pr.Status != 409 {
+		t.Fatalf("creating over a file: %v", err)
+	}
+
+	// An empty repo's first commit.
+	bare := newRepo(t, a, "bare", false)
+	if _, err = a.CommitFiles(ctx, bare, server.Commit{Branch: "main", Message: "First\n", Author: who,
+		Changes: []server.FileChange{{Kind: "create", Path: "a.txt", Content: []byte("a\n")}}}); err != nil {
+		t.Fatal(err)
 	}
 }
 

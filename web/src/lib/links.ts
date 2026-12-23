@@ -29,6 +29,13 @@ export const blameLink = (r: RepoRef, ref: string, path: string): RouteLocationR
   params: { owner: r.owner, repo: r.repo, ref, path: segs(path) },
 });
 
+// Changing files on a branch: a new file in a directory, uploads to one,
+// and editing or deleting a file.
+export const fileActionLink = (name: "new-file" | "upload-files" | "edit-file" | "delete-file", r: RepoRef, ref: string, path = ""): RouteLocationRaw => ({
+  name,
+  params: { owner: r.owner, repo: r.repo, ref, path: segs(path) },
+});
+
 export const historyLink = (r: RepoRef, ref: string, path = ""): RouteLocationRaw => ({
   name: "commits",
   params: { owner: r.owner, repo: r.repo, ref, path: segs(path) },

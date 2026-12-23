@@ -279,6 +279,48 @@ func (e CollaboratorKind) Valid() bool {
 	}
 }
 
+// Defines values for CommitChangeAction.
+const (
+	ChangeCreate CommitChangeAction = "create"
+	ChangeDelete CommitChangeAction = "delete"
+	ChangeMove   CommitChangeAction = "move"
+	ChangeUpdate CommitChangeAction = "update"
+)
+
+// Valid indicates whether the value is a known member of the CommitChangeAction enum.
+func (e CommitChangeAction) Valid() bool {
+	switch e {
+	case ChangeCreate:
+		return true
+	case ChangeDelete:
+		return true
+	case ChangeMove:
+		return true
+	case ChangeUpdate:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CommitChangeEncoding.
+const (
+	ChangeBase64 CommitChangeEncoding = "base64"
+	ChangeText   CommitChangeEncoding = "utf-8"
+)
+
+// Valid indicates whether the value is a known member of the CommitChangeEncoding enum.
+func (e CommitChangeEncoding) Valid() bool {
+	switch e {
+	case ChangeBase64:
+		return true
+	case ChangeText:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for CommitVerificationKind.
 const (
 	VerifyGPG CommitVerificationKind = "gpg"
@@ -3878,6 +3920,26 @@ type CombinedStatus struct {
 	Statuses []CommitStatus `json:"statuses"`
 }
 
+// CommitChange defines model for CommitChange.
+type CommitChange struct {
+	// Action `move` renames `from_path` to `path`, with new content when it has some. An update keeps the file's mode.
+	Action CommitChangeAction `json:"action"`
+
+	// Content For create and update, and optionally move: at most 25 MiB, decoded.
+	Content *string `json:"content,omitempty"`
+
+	// Encoding Of `content`; utf-8 when left out.
+	Encoding *CommitChangeEncoding `json:"encoding,omitempty"`
+	FromPath *string               `json:"from_path,omitempty"`
+	Path     string                `json:"path"`
+}
+
+// CommitChangeAction `move` renames `from_path` to `path`, with new content when it has some. An update keeps the file's mode.
+type CommitChangeAction string
+
+// CommitChangeEncoding Of `content`; utf-8 when left out.
+type CommitChangeEncoding string
+
 // CommitPage defines model for CommitPage.
 type CommitPage struct {
 	Items      []GitCommit `json:"items"`
@@ -3932,6 +3994,12 @@ type CommitView struct {
 	// Files Up to 300 with patches; later files have stats only.
 	Files          []FileDiff `json:"files"`
 	FilesTruncated bool       `json:"files_truncated"`
+}
+
+// CommittedFiles defines model for CommittedFiles.
+type CommittedFiles struct {
+	Branch   string `json:"branch"`
+	CommitId string `json:"commit_id"`
 }
 
 // CompareView Head against base, for the compare page and a pull request's header and
@@ -4017,6 +4085,19 @@ type CreateBranch struct {
 	// From Branch, tag or commit to start from.
 	From string `json:"from"`
 	Name string `json:"name"`
+}
+
+// CreateCommit defines model for CreateCommit.
+type CreateCommit struct {
+	Branch  string         `json:"branch"`
+	Changes []CommitChange `json:"changes"`
+
+	// ExpectedHead The commit the changes were made against. When the branch (or `from`) has moved since, they're refused if a file they touch changed, and otherwise go on top.
+	ExpectedHead *string `json:"expected_head,omitempty"`
+
+	// From The branch or full commit id a new `branch` starts from. Without it, `branch` must exist.
+	From    *string `json:"from,omitempty"`
+	Message string  `json:"message"`
 }
 
 // CreateCommitStatus defines model for CreateCommitStatus.
@@ -10469,6 +10550,9 @@ type RenameBranchJSONRequestBody = RenameBranch
 // SetCollaboratorJSONRequestBody defines body for SetCollaborator for application/json ContentType.
 type SetCollaboratorJSONRequestBody = SetCollaborator
 
+// CommitFilesJSONRequestBody defines body for CommitFiles for application/json ContentType.
+type CommitFilesJSONRequestBody = CreateCommit
+
 // AddDeployKeyJSONRequestBody defines body for AddDeployKey for application/json ContentType.
 type AddDeployKeyJSONRequestBody = AddDeployKey
 
@@ -12837,6 +12921,30 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /repos/{owner}/{repo}/commits (the `ListCommits` operationId).
 	ListCommits(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListCommitsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CommitFilesWithBody Commit changes to files
+	//
+	// One commit on a branch, as the caller, without cloning: files created,
+	// updated, moved and deleted, applied in order. With `from`, the branch is
+	// new and starts there; an empty repository needs neither. Rulesets
+	// apply as to a push.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/commits (the `CommitFiles` operationId).
+	CommitFilesWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CommitFiles Commit changes to files
+	//
+	// One commit on a branch, as the caller, without cloning: files created,
+	// updated, moved and deleted, applied in order. With `from`, the branch is
+	// new and starts there; an empty repository needs neither. Rulesets
+	// apply as to a push.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/commits (the `CommitFiles` operationId).
+	CommitFiles(ctx context.Context, owner OwnerParam, repo RepoParam, body CommitFilesJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetCommit Get a commit and its changes
 	//
@@ -19385,6 +19493,50 @@ func (c *Client) SetCollaborator(ctx context.Context, owner OwnerParam, repo Rep
 // Corresponds with GET /repos/{owner}/{repo}/commits (the `ListCommits` operationId).
 func (c *Client) ListCommits(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListCommitsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewListCommitsRequest(c.Server, owner, repo, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CommitFilesWithBody Commit changes to files
+//
+// One commit on a branch, as the caller, without cloning: files created,
+// updated, moved and deleted, applied in order. With `from`, the branch is
+// new and starts there; an empty repository needs neither. Rulesets
+// apply as to a push.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /repos/{owner}/{repo}/commits (the `CommitFiles` operationId).
+func (c *Client) CommitFilesWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCommitFilesRequestWithBody(c.Server, owner, repo, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CommitFiles Commit changes to files
+//
+// One commit on a branch, as the caller, without cloning: files created,
+// updated, moved and deleted, applied in order. With `from`, the branch is
+// new and starts there; an empty repository needs neither. Rulesets
+// apply as to a push.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /repos/{owner}/{repo}/commits (the `CommitFiles` operationId).
+func (c *Client) CommitFiles(ctx context.Context, owner OwnerParam, repo RepoParam, body CommitFilesJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCommitFilesRequest(c.Server, owner, repo, body)
 	if err != nil {
 		return nil, err
 	}
@@ -34078,6 +34230,60 @@ func NewListCommitsRequest(server string, owner OwnerParam, repo RepoParam, para
 	return req, nil
 }
 
+// NewCommitFilesRequest calls the generic CommitFiles builder with application/json body
+func NewCommitFilesRequest(server string, owner OwnerParam, repo RepoParam, body CommitFilesJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCommitFilesRequestWithBody(server, owner, repo, "application/json", bodyReader)
+}
+
+// NewCommitFilesRequestWithBody constructs an http.Request for the CommitFiles method, with any body, and a specified content type
+func NewCommitFilesRequestWithBody(server string, owner OwnerParam, repo RepoParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/commits"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewGetCommitRequest constructs an http.Request for the GetCommit method
 func NewGetCommitRequest(server string, owner OwnerParam, repo RepoParam, sha CommitIDParam, params *GetCommitParams) (*http.Request, error) {
 	var err error
@@ -48166,6 +48372,30 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /repos/{owner}/{repo}/commits (the `ListCommits` operationId).
 	ListCommitsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListCommitsParams, reqEditors ...RequestEditorFn) (*ListCommitsResponse, error)
 
+	// CommitFilesWithBodyWithResponse Commit changes to files
+	//
+	// One commit on a branch, as the caller, without cloning: files created,
+	// updated, moved and deleted, applied in order. With `from`, the branch is
+	// new and starts there; an empty repository needs neither. Rulesets
+	// apply as to a push.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/commits (the `CommitFiles` operationId).
+	CommitFilesWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CommitFilesResponse, error)
+
+	// CommitFilesWithResponse Commit changes to files
+	//
+	// One commit on a branch, as the caller, without cloning: files created,
+	// updated, moved and deleted, applied in order. With `from`, the branch is
+	// new and starts there; an empty repository needs neither. Rulesets
+	// apply as to a push.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/commits (the `CommitFiles` operationId).
+	CommitFilesWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, body CommitFilesJSONRequestBody, reqEditors ...RequestEditorFn) (*CommitFilesResponse, error)
+
 	// GetCommitWithResponse Get a commit and its changes
 	//
 	// The commit page: gitdb `CommitService.GetCommit` and
@@ -61490,6 +61720,75 @@ func (r ListCommitsResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r ListCommitsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CommitFilesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *CommittedFiles
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CommitFilesResponse) GetJSON201() *CommittedFiles {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r CommitFilesResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r CommitFilesResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r CommitFilesResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CommitFilesResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CommitFilesResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CommitFilesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CommitFilesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CommitFilesResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -75751,6 +76050,42 @@ func (c *ClientWithResponses) ListCommitsWithResponse(ctx context.Context, owner
 	return ParseListCommitsResponse(rsp)
 }
 
+// CommitFilesWithBodyWithResponse Commit changes to files
+//
+// One commit on a branch, as the caller, without cloning: files created,
+// updated, moved and deleted, applied in order. With `from`, the branch is
+// new and starts there; an empty repository needs neither. Rulesets
+// apply as to a push.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/commits (the `CommitFiles` operationId).
+func (c *ClientWithResponses) CommitFilesWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CommitFilesResponse, error) {
+	rsp, err := c.CommitFilesWithBody(ctx, owner, repo, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCommitFilesResponse(rsp)
+}
+
+// CommitFilesWithResponse Commit changes to files
+//
+// One commit on a branch, as the caller, without cloning: files created,
+// updated, moved and deleted, applied in order. With `from`, the branch is
+// new and starts there; an empty repository needs neither. Rulesets
+// apply as to a push.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/commits (the `CommitFiles` operationId).
+func (c *ClientWithResponses) CommitFilesWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, body CommitFilesJSONRequestBody, reqEditors ...RequestEditorFn) (*CommitFilesResponse, error) {
+	rsp, err := c.CommitFiles(ctx, owner, repo, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCommitFilesResponse(rsp)
+}
+
 // GetCommitWithResponse Get a commit and its changes
 //
 // The commit page: gitdb `CommitService.GetCommit` and
@@ -87848,6 +88183,60 @@ func ParseListCommitsResponse(rsp *http.Response) (*ListCommitsResponse, error) 
 			headers.ETag = &value
 		}
 		response.Headers304 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseCommitFilesResponse parses an HTTP response from a CommitFilesWithResponse call
+func ParseCommitFilesResponse(rsp *http.Response) (*CommitFilesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CommitFilesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest CommittedFiles
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
 	}
 
 	return response, nil

@@ -34,3 +34,31 @@ get:
     '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
     '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
     default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+post:
+  operationId: commitFiles
+  summary: Commit changes to files
+  description: |
+    One commit on a branch, as the caller, without cloning: files created,
+    updated, moved and deleted, applied in order. With `from`, the branch is
+    new and starts there; an empty repository needs neither. Rulesets
+    apply as to a push.
+  tags: [code]
+  x-permission: repo.branches.write
+  x-surface: both
+  x-agent: allow
+  x-audit: {event: commit.created}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/CreateCommit'}
+  responses:
+    '201':
+      description: Committed.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/CommittedFiles'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
