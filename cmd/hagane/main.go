@@ -464,6 +464,9 @@ var referenceRegistries = []struct{ eco, url string }{
 //	HAGANE_GRAPH_ADVISORIES            off, or the ecosystems to import OSV's
 //	                                   advisories for (default all six), daily
 //	HAGANE_GRAPH_ADVISORIES_URL        an OSV mirror
+//	HAGANE_GRAPH_REFERENCE_PRUNE_AFTER how long a dependency version no graph
+//	                                   needs is kept after its last fetch
+//	                                   (default 720h); 0 keeps every version
 //
 // Every fetch goes through the egress client, which refuses redirects and
 // private addresses unless HAGANE_GRAPH_REFERENCE_ALLOW_PRIVATE=1 (a mirror
@@ -491,6 +494,12 @@ func referenceWorker(ctx context.Context, pool *pgxpool.Pool) (*reference.Worker
 	private := os.Getenv("HAGANE_GRAPH_REFERENCE_ALLOW_PRIVATE") == "1"
 	cfg.HTTP = egress.Client(private, 5*time.Minute)
 	w := &reference.Worker{Pool: pool, Log: slog.Default(), Packages: map[string]reference.PackageFetcher{}}
+	w.PruneAfter = reference.DefaultPruneAfter
+	if v := os.Getenv("HAGANE_GRAPH_REFERENCE_PRUNE_AFTER"); v != "" {
+		if w.PruneAfter, err = time.ParseDuration(v); err != nil || w.PruneAfter < 0 {
+			return nil, fmt.Errorf("HAGANE_GRAPH_REFERENCE_PRUNE_AFTER: want a duration such as 720h, or 0 (got %q)", v)
+		}
+	}
 	if u, err := url.Parse(os.Getenv("HAGANE_BASE_URL")); err == nil && u.Hostname() != "" {
 		w.Private = u.Hostname()
 	}

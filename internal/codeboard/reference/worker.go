@@ -56,8 +56,12 @@ type Worker struct {
 	// whatever the organizations list: Hagane's own host, whose modules
 	// are its repos.
 	Private string
+	// PruneAfter, when positive, removes the dependency versions no
+	// tenant's graph needs, once their graph is that old (prune.go).
+	PruneAfter time.Duration
 
-	lastPass atomic.Int64 // unix nanoseconds
+	lastPass  atomic.Int64 // unix nanoseconds
+	lastPrune time.Time
 	// repointChecked are the (version, sibling graph) pairs repointMaven
 	// has checked, so a pass does not check them again.
 	repointChecked map[string]bool
@@ -88,10 +92,10 @@ func (w *Worker) Run(ctx context.Context, interval time.Duration) error {
 			w.logger().Error("reference pass failed", "err", err)
 		default:
 			w.lastPass.Store(time.Now().UnixNano())
-			if pass.Versions > 0 || pass.ResolveOnly > 0 {
+			if pass.Versions > 0 || pass.ResolveOnly > 0 || pass.Pruned > 0 {
 				w.logger().Info("reference pass", "versions", pass.Versions, "resolve_only", pass.ResolveOnly,
 					"fetched", pass.Fetched, "failed", pass.Failed, "private", pass.Private, "deferred", pass.Deferred,
-					"resolved", pass.Resolved, "missed", pass.Missed)
+					"resolved", pass.Resolved, "missed", pass.Missed, "pruned", pass.Pruned)
 			}
 		}
 		select {
@@ -129,6 +133,8 @@ type Pass struct {
 	Repointed int64 `json:"repointed"`
 	// Advisories are OSV records imported (advisories.go).
 	Advisories int `json:"advisories"`
+	// Pruned are dependency versions removed as unused (prune.go).
+	Pruned int `json:"pruned"`
 }
 
 const maxSourceBytes = 1 << 20
@@ -146,6 +152,11 @@ func (w *Worker) RunOnce(ctx context.Context) (Pass, error) {
 	}
 	if w.Private != "" {
 		private[uuid.Nil] = w.Private
+	}
+	// Before anything is fetched or extracted again: an unused version
+	// isn't.
+	if err := w.runPrune(ctx, tier, &pass); err != nil {
+		return pass, err
 	}
 	var wanted []wantedVersion
 	if err := postgres.WithTx(ctx, w.Pool, tier.PrincipalID, func(tx postgres.Tx) error {

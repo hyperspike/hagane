@@ -150,13 +150,12 @@ type Grants struct {
   - Every fetch goes through the egress client: no redirects, and no private addresses unless `HAGANE_GRAPH_REFERENCE_ALLOW_PRIVATE=1`, for a mirror on the LAN. Every default registry answers without redirects: the Go proxy and its checksum database, crates.io, npm, PyPI (with files.pythonhosted.org), Maven Central, NuGet (whose sources come from codeload.github.com) and OSV's downloads.
   - Every ecosystem is on by default, from its public registry. `HAGANE_GRAPH_REFERENCE_REGISTRIES` narrows the list or points one at a mirror. Codeboard turned on only Go and Cargo by default; Hagane turns on all six, because nothing is fetched until a repo's admin asks.
   - OSV's advisories for all six are imported daily (`HAGANE_GRAPH_ADVISORIES`, off or a list; `HAGANE_GRAPH_ADVISORIES_URL` for a mirror).
+  - **Unused versions are pruned** (codeboard 00067), hourly in the worker's pass. A version's graph stays while a tenant's use names it, a tenant's manifest declares or locks it, a use from a tenant (or from a dependency graph that stays) resolves into it, or a request for it is queued. Otherwise it goes once its last fetch is `HAGANE_GRAPH_REFERENCE_PRUNE_AFTER` old (default `720h`; `0` keeps everything), so a version fetched only for an upgrade comparison waits that long. Its graph, history, embedding jobs and fetch state go, so a later use fetches it again. A package's last version takes its source with it.
   - A node's `external_uses` (`getGraphNode`) names each dependency symbol it uses, and the node in the dependency's graph it resolved to.
 - **Analytics and embeddings run beside it,** as Codeboard's worker processes did, each when its role's DSN is set:
   - `HAGANE_GRAPH_ANALYTICS_DATABASE_URL`, as `codeboard_graph`, computes hub scores, communities and the stored report;
   - `HAGANE_GRAPH_WORKER_DATABASE_URL`, as `codeboard_worker`, embeds symbols with `HAGANE_OLLAMA_URL`'s model. That model must be registered in the graph database first (`hagane graph add-model`, or codeboard's `embeddings add-model`), and each ingest then queues its embedding job. When the worker starts, it queues jobs for graphs built before that.
-- **Not yet:**
-  - extracting only what changed. Extractors resolve over the whole tree; caching each file's parse by blob would need every extractor split into a parse and a resolve step;
-  - pruning dependency versions no graph uses any more.
+- **Not yet:** extracting only what changed. Extractors resolve over the whole tree; caching each file's parse by blob would need every extractor split into a parse and a resolve step. It waits until builds of large repos are slow: extracting is the small part of a build today (above).
 
 ### 3.3 What G6 decided: review tiers
 
