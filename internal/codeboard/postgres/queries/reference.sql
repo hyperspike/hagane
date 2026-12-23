@@ -50,17 +50,6 @@ SELECT g.id, coalesce(g.head_commit, '')::text AS head_commit, coalesce(g.extrac
 FROM code_graphs g JOIN code_repos r ON r.id = g.repo_id
 WHERE r.org_id = @org_id AND r.name = @repo AND g.ref = @ref;
 
--- Tier graphs an older extractor built, to extract again (callback
--- summaries need the current extractor's invokes edges).
--- name: StaleReferenceGraphs :many
-SELECT r.name AS repo, g.ref
-FROM code_graphs g JOIN code_repos r ON r.id = g.repo_id
-WHERE g.org_id = cb_reference_org() AND g.head_commit IS NOT NULL AND g.extractor IS DISTINCT FROM @extractor::text
-  -- Not while no repository fetches dependencies (migration 00047).
-  AND cb_reference_fetching()
-ORDER BY r.name, g.ref
-LIMIT @max_rows;
-
 -- Which callback fields each exported function or method of a tier graph
 -- may invoke: those it or a function it calls (transitively, within the
 -- graph) invokes. Replaces the graph's summaries.

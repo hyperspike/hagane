@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/hyperspike/hagane/internal/codeboard/codegraph"
+	"github.com/hyperspike/hagane/internal/codeboard/extract"
 	"github.com/hyperspike/hagane/internal/codeboard/reference"
 	"github.com/hyperspike/hagane/internal/codeboard/testdb"
 )
@@ -158,5 +159,86 @@ WHERE x.graph_id = $1 AND x.package = 'example.com/inferred' AND br.name = 'go:e
 	pass, err := w.RunOnce(ctx)
 	if err != nil || pass.Pruned != 1 {
 		t.Fatalf("pass %+v %v, want gone pruned", pass, err)
+	}
+}
+
+// TestReferenceRebuildNeeded (migration 00068): a tier graph an older
+// extractor built is extracted again only while something needs it. A
+// rebuild restarts the graph's idle time, so rebuilding one nothing uses
+// would keep pruning from ever removing it.
+func TestReferenceRebuildNeeded(t *testing.T) {
+	f := newGraphFixture(t)
+	ctx := context.Background()
+	const scope = "acme/platform/payments"
+	maintainer := f.member(t, "Payments maintainer", scope, testdb.Maintainer, false)
+	if _, _, err := reference.InitTier(ctx, f.db.Operator); err != nil {
+		t.Fatal(err)
+	}
+	fake := &fakeModules{t: t, dirs: map[string]string{}}
+	for _, m := range []string{"used", "unused"} {
+		fake.dirs["example.com/"+m+"@v1.0.0"] = writeModule(t, map[string]string{
+			"go.mod": "module example.com/" + m + "\n\ngo 1.21\n",
+			"lib.go": "package " + m + "\n\n// Do does it.\nfunc Do() {}\n",
+		})
+	}
+	w := &reference.Worker{Pool: f.db.Reference, Fetcher: fake}
+	commit, head := 0, ""
+	ingest := func(uses ...string) {
+		main := goFile("main.go", []string{"main"}, nil)
+		for _, u := range uses {
+			main.ExternalRefs = append(main.ExternalRefs, codegraph.ExternalRef{Src: "main.go::main", Kind: "calls",
+				Ecosystem: "go", Package: "example.com/" + u, Version: "v1.0.0", Target: ".::Do", Line: 3})
+		}
+		commit++
+		in := codegraph.IngestInput{Repo: "on", Ref: "main", Extractor: "codeboard/1", BaseCommit: head,
+			Commit: strings.Repeat(string(rune('0'+commit)), 40), Full: true, Files: []codegraph.File{main}}
+		head = in.Commit
+		f.ingest(t, f.writer, in)
+	}
+	ingest("used", "unused")
+	if _, err := f.graphs.SetFetchDependencies(ctx, maintainer, testdb.RepoID(scope+"#on"), true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.RunOnce(ctx); err != nil {
+		t.Fatal(err)
+	}
+	// The branch stops using one; then both graphs look built by an older
+	// extractor.
+	ingest("used")
+	if _, err := f.db.Admin.Exec(ctx, `UPDATE code_graphs SET extractor = 'codeboard/0' WHERE org_id = cb_reference_org()`); err != nil {
+		t.Fatal(err)
+	}
+	stale := func() []string {
+		t.Helper()
+		var out []string
+		if err := f.db.Reference.QueryRow(ctx, `SELECT coalesce(array_agg(repo || '@' || ref ORDER BY repo), '{}') FROM cb_reference_stale($1, 20)`, extract.Version).Scan(&out); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	if got := stale(); !slices.Equal(got, []string{"go:example.com/used@v1.0.0"}) {
+		t.Fatalf("stale %v, want only the used version", got)
+	}
+	if _, err := w.RunOnce(ctx); err != nil {
+		t.Fatal(err)
+	}
+	extractors := map[string]string{}
+	rows, err := f.db.Admin.Query(ctx, `SELECT r.name, g.extractor FROM code_graphs g JOIN code_repos r ON r.id = g.repo_id WHERE r.org_id = cb_reference_org()`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for rows.Next() {
+		var name, ex string
+		if err := rows.Scan(&name, &ex); err != nil {
+			t.Fatal(err)
+		}
+		extractors[name] = ex
+	}
+	rows.Close()
+	if extractors["go:example.com/used"] != extract.Version || extractors["go:example.com/unused"] != "codeboard/0" {
+		t.Fatalf("extractors after a pass: %v", extractors)
+	}
+	if got := stale(); len(got) != 0 {
+		t.Fatalf("stale after a pass: %v", got)
 	}
 }

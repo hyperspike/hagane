@@ -454,48 +454,6 @@ func (q *Queries) ResolveExternalRefsMap(ctx context.Context, arg ResolveExterna
 	return resolved, err
 }
 
-const staleReferenceGraphs = `-- name: StaleReferenceGraphs :many
-SELECT r.name AS repo, g.ref
-FROM code_graphs g JOIN code_repos r ON r.id = g.repo_id
-WHERE g.org_id = cb_reference_org() AND g.head_commit IS NOT NULL AND g.extractor IS DISTINCT FROM $1::text
-  -- Not while no repository fetches dependencies (migration 00047).
-  AND cb_reference_fetching()
-ORDER BY r.name, g.ref
-LIMIT $2
-`
-
-type StaleReferenceGraphsParams struct {
-	Extractor string
-	MaxRows   int32
-}
-
-type StaleReferenceGraphsRow struct {
-	Repo string
-	Ref  string
-}
-
-// Tier graphs an older extractor built, to extract again (callback
-// summaries need the current extractor's invokes edges).
-func (q *Queries) StaleReferenceGraphs(ctx context.Context, arg StaleReferenceGraphsParams) ([]StaleReferenceGraphsRow, error) {
-	rows, err := q.db.Query(ctx, staleReferenceGraphs, arg.Extractor, arg.MaxRows)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []StaleReferenceGraphsRow
-	for rows.Next() {
-		var i StaleReferenceGraphsRow
-		if err := rows.Scan(&i.Repo, &i.Ref); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const swapSumDBState = `-- name: SwapSumDBState :execrows
 UPDATE reference_sumdb_state SET value = $1, updated_at = now() WHERE name = $2 AND value = $3
 `

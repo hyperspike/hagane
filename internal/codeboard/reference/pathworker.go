@@ -75,7 +75,7 @@ func (w *Worker) runPathEcosystems(ctx context.Context, graphs *codegraph.Servic
 					wanted = append(wanted, wantedVersion{Package: v.Package, Version: v.Version})
 				}
 			}
-			stale, err := tx.Q.StaleReferenceGraphs(ctx, db.StaleReferenceGraphsParams{Extractor: extract.Version, MaxRows: 20})
+			stale, err := staleGraphs(ctx, tx)
 			for _, g := range stale {
 				if name, ok := strings.CutPrefix(g.Repo, pe.Eco+":"); ok && !containsVersion(wanted, name, g.Ref) {
 					wanted = append(wanted, wantedVersion{Package: name, Version: g.Ref})

@@ -171,9 +171,11 @@ func (w *Worker) RunOnce(ctx context.Context) (Pass, error) {
 		return pass, err
 	}
 	// Graphs an older extractor built are extracted again, with the
-	// packages they have, even when no use is waiting on them.
+	// packages they have, when something still needs them as pruning
+	// counts it (migration 00068): a rebuild restarts a graph's idle time,
+	// so rebuilding unused graphs would keep them from ever going.
 	if err := postgres.WithTx(ctx, w.Pool, tier.PrincipalID, func(tx postgres.Tx) error {
-		stale, err := tx.Q.StaleReferenceGraphs(ctx, db.StaleReferenceGraphsParams{Extractor: extract.Version, MaxRows: 20})
+		stale, err := staleGraphs(ctx, tx)
 		for _, g := range stale {
 			mod, ok := strings.CutPrefix(g.Repo, EcosystemGo+":")
 			if !ok || slices.ContainsFunc(wanted, func(v wantedVersion) bool { return v.Package == mod && v.Version == g.Ref }) {
@@ -543,4 +545,20 @@ func (w *Worker) logger() *slog.Logger {
 		return slog.Default()
 	}
 	return w.Log
+}
+
+// staleGraph is a tier graph an older extractor built (cb_reference_stale).
+type staleGraph struct {
+	Repo string
+	Ref  string
+}
+
+// staleGraphs is up to 20 tier graphs, of any ecosystem, that an older
+// extractor built and something still needs, to extract again.
+func staleGraphs(ctx context.Context, tx postgres.Tx) ([]staleGraph, error) {
+	rows, err := tx.Query(ctx, `SELECT repo, ref FROM cb_reference_stale($1, $2)`, extract.Version, 20)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[staleGraph])
 }
