@@ -16,7 +16,7 @@ What Hagane still lacks, and a proposed order for building it. It covers what Gi
 | 3 | forge-operator driver for Hagane | Runners, the cache's settings and agents' sandboxes are set up by hand until then | M | Not found in forge-operator |
 | **Next** | | | | |
 | 4 | Importers M5: GitLab | The second source, agreed 2026-12-23. Internal notes need confidential comments (P3) | M | [Designed](design/importers.md) |
-| 5 | OCI registry R1 and R2 | Shows which agent, run and commit built an image | L | [Designed](design/registry.md), trial done; waits for a go-ahead |
+| 5 | OCI registry R1 and R2 | Shows which agent, run and commit built an image | L | [Designed](design/registry.md), trial done; R1 is being built (00121) |
 | 6 | Protected environments and deployment approvals | Listed for v1. Change control for deployments, on the rules engine | M | Missing |
 | 7 | Token policy per org, and rate limits per principal | Listed for v1. Agents make both matter sooner | M | Missing |
 | 8 | Agent tasks: issue, run, pull request, cost and budget as one resource | Nothing else on the list sets Hagane apart as much | L | Missing |
@@ -62,7 +62,7 @@ What Hagane still lacks, and a proposed order for building it. It covers what Gi
 
 | Gap | Size | When |
 |---|---|---|
-| Registry R1: push and pull, permissions, quota, audit | M | Waits for a go-ahead |
+| Registry R1: push and pull, permissions, quota, audit | M | Being built (00121) |
 | Registry R2: pages, provenance, agents' pushes and promotion | M | After R1 |
 | Registry R3 and R4: retention, collecting while running | M | Later |
 | Signatures and attestations | M | After R2 |
@@ -122,8 +122,7 @@ What Hagane still lacks, and a proposed order for building it. It covers what Gi
 
 ## To decide
 
-1. **Registry R1:** go ahead now, or after importers M5?
-2. **A compatible REST API:** build a subset of Gitea's, or write drivers for the few tools that matter?
-3. **The first customer:** a prospect who needs SAML, GitLab imports or a registry changes this order.
+1. **A compatible REST API:** build a subset of Gitea's, or write drivers for the few tools that matter?
+2. **The first customer:** a prospect who needs SAML, GitLab imports or a registry changes this order.
 
 Nested orgs won't be built: teams nest instead (decided 2026-12-23).
