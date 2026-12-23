@@ -72,6 +72,23 @@ func (q *Queries) AddReaction(ctx context.Context, arg AddReactionParams) error 
 	return err
 }
 
+const applyIssueTemplate = `-- name: ApplyIssueTemplate :one
+SELECT hagane_apply_issue_template($1::uuid, $2::uuid[], $3::uuid[])::uuid[] AS assigned
+`
+
+type ApplyIssueTemplateParams struct {
+	IssueID   uuid.UUID
+	Labels    []uuid.UUID
+	Assignees []uuid.UUID
+}
+
+func (q *Queries) ApplyIssueTemplate(ctx context.Context, arg ApplyIssueTemplateParams) ([]uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, applyIssueTemplate, arg.IssueID, arg.Labels, arg.Assignees)
+	var assigned []uuid.UUID
+	err := row.Scan(&assigned)
+	return assigned, err
+}
+
 const changeEvent = `-- name: ChangeEvent :exec
 SELECT hagane_change_event($1::text, $2::uuid, $3::uuid,
   $4::jsonb, $5::timestamptz)

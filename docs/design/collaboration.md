@@ -1,6 +1,6 @@
 # Collaboration: references, mentions, notifications, templates, attachments, email
 
-*Design, 2026-12-23. C1 (00102, `internal/refs`, `internal/server/issue_refs.go`) and C2 (00103, `internal/server/notifications.go`) are built; the rest isn't yet. It fills the "Collaboration" row of the [gap document](../research/gitea-forgejo-gaps.md). Behaviour follows the [inventory](../research/inventory/issues.md) except where this says otherwise.*
+*Design, 2026-12-23. C1 (00102, `internal/refs`, `internal/server/issue_refs.go`), C2 (00103, `internal/server/notifications.go`) and C3 (00105, `internal/templates`, `internal/server/templates.go`) are built; the rest isn't yet. It fills the "Collaboration" row of the [gap document](../research/gitea-forgejo-gaps.md). Behaviour follows the [inventory](../research/inventory/issues.md) except where this says otherwise.*
 
 ## 1. Decisions
 
@@ -66,9 +66,12 @@ References are read from issue and pull request bodies, comments, reviews and li
 - Read from the default branch, in the first of `.hagane`, `.forgejo`, `.gitea`, `.github`, the root and `docs` that has them.
 - **Issues:** Markdown with front matter (`name`, `about`, `title`, `labels`, `assignees`), YAML forms (`markdown`, `input`, `textarea`, `dropdown`, `checkboxes`), and `config.yml` (`blank_issues_enabled`, `contact_links`).
 - **Pull requests:** `PULL_REQUEST_TEMPLATE.md`, filled into the description.
-- A form's answers become a Markdown body in the SPA. The server parses and validates the template and returns it as data, so no template text is ever HTML.
-- A template's labels are applied even when the author can't triage, because someone with push access chose them. Its assignees are too, if they can read the repo.
-- A broken template is listed with its error, not hidden.
+- A form's answers become a Markdown body in the SPA. The server parses and validates the template and returns it as data (`GET /repos/{owner}/{repo}/templates`). A form's Markdown is HTML only with `render=html`, sanitized as a comment's is.
+- **Reading them needs `repo.contents.read`,** as they are files of the repo. Someone who can only read issues gets the blank form.
+- A template's labels are applied even when the author can't triage, because someone with push access chose them. Its assignees are too, if they can read the repo. `createIssue` takes the template's file name and reads the template itself, so a caller can't name labels of their own this way; what the repo lacks is left out. On a confidential issue, only assignees who can read those anyway are set, since being assigned would let them see it. The body isn't checked against the form.
+- **`blank_issues_enabled: false` hides the blank form** from those who can't triage. The API still takes any issue.
+- A broken template is listed with its error, not hidden. A broken `config.yml` is ignored, and its error shown.
+- **Not in v1:** several pull request templates, and GitLab's `.gitlab/issue_templates`.
 
 ## 5. Attachments (C4)
 

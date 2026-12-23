@@ -224,3 +224,6 @@ SELECT hagane_change_event(sqlc.arg(type)::text, sqlc.arg(org_id)::uuid, sqlc.na
 SELECT * FROM events
 WHERE repo_id = sqlc.arg(repo_id)::uuid AND enterprise_id = sqlc.arg(enterprise_id) AND seq > sqlc.arg(after)
 ORDER BY seq LIMIT sqlc.arg(lim);
+
+-- name: ApplyIssueTemplate :one
+SELECT hagane_apply_issue_template(sqlc.arg(issue_id)::uuid, sqlc.arg(labels)::uuid[], sqlc.arg(assignees)::uuid[])::uuid[] AS assigned;

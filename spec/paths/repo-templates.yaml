@@ -1,0 +1,23 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+get:
+  operationId: getRepoTemplates
+  summary: Get a repo's issue and pull request templates
+  description: |
+    The default branch's templates. Issue templates are in ISSUE_TEMPLATE and the pull request template is PULL_REQUEST_TEMPLATE.md, each in the
+    first of .hagane, .forgejo, .gitea, .github, the root and docs that has it. A broken template is listed with its error.
+  tags: [issues]
+  x-permission: repo.contents.read
+  x-surface: both
+  x-agent: allow
+  parameters:
+    - {$ref: '../openapi.yaml#/components/parameters/RenderParam'}
+  responses:
+    '200':
+      description: The templates; none is an empty answer.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/RepoTemplates'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

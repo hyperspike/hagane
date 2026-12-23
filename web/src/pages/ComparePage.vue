@@ -83,10 +83,14 @@ const graphCompare = computed(() =>
 );
 const bothBranches = computed(() => branchNames.value.has(base.value) && branchNames.value.has(head.value));
 const pr = reactive({ open: false, title: "", body: "", draft: false, busy: false, error: "" });
-function startPR() {
+async function startPR() {
   const first = view.data?.commits.at(-1);
   pr.title = view.data?.commits.length === 1 && first ? first.subject : head.value.replace(/[-_/]+/g, " ");
   pr.open = true;
+  if (pr.body) return;
+  // The repo's template, unless something was written meanwhile.
+  const t = await call(api.GET("/repos/{owner}/{repo}/templates", { params: { path: repoRef.value } })).catch(() => undefined);
+  if (!pr.body) pr.body = t?.pull_request?.body ?? "";
 }
 async function openPR() {
   pr.busy = true;

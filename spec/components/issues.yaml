@@ -169,6 +169,7 @@ CreateIssue:
     assignees: {type: array, maxItems: 10, items: {type: string, minLength: 1, maxLength: 100}, description: Logins.}
     milestone: {type: string, format: uuid}
     confidential: {type: boolean, description: 'Open it as confidential. Anyone who may open an issue may; a token needs issues:confidential.'}
+    template: {type: string, minLength: 1, maxLength: 255, description: 'The file of an issue template of the default branch (getRepoTemplates): its labels and assignees are set too, whoever opens the issue. Its title and body aren''t: send those. Needs repo.contents.read.'}
 UpdateIssue:
   type: object
   description: 'Title and body: the author, while the issue is unlocked, or a triager. State: the author or a triager. Milestone: a triager. Confidential: the author or a triager may make it so; making it public takes a triager with repo.issues.confidential.read.'

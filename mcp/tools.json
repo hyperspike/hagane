@@ -948,7 +948,7 @@
   {
     "name": "create_issue",
     "title": "Open an issue",
-    "description": "Open an issue. Labels, assignees and a milestone need repo.issues.triage: without it they are refused (403), not dropped. 409 archived on an archived repo.",
+    "description": "Open an issue. Labels, assignees and a milestone need repo.issues.triage: without it they are refused (403), not dropped; a template's are set without it. 409 archived on an archived repo.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -984,6 +984,12 @@
             },
             "milestone": {
               "format": "uuid",
+              "type": "string"
+            },
+            "template": {
+              "description": "The file of an issue template of the default branch (getRepoTemplates): its labels and assignees are set too, whoever opens the issue. Its title and body aren't: send those. Needs repo.contents.read.",
+              "maxLength": 255,
+              "minLength": 1,
               "type": "string"
             },
             "title": {
@@ -5208,6 +5214,62 @@
       "id": "getRepoRuleset",
       "method": "GET",
       "path": "/repos/{owner}/{repo}/rulesets/{ruleset_id}"
+    }
+  },
+  {
+    "name": "get_repo_templates",
+    "title": "Get a repo's issue and pull request templates",
+    "description": "Get a repo's issue and pull request templates. The default branch's templates. Issue templates are in ISSUE_TEMPLATE and the pull request template is PULL_REQUEST_TEMPLATE.md, each in the\nfirst of .hagane, .forgejo, .gitea, .github, the root and docs that has it. A broken template is listed with its error.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "render": {
+          "description": "html adds `body_html` to the issues, comments and reviews in the answer: the\nMarkdown body as sanitized HTML, as getRenderedFile renders a README\nat the default branch. Insert it only through a sanitizer again\n(ui-security.md §2.2).\n",
+          "enum": [
+            "html"
+          ],
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "render": {
+          "in": "query",
+          "name": "render"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "getRepoTemplates",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/templates"
     }
   },
   {

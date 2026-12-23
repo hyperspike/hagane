@@ -22,6 +22,7 @@ import (
 	"github.com/hyperspike/hagane/internal/api"
 	"github.com/hyperspike/hagane/internal/store"
 	"github.com/hyperspike/hagane/internal/store/db"
+	"github.com/hyperspike/hagane/internal/templates"
 )
 
 const maxAssignees = 10
@@ -631,6 +632,12 @@ func (s *Server) CreateIssue(ctx context.Context, req api.CreateIssueRequestObje
 			return nil, err
 		}
 	}
+	var tmpl templates.Issue
+	if b.Template != "" {
+		if tmpl, err = s.issueTemplate(ctx, sc, b.Template); err != nil {
+			return nil, err
+		}
+	}
 	n, err := q(ctx).NextIssueNumber(ctx, sc.rid)
 	if err != nil {
 		return nil, internalError(err)
@@ -643,8 +650,13 @@ func (s *Server) CreateIssue(ctx context.Context, req api.CreateIssueRequestObje
 	if err := s.setRefs(ctx, i.ID, refPart{}, i.Body); err != nil {
 		return nil, err
 	}
-	changes, err := s.applyLabels(ctx, sc, i.ID, nil, labels)
+	// The template's first: that needs an issue nothing has happened to.
+	given, err := s.applyTemplate(ctx, sc, i, tmpl, labels)
 	if err != nil {
+		return nil, err
+	}
+	// The labels are in issue.opened's issue.
+	if _, err := s.applyLabels(ctx, sc, i.ID, given, append(slices.Clone(given), labels...)); err != nil {
 		return nil, err
 	}
 	if mid != nil {
@@ -661,7 +673,6 @@ func (s *Server) CreateIssue(ctx context.Context, req api.CreateIssueRequestObje
 	}
 	issueAudited(ctx, i, map[string]any{"title": i.Title})
 	issueEvent(ctx, "issue.opened", out, nil)
-	_ = changes // the labels are in issue.opened's issue
 	return api.CreateIssue201JSONResponse(out), nil
 }
 

@@ -1791,6 +1791,33 @@ func (e TeamRole) Valid() bool {
 	}
 }
 
+// Defines values for TemplateFieldType.
+const (
+	TemplateFieldCheckboxes TemplateFieldType = "checkboxes"
+	TemplateFieldDropdown   TemplateFieldType = "dropdown"
+	TemplateFieldInput      TemplateFieldType = "input"
+	TemplateFieldMarkdown   TemplateFieldType = "markdown"
+	TemplateFieldTextarea   TemplateFieldType = "textarea"
+)
+
+// Valid indicates whether the value is a known member of the TemplateFieldType enum.
+func (e TemplateFieldType) Valid() bool {
+	switch e {
+	case TemplateFieldCheckboxes:
+		return true
+	case TemplateFieldDropdown:
+		return true
+	case TemplateFieldInput:
+		return true
+	case TemplateFieldMarkdown:
+		return true
+	case TemplateFieldTextarea:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for TierPathsTier.
 const (
 	TierPathsHigh   TierPathsTier = "high"
@@ -2904,6 +2931,21 @@ func (e ListTagsParamsSort) Valid() bool {
 	}
 }
 
+// Defines values for GetRepoTemplatesParamsRender.
+const (
+	GetRepoTemplatesParamsRenderRenderHTML GetRepoTemplatesParamsRender = "html"
+)
+
+// Valid indicates whether the value is a known member of the GetRepoTemplatesParamsRender enum.
+func (e GetRepoTemplatesParamsRender) Valid() bool {
+	switch e {
+	case GetRepoTemplatesParamsRenderRenderHTML:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ListMyApprovalsParamsState.
 const (
 	ListMyApprovalsParamsStateApproved ListMyApprovalsParamsState = "approved"
@@ -3862,6 +3904,15 @@ type ConflictResolution struct {
 	Path   string `json:"path"`
 }
 
+// ContactLink defines model for ContactLink.
+type ContactLink struct {
+	About string `json:"about"`
+	Name  string `json:"name"`
+
+	// Url An http or https address.
+	Url string `json:"url"`
+}
+
 // CreateAgent defines model for CreateAgent.
 type CreateAgent struct {
 	Description  *string            `json:"description,omitempty"`
@@ -3984,7 +4035,10 @@ type CreateIssue struct {
 	// Labels Label names. Needs repo.issues.triage, like assignees and milestone: without it they are refused (403), never dropped.
 	Labels    *[]string           `json:"labels,omitempty"`
 	Milestone *openapi_types.UUID `json:"milestone,omitempty"`
-	Title     string              `json:"title"`
+
+	// Template The file of an issue template of the default branch (getRepoTemplates): its labels and assignees are set too, whoever opens the issue. Its title and body aren't: send those. Needs repo.contents.read.
+	Template *string `json:"template,omitempty"`
+	Title    string  `json:"title"`
 }
 
 // CreateLabel defines model for CreateLabel.
@@ -5996,6 +6050,36 @@ type IssueSubscriptionState struct {
 // IssueSubscriptionStateLevel defines model for IssueSubscriptionState.Level.
 type IssueSubscriptionStateLevel string
 
+// IssueTemplate A Markdown template (body) or a form (fields).
+type IssueTemplate struct {
+	About string `json:"about"`
+
+	// Assignees Logins; those who can't read the repo are left out of the issue, and of a confidential one those who can't read them.
+	Assignees []string `json:"assignees"`
+
+	// Body What the body starts as.
+	Body *string `json:"body,omitempty"`
+
+	// Error Why it can't be used: the file is broken.
+	Error  *string          `json:"error,omitempty"`
+	Fields *[]TemplateField `json:"fields,omitempty"`
+
+	// File Its name, for createIssue's template.
+	//
+	// Example: bug.yml
+	File string `json:"file"`
+
+	// Labels Label names; those the repo lacks are left out of the issue.
+	Labels []string `json:"labels"`
+	Name   string   `json:"name"`
+
+	// Path Example: .github/ISSUE_TEMPLATE/bug.yml
+	Path string `json:"path"`
+
+	// Title What the title starts with.
+	Title string `json:"title"`
+}
+
 // JWKS A JWK set or a SPIFFE bundle: public keys only. Keys whose use is x509-svid are ignored.
 type JWKS struct {
 	Keys                 []map[string]any `json:"keys"`
@@ -6901,6 +6985,13 @@ type PullTeamRef struct {
 	Slug string `json:"slug"`
 }
 
+// PullTemplate defines model for PullTemplate.
+type PullTemplate struct {
+	Body  string  `json:"body"`
+	Error *string `json:"error,omitempty"`
+	Path  string  `json:"path"`
+}
+
 // PutActionsSecret defines model for PutActionsSecret.
 type PutActionsSecret struct {
 	// Value Sealed by the server; nothing shows it again.
@@ -6958,6 +7049,21 @@ type RepoSubscription struct {
 // of every thread. ignored: of nothing here, except threads you
 // subscribed to.
 type RepoSubscriptionLevel string
+
+// RepoTemplates defines model for RepoTemplates.
+type RepoTemplates struct {
+	// BlankIssuesEnabled Whether to offer an issue without a template. Not enforced: createIssue takes any.
+	BlankIssuesEnabled bool `json:"blank_issues_enabled"`
+
+	// CommitId The default branch's tip they were read at; absent when it has no commits.
+	CommitId *string `json:"commit_id,omitempty"`
+
+	// ConfigError What is wrong with config.yml, which is then ignored.
+	ConfigError  *string         `json:"config_error,omitempty"`
+	ContactLinks []ContactLink   `json:"contact_links"`
+	Issues       []IssueTemplate `json:"issues"`
+	PullRequest  *PullTemplate   `json:"pull_request,omitempty"`
+}
 
 // Repository defines model for Repository.
 type Repository struct {
@@ -7557,6 +7663,42 @@ type TeamRepositoryPage struct {
 
 // TeamRole A maintainer manages the team's members, name and description. Members from an IdP group are members.
 type TeamRole string
+
+// TemplateField defines model for TemplateField.
+type TemplateField struct {
+	// Default The option a dropdown starts at.
+	Default *string `json:"default,omitempty"`
+
+	// Description Markdown.
+	Description *string `json:"description,omitempty"`
+
+	// Html With render=html: a markdown element's value, or another's description, as sanitized HTML.
+	Html        *string           `json:"html,omitempty"`
+	Id          *string           `json:"id,omitempty"`
+	Label       *string           `json:"label,omitempty"`
+	Multiple    *bool             `json:"multiple,omitempty"`
+	Options     *[]TemplateOption `json:"options,omitempty"`
+	Placeholder *string           `json:"placeholder,omitempty"`
+
+	// Render The answer is code in this language.
+	Render   *string           `json:"render,omitempty"`
+	Required *bool             `json:"required,omitempty"`
+	Type     TemplateFieldType `json:"type"`
+
+	// Value A markdown element's text, or what the field starts with.
+	Value *string `json:"value,omitempty"`
+}
+
+// TemplateFieldType defines model for TemplateField.Type.
+type TemplateFieldType string
+
+// TemplateOption defines model for TemplateOption.
+type TemplateOption struct {
+	Label string `json:"label"`
+
+	// Required A checkbox that must be ticked.
+	Required bool `json:"required"`
+}
 
 // TierApprovals defines model for TierApprovals.
 type TierApprovals struct {
@@ -9809,6 +9951,18 @@ type ListTagsParams struct {
 
 // ListTagsParamsSort defines parameters for ListTags.
 type ListTagsParamsSort string
+
+// GetRepoTemplatesParams defines parameters for GetRepoTemplates.
+type GetRepoTemplatesParams struct {
+	// Render html adds `body_html` to the issues, comments and reviews in the answer: the
+	// Markdown body as sanitized HTML, as getRenderedFile renders a README
+	// at the default branch. Insert it only through a sanitizer again
+	// (ui-security.md §2.2).
+	Render *GetRepoTemplatesParamsRender `form:"render,omitempty" json:"render,omitempty"`
+}
+
+// GetRepoTemplatesParamsRender defines parameters for GetRepoTemplates.
+type GetRepoTemplatesParamsRender string
 
 // TransferRepositoryParams defines parameters for TransferRepository.
 type TransferRepositoryParams struct {
@@ -13009,7 +13163,7 @@ type ClientInterface interface {
 
 	// CreateIssueWithBody Open an issue
 	//
-	// Labels, assignees and a milestone need repo.issues.triage: without it they are refused (403), not dropped. 409 archived on an archived repo.
+	// Labels, assignees and a milestone need repo.issues.triage: without it they are refused (403), not dropped; a template's are set without it. 409 archived on an archived repo.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -13018,7 +13172,7 @@ type ClientInterface interface {
 
 	// CreateIssue Open an issue
 	//
-	// Labels, assignees and a milestone need repo.issues.triage: without it they are refused (403), not dropped. 409 archived on an archived repo.
+	// Labels, assignees and a milestone need repo.issues.triage: without it they are refused (403), not dropped; a template's are set without it. 409 archived on an archived repo.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -14028,6 +14182,14 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /repos/{owner}/{repo}/tags (the `ListTags` operationId).
 	ListTags(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListTagsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetRepoTemplates Get a repo's issue and pull request templates
+	//
+	// The default branch's templates. Issue templates are in ISSUE_TEMPLATE and the pull request template is PULL_REQUEST_TEMPLATE.md, each in the
+	// first of .hagane, .forgejo, .gitea, .github, the root and docs that has it. A broken template is listed with its error.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/templates (the `GetRepoTemplates` operationId).
+	GetRepoTemplates(ctx context.Context, owner OwnerParam, repo RepoParam, params *GetRepoTemplatesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetTopics Get a repository's topics
 	//
@@ -19810,7 +19972,7 @@ func (c *Client) ListIssues(ctx context.Context, owner OwnerParam, repo RepoPara
 
 // CreateIssueWithBody Open an issue
 //
-// Labels, assignees and a milestone need repo.issues.triage: without it they are refused (403), not dropped. 409 archived on an archived repo.
+// Labels, assignees and a milestone need repo.issues.triage: without it they are refused (403), not dropped; a template's are set without it. 409 archived on an archived repo.
 //
 // Takes any type of body and a specified content type.
 //
@@ -19829,7 +19991,7 @@ func (c *Client) CreateIssueWithBody(ctx context.Context, owner OwnerParam, repo
 
 // CreateIssue Open an issue
 //
-// Labels, assignees and a milestone need repo.issues.triage: without it they are refused (403), not dropped. 409 archived on an archived repo.
+// Labels, assignees and a milestone need repo.issues.triage: without it they are refused (403), not dropped; a template's are set without it. 409 archived on an archived repo.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -21960,6 +22122,24 @@ func (c *Client) SetRepoSubscription(ctx context.Context, owner OwnerParam, repo
 // Corresponds with GET /repos/{owner}/{repo}/tags (the `ListTags` operationId).
 func (c *Client) ListTags(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListTagsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewListTagsRequest(c.Server, owner, repo, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetRepoTemplates Get a repo's issue and pull request templates
+//
+// The default branch's templates. Issue templates are in ISSUE_TEMPLATE and the pull request template is PULL_REQUEST_TEMPLATE.md, each in the
+// first of .hagane, .forgejo, .gitea, .github, the root and docs that has it. A broken template is listed with its error.
+//
+// Corresponds with GET /repos/{owner}/{repo}/templates (the `GetRepoTemplates` operationId).
+func (c *Client) GetRepoTemplates(ctx context.Context, owner OwnerParam, repo RepoParam, params *GetRepoTemplatesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetRepoTemplatesRequest(c.Server, owner, repo, params)
 	if err != nil {
 		return nil, err
 	}
@@ -42511,6 +42691,74 @@ func NewListTagsRequest(server string, owner OwnerParam, repo RepoParam, params 
 	return req, nil
 }
 
+// NewGetRepoTemplatesRequest constructs an http.Request for the GetRepoTemplates method
+func NewGetRepoTemplatesRequest(server string, owner OwnerParam, repo RepoParam, params *GetRepoTemplatesParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/templates"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Render != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "render", *params.Render, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewGetTopicsRequest constructs an http.Request for the GetTopics method
 func NewGetTopicsRequest(server string, owner OwnerParam, repo RepoParam) (*http.Request, error) {
 	var err error
@@ -47187,7 +47435,7 @@ type ClientWithResponsesInterface interface {
 
 	// CreateIssueWithBodyWithResponse Open an issue
 	//
-	// Labels, assignees and a milestone need repo.issues.triage: without it they are refused (403), not dropped. 409 archived on an archived repo.
+	// Labels, assignees and a milestone need repo.issues.triage: without it they are refused (403), not dropped; a template's are set without it. 409 archived on an archived repo.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -47196,7 +47444,7 @@ type ClientWithResponsesInterface interface {
 
 	// CreateIssueWithResponse Open an issue
 	//
-	// Labels, assignees and a milestone need repo.issues.triage: without it they are refused (403), not dropped. 409 archived on an archived repo.
+	// Labels, assignees and a milestone need repo.issues.triage: without it they are refused (403), not dropped; a template's are set without it. 409 archived on an archived repo.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -48298,6 +48546,16 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /repos/{owner}/{repo}/tags (the `ListTags` operationId).
 	ListTagsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListTagsParams, reqEditors ...RequestEditorFn) (*ListTagsResponse, error)
+
+	// GetRepoTemplatesWithResponse Get a repo's issue and pull request templates
+	//
+	// The default branch's templates. Issue templates are in ISSUE_TEMPLATE and the pull request template is PULL_REQUEST_TEMPLATE.md, each in the
+	// first of .hagane, .forgejo, .gitea, .github, the root and docs that has it. A broken template is listed with its error.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/templates (the `GetRepoTemplates` operationId).
+	GetRepoTemplatesWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *GetRepoTemplatesParams, reqEditors ...RequestEditorFn) (*GetRepoTemplatesResponse, error)
 
 	// GetTopicsWithResponse Get a repository's topics
 	//
@@ -67487,6 +67745,61 @@ func (r ListTagsResponse) ContentType() string {
 	return ""
 }
 
+type GetRepoTemplatesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *RepoTemplates
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetRepoTemplatesResponse) GetJSON200() *RepoTemplates {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetRepoTemplatesResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetRepoTemplatesResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetRepoTemplatesResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetRepoTemplatesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetRepoTemplatesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetRepoTemplatesResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type GetTopicsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -73961,7 +74274,7 @@ func (c *ClientWithResponses) ListIssuesWithResponse(ctx context.Context, owner 
 
 // CreateIssueWithBodyWithResponse Open an issue
 //
-// Labels, assignees and a milestone need repo.issues.triage: without it they are refused (403), not dropped. 409 archived on an archived repo.
+// Labels, assignees and a milestone need repo.issues.triage: without it they are refused (403), not dropped; a template's are set without it. 409 archived on an archived repo.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -73976,7 +74289,7 @@ func (c *ClientWithResponses) CreateIssueWithBodyWithResponse(ctx context.Contex
 
 // CreateIssueWithResponse Open an issue
 //
-// Labels, assignees and a milestone need repo.issues.triage: without it they are refused (403), not dropped. 409 archived on an archived repo.
+// Labels, assignees and a milestone need repo.issues.triage: without it they are refused (403), not dropped; a template's are set without it. 409 archived on an archived repo.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -75755,6 +76068,22 @@ func (c *ClientWithResponses) ListTagsWithResponse(ctx context.Context, owner Ow
 		return nil, err
 	}
 	return ParseListTagsResponse(rsp)
+}
+
+// GetRepoTemplatesWithResponse Get a repo's issue and pull request templates
+//
+// The default branch's templates. Issue templates are in ISSUE_TEMPLATE and the pull request template is PULL_REQUEST_TEMPLATE.md, each in the
+// first of .hagane, .forgejo, .gitea, .github, the root and docs that has it. A broken template is listed with its error.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/templates (the `GetRepoTemplates` operationId).
+func (c *ClientWithResponses) GetRepoTemplatesWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *GetRepoTemplatesParams, reqEditors ...RequestEditorFn) (*GetRepoTemplatesResponse, error) {
+	rsp, err := c.GetRepoTemplates(ctx, owner, repo, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetRepoTemplatesResponse(rsp)
 }
 
 // GetTopicsWithResponse Get a repository's topics
@@ -91467,6 +91796,46 @@ func ParseListTagsResponse(rsp *http.Response) (*ListTagsResponse, error) {
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest TagPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetRepoTemplatesResponse parses an HTTP response from a GetRepoTemplatesWithResponse call
+func ParseGetRepoTemplatesResponse(rsp *http.Response) (*GetRepoTemplatesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetRepoTemplatesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest RepoTemplates
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}

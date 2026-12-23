@@ -1659,7 +1659,7 @@ export interface paths {
         put?: never;
         /**
          * Open an issue
-         * @description Labels, assignees and a milestone need repo.issues.triage: without it they are refused (403), not dropped. 409 archived on an archived repo.
+         * @description Labels, assignees and a milestone need repo.issues.triage: without it they are refused (403), not dropped; a template's are set without it. 409 archived on an archived repo.
          */
         post: operations["createIssue"];
         delete?: never;
@@ -4124,6 +4124,31 @@ export interface paths {
          * @description For yourself. Only users subscribe.
          */
         put: operations["setIssueSubscription"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Get a repo's issue and pull request templates
+         * @description The default branch's templates. Issue templates are in ISSUE_TEMPLATE and the pull request template is PULL_REQUEST_TEMPLATE.md, each in the
+         *     first of .hagane, .forgejo, .gitea, .github, the root and docs that has it. A broken template is listed with its error.
+         */
+        get: operations["getRepoTemplates"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -7793,6 +7818,76 @@ export interface components {
             /** @enum {string} */
             kind: "user" | "bot" | "agent" | "team";
         };
+        RepoTemplates: {
+            /** @description The default branch's tip they were read at; absent when it has no commits. */
+            commit_id?: string;
+            issues: components["schemas"]["IssueTemplate"][];
+            /** @description Whether to offer an issue without a template. Not enforced: createIssue takes any. */
+            blank_issues_enabled: boolean;
+            contact_links: components["schemas"]["ContactLink"][];
+            /** @description What is wrong with config.yml, which is then ignored. */
+            config_error?: string;
+            pull_request?: components["schemas"]["PullTemplate"];
+        };
+        /** @description A Markdown template (body) or a form (fields). */
+        IssueTemplate: {
+            /**
+             * @description Its name, for createIssue's template.
+             * @example bug.yml
+             */
+            file: string;
+            /** @example .github/ISSUE_TEMPLATE/bug.yml */
+            path: string;
+            name: string;
+            about: string;
+            /** @description What the title starts with. */
+            title: string;
+            /** @description Label names; those the repo lacks are left out of the issue. */
+            labels: string[];
+            /** @description Logins; those who can't read the repo are left out of the issue, and of a confidential one those who can't read them. */
+            assignees: string[];
+            /** @description What the body starts as. */
+            body?: string;
+            fields?: components["schemas"]["TemplateField"][];
+            /** @description Why it can't be used: the file is broken. */
+            error?: string;
+        };
+        TemplateField: {
+            /** @enum {string} */
+            type: "markdown" | "input" | "textarea" | "dropdown" | "checkboxes";
+            id?: string;
+            label?: string;
+            /** @description Markdown. */
+            description?: string;
+            placeholder?: string;
+            /** @description A markdown element's text, or what the field starts with. */
+            value?: string;
+            /** @description With render=html: a markdown element's value, or another's description, as sanitized HTML. */
+            html?: string;
+            /** @description The answer is code in this language. */
+            render?: string;
+            multiple?: boolean;
+            required?: boolean;
+            options?: components["schemas"]["TemplateOption"][];
+            /** @description The option a dropdown starts at. */
+            default?: string;
+        };
+        TemplateOption: {
+            label: string;
+            /** @description A checkbox that must be ticked. */
+            required: boolean;
+        };
+        ContactLink: {
+            name: string;
+            /** @description An http or https address. */
+            url: string;
+            about: string;
+        };
+        PullTemplate: {
+            path: string;
+            body: string;
+            error?: string;
+        };
         MentionableList: {
             items: components["schemas"]["Mentionable"][];
         };
@@ -7823,6 +7918,8 @@ export interface components {
             milestone?: string;
             /** @description Open it as confidential. Anyone who may open an issue may; a token needs issues:confidential. */
             confidential?: boolean;
+            /** @description The file of an issue template of the default branch (getRepoTemplates): its labels and assignees are set too, whoever opens the issue. Its title and body aren't: send those. Needs repo.contents.read. */
+            template?: string;
         };
         /** @description Title and body: the author, while the issue is unlocked, or a triager. State: the author or a triager. Milestone: a triager. Confidential: the author or a triager may make it so; making it public takes a triager with repo.issues.confidential.read. */
         UpdateIssue: {
@@ -18010,6 +18107,40 @@ export interface operations {
             };
             400: components["responses"]["BadRequestResponse"];
             401: components["responses"]["UnauthorizedResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getRepoTemplates: {
+        parameters: {
+            query?: {
+                /**
+                 * @description html adds `body_html` to the issues, comments and reviews in the answer: the
+                 *     Markdown body as sanitized HTML, as getRenderedFile renders a README
+                 *     at the default branch. Insert it only through a sanitizer again
+                 *     (ui-security.md §2.2).
+                 */
+                render?: components["parameters"]["RenderParam"];
+            };
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The templates; none is an empty answer. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepoTemplates"];
+                };
+            };
             404: components["responses"]["NotFoundResponse"];
             default: components["responses"]["ErrorResponse"];
         };
