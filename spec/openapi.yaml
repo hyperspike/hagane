@@ -418,6 +418,8 @@ paths:
     $ref: paths/user-avatar.yaml
   /user/orgs:
     $ref: paths/user-orgs.yaml
+  /user/activity:
+    $ref: paths/user-activity.yaml
   /users/{login}:
     $ref: paths/users-login.yaml
   /users/{login}/repos:

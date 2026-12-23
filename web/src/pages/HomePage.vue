@@ -1,13 +1,16 @@
 <script setup lang="ts">
-// Signed in: your organizations, and a new repository if you may make one.
+// Signed in: your organizations, a new repository if you may make one, and
+// what happened in your orgs and your own repos.
 // For everyone: go to an org or repo by name.
 import { computed, ref } from "vue";
 import { useRouter } from "vue-router";
+import { api } from "@/api/client";
+import ActivityFeed, { type FeedQuery } from "@/components/ActivityFeed.vue";
 import Avatar from "@/components/Avatar.vue";
 import ErrorState from "@/components/ErrorState.vue";
 import Icon from "@/components/Icon.vue";
 import Loading from "@/components/Loading.vue";
-import { useLoad } from "@/lib/load";
+import { call, useLoad } from "@/lib/load";
 import { myOrgs } from "@/lib/orgs";
 import { session } from "@/lib/session";
 
@@ -15,6 +18,7 @@ const orgs = useLoad(
   () => session.user?.login ?? "",
   () => (session.user ? myOrgs() : Promise.resolve([])),
 );
+const activity = (query: FeedQuery) => call(api.GET("/user/activity", { params: { query } }));
 const canCreate = computed(() => !!orgs.data?.some((o) => o.viewer_permissions.includes("org.repos.create")));
 
 const router = useRouter();
@@ -57,6 +61,15 @@ function go() {
         </li>
       </ul>
     </section>
+    <section v-if="session.user" class="feed" aria-labelledby="feed-h">
+      <h2 id="feed-h" class="h2">Activity</h2>
+      <ActivityFeed
+        :source="`me:${session.user.login}`"
+        :load="activity"
+        label="Activity in your organizations and repositories"
+        empty="Nothing has happened in your organizations or repositories yet."
+      />
+    </section>
   </div>
 </template>
 
@@ -89,8 +102,15 @@ function go() {
   flex-wrap: nowrap;
 }
 
-.orgs {
+.orgs,
+.feed {
   width: min(640px, 100%);
+}
+
+.feed {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
 }
 
 .h2 {

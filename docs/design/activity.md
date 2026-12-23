@@ -1,6 +1,6 @@
 # Activity feed
 
-*Design, 2026-12-22, agreed with the UI session the same day (§5 records its answers). Built: F1 (migration 00082, `internal/server/activity.go`, the SPA's `ActivityFeed`).*
+*Design, 2026-12-22, agreed with the UI session the same day (§5 records its answers). Built: F1 (migration 00082, `internal/server/activity.go`, the SPA's `ActivityFeed`) and F2 (00087).*
 
 An activity feed shows what happened across many repos, newest first: in an org, by a user, and in one repo. It is read from the event outbox (00035). It is not a copy of the outbox, and its items have a shape of their own.
 
@@ -115,7 +115,7 @@ Also asked for, and in §2: `actor` is the usual `PrincipalRef` with `avatar_url
 ## 6. Build order
 
 - **F1 (built):** the three read operations over the types emitted today: issues, pulls, reviews, comments and pushes. This includes the indexes, the live join and the item shape. In the SPA: an Activity tab on the org page and the repo, and a section on the profile.
-- **F2:** `GET /user/activity`, the home dashboard.
+- **F2 (built):** `GET /user/activity` (listMyActivity), the home dashboard: the orgs the caller belongs to (the first 200 by login) and their personal org. `hagane_activity` takes a list of orgs (00087) and walks each org's index on its own, merging after, since one index can't walk several keys in time order. In the SPA: a section under Your organizations on the home page.
 - **F3:** push commits in the push consumer. Until F3, push items carry `before` and `after`, with no commits.
 - **F4:** the repo and member events (§4), with the org read policy and webhook fan-out.
 - **Later:** releases.

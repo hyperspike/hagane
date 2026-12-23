@@ -40,10 +40,12 @@ var activityTypes = map[string][]string{
 // ExcerptLength is how much of a comment or review an item carries.
 const excerptLength = 280
 
-// activityFilter is a feed: one of org, repo or actor, and inOrg or
-// inRepo to keep an actor's to one org or repo.
+// activityFilter is a feed: one of orgs, repo or actor, and inOrg or
+// inRepo to keep an actor's to one org or repo. orgs is nil unless the
+// feed is of orgs.
 type activityFilter struct {
-	org, repo, actor, inOrg, inRepo *uuid.UUID
+	orgs                       []uuid.UUID
+	repo, actor, inOrg, inRepo *uuid.UUID
 }
 
 func activityTypesParam(p api.ActivityTypesParam) ([]string, error) {
@@ -131,7 +133,7 @@ func (s *Server) activity(ctx context.Context, f activityFilter, before api.Acti
 		return page, err
 	}
 	lim := limitOr(limit)
-	params := db.ActivityParams{OrgID: f.org, RepoID: f.repo, ActorID: f.actor, InOrg: f.inOrg, InRepo: f.inRepo, Types: ts, Lim: int32(lim)}
+	params := db.ActivityParams{OrgIds: f.orgs, RepoID: f.repo, ActorID: f.actor, InOrg: f.inOrg, InRepo: f.inRepo, Types: ts, Lim: int32(lim)}
 	if before != "" {
 		at, ent, seq, err := decodeActivityCursor(before)
 		if err != nil {
@@ -352,7 +354,7 @@ func (s *Server) ListOrgActivity(ctx context.Context, req api.ListOrgActivityReq
 	if org == nil {
 		return nil, notFound()
 	}
-	f := activityFilter{org: org}
+	f := activityFilter{orgs: []uuid.UUID{*org}}
 	empty := api.ListOrgActivity200JSONResponse(api.ActivityPage{Items: []api.ActivityItem{}})
 	if req.Params.Repo != "" {
 		r, err := q(ctx).RepoByName(ctx, db.RepoByNameParams{Owner: req.Org, Name: req.Params.Repo})
@@ -434,4 +436,30 @@ func (s *Server) ListUserActivity(ctx context.Context, req api.ListUserActivityR
 		return nil, err
 	}
 	return api.ListUserActivity200JSONResponse(page), nil
+}
+
+// ListMyActivity is the caller's dashboard: the orgs they belong to, and
+// their own repos'.
+func (s *Server) ListMyActivity(ctx context.Context, req api.ListMyActivityRequestObject) (api.ListMyActivityResponseObject, error) {
+	orgs, err := q(ctx).MyActivityOrgs(ctx)
+	if err != nil {
+		return nil, internalError(err)
+	}
+	if p := principalFrom(ctx); p != nil && p.Kind == "user" {
+		own, err := q(ctx).PersonalOrgOf(ctx, p.Login)
+		switch {
+		case err == nil:
+			orgs = append(orgs, own)
+		case !store.NotFound(err):
+			return nil, internalError(err)
+		}
+	}
+	if len(orgs) == 0 {
+		return api.ListMyActivity200JSONResponse(api.ActivityPage{Items: []api.ActivityItem{}}), nil
+	}
+	page, err := s.activity(ctx, activityFilter{orgs: orgs}, req.Params.Before, req.Params.Limit, req.Params.Types)
+	if err != nil {
+		return nil, err
+	}
+	return api.ListMyActivity200JSONResponse(page), nil
 }

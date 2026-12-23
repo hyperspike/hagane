@@ -8695,6 +8695,16 @@ type SearchRepositoriesParams struct {
 	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
+// ListMyActivityParams defines parameters for ListMyActivity.
+type ListMyActivityParams struct {
+	// Before The cursor from the last page's `next_before`; none for the newest.
+	Before *ActivityBeforeParam `form:"before,omitempty" json:"before,omitempty"`
+	Limit  *LimitParam          `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Types Categories, comma-separated: push, issues, pulls, reviews, comments, repos, members, releases. All when absent.
+	Types *ActivityTypesParam `form:"types,omitempty" json:"types,omitempty"`
+}
+
 // ListMyApprovalsParams defines parameters for ListMyApprovals.
 type ListMyApprovalsParams struct {
 	// Cursor Opaque cursor from a previous page's `next_cursor`.
@@ -12722,6 +12732,17 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /user (the `GetAuthenticatedUser` operationId).
 	GetAuthenticatedUser(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListMyActivity Read your dashboard's activity
+	//
+	// What happened in the orgs you belong to and in your own repos, newest
+	// first: listOrgActivity's items across them all. You see an item only if
+	// you may read what it is about. Filter by category (`types`). Pages can
+	// be short (see ActivityPage); go on while `next_before` is set. Only the
+	// first 200 orgs you belong to, by login, are read.
+	//
+	// Corresponds with GET /user/activity (the `ListMyActivity` operationId).
+	ListMyActivity(ctx context.Context, params *ListMyActivityParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListMyApprovals List approval requests you must decide, or that you (an agent) made
 	//
@@ -20294,6 +20315,27 @@ func (c *Client) SearchRepositories(ctx context.Context, params *SearchRepositor
 // Corresponds with GET /user (the `GetAuthenticatedUser` operationId).
 func (c *Client) GetAuthenticatedUser(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetAuthenticatedUserRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListMyActivity Read your dashboard's activity
+//
+// What happened in the orgs you belong to and in your own repos, newest
+// first: listOrgActivity's items across them all. You see an item only if
+// you may read what it is about. Filter by category (`types`). Pages can
+// be short (see ActivityPage); go on while `next_before` is set. Only the
+// first 200 orgs you belong to, by login, are read.
+//
+// Corresponds with GET /user/activity (the `ListMyActivity` operationId).
+func (c *Client) ListMyActivity(ctx context.Context, params *ListMyActivityParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListMyActivityRequest(c.Server, params)
 	if err != nil {
 		return nil, err
 	}
@@ -39948,6 +39990,84 @@ func NewGetAuthenticatedUserRequest(server string) (*http.Request, error) {
 	return req, nil
 }
 
+// NewListMyActivityRequest constructs an http.Request for the ListMyActivity method
+func NewListMyActivityRequest(server string, params *ListMyActivityParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/user/activity"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Before != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "before", *params.Before, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Types != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "types", *params.Types, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewListMyApprovalsRequest constructs an http.Request for the ListMyApprovals method
 func NewListMyApprovalsRequest(server string, params *ListMyApprovalsParams) (*http.Request, error) {
 	var err error
@@ -44543,6 +44663,19 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /user (the `GetAuthenticatedUser` operationId).
 	GetAuthenticatedUserWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetAuthenticatedUserResponse, error)
+
+	// ListMyActivityWithResponse Read your dashboard's activity
+	//
+	// What happened in the orgs you belong to and in your own repos, newest
+	// first: listOrgActivity's items across them all. You see an item only if
+	// you may read what it is about. Filter by category (`types`). Pages can
+	// be short (see ActivityPage); go on while `next_before` is set. Only the
+	// first 200 orgs you belong to, by login, are read.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /user/activity (the `ListMyActivity` operationId).
+	ListMyActivityWithResponse(ctx context.Context, params *ListMyActivityParams, reqEditors ...RequestEditorFn) (*ListMyActivityResponse, error)
 
 	// ListMyApprovalsWithResponse List approval requests you must decide, or that you (an agent) made
 	//
@@ -63249,6 +63382,61 @@ func (r GetAuthenticatedUserResponse) ContentType() string {
 	return ""
 }
 
+type ListMyActivityResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ActivityPage
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListMyActivityResponse) GetJSON200() *ActivityPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ListMyActivityResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListMyActivityResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListMyActivityResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListMyActivityResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListMyActivityResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListMyActivityResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListMyApprovalsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -70244,6 +70432,25 @@ func (c *ClientWithResponses) GetAuthenticatedUserWithResponse(ctx context.Conte
 		return nil, err
 	}
 	return ParseGetAuthenticatedUserResponse(rsp)
+}
+
+// ListMyActivityWithResponse Read your dashboard's activity
+//
+// What happened in the orgs you belong to and in your own repos, newest
+// first: listOrgActivity's items across them all. You see an item only if
+// you may read what it is about. Filter by category (`types`). Pages can
+// be short (see ActivityPage); go on while `next_before` is set. Only the
+// first 200 orgs you belong to, by login, are read.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /user/activity (the `ListMyActivity` operationId).
+func (c *ClientWithResponses) ListMyActivityWithResponse(ctx context.Context, params *ListMyActivityParams, reqEditors ...RequestEditorFn) (*ListMyActivityResponse, error) {
+	rsp, err := c.ListMyActivity(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListMyActivityResponse(rsp)
 }
 
 // ListMyApprovalsWithResponse List approval requests you must decide, or that you (an agent) made
@@ -85319,6 +85526,46 @@ func ParseGetAuthenticatedUserResponse(rsp *http.Response) (*GetAuthenticatedUse
 			return nil, err
 		}
 		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListMyActivityResponse parses an HTTP response from a ListMyActivityWithResponse call
+func ParseListMyActivityResponse(rsp *http.Response) (*ListMyActivityResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListMyActivityResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ActivityPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest ErrorResponse

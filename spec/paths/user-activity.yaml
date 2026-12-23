@@ -1,0 +1,25 @@
+get:
+  operationId: listMyActivity
+  summary: Read your dashboard's activity
+  description: |
+    What happened in the orgs you belong to and in your own repos, newest
+    first: listOrgActivity's items across them all. You see an item only if
+    you may read what it is about. Filter by category (`types`). Pages can
+    be short (see ActivityPage); go on while `next_before` is set. Only the
+    first 200 orgs you belong to, by login, are read.
+  tags: [events]
+  x-permission: user.read
+  x-surface: both
+  x-agent: allow
+  parameters:
+    - $ref: '../openapi.yaml#/components/parameters/ActivityBeforeParam'
+    - $ref: '../openapi.yaml#/components/parameters/LimitParam'
+    - $ref: '../openapi.yaml#/components/parameters/ActivityTypesParam'
+  responses:
+    '200':
+      description: A page of activity.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/ActivityPage'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

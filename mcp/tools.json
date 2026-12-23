@@ -7426,6 +7426,59 @@
     }
   },
   {
+    "name": "list_my_activity",
+    "title": "Read your dashboard's activity",
+    "description": "Read your dashboard's activity. What happened in the orgs you belong to and in your own repos, newest\nfirst: listOrgActivity's items across them all. You see an item only if\nyou may read what it is about. Filter by category (`types`). Pages can\nbe short (see ActivityPage); go on while `next_before` is set. Only the\nfirst 200 orgs you belong to, by login, are read.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "before": {
+          "description": "The cursor from the last page's `next_before`; none for the newest.",
+          "maxLength": 200,
+          "type": "string"
+        },
+        "limit": {
+          "default": 30,
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "types": {
+          "description": "Categories, comma-separated: push, issues, pulls, reviews, comments, repos, members, releases. All when absent.",
+          "maxLength": 200,
+          "pattern": "^[a-z]+(,[a-z]+)*$",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "before": {
+          "in": "query",
+          "name": "before"
+        },
+        "limit": {
+          "in": "query",
+          "name": "limit"
+        },
+        "types": {
+          "in": "query",
+          "name": "types"
+        }
+      },
+      "id": "listMyActivity",
+      "method": "GET",
+      "path": "/user/activity"
+    }
+  },
+  {
     "name": "list_my_approvals",
     "title": "List approval requests you must decide, or that you (an agent) made",
     "description": "List approval requests you must decide, or that you (an agent) made.",

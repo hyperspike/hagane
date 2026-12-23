@@ -20,13 +20,13 @@ SELECT a.enterprise_id::uuid AS enterprise_id, a.seq::bigint AS seq, coalesce(a.
   coalesce(a.actor_login, '')::text AS actor_login, coalesce(a.actor_kind, '')::text AS actor_kind,
   coalesce(a.on_behalf_of, '00000000-0000-0000-0000-000000000000'::uuid)::uuid AS on_behalf_of, coalesce(a.on_behalf_login, '')::text AS on_behalf_login,
   coalesce(a.payload, 'null'::jsonb)::jsonb AS payload, a.at::timestamptz AS at, a.readable::boolean AS readable
-FROM hagane_activity($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5::uuid,
+FROM hagane_activity($1::uuid[], $2::uuid, $3::uuid, $4::uuid, $5::uuid,
   $6::text[],
   $7::timestamptz, $8::uuid, $9::bigint, $10::integer) a
 `
 
 type ActivityParams struct {
-	OrgID     *uuid.UUID
+	OrgIds    []uuid.UUID
 	RepoID    *uuid.UUID
 	ActorID   *uuid.UUID
 	InOrg     *uuid.UUID
@@ -59,13 +59,13 @@ type ActivityRow struct {
 // comes from hagane_activity; what each item is about (its issue, pull
 // request, comment, review, repo) is read live under RLS, so an item whose
 // subject is gone, or no longer readable, is dropped.
-// A page of a feed, newest first. One of org_id, repo_id or actor_id is
+// A page of a feed, newest first. One of org_ids, repo_id or actor_id is
 // set; in_org and in_repo narrow an actor's to one org or repo. A row with readable false is only a cursor (hagane_activity).
 // Absent ids are the nil uuid: a cursor row has none, and an event may
 // have no actor (Hagane's own) or no human behind it.
 func (q *Queries) Activity(ctx context.Context, arg ActivityParams) ([]ActivityRow, error) {
 	rows, err := q.db.Query(ctx, activity,
-		arg.OrgID,
+		arg.OrgIds,
 		arg.RepoID,
 		arg.ActorID,
 		arg.InOrg,
@@ -288,6 +288,39 @@ func (q *Queries) ActivityReviews(ctx context.Context, ids []uuid.UUID) ([]Activ
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const myActivityOrgs = `-- name: MyActivityOrgs :many
+SELECT o.id FROM orgs o
+WHERE o.enterprise_id = hagane_current_enterprise()
+  AND o.deleted_at IS NULL
+  AND o.personal_principal_id IS NULL
+  AND hagane_is_org_member(hagane_current_principal(), o.id)
+ORDER BY o.login COLLATE "C"
+LIMIT 199
+`
+
+// The orgs a dashboard reads (listMyActivity): those the caller belongs to
+// in its enterprise (an agent: its human's), by login, at most 199. The
+// caller's own repos' personal org is added by the server.
+func (q *Queries) MyActivityOrgs(ctx context.Context) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, myActivityOrgs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

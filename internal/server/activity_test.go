@@ -260,6 +260,44 @@ func TestActivity(t *testing.T) {
 	if _, code := org(bob, "", "not-a-cursor"); code != 400 {
 		t.Errorf("a bad cursor: %d", code)
 	}
+
+	// The dashboard: every org the caller belongs to, and their own repos.
+	mine := func(c *client.ClientWithResponses) client.ActivityPage {
+		t.Helper()
+		r, err := c.ListMyActivityWithResponse(ctx, &client.ListMyActivityParams{Limit: ptr(100)})
+		if err != nil || r.JSON200 == nil {
+			t.Fatalf("dashboard: %v %d", err, r.StatusCode())
+		}
+		return *r.JSON200
+	}
+	ids := func(p client.ActivityPage) []string {
+		var out []string
+		for _, it := range p.Items {
+			out = append(out, it.Id.String())
+		}
+		return out
+	}
+	for name, c := range map[string]*client.ClientWithResponses{"bob": bob, "dave": dave} {
+		inAcme, _ := org(c, "", "")
+		if got, want := ids(mine(c)), ids(inAcme); !slices.Equal(got, want) {
+			t.Errorf("%s's dashboard = %v, want acme's %v", name, got, want)
+		}
+	}
+	key := &client.CreateUserRepositoryParams{IdempotencyKey: ptr(client.IdempotencyKeyParam("feed-notes"))}
+	if r, err := bob.CreateUserRepositoryWithResponse(ctx, key, client.CreateRepository{Name: "notes", Visibility: ptr(client.Private)}); err != nil || r.StatusCode() != 201 {
+		t.Fatalf("a personal repo: %v %d", err, r.StatusCode())
+	}
+	step()
+	n, err := bob.CreateIssueWithResponse(ctx, "bob", "notes", client.CreateIssue{Title: "Groceries"})
+	want(t, "an issue in bob's own repo", n, err, 201)
+	if got := mine(bob).Items; len(got) == 0 || line(got[0]) != "bob issue.opened bob/notes #1 Groceries" {
+		t.Errorf("bob's dashboard doesn't start with his own repo's issue: %v", got)
+	}
+	for _, it := range mine(dave).Items {
+		if it.Repository.FullName == "bob/notes" {
+			t.Errorf("dave's dashboard shows bob's private repo: %s", line(it))
+		}
+	}
 }
 
 func ptrOr(s string) *string {

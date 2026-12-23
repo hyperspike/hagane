@@ -7232,6 +7232,36 @@ paths:
           $ref: '#/components/responses/UnauthorizedResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /user/activity:
+    get:
+      operationId: listMyActivity
+      summary: Read your dashboard's activity
+      description: |
+        What happened in the orgs you belong to and in your own repos, newest
+        first: listOrgActivity's items across them all. You see an item only if
+        you may read what it is about. Filter by category (`types`). Pages can
+        be short (see ActivityPage); go on while `next_before` is set. Only the
+        first 200 orgs you belong to, by login, are read.
+      tags:
+        - events
+      x-permission: user.read
+      x-surface: both
+      x-agent: allow
+      parameters:
+        - $ref: '#/components/parameters/ActivityBeforeParam'
+        - $ref: '#/components/parameters/LimitParam'
+        - $ref: '#/components/parameters/ActivityTypesParam'
+      responses:
+        '200':
+          description: A page of activity.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActivityPage'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /users/{login}:
     parameters:
       - $ref: '#/components/parameters/LoginParam'
