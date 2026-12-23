@@ -46,7 +46,7 @@ func NewPyPIFetcher(cfg Config) (*PyPIFetcher, error) {
 	if !cfg.Enabled(EcosystemPyPI) {
 		return nil, errors.New("reference: fetching PyPI distributions is off")
 	}
-	return &PyPIFetcher{Registry: cfg.Registries[EcosystemPyPI], HTTP: &http.Client{Timeout: 2 * time.Minute}}, nil
+	return &PyPIFetcher{Registry: cfg.Registries[EcosystemPyPI], HTTP: cfg.client(2 * time.Minute)}, nil
 }
 
 var pypiName = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?$`)

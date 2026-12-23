@@ -78,7 +78,7 @@ func NewNuGetFetcher(cfg Config) (*NuGetFetcher, error) {
 	if !cfg.Enabled(EcosystemNuGet) {
 		return nil, errors.New("reference: fetching NuGet packages is off")
 	}
-	return &NuGetFetcher{Index: cfg.Registries[EcosystemNuGet], GitHub: defaultGitHubHost, HTTP: &http.Client{Timeout: 5 * time.Minute}}, nil
+	return &NuGetFetcher{Index: cfg.Registries[EcosystemNuGet], GitHub: defaultGitHubHost, HTTP: cfg.client(5 * time.Minute)}, nil
 }
 
 var (

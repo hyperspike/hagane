@@ -4414,6 +4414,23 @@ type GraphEndpoint struct {
 	Kind           string `json:"kind"`
 }
 
+// GraphExternalUse A use of a dependency's symbol, and the node in the dependency's graph it resolved to.
+type GraphExternalUse struct {
+	// Dependency `ecosystem:name@version`; without a version when no manifest says which.
+	Dependency string `json:"dependency"`
+	EdgeKind   string `json:"edge_kind"`
+	Line       *int   `json:"line,omitempty"`
+
+	// Provenance How it resolved: extracted at the exact version, or inferred from another.
+	Provenance *string `json:"provenance,omitempty"`
+
+	// Resolved A file, symbol or other node of a code graph.
+	Resolved *GraphNode `json:"resolved,omitempty"`
+
+	// Target The symbol used, as the dependency's graph keys it.
+	Target string `json:"target"`
+}
+
 // GraphFileChange defines model for GraphFileChange.
 type GraphFileChange struct {
 	Added   int64  `json:"added"`
@@ -4764,6 +4781,9 @@ type GraphNodeDetail struct {
 	// Community A cluster of densely connected nodes (Leiden).
 	Community *GraphCommunity `json:"community,omitempty"`
 
+	// ExternalUses Its uses of dependencies' symbols, each with the node of the dependency's graph it resolved to, once Hagane has fetched that version (`updateGraphSettings`).
+	ExternalUses *[]GraphExternalUse `json:"external_uses,omitempty"`
+
 	// Hotspot A complex function in a file that changes often: the riskiest code to change.
 	Hotspot bool `json:"hotspot"`
 
@@ -5002,6 +5022,12 @@ type GraphSearchResult struct {
 	// PendingEmbeddings Symbols with no embedding yet, which can't match: the graph changed recently.
 	PendingEmbeddings int64  `json:"pending_embeddings"`
 	Ref               string `json:"ref"`
+}
+
+// GraphSettings A repo's code graph settings.
+type GraphSettings struct {
+	// FetchDependencies Hagane fetches the public dependencies the code uses into the dependency graphs. Off until an admin turns it on.
+	FetchDependencies bool `json:"fetch_dependencies"`
 }
 
 // GraphSource The text of a declaration, a file or a document's section, at the commit the graph reflects.
@@ -5504,6 +5530,14 @@ type NewWorkloadToken struct {
 
 	// Token The bearer token. It is shown once.
 	Token string `json:"token"`
+}
+
+// OrgGraphSettings An org's code graph settings.
+type OrgGraphSettings struct {
+	// PrivateModules The Go modules never fetched from a public proxy, as GOPRIVATE lists them: comma-separated path-prefix globs.
+	//
+	// Example: example.com/acme/*,github.com/acme/internal
+	PrivateModules string `json:"private_modules"`
 }
 
 // OrgMember defines model for OrgMember.
@@ -6952,6 +6986,11 @@ type UpdateEnterpriseIdentityProvider struct {
 	RequiredAcr  *[]string `json:"required_acr,omitempty"`
 	Scopes       *[]string `json:"scopes,omitempty"`
 	SessionTtl   *int      `json:"session_ttl,omitempty"`
+}
+
+// UpdateGraphSettings defines model for UpdateGraphSettings.
+type UpdateGraphSettings struct {
+	FetchDependencies *bool `json:"fetch_dependencies,omitempty"`
 }
 
 // UpdateIssue Title and body: the author, while the issue is unlocked, or a triager. State: the author or a triager. Milestone: a triager.
@@ -8999,6 +9038,9 @@ type UpdateBotJSONRequestBody = UpdateBot
 // CreateBotTokenJSONRequestBody defines body for CreateBotToken for application/json ContentType.
 type CreateBotTokenJSONRequestBody = CreateWorkloadToken
 
+// UpdateOrgGraphSettingsJSONRequestBody defines body for UpdateOrgGraphSettings for application/json ContentType.
+type UpdateOrgGraphSettingsJSONRequestBody = OrgGraphSettings
+
 // CreateOrgWebhookJSONRequestBody defines body for CreateOrgWebhook for application/json ContentType.
 type CreateOrgWebhookJSONRequestBody = CreateWebhook
 
@@ -9067,6 +9109,9 @@ type CreateForkJSONRequestBody = CreateFork
 
 // UploadGraphFindingsJSONRequestBody defines body for UploadGraphFindings for application/json ContentType.
 type UploadGraphFindingsJSONRequestBody = GraphFindingsUpload
+
+// UpdateGraphSettingsJSONRequestBody defines body for UpdateGraphSettings for application/json ContentType.
+type UpdateGraphSettingsJSONRequestBody = UpdateGraphSettings
 
 // CreateRepoWebhookJSONRequestBody defines body for CreateRepoWebhook for application/json ContentType.
 type CreateRepoWebhookJSONRequestBody = CreateWebhook
@@ -10513,6 +10558,35 @@ type ClientInterface interface {
 	// Corresponds with DELETE /orgs/{org}/bots/{login}/tokens/{token_id} (the `RevokeBotToken` operationId).
 	RevokeBotToken(ctx context.Context, org OrgParam, login LoginParam, tokenId TokenIDParam, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetOrgGraphSettings Get an org's code graph settings
+	//
+	// The Go modules the org keeps private, which Hagane never fetches from a public proxy. For the org's owners.
+	//
+	// Corresponds with GET /orgs/{org}/graph/settings (the `GetOrgGraphSettings` operationId).
+	GetOrgGraphSettings(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateOrgGraphSettingsWithBody Set an org's code graph settings
+	//
+	// `private_modules` lists the Go modules whose names must not reach a
+	// public proxy, in GOPRIVATE's syntax: comma-separated path prefixes,
+	// each a glob. Hagane fetches none of them for any repo.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /orgs/{org}/graph/settings (the `UpdateOrgGraphSettings` operationId).
+	UpdateOrgGraphSettingsWithBody(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateOrgGraphSettings Set an org's code graph settings
+	//
+	// `private_modules` lists the Go modules whose names must not reach a
+	// public proxy, in GOPRIVATE's syntax: comma-separated path prefixes,
+	// each a glob. Hagane fetches none of them for any repo.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /orgs/{org}/graph/settings (the `UpdateOrgGraphSettings` operationId).
+	UpdateOrgGraphSettings(ctx context.Context, org OrgParam, body UpdateOrgGraphSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListOrgWebhooks List the org's (for every repo in it) webhooks
 	//
 	// Corresponds with GET /orgs/{org}/hooks (the `ListOrgWebhooks` operationId).
@@ -11673,6 +11747,42 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /repos/{owner}/{repo}/graph/search (the `SearchGraphSemantic` operationId).
 	SearchGraphSemantic(ctx context.Context, owner OwnerParam, repo RepoParam, params *SearchGraphSemanticParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetGraphSettings Get a repo's code graph settings
+	//
+	// Whether Hagane fetches the public dependencies the repo's code uses
+	// into the dependency graphs, so its graphs reach into them.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/graph/settings (the `GetGraphSettings` operationId).
+	GetGraphSettings(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateGraphSettingsWithBody Change a repo's code graph settings
+	//
+	// With `fetch_dependencies`, Hagane fetches the public Go modules the
+	// repo's code imports, at the versions its go.mod requires, from the
+	// public module proxy, and verifies them against the checksum database.
+	// Their names leave Hagane: list the org's private modules first
+	// (`updateOrgGraphSettings`). Modules under Hagane's own host are never
+	// fetched. Turning it off stops new fetches; the graphs fetched stay.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PATCH /repos/{owner}/{repo}/graph/settings (the `UpdateGraphSettings` operationId).
+	UpdateGraphSettingsWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateGraphSettings Change a repo's code graph settings
+	//
+	// With `fetch_dependencies`, Hagane fetches the public Go modules the
+	// repo's code imports, at the versions its go.mod requires, from the
+	// public module proxy, and verifies them against the checksum database.
+	// Their names leave Hagane: list the org's private modules first
+	// (`updateOrgGraphSettings`). Modules under Hagane's own host are never
+	// fetched. Turning it off stops new fetches; the graphs fetched stay.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PATCH /repos/{owner}/{repo}/graph/settings (the `UpdateGraphSettings` operationId).
+	UpdateGraphSettings(ctx context.Context, owner OwnerParam, repo RepoParam, body UpdateGraphSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListRepoWebhooks List the repo's webhooks
 	//
@@ -15491,6 +15601,65 @@ func (c *Client) RevokeBotToken(ctx context.Context, org OrgParam, login LoginPa
 	return c.Client.Do(req)
 }
 
+// GetOrgGraphSettings Get an org's code graph settings
+//
+// The Go modules the org keeps private, which Hagane never fetches from a public proxy. For the org's owners.
+//
+// Corresponds with GET /orgs/{org}/graph/settings (the `GetOrgGraphSettings` operationId).
+func (c *Client) GetOrgGraphSettings(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetOrgGraphSettingsRequest(c.Server, org)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateOrgGraphSettingsWithBody Set an org's code graph settings
+//
+// `private_modules` lists the Go modules whose names must not reach a
+// public proxy, in GOPRIVATE's syntax: comma-separated path prefixes,
+// each a glob. Hagane fetches none of them for any repo.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /orgs/{org}/graph/settings (the `UpdateOrgGraphSettings` operationId).
+func (c *Client) UpdateOrgGraphSettingsWithBody(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateOrgGraphSettingsRequestWithBody(c.Server, org, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateOrgGraphSettings Set an org's code graph settings
+//
+// `private_modules` lists the Go modules whose names must not reach a
+// public proxy, in GOPRIVATE's syntax: comma-separated path prefixes,
+// each a glob. Hagane fetches none of them for any repo.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /orgs/{org}/graph/settings (the `UpdateOrgGraphSettings` operationId).
+func (c *Client) UpdateOrgGraphSettings(ctx context.Context, org OrgParam, body UpdateOrgGraphSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateOrgGraphSettingsRequest(c.Server, org, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // ListOrgWebhooks List the org's (for every repo in it) webhooks
 //
 // Corresponds with GET /orgs/{org}/hooks (the `ListOrgWebhooks` operationId).
@@ -17982,6 +18151,72 @@ func (c *Client) CheckGraphRules(ctx context.Context, owner OwnerParam, repo Rep
 // Corresponds with GET /repos/{owner}/{repo}/graph/search (the `SearchGraphSemantic` operationId).
 func (c *Client) SearchGraphSemantic(ctx context.Context, owner OwnerParam, repo RepoParam, params *SearchGraphSemanticParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewSearchGraphSemanticRequest(c.Server, owner, repo, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetGraphSettings Get a repo's code graph settings
+//
+// Whether Hagane fetches the public dependencies the repo's code uses
+// into the dependency graphs, so its graphs reach into them.
+//
+// Corresponds with GET /repos/{owner}/{repo}/graph/settings (the `GetGraphSettings` operationId).
+func (c *Client) GetGraphSettings(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetGraphSettingsRequest(c.Server, owner, repo)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateGraphSettingsWithBody Change a repo's code graph settings
+//
+// With `fetch_dependencies`, Hagane fetches the public Go modules the
+// repo's code imports, at the versions its go.mod requires, from the
+// public module proxy, and verifies them against the checksum database.
+// Their names leave Hagane: list the org's private modules first
+// (`updateOrgGraphSettings`). Modules under Hagane's own host are never
+// fetched. Turning it off stops new fetches; the graphs fetched stay.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PATCH /repos/{owner}/{repo}/graph/settings (the `UpdateGraphSettings` operationId).
+func (c *Client) UpdateGraphSettingsWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateGraphSettingsRequestWithBody(c.Server, owner, repo, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateGraphSettings Change a repo's code graph settings
+//
+// With `fetch_dependencies`, Hagane fetches the public Go modules the
+// repo's code imports, at the versions its go.mod requires, from the
+// public module proxy, and verifies them against the checksum database.
+// Their names leave Hagane: list the org's private modules first
+// (`updateOrgGraphSettings`). Modules under Hagane's own host are never
+// fetched. Turning it off stops new fetches; the graphs fetched stay.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PATCH /repos/{owner}/{repo}/graph/settings (the `UpdateGraphSettings` operationId).
+func (c *Client) UpdateGraphSettings(ctx context.Context, owner OwnerParam, repo RepoParam, body UpdateGraphSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateGraphSettingsRequest(c.Server, owner, repo, body)
 	if err != nil {
 		return nil, err
 	}
@@ -25990,6 +26225,87 @@ func NewRevokeBotTokenRequest(server string, org OrgParam, login LoginParam, tok
 	if err != nil {
 		return nil, err
 	}
+
+	return req, nil
+}
+
+// NewGetOrgGraphSettingsRequest constructs an http.Request for the GetOrgGraphSettings method
+func NewGetOrgGraphSettingsRequest(server string, org OrgParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/graph/settings"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUpdateOrgGraphSettingsRequest calls the generic UpdateOrgGraphSettings builder with application/json body
+func NewUpdateOrgGraphSettingsRequest(server string, org OrgParam, body UpdateOrgGraphSettingsJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateOrgGraphSettingsRequestWithBody(server, org, "application/json", bodyReader)
+}
+
+// NewUpdateOrgGraphSettingsRequestWithBody constructs an http.Request for the UpdateOrgGraphSettings method, with any body, and a specified content type
+func NewUpdateOrgGraphSettingsRequestWithBody(server string, org OrgParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/graph/settings"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -34128,6 +34444,101 @@ func NewSearchGraphSemanticRequest(server string, owner OwnerParam, repo RepoPar
 		}
 
 	}
+
+	return req, nil
+}
+
+// NewGetGraphSettingsRequest constructs an http.Request for the GetGraphSettings method
+func NewGetGraphSettingsRequest(server string, owner OwnerParam, repo RepoParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/graph/settings"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUpdateGraphSettingsRequest calls the generic UpdateGraphSettings builder with application/json body
+func NewUpdateGraphSettingsRequest(server string, owner OwnerParam, repo RepoParam, body UpdateGraphSettingsJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateGraphSettingsRequestWithBody(server, owner, repo, "application/json", bodyReader)
+}
+
+// NewUpdateGraphSettingsRequestWithBody constructs an http.Request for the UpdateGraphSettings method, with any body, and a specified content type
+func NewUpdateGraphSettingsRequestWithBody(server string, owner OwnerParam, repo RepoParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/graph/settings"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -42363,6 +42774,37 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with DELETE /orgs/{org}/bots/{login}/tokens/{token_id} (the `RevokeBotToken` operationId).
 	RevokeBotTokenWithResponse(ctx context.Context, org OrgParam, login LoginParam, tokenId TokenIDParam, reqEditors ...RequestEditorFn) (*RevokeBotTokenResponse, error)
 
+	// GetOrgGraphSettingsWithResponse Get an org's code graph settings
+	//
+	// The Go modules the org keeps private, which Hagane never fetches from a public proxy. For the org's owners.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /orgs/{org}/graph/settings (the `GetOrgGraphSettings` operationId).
+	GetOrgGraphSettingsWithResponse(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*GetOrgGraphSettingsResponse, error)
+
+	// UpdateOrgGraphSettingsWithBodyWithResponse Set an org's code graph settings
+	//
+	// `private_modules` lists the Go modules whose names must not reach a
+	// public proxy, in GOPRIVATE's syntax: comma-separated path prefixes,
+	// each a glob. Hagane fetches none of them for any repo.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /orgs/{org}/graph/settings (the `UpdateOrgGraphSettings` operationId).
+	UpdateOrgGraphSettingsWithBodyWithResponse(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateOrgGraphSettingsResponse, error)
+
+	// UpdateOrgGraphSettingsWithResponse Set an org's code graph settings
+	//
+	// `private_modules` lists the Go modules whose names must not reach a
+	// public proxy, in GOPRIVATE's syntax: comma-separated path prefixes,
+	// each a glob. Hagane fetches none of them for any repo.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /orgs/{org}/graph/settings (the `UpdateOrgGraphSettings` operationId).
+	UpdateOrgGraphSettingsWithResponse(ctx context.Context, org OrgParam, body UpdateOrgGraphSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateOrgGraphSettingsResponse, error)
+
 	// ListOrgWebhooksWithResponse List the org's (for every repo in it) webhooks
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -43699,6 +44141,44 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /repos/{owner}/{repo}/graph/search (the `SearchGraphSemantic` operationId).
 	SearchGraphSemanticWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *SearchGraphSemanticParams, reqEditors ...RequestEditorFn) (*SearchGraphSemanticResponse, error)
+
+	// GetGraphSettingsWithResponse Get a repo's code graph settings
+	//
+	// Whether Hagane fetches the public dependencies the repo's code uses
+	// into the dependency graphs, so its graphs reach into them.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/graph/settings (the `GetGraphSettings` operationId).
+	GetGraphSettingsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*GetGraphSettingsResponse, error)
+
+	// UpdateGraphSettingsWithBodyWithResponse Change a repo's code graph settings
+	//
+	// With `fetch_dependencies`, Hagane fetches the public Go modules the
+	// repo's code imports, at the versions its go.mod requires, from the
+	// public module proxy, and verifies them against the checksum database.
+	// Their names leave Hagane: list the org's private modules first
+	// (`updateOrgGraphSettings`). Modules under Hagane's own host are never
+	// fetched. Turning it off stops new fetches; the graphs fetched stay.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /repos/{owner}/{repo}/graph/settings (the `UpdateGraphSettings` operationId).
+	UpdateGraphSettingsWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateGraphSettingsResponse, error)
+
+	// UpdateGraphSettingsWithResponse Change a repo's code graph settings
+	//
+	// With `fetch_dependencies`, Hagane fetches the public Go modules the
+	// repo's code imports, at the versions its go.mod requires, from the
+	// public module proxy, and verifies them against the checksum database.
+	// Their names leave Hagane: list the org's private modules first
+	// (`updateOrgGraphSettings`). Modules under Hagane's own host are never
+	// fetched. Turning it off stops new fetches; the graphs fetched stay.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /repos/{owner}/{repo}/graph/settings (the `UpdateGraphSettings` operationId).
+	UpdateGraphSettingsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, body UpdateGraphSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateGraphSettingsResponse, error)
 
 	// ListRepoWebhooksWithResponse List the repo's webhooks
 	//
@@ -50944,6 +51424,123 @@ func (r RevokeBotTokenResponse) ContentType() string {
 	return ""
 }
 
+type GetOrgGraphSettingsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *OrgGraphSettings
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetOrgGraphSettingsResponse) GetJSON200() *OrgGraphSettings {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetOrgGraphSettingsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetOrgGraphSettingsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetOrgGraphSettingsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetOrgGraphSettingsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetOrgGraphSettingsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetOrgGraphSettingsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UpdateOrgGraphSettingsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *OrgGraphSettings
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r UpdateOrgGraphSettingsResponse) GetJSON200() *OrgGraphSettings {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r UpdateOrgGraphSettingsResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r UpdateOrgGraphSettingsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r UpdateOrgGraphSettingsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r UpdateOrgGraphSettingsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdateOrgGraphSettingsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdateOrgGraphSettingsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UpdateOrgGraphSettingsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListOrgWebhooksResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -57903,6 +58500,123 @@ func (r SearchGraphSemanticResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r SearchGraphSemanticResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetGraphSettingsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *GraphSettings
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetGraphSettingsResponse) GetJSON200() *GraphSettings {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetGraphSettingsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetGraphSettingsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetGraphSettingsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetGraphSettingsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetGraphSettingsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetGraphSettingsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UpdateGraphSettingsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *GraphSettings
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r UpdateGraphSettingsResponse) GetJSON200() *GraphSettings {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r UpdateGraphSettingsResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r UpdateGraphSettingsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r UpdateGraphSettingsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r UpdateGraphSettingsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdateGraphSettingsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdateGraphSettingsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UpdateGraphSettingsResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -66748,6 +67462,55 @@ func (c *ClientWithResponses) RevokeBotTokenWithResponse(ctx context.Context, or
 	return ParseRevokeBotTokenResponse(rsp)
 }
 
+// GetOrgGraphSettingsWithResponse Get an org's code graph settings
+//
+// The Go modules the org keeps private, which Hagane never fetches from a public proxy. For the org's owners.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /orgs/{org}/graph/settings (the `GetOrgGraphSettings` operationId).
+func (c *ClientWithResponses) GetOrgGraphSettingsWithResponse(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*GetOrgGraphSettingsResponse, error) {
+	rsp, err := c.GetOrgGraphSettings(ctx, org, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetOrgGraphSettingsResponse(rsp)
+}
+
+// UpdateOrgGraphSettingsWithBodyWithResponse Set an org's code graph settings
+//
+// `private_modules` lists the Go modules whose names must not reach a
+// public proxy, in GOPRIVATE's syntax: comma-separated path prefixes,
+// each a glob. Hagane fetches none of them for any repo.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /orgs/{org}/graph/settings (the `UpdateOrgGraphSettings` operationId).
+func (c *ClientWithResponses) UpdateOrgGraphSettingsWithBodyWithResponse(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateOrgGraphSettingsResponse, error) {
+	rsp, err := c.UpdateOrgGraphSettingsWithBody(ctx, org, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateOrgGraphSettingsResponse(rsp)
+}
+
+// UpdateOrgGraphSettingsWithResponse Set an org's code graph settings
+//
+// `private_modules` lists the Go modules whose names must not reach a
+// public proxy, in GOPRIVATE's syntax: comma-separated path prefixes,
+// each a glob. Hagane fetches none of them for any repo.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /orgs/{org}/graph/settings (the `UpdateOrgGraphSettings` operationId).
+func (c *ClientWithResponses) UpdateOrgGraphSettingsWithResponse(ctx context.Context, org OrgParam, body UpdateOrgGraphSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateOrgGraphSettingsResponse, error) {
+	rsp, err := c.UpdateOrgGraphSettings(ctx, org, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateOrgGraphSettingsResponse(rsp)
+}
+
 // ListOrgWebhooksWithResponse List the org's (for every repo in it) webhooks
 //
 // Returns a wrapper object for the known response body format(s).
@@ -68887,6 +69650,62 @@ func (c *ClientWithResponses) SearchGraphSemanticWithResponse(ctx context.Contex
 		return nil, err
 	}
 	return ParseSearchGraphSemanticResponse(rsp)
+}
+
+// GetGraphSettingsWithResponse Get a repo's code graph settings
+//
+// Whether Hagane fetches the public dependencies the repo's code uses
+// into the dependency graphs, so its graphs reach into them.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/graph/settings (the `GetGraphSettings` operationId).
+func (c *ClientWithResponses) GetGraphSettingsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*GetGraphSettingsResponse, error) {
+	rsp, err := c.GetGraphSettings(ctx, owner, repo, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetGraphSettingsResponse(rsp)
+}
+
+// UpdateGraphSettingsWithBodyWithResponse Change a repo's code graph settings
+//
+// With `fetch_dependencies`, Hagane fetches the public Go modules the
+// repo's code imports, at the versions its go.mod requires, from the
+// public module proxy, and verifies them against the checksum database.
+// Their names leave Hagane: list the org's private modules first
+// (`updateOrgGraphSettings`). Modules under Hagane's own host are never
+// fetched. Turning it off stops new fetches; the graphs fetched stay.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /repos/{owner}/{repo}/graph/settings (the `UpdateGraphSettings` operationId).
+func (c *ClientWithResponses) UpdateGraphSettingsWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateGraphSettingsResponse, error) {
+	rsp, err := c.UpdateGraphSettingsWithBody(ctx, owner, repo, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateGraphSettingsResponse(rsp)
+}
+
+// UpdateGraphSettingsWithResponse Change a repo's code graph settings
+//
+// With `fetch_dependencies`, Hagane fetches the public Go modules the
+// repo's code imports, at the versions its go.mod requires, from the
+// public module proxy, and verifies them against the checksum database.
+// Their names leave Hagane: list the org's private modules first
+// (`updateOrgGraphSettings`). Modules under Hagane's own host are never
+// fetched. Turning it off stops new fetches; the graphs fetched stay.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /repos/{owner}/{repo}/graph/settings (the `UpdateGraphSettings` operationId).
+func (c *ClientWithResponses) UpdateGraphSettingsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, body UpdateGraphSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateGraphSettingsResponse, error) {
+	rsp, err := c.UpdateGraphSettings(ctx, owner, repo, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateGraphSettingsResponse(rsp)
 }
 
 // ListRepoWebhooksWithResponse List the repo's webhooks
@@ -75688,6 +76507,93 @@ func ParseRevokeBotTokenResponse(rsp *http.Response) (*RevokeBotTokenResponse, e
 	return response, nil
 }
 
+// ParseGetOrgGraphSettingsResponse parses an HTTP response from a GetOrgGraphSettingsWithResponse call
+func ParseGetOrgGraphSettingsResponse(rsp *http.Response) (*GetOrgGraphSettingsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetOrgGraphSettingsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest OrgGraphSettings
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUpdateOrgGraphSettingsResponse parses an HTTP response from a UpdateOrgGraphSettingsWithResponse call
+func ParseUpdateOrgGraphSettingsResponse(rsp *http.Response) (*UpdateOrgGraphSettingsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdateOrgGraphSettingsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest OrgGraphSettings
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseListOrgWebhooksResponse parses an HTTP response from a ListOrgWebhooksWithResponse call
 func ParseListOrgWebhooksResponse(rsp *http.Response) (*ListOrgWebhooksResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -81589,6 +82495,93 @@ func ParseSearchGraphSemanticResponse(rsp *http.Response) (*SearchGraphSemanticR
 			headers.ETag = &value
 		}
 		response.Headers304 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseGetGraphSettingsResponse parses an HTTP response from a GetGraphSettingsWithResponse call
+func ParseGetGraphSettingsResponse(rsp *http.Response) (*GetGraphSettingsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetGraphSettingsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest GraphSettings
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUpdateGraphSettingsResponse parses an HTTP response from a UpdateGraphSettingsWithResponse call
+func ParseUpdateGraphSettingsResponse(rsp *http.Response) (*UpdateGraphSettingsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdateGraphSettingsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest GraphSettings
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
 	}
 
 	return response, nil

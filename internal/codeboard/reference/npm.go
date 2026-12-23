@@ -45,7 +45,7 @@ func NewNPMFetcher(cfg Config) (*NPMFetcher, error) {
 	if !cfg.Enabled(EcosystemNPM) {
 		return nil, errors.New("reference: fetching npm packages is off")
 	}
-	return &NPMFetcher{Registry: cfg.Registries[EcosystemNPM], HTTP: &http.Client{Timeout: 2 * time.Minute}}, nil
+	return &NPMFetcher{Registry: cfg.Registries[EcosystemNPM], HTTP: cfg.client(2 * time.Minute)}, nil
 }
 
 var npmName = regexp.MustCompile(`^(@[A-Za-z0-9][A-Za-z0-9._~-]*/)?[A-Za-z0-9][A-Za-z0-9._~-]*$`)

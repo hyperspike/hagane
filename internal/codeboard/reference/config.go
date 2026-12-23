@@ -9,10 +9,12 @@ package reference
 
 import (
 	"fmt"
+	"net/http"
 	"net/url"
 	"os"
 	"slices"
 	"strings"
+	"time"
 )
 
 // Ecosystems the worker knows. Go and Cargo are on by default.
@@ -57,6 +59,17 @@ type Config struct {
 	// crates.io mirror (CODEBOARD_REFERENCE_CARGO_INDEX); empty means
 	// crates.io's.
 	CargoIndex string
+	// HTTP, when set, makes every fetch (Hagane's egress client, which
+	// refuses private addresses). Nil uses a plain client per fetcher.
+	HTTP *http.Client
+}
+
+// client is c.HTTP, or a plain client with timeout.
+func (c Config) client(timeout time.Duration) *http.Client {
+	if c.HTTP != nil {
+		return c.HTTP
+	}
+	return &http.Client{Timeout: timeout}
 }
 
 // Enabled reports whether ecosystem eco may be fetched.
@@ -70,6 +83,12 @@ func (c Config) Enabled(eco string) bool {
 // and CODEBOARD_REFERENCE_GOSUMDB.
 func ConfigFromEnv() (Config, error) {
 	return parseConfig(os.LookupEnv)
+}
+
+// ConfigFrom is ConfigFromEnv reading the variables through lookup, by
+// the same names: Hagane reads them under its own prefix.
+func ConfigFrom(lookup func(string) (string, bool)) (Config, error) {
+	return parseConfig(lookup)
 }
 
 func parseConfig(lookup func(string) (string, bool)) (Config, error) {

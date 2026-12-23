@@ -92,6 +92,9 @@ permissions:
   repo.findings.write:
     resource: repo
     description: Upload a branch's findings (SARIF) at a commit, replacing each tool's last upload.
+  repo.graph.settings.write:
+    resource: repo
+    description: Change the repo's code graph settings, such as fetching its public dependencies.
   repo.webhooks.read:
     resource: repo
     description: See the repo's webhooks and their deliveries.
@@ -167,6 +170,12 @@ permissions:
   org.transfers.respond:
     resource: org
     description: See the repositories offered to the org, and accept or reject them.
+  org.graph.settings.read:
+    resource: org
+    description: See the org's code graph settings, such as its private Go modules.
+  org.graph.settings.write:
+    resource: org
+    description: Set the org's code graph settings, such as its private Go modules.
   org.webhooks.read:
     resource: org
     description: See the org's webhooks and their deliveries.
@@ -317,6 +326,8 @@ scopes:
     permissions: [repo.findings.read, repo.findings.write, repo.contents.read, repo.metadata.read]
   org:runners:
     permissions: [org.runners.write]
+  org:graph:
+    permissions: [org.graph.settings.read, org.graph.settings.write]
   actions:read:
     permissions: [repo.actions.read, repo.metadata.read]
   actions:write:
@@ -329,7 +340,7 @@ scopes:
   repo:admin:
     extends: repo:write
     permissions: [repo.settings.write, repo.delete, repo.restore, repo.transfer,
-                  repo.properties.write, repo.collaborators.write, repo.rulesets.write]
+                  repo.properties.write, repo.collaborators.write, repo.rulesets.write, repo.graph.settings.write]
   org:repos:
     permissions: [org.read, org.repos.list, org.repos.create, org.transfers.respond]
   org:members:read:
@@ -403,7 +414,8 @@ roles:
       extends: maintain
       permissions: [repo.delete, repo.restore, repo.transfer,
                     repo.properties.write, repo.collaborators.write, repo.rulesets.write, repo.issues.delete,
-                    repo.webhooks.read, repo.webhooks.write, repo.runners.write, repo.secrets.write]
+                    repo.webhooks.read, repo.webhooks.write, repo.runners.write, repo.secrets.write,
+                    repo.graph.settings.write]
   org:
     # Everyone, signed in or not, holds viewer on every org; what they can
     # see in a listing is still filtered by each repo's visibility.
@@ -417,7 +429,8 @@ roles:
       extends: member
       permissions: [org.repos.create, org.teams.write, org.transfers.respond, org.members.write,
                     org.rulesets.read, org.rulesets.write, org.audit.read, org.bots.write, org.agents.write, org.delete,
-                    org.profile.write, org.webhooks.read, org.webhooks.write, org.runners.write, org.secrets.write]
+                    org.profile.write, org.webhooks.read, org.webhooks.write, org.runners.write, org.secrets.write,
+                    org.graph.settings.read, org.graph.settings.write]
   team:
     # A team's maintainers, and the org's owners (org.teams.write) on every
     # team in the org.

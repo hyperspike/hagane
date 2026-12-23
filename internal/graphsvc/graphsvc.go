@@ -133,6 +133,14 @@ func (s *Service) Node(ctx context.Context, r server.GraphRepo, branch, key stri
 	for _, n := range d.In[:min(len(d.In), limit)] {
 		out.Neighbors = append(out.Neighbors, neighbor(n))
 	}
+	for _, u := range d.ExternalUses {
+		e := api.GraphExternalUse{EdgeKind: u.Kind, Dependency: u.Dependency, Target: u.Target, Line: u.Line,
+			Provenance: u.Provenance}
+		if u.Resolved != nil {
+			e.Resolved = node(*u.Resolved)
+		}
+		out.ExternalUses = append(out.ExternalUses, e)
+	}
 	if id := d.Node.Community; id != nil {
 		_, cd, err := s.graph.Community(ctx, c, ref, id, "", 1)
 		if err != nil && !errors.Is(err, access.ErrNotFound) {

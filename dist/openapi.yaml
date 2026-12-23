@@ -215,6 +215,62 @@ paths:
           $ref: '#/components/responses/NotFoundResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/graph/settings:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+    get:
+      operationId: getOrgGraphSettings
+      summary: Get an org's code graph settings
+      description: The Go modules the org keeps private, which Hagane never fetches from a public proxy. For the org's owners.
+      tags:
+        - graph
+      x-permission: org.graph.settings.read
+      x-surface: both
+      x-agent: allow
+      responses:
+        '200':
+          description: The settings.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgGraphSettings'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    put:
+      operationId: updateOrgGraphSettings
+      summary: Set an org's code graph settings
+      description: |
+        `private_modules` lists the Go modules whose names must not reach a
+        public proxy, in GOPRIVATE's syntax: comma-separated path prefixes,
+        each a glob. Hagane fetches none of them for any repo.
+      tags:
+        - graph
+      x-permission: org.graph.settings.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: org.graph.settings.updated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrgGraphSettings'
+      responses:
+        '200':
+          description: The settings.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgGraphSettings'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /orgs/{org}/avatar:
     parameters:
       - $ref: '#/components/parameters/OrgParam'
@@ -10104,6 +10160,68 @@ paths:
           $ref: '#/components/responses/NotFoundResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/graph/settings:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+    get:
+      operationId: getGraphSettings
+      summary: Get a repo's code graph settings
+      description: |
+        Whether Hagane fetches the public dependencies the repo's code uses
+        into the dependency graphs, so its graphs reach into them.
+      tags:
+        - graph
+      x-permission: repo.metadata.read
+      x-surface: both
+      x-agent: allow
+      responses:
+        '200':
+          description: The settings.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GraphSettings'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    patch:
+      operationId: updateGraphSettings
+      summary: Change a repo's code graph settings
+      description: |
+        With `fetch_dependencies`, Hagane fetches the public Go modules the
+        repo's code imports, at the versions its go.mod requires, from the
+        public module proxy, and verifies them against the checksum database.
+        Their names leave Hagane: list the org's private modules first
+        (`updateOrgGraphSettings`). Modules under Hagane's own host are never
+        fetched. Turning it off stops new fetches; the graphs fetched stay.
+      tags:
+        - graph
+      x-permission: repo.graph.settings.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: graph.settings.updated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateGraphSettings'
+      responses:
+        '200':
+          description: The settings.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GraphSettings'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /repos/{owner}/{repo}/graph/findings:
     parameters:
       - $ref: '#/components/parameters/OwnerParam'
@@ -10764,6 +10882,7 @@ components:
             repo:runners: See, register and remove repositories' Actions runners.
             repo:findings: Upload and read CI's lint and security findings, as CI does, and read the code they are about.
             org:runners: See, register and remove orgs' Actions runners.
+            org:graph: See and set orgs' code graph settings, such as their private Go modules.
             actions:read: See repositories' workflow runs, jobs and logs.
             actions:write: Also cancel workflow runs and run them again.
             repo:secrets: Set and remove repositories' Actions secrets and variables.
@@ -16482,6 +16601,11 @@ components:
         hotspot:
           type: boolean
           description: 'A complex function in a file that changes often: the riskiest code to change.'
+        external_uses:
+          type: array
+          description: Its uses of dependencies' symbols, each with the node of the dependency's graph it resolved to, once Hagane has fetched that version (`updateGraphSettings`).
+          items:
+            $ref: '#/components/schemas/GraphExternalUse'
     GraphFileImpact:
       type: object
       required:
@@ -17708,6 +17832,57 @@ components:
                 type: string
               reason:
                 type: string
+    GraphSettings:
+      type: object
+      description: A repo's code graph settings.
+      required:
+        - fetch_dependencies
+      properties:
+        fetch_dependencies:
+          type: boolean
+          description: Hagane fetches the public dependencies the code uses into the dependency graphs. Off until an admin turns it on.
+    UpdateGraphSettings:
+      type: object
+      additionalProperties: false
+      properties:
+        fetch_dependencies:
+          type: boolean
+          x-go-type-skip-optional-pointer: false
+    OrgGraphSettings:
+      type: object
+      description: An org's code graph settings.
+      required:
+        - private_modules
+      properties:
+        private_modules:
+          type: string
+          maxLength: 4096
+          description: 'The Go modules never fetched from a public proxy, as GOPRIVATE lists them: comma-separated path-prefix globs.'
+          example: example.com/acme/*,github.com/acme/internal
+    GraphExternalUse:
+      type: object
+      description: A use of a dependency's symbol, and the node in the dependency's graph it resolved to.
+      required:
+        - edge_kind
+        - dependency
+        - target
+      properties:
+        edge_kind:
+          type: string
+        dependency:
+          type: string
+          description: '`ecosystem:name@version`; without a version when no manifest says which.'
+        target:
+          type: string
+          description: The symbol used, as the dependency's graph keys it.
+        line:
+          type: integer
+          minimum: 1
+        resolved:
+          $ref: '#/components/schemas/GraphNode'
+        provenance:
+          type: string
+          description: 'How it resolved: extracted at the exact version, or inferred from another.'
     GraphGrepMatch:
       type: object
       required:

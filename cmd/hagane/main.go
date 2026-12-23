@@ -44,6 +44,10 @@
 //	HAGANE_GRAPH_WORKER_DATABASE_URL
 //	                             the code graph's DSN as codeboard_worker, to
 //	                             embed symbols with HAGANE_OLLAMA_URL's model
+//	HAGANE_GRAPH_REFERENCE_DATABASE_URL
+//	                             the code graph's DSN as codeboard_reference, to
+//	                             fetch the public Go modules repos use into the
+//	                             dependency graphs (referenceWorker)
 //	HAGANE_GRAPH_BUILDERS        graphs built at once from pushed branches
 //	                             (default 1; 0 builds none, as for a second
 //	                             process sharing the database)
@@ -138,6 +142,7 @@ import (
 	"github.com/hyperspike/hagane/internal/codeboard/findings"
 	"github.com/hyperspike/hagane/internal/codeboard/jobs"
 	graphdb "github.com/hyperspike/hagane/internal/codeboard/postgres"
+	"github.com/hyperspike/hagane/internal/codeboard/reference"
 	"github.com/hyperspike/hagane/internal/graphsvc"
 	"log/slog"
 	"net"
@@ -263,6 +268,11 @@ func migrateGraph(ctx context.Context) error {
 	if err := graphdb.Migrate(ctx, pool); err != nil {
 		return fmt.Errorf("graph database: %w", err)
 	}
+	// The reference tier: the org of the dependency graphs, with no Hagane
+	// org behind it (§1.3).
+	if _, _, err := reference.InitTier(ctx, pool); err != nil {
+		return fmt.Errorf("graph database: the reference tier: %w", err)
+	}
 	slog.Info("migrated the graph database")
 	return nil
 }
@@ -382,7 +392,64 @@ func graphWorkers(ctx context.Context, p embeddings.EmbeddingProvider, hagane *p
 			}
 		}()
 	}
+	if os.Getenv("HAGANE_GRAPH_REFERENCE_DATABASE_URL") != "" {
+		pool, err := open("HAGANE_GRAPH_REFERENCE_DATABASE_URL", graphdb.RoleReference)
+		if err != nil {
+			return nil, err
+		}
+		w, err := referenceWorker(ctx, pool)
+		if err != nil {
+			stop()
+			return nil, fmt.Errorf("HAGANE_GRAPH_REFERENCE_DATABASE_URL: %w", err)
+		}
+		go func() {
+			if err := w.Run(ctx, time.Minute); err != nil && !errors.Is(err, context.Canceled) {
+				slog.Error("graph dependencies stopped", "err", err)
+			}
+		}()
+		slog.Info("graph dependencies", "fetching", w.Fetcher != nil, "never", w.Private)
+	}
 	return stop, nil
+}
+
+// referenceWorker fetches the public Go modules that repos fetching their
+// dependencies use into the reference tier, and resolves their uses into
+// it (docs/design/s5-graph.md, §3.2). Its settings are Codeboard's under
+// HAGANE_GRAPH_: HAGANE_GRAPH_REFERENCE_FETCH (on or off),
+// HAGANE_GRAPH_REFERENCE_REGISTRIES (default go=https://proxy.golang.org)
+// and HAGANE_GRAPH_REFERENCE_GOSUMDB (default sum.golang.org). Every fetch
+// goes through the egress client, which refuses private addresses unless
+// HAGANE_GRAPH_REFERENCE_ALLOW_PRIVATE=1 (a mirror on the LAN). Modules
+// under HAGANE_BASE_URL's host are Hagane's own repos, and never fetched.
+func referenceWorker(ctx context.Context, pool *pgxpool.Pool) (*reference.Worker, error) {
+	cfg, err := reference.ConfigFrom(func(k string) (string, bool) {
+		v, ok := os.LookupEnv("HAGANE_GRAPH_" + strings.TrimPrefix(k, "CODEBOARD_"))
+		if !ok && k == "CODEBOARD_REFERENCE_REGISTRIES" {
+			return "go=" + reference.DefaultRegistries[reference.EcosystemGo], true // Go only, until others are wanted
+		}
+		return v, ok
+	})
+	if err != nil {
+		return nil, err
+	}
+	cfg.HTTP = egress.Client(os.Getenv("HAGANE_GRAPH_REFERENCE_ALLOW_PRIVATE") == "1", 5*time.Minute)
+	w := &reference.Worker{Pool: pool, Log: slog.Default(), Packages: map[string]reference.PackageFetcher{}}
+	if u, err := url.Parse(os.Getenv("HAGANE_BASE_URL")); err == nil && u.Hostname() != "" {
+		w.Private = u.Hostname()
+	}
+	if cfg.Enabled(reference.EcosystemGo) {
+		if w.Fetcher, err = reference.NewGoFetcher(cfg, reference.DBTreeState{Pool: pool, Ctx: ctx}); err != nil {
+			return nil, err
+		}
+	}
+	if cfg.Enabled(reference.EcosystemCargo) {
+		f, err := reference.NewCargoFetcher(cfg)
+		if err != nil {
+			return nil, err
+		}
+		w.Packages[reference.EcosystemCargo] = f
+	}
+	return w, nil
 }
 
 // semantic embeds semantic search's queries with HAGANE_OLLAMA_URL's

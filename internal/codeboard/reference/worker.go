@@ -52,6 +52,10 @@ type Worker struct {
 	// Advisories, when set, imports OSV's bulk downloads daily
 	// (advisories.go).
 	Advisories *Advisories
+	// Private, in GOPRIVATE syntax, lists modules that are never fetched,
+	// whatever the organizations list: Hagane's own host, whose modules
+	// are its repos.
+	Private string
 
 	lastPass atomic.Int64 // unix nanoseconds
 	// repointChecked are the (version, sibling graph) pairs repointMaven
@@ -139,6 +143,9 @@ func (w *Worker) RunOnce(ctx context.Context) (Pass, error) {
 	private, err := LoadPrivateModules(ctx, w.Pool)
 	if err != nil {
 		return pass, err
+	}
+	if w.Private != "" {
+		private[uuid.Nil] = w.Private
 	}
 	var wanted []wantedVersion
 	if err := postgres.WithTx(ctx, w.Pool, tier.PrincipalID, func(tx postgres.Tx) error {

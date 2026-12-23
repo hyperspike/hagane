@@ -45,9 +45,9 @@ func NewGoFetcher(cfg Config, state TreeState) (*GoFetcher, error) {
 	if !cfg.Enabled(EcosystemGo) {
 		return nil, errors.New("reference: fetching Go modules is off")
 	}
-	f := &GoFetcher{Proxy: NewGoProxy(cfg.Registries[EcosystemGo], nil)}
+	f := &GoFetcher{Proxy: NewGoProxy(cfg.Registries[EcosystemGo], cfg.HTTP)}
 	if cfg.GoSumDB != "off" {
-		db, err := NewGoSumDB(cfg.GoSumDB, state, nil)
+		db, err := NewGoSumDB(cfg.GoSumDB, state, cfg.HTTP)
 		if err != nil {
 			return nil, err
 		}

@@ -116,6 +116,8 @@ paths:
     $ref: paths/repo-by-id.yaml
   /orgs/{org}:
     $ref: paths/org.yaml
+  /orgs/{org}/graph/settings:
+    $ref: paths/org-graph-settings.yaml
   /orgs/{org}/avatar:
     $ref: paths/org-avatar.yaml
   /orgs/{org}/repos:
@@ -532,6 +534,8 @@ paths:
     $ref: paths/graph-impact.yaml
   /repos/{owner}/{repo}/graph/rules:
     $ref: paths/graph-rules.yaml
+  /repos/{owner}/{repo}/graph/settings:
+    $ref: paths/graph-settings.yaml
   /repos/{owner}/{repo}/graph/findings:
     $ref: paths/graph-findings.yaml
   /repos/{owner}/{repo}/graph/grep:
@@ -607,6 +611,7 @@ components:
             repo:runners: See, register and remove repositories' Actions runners.
             repo:findings: Upload and read CI's lint and security findings, as CI does, and read the code they are about.
             org:runners: See, register and remove orgs' Actions runners.
+            org:graph: See and set orgs' code graph settings, such as their private Go modules.
             actions:read: See repositories' workflow runs, jobs and logs.
             actions:write: Also cancel workflow runs and run them again.
             repo:secrets: Set and remove repositories' Actions secrets and variables.
@@ -1528,6 +1533,14 @@ components:
       $ref: components/graph.yaml#/GraphFindingCount
     GraphFindingList:
       $ref: components/graph.yaml#/GraphFindingList
+    GraphSettings:
+      $ref: components/graph.yaml#/GraphSettings
+    UpdateGraphSettings:
+      $ref: components/graph.yaml#/UpdateGraphSettings
+    OrgGraphSettings:
+      $ref: components/graph.yaml#/OrgGraphSettings
+    GraphExternalUse:
+      $ref: components/graph.yaml#/GraphExternalUse
     GraphGrepMatch:
       $ref: components/graph.yaml#/GraphGrepMatch
     GraphGrepResult:

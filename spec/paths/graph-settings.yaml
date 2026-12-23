@@ -1,0 +1,50 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/OwnerParam'
+  - $ref: '../openapi.yaml#/components/parameters/RepoParam'
+get:
+  operationId: getGraphSettings
+  summary: Get a repo's code graph settings
+  description: |
+    Whether Hagane fetches the public dependencies the repo's code uses
+    into the dependency graphs, so its graphs reach into them.
+  tags: [graph]
+  x-permission: repo.metadata.read
+  x-surface: both
+  x-agent: allow
+  responses:
+    '200':
+      description: The settings.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/GraphSettings'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+patch:
+  operationId: updateGraphSettings
+  summary: Change a repo's code graph settings
+  description: |
+    With `fetch_dependencies`, Hagane fetches the public Go modules the
+    repo's code imports, at the versions its go.mod requires, from the
+    public module proxy, and verifies them against the checksum database.
+    Their names leave Hagane: list the org's private modules first
+    (`updateOrgGraphSettings`). Modules under Hagane's own host are never
+    fetched. Turning it off stops new fetches; the graphs fetched stay.
+  tags: [graph]
+  x-permission: repo.graph.settings.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: graph.settings.updated}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/UpdateGraphSettings'}
+  responses:
+    '200':
+      description: The settings.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/GraphSettings'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

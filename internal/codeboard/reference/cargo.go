@@ -54,7 +54,7 @@ func NewCargoFetcher(cfg Config) (*CargoFetcher, error) {
 	if index == "" {
 		index = DefaultCargoIndex
 	}
-	return &CargoFetcher{Static: cfg.Registries[EcosystemCargo], Index: index, HTTP: &http.Client{Timeout: 2 * time.Minute}}, nil
+	return &CargoFetcher{Static: cfg.Registries[EcosystemCargo], Index: index, HTTP: cfg.client(2 * time.Minute)}, nil
 }
 
 // indexPath is a crate's file in the sparse index (Cargo's layout).

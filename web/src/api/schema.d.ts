@@ -59,6 +59,34 @@ export interface paths {
         patch: operations["updateOrganization"];
         trace?: never;
     };
+    "/orgs/{org}/graph/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Get an org's code graph settings
+         * @description The Go modules the org keeps private, which Hagane never fetches from a public proxy. For the org's owners.
+         */
+        get: operations["getOrgGraphSettings"];
+        /**
+         * Set an org's code graph settings
+         * @description `private_modules` lists the Go modules whose names must not reach a
+         *     public proxy, in GOPRIVATE's syntax: comma-separated path prefixes,
+         *     each a glob. Hagane fetches none of them for any repo.
+         */
+        put: operations["updateOrgGraphSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/orgs/{org}/avatar": {
         parameters: {
             query?: never;
@@ -5524,6 +5552,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/repos/{owner}/{repo}/graph/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Get a repo's code graph settings
+         * @description Whether Hagane fetches the public dependencies the repo's code uses
+         *     into the dependency graphs, so its graphs reach into them.
+         */
+        get: operations["getGraphSettings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change a repo's code graph settings
+         * @description With `fetch_dependencies`, Hagane fetches the public Go modules the
+         *     repo's code imports, at the versions its go.mod requires, from the
+         *     public module proxy, and verifies them against the checksum database.
+         *     Their names leave Hagane: list the org's private modules first
+         *     (`updateOrgGraphSettings`). Modules under Hagane's own host are never
+         *     fetched. Turning it off stops new fetches; the graphs fetched stay.
+         */
+        patch: operations["updateGraphSettings"];
+        trace?: never;
+    };
     "/repos/{owner}/{repo}/graph/findings": {
         parameters: {
             query?: never;
@@ -8157,6 +8219,8 @@ export interface components {
             more_outgoing: boolean;
             /** @description A complex function in a file that changes often: the riskiest code to change. */
             hotspot: boolean;
+            /** @description Its uses of dependencies' symbols, each with the node of the dependency's graph it resolved to, once Hagane has fetched that version (`updateGraphSettings`). */
+            external_uses?: components["schemas"]["GraphExternalUse"][];
         };
         GraphFileImpact: {
             path: string;
@@ -8700,6 +8764,34 @@ export interface components {
                 tool: string;
                 reason: string;
             }[];
+        };
+        /** @description A repo's code graph settings. */
+        GraphSettings: {
+            /** @description Hagane fetches the public dependencies the code uses into the dependency graphs. Off until an admin turns it on. */
+            fetch_dependencies: boolean;
+        };
+        UpdateGraphSettings: {
+            fetch_dependencies?: boolean;
+        };
+        /** @description An org's code graph settings. */
+        OrgGraphSettings: {
+            /**
+             * @description The Go modules never fetched from a public proxy, as GOPRIVATE lists them: comma-separated path-prefix globs.
+             * @example example.com/acme/*,github.com/acme/internal
+             */
+            private_modules: string;
+        };
+        /** @description A use of a dependency's symbol, and the node in the dependency's graph it resolved to. */
+        GraphExternalUse: {
+            edge_kind: string;
+            /** @description `ecosystem:name@version`; without a version when no manifest says which. */
+            dependency: string;
+            /** @description The symbol used, as the dependency's graph keys it. */
+            target: string;
+            line?: number;
+            resolved?: components["schemas"]["GraphNode"];
+            /** @description How it resolved: extracted at the exact version, or inferred from another. */
+            provenance?: string;
         };
         GraphGrepMatch: {
             file: string;
@@ -9916,6 +10008,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Organization"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getOrgGraphSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The settings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgGraphSettings"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    updateOrgGraphSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OrgGraphSettings"];
+            };
+        };
+        responses: {
+            /** @description The settings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgGraphSettings"];
                 };
             };
             400: components["responses"]["BadRequestResponse"];
@@ -19156,6 +19301,63 @@ export interface operations {
                 };
             };
             304: components["responses"]["NotModifiedResponse"];
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getGraphSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The settings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GraphSettings"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    updateGraphSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateGraphSettings"];
+            };
+        };
+        responses: {
+            /** @description The settings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GraphSettings"];
+                };
+            };
             400: components["responses"]["BadRequestResponse"];
             404: components["responses"]["NotFoundResponse"];
             default: components["responses"]["ErrorResponse"];

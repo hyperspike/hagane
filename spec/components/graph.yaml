@@ -91,6 +91,10 @@ GraphNodeDetail:
     hotspot:
       type: boolean
       description: 'A complex function in a file that changes often: the riskiest code to change.'
+    external_uses:
+      type: array
+      description: "Its uses of dependencies' symbols, each with the node of the dependency's graph it resolved to, once Hagane has fetched that version (`updateGraphSettings`)."
+      items: {$ref: '#/GraphExternalUse'}
 GraphCommunity:
   type: object
   description: A cluster of densely connected nodes (Leiden).
@@ -848,3 +852,39 @@ GraphSearchResult:
       format: int64
       minimum: 0
       description: 'Symbols with no embedding yet, which can''t match: the graph changed recently.'
+GraphSettings:
+  type: object
+  description: A repo's code graph settings.
+  required: [fetch_dependencies]
+  properties:
+    fetch_dependencies:
+      type: boolean
+      description: 'Hagane fetches the public dependencies the code uses into the dependency graphs. Off until an admin turns it on.'
+UpdateGraphSettings:
+  type: object
+  additionalProperties: false
+  properties:
+    fetch_dependencies: {type: boolean, x-go-type-skip-optional-pointer: false}
+OrgGraphSettings:
+  type: object
+  description: An org's code graph settings.
+  required: [private_modules]
+  properties:
+    private_modules:
+      type: string
+      maxLength: 4096
+      description: 'The Go modules never fetched from a public proxy, as GOPRIVATE lists them: comma-separated path-prefix globs.'
+      example: 'example.com/acme/*,github.com/acme/internal'
+GraphExternalUse:
+  type: object
+  description: A use of a dependency's symbol, and the node in the dependency's graph it resolved to.
+  required: [edge_kind, dependency, target]
+  properties:
+    edge_kind: {type: string}
+    dependency: {type: string, description: '`ecosystem:name@version`; without a version when no manifest says which.'}
+    target: {type: string, description: "The symbol used, as the dependency's graph keys it."}
+    line: {type: integer, minimum: 1}
+    resolved: {$ref: '#/GraphNode'}
+    provenance:
+      type: string
+      description: 'How it resolved: extracted at the exact version, or inferred from another.'

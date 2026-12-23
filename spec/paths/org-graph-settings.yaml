@@ -1,0 +1,44 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/OrgParam'
+get:
+  operationId: getOrgGraphSettings
+  summary: Get an org's code graph settings
+  description: The Go modules the org keeps private, which Hagane never fetches from a public proxy. For the org's owners.
+  tags: [graph]
+  x-permission: org.graph.settings.read
+  x-surface: both
+  x-agent: allow
+  responses:
+    '200':
+      description: The settings.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/OrgGraphSettings'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+put:
+  operationId: updateOrgGraphSettings
+  summary: Set an org's code graph settings
+  description: |
+    `private_modules` lists the Go modules whose names must not reach a
+    public proxy, in GOPRIVATE's syntax: comma-separated path prefixes,
+    each a glob. Hagane fetches none of them for any repo.
+  tags: [graph]
+  x-permission: org.graph.settings.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: org.graph.settings.updated}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/OrgGraphSettings'}
+  responses:
+    '200':
+      description: The settings.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/OrgGraphSettings'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

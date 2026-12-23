@@ -3841,6 +3841,51 @@
     }
   },
   {
+    "name": "get_graph_settings",
+    "title": "Get a repo's code graph settings",
+    "description": "Get a repo's code graph settings. Whether Hagane fetches the public dependencies the repo's code uses\ninto the dependency graphs, so its graphs reach into them.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "getGraphSettings",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/graph/settings"
+    }
+  },
+  {
     "name": "get_graph_source",
     "title": "Get a code graph node's source",
     "description": "Get a code graph node's source. The text of a declaration or file at the commit the graph reflects: a\nfunction, type, method or whole file, with optional context lines. Use it\nonce getGraphNode or queryGraph has pointed at the code you need, instead\nof reading the whole file. For a Markdown section's key\n(docs/guide.md::setup), its text with its subsections.",
@@ -4116,6 +4161,41 @@
       "id": "getOrgActionsPolicy",
       "method": "GET",
       "path": "/orgs/{org}/actions/policy"
+    }
+  },
+  {
+    "name": "get_org_graph_settings",
+    "title": "Get an org's code graph settings",
+    "description": "Get an org's code graph settings. The Go modules the org keeps private, which Hagane never fetches from a public proxy. For the org's owners.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "org": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "org"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "org": {
+          "in": "path",
+          "name": "org"
+        }
+      },
+      "id": "getOrgGraphSettings",
+      "method": "GET",
+      "path": "/orgs/{org}/graph/settings"
     }
   },
   {

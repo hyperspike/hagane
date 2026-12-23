@@ -24,9 +24,17 @@ import (
 // without TEST_DATABASE_URL (make graph-db; make test-graph sets it).
 func GraphDB(t testing.TB) (*codegraph.Service, *findings.Service) {
 	t.Helper()
-	pool := testdb.NewDB(t).App
-	cg := codegraph.NewService(pool)
-	return cg, findings.New(pool, cg)
+	cg, fs, _ := GraphTestDB(t)
+	return cg, fs
+}
+
+// GraphTestDB is GraphDB with the database itself, for its other roles'
+// pools (the reference worker's, the operator's).
+func GraphTestDB(t testing.TB) (*codegraph.Service, *findings.Service, *testdb.DB) {
+	t.Helper()
+	d := testdb.NewDB(t)
+	cg := codegraph.NewService(d.App)
+	return cg, findings.New(d.App, cg), d
 }
 
 // IngestGraph writes a branch graph of a Hagane repo as the builder would,

@@ -57,7 +57,7 @@ func NewMavenFetcher(cfg Config) (*MavenFetcher, error) {
 	if !cfg.Enabled(EcosystemMaven) {
 		return nil, errors.New("reference: fetching Maven artifacts is off")
 	}
-	return &MavenFetcher{Repository: cfg.Registries[EcosystemMaven], HTTP: &http.Client{Timeout: 2 * time.Minute}}, nil
+	return &MavenFetcher{Repository: cfg.Registries[EcosystemMaven], HTTP: cfg.client(2 * time.Minute)}, nil
 }
 
 var (
