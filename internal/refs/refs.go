@@ -80,6 +80,46 @@ func markdown(src, base string, maxRefs, maxMentions int) Found {
 	return find(string(masked), base, maxRefs, maxMentions)
 }
 
+// Plain is a Markdown body with every byte that isn't plain text (syntax,
+// code, links) as 0, so offsets hold: for an importer, whose source has
+// references of its own forms. code is the same with only code as 0.
+func Plain(src string) (plain, code string) {
+	b := []byte(src)
+	p, c := make([]byte, len(b)), []byte(src)
+	hide := func(ls *text.Segments) {
+		for i := range ls.Len() {
+			l := ls.At(i)
+			clear(c[l.Start:l.Stop])
+		}
+	}
+	_ = ast.Walk(md.Parser().Parse(text.NewReader(b)), func(n ast.Node, entering bool) (ast.WalkStatus, error) {
+		if !entering {
+			return ast.WalkContinue, nil
+		}
+		switch n := n.(type) {
+		case *ast.CodeSpan:
+			for t := n.FirstChild(); t != nil; t = t.NextSibling() {
+				if t, ok := t.(*ast.Text); ok {
+					clear(c[t.Segment.Start:t.Segment.Stop])
+				}
+			}
+			return ast.WalkSkipChildren, nil
+		case *ast.CodeBlock:
+			hide(n.Lines())
+			return ast.WalkSkipChildren, nil
+		case *ast.FencedCodeBlock:
+			hide(n.Lines())
+			return ast.WalkSkipChildren, nil
+		case *ast.Link, *ast.Image, *ast.AutoLink, *ast.HTMLBlock, *ast.RawHTML:
+			return ast.WalkSkipChildren, nil
+		case *ast.Text:
+			copy(p[n.Segment.Start:n.Segment.Stop], b[n.Segment.Start:n.Segment.Stop])
+		}
+		return ast.WalkContinue, nil
+	})
+	return string(p), string(c)
+}
+
 const (
 	name  = `[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9_-])?`
 	login = `[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?`
