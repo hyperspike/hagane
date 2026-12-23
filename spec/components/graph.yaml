@@ -861,16 +861,20 @@ GraphSearchResult:
 GraphSettings:
   type: object
   description: A repo's code graph settings.
-  required: [fetch_dependencies]
+  required: [fetch_dependencies, style_findings]
   properties:
     fetch_dependencies:
       type: boolean
       description: 'Hagane fetches the public dependencies the code uses into the dependency graphs. Off until an admin turns it on.'
+    style_findings:
+      type: boolean
+      description: 'Uploaded findings in the `style` category are stored; otherwise they are dropped, since lint is noisy. Off until an admin turns it on; turning it off deletes those stored.'
 UpdateGraphSettings:
   type: object
   additionalProperties: false
   properties:
     fetch_dependencies: {type: boolean, x-go-type-skip-optional-pointer: false}
+    style_findings: {type: boolean, x-go-type-skip-optional-pointer: false}
 OrgGraphSettings:
   type: object
   description: An org's code graph settings.

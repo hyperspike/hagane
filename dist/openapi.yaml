@@ -10181,7 +10181,8 @@ paths:
       summary: Get a repo's code graph settings
       description: |
         Whether Hagane fetches the public dependencies the repo's code uses
-        into the dependency graphs, so its graphs reach into them.
+        into the dependency graphs, so its graphs reach into them, and whether
+        uploaded style findings are kept.
       tags:
         - graph
       x-permission: repo.metadata.read
@@ -10210,6 +10211,10 @@ paths:
         Their names leave Hagane: list the org's private packages first
         (`updateOrgGraphSettings`). Go modules under Hagane's own host are never
         fetched. Turning it off stops new fetches; the graphs fetched stay.
+
+        With `style_findings`, uploaded findings in the `style` category are
+        stored like the rest (`uploadGraphFindings`); without it they are
+        dropped. Turning it off deletes the style findings stored.
       tags:
         - graph
       x-permission: repo.graph.settings.write
@@ -18069,15 +18074,22 @@ components:
       description: A repo's code graph settings.
       required:
         - fetch_dependencies
+        - style_findings
       properties:
         fetch_dependencies:
           type: boolean
           description: Hagane fetches the public dependencies the code uses into the dependency graphs. Off until an admin turns it on.
+        style_findings:
+          type: boolean
+          description: Uploaded findings in the `style` category are stored; otherwise they are dropped, since lint is noisy. Off until an admin turns it on; turning it off deletes those stored.
     UpdateGraphSettings:
       type: object
       additionalProperties: false
       properties:
         fetch_dependencies:
+          type: boolean
+          x-go-type-skip-optional-pointer: false
+        style_findings:
           type: boolean
           x-go-type-skip-optional-pointer: false
     OrgGraphSettings:

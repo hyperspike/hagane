@@ -3873,7 +3873,7 @@
   {
     "name": "get_graph_settings",
     "title": "Get a repo's code graph settings",
-    "description": "Get a repo's code graph settings. Whether Hagane fetches the public dependencies the repo's code uses\ninto the dependency graphs, so its graphs reach into them.",
+    "description": "Get a repo's code graph settings. Whether Hagane fetches the public dependencies the repo's code uses\ninto the dependency graphs, so its graphs reach into them, and whether\nuploaded style findings are kept.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {

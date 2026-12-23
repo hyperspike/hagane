@@ -270,6 +270,54 @@ func TestGraphFindings(t *testing.T) {
 	if r, _ := h.as(fixture.TokenCarol).ListGraphFindingsWithResponse(ctx, "acme", "site", nil); r.StatusCode() != 403 && r.StatusCode() != 404 {
 		t.Fatalf("carol's findings on site: %d %s", r.StatusCode(), r.Body)
 	}
+
+	// Style findings (a note) are dropped until an admin keeps them.
+	style := map[string]any{"version": "2.1.0", "runs": []any{map[string]any{
+		"tool": map[string]any{"driver": map[string]any{"name": "lint", "rules": []any{map[string]any{"id": "naming"}}}},
+		"results": []any{map[string]any{"ruleId": "naming", "level": "note", "message": map[string]any{"text": "rename it"},
+			"locations": []any{map[string]any{"physicalLocation": map[string]any{
+				"artifactLocation": map[string]any{"uri": "lib/util.go"}, "region": map[string]any{"startLine": 3}}}}}},
+	}}}
+	styleCount := func(what string) int {
+		t.Helper()
+		l, err := bob.ListGraphFindingsWithResponse(ctx, "acme", "widgets", &client.ListGraphFindingsParams{Tool: ptr("lint")})
+		if err != nil || l.StatusCode() != 200 {
+			t.Fatalf("%s: %v %s", what, err, l.Body)
+		}
+		return len(l.JSON200.Findings)
+	}
+	upload := func() {
+		t.Helper()
+		if r, err := bob.UploadGraphFindingsWithResponse(ctx, "acme", "widgets", client.GraphFindingsUpload{Ref: "main", CommitId: tip, Sarif: style}); err != nil || r.StatusCode() != 200 {
+			t.Fatalf("style upload: %v %s", err, r.Body)
+		}
+	}
+	upload()
+	if n := styleCount("style off"); n != 0 {
+		t.Fatalf("a style finding was kept with style off: %d", n)
+	}
+	on, off := true, false
+	if r, _ := bob.UpdateGraphSettingsWithResponse(ctx, "acme", "widgets", client.UpdateGraphSettings{StyleFindings: &on}); r.StatusCode() != 403 {
+		t.Fatalf("a writer keeps style findings: %d %s", r.StatusCode(), r.Body)
+	}
+	alice := h.as(fixture.TokenAlice)
+	st, err := alice.UpdateGraphSettingsWithResponse(ctx, "acme", "widgets", client.UpdateGraphSettings{StyleFindings: &on})
+	if err != nil || st.StatusCode() != 200 || !st.JSON200.StyleFindings || st.JSON200.FetchDependencies {
+		t.Fatalf("style on: %v %s", err, st.Body)
+	}
+	upload()
+	if n := styleCount("style on"); n != 1 {
+		t.Fatalf("style findings with style on: %d", n)
+	}
+	if g, err := bob.GetGraphSettingsWithResponse(ctx, "acme", "widgets"); err != nil || !g.JSON200.StyleFindings {
+		t.Fatalf("settings: %v %s", err, g.Body)
+	}
+	if st, err = alice.UpdateGraphSettingsWithResponse(ctx, "acme", "widgets", client.UpdateGraphSettings{StyleFindings: &off}); err != nil || st.StatusCode() != 200 {
+		t.Fatalf("style off: %v %s", err, st.Body)
+	}
+	if n := styleCount("style off again"); n != 0 {
+		t.Fatalf("style findings kept after turning it off: %d", n)
+	}
 }
 
 // TestGraphSearch: grep finds lines at the graph's commit, each in its

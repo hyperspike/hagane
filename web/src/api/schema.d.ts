@@ -5569,7 +5569,8 @@ export interface paths {
         /**
          * Get a repo's code graph settings
          * @description Whether Hagane fetches the public dependencies the repo's code uses
-         *     into the dependency graphs, so its graphs reach into them.
+         *     into the dependency graphs, so its graphs reach into them, and whether
+         *     uploaded style findings are kept.
          */
         get: operations["getGraphSettings"];
         put?: never;
@@ -5587,6 +5588,10 @@ export interface paths {
          *     Their names leave Hagane: list the org's private packages first
          *     (`updateOrgGraphSettings`). Go modules under Hagane's own host are never
          *     fetched. Turning it off stops new fetches; the graphs fetched stay.
+         *
+         *     With `style_findings`, uploaded findings in the `style` category are
+         *     stored like the rest (`uploadGraphFindings`); without it they are
+         *     dropped. Turning it off deletes the style findings stored.
          */
         patch: operations["updateGraphSettings"];
         trace?: never;
@@ -8877,9 +8882,12 @@ export interface components {
         GraphSettings: {
             /** @description Hagane fetches the public dependencies the code uses into the dependency graphs. Off until an admin turns it on. */
             fetch_dependencies: boolean;
+            /** @description Uploaded findings in the `style` category are stored; otherwise they are dropped, since lint is noisy. Off until an admin turns it on; turning it off deletes those stored. */
+            style_findings: boolean;
         };
         UpdateGraphSettings: {
             fetch_dependencies?: boolean;
+            style_findings?: boolean;
         };
         /** @description An org's code graph settings. */
         OrgGraphSettings: {

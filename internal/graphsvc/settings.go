@@ -53,8 +53,24 @@ func (s *Service) RepoGraphSettings(ctx context.Context, r server.GraphRepo) (ap
 	if err != nil {
 		return api.GraphSettings{}, err
 	}
+	return s.repoSettings(ctx, c, repo)
+}
+
+// repoSettings reads repo's settings as c.
+func (s *Service) repoSettings(ctx context.Context, c access.Caller, repo uuid.UUID) (api.GraphSettings, error) {
 	st, err := s.graph.GetRepoSettings(ctx, c, repo)
-	return api.GraphSettings{FetchDependencies: st.FetchDependencies}, err
+	if err != nil {
+		return api.GraphSettings{}, mapErr(err)
+	}
+	out := api.GraphSettings{FetchDependencies: st.FetchDependencies}
+	if s.findings != nil {
+		style, err := s.findings.Style(ctx, c, repo)
+		if err != nil {
+			return api.GraphSettings{}, mapErr(err)
+		}
+		out.StyleFindings = style.Style
+	}
+	return out, nil
 }
 
 // SetRepoGraphSettings changes r's settings, recording the repo first if
@@ -65,16 +81,22 @@ func (s *Service) SetRepoGraphSettings(ctx context.Context, r server.GraphRepo, 
 		return api.GraphSettings{}, err
 	}
 	c := settingsCaller(r.Caller, repo, org)
-	if in.FetchDependencies != nil {
+	if in.FetchDependencies != nil || in.StyleFindings != nil {
 		if err := s.graph.EnsureRepo(ctx, c, repo, org, name); err != nil {
 			return api.GraphSettings{}, err
 		}
+	}
+	if in.FetchDependencies != nil {
 		if _, err := s.graph.SetFetchDependencies(ctx, c, repo, *in.FetchDependencies); err != nil {
 			return api.GraphSettings{}, err
 		}
 	}
-	st, err := s.graph.GetRepoSettings(ctx, c, repo)
-	return api.GraphSettings{FetchDependencies: st.FetchDependencies}, err
+	if in.StyleFindings != nil && s.findings != nil {
+		if _, err := s.findings.SetStyle(ctx, c, repo, org, *in.StyleFindings); err != nil {
+			return api.GraphSettings{}, mapErr(err)
+		}
+	}
+	return s.repoSettings(ctx, c, repo)
 }
 
 // OrgGraphSettings is org's settings.

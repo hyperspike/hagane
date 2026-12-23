@@ -5276,6 +5276,9 @@ type GraphSearchResult struct {
 type GraphSettings struct {
 	// FetchDependencies Hagane fetches the public dependencies the code uses into the dependency graphs. Off until an admin turns it on.
 	FetchDependencies bool `json:"fetch_dependencies"`
+
+	// StyleFindings Uploaded findings in the `style` category are stored; otherwise they are dropped, since lint is noisy. Off until an admin turns it on; turning it off deletes those stored.
+	StyleFindings bool `json:"style_findings"`
 }
 
 // GraphSource The text of a declaration, a file or a document's section, at the commit the graph reflects.
@@ -7338,6 +7341,7 @@ type UpdateEnterpriseIdentityProvider struct {
 // UpdateGraphSettings defines model for UpdateGraphSettings.
 type UpdateGraphSettings struct {
 	FetchDependencies *bool `json:"fetch_dependencies,omitempty"`
+	StyleFindings     *bool `json:"style_findings,omitempty"`
 }
 
 // UpdateIssue Title and body: the author, while the issue is unlocked, or a triager. State: the author or a triager. Milestone: a triager.
@@ -12233,7 +12237,8 @@ type ClientInterface interface {
 	// GetGraphSettings Get a repo's code graph settings
 	//
 	// Whether Hagane fetches the public dependencies the repo's code uses
-	// into the dependency graphs, so its graphs reach into them.
+	// into the dependency graphs, so its graphs reach into them, and whether
+	// uploaded style findings are kept.
 	//
 	// Corresponds with GET /repos/{owner}/{repo}/graph/settings (the `GetGraphSettings` operationId).
 	GetGraphSettings(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -12248,6 +12253,10 @@ type ClientInterface interface {
 	// Their names leave Hagane: list the org's private packages first
 	// (`updateOrgGraphSettings`). Go modules under Hagane's own host are never
 	// fetched. Turning it off stops new fetches; the graphs fetched stay.
+	//
+	// With `style_findings`, uploaded findings in the `style` category are
+	// stored like the rest (`uploadGraphFindings`); without it they are
+	// dropped. Turning it off deletes the style findings stored.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -12264,6 +12273,10 @@ type ClientInterface interface {
 	// Their names leave Hagane: list the org's private packages first
 	// (`updateOrgGraphSettings`). Go modules under Hagane's own host are never
 	// fetched. Turning it off stops new fetches; the graphs fetched stay.
+	//
+	// With `style_findings`, uploaded findings in the `style` category are
+	// stored like the rest (`uploadGraphFindings`); without it they are
+	// dropped. Turning it off deletes the style findings stored.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -18707,7 +18720,8 @@ func (c *Client) SearchGraphSemantic(ctx context.Context, owner OwnerParam, repo
 // GetGraphSettings Get a repo's code graph settings
 //
 // Whether Hagane fetches the public dependencies the repo's code uses
-// into the dependency graphs, so its graphs reach into them.
+// into the dependency graphs, so its graphs reach into them, and whether
+// uploaded style findings are kept.
 //
 // Corresponds with GET /repos/{owner}/{repo}/graph/settings (the `GetGraphSettings` operationId).
 func (c *Client) GetGraphSettings(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -18732,6 +18746,10 @@ func (c *Client) GetGraphSettings(ctx context.Context, owner OwnerParam, repo Re
 // Their names leave Hagane: list the org's private packages first
 // (`updateOrgGraphSettings`). Go modules under Hagane's own host are never
 // fetched. Turning it off stops new fetches; the graphs fetched stay.
+//
+// With `style_findings`, uploaded findings in the `style` category are
+// stored like the rest (`uploadGraphFindings`); without it they are
+// dropped. Turning it off deletes the style findings stored.
 //
 // Takes any type of body and a specified content type.
 //
@@ -18758,6 +18776,10 @@ func (c *Client) UpdateGraphSettingsWithBody(ctx context.Context, owner OwnerPar
 // Their names leave Hagane: list the org's private packages first
 // (`updateOrgGraphSettings`). Go modules under Hagane's own host are never
 // fetched. Turning it off stops new fetches; the graphs fetched stay.
+//
+// With `style_findings`, uploaded findings in the `style` category are
+// stored like the rest (`uploadGraphFindings`); without it they are
+// dropped. Turning it off deletes the style findings stored.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -45089,7 +45111,8 @@ type ClientWithResponsesInterface interface {
 	// GetGraphSettingsWithResponse Get a repo's code graph settings
 	//
 	// Whether Hagane fetches the public dependencies the repo's code uses
-	// into the dependency graphs, so its graphs reach into them.
+	// into the dependency graphs, so its graphs reach into them, and whether
+	// uploaded style findings are kept.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -45107,6 +45130,10 @@ type ClientWithResponsesInterface interface {
 	// (`updateOrgGraphSettings`). Go modules under Hagane's own host are never
 	// fetched. Turning it off stops new fetches; the graphs fetched stay.
 	//
+	// With `style_findings`, uploaded findings in the `style` category are
+	// stored like the rest (`uploadGraphFindings`); without it they are
+	// dropped. Turning it off deletes the style findings stored.
+	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with PATCH /repos/{owner}/{repo}/graph/settings (the `UpdateGraphSettings` operationId).
@@ -45122,6 +45149,10 @@ type ClientWithResponsesInterface interface {
 	// Their names leave Hagane: list the org's private packages first
 	// (`updateOrgGraphSettings`). Go modules under Hagane's own host are never
 	// fetched. Turning it off stops new fetches; the graphs fetched stay.
+	//
+	// With `style_findings`, uploaded findings in the `style` category are
+	// stored like the rest (`uploadGraphFindings`); without it they are
+	// dropped. Turning it off deletes the style findings stored.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -70814,7 +70845,8 @@ func (c *ClientWithResponses) SearchGraphSemanticWithResponse(ctx context.Contex
 // GetGraphSettingsWithResponse Get a repo's code graph settings
 //
 // Whether Hagane fetches the public dependencies the repo's code uses
-// into the dependency graphs, so its graphs reach into them.
+// into the dependency graphs, so its graphs reach into them, and whether
+// uploaded style findings are kept.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -70838,6 +70870,10 @@ func (c *ClientWithResponses) GetGraphSettingsWithResponse(ctx context.Context, 
 // (`updateOrgGraphSettings`). Go modules under Hagane's own host are never
 // fetched. Turning it off stops new fetches; the graphs fetched stay.
 //
+// With `style_findings`, uploaded findings in the `style` category are
+// stored like the rest (`uploadGraphFindings`); without it they are
+// dropped. Turning it off deletes the style findings stored.
+//
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
 // Corresponds with PATCH /repos/{owner}/{repo}/graph/settings (the `UpdateGraphSettings` operationId).
@@ -70859,6 +70895,10 @@ func (c *ClientWithResponses) UpdateGraphSettingsWithBodyWithResponse(ctx contex
 // Their names leave Hagane: list the org's private packages first
 // (`updateOrgGraphSettings`). Go modules under Hagane's own host are never
 // fetched. Turning it off stops new fetches; the graphs fetched stay.
+//
+// With `style_findings`, uploaded findings in the `style` category are
+// stored like the rest (`uploadGraphFindings`); without it they are
+// dropped. Turning it off deletes the style findings stored.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
