@@ -63,8 +63,8 @@ ORDER BY c.relname`)
 }
 
 // TestRowsAreInTheirReposOrg: every table carrying both keys ties org_id to
-// the repo's (migration 00061), but for the two written before the repo's
-// row exists. A new table fails this test until it is classified.
+// the repo's (migration 00061), but for the style setting, written before
+// the repo's row exists. A new table fails this test until it is classified.
 func TestRowsAreInTheirReposOrg(t *testing.T) {
 	w := newWorld(t)
 	rows, err := w.db.Admin.Query(context.Background(), `
@@ -88,7 +88,7 @@ ORDER BY c.relname`)
 			t.Fatal(err)
 		}
 		seen++
-		if before := slices.Contains([]string{"code_ingest_uploads", "code_finding_style"}, name); keyed == before {
+		if before := name == "code_finding_style"; keyed == before {
 			t.Errorf("%s: (repo_id, org_id) keyed to code_repos = %v", name, keyed)
 		}
 	}
@@ -305,7 +305,6 @@ func TestWorkerRoleIsNarrow(t *testing.T) {
 		"SELECT count(*) FROM code_blobs",
 		"SELECT count(*) FROM code_findings",
 		"SELECT count(*) FROM org_private_modules",
-		"SELECT count(*) FROM code_ingest_uploads",
 	} {
 		var n int
 		if err := w.db.Worker.QueryRow(ctx, sql).Scan(&n); err == nil {

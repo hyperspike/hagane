@@ -8,7 +8,6 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/hyperspike/hagane/internal/codeboard/access"
-	"github.com/hyperspike/hagane/internal/codeboard/codegraph"
 	"github.com/hyperspike/hagane/internal/codeboard/postgres/db"
 )
 
@@ -112,7 +111,7 @@ func cmpString(a, b string) int {
 }
 
 func diffFinding(r db.CodeFinding) DiffFinding {
-	f := DiffFinding{Key: codegraph.FindingKey(r.Tool, r.Fingerprint), Tool: r.Tool, RuleID: r.RuleID, Severity: r.Severity,
+	f := DiffFinding{Key: findingKey(r.Tool, r.Fingerprint), Tool: r.Tool, RuleID: r.RuleID, Severity: r.Severity,
 		Category: r.Category, Path: r.Path, StartLine: int(r.StartLine), Message: r.Message}
 	if r.NodeKey != nil {
 		f.Node = *r.NodeKey
@@ -184,18 +183,18 @@ func (s *Service) branches(ctx context.Context, p access.Caller, base, head Bran
 		keys := func(rows []db.CodeFinding) map[string]bool {
 			m := make(map[string]bool, len(rows))
 			for _, r := range rows {
-				m[codegraph.FindingKey(r.Tool, r.Fingerprint)] = true
+				m[findingKey(r.Tool, r.Fingerprint)] = true
 			}
 			return m
 		}
 		inBase, inHead := keys(baseRows), keys(headRows)
 		for _, r := range headRows {
-			if baseTools[r.Tool] && !r.Suppressed && !inBase[codegraph.FindingKey(r.Tool, r.Fingerprint)] {
+			if baseTools[r.Tool] && !r.Suppressed && !inBase[findingKey(r.Tool, r.Fingerprint)] {
 				d.add(diffFinding(r), true)
 			}
 		}
 		for _, r := range baseRows {
-			if headTools[r.Tool] && !r.Suppressed && !inHead[codegraph.FindingKey(r.Tool, r.Fingerprint)] {
+			if headTools[r.Tool] && !r.Suppressed && !inHead[findingKey(r.Tool, r.Fingerprint)] {
 				d.add(diffFinding(r), false)
 			}
 		}
@@ -298,7 +297,7 @@ func net(d *Diff, changes []db.FindingChangesAfterRow) {
 		if st.n%2 == 0 || c.Suppressed {
 			continue
 		}
-		f := DiffFinding{Key: codegraph.FindingKey(c.Tool, c.Fingerprint), Tool: c.Tool, RuleID: c.RuleID, Severity: c.Severity,
+		f := DiffFinding{Key: findingKey(c.Tool, c.Fingerprint), Tool: c.Tool, RuleID: c.RuleID, Severity: c.Severity,
 			Category: c.Category, Path: c.Path, StartLine: int(c.StartLine), Message: c.Message, Commit: c.CommitSha}
 		if c.NodeKey != nil {
 			f.Node = *c.NodeKey
@@ -313,3 +312,7 @@ func shortCommit(c string) string {
 	}
 	return c
 }
+
+// findingKey identifies a finding across uploads: its tool and
+// fingerprint.
+func findingKey(tool, fingerprint string) string { return tool + "|" + fingerprint }

@@ -91,9 +91,9 @@ func TestExtractAndIngestThisRepository(t *testing.T) {
 	if !slices.Contains(callers, "internal/codeboard/codegraph::Service.Ingest") {
 		t.Fatalf("callers of validate: %v", callers)
 	}
-	_, path, err := f.graphs.ShortestPath(context.Background(), f.writer, ref, "internal/codeboard/codegraph::Service.IngestUpload", "internal/codeboard/codegraph::validate", 0, []string{"calls"}, true)
-	if err != nil || !path.Found || path.Direction != "forward" {
-		t.Fatalf("an upload should reach validate through calls: %+v %v", path, err)
+	_, path, err := f.graphs.ShortestPath(context.Background(), f.writer, ref, "internal/codeboard/codegraph::Service.Ingest", "internal/codeboard/codegraph::validateRepo", 0, []string{"calls"}, true)
+	if err != nil || !path.Found || path.Direction != "forward" || len(path.Steps) < 2 {
+		t.Fatalf("an ingest should reach validateRepo through validate: %+v %v", path, err)
 	}
 
 	// The worker scored every node; the top hub is well above average.

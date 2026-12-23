@@ -297,34 +297,6 @@ type CodeGraphReport struct {
 	BuiltAt      time.Time
 }
 
-type CodeIngestPart struct {
-	UploadID    uuid.UUID
-	N           int32
-	PrincipalID uuid.UUID
-	RepoID      uuid.UUID
-	Payload     []byte
-}
-
-type CodeIngestUpload struct {
-	ID          uuid.UUID
-	OrgID       uuid.UUID
-	RepoID      uuid.UUID
-	PrincipalID uuid.UUID
-	Repo        string
-	Ref         string
-	CommitSha   string
-	BaseCommit  *string
-	FullExtract bool
-	Extractor   string
-	Parts       int32
-	Files       int32
-	Nodes       int32
-	Edges       int32
-	Bytes       int64
-	CreatedAt   time.Time
-	ExpiresAt   time.Time
-}
-
 type CodeNode struct {
 	ID            uuid.UUID
 	OrgID         uuid.UUID

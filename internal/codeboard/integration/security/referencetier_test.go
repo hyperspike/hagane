@@ -190,7 +190,7 @@ VALUES ($1, $5, $2, $3, $4, 'calls', 'extracted', 100, 'x.go')`,
 			t.Errorf("reference role: %s = %d, %v", q, n, err)
 		}
 	}
-	for _, q := range []string{`SELECT count(*) FROM code_findings`, `SELECT count(*) FROM code_ingest_uploads`, `SELECT count(*) FROM code_finding_style`} {
+	for _, q := range []string{`SELECT count(*) FROM code_findings`, `SELECT count(*) FROM code_finding_style`} {
 		if _, err := w.db.Reference.Exec(ctx, q); err == nil {
 			t.Errorf("reference role ran %s", q)
 		}

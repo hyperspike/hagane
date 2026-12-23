@@ -11,8 +11,7 @@ import (
 )
 
 // Style findings are stored only in repos that opt in (migrations 00060
-// and 00061): lint is noisy. The repo's admins, or the operator, change
-// the setting.
+// and 00061): lint is noisy. The repo's admins change the setting.
 
 // StyleSetting is whether a repo stores style findings.
 type StyleSetting struct {
@@ -27,11 +26,6 @@ func (s *Service) Style(ctx context.Context, p access.Caller, repo uuid.UUID) (S
 		return StyleSetting{}, access.ErrNotFound
 	}
 	return s.style(ctx, p.Actor(), repo)
-}
-
-// StyleOperator is Style for the operator CLI.
-func (s *Service) StyleOperator(ctx context.Context, repo uuid.UUID) (StyleSetting, error) {
-	return s.style(ctx, postgres.Actor{}, repo)
 }
 
 func (s *Service) style(ctx context.Context, a postgres.Actor, repo uuid.UUID) (StyleSetting, error) {
@@ -57,12 +51,6 @@ func (s *Service) SetStyle(ctx context.Context, p access.Caller, repo, org uuid.
 	}
 	by := p.ID
 	return s.setStyle(ctx, p.Actor(), &by, repo, org, on)
-}
-
-// SetStyleOperator is SetStyle for the operator CLI, which has no
-// principal.
-func (s *Service) SetStyleOperator(ctx context.Context, repo, org uuid.UUID, on bool) (StyleSetting, error) {
-	return s.setStyle(ctx, postgres.Actor{}, nil, repo, org, on)
 }
 
 func (s *Service) setStyle(ctx context.Context, a postgres.Actor, by *uuid.UUID, repo, org uuid.UUID, on bool) (StyleSetting, error) {

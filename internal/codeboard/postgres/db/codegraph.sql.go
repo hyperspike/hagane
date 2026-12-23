@@ -13,31 +13,6 @@ import (
 	pgvector "github.com/pgvector/pgvector-go"
 )
 
-const addIngestUploadTotals = `-- name: AddIngestUploadTotals :exec
-UPDATE code_ingest_uploads SET parts = parts + 1, files = files + $1, nodes = nodes + $2,
-    edges = edges + $3, bytes = bytes + $4
-WHERE id = $5
-`
-
-type AddIngestUploadTotalsParams struct {
-	Files int32
-	Nodes int32
-	Edges int32
-	Bytes int64
-	ID    uuid.UUID
-}
-
-func (q *Queries) AddIngestUploadTotals(ctx context.Context, arg AddIngestUploadTotalsParams) error {
-	_, err := q.db.Exec(ctx, addIngestUploadTotals,
-		arg.Files,
-		arg.Nodes,
-		arg.Edges,
-		arg.Bytes,
-		arg.ID,
-	)
-	return err
-}
-
 const advanceCodeGraph = `-- name: AdvanceCodeGraph :one
 UPDATE code_graphs
 SET head_commit = $1, extractor = $2, state_version = state_version + 1,
@@ -1548,6 +1523,7 @@ func (q *Queries) CodeHubs(ctx context.Context, arg CodeHubsParams) ([]CodeNode,
 }
 
 const codeImportEdges = `-- name: CodeImportEdges :many
+
 SELECT a.key AS src_key, a.attrs AS src_attrs, a.language AS src_language, b.key AS dst_key, e.origin_path, e.line
 FROM code_edges e JOIN code_nodes a ON a.id = e.src JOIN code_nodes b ON b.id = e.dst
 WHERE e.graph_id = $1 AND e.kind = 'imports'
@@ -1562,6 +1538,7 @@ type CodeImportEdgesRow struct {
 	Line        *int32
 }
 
+// Staged ingests (migration 00018).
 // Import edges with their ends, for cycle detection.
 func (q *Queries) CodeImportEdges(ctx context.Context, graphID uuid.UUID) ([]CodeImportEdgesRow, error) {
 	rows, err := q.db.Query(ctx, codeImportEdges, graphID)
@@ -2677,15 +2654,6 @@ func (q *Queries) DeleteCodeNodesNotIn(ctx context.Context, arg DeleteCodeNodesN
 	return result.RowsAffected(), nil
 }
 
-const deleteIngestUpload = `-- name: DeleteIngestUpload :exec
-DELETE FROM code_ingest_uploads WHERE id = $1
-`
-
-func (q *Queries) DeleteIngestUpload(ctx context.Context, id uuid.UUID) error {
-	_, err := q.db.Exec(ctx, deleteIngestUpload, id)
-	return err
-}
-
 const deleteSimilarityEdges = `-- name: DeleteSimilarityEdges :execrows
 DELETE FROM code_edges WHERE id = ANY($1::uuid[]) AND kind = 'semantically_similar_to'
 `
@@ -3015,22 +2983,6 @@ func (q *Queries) GetCodeRepo(ctx context.Context, id uuid.UUID) (CodeRepo, erro
 	return i, err
 }
 
-const getIngestPart = `-- name: GetIngestPart :one
-SELECT payload FROM code_ingest_parts WHERE upload_id = $1 AND n = $2
-`
-
-type GetIngestPartParams struct {
-	UploadID uuid.UUID
-	N        int32
-}
-
-func (q *Queries) GetIngestPart(ctx context.Context, arg GetIngestPartParams) ([]byte, error) {
-	row := q.db.QueryRow(ctx, getIngestPart, arg.UploadID, arg.N)
-	var payload []byte
-	err := row.Scan(&payload)
-	return payload, err
-}
-
 const insertCodeEdges = `-- name: InsertCodeEdges :many
 INSERT INTO code_edges (org_id, repo_id, graph_id, src, dst, kind, provenance, confidence, origin_path, line, reference)
 SELECT $1, $2, $3, u.src, u.dst, u.kind, u.provenance, u.confidence, u.origin_path,
@@ -3268,67 +3220,6 @@ func (q *Queries) InsertCodeGraphCommit(ctx context.Context, arg InsertCodeGraph
 	return id, err
 }
 
-const insertIngestPart = `-- name: InsertIngestPart :exec
-INSERT INTO code_ingest_parts (upload_id, n, principal_id, repo_id, payload)
-VALUES ($1, $2, $3, $4, $5)
-`
-
-type InsertIngestPartParams struct {
-	UploadID    uuid.UUID
-	N           int32
-	PrincipalID uuid.UUID
-	RepoID      uuid.UUID
-	Payload     []byte
-}
-
-func (q *Queries) InsertIngestPart(ctx context.Context, arg InsertIngestPartParams) error {
-	_, err := q.db.Exec(ctx, insertIngestPart,
-		arg.UploadID,
-		arg.N,
-		arg.PrincipalID,
-		arg.RepoID,
-		arg.Payload,
-	)
-	return err
-}
-
-const insertIngestUpload = `-- name: InsertIngestUpload :one
-
-INSERT INTO code_ingest_uploads (org_id, repo_id, principal_id, repo, ref, commit_sha, base_commit, full_extract, extractor)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-RETURNING id
-`
-
-type InsertIngestUploadParams struct {
-	OrgID       uuid.UUID
-	RepoID      uuid.UUID
-	PrincipalID uuid.UUID
-	Repo        string
-	Ref         string
-	CommitSha   string
-	BaseCommit  *string
-	FullExtract bool
-	Extractor   string
-}
-
-// Staged ingests (migration 00018).
-func (q *Queries) InsertIngestUpload(ctx context.Context, arg InsertIngestUploadParams) (uuid.UUID, error) {
-	row := q.db.QueryRow(ctx, insertIngestUpload,
-		arg.OrgID,
-		arg.RepoID,
-		arg.PrincipalID,
-		arg.Repo,
-		arg.Ref,
-		arg.CommitSha,
-		arg.BaseCommit,
-		arg.FullExtract,
-		arg.Extractor,
-	)
-	var id uuid.UUID
-	err := row.Scan(&id)
-	return id, err
-}
-
 const insertSimilarityEdges = `-- name: InsertSimilarityEdges :execrows
 INSERT INTO code_edges (org_id, repo_id, graph_id, src, dst, kind, provenance, confidence, origin_path, reference)
 SELECT $1, $2, $3, u.src, u.dst, 'semantically_similar_to', 'inferred', u.confidence, u.origin_path,
@@ -3501,52 +3392,6 @@ func (q *Queries) LockCodeGraphsToDrop(ctx context.Context, arg LockCodeGraphsTo
 	return items, nil
 }
 
-const lockIngestUpload = `-- name: LockIngestUpload :one
-SELECT id, org_id, repo_id, repo, ref, commit_sha, base_commit, full_extract, extractor, parts, files, nodes, edges, bytes, expires_at
-FROM code_ingest_uploads WHERE id = $1 FOR UPDATE
-`
-
-type LockIngestUploadRow struct {
-	ID          uuid.UUID
-	OrgID       uuid.UUID
-	RepoID      uuid.UUID
-	Repo        string
-	Ref         string
-	CommitSha   string
-	BaseCommit  *string
-	FullExtract bool
-	Extractor   string
-	Parts       int32
-	Files       int32
-	Nodes       int32
-	Edges       int32
-	Bytes       int64
-	ExpiresAt   time.Time
-}
-
-func (q *Queries) LockIngestUpload(ctx context.Context, id uuid.UUID) (LockIngestUploadRow, error) {
-	row := q.db.QueryRow(ctx, lockIngestUpload, id)
-	var i LockIngestUploadRow
-	err := row.Scan(
-		&i.ID,
-		&i.OrgID,
-		&i.RepoID,
-		&i.Repo,
-		&i.Ref,
-		&i.CommitSha,
-		&i.BaseCommit,
-		&i.FullExtract,
-		&i.Extractor,
-		&i.Parts,
-		&i.Files,
-		&i.Nodes,
-		&i.Edges,
-		&i.Bytes,
-		&i.ExpiresAt,
-	)
-	return i, err
-}
-
 const presentCodeEdgeKinds = `-- name: PresentCodeEdgeKinds :many
 SELECT DISTINCT kind FROM code_edges WHERE graph_id = $1 AND kind = ANY($2::text[])
 `
@@ -3585,17 +3430,6 @@ func (q *Queries) PruneCodeGraphChanges(ctx context.Context, maxRows int32) (int
 	var pruned int64
 	err := row.Scan(&pruned)
 	return pruned, err
-}
-
-const purgeIngestUploads = `-- name: PurgeIngestUploads :one
-SELECT cb_purge_ingest_uploads()::bigint AS purged
-`
-
-func (q *Queries) PurgeIngestUploads(ctx context.Context) (int64, error) {
-	row := q.db.QueryRow(ctx, purgeIngestUploads)
-	var purged int64
-	err := row.Scan(&purged)
-	return purged, err
 }
 
 const refreshCodeNodeDegrees = `-- name: RefreshCodeNodeDegrees :execrows

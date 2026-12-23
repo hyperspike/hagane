@@ -426,11 +426,11 @@ func markBaseline(ctx context.Context, q *db.Queries, sc access.Repo, head, base
 	}
 	inBase := make(map[string]bool, len(baseRows))
 	for _, r := range baseRows {
-		inBase[codegraph.FindingKey(r.Tool, r.Fingerprint)] = true
+		inBase[findingKey(r.Tool, r.Fingerprint)] = true
 	}
 	n := 0
 	for _, r := range headRows {
-		if baseTools[r.Tool] && !r.Suppressed && !inBase[codegraph.FindingKey(r.Tool, r.Fingerprint)] {
+		if baseTools[r.Tool] && !r.Suppressed && !inBase[findingKey(r.Tool, r.Fingerprint)] {
 			n++
 		}
 	}
@@ -447,7 +447,7 @@ func markBaseline(ctx context.Context, q *db.Queries, sc access.Repo, head, base
 }
 
 func stored(r db.CodeFinding) Stored {
-	st := Stored{Key: codegraph.FindingKey(r.Tool, r.Fingerprint), Tool: r.Tool, ToolVersion: r.ToolVersion, RuleID: r.RuleID,
+	st := Stored{Key: findingKey(r.Tool, r.Fingerprint), Tool: r.Tool, ToolVersion: r.ToolVersion, RuleID: r.RuleID,
 		Severity: r.Severity, Category: r.Category, Path: r.Path, StartLine: int(r.StartLine), EndLine: int(r.EndLine),
 		Message: r.Message, Suppressed: r.Suppressed, FoundCommit: r.FoundCommit}
 	if r.NodeKey != nil {
