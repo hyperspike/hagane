@@ -2,12 +2,15 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
 	"log/slog"
 	"os"
+	"path/filepath"
 	"slices"
 	"time"
 
@@ -150,7 +153,15 @@ func graphExtract(ctx context.Context, args []string) error {
 	// not history).
 	if repoErr == nil {
 		if head, err := repo.Head(); err == nil {
-			commits, err := repo.History(ctx, head.Commit, extract.CoChangeWindow, nil)
+			// Each commit's changes, kept between runs: a commit's diff
+			// never changes, and the walk is most of a rerun's time.
+			cache := client.OpenHistoryCache(historyCacheFile(repo.Root))
+			defer func() {
+				if err := cache.Save(); err != nil {
+					fmt.Fprintln(os.Stderr, "warning: history cache:", err)
+				}
+			}()
+			commits, err := repo.History(ctx, head.Commit, extract.CoChangeWindow, cache)
 			if err != nil {
 				fmt.Fprintln(os.Stderr, "warning: history:", err)
 			} else {
@@ -159,7 +170,7 @@ func graphExtract(ctx context.Context, args []string) error {
 					fmt.Fprintln(os.Stderr, "no change pairs:", why)
 				}
 			}
-			units, err := repo.Units(ctx, head.Commit, extract.CoChangeWindow, nil)
+			units, err := repo.Units(ctx, head.Commit, extract.CoChangeWindow, cache)
 			if err != nil {
 				fmt.Fprintln(os.Stderr, "warning: history:", err)
 			} else {
@@ -205,4 +216,23 @@ func graphExtract(ctx context.Context, args []string) error {
 		fmt.Println()
 	}
 	return nil
+}
+
+// historyCacheFile is where the history of the checkout at root is kept:
+// the user's cache directory, by the checkout's path. Without one, the
+// cache stays in memory (an unwritable file is a warning).
+func historyCacheFile(root string) string {
+	dir := os.Getenv("XDG_CACHE_HOME")
+	if dir == "" {
+		var err error
+		if dir, err = os.UserCacheDir(); err != nil {
+			return ""
+		}
+	}
+	abs, err := filepath.Abs(root)
+	if err != nil {
+		abs = root
+	}
+	sum := sha256.Sum256([]byte(abs))
+	return filepath.Join(dir, "codeboard", "history", hex.EncodeToString(sum[:12])+".json")
 }
