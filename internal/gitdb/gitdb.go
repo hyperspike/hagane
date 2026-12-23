@@ -1493,3 +1493,66 @@ func (g *Git) RevokeSSHKey(ctx context.Context, id int64) error {
 	}
 	return statusError(err)
 }
+
+// --- secret scanning (admin API) ---
+
+func gitdbRepo(id int64) *gitv1.Repository { return &gitv1.Repository{Repo: &gitv1.Repository_Id{Id: id}} }
+
+// RepoProtection is gitdb repo id's protection level.
+func (g *Git) RepoProtection(ctx context.Context, repo int64) (string, error) {
+	r, err := g.c.Admin.GetRepo(ctx, &adminv1.GetRepoRequest{Repository: gitdbRepo(repo)})
+	if err != nil {
+		return "", statusError(err)
+	}
+	return r.GetRepo().GetProtectionLevel(), nil
+}
+
+// SetRepoProtection sets it, and gives the level gitdb now has.
+func (g *Git) SetRepoProtection(ctx context.Context, repo int64, level string) (string, error) {
+	r, err := g.c.Admin.SetRepoProtection(ctx, &adminv1.SetRepoProtectionRequest{Repository: gitdbRepo(repo), Level: level})
+	if status.Code(err) == codes.InvalidArgument || status.Code(err) == codes.FailedPrecondition {
+		return "", server.ProtectionRefused(status.Convert(err).Message())
+	}
+	if err != nil {
+		return "", statusError(err)
+	}
+	return r.GetRepo().GetProtectionLevel(), nil
+}
+
+// SecretFindings lists gitdb repo id's findings, in state when it's set.
+func (g *Git) SecretFindings(ctx context.Context, repo int64, state string) ([]server.SecretFinding, error) {
+	r, err := g.c.Admin.ListSecretFindings(ctx, &adminv1.ListSecretFindingsRequest{Repository: gitdbRepo(repo), State: state})
+	if err != nil {
+		return nil, statusError(err)
+	}
+	out := make([]server.SecretFinding, len(r.GetFindings()))
+	for i, f := range r.GetFindings() {
+		out[i] = server.SecretFinding{ID: f.GetId(), Rule: f.GetRuleId(), Category: f.GetCategory(), Path: f.GetPath(),
+			Line: int(f.GetLine()), Commit: f.GetCommit(), State: f.GetState(), BypassReason: f.GetBypassReason(),
+			Pusher: f.GetPusher(), Created: f.GetCreatedAt().AsTime()}
+	}
+	return out, nil
+}
+
+// ResolveSecretFinding closes one of the repo's findings as state. One
+// that is closed, or was blocked, is server.ErrFindingClosed.
+func (g *Git) ResolveSecretFinding(ctx context.Context, repo, id int64, state string) error {
+	_, err := g.c.Admin.ResolveSecretFinding(ctx, &adminv1.ResolveSecretFindingRequest{Repository: gitdbRepo(repo), Id: id, State: state})
+	switch status.Code(err) {
+	case codes.OK:
+		return nil
+	case codes.InvalidArgument, codes.FailedPrecondition:
+		return server.ErrFindingClosed
+	}
+	return statusError(err)
+}
+
+// CreateBypassApproval issues a single-use bypass approval for the repo.
+func (g *Git) CreateBypassApproval(ctx context.Context, repo int64, note string, ttl time.Duration) (server.BypassApproval, error) {
+	r, err := g.c.Admin.CreateBypassApproval(ctx, &adminv1.CreateBypassApprovalRequest{Repository: gitdbRepo(repo), Note: note,
+		ExpiresIn: durationpb.New(ttl)})
+	if err != nil {
+		return server.BypassApproval{}, statusError(err)
+	}
+	return server.BypassApproval{ID: r.GetId(), PushOption: r.GetPushOption(), Expires: r.GetExpiresAt().AsTime()}, nil
+}

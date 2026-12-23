@@ -51,7 +51,11 @@ func (h *Hook) Check(stream grpc.BidiStreamingServer[hookv1.CheckRequest, hookv1
 	if push == nil {
 		return status.Error(codes.InvalidArgument, "the first message must be the push")
 	}
-	rej, err := h.p.checkPush(stream.Context(), push, &streamObjects{stream: stream})
+	objs := &streamObjects{stream: stream}
+	rej, err := h.p.checkPush(stream.Context(), push, objs)
+	if err == nil {
+		rej, err = h.p.scanSecrets(stream.Context(), push, objs, rej)
+	}
 	if err != nil {
 		slog.Error("authz: policy hook", "err", err)
 		return status.Error(codes.Unavailable, "the policy hook is unavailable")
@@ -337,6 +341,17 @@ type objects interface {
 	// read reads a commit object, from the quarantine or the repo; nil
 	// when it's missing.
 	read(oid string) ([]byte, error)
+	// newBlobs are the blobs the push adds, each with the first path it
+	// was reached at.
+	newBlobs() ([]newBlob, error)
+	// readPrefix reads at most max bytes of an object.
+	readPrefix(oid string, max int64) ([]byte, error)
+}
+
+// newBlob is a blob a push adds.
+type newBlob struct {
+	oid, path string
+	size      int64
 }
 
 // streamObjects asks for objects over the hook's stream, one request at a
@@ -344,6 +359,7 @@ type objects interface {
 type streamObjects struct {
 	stream grpc.BidiStreamingServer[hookv1.CheckRequest, hookv1.CheckResponse]
 	fresh  map[string]bool
+	blobs  []newBlob
 }
 
 func (o *streamObjects) newCommits() (map[string]bool, error) {
@@ -364,8 +380,11 @@ func (o *streamObjects) newCommits() (map[string]bool, error) {
 			return nil, status.Error(codes.InvalidArgument, "expected new objects")
 		}
 		for _, ob := range page.GetObjects() {
-			if ob.GetType() == "commit" {
+			switch ob.GetType() {
+			case "commit":
 				o.fresh[ob.GetOid()] = true
+			case "blob":
+				o.blobs = append(o.blobs, newBlob{oid: ob.GetOid(), path: ob.GetPath(), size: ob.GetSize()})
 			}
 		}
 		if page.GetLast() {
@@ -374,8 +393,17 @@ func (o *streamObjects) newCommits() (map[string]bool, error) {
 	}
 }
 
-func (o *streamObjects) read(oid string) ([]byte, error) {
-	if err := o.stream.Send(&hookv1.CheckResponse{Msg: &hookv1.CheckResponse_ReadObject{ReadObject: &hookv1.ReadObject{Oid: oid}}}); err != nil {
+func (o *streamObjects) newBlobs() ([]newBlob, error) {
+	if _, err := o.newCommits(); err != nil {
+		return nil, err
+	}
+	return o.blobs, nil
+}
+
+func (o *streamObjects) read(oid string) ([]byte, error) { return o.readPrefix(oid, 0) }
+
+func (o *streamObjects) readPrefix(oid string, max int64) ([]byte, error) {
+	if err := o.stream.Send(&hookv1.CheckResponse{Msg: &hookv1.CheckResponse_ReadObject{ReadObject: &hookv1.ReadObject{Oid: oid, MaxBytes: max}}}); err != nil {
 		return nil, err
 	}
 	var data []byte

@@ -6746,6 +6746,51 @@
     }
   },
   {
+    "name": "get_secret_scanning",
+    "title": "Get the repo's secret scanning level",
+    "description": "Get the repo's secret scanning level. gitdb scans every push to every repo for credentials (Gitleaks' rules\nand its own), refuses one that brings a credential unless its pusher\nbypasses it (`git push -o gitdb.secret-bypass=\u003ctests|false_positive|fix_later\u003e`),\nand refuses a live gitdb or Hagane token outright. The level says what\nelse it refuses.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "getSecretScanning",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/secret-scanning"
+    }
+  },
+  {
     "name": "get_team",
     "title": "Get a team",
     "description": "Get a team.",

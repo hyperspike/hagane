@@ -3155,6 +3155,117 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/repos/{owner}/{repo}/secret-scanning": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Get the repo's secret scanning level
+         * @description gitdb scans every push to every repo for credentials (Gitleaks' rules
+         *     and its own), refuses one that brings a credential unless its pusher
+         *     bypasses it (`git push -o gitdb.secret-bypass=<tests|false_positive|fix_later>`),
+         *     and refuses a live gitdb or Hagane token outright. The level says what
+         *     else it refuses.
+         */
+        get: operations["getSecretScanning"];
+        /**
+         * Set the repo's secret scanning level
+         * @description Restricted is refused for a public repo (409).
+         */
+        put: operations["setSecretScanning"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/secret-scanning/findings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List the repo's secret scanning findings
+         * @description What the scan found, newest first: pushes it refused (blocked), pushes
+         *     past it (bypassed), and what got in and was found later (open). A
+         *     finding never holds the secret.
+         */
+        get: operations["listSecretFindings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/secret-scanning/findings/{finding_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                finding_id: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Close a secret scanning finding
+         * @description Closes an open or bypassed finding as resolved, false_positive,
+         *     used_in_tests or revoked (the credential no longer works). A closed or
+         *     blocked finding is refused (409). The secret stays in the history.
+         */
+        patch: operations["resolveSecretFinding"];
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/secret-scanning/bypass-approvals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve one push past secret scanning
+         * @description On a restricted repo a bypass needs an admin's approval: this issues a
+         *     single-use one. Someone else pushes with it, and a reason. It isn't
+         *     needed on a standard repo, and nothing bypasses a live token.
+         */
+        post: operations["createBypassApproval"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/repos/{owner}/{repo}/deploy-keys": {
         parameters: {
             query?: never;
@@ -9478,6 +9589,68 @@ export interface components {
             title?: string;
             /** @description One authorized_keys line. */
             key: string;
+        };
+        SecretScanning: {
+            /**
+             * @description gitdb's protection level for the repo. On standard, a push that
+             *     brings a credential is refused unless its pusher bypasses it with a
+             *     reason, and personal data only opens a finding; a scan too big or
+             *     too slow is let through and rescanned. On restricted, personal data
+             *     and export markings are refused too, a bypass also needs an admin's
+             *     approval, a scan too big is refused, and the repo can't be public.
+             * @enum {string}
+             */
+            protection_level: "standard" | "restricted";
+        };
+        SecretFinding: {
+            /** Format: int64 */
+            id: number;
+            /** @description The rule that matched: Gitleaks' ids (aws-access-token, github-pat, private-key and so on) and gitdb's own. */
+            rule: string;
+            /** @enum {string} */
+            category: "credential" | "generic" | "pii" | "export_marker" | "gitdb_token";
+            /** @description The file it was found in. */
+            path: string;
+            line: number;
+            /** @description The commit it was found in, when known. */
+            commit?: string;
+            /**
+             * @description blocked: push protection refused the push, so it never got in.
+             *     bypassed: its pusher pushed past it, giving bypass_reason. open:
+             *     found after it got in (a rescan, an import, or personal data on a
+             *     standard repo). The rest are closed.
+             * @enum {string}
+             */
+            state: "blocked" | "bypassed" | "open" | "resolved" | "false_positive" | "used_in_tests" | "revoked";
+            /** @description The pusher's reason: tests, false_positive or fix_later. */
+            bypass_reason?: string;
+            /** @description Who pushed it. */
+            pusher?: string;
+            /** Format: date-time */
+            created_at: string;
+        };
+        SecretFindingList: {
+            items: components["schemas"]["SecretFinding"][];
+        };
+        ResolveSecretFinding: {
+            /**
+             * @description How it was closed. Only an open or bypassed finding closes; closing changes nothing in git.
+             * @enum {string}
+             */
+            state: "resolved" | "false_positive" | "used_in_tests" | "revoked";
+        };
+        CreateBypassApproval: {
+            /** @description Why. */
+            note?: string;
+            /** @description Seconds it lasts: a day when absent, at most a week. */
+            expires_in?: number;
+        };
+        BypassApproval: {
+            id: string;
+            /** @description What the pusher adds, besides a reason: git push -o gitdb.secret-bypass=<reason> -o <push_option>. */
+            push_option: string;
+            /** Format: date-time */
+            expires_at: string;
         };
         DeployKey: {
             /** Format: uuid */
@@ -18184,6 +18357,162 @@ export interface operations {
                 };
             };
             404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getSecretScanning: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The level. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecretScanning"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            503: components["responses"]["ErrorResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    setSecretScanning: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SecretScanning"];
+            };
+        };
+        responses: {
+            /** @description The level. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecretScanning"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            503: components["responses"]["ErrorResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listSecretFindings: {
+        parameters: {
+            query?: {
+                /** @description Only findings in this state. */
+                state?: "blocked" | "bypassed" | "open" | "resolved" | "false_positive" | "used_in_tests" | "revoked";
+            };
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The findings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecretFindingList"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            503: components["responses"]["ErrorResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    resolveSecretFinding: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                finding_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResolveSecretFinding"];
+            };
+        };
+        responses: {
+            /** @description Closed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            503: components["responses"]["ErrorResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    createBypassApproval: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateBypassApproval"];
+            };
+        };
+        responses: {
+            /** @description The approval. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BypassApproval"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            503: components["responses"]["ErrorResponse"];
             default: components["responses"]["ErrorResponse"];
         };
     };

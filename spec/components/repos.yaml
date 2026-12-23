@@ -187,3 +187,69 @@ AddDeployKey:
     title: {type: string, minLength: 1, maxLength: 255}
     key: {type: string, maxLength: 16384, description: One authorized_keys line.}
     write: {type: boolean, description: Let it push. False by default.}
+SecretScanning:
+  type: object
+  required: [protection_level]
+  properties:
+    protection_level:
+      type: string
+      enum: [standard, restricted]
+      x-enum-varnames: [ProtectionStandard, ProtectionRestricted]
+      description: |
+        gitdb's protection level for the repo. On standard, a push that
+        brings a credential is refused unless its pusher bypasses it with a
+        reason, and personal data only opens a finding; a scan too big or
+        too slow is let through and rescanned. On restricted, personal data
+        and export markings are refused too, a bypass also needs an admin's
+        approval, a scan too big is refused, and the repo can't be public.
+SecretFinding:
+  type: object
+  required: [id, rule, category, path, line, state, created_at]
+  properties:
+    id: {type: integer, format: int64}
+    rule: {type: string, description: 'The rule that matched: Gitleaks'' ids (aws-access-token, github-pat, private-key and so on) and gitdb''s own.'}
+    category:
+      type: string
+      enum: [credential, generic, pii, export_marker, gitdb_token]
+      x-enum-varnames: [FindingCredential, FindingGeneric, FindingPII, FindingExportMarker, FindingGitdbToken]
+    path: {type: string, description: The file it was found in.}
+    line: {type: integer}
+    commit: {type: string, description: 'The commit it was found in, when known.'}
+    state:
+      type: string
+      enum: [blocked, bypassed, open, resolved, false_positive, used_in_tests, revoked]
+      x-enum-varnames: [FindingBlocked, FindingBypassed, FindingOpen, FindingResolved, FindingFalsePositive, FindingUsedInTests, FindingRevoked]
+      description: |
+        blocked: push protection refused the push, so it never got in.
+        bypassed: its pusher pushed past it, giving bypass_reason. open:
+        found after it got in (a rescan, an import, or personal data on a
+        standard repo). The rest are closed.
+    bypass_reason: {type: string, description: 'The pusher''s reason: tests, false_positive or fix_later.'}
+    pusher: {type: string, description: Who pushed it.}
+    created_at: {type: string, format: date-time}
+SecretFindingList:
+  type: object
+  required: [items]
+  properties:
+    items: {type: array, items: {$ref: '#/SecretFinding'}}
+ResolveSecretFinding:
+  type: object
+  required: [state]
+  properties:
+    state:
+      type: string
+      enum: [resolved, false_positive, used_in_tests, revoked]
+      x-enum-varnames: [ResolveResolved, ResolveFalsePositive, ResolveUsedInTests, ResolveRevoked]
+      description: How it was closed. Only an open or bypassed finding closes; closing changes nothing in git.
+CreateBypassApproval:
+  type: object
+  properties:
+    note: {type: string, maxLength: 1000, description: Why.}
+    expires_in: {type: integer, minimum: 60, maximum: 604800, description: 'Seconds it lasts: a day when absent, at most a week.'}
+BypassApproval:
+  type: object
+  required: [id, push_option, expires_at]
+  properties:
+    id: {type: string}
+    push_option: {type: string, description: 'What the pusher adds, besides a reason: git push -o gitdb.secret-bypass=<reason> -o <push_option>.'}
+    expires_at: {type: string, format: date-time}

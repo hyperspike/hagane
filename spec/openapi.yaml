@@ -363,6 +363,14 @@ paths:
     $ref: paths/repo-pull-reviewer.yaml
   /repos/{owner}/{repo}/pulls/{number}/requested-teams/{team}:
     $ref: paths/repo-pull-team-reviewer.yaml
+  /repos/{owner}/{repo}/secret-scanning:
+    $ref: paths/repo-secret-scanning.yaml
+  /repos/{owner}/{repo}/secret-scanning/findings:
+    $ref: paths/repo-secret-findings.yaml
+  /repos/{owner}/{repo}/secret-scanning/findings/{finding_id}:
+    $ref: paths/repo-secret-finding.yaml
+  /repos/{owner}/{repo}/secret-scanning/bypass-approvals:
+    $ref: paths/repo-bypass-approvals.yaml
   /repos/{owner}/{repo}/deploy-keys:
     $ref: paths/repo-deploy-keys.yaml
   /repos/{owner}/{repo}/deploy-keys/{key_id}:
@@ -1616,6 +1624,18 @@ components:
       $ref: components/users.yaml#/SSHKeyList
     AddSSHKey:
       $ref: components/users.yaml#/AddSSHKey
+    SecretScanning:
+      $ref: components/repos.yaml#/SecretScanning
+    SecretFinding:
+      $ref: components/repos.yaml#/SecretFinding
+    SecretFindingList:
+      $ref: components/repos.yaml#/SecretFindingList
+    ResolveSecretFinding:
+      $ref: components/repos.yaml#/ResolveSecretFinding
+    CreateBypassApproval:
+      $ref: components/repos.yaml#/CreateBypassApproval
+    BypassApproval:
+      $ref: components/repos.yaml#/BypassApproval
     DeployKey:
       $ref: components/repos.yaml#/DeployKey
     DeployKeyList:

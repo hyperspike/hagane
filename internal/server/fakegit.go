@@ -60,6 +60,10 @@ type FakeGit struct {
 	// SSHKeys are the keys AddSSHKey registered and RevokeSSHKey hasn't
 	// revoked, by gitdb id.
 	SSHKeys map[int64]FakeSSHKey
+	// Protection and Findings are repos' secret scanning, by gitdb id.
+	Protection map[int64]string
+	Findings   map[int64][]SecretFinding
+	Approvals  int
 	// Renames records RenameRepo calls ("org/from -> org/to"), for tests.
 	Renames []string
 	// Transfers records transfer calls ("offer <id> -> to", "accept <id> ->
@@ -1916,4 +1920,63 @@ func (g *FakeGit) RevokeSSHKey(_ context.Context, id int64) error {
 	defer g.mu.Unlock()
 	delete(g.SSHKeys, id)
 	return nil
+}
+
+// RepoProtection implements gitSecrets.
+func (f *FakeGit) RepoProtection(_ context.Context, repo int64) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if l := f.Protection[repo]; l != "" {
+		return l, nil
+	}
+	return "standard", nil
+}
+
+// SetRepoProtection implements gitSecrets.
+func (f *FakeGit) SetRepoProtection(_ context.Context, repo int64, level string) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.Protection == nil {
+		f.Protection = map[int64]string{}
+	}
+	f.Protection[repo] = level
+	return level, nil
+}
+
+// SecretFindings implements gitSecrets.
+func (f *FakeGit) SecretFindings(_ context.Context, repo int64, state string) ([]SecretFinding, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []SecretFinding
+	for _, x := range f.Findings[repo] {
+		if state == "" || x.State == state {
+			out = append(out, x)
+		}
+	}
+	return out, nil
+}
+
+// ResolveSecretFinding implements gitSecrets.
+func (f *FakeGit) ResolveSecretFinding(_ context.Context, repo, id int64, state string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for i, x := range f.Findings[repo] {
+		if x.ID == id {
+			if x.State != "open" && x.State != "bypassed" {
+				return ErrFindingClosed
+			}
+			f.Findings[repo][i].State = state
+			return nil
+		}
+	}
+	return &Problem{Status: http.StatusNotFound, Code: "not_found", Title: "Not Found"}
+}
+
+// CreateBypassApproval implements gitSecrets.
+func (f *FakeGit) CreateBypassApproval(_ context.Context, _ int64, _ string, ttl time.Duration) (BypassApproval, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.Approvals++
+	id := fmt.Sprintf("apr_%d", f.Approvals)
+	return BypassApproval{ID: id, PushOption: "gitdb.secret-bypass-approval=" + id, Expires: time.Now().Add(ttl)}, nil
 }

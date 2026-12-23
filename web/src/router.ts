@@ -139,6 +139,7 @@ export const router = createRouter({
             { path: "runners", name: "settings-runners", component: () => import("@/pages/RunnersPage.vue") },
             { path: "secrets", name: "settings-secrets", component: () => import("@/pages/ActionsValuesPage.vue") },
             { path: "deploy-keys", name: "settings-deploy-keys", component: () => import("@/pages/DeployKeysPage.vue") },
+            { path: "secret-scanning", name: "settings-secret-scanning", component: () => import("@/pages/SecretScanningPage.vue") },
             { path: "hooks", name: "settings-hooks", component: () => import("@/pages/HooksPage.vue") },
             { path: "hooks/new", name: "settings-hook-new", component: () => import("@/pages/HookPage.vue") },
             { path: "hooks/:id", name: "settings-hook", component: () => import("@/pages/HookPage.vue") },

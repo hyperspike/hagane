@@ -1572,6 +1572,30 @@ func (e RepositoryObjectFormat) Valid() bool {
 	}
 }
 
+// Defines values for ResolveSecretFindingState.
+const (
+	ResolveFalsePositive ResolveSecretFindingState = "false_positive"
+	ResolveResolved      ResolveSecretFindingState = "resolved"
+	ResolveRevoked       ResolveSecretFindingState = "revoked"
+	ResolveUsedInTests   ResolveSecretFindingState = "used_in_tests"
+)
+
+// Valid indicates whether the value is a known member of the ResolveSecretFindingState enum.
+func (e ResolveSecretFindingState) Valid() bool {
+	switch e {
+	case ResolveFalsePositive:
+		return true
+	case ResolveResolved:
+		return true
+	case ResolveRevoked:
+		return true
+	case ResolveUsedInTests:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ReviewCommentDraftSide.
 const (
 	SideLeft  ReviewCommentDraftSide = "left"
@@ -1881,6 +1905,84 @@ func (e RunnerClass) Valid() bool {
 	case RunnerAgent:
 		return true
 	case RunnerStandard:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SecretFindingCategory.
+const (
+	FindingCredential   SecretFindingCategory = "credential"
+	FindingExportMarker SecretFindingCategory = "export_marker"
+	FindingGeneric      SecretFindingCategory = "generic"
+	FindingGitdbToken   SecretFindingCategory = "gitdb_token"
+	FindingPII          SecretFindingCategory = "pii"
+)
+
+// Valid indicates whether the value is a known member of the SecretFindingCategory enum.
+func (e SecretFindingCategory) Valid() bool {
+	switch e {
+	case FindingCredential:
+		return true
+	case FindingExportMarker:
+		return true
+	case FindingGeneric:
+		return true
+	case FindingGitdbToken:
+		return true
+	case FindingPII:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SecretFindingState.
+const (
+	FindingBlocked       SecretFindingState = "blocked"
+	FindingBypassed      SecretFindingState = "bypassed"
+	FindingFalsePositive SecretFindingState = "false_positive"
+	FindingOpen          SecretFindingState = "open"
+	FindingResolved      SecretFindingState = "resolved"
+	FindingRevoked       SecretFindingState = "revoked"
+	FindingUsedInTests   SecretFindingState = "used_in_tests"
+)
+
+// Valid indicates whether the value is a known member of the SecretFindingState enum.
+func (e SecretFindingState) Valid() bool {
+	switch e {
+	case FindingBlocked:
+		return true
+	case FindingBypassed:
+		return true
+	case FindingFalsePositive:
+		return true
+	case FindingOpen:
+		return true
+	case FindingResolved:
+		return true
+	case FindingRevoked:
+		return true
+	case FindingUsedInTests:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SecretScanningProtectionLevel.
+const (
+	ProtectionRestricted SecretScanningProtectionLevel = "restricted"
+	ProtectionStandard   SecretScanningProtectionLevel = "standard"
+)
+
+// Valid indicates whether the value is a known member of the SecretScanningProtectionLevel enum.
+func (e SecretScanningProtectionLevel) Valid() bool {
+	switch e {
+	case ProtectionRestricted:
+		return true
+	case ProtectionStandard:
 		return true
 	default:
 		return false
@@ -3258,6 +3360,39 @@ func (e GetReleaseParamsRender) Valid() bool {
 	}
 }
 
+// Defines values for ListSecretFindingsParamsState.
+const (
+	FindingsBlocked       ListSecretFindingsParamsState = "blocked"
+	FindingsBypassed      ListSecretFindingsParamsState = "bypassed"
+	FindingsFalsePositive ListSecretFindingsParamsState = "false_positive"
+	FindingsOpen          ListSecretFindingsParamsState = "open"
+	FindingsResolved      ListSecretFindingsParamsState = "resolved"
+	FindingsRevoked       ListSecretFindingsParamsState = "revoked"
+	FindingsUsedInTests   ListSecretFindingsParamsState = "used_in_tests"
+)
+
+// Valid indicates whether the value is a known member of the ListSecretFindingsParamsState enum.
+func (e ListSecretFindingsParamsState) Valid() bool {
+	switch e {
+	case FindingsBlocked:
+		return true
+	case FindingsBypassed:
+		return true
+	case FindingsFalsePositive:
+		return true
+	case FindingsOpen:
+		return true
+	case FindingsResolved:
+		return true
+	case FindingsRevoked:
+		return true
+	case FindingsUsedInTests:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ListTagsParamsSort.
 const (
 	Created ListTagsParamsSort = "created"
@@ -4135,6 +4270,15 @@ type BypassActor struct {
 // BypassActorKind user: a user or bot, by login. team: a team of the repo's org, by slug. role: a repo role; who holds all its permissions on the repo.
 type BypassActorKind string
 
+// BypassApproval defines model for BypassApproval.
+type BypassApproval struct {
+	ExpiresAt time.Time `json:"expires_at"`
+	Id        string    `json:"id"`
+
+	// PushOption What the pusher adds, besides a reason: git push -o gitdb.secret-bypass=<reason> -o <push_option>.
+	PushOption string `json:"push_option"`
+}
+
 // CodeSearchMatch defines model for CodeSearchMatch.
 type CodeSearchMatch struct {
 	// CommitId The commit its graph reflects.
@@ -4399,6 +4543,15 @@ type CreateBranch struct {
 	// From Branch, tag or commit to start from.
 	From string `json:"from"`
 	Name string `json:"name"`
+}
+
+// CreateBypassApproval defines model for CreateBypassApproval.
+type CreateBypassApproval struct {
+	// ExpiresIn Seconds it lasts: a day when absent, at most a week.
+	ExpiresIn *int `json:"expires_in,omitempty"`
+
+	// Note Why.
+	Note *string `json:"note,omitempty"`
 }
 
 // CreateCommit defines model for CreateCommit.
@@ -8097,6 +8250,15 @@ type ResolvePullConflicts struct {
 	Sha string `json:"sha"`
 }
 
+// ResolveSecretFinding defines model for ResolveSecretFinding.
+type ResolveSecretFinding struct {
+	// State How it was closed. Only an open or bypassed finding closes; closing changes nothing in git.
+	State ResolveSecretFindingState `json:"state"`
+}
+
+// ResolveSecretFindingState How it was closed. Only an open or bypassed finding closes; closing changes nothing in git.
+type ResolveSecretFindingState string
+
 // RestackStep defines model for RestackStep.
 type RestackStep struct {
 	Conflicts []string `json:"conflicts"`
@@ -8400,6 +8562,67 @@ type SSHKey struct {
 type SSHKeyList struct {
 	Items []SSHKey `json:"items"`
 }
+
+// SecretFinding defines model for SecretFinding.
+type SecretFinding struct {
+	// BypassReason The pusher's reason: tests, false_positive or fix_later.
+	BypassReason *string               `json:"bypass_reason,omitempty"`
+	Category     SecretFindingCategory `json:"category"`
+
+	// Commit The commit it was found in, when known.
+	Commit    *string   `json:"commit,omitempty"`
+	CreatedAt time.Time `json:"created_at"`
+	Id        int64     `json:"id"`
+	Line      int       `json:"line"`
+
+	// Path The file it was found in.
+	Path string `json:"path"`
+
+	// Pusher Who pushed it.
+	Pusher *string `json:"pusher,omitempty"`
+
+	// Rule The rule that matched: Gitleaks' ids (aws-access-token, github-pat, private-key and so on) and gitdb's own.
+	Rule string `json:"rule"`
+
+	// State blocked: push protection refused the push, so it never got in.
+	// bypassed: its pusher pushed past it, giving bypass_reason. open:
+	// found after it got in (a rescan, an import, or personal data on a
+	// standard repo). The rest are closed.
+	State SecretFindingState `json:"state"`
+}
+
+// SecretFindingCategory defines model for SecretFinding.Category.
+type SecretFindingCategory string
+
+// SecretFindingState blocked: push protection refused the push, so it never got in.
+// bypassed: its pusher pushed past it, giving bypass_reason. open:
+// found after it got in (a rescan, an import, or personal data on a
+// standard repo). The rest are closed.
+type SecretFindingState string
+
+// SecretFindingList defines model for SecretFindingList.
+type SecretFindingList struct {
+	Items []SecretFinding `json:"items"`
+}
+
+// SecretScanning defines model for SecretScanning.
+type SecretScanning struct {
+	// ProtectionLevel gitdb's protection level for the repo. On standard, a push that
+	// brings a credential is refused unless its pusher bypasses it with a
+	// reason, and personal data only opens a finding; a scan too big or
+	// too slow is let through and rescanned. On restricted, personal data
+	// and export markings are refused too, a bypass also needs an admin's
+	// approval, a scan too big is refused, and the repo can't be public.
+	ProtectionLevel SecretScanningProtectionLevel `json:"protection_level"`
+}
+
+// SecretScanningProtectionLevel gitdb's protection level for the repo. On standard, a push that
+// brings a credential is refused unless its pusher bypasses it with a
+// reason, and personal data only opens a finding; a scan too big or
+// too slow is let through and rescanned. On restricted, personal data
+// and export markings are refused too, a bypass also needs an admin's
+// approval, a scan too big is refused, and the repo can't be public.
+type SecretScanningProtectionLevel string
 
 // SetActionsPolicy defines model for SetActionsPolicy.
 type SetActionsPolicy struct {
@@ -11156,6 +11379,15 @@ type ListRepoRulesetsParams struct {
 	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
+// ListSecretFindingsParams defines parameters for ListSecretFindings.
+type ListSecretFindingsParams struct {
+	// State Only findings in this state.
+	State *ListSecretFindingsParamsState `form:"state,omitempty" json:"state,omitempty"`
+}
+
+// ListSecretFindingsParamsState defines parameters for ListSecretFindings.
+type ListSecretFindingsParamsState string
+
 // ListTagsParams defines parameters for ListTags.
 type ListTagsParams struct {
 	// Cursor Opaque cursor from a previous page's `next_cursor`.
@@ -11668,6 +11900,15 @@ type CreateRepoRulesetJSONRequestBody = CreateRuleset
 
 // UpdateRepoRulesetJSONRequestBody defines body for UpdateRepoRuleset for application/json ContentType.
 type UpdateRepoRulesetJSONRequestBody = UpdateRuleset
+
+// SetSecretScanningJSONRequestBody defines body for SetSecretScanning for application/json ContentType.
+type SetSecretScanningJSONRequestBody = SecretScanning
+
+// CreateBypassApprovalJSONRequestBody defines body for CreateBypassApproval for application/json ContentType.
+type CreateBypassApprovalJSONRequestBody = CreateBypassApproval
+
+// ResolveSecretFindingJSONRequestBody defines body for ResolveSecretFinding for application/json ContentType.
+type ResolveSecretFindingJSONRequestBody = ResolveSecretFinding
 
 // CreateCommitStatusJSONRequestBody defines body for CreateCommitStatus for application/json ContentType.
 type CreateCommitStatusJSONRequestBody = CreateCommitStatus
@@ -15868,6 +16109,88 @@ type ClientInterface interface {
 	//
 	// Corresponds with PATCH /repos/{owner}/{repo}/rulesets/{ruleset_id} (the `UpdateRepoRuleset` operationId).
 	UpdateRepoRuleset(ctx context.Context, owner OwnerParam, repo RepoParam, rulesetId RulesetIDParam, body UpdateRepoRulesetJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetSecretScanning Get the repo's secret scanning level
+	//
+	// gitdb scans every push to every repo for credentials (Gitleaks' rules
+	// and its own), refuses one that brings a credential unless its pusher
+	// bypasses it (`git push -o gitdb.secret-bypass=<tests|false_positive|fix_later>`),
+	// and refuses a live gitdb or Hagane token outright. The level says what
+	// else it refuses.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/secret-scanning (the `GetSecretScanning` operationId).
+	GetSecretScanning(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetSecretScanningWithBody Set the repo's secret scanning level
+	//
+	// Restricted is refused for a public repo (409).
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/secret-scanning (the `SetSecretScanning` operationId).
+	SetSecretScanningWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetSecretScanning Set the repo's secret scanning level
+	//
+	// Restricted is refused for a public repo (409).
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/secret-scanning (the `SetSecretScanning` operationId).
+	SetSecretScanning(ctx context.Context, owner OwnerParam, repo RepoParam, body SetSecretScanningJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateBypassApprovalWithBody Approve one push past secret scanning
+	//
+	// On a restricted repo a bypass needs an admin's approval: this issues a
+	// single-use one. Someone else pushes with it, and a reason. It isn't
+	// needed on a standard repo, and nothing bypasses a live token.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/secret-scanning/bypass-approvals (the `CreateBypassApproval` operationId).
+	CreateBypassApprovalWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateBypassApproval Approve one push past secret scanning
+	//
+	// On a restricted repo a bypass needs an admin's approval: this issues a
+	// single-use one. Someone else pushes with it, and a reason. It isn't
+	// needed on a standard repo, and nothing bypasses a live token.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/secret-scanning/bypass-approvals (the `CreateBypassApproval` operationId).
+	CreateBypassApproval(ctx context.Context, owner OwnerParam, repo RepoParam, body CreateBypassApprovalJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListSecretFindings List the repo's secret scanning findings
+	//
+	// What the scan found, newest first: pushes it refused (blocked), pushes
+	// past it (bypassed), and what got in and was found later (open). A
+	// finding never holds the secret.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/secret-scanning/findings (the `ListSecretFindings` operationId).
+	ListSecretFindings(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListSecretFindingsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ResolveSecretFindingWithBody Close a secret scanning finding
+	//
+	// Closes an open or bypassed finding as resolved, false_positive,
+	// used_in_tests or revoked (the credential no longer works). A closed or
+	// blocked finding is refused (409). The secret stays in the history.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PATCH /repos/{owner}/{repo}/secret-scanning/findings/{finding_id} (the `ResolveSecretFinding` operationId).
+	ResolveSecretFindingWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, findingId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ResolveSecretFinding Close a secret scanning finding
+	//
+	// Closes an open or bypassed finding as resolved, false_positive,
+	// used_in_tests or revoked (the credential no longer works). A closed or
+	// blocked finding is refused (409). The secret stays in the history.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PATCH /repos/{owner}/{repo}/secret-scanning/findings/{finding_id} (the `ResolveSecretFinding` operationId).
+	ResolveSecretFinding(ctx context.Context, owner OwnerParam, repo RepoParam, findingId int64, body ResolveSecretFindingJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CreateCommitStatusWithBody Set a commit's status in a context
 	//
@@ -24829,6 +25152,168 @@ func (c *Client) UpdateRepoRulesetWithBody(ctx context.Context, owner OwnerParam
 // Corresponds with PATCH /repos/{owner}/{repo}/rulesets/{ruleset_id} (the `UpdateRepoRuleset` operationId).
 func (c *Client) UpdateRepoRuleset(ctx context.Context, owner OwnerParam, repo RepoParam, rulesetId RulesetIDParam, body UpdateRepoRulesetJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewUpdateRepoRulesetRequest(c.Server, owner, repo, rulesetId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetSecretScanning Get the repo's secret scanning level
+//
+// gitdb scans every push to every repo for credentials (Gitleaks' rules
+// and its own), refuses one that brings a credential unless its pusher
+// bypasses it (`git push -o gitdb.secret-bypass=<tests|false_positive|fix_later>`),
+// and refuses a live gitdb or Hagane token outright. The level says what
+// else it refuses.
+//
+// Corresponds with GET /repos/{owner}/{repo}/secret-scanning (the `GetSecretScanning` operationId).
+func (c *Client) GetSecretScanning(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetSecretScanningRequest(c.Server, owner, repo)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetSecretScanningWithBody Set the repo's secret scanning level
+//
+// Restricted is refused for a public repo (409).
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /repos/{owner}/{repo}/secret-scanning (the `SetSecretScanning` operationId).
+func (c *Client) SetSecretScanningWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetSecretScanningRequestWithBody(c.Server, owner, repo, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetSecretScanning Set the repo's secret scanning level
+//
+// Restricted is refused for a public repo (409).
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /repos/{owner}/{repo}/secret-scanning (the `SetSecretScanning` operationId).
+func (c *Client) SetSecretScanning(ctx context.Context, owner OwnerParam, repo RepoParam, body SetSecretScanningJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetSecretScanningRequest(c.Server, owner, repo, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateBypassApprovalWithBody Approve one push past secret scanning
+//
+// On a restricted repo a bypass needs an admin's approval: this issues a
+// single-use one. Someone else pushes with it, and a reason. It isn't
+// needed on a standard repo, and nothing bypasses a live token.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /repos/{owner}/{repo}/secret-scanning/bypass-approvals (the `CreateBypassApproval` operationId).
+func (c *Client) CreateBypassApprovalWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateBypassApprovalRequestWithBody(c.Server, owner, repo, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateBypassApproval Approve one push past secret scanning
+//
+// On a restricted repo a bypass needs an admin's approval: this issues a
+// single-use one. Someone else pushes with it, and a reason. It isn't
+// needed on a standard repo, and nothing bypasses a live token.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /repos/{owner}/{repo}/secret-scanning/bypass-approvals (the `CreateBypassApproval` operationId).
+func (c *Client) CreateBypassApproval(ctx context.Context, owner OwnerParam, repo RepoParam, body CreateBypassApprovalJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateBypassApprovalRequest(c.Server, owner, repo, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListSecretFindings List the repo's secret scanning findings
+//
+// What the scan found, newest first: pushes it refused (blocked), pushes
+// past it (bypassed), and what got in and was found later (open). A
+// finding never holds the secret.
+//
+// Corresponds with GET /repos/{owner}/{repo}/secret-scanning/findings (the `ListSecretFindings` operationId).
+func (c *Client) ListSecretFindings(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListSecretFindingsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListSecretFindingsRequest(c.Server, owner, repo, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ResolveSecretFindingWithBody Close a secret scanning finding
+//
+// Closes an open or bypassed finding as resolved, false_positive,
+// used_in_tests or revoked (the credential no longer works). A closed or
+// blocked finding is refused (409). The secret stays in the history.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PATCH /repos/{owner}/{repo}/secret-scanning/findings/{finding_id} (the `ResolveSecretFinding` operationId).
+func (c *Client) ResolveSecretFindingWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, findingId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewResolveSecretFindingRequestWithBody(c.Server, owner, repo, findingId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ResolveSecretFinding Close a secret scanning finding
+//
+// Closes an open or bypassed finding as resolved, false_positive,
+// used_in_tests or revoked (the credential no longer works). A closed or
+// blocked finding is refused (409). The secret stays in the history.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PATCH /repos/{owner}/{repo}/secret-scanning/findings/{finding_id} (the `ResolveSecretFinding` operationId).
+func (c *Client) ResolveSecretFinding(ctx context.Context, owner OwnerParam, repo RepoParam, findingId int64, body ResolveSecretFindingJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewResolveSecretFindingRequest(c.Server, owner, repo, findingId, body)
 	if err != nil {
 		return nil, err
 	}
@@ -47745,6 +48230,284 @@ func NewUpdateRepoRulesetRequestWithBody(server string, owner OwnerParam, repo R
 	return req, nil
 }
 
+// NewGetSecretScanningRequest constructs an http.Request for the GetSecretScanning method
+func NewGetSecretScanningRequest(server string, owner OwnerParam, repo RepoParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/secret-scanning"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewSetSecretScanningRequest calls the generic SetSecretScanning builder with application/json body
+func NewSetSecretScanningRequest(server string, owner OwnerParam, repo RepoParam, body SetSecretScanningJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewSetSecretScanningRequestWithBody(server, owner, repo, "application/json", bodyReader)
+}
+
+// NewSetSecretScanningRequestWithBody constructs an http.Request for the SetSecretScanning method, with any body, and a specified content type
+func NewSetSecretScanningRequestWithBody(server string, owner OwnerParam, repo RepoParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/secret-scanning"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewCreateBypassApprovalRequest calls the generic CreateBypassApproval builder with application/json body
+func NewCreateBypassApprovalRequest(server string, owner OwnerParam, repo RepoParam, body CreateBypassApprovalJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateBypassApprovalRequestWithBody(server, owner, repo, "application/json", bodyReader)
+}
+
+// NewCreateBypassApprovalRequestWithBody constructs an http.Request for the CreateBypassApproval method, with any body, and a specified content type
+func NewCreateBypassApprovalRequestWithBody(server string, owner OwnerParam, repo RepoParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/secret-scanning/bypass-approvals"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewListSecretFindingsRequest constructs an http.Request for the ListSecretFindings method
+func NewListSecretFindingsRequest(server string, owner OwnerParam, repo RepoParam, params *ListSecretFindingsParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/secret-scanning/findings"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.State != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "state", *params.State, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewResolveSecretFindingRequest calls the generic ResolveSecretFinding builder with application/json body
+func NewResolveSecretFindingRequest(server string, owner OwnerParam, repo RepoParam, findingId int64, body ResolveSecretFindingJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewResolveSecretFindingRequestWithBody(server, owner, repo, findingId, "application/json", bodyReader)
+}
+
+// NewResolveSecretFindingRequestWithBody constructs an http.Request for the ResolveSecretFinding method, with any body, and a specified content type
+func NewResolveSecretFindingRequestWithBody(server string, owner OwnerParam, repo RepoParam, findingId int64, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "finding_id", findingId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/secret-scanning/findings/" + pathParam2
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewCreateCommitStatusRequest calls the generic CreateCommitStatus builder with application/json body
 func NewCreateCommitStatusRequest(server string, owner OwnerParam, repo RepoParam, sha CommitIDParam, body CreateCommitStatusJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -54619,6 +55382,92 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with PATCH /repos/{owner}/{repo}/rulesets/{ruleset_id} (the `UpdateRepoRuleset` operationId).
 	UpdateRepoRulesetWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, rulesetId RulesetIDParam, body UpdateRepoRulesetJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateRepoRulesetResponse, error)
+
+	// GetSecretScanningWithResponse Get the repo's secret scanning level
+	//
+	// gitdb scans every push to every repo for credentials (Gitleaks' rules
+	// and its own), refuses one that brings a credential unless its pusher
+	// bypasses it (`git push -o gitdb.secret-bypass=<tests|false_positive|fix_later>`),
+	// and refuses a live gitdb or Hagane token outright. The level says what
+	// else it refuses.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/secret-scanning (the `GetSecretScanning` operationId).
+	GetSecretScanningWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*GetSecretScanningResponse, error)
+
+	// SetSecretScanningWithBodyWithResponse Set the repo's secret scanning level
+	//
+	// Restricted is refused for a public repo (409).
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/secret-scanning (the `SetSecretScanning` operationId).
+	SetSecretScanningWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetSecretScanningResponse, error)
+
+	// SetSecretScanningWithResponse Set the repo's secret scanning level
+	//
+	// Restricted is refused for a public repo (409).
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/secret-scanning (the `SetSecretScanning` operationId).
+	SetSecretScanningWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, body SetSecretScanningJSONRequestBody, reqEditors ...RequestEditorFn) (*SetSecretScanningResponse, error)
+
+	// CreateBypassApprovalWithBodyWithResponse Approve one push past secret scanning
+	//
+	// On a restricted repo a bypass needs an admin's approval: this issues a
+	// single-use one. Someone else pushes with it, and a reason. It isn't
+	// needed on a standard repo, and nothing bypasses a live token.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/secret-scanning/bypass-approvals (the `CreateBypassApproval` operationId).
+	CreateBypassApprovalWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateBypassApprovalResponse, error)
+
+	// CreateBypassApprovalWithResponse Approve one push past secret scanning
+	//
+	// On a restricted repo a bypass needs an admin's approval: this issues a
+	// single-use one. Someone else pushes with it, and a reason. It isn't
+	// needed on a standard repo, and nothing bypasses a live token.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/secret-scanning/bypass-approvals (the `CreateBypassApproval` operationId).
+	CreateBypassApprovalWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, body CreateBypassApprovalJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateBypassApprovalResponse, error)
+
+	// ListSecretFindingsWithResponse List the repo's secret scanning findings
+	//
+	// What the scan found, newest first: pushes it refused (blocked), pushes
+	// past it (bypassed), and what got in and was found later (open). A
+	// finding never holds the secret.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/secret-scanning/findings (the `ListSecretFindings` operationId).
+	ListSecretFindingsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListSecretFindingsParams, reqEditors ...RequestEditorFn) (*ListSecretFindingsResponse, error)
+
+	// ResolveSecretFindingWithBodyWithResponse Close a secret scanning finding
+	//
+	// Closes an open or bypassed finding as resolved, false_positive,
+	// used_in_tests or revoked (the credential no longer works). A closed or
+	// blocked finding is refused (409). The secret stays in the history.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /repos/{owner}/{repo}/secret-scanning/findings/{finding_id} (the `ResolveSecretFinding` operationId).
+	ResolveSecretFindingWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, findingId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ResolveSecretFindingResponse, error)
+
+	// ResolveSecretFindingWithResponse Close a secret scanning finding
+	//
+	// Closes an open or bypassed finding as resolved, false_positive,
+	// used_in_tests or revoked (the credential no longer works). A closed or
+	// blocked finding is refused (409). The secret stays in the history.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /repos/{owner}/{repo}/secret-scanning/findings/{finding_id} (the `ResolveSecretFinding` operationId).
+	ResolveSecretFindingWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, findingId int64, body ResolveSecretFindingJSONRequestBody, reqEditors ...RequestEditorFn) (*ResolveSecretFindingResponse, error)
 
 	// CreateCommitStatusWithBodyWithResponse Set a commit's status in a context
 	//
@@ -76326,6 +77175,358 @@ func (r UpdateRepoRulesetResponse) ContentType() string {
 	return ""
 }
 
+type GetSecretScanningResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SecretScanning
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ErrorResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetSecretScanningResponse) GetJSON200() *SecretScanning {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetSecretScanningResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r GetSecretScanningResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r GetSecretScanningResponse) GetApplicationproblemJSON503() *ErrorResponse {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetSecretScanningResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetSecretScanningResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetSecretScanningResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetSecretScanningResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetSecretScanningResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type SetSecretScanningResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SecretScanning
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ErrorResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SetSecretScanningResponse) GetJSON200() *SecretScanning {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r SetSecretScanningResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r SetSecretScanningResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r SetSecretScanningResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r SetSecretScanningResponse) GetApplicationproblemJSON503() *ErrorResponse {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r SetSecretScanningResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r SetSecretScanningResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SetSecretScanningResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SetSecretScanningResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SetSecretScanningResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreateBypassApprovalResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *BypassApproval
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ErrorResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateBypassApprovalResponse) GetJSON201() *BypassApproval {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r CreateBypassApprovalResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r CreateBypassApprovalResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r CreateBypassApprovalResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r CreateBypassApprovalResponse) GetApplicationproblemJSON503() *ErrorResponse {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CreateBypassApprovalResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateBypassApprovalResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateBypassApprovalResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateBypassApprovalResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateBypassApprovalResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListSecretFindingsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SecretFindingList
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ErrorResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListSecretFindingsResponse) GetJSON200() *SecretFindingList {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListSecretFindingsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r ListSecretFindingsResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r ListSecretFindingsResponse) GetApplicationproblemJSON503() *ErrorResponse {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListSecretFindingsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListSecretFindingsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListSecretFindingsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListSecretFindingsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListSecretFindingsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ResolveSecretFindingResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ErrorResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ResolveSecretFindingResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r ResolveSecretFindingResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r ResolveSecretFindingResponse) GetApplicationproblemJSON503() *ErrorResponse {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ResolveSecretFindingResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ResolveSecretFindingResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ResolveSecretFindingResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ResolveSecretFindingResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ResolveSecretFindingResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type CreateCommitStatusResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -86043,6 +87244,140 @@ func (c *ClientWithResponses) UpdateRepoRulesetWithResponse(ctx context.Context,
 		return nil, err
 	}
 	return ParseUpdateRepoRulesetResponse(rsp)
+}
+
+// GetSecretScanningWithResponse Get the repo's secret scanning level
+//
+// gitdb scans every push to every repo for credentials (Gitleaks' rules
+// and its own), refuses one that brings a credential unless its pusher
+// bypasses it (`git push -o gitdb.secret-bypass=<tests|false_positive|fix_later>`),
+// and refuses a live gitdb or Hagane token outright. The level says what
+// else it refuses.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/secret-scanning (the `GetSecretScanning` operationId).
+func (c *ClientWithResponses) GetSecretScanningWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*GetSecretScanningResponse, error) {
+	rsp, err := c.GetSecretScanning(ctx, owner, repo, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetSecretScanningResponse(rsp)
+}
+
+// SetSecretScanningWithBodyWithResponse Set the repo's secret scanning level
+//
+// Restricted is refused for a public repo (409).
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /repos/{owner}/{repo}/secret-scanning (the `SetSecretScanning` operationId).
+func (c *ClientWithResponses) SetSecretScanningWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetSecretScanningResponse, error) {
+	rsp, err := c.SetSecretScanningWithBody(ctx, owner, repo, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetSecretScanningResponse(rsp)
+}
+
+// SetSecretScanningWithResponse Set the repo's secret scanning level
+//
+// Restricted is refused for a public repo (409).
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /repos/{owner}/{repo}/secret-scanning (the `SetSecretScanning` operationId).
+func (c *ClientWithResponses) SetSecretScanningWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, body SetSecretScanningJSONRequestBody, reqEditors ...RequestEditorFn) (*SetSecretScanningResponse, error) {
+	rsp, err := c.SetSecretScanning(ctx, owner, repo, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetSecretScanningResponse(rsp)
+}
+
+// CreateBypassApprovalWithBodyWithResponse Approve one push past secret scanning
+//
+// On a restricted repo a bypass needs an admin's approval: this issues a
+// single-use one. Someone else pushes with it, and a reason. It isn't
+// needed on a standard repo, and nothing bypasses a live token.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/secret-scanning/bypass-approvals (the `CreateBypassApproval` operationId).
+func (c *ClientWithResponses) CreateBypassApprovalWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateBypassApprovalResponse, error) {
+	rsp, err := c.CreateBypassApprovalWithBody(ctx, owner, repo, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateBypassApprovalResponse(rsp)
+}
+
+// CreateBypassApprovalWithResponse Approve one push past secret scanning
+//
+// On a restricted repo a bypass needs an admin's approval: this issues a
+// single-use one. Someone else pushes with it, and a reason. It isn't
+// needed on a standard repo, and nothing bypasses a live token.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/secret-scanning/bypass-approvals (the `CreateBypassApproval` operationId).
+func (c *ClientWithResponses) CreateBypassApprovalWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, body CreateBypassApprovalJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateBypassApprovalResponse, error) {
+	rsp, err := c.CreateBypassApproval(ctx, owner, repo, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateBypassApprovalResponse(rsp)
+}
+
+// ListSecretFindingsWithResponse List the repo's secret scanning findings
+//
+// What the scan found, newest first: pushes it refused (blocked), pushes
+// past it (bypassed), and what got in and was found later (open). A
+// finding never holds the secret.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/secret-scanning/findings (the `ListSecretFindings` operationId).
+func (c *ClientWithResponses) ListSecretFindingsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListSecretFindingsParams, reqEditors ...RequestEditorFn) (*ListSecretFindingsResponse, error) {
+	rsp, err := c.ListSecretFindings(ctx, owner, repo, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListSecretFindingsResponse(rsp)
+}
+
+// ResolveSecretFindingWithBodyWithResponse Close a secret scanning finding
+//
+// Closes an open or bypassed finding as resolved, false_positive,
+// used_in_tests or revoked (the credential no longer works). A closed or
+// blocked finding is refused (409). The secret stays in the history.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /repos/{owner}/{repo}/secret-scanning/findings/{finding_id} (the `ResolveSecretFinding` operationId).
+func (c *ClientWithResponses) ResolveSecretFindingWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, findingId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ResolveSecretFindingResponse, error) {
+	rsp, err := c.ResolveSecretFindingWithBody(ctx, owner, repo, findingId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseResolveSecretFindingResponse(rsp)
+}
+
+// ResolveSecretFindingWithResponse Close a secret scanning finding
+//
+// Closes an open or bypassed finding as resolved, false_positive,
+// used_in_tests or revoked (the credential no longer works). A closed or
+// blocked finding is refused (409). The secret stays in the history.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /repos/{owner}/{repo}/secret-scanning/findings/{finding_id} (the `ResolveSecretFinding` operationId).
+func (c *ClientWithResponses) ResolveSecretFindingWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, findingId int64, body ResolveSecretFindingJSONRequestBody, reqEditors ...RequestEditorFn) (*ResolveSecretFindingResponse, error) {
+	rsp, err := c.ResolveSecretFinding(ctx, owner, repo, findingId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseResolveSecretFindingResponse(rsp)
 }
 
 // CreateCommitStatusWithBodyWithResponse Set a commit's status in a context
@@ -103891,6 +105226,286 @@ func ParseUpdateRepoRulesetResponse(rsp *http.Response) (*UpdateRepoRulesetRespo
 			return nil, err
 		}
 		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetSecretScanningResponse parses an HTTP response from a GetSecretScanningWithResponse call
+func ParseGetSecretScanningResponse(rsp *http.Response) (*GetSecretScanningResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetSecretScanningResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SecretScanning
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSetSecretScanningResponse parses an HTTP response from a SetSecretScanningWithResponse call
+func ParseSetSecretScanningResponse(rsp *http.Response) (*SetSecretScanningResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SetSecretScanningResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SecretScanning
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateBypassApprovalResponse parses an HTTP response from a CreateBypassApprovalWithResponse call
+func ParseCreateBypassApprovalResponse(rsp *http.Response) (*CreateBypassApprovalResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateBypassApprovalResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest BypassApproval
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListSecretFindingsResponse parses an HTTP response from a ListSecretFindingsWithResponse call
+func ParseListSecretFindingsResponse(rsp *http.Response) (*ListSecretFindingsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListSecretFindingsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SecretFindingList
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseResolveSecretFindingResponse parses an HTTP response from a ResolveSecretFindingWithResponse call
+func ParseResolveSecretFindingResponse(rsp *http.Response) (*ResolveSecretFindingResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ResolveSecretFindingResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest ErrorResponse
