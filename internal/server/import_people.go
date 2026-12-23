@@ -13,7 +13,7 @@ import (
 	"github.com/hyperspike/hagane/internal/store/db"
 )
 
-// Who the people of other forges are here (00120; docs/design/importers.md
+// Who the people of other forges are here (00121; docs/design/importers.md
 // §5). The enterprise's owners say, and nobody is matched by a login: that
 // would give one person's words, and what they may read, to another.
 

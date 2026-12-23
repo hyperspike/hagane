@@ -92,7 +92,7 @@ plan ──▶ numbers ──▶ git ──▶ labels, milestones ──▶ issu
 
 **Cancelling** soft-deletes the repo and withdraws the credential from gitdb.
 
-**As built in M4** (00120), the last phase before `scan` is `lfs`, and an import takes up to 500 repos.
+**As built in M4** (00121), the last phase before `scan` is `lfs`, and an import takes up to 500 repos.
 - **Whole orgs.** The page that chooses repos can choose all of them, or all that match a filter. What repos in the same import say about each other is rewritten to the names here: `old-acme/lib#5`, or its address, becomes `acme/library#5`, with the new name if it got one. This goes by the import, so references to a repo brought in another import stay links to the source.
 - **Syncing** goes through every phase again. A test cuts over 50 repos, then syncs one push and one edited issue: no other issue or comment is written.
 - **Which files:** those that any branch, tag or pull request head names in any commit, so that old commits check out too. gitdb lists them (`RepositoryService.ListLFSPointers`), as one revision's `Grep` can't.
@@ -182,7 +182,7 @@ GitHub does this with [mannequins](https://docs.github.com/en/enterprise-server@
 
 Commits aren't touched. Their authors are in git already.
 
-**As built in M4** (00120), at *Enterprise settings › Imports › People*. What differs from the plan above, or isn't obvious:
+**As built in M4** (00121), at *Enterprise settings › Imports › People*. What differs from the plan above, or isn't obvious:
 - **Nobody is suggested.** GitHub doesn't give people's email addresses, and suggesting by login would invite the collision above. An owner names each person by login or by the email their identity provider gave, in the page or in the CSV.
 - **An identity must have been met first,** so mapping can begin once an import has brought something, and before it is finished. Later imports then use it at once.
 - **All or nothing.** If one row of a CSV can't be made, none is. Checking the list first is an operation of its own (`checkImportIdentities`), as every change is audited.

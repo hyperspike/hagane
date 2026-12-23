@@ -12,11 +12,11 @@ What Hagane still lacks, and a proposed order for building it. It covers what Gi
 |---|---|---|---|---|
 | **Now** | | | | |
 | 1 | Try what only tests have covered ([below](#built-but-not-tried-for-real)) | Faults here would hit the first users, and it's cheap | S | Not started |
-| 2 | Importers M4: mapping people, whole orgs, syncing, LFS files | Nobody can move an org over without it | M | Built (00120) |
+| 2 | Importers M4: mapping people, whole orgs, syncing, LFS files | Nobody can move an org over without it | M | Built (00121) |
 | 3 | forge-operator driver for Hagane | Runners, the cache's settings and agents' sandboxes are set up by hand until then | M | Not found in forge-operator |
 | **Next** | | | | |
 | 4 | Importers M5: GitLab | The second source, agreed 2026-12-23. Internal notes need confidential comments (P3) | M | [Designed](design/importers.md) |
-| 5 | OCI registry R1 and R2 | Shows which agent, run and commit built an image | L | [Designed](design/registry.md), trial done; R1 is being built (00121) |
+| 5 | OCI registry R1 and R2 | Shows which agent, run and commit built an image | L | [Designed](design/registry.md), trial done; R1 is being built (00122) |
 | 6 | Protected environments and deployment approvals | Listed for v1. Change control for deployments, on the rules engine | M | Missing |
 | 7 | Token policy per org, and rate limits per principal | Listed for v1. Agents make both matter sooner | M | Missing |
 | 8 | Agent tasks: issue, run, pull request, cost and budget as one resource | Nothing else on the list sets Hagane apart as much | L | Missing |
@@ -53,7 +53,7 @@ What Hagane still lacks, and a proposed order for building it. It covers what Gi
 
 | Gap | Size | When |
 |---|---|---|
-| M4: mapping, whole orgs, syncing, LFS | M | Being built |
+| M4: mapping, whole orgs, syncing, LFS | M | Built (00121) |
 | M5: GitLab | M | Next |
 | M6: Gitea and Forgejo | S | After M5 |
 | Releases and wikis in imports | S each | Later; releases now have somewhere to go (00110) |
@@ -62,7 +62,7 @@ What Hagane still lacks, and a proposed order for building it. It covers what Gi
 
 | Gap | Size | When |
 |---|---|---|
-| Registry R1: push and pull, permissions, quota, audit | M | Being built (00121) |
+| Registry R1: push and pull, permissions, quota, audit | M | Being built (00122) |
 | Registry R2: pages, provenance, agents' pushes and promotion | M | After R1 |
 | Registry R3 and R4: retention, collecting while running | M | Later |
 | Signatures and attestations | M | After R2 |
@@ -115,7 +115,7 @@ What Hagane still lacks, and a proposed order for building it. It covers what Gi
 | Confidential issues | 00104 |
 | SSH keys and deploy keys | 00108 |
 | Reusable workflows, web editing, releases, more triggers, source archives | 00109, 00110, 00114 |
-| GitHub imports: git, issues, pull requests, whole orgs, people, LFS files | 00111, 00113, 00118, 00120 |
+| GitHub imports: git, issues, pull requests, whole orgs, people, LFS files | 00111, 00113, 00118, 00121 |
 | Git LFS, over HTTPS and SSH | 00115, 00119 |
 | Secret scanning, IP allowlists | 00116, 00117 |
 | Dependency graphs and advisories | – |
