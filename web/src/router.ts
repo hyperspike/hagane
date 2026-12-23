@@ -15,6 +15,7 @@ export const router = createRouter({
     { path: "/approvals", name: "approvals", component: () => import("@/pages/ApprovalsPage.vue") },
     { path: "/approvals/:id", name: "approval", component: () => import("@/pages/ApprovalPage.vue") },
     { path: "/settings/tokens", name: "user-tokens", component: () => import("@/pages/UserTokensPage.vue") },
+    { path: "/settings/notifications", name: "user-email", component: () => import("@/pages/EmailSettingsPage.vue") },
     { path: "/settings/git", name: "user-git", component: () => import("@/pages/GitTokenPage.vue") },
     { path: "/settings/deleted-repositories", name: "user-deleted", component: () => import("@/pages/DeletedReposPage.vue") },
     { path: "/settings/keys", name: "user-keys", component: () => import("@/pages/SigningKeysPage.vue") },

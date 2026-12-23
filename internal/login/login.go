@@ -170,6 +170,17 @@ type claims struct {
 	Name              string   `json:"name"`
 	AMR               []string `json:"amr"`
 	ACR               string   `json:"acr"`
+	Email             string   `json:"email"`
+	// EmailVerified is a bool, or from some providers the string "true".
+	EmailVerified any `json:"email_verified"`
+}
+
+// verifiedEmail is the address the provider says is theirs, or "".
+func (c claims) verifiedEmail() string {
+	if c.EmailVerified != true && c.EmailVerified != "true" || len(c.Email) > 254 {
+		return ""
+	}
+	return c.Email
 }
 
 func (h *Handler) callback(w http.ResponseWriter, r *http.Request) {
@@ -280,6 +291,11 @@ func (h *Handler) callback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ev.login, ev.credential = res.PrincipalLogin, res.CredentialID
+	// Where to mail them: kept as of their last sign-in. Without it they are
+	// still signed in.
+	if err := h.q.LoginEmail(r.Context(), db.LoginEmailParams{ProviderID: idp.ID, Subject: subject, Email: c.verifiedEmail()}); err != nil {
+		slog.Error("login: email", "idp", ev.idp, "err", err)
+	}
 	if err := ev.record("auth.login", map[string]any{"outcome": res.Outcome}); err != nil {
 		fail(w, err)
 		return

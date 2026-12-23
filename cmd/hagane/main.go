@@ -132,6 +132,13 @@
 //	HAGANE_BLOB_S3_ENDPOINT      an S3-compatible endpoint, such as MinIO's
 //	HAGANE_BLOB_S3_PATH_STYLE    "1" addresses the bucket in the path
 //	HAGANE_ATTACHMENT_QUOTA      a repo's attachment bytes (default 1 GiB)
+//	HAGANE_SMTP_URL              the mail server notifications are mailed through:
+//	                             smtp://user:password@host:587 (STARTTLS),
+//	                             smtps://user:password@host:465, or
+//	                             smtp://host:25?tls=off for a local relay; unset
+//	                             mails nothing. With it:
+//	HAGANE_EMAIL_FROM            who the mail is from, such as
+//	                             Hagane <hagane@example.com>
 //	HAGANE_ACTIONS_ARTIFACT_QUOTA
 //	                             an org's artifact bytes (default 10 GiB)
 //	HAGANE_ACTIONS_CACHE_QUOTA   a repo's Actions cache bytes (default 10 GiB);
@@ -195,6 +202,7 @@ import (
 	"github.com/hyperspike/hagane/internal/issuer"
 	"github.com/hyperspike/hagane/internal/issuesem"
 	"github.com/hyperspike/hagane/internal/login"
+	"github.com/hyperspike/hagane/internal/mail"
 	"github.com/hyperspike/hagane/internal/mcpgw"
 	"github.com/hyperspike/hagane/internal/purge"
 	"github.com/hyperspike/hagane/internal/scim"
@@ -747,6 +755,17 @@ func serve(ctx context.Context, args []string) error {
 	} else {
 		slog.Warn("attachments and actions artifacts: HAGANE_BLOB_URL is unset, so nobody can upload any")
 	}
+	var mailer mail.Sender // nil, not a nil *mail.SMTP, when there is none
+	if v := os.Getenv("HAGANE_SMTP_URL"); v != "" {
+		m, err := mail.NewSMTP(v, os.Getenv("HAGANE_EMAIL_FROM"))
+		if err != nil {
+			return fmt.Errorf("HAGANE_SMTP_URL and HAGANE_EMAIL_FROM: %w", err)
+		}
+		mailer = m
+		slog.Info("email", "server", m.Host())
+	} else {
+		slog.Info("email: HAGANE_SMTP_URL is unset, so notifications aren't mailed")
+	}
 	var quota int64
 	if v := os.Getenv("HAGANE_ACTIONS_ARTIFACT_QUOTA"); v != "" {
 		if quota, err = strconv.ParseInt(v, 10, 64); err != nil || quota <= 0 {
@@ -775,9 +794,10 @@ func serve(ctx context.Context, args []string) error {
 		defer func() { _ = ix.Close() }()
 	}
 	srv := server.NewServer(&store.Store{Pool: pool}, git, server.Options{Issuer: is, SPIFFE: sv, Secrets: seal, GitURL: gitURL, BaseURL: base,
-		Blobs: blobs, AttachmentQuota: attachmentQuota, Graph: graph, IssueSemantic: issueSem, IssueIndex: issueIndex})
+		Blobs: blobs, AttachmentQuota: attachmentQuota, Mail: mailer, Graph: graph, IssueSemantic: issueSem, IssueIndex: issueIndex})
 	mux := http.NewServeMux()
 	mux.Handle("/api/", server.New(srv))
+	mux.Handle("/unsubscribe/", srv.Unsubscribe())
 	// The Actions runner protocol (S4), for forgejo-runner and gitea-runner.
 	oidc := actions.NewOIDCIssuer(pool, base, actionsKeys(seal, pool), nil)
 	if err := oidc.Init(ctx); err != nil {
@@ -862,6 +882,8 @@ func serve(ctx context.Context, args []string) error {
 	go srv.RunRestacks(ctx, 2*time.Second)
 	// Notifications: people's inboxes, from the outbox.
 	go srv.RunNotifications(ctx, 2*time.Second)
+	// Email: those notifications, to who wants them mailed.
+	go srv.RunEmails(ctx, 10*time.Second)
 	// Actions: workflows run for pushes and pull requests.
 	go srv.RunActions(ctx, runs, 2*time.Second)
 	// Actions housekeeping: zombie and timed-out tasks, abandoned jobs,

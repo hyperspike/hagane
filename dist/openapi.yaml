@@ -279,6 +279,62 @@ paths:
           $ref: '#/components/responses/NotFoundResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/email:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+    get:
+      operationId: getOrganizationEmail
+      summary: See what an org's notification emails say
+      description: |
+        For the org's owners.
+      tags:
+        - notifications
+      x-permission: org.email.write
+      x-surface: both
+      x-agent: deny
+      responses:
+        '200':
+          description: The settings.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgEmailSettings'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    put:
+      operationId: updateOrganizationEmail
+      summary: Choose what an org's notification emails say
+      description: |
+        A link only, which is the default, or the title and the text too.
+        A confidential issue's mail is always only a link.
+      tags:
+        - notifications
+      x-permission: org.email.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: org.email.updated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrgEmailSettings'
+      responses:
+        '200':
+          description: The settings.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgEmailSettings'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /orgs/{org}/avatar:
     parameters:
       - $ref: '#/components/parameters/OrgParam'
@@ -7393,6 +7449,59 @@ paths:
           $ref: '#/components/responses/UnauthorizedResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /user/notifications/email:
+    get:
+      operationId: getEmailSettings
+      summary: See which notifications are mailed to you
+      description: |
+        Your address, and the reasons you chose.
+      tags:
+        - notifications
+      x-permission: user.notifications.read
+      x-surface: both
+      x-agent: deny
+      responses:
+        '200':
+          description: The settings.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmailSettings'
+        '401':
+          $ref: '#/components/responses/UnauthorizedResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    put:
+      operationId: setEmailSettings
+      summary: Choose which notifications are mailed to you
+      description: |
+        By why you got them. One you read within two minutes is not mailed.
+      tags:
+        - notifications
+      x-permission: user.notifications.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: user.email.updated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetEmailSettings'
+      responses:
+        '200':
+          description: The settings.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmailSettings'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /user/notifications/{notification_id}:
     parameters:
       - name: notification_id
@@ -11648,13 +11757,14 @@ components:
             user:read: See who you are signed in as.
             user:profile: Set or remove your avatar.
             user:keys: See, add and remove your commit signing keys.
-            user:notifications: Read your inbox and mark what is in it.
+            user:notifications: Read your inbox, mark what is in it, and choose what is mailed.
             user:repos: Create your own repositories.
             user:tokens: See and revoke your personal tokens.
             approvals: See and decide agent approval requests.
             audit:read: Read the audit logs you may.
             audit:admin: Stream the enterprise's audit log and set its retention.
             org:profile: Set or remove the avatars of orgs you own.
+            org:email: Choose what the notification emails of orgs you own say.
             org:delete: Delete orgs you own. No other scope grants this.
             legal:read: See the enterprise's legal holds and retention.
             legal:admin: Place and release legal holds.
@@ -15697,6 +15807,55 @@ components:
           description: |
             The updated_at you saw (for all of them, the newest one's). What
             happened since stays unread.
+    EmailSettings:
+      type: object
+      required:
+        - enabled
+        - address
+        - reasons
+      properties:
+        enabled:
+          type: boolean
+          description: Whether this server sends mail.
+        address:
+          type: string
+          description: |
+            Where yours goes, as your identity provider gives it; empty when it
+            gives none, and then nothing is mailed. An org that requires a
+            sign-in provider mails only the address that one gives.
+        reasons:
+          type: array
+          items:
+            $ref: '#/components/schemas/NotificationReason'
+          description: The notifications that are mailed too, by why you got them.
+    SetEmailSettings:
+      type: object
+      required:
+        - reasons
+      properties:
+        reasons:
+          type: array
+          maxItems: 8
+          items:
+            $ref: '#/components/schemas/NotificationReason'
+          description: The notifications to mail; empty for none.
+    OrgEmailSettings:
+      type: object
+      required:
+        - content
+      properties:
+        content:
+          type: string
+          enum:
+            - link
+            - full
+          x-enum-varnames:
+            - EmailLink
+            - EmailFull
+          description: |
+            link says who did something, where, and why you were told; full
+            adds the title and the text. A confidential issue's mail is always
+            link.
     Marked:
       type: object
       required:

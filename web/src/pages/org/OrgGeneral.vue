@@ -1,6 +1,7 @@
 <script setup lang="ts">
-// Org settings › General: where its picture is changed, and deleting it.
+// Org settings › General: its name, what its email says, and deleting it.
 import { ref } from "vue";
+import OrgEmail from "@/components/settings/OrgEmail.vue";
 import { useRouter } from "vue-router";
 import { api } from "@/api/client";
 import { ownerLink } from "@/lib/links";
@@ -63,6 +64,7 @@ async function remove() {
         <p class="secondary">Its name and picture are changed by its owners.</p>
       </div>
     </section>
+    <OrgEmail v-if="can('org.email.write')" :org="login" />
     <section v-if="can('org.delete')" class="box danger" aria-labelledby="od-h">
       <h2 id="od-h" class="box-header h">Delete this organization</h2>
       <div class="pad stack-sm">

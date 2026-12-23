@@ -110,3 +110,39 @@ MentionableList:
   required: [items]
   properties:
     items: {type: array, items: {$ref: '#/Mentionable'}}
+EmailSettings:
+  type: object
+  required: [enabled, address, reasons]
+  properties:
+    enabled: {type: boolean, description: Whether this server sends mail.}
+    address:
+      type: string
+      description: |
+        Where yours goes, as your identity provider gives it; empty when it
+        gives none, and then nothing is mailed. An org that requires a
+        sign-in provider mails only the address that one gives.
+    reasons:
+      type: array
+      items: {$ref: '#/NotificationReason'}
+      description: The notifications that are mailed too, by why you got them.
+SetEmailSettings:
+  type: object
+  required: [reasons]
+  properties:
+    reasons:
+      type: array
+      maxItems: 8
+      items: {$ref: '#/NotificationReason'}
+      description: The notifications to mail; empty for none.
+OrgEmailSettings:
+  type: object
+  required: [content]
+  properties:
+    content:
+      type: string
+      enum: [link, full]
+      x-enum-varnames: [EmailLink, EmailFull]
+      description: |
+        link says who did something, where, and why you were told; full
+        adds the title and the text. A confidential issue's mail is always
+        link.

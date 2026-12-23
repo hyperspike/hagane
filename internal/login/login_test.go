@@ -464,3 +464,24 @@ func TestOrgSSOSession(t *testing.T) {
 		t.Errorf("a session from the org's provider: %d", got)
 	}
 }
+
+// TestSignInEmail: the provider's address is kept only when it says it's
+// verified, and goes when it no longer does.
+func TestSignInEmail(t *testing.T) {
+	h := newHarness(t)
+	for _, c := range []struct {
+		claims map[string]any
+		want   string
+	}{
+		{map[string]any{"email": "alice@example.com", "email_verified": true}, "alice@example.com"},
+		{map[string]any{"email": "eve@example.com", "email_verified": false}, ""},
+		{map[string]any{"email": "alice@example.com", "email_verified": "true"}, "alice@example.com"},
+		{map[string]any{"email": "eve@example.com"}, ""},
+	} {
+		h.signIn(h.browser(), idptest.User{Subject: "sub-alice", PreferredUsername: "alice", Extra: c.claims}, "/api/v1/user")
+		var got string
+		if err := h.db.Super.QueryRow(ctx, `SELECT email FROM external_identities WHERE subject = 'sub-alice'`).Scan(&got); err != nil || got != c.want {
+			t.Errorf("%v: %q, want %q (%v)", c.claims, got, c.want, err)
+		}
+	}
+}

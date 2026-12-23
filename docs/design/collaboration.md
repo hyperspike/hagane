@@ -1,6 +1,6 @@
 # Collaboration: references, mentions, notifications, templates, attachments, email
 
-*Design, 2026-12-23. C1 (00102, `internal/refs`, `internal/server/issue_refs.go`), C2 (00103, `internal/server/notifications.go`), C3 (00105, `internal/templates`, `internal/server/templates.go`) and C4 (00106, `internal/server/attachments.go`) are built; the rest isn't yet. It fills the "Collaboration" row of the [gap document](../research/gitea-forgejo-gaps.md). Behaviour follows the [inventory](../research/inventory/issues.md) except where this says otherwise.*
+*Design, 2026-12-23. C1 (00102, `internal/refs`, `internal/server/issue_refs.go`), C2 (00103, `internal/server/notifications.go`), C3 (00105, `internal/templates`, `internal/server/templates.go`), C4 (00106, `internal/server/attachments.go`) and C5 (00107, `internal/mail`, `internal/server/email.go`) are built. It fills the "Collaboration" row of the [gap document](../research/gitea-forgejo-gaps.md). Behaviour follows the [inventory](../research/inventory/issues.md) except where this says otherwise.*
 
 ## 1. Decisions
 
@@ -87,12 +87,13 @@ References are read from issue and pull request bodies, comments, reviews and li
 ## 6. Email (C5)
 
 - **Last, because it only delivers what C2 decides.** An email is another way to receive an inbox thread, with the same rules.
-- **Transport:** SMTP (`HAGANE_SMTP_URL`), and off when unset. No provider APIs.
-- **Addresses** come from the identity provider: SCIM, which we store, and OIDC's `email` when `email_verified` is true, which we don't store yet. People can't type one in, so mail about private code can't be pointed at a personal account.
+- **Transport:** SMTP (`HAGANE_SMTP_URL`, from `HAGANE_EMAIL_FROM`), and off when unset. TLS is required unless the URL says `?tls=off`. No provider APIs.
+- **Addresses** come from the identity provider: SCIM, which we store, and otherwise OIDC's `email` as of the last sign-in, when `email_verified` is true. An org that requires a sign-in provider mails only the address that provider gives. Entra doesn't send `email_verified`, so its people get mail only where SCIM gives the address. People can't type one in, so mail about private code can't be pointed at a personal account.
+- **One message for a person and thread,** plain text, saying each thing that happened. A server that is down is tried again for about a day; an address it refuses is dropped.
 - **Permission is checked again just before sending,** after a two-minute delay that also batches quick edits and drops anything read meanwhile.
-- **Content** is an org setting: `link` (who, where and why, with no title or text), the default, or `full` (the title and the text), which an org's owners can turn on (decided 2026-12-23). The change is audited.
+- **Content** is an org setting: `link` (who, where and why, with no title or text), the default, or `full` (the title and the text), which an org's owners can turn on (decided 2026-12-23). The change is audited. A confidential issue's mail is always `link`, whatever the setting, including one made confidential after the mail was queued.
 - **Preferences:** by reason. Mentions, assignments and review requests are on by default; the rest are off.
-- `List-Unsubscribe` mutes the thread in one click with a signed link that can do only that. Threading headers keep a conversation together.
+- `List-Unsubscribe` mutes the thread in one click with a link whose random token, one for each person and thread, can do only that. Opening the link asks first, since mail scanners open links. Threading headers keep a conversation together.
 - **Not in v1:** replying by email. It is a way to write to the forge with no sign-in.
 
 ## 7. Build order

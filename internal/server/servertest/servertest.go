@@ -11,6 +11,7 @@ import (
 
 	"github.com/hyperspike/hagane/internal/blobstore"
 	"github.com/hyperspike/hagane/internal/fixture"
+	"github.com/hyperspike/hagane/internal/mail"
 	"github.com/hyperspike/hagane/internal/search"
 	"github.com/hyperspike/hagane/internal/secrets"
 	"github.com/hyperspike/hagane/internal/server"
@@ -44,6 +45,8 @@ type Fixture struct {
 	Secrets *secrets.KeyFile
 	// Blobs keeps artifacts: a directory of the test's own.
 	Blobs *blobstore.Dir
+	// Mail is where its email goes.
+	Mail *Mailbox
 }
 
 // New seeds a fresh database and returns a server on it and the fake
@@ -115,9 +118,10 @@ func newWith(t testing.TB, git server.Git, now func() time.Time, graph server.Gr
 	for _, mk := range index {
 		ix = mk(d)
 	}
-	s := server.NewServer(&store.Store{Pool: d.App}, git, server.Options{Now: now, BaseURL: BaseURL, SPIFFE: v, Secrets: sk, Blobs: bs, Graph: graph,
+	mb := &Mailbox{}
+	s := server.NewServer(&store.Store{Pool: d.App}, git, server.Options{Now: now, BaseURL: BaseURL, SPIFFE: v, Secrets: sk, Blobs: bs, Graph: graph, Mail: mb,
 		IssueSemantic: sem, IssueIndex: ix})
-	return &Fixture{Server: s, DB: d, SPIFFEClient: hc, SPIFFE: v, Secrets: sk, Blobs: bs, Graph: fake}
+	return &Fixture{Server: s, DB: d, SPIFFEClient: hc, SPIFFE: v, Secrets: sk, Blobs: bs, Graph: fake, Mail: mb}
 }
 
 // Audit is the whole audit log, oldest first, read past RLS.
@@ -151,4 +155,28 @@ func (f *Fixture) Last(t testing.TB) server.AuditRecord {
 		t.Fatal("servertest: the audit log is empty")
 	}
 	return a[len(a)-1]
+}
+
+// Mailbox is a mail server that keeps what it's sent.
+type Mailbox struct {
+	Sent []mail.Message
+	// Err, when set, is what sending answers instead.
+	Err error
+}
+
+func (m *Mailbox) Send(_ context.Context, x mail.Message) error {
+	if m.Err != nil {
+		return m.Err
+	}
+	m.Sent = append(m.Sent, x)
+	return nil
+}
+
+func (m *Mailbox) Close() {}
+
+// Take is what was sent since the last Take.
+func (m *Mailbox) Take() []mail.Message {
+	out := m.Sent
+	m.Sent = nil
+	return out
 }

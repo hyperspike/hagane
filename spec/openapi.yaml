@@ -123,6 +123,8 @@ paths:
     $ref: paths/org.yaml
   /orgs/{org}/graph/settings:
     $ref: paths/org-graph-settings.yaml
+  /orgs/{org}/email:
+    $ref: paths/org-email.yaml
   /orgs/{org}/avatar:
     $ref: paths/org-avatar.yaml
   /orgs/{org}/repos:
@@ -429,6 +431,8 @@ paths:
     $ref: paths/user-notifications.yaml
   /user/notifications/count:
     $ref: paths/user-notifications-count.yaml
+  /user/notifications/email:
+    $ref: paths/user-notifications-email.yaml
   /user/notifications/{notification_id}:
     $ref: paths/user-notification.yaml
   /repos/{owner}/{repo}/subscription:
@@ -625,13 +629,14 @@ components:
             user:read: See who you are signed in as.
             user:profile: Set or remove your avatar.
             user:keys: See, add and remove your commit signing keys.
-            user:notifications: Read your inbox and mark what is in it.
+            user:notifications: Read your inbox, mark what is in it, and choose what is mailed.
             user:repos: Create your own repositories.
             user:tokens: See and revoke your personal tokens.
             approvals: See and decide agent approval requests.
             audit:read: Read the audit logs you may.
             audit:admin: Stream the enterprise's audit log and set its retention.
             org:profile: Set or remove the avatars of orgs you own.
+            org:email: Choose what the notification emails of orgs you own say.
             org:delete: Delete orgs you own. No other scope grants this.
             legal:read: See the enterprise's legal holds and retention.
             legal:admin: Place and release legal holds.
@@ -1369,6 +1374,12 @@ components:
       $ref: components/notifications.yaml#/NotificationCount
     MarkNotification:
       $ref: components/notifications.yaml#/MarkNotification
+    EmailSettings:
+      $ref: components/notifications.yaml#/EmailSettings
+    SetEmailSettings:
+      $ref: components/notifications.yaml#/SetEmailSettings
+    OrgEmailSettings:
+      $ref: components/notifications.yaml#/OrgEmailSettings
     Marked:
       $ref: components/notifications.yaml#/Marked
     RepoSubscription:

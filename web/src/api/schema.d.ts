@@ -90,6 +90,33 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/orgs/{org}/email": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * See what an org's notification emails say
+         * @description For the org's owners.
+         */
+        get: operations["getOrganizationEmail"];
+        /**
+         * Choose what an org's notification emails say
+         * @description A link only, which is the default, or the title and the text too.
+         *     A confidential issue's mail is always only a link.
+         */
+        put: operations["updateOrganizationEmail"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/orgs/{org}/avatar": {
         parameters: {
             query?: never;
@@ -4052,6 +4079,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/user/notifications/email": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * See which notifications are mailed to you
+         * @description Your address, and the reasons you chose.
+         */
+        get: operations["getEmailSettings"];
+        /**
+         * Choose which notifications are mailed to you
+         * @description By why you got them. One you read within two minutes is not mailed.
+         */
+        put: operations["setEmailSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/user/notifications/{notification_id}": {
         parameters: {
             query?: never;
@@ -7828,6 +7879,31 @@ export interface components {
              */
             seen: string;
         };
+        EmailSettings: {
+            /** @description Whether this server sends mail. */
+            enabled: boolean;
+            /**
+             * @description Where yours goes, as your identity provider gives it; empty when it
+             *     gives none, and then nothing is mailed. An org that requires a
+             *     sign-in provider mails only the address that one gives.
+             */
+            address: string;
+            /** @description The notifications that are mailed too, by why you got them. */
+            reasons: components["schemas"]["NotificationReason"][];
+        };
+        SetEmailSettings: {
+            /** @description The notifications to mail; empty for none. */
+            reasons: components["schemas"]["NotificationReason"][];
+        };
+        OrgEmailSettings: {
+            /**
+             * @description link says who did something, where, and why you were told; full
+             *     adds the title and the text. A confidential issue's mail is always
+             *     link.
+             * @enum {string}
+             */
+            content: "link" | "full";
+        };
         Marked: {
             /**
              * Format: int64
@@ -11011,6 +11087,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OrgGraphSettings"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getOrganizationEmail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The settings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgEmailSettings"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    updateOrganizationEmail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OrgEmailSettings"];
+            };
+        };
+        responses: {
+            /** @description The settings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgEmailSettings"];
                 };
             };
             400: components["responses"]["BadRequestResponse"];
@@ -18035,6 +18164,55 @@ export interface operations {
                     "application/json": components["schemas"]["NotificationCount"];
                 };
             };
+            401: components["responses"]["UnauthorizedResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getEmailSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The settings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmailSettings"];
+                };
+            };
+            401: components["responses"]["UnauthorizedResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    setEmailSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetEmailSettings"];
+            };
+        };
+        responses: {
+            /** @description The settings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmailSettings"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
             401: components["responses"]["UnauthorizedResponse"];
             default: components["responses"]["ErrorResponse"];
         };

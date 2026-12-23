@@ -379,6 +379,7 @@ var checkedFunctions = map[string]string{
 	"hagane_set_attachments":      "checks",
 	"hagane_webhook_context":      "checks",
 	"hagane_reads_thread":         "checks",
+	"hagane_email_take":           "a worker's: takes only what hagane_reads_thread lets, and no confidential title or text",
 	"hagane_notify":               "a worker's: tells only those hagane_reads_thread lets",
 	"hagane_worker_close_issues":  "a worker's: gives a count, and events their permission",
 	"hagane_search_docs":          "a worker's: indexes the flag, which searches check",

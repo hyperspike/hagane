@@ -248,6 +248,31 @@ type DeletedBranch struct {
 	DeletedAt time.Time
 }
 
+type EmailPreference struct {
+	PrincipalID uuid.UUID
+	Reasons     []string
+}
+
+type EmailQueue struct {
+	ID          uuid.UUID
+	Seq         *int64
+	PrincipalID uuid.UUID
+	IssueID     uuid.UUID
+	Reason      string
+	Event       string
+	ActorID     *uuid.UUID
+	Part        string
+	PartID      *uuid.UUID
+	DueAt       time.Time
+	Attempts    int32
+}
+
+type EmailUnsubscribe struct {
+	Token       uuid.UUID
+	PrincipalID uuid.UUID
+	IssueID     uuid.UUID
+}
+
 type Enterprise struct {
 	ID                   uuid.UUID
 	Slug                 string
@@ -286,6 +311,7 @@ type ExternalIdentity struct {
 	Subject     string
 	PrincipalID uuid.UUID
 	CreatedAt   time.Time
+	Email       string
 }
 
 type GitdbCursor struct {
@@ -585,6 +611,7 @@ type Org struct {
 	SsoProviderID       *uuid.UUID
 	ActionsPolicyRepo   *uuid.UUID
 	PersonalPrincipalID *uuid.UUID
+	EmailContent        string
 }
 
 type OrgMember struct {

@@ -1,0 +1,41 @@
+get:
+  operationId: getEmailSettings
+  summary: See which notifications are mailed to you
+  description: |
+    Your address, and the reasons you chose.
+  tags: [notifications]
+  x-permission: user.notifications.read
+  x-surface: both
+  x-agent: deny
+  responses:
+    '200':
+      description: The settings.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/EmailSettings'}
+    '401': {$ref: '../openapi.yaml#/components/responses/UnauthorizedResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+put:
+  operationId: setEmailSettings
+  summary: Choose which notifications are mailed to you
+  description: |
+    By why you got them. One you read within two minutes is not mailed.
+  tags: [notifications]
+  x-permission: user.notifications.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: user.email.updated}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/SetEmailSettings'}
+  responses:
+    '200':
+      description: The settings.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/EmailSettings'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '401': {$ref: '../openapi.yaml#/components/responses/UnauthorizedResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

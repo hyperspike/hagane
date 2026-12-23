@@ -24,6 +24,7 @@ import (
 	"github.com/hyperspike/hagane/internal/api"
 	"github.com/hyperspike/hagane/internal/blobstore"
 	"github.com/hyperspike/hagane/internal/issuer"
+	"github.com/hyperspike/hagane/internal/mail"
 	"github.com/hyperspike/hagane/internal/search"
 	"github.com/hyperspike/hagane/internal/secrets"
 	"github.com/hyperspike/hagane/internal/specmeta"
@@ -49,6 +50,7 @@ type Server struct {
 	baseURL         string
 	blobs           blobstore.Store
 	attachmentQuota int64
+	mail            mail.Sender
 	spiffe          *spiffe.Verifier
 	seal            secrets.Sealer
 	graph           Graph
@@ -84,6 +86,8 @@ type Options struct {
 	// AttachmentQuota is the bytes a repo's attachments may take;
 	// DefaultAttachmentQuota by default.
 	AttachmentQuota int64
+	// Mail sends the notifications people want mailed; without it, none are.
+	Mail mail.Sender
 	// Graph reads code graphs; without it, no branch has one.
 	Graph Graph
 	// IssueSemantic finds issues by meaning, for searchIssues and
@@ -97,7 +101,7 @@ type Options struct {
 // NewServer returns a server on a store (connected as hagane_app) and gitdb.
 func NewServer(st *store.Store, git Git, opts Options) *Server {
 	s := &Server{store: st, git: git, clock: opts.Now, issuer: opts.Issuer, spiffe: opts.SPIFFE, seal: opts.Secrets, gitURL: strings.TrimSuffix(opts.GitURL, "/"),
-		baseURL: strings.TrimSuffix(opts.BaseURL, "/"), blobs: opts.Blobs, graph: opts.Graph, issueSem: opts.IssueSemantic}
+		baseURL: strings.TrimSuffix(opts.BaseURL, "/"), blobs: opts.Blobs, mail: opts.Mail, graph: opts.Graph, issueSem: opts.IssueSemantic}
 	if s.attachmentQuota = opts.AttachmentQuota; s.attachmentQuota <= 0 {
 		s.attachmentQuota = DefaultAttachmentQuota
 	}

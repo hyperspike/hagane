@@ -1,0 +1,44 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/OrgParam'
+get:
+  operationId: getOrganizationEmail
+  summary: See what an org's notification emails say
+  description: |
+    For the org's owners.
+  tags: [notifications]
+  x-permission: org.email.write
+  x-surface: both
+  x-agent: deny
+  responses:
+    '200':
+      description: The settings.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/OrgEmailSettings'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+put:
+  operationId: updateOrganizationEmail
+  summary: Choose what an org's notification emails say
+  description: |
+    A link only, which is the default, or the title and the text too.
+    A confidential issue's mail is always only a link.
+  tags: [notifications]
+  x-permission: org.email.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: org.email.updated}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/OrgEmailSettings'}
+  responses:
+    '200':
+      description: The settings.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/OrgEmailSettings'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

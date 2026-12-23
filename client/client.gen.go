@@ -1056,6 +1056,24 @@ func (e NotificationState) Valid() bool {
 	}
 }
 
+// Defines values for OrgEmailSettingsContent.
+const (
+	EmailFull OrgEmailSettingsContent = "full"
+	EmailLink OrgEmailSettingsContent = "link"
+)
+
+// Valid indicates whether the value is a known member of the OrgEmailSettingsContent enum.
+func (e OrgEmailSettingsContent) Valid() bool {
+	switch e {
+	case EmailFull:
+		return true
+	case EmailLink:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for OrgMemberKind.
 const (
 	OrgMemberKindAgent OrgMemberKind = "agent"
@@ -4354,6 +4372,20 @@ type DispatchWorkflow struct {
 	Ref *string `json:"ref,omitempty"`
 }
 
+// EmailSettings defines model for EmailSettings.
+type EmailSettings struct {
+	// Address Where yours goes, as your identity provider gives it; empty when it
+	// gives none, and then nothing is mailed. An org that requires a
+	// sign-in provider mails only the address that one gives.
+	Address string `json:"address"`
+
+	// Enabled Whether this server sends mail.
+	Enabled bool `json:"enabled"`
+
+	// Reasons The notifications that are mailed too, by why you got them.
+	Reasons []NotificationReason `json:"reasons"`
+}
+
 // EnableAutoMerge defines model for EnableAutoMerge.
 type EnableAutoMerge struct {
 	CommitMessage *string `json:"commit_message,omitempty"`
@@ -6444,6 +6476,19 @@ type NotificationReason string
 // NotificationState defines model for NotificationState.
 type NotificationState string
 
+// OrgEmailSettings defines model for OrgEmailSettings.
+type OrgEmailSettings struct {
+	// Content link says who did something, where, and why you were told; full
+	// adds the title and the text. A confidential issue's mail is always
+	// link.
+	Content OrgEmailSettingsContent `json:"content"`
+}
+
+// OrgEmailSettingsContent link says who did something, where, and why you were told; full
+// adds the title and the text. A confidential issue's mail is always
+// link.
+type OrgEmailSettingsContent string
+
 // OrgGraphSettings An org's code graph settings.
 type OrgGraphSettings struct {
 	// PrivateModules The packages never fetched from a public registry, in any ecosystem, as GOPRIVATE lists them: comma-separated path-prefix globs.
@@ -7485,6 +7530,12 @@ type SetAgentRepository struct {
 type SetCollaborator struct {
 	// Role A repo role, built-in (read, write, maintain, admin) or the enterprise's own. You can give only a role whose permissions you hold.
 	Role string `json:"role"`
+}
+
+// SetEmailSettings defines model for SetEmailSettings.
+type SetEmailSettings struct {
+	// Reasons The notifications to mail; empty for none.
+	Reasons []NotificationReason `json:"reasons"`
 }
 
 // SetEnterpriseRepoProperties defines model for SetEnterpriseRepoProperties.
@@ -10258,6 +10309,9 @@ type UpdateBotJSONRequestBody = UpdateBot
 // CreateBotTokenJSONRequestBody defines body for CreateBotToken for application/json ContentType.
 type CreateBotTokenJSONRequestBody = CreateWorkloadToken
 
+// UpdateOrganizationEmailJSONRequestBody defines body for UpdateOrganizationEmail for application/json ContentType.
+type UpdateOrganizationEmailJSONRequestBody = OrgEmailSettings
+
 // UpdateOrgGraphSettingsJSONRequestBody defines body for UpdateOrgGraphSettings for application/json ContentType.
 type UpdateOrgGraphSettingsJSONRequestBody = OrgGraphSettings
 
@@ -10452,6 +10506,9 @@ type CreateGitTokenJSONRequestBody = CreateGitToken
 
 // MarkNotificationsJSONRequestBody defines body for MarkNotifications for application/json ContentType.
 type MarkNotificationsJSONRequestBody = MarkNotification
+
+// SetEmailSettingsJSONRequestBody defines body for SetEmailSettings for application/json ContentType.
+type SetEmailSettingsJSONRequestBody = SetEmailSettings
 
 // MarkNotificationJSONRequestBody defines body for MarkNotification for application/json ContentType.
 type MarkNotificationJSONRequestBody = MarkNotification
@@ -11789,6 +11846,33 @@ type ClientInterface interface {
 	//
 	// Corresponds with DELETE /orgs/{org}/bots/{login}/tokens/{token_id} (the `RevokeBotToken` operationId).
 	RevokeBotToken(ctx context.Context, org OrgParam, login LoginParam, tokenId TokenIDParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetOrganizationEmail See what an org's notification emails say
+	//
+	// For the org's owners.
+	//
+	// Corresponds with GET /orgs/{org}/email (the `GetOrganizationEmail` operationId).
+	GetOrganizationEmail(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateOrganizationEmailWithBody Choose what an org's notification emails say
+	//
+	// A link only, which is the default, or the title and the text too.
+	// A confidential issue's mail is always only a link.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /orgs/{org}/email (the `UpdateOrganizationEmail` operationId).
+	UpdateOrganizationEmailWithBody(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateOrganizationEmail Choose what an org's notification emails say
+	//
+	// A link only, which is the default, or the title and the text too.
+	// A confidential issue's mail is always only a link.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /orgs/{org}/email (the `UpdateOrganizationEmail` operationId).
+	UpdateOrganizationEmail(ctx context.Context, org OrgParam, body UpdateOrganizationEmailJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetOrgGraphSettings Get an org's code graph settings
 	//
@@ -14487,6 +14571,31 @@ type ClientInterface interface {
 	// Corresponds with GET /user/notifications/count (the `CountNotifications` operationId).
 	CountNotifications(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetEmailSettings See which notifications are mailed to you
+	//
+	// Your address, and the reasons you chose.
+	//
+	// Corresponds with GET /user/notifications/email (the `GetEmailSettings` operationId).
+	GetEmailSettings(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetEmailSettingsWithBody Choose which notifications are mailed to you
+	//
+	// By why you got them. One you read within two minutes is not mailed.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /user/notifications/email (the `SetEmailSettings` operationId).
+	SetEmailSettingsWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetEmailSettings Choose which notifications are mailed to you
+	//
+	// By why you got them. One you read within two minutes is not mailed.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /user/notifications/email (the `SetEmailSettings` operationId).
+	SetEmailSettings(ctx context.Context, body SetEmailSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// MarkNotificationWithBody Mark a notification read or done
 	//
 	// Marks nothing (0) if something has happened since seen, or it isn't in your inbox.
@@ -17062,6 +17171,63 @@ func (c *Client) CreateBotToken(ctx context.Context, org OrgParam, login LoginPa
 // Corresponds with DELETE /orgs/{org}/bots/{login}/tokens/{token_id} (the `RevokeBotToken` operationId).
 func (c *Client) RevokeBotToken(ctx context.Context, org OrgParam, login LoginParam, tokenId TokenIDParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewRevokeBotTokenRequest(c.Server, org, login, tokenId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetOrganizationEmail See what an org's notification emails say
+//
+// For the org's owners.
+//
+// Corresponds with GET /orgs/{org}/email (the `GetOrganizationEmail` operationId).
+func (c *Client) GetOrganizationEmail(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetOrganizationEmailRequest(c.Server, org)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateOrganizationEmailWithBody Choose what an org's notification emails say
+//
+// A link only, which is the default, or the title and the text too.
+// A confidential issue's mail is always only a link.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /orgs/{org}/email (the `UpdateOrganizationEmail` operationId).
+func (c *Client) UpdateOrganizationEmailWithBody(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateOrganizationEmailRequestWithBody(c.Server, org, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateOrganizationEmail Choose what an org's notification emails say
+//
+// A link only, which is the default, or the title and the text too.
+// A confidential issue's mail is always only a link.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /orgs/{org}/email (the `UpdateOrganizationEmail` operationId).
+func (c *Client) UpdateOrganizationEmail(ctx context.Context, org OrgParam, body UpdateOrganizationEmailJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateOrganizationEmailRequest(c.Server, org, body)
 	if err != nil {
 		return nil, err
 	}
@@ -22739,6 +22905,61 @@ func (c *Client) CountNotifications(ctx context.Context, reqEditors ...RequestEd
 	return c.Client.Do(req)
 }
 
+// GetEmailSettings See which notifications are mailed to you
+//
+// Your address, and the reasons you chose.
+//
+// Corresponds with GET /user/notifications/email (the `GetEmailSettings` operationId).
+func (c *Client) GetEmailSettings(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetEmailSettingsRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetEmailSettingsWithBody Choose which notifications are mailed to you
+//
+// By why you got them. One you read within two minutes is not mailed.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /user/notifications/email (the `SetEmailSettings` operationId).
+func (c *Client) SetEmailSettingsWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetEmailSettingsRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetEmailSettings Choose which notifications are mailed to you
+//
+// By why you got them. One you read within two minutes is not mailed.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /user/notifications/email (the `SetEmailSettings` operationId).
+func (c *Client) SetEmailSettings(ctx context.Context, body SetEmailSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetEmailSettingsRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // MarkNotificationWithBody Mark a notification read or done
 //
 // Marks nothing (0) if something has happened since seen, or it isn't in your inbox.
@@ -28155,6 +28376,87 @@ func NewRevokeBotTokenRequest(server string, org OrgParam, login LoginParam, tok
 	if err != nil {
 		return nil, err
 	}
+
+	return req, nil
+}
+
+// NewGetOrganizationEmailRequest constructs an http.Request for the GetOrganizationEmail method
+func NewGetOrganizationEmailRequest(server string, org OrgParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/email"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUpdateOrganizationEmailRequest calls the generic UpdateOrganizationEmail builder with application/json body
+func NewUpdateOrganizationEmailRequest(server string, org OrgParam, body UpdateOrganizationEmailJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateOrganizationEmailRequestWithBody(server, org, "application/json", bodyReader)
+}
+
+// NewUpdateOrganizationEmailRequestWithBody constructs an http.Request for the UpdateOrganizationEmail method, with any body, and a specified content type
+func NewUpdateOrganizationEmailRequestWithBody(server string, org OrgParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/email"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -44183,6 +44485,73 @@ func NewCountNotificationsRequest(server string) (*http.Request, error) {
 	return req, nil
 }
 
+// NewGetEmailSettingsRequest constructs an http.Request for the GetEmailSettings method
+func NewGetEmailSettingsRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/user/notifications/email"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewSetEmailSettingsRequest calls the generic SetEmailSettings builder with application/json body
+func NewSetEmailSettingsRequest(server string, body SetEmailSettingsJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewSetEmailSettingsRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewSetEmailSettingsRequestWithBody constructs an http.Request for the SetEmailSettings method, with any body, and a specified content type
+func NewSetEmailSettingsRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/user/notifications/email"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewMarkNotificationRequest calls the generic MarkNotification builder with application/json body
 func NewMarkNotificationRequest(server string, notificationId openapi_types.UUID, body MarkNotificationJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -46105,6 +46474,35 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with DELETE /orgs/{org}/bots/{login}/tokens/{token_id} (the `RevokeBotToken` operationId).
 	RevokeBotTokenWithResponse(ctx context.Context, org OrgParam, login LoginParam, tokenId TokenIDParam, reqEditors ...RequestEditorFn) (*RevokeBotTokenResponse, error)
+
+	// GetOrganizationEmailWithResponse See what an org's notification emails say
+	//
+	// For the org's owners.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /orgs/{org}/email (the `GetOrganizationEmail` operationId).
+	GetOrganizationEmailWithResponse(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*GetOrganizationEmailResponse, error)
+
+	// UpdateOrganizationEmailWithBodyWithResponse Choose what an org's notification emails say
+	//
+	// A link only, which is the default, or the title and the text too.
+	// A confidential issue's mail is always only a link.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /orgs/{org}/email (the `UpdateOrganizationEmail` operationId).
+	UpdateOrganizationEmailWithBodyWithResponse(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateOrganizationEmailResponse, error)
+
+	// UpdateOrganizationEmailWithResponse Choose what an org's notification emails say
+	//
+	// A link only, which is the default, or the title and the text too.
+	// A confidential issue's mail is always only a link.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /orgs/{org}/email (the `UpdateOrganizationEmail` operationId).
+	UpdateOrganizationEmailWithResponse(ctx context.Context, org OrgParam, body UpdateOrganizationEmailJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateOrganizationEmailResponse, error)
 
 	// GetOrgGraphSettingsWithResponse Get an org's code graph settings
 	//
@@ -49132,6 +49530,33 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /user/notifications/count (the `CountNotifications` operationId).
 	CountNotificationsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*CountNotificationsResponse, error)
+
+	// GetEmailSettingsWithResponse See which notifications are mailed to you
+	//
+	// Your address, and the reasons you chose.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /user/notifications/email (the `GetEmailSettings` operationId).
+	GetEmailSettingsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetEmailSettingsResponse, error)
+
+	// SetEmailSettingsWithBodyWithResponse Choose which notifications are mailed to you
+	//
+	// By why you got them. One you read within two minutes is not mailed.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /user/notifications/email (the `SetEmailSettings` operationId).
+	SetEmailSettingsWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetEmailSettingsResponse, error)
+
+	// SetEmailSettingsWithResponse Choose which notifications are mailed to you
+	//
+	// By why you got them. One you read within two minutes is not mailed.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /user/notifications/email (the `SetEmailSettings` operationId).
+	SetEmailSettingsWithResponse(ctx context.Context, body SetEmailSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*SetEmailSettingsResponse, error)
 
 	// MarkNotificationWithBodyWithResponse Mark a notification read or done
 	//
@@ -55015,6 +55440,123 @@ func (r RevokeBotTokenResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r RevokeBotTokenResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetOrganizationEmailResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *OrgEmailSettings
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetOrganizationEmailResponse) GetJSON200() *OrgEmailSettings {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetOrganizationEmailResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetOrganizationEmailResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetOrganizationEmailResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetOrganizationEmailResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetOrganizationEmailResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetOrganizationEmailResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UpdateOrganizationEmailResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *OrgEmailSettings
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r UpdateOrganizationEmailResponse) GetJSON200() *OrgEmailSettings {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r UpdateOrganizationEmailResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r UpdateOrganizationEmailResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r UpdateOrganizationEmailResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r UpdateOrganizationEmailResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdateOrganizationEmailResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdateOrganizationEmailResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UpdateOrganizationEmailResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -69447,6 +69989,123 @@ func (r CountNotificationsResponse) ContentType() string {
 	return ""
 }
 
+type GetEmailSettingsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *EmailSettings
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *UnauthorizedResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetEmailSettingsResponse) GetJSON200() *EmailSettings {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r GetEmailSettingsResponse) GetApplicationproblemJSON401() *UnauthorizedResponse {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetEmailSettingsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetEmailSettingsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetEmailSettingsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetEmailSettingsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetEmailSettingsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type SetEmailSettingsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *EmailSettings
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *UnauthorizedResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SetEmailSettingsResponse) GetJSON200() *EmailSettings {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r SetEmailSettingsResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r SetEmailSettingsResponse) GetApplicationproblemJSON401() *UnauthorizedResponse {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r SetEmailSettingsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r SetEmailSettingsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SetEmailSettingsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SetEmailSettingsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SetEmailSettingsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type MarkNotificationResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -72219,6 +72878,53 @@ func (c *ClientWithResponses) RevokeBotTokenWithResponse(ctx context.Context, or
 		return nil, err
 	}
 	return ParseRevokeBotTokenResponse(rsp)
+}
+
+// GetOrganizationEmailWithResponse See what an org's notification emails say
+//
+// For the org's owners.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /orgs/{org}/email (the `GetOrganizationEmail` operationId).
+func (c *ClientWithResponses) GetOrganizationEmailWithResponse(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*GetOrganizationEmailResponse, error) {
+	rsp, err := c.GetOrganizationEmail(ctx, org, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetOrganizationEmailResponse(rsp)
+}
+
+// UpdateOrganizationEmailWithBodyWithResponse Choose what an org's notification emails say
+//
+// A link only, which is the default, or the title and the text too.
+// A confidential issue's mail is always only a link.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /orgs/{org}/email (the `UpdateOrganizationEmail` operationId).
+func (c *ClientWithResponses) UpdateOrganizationEmailWithBodyWithResponse(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateOrganizationEmailResponse, error) {
+	rsp, err := c.UpdateOrganizationEmailWithBody(ctx, org, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateOrganizationEmailResponse(rsp)
+}
+
+// UpdateOrganizationEmailWithResponse Choose what an org's notification emails say
+//
+// A link only, which is the default, or the title and the text too.
+// A confidential issue's mail is always only a link.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /orgs/{org}/email (the `UpdateOrganizationEmail` operationId).
+func (c *ClientWithResponses) UpdateOrganizationEmailWithResponse(ctx context.Context, org OrgParam, body UpdateOrganizationEmailJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateOrganizationEmailResponse, error) {
+	rsp, err := c.UpdateOrganizationEmail(ctx, org, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateOrganizationEmailResponse(rsp)
 }
 
 // GetOrgGraphSettingsWithResponse Get an org's code graph settings
@@ -77030,6 +77736,51 @@ func (c *ClientWithResponses) CountNotificationsWithResponse(ctx context.Context
 	return ParseCountNotificationsResponse(rsp)
 }
 
+// GetEmailSettingsWithResponse See which notifications are mailed to you
+//
+// Your address, and the reasons you chose.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /user/notifications/email (the `GetEmailSettings` operationId).
+func (c *ClientWithResponses) GetEmailSettingsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetEmailSettingsResponse, error) {
+	rsp, err := c.GetEmailSettings(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetEmailSettingsResponse(rsp)
+}
+
+// SetEmailSettingsWithBodyWithResponse Choose which notifications are mailed to you
+//
+// By why you got them. One you read within two minutes is not mailed.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /user/notifications/email (the `SetEmailSettings` operationId).
+func (c *ClientWithResponses) SetEmailSettingsWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetEmailSettingsResponse, error) {
+	rsp, err := c.SetEmailSettingsWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetEmailSettingsResponse(rsp)
+}
+
+// SetEmailSettingsWithResponse Choose which notifications are mailed to you
+//
+// By why you got them. One you read within two minutes is not mailed.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /user/notifications/email (the `SetEmailSettings` operationId).
+func (c *ClientWithResponses) SetEmailSettingsWithResponse(ctx context.Context, body SetEmailSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*SetEmailSettingsResponse, error) {
+	rsp, err := c.SetEmailSettings(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetEmailSettingsResponse(rsp)
+}
+
 // MarkNotificationWithBodyWithResponse Mark a notification read or done
 //
 // Marks nothing (0) if something has happened since seen, or it isn't in your inbox.
@@ -81643,6 +82394,93 @@ func ParseRevokeBotTokenResponse(rsp *http.Response) (*RevokeBotTokenResponse, e
 	switch {
 	case rsp.StatusCode == 204:
 		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetOrganizationEmailResponse parses an HTTP response from a GetOrganizationEmailWithResponse call
+func ParseGetOrganizationEmailResponse(rsp *http.Response) (*GetOrganizationEmailResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetOrganizationEmailResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest OrgEmailSettings
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUpdateOrganizationEmailResponse parses an HTTP response from a UpdateOrganizationEmailWithResponse call
+func ParseUpdateOrganizationEmailResponse(rsp *http.Response) (*UpdateOrganizationEmailResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdateOrganizationEmailResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest OrgEmailSettings
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundResponse
@@ -93405,6 +94243,93 @@ func ParseCountNotificationsResponse(rsp *http.Response) (*CountNotificationsRes
 			return nil, err
 		}
 		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest UnauthorizedResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetEmailSettingsResponse parses an HTTP response from a GetEmailSettingsWithResponse call
+func ParseGetEmailSettingsResponse(rsp *http.Response) (*GetEmailSettingsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetEmailSettingsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest EmailSettings
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest UnauthorizedResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSetEmailSettingsResponse parses an HTTP response from a SetEmailSettingsWithResponse call
+func ParseSetEmailSettingsResponse(rsp *http.Response) (*SetEmailSettingsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SetEmailSettingsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest EmailSettings
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedResponse
