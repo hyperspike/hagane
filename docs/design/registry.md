@@ -1,6 +1,6 @@
 # The OCI registry
 
-*Design, 2026-12-23. Nothing here is built. It refines architecture §4.8. Facts about other projects are from their source and documentation (distribution v3.1.5, Zot v2.1.24); nothing was run. R0 checks what matters.*
+*Design, 2026-12-23. Nothing here is built. It refines architecture §4.8. [The spike](../spikes/registry/README.md) (R0) ran it with real clients and distribution v3.1.5 on MinIO. Other facts about distribution, Zot (v2.1.24), GitLab and Harbor are from their source and documentation.*
 
 Images, Helm charts and anything else OCI, at `{host}/{owner}/{repo}[/{image}]`. Hagane decides who may do what and keeps the record; an existing registry keeps the bytes.
 
@@ -103,7 +103,7 @@ The answer is a JWT from Hagane's issuer (ES256): `aud` the registry, `sub` the 
 - **The token narrows, it never grants.** On each request the door looks up the credential and the permission again. A revoked token, a finished job or a removed member stops working at once, except for presigned URLs already given out (distribution's last 20 minutes).
 - So its lifetime matters little: **15 minutes**, always with `expires_in`. A token is checked when a request starts, so a long upload isn't cut off, and clients fetch a new one between requests.
 - A push does outlive its credential if that ends first: a job that times out while pushing leaves no tag.
-- **No refresh tokens, and no `POST`** (405) in v1. Docker and Podman use `POST` only once they've been given a refresh token; containerd falls back to `GET` on a 405, and ORAS should too (R0 checks). Clients then keep the Hagane credential itself, which can be scoped and expires.
+- **No refresh tokens, and no `POST`** (405) in v1. Docker and Podman use `POST` only once they've been given a refresh token; Docker, containerd and Helm try `POST` first and fall back to `GET` on a 405. Clients then keep the Hagane credential itself, which can be scoped and expires.
 
 - **IP allowlists and single sign-on** (00117) apply here too, for the token and again on every request. Postgres enforces them where permissions are worked out, so the door must run its checks in a transaction that sets `hagane.client_ip`, as the API and LFS do. A presigned URL already given out isn't covered: S3 serves it to any address.
 
@@ -121,7 +121,7 @@ Harbor uses one shared password here. A token per repo costs a signature, but a 
 **Pushing a manifest** is where a push becomes real:
 
 1. The door reads it (at most 4 MiB), checks its digest and media type, and checks the caller, the tag's rules (§4, §7) and the quota.
-2. It puts the manifest into distribution **by digest**, never by tag. distribution checks that the layers are there.
+2. It puts the manifest into distribution under a **private tag made from its digest** (`m-<digest>`), never the user's tag. distribution checks that the layers are there. The private tag is a safeguard: without it, distribution's own collector can delete every layer (§8).
 3. In one transaction: the manifest, its layers, the tag, the audit record and the event.
 4. The client gets its 201.
 
@@ -149,7 +149,7 @@ If the door dies between 2 and 3, distribution holds a manifest nobody can see, 
 
 **Quota.** `HAGANE_PACKAGE_QUOTA` a repo, 50 GiB by default, each layer counted once per repo. It's checked when an upload starts and again at the manifest.
 
-**Legal holds** refuse deletion. Deleting a manifest that an index still names is refused too.
+**Deleting an image** deletes what only it names: an index's manifest for each platform, and the referrers. Otherwise nothing is freed, since those still name the layers. Deleting a manifest that an index still names is refused. **Legal holds** refuse deletion.
 
 ```
 packages           id, repo_id, image ('' for the repo's own)            UNIQUE (repo_id, image)
@@ -166,6 +166,7 @@ Row security follows `repo.packages.read`, as for releases.
 
 **This is the design's weak point.** distribution collects garbage only while nothing is uploading, and by walking the whole bucket.
 
+- **Never without the private tags.** distribution's `garbage-collect -m` (delete untagged), run on a store with no tags, marks every image's layers for deletion. Operators are often told to use `-m`. With a private tag on each manifest it does no harm, and the door must never store a manifest without one.
 - **At first:** a deletion is immediate for users and for the quota, but the bytes stay. An operator can reclaim them in a window: the door answers uploads with 503 while pulls go on, and distribution's collector runs. In a large bucket that may take hours, so many installs won't.
 - **Later (R4):** Hagane collects while running, since Postgres knows which layers are used. A layer no manifest names, and untouched for a day, is deleted from the bucket. That ties us to distribution's layout in S3, and needs care where a push reuses a layer as it's being deleted. GitLab and Harbor both ended up here.
 
@@ -182,18 +183,14 @@ Whether R4 is urgent depends on how much CI pushes. Retention rules (R3) don't h
 
 | | What | Done when | Needs |
 |---|---|---|---|
-| **R0** | A spike: distribution behind a stub that rewrites names | docker, podman, containerd, helm, oras and cosign push and pull through it, on MinIO; the list below is answered | |
+| **R0** | A spike: distribution behind a stub that rewrites names | **Done**, [results](../spikes/registry/README.md) | |
 | **R1** | Permissions, tokens, the door, Postgres records, quota, audit and events, `packages:` in workflows. Agents can't push yet | A job pushes an image; a kubelet pulls it; a rename keeps it; a revoked token stops at the next request | R0; the LFS credential code split so both use it |
 | **R2** | Pages and API, provenance, deletion, immutable tags, agents' pushes and promotion | An agent's image reaches `v1.2.0` only by approval, with its run shown | R1 |
 | **R3** | Retention rules, the collection window | Old untagged images go by themselves | R2 |
 | **R4** | Collecting while running | Bytes are freed with pushes going on, under a race test | R3 |
 | **Later** | Signed attestations, `on: registry_package`, pull-through caching, other package formats over the same door | | |
 
-**R0 must answer:**
-- Does cosign v3 use the door's referrers API, and store what it needs?
-- Do all the clients cope with a 405 on `POST`, rewritten `Location`s, and a redirect to S3?
-- Does distribution serve manifests well when none has a tag?
-- What does the second hop cost a large push?
+**Still to check in R1:** real S3, TLS, BuildKit's own push, and killing the door in the middle of a push.
 
 **Tests that matter most:**
 - A repo that takes a renamed or deleted repo's name sees none of its images.
@@ -201,6 +198,7 @@ Whether R4 is urgent depends on how much CI pushes. Retention rules (R3) don't h
 - A mount the caller may not make looks the same as one of a layer that doesn't exist.
 - A fork's job, a read-only job and an agent can't move a tag.
 - A token fetched from an allowed address is refused from one that isn't.
+- `garbage-collect -m` on the bucket leaves every recorded image pullable.
 - Killing the door at each step of a push never leaves a tag without a manifest, or a push without an audit record.
 
 ## 11. Decided (Dan, 2026-12-23)
