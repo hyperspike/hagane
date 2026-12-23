@@ -28,6 +28,12 @@ Repository:
       description: >-
         Where to clone it over HTTPS, with an API token, a git token (createGitToken) or an Actions job's token as the
         password. Absent when this Hagane doesn't serve git.
+    package_name:
+      type: string
+      example: hagane.example/acme/widgets
+      description: >-
+        What its container images' names start with. Absent when this Hagane has no registry, or when the repo or its owner has a name
+        that images can't have.
     ssh_url:
       type: string
       example: ssh://git@hagane.example:2222/acme/widgets.git

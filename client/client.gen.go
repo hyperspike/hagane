@@ -7931,6 +7931,144 @@ type OwnerRef struct {
 // OwnerRefKind defines model for OwnerRef.Kind.
 type OwnerRefKind string
 
+// Package defines model for Package.
+type Package struct {
+	// Image Its name below the repo's; empty for the repo's own.
+	Image        string  `json:"image"`
+	LatestDigest *string `json:"latest_digest,omitempty"`
+
+	// LatestTag The tag moved last.
+	LatestTag *string `json:"latest_tag,omitempty"`
+
+	// Name Where clients find it: {host}/{owner}/{repo}[/{image}].
+	Name      string    `json:"name"`
+	Owner     string    `json:"owner"`
+	Repo      string    `json:"repo"`
+	TagCount  int       `json:"tag_count"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+// PackagePage defines model for PackagePage.
+type PackagePage struct {
+	Items      []Package `json:"items"`
+	NextCursor *string   `json:"next_cursor"`
+}
+
+// PackagePlatform defines model for PackagePlatform.
+type PackagePlatform struct {
+	Digest string `json:"digest"`
+
+	// Platform Such as linux/arm64/v8; empty for one that isn't a platform's, such as an attestation.
+	Platform string `json:"platform"`
+}
+
+// PackageReferrer defines model for PackageReferrer.
+type PackageReferrer struct {
+	ArtifactType string `json:"artifact_type"`
+	Digest       string `json:"digest"`
+}
+
+// PackageRun defines model for PackageRun.
+type PackageRun struct {
+	CommitId string `json:"commit_id"`
+	Number   int64  `json:"number"`
+	Workflow string `json:"workflow"`
+}
+
+// PackageSettings defines model for PackageSettings.
+type PackageSettings struct {
+	// ImmutableTags Patterns of tags that can be made but not moved: * is any characters, ? is one.
+	ImmutableTags []string `json:"immutable_tags"`
+
+	// Quota The bytes they may take; 0 without a registry.
+	Quota int64 `json:"quota"`
+
+	// Used The bytes the repo's packages take.
+	Used int64 `json:"used"`
+}
+
+// PackageTag defines model for PackageTag.
+type PackageTag struct {
+	Digest string `json:"digest"`
+
+	// Immutable It can't be moved.
+	Immutable bool          `json:"immutable"`
+	MovedAt   time.Time     `json:"moved_at"`
+	MovedBy   *PrincipalRef `json:"moved_by,omitempty"`
+	Name      string        `json:"name"`
+}
+
+// PackageTagPage defines model for PackageTagPage.
+type PackageTagPage struct {
+	Items      []PackageTag `json:"items"`
+	NextCursor *string      `json:"next_cursor"`
+}
+
+// PackageVersion defines model for PackageVersion.
+type PackageVersion struct {
+	// Annotations What whoever built it says about it. Nothing here is checked.
+	Annotations map[string]string `json:"annotations"`
+
+	// ArtifactType What it is, as it says: its artifactType, or its config's media type.
+	ArtifactType string    `json:"artifact_type"`
+	CreatedAt    time.Time `json:"created_at"`
+	Digest       string    `json:"digest"`
+	MediaType    string    `json:"media_type"`
+
+	// OnBehalfOf Whom the agent that pushed it works for.
+	OnBehalfOf *PrincipalRef `json:"on_behalf_of,omitempty"`
+
+	// PushedBy Who pushed it first, as the server saw it.
+	PushedBy *PrincipalRef `json:"pushed_by,omitempty"`
+
+	// Run The workflow run that pushed it, as the server saw it. It says where it came from, not what's in it.
+	Run *PackageRun `json:"run,omitempty"`
+
+	// Size The bytes of its layers, all platforms' together, each once.
+	Size int64    `json:"size"`
+	Tags []string `json:"tags"`
+}
+
+// PackageVersionDetail defines model for PackageVersionDetail.
+type PackageVersionDetail struct {
+	// Annotations What whoever built it says about it. Nothing here is checked.
+	Annotations map[string]string `json:"annotations"`
+
+	// ArtifactType What it is, as it says: its artifactType, or its config's media type.
+	ArtifactType string    `json:"artifact_type"`
+	CreatedAt    time.Time `json:"created_at"`
+	Digest       string    `json:"digest"`
+	MediaType    string    `json:"media_type"`
+
+	// OnBehalfOf Whom the agent that pushed it works for.
+	OnBehalfOf *PrincipalRef `json:"on_behalf_of,omitempty"`
+
+	// Platforms An index's manifests.
+	Platforms []PackagePlatform `json:"platforms"`
+
+	// PushedBy Who pushed it first, as the server saw it.
+	PushedBy *PrincipalRef `json:"pushed_by,omitempty"`
+
+	// Referrers The first 100.
+	Referrers []PackageReferrer `json:"referrers"`
+
+	// Run The workflow run that pushed it, as the server saw it. It says where it came from, not what's in it.
+	Run *PackageRun `json:"run,omitempty"`
+
+	// Size The bytes of its layers, all platforms' together, each once.
+	Size int64 `json:"size"`
+
+	// Subject The version it refers to.
+	Subject *string  `json:"subject,omitempty"`
+	Tags    []string `json:"tags"`
+}
+
+// PackageVersionPage defines model for PackageVersionPage.
+type PackageVersionPage struct {
+	Items      []PackageVersion `json:"items"`
+	NextCursor *string          `json:"next_cursor"`
+}
+
 // PatternCondition Globs: * matches within one path segment, ** across them, ? one
 // character. For refs, ~DEFAULT_BRANCH is the repo's default branch; ~ALL
 // matches everything. Ref patterns match the branch or tag name, without
@@ -8629,6 +8767,11 @@ type Repository struct {
 	ObjectFormat RepositoryObjectFormat `json:"object_format"`
 	Owner        OwnerRef               `json:"owner"`
 
+	// PackageName What its container images' names start with. Absent when this Hagane has no registry, or when the repo or its owner has a name that images can't have.
+	//
+	// Example: hagane.example/acme/widgets
+	PackageName *string `json:"package_name,omitempty"`
+
 	// SshUrl Where to clone it over SSH, with one of your SSH keys (addSSHKey) or a deploy key. Absent when this Hagane has no SSH address set.
 	//
 	// Example: ssh://git@hagane.example:2222/acme/widgets.git
@@ -9122,6 +9265,17 @@ type SetOrgMember struct {
 type SetOrgSSO struct {
 	// IdentityProvider A provider of the enterprise; "" lifts the requirement.
 	IdentityProvider string `json:"identity_provider"`
+}
+
+// SetPackageSettings defines model for SetPackageSettings.
+type SetPackageSettings struct {
+	ImmutableTags []string `json:"immutable_tags"`
+}
+
+// SetPackageTag defines model for SetPackageTag.
+type SetPackageTag struct {
+	// Digest A version the package has.
+	Digest string `json:"digest"`
 }
 
 // SetTeamMember defines model for SetTeamMember.
@@ -10354,6 +10508,9 @@ type OrgParam = string
 // OwnerParam defines model for OwnerParam.
 type OwnerParam = string
 
+// PackageImageParam defines model for PackageImageParam.
+type PackageImageParam = string
+
 // PropertyParam defines model for PropertyParam.
 type PropertyParam = string
 
@@ -10694,6 +10851,13 @@ type ListImportsParams struct {
 
 // ListOrgMembersParams defines parameters for ListOrgMembers.
 type ListOrgMembersParams struct {
+	// Cursor Opaque cursor from a previous page's `next_cursor`.
+	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// ListOrgPackagesParams defines parameters for ListOrgPackages.
+type ListOrgPackagesParams struct {
 	// Cursor Opaque cursor from a previous page's `next_cursor`.
 	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
 	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
@@ -11734,6 +11898,81 @@ type ListMilestonesParams struct {
 // ListMilestonesParamsState defines parameters for ListMilestones.
 type ListMilestonesParamsState string
 
+// DeletePackageParams defines parameters for DeletePackage.
+type DeletePackageParams struct {
+	// Image The package's name below the repo's, such as api for acme/widgets/api. Without it, the repo's own.
+	Image *PackageImageParam `form:"image,omitempty" json:"image,omitempty"`
+
+	// ApprovalId For agents, the approved Approval that unlocks this call.
+	ApprovalId *ApprovalHeaderParam `json:"Approval-Id,omitempty"`
+}
+
+// ListPackagesParams defines parameters for ListPackages.
+type ListPackagesParams struct {
+	// Cursor Opaque cursor from a previous page's `next_cursor`.
+	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// SetPackageSettingsParams defines parameters for SetPackageSettings.
+type SetPackageSettingsParams struct {
+	// ApprovalId For agents, the approved Approval that unlocks this call.
+	ApprovalId *ApprovalHeaderParam `json:"Approval-Id,omitempty"`
+}
+
+// ListPackageTagsParams defines parameters for ListPackageTags.
+type ListPackageTagsParams struct {
+	// Image The package's name below the repo's, such as api for acme/widgets/api. Without it, the repo's own.
+	Image *PackageImageParam `form:"image,omitempty" json:"image,omitempty"`
+
+	// Cursor Opaque cursor from a previous page's `next_cursor`.
+	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// DeletePackageTagParams defines parameters for DeletePackageTag.
+type DeletePackageTagParams struct {
+	// Image The package's name below the repo's, such as api for acme/widgets/api. Without it, the repo's own.
+	Image *PackageImageParam `form:"image,omitempty" json:"image,omitempty"`
+
+	// ApprovalId For agents, the approved Approval that unlocks this call.
+	ApprovalId *ApprovalHeaderParam `json:"Approval-Id,omitempty"`
+}
+
+// SetPackageTagParams defines parameters for SetPackageTag.
+type SetPackageTagParams struct {
+	// Image The package's name below the repo's, such as api for acme/widgets/api. Without it, the repo's own.
+	Image *PackageImageParam `form:"image,omitempty" json:"image,omitempty"`
+
+	// ApprovalId For agents, the approved Approval that unlocks this call.
+	ApprovalId *ApprovalHeaderParam `json:"Approval-Id,omitempty"`
+}
+
+// ListPackageVersionsParams defines parameters for ListPackageVersions.
+type ListPackageVersionsParams struct {
+	// Image The package's name below the repo's, such as api for acme/widgets/api. Without it, the repo's own.
+	Image *PackageImageParam `form:"image,omitempty" json:"image,omitempty"`
+
+	// Cursor Opaque cursor from a previous page's `next_cursor`.
+	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// DeletePackageVersionParams defines parameters for DeletePackageVersion.
+type DeletePackageVersionParams struct {
+	// Image The package's name below the repo's, such as api for acme/widgets/api. Without it, the repo's own.
+	Image *PackageImageParam `form:"image,omitempty" json:"image,omitempty"`
+
+	// ApprovalId For agents, the approved Approval that unlocks this call.
+	ApprovalId *ApprovalHeaderParam `json:"Approval-Id,omitempty"`
+}
+
+// GetPackageVersionParams defines parameters for GetPackageVersion.
+type GetPackageVersionParams struct {
+	// Image The package's name below the repo's, such as api for acme/widgets/api. Without it, the repo's own.
+	Image *PackageImageParam `form:"image,omitempty" json:"image,omitempty"`
+}
+
 // ListPullsParams defines parameters for ListPulls.
 type ListPullsParams struct {
 	State *ListPullsParamsState `form:"state,omitempty" json:"state,omitempty"`
@@ -12425,6 +12664,12 @@ type CreateMilestoneJSONRequestBody = CreateMilestone
 
 // UpdateMilestoneJSONRequestBody defines body for UpdateMilestone for application/json ContentType.
 type UpdateMilestoneJSONRequestBody = UpdateMilestone
+
+// SetPackageSettingsJSONRequestBody defines body for SetPackageSettings for application/json ContentType.
+type SetPackageSettingsJSONRequestBody = SetPackageSettings
+
+// SetPackageTagJSONRequestBody defines body for SetPackageTag for application/json ContentType.
+type SetPackageTagJSONRequestBody = SetPackageTag
 
 // ReplacePropertiesJSONRequestBody defines body for ReplaceProperties for application/json ContentType.
 type ReplacePropertiesJSONRequestBody = Properties
@@ -14366,6 +14611,15 @@ type ClientInterface interface {
 	// Corresponds with PUT /orgs/{org}/members/{login} (the `SetOrgMember` operationId).
 	SetOrgMember(ctx context.Context, org OrgParam, login LoginParam, body SetOrgMemberJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ListOrgPackages List an org's packages
+	//
+	// Those of the repos whose packages the caller may read, the last changed first. A token
+	// needs `packages:read` and a scope that lists the org's repos, such as
+	// `repo:read`; without `packages:read` the list is empty.
+	//
+	// Corresponds with GET /orgs/{org}/packages (the `ListOrgPackages` operationId).
+	ListOrgPackages(ctx context.Context, org OrgParam, params *ListOrgPackagesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListOrgRepositories List an org's repositories visible to the caller
 	//
 	// Corresponds with GET /orgs/{org}/repos (the `ListOrgRepositories` operationId).
@@ -16258,6 +16512,95 @@ type ClientInterface interface {
 	//
 	// Corresponds with PATCH /repos/{owner}/{repo}/milestones/{milestone_id} (the `UpdateMilestone` operationId).
 	UpdateMilestone(ctx context.Context, owner OwnerParam, repo RepoParam, milestoneId MilestoneIDParam, body UpdateMilestoneJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeletePackage Delete a package
+	//
+	// With all its versions and tags. 409 held while a legal hold covers the repo.
+	//
+	// Corresponds with DELETE /repos/{owner}/{repo}/packages (the `DeletePackage` operationId).
+	DeletePackage(ctx context.Context, owner OwnerParam, repo RepoParam, params *DeletePackageParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListPackages List a repo's packages
+	//
+	// Container images, Helm charts and other OCI artifacts, the last changed first.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/packages (the `ListPackages` operationId).
+	ListPackages(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListPackagesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetPackageSettings Get a repo's package settings
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/packages/settings (the `GetPackageSettings` operationId).
+	GetPackageSettings(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetPackageSettingsWithBody Change a repo's package settings
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/packages/settings (the `SetPackageSettings` operationId).
+	SetPackageSettingsWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, params *SetPackageSettingsParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetPackageSettings Change a repo's package settings
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/packages/settings (the `SetPackageSettings` operationId).
+	SetPackageSettings(ctx context.Context, owner OwnerParam, repo RepoParam, params *SetPackageSettingsParams, body SetPackageSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListPackageTags List a package's tags
+	//
+	// The last moved first.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/packages/tags (the `ListPackageTags` operationId).
+	ListPackageTags(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListPackageTagsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeletePackageTag Delete a tag
+	//
+	// The version it names stays. 409 held while a legal hold covers the repo.
+	//
+	// Corresponds with DELETE /repos/{owner}/{repo}/packages/tags/{tag} (the `DeletePackageTag` operationId).
+	DeletePackageTag(ctx context.Context, owner OwnerParam, repo RepoParam, tag string, params *DeletePackageTagParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetPackageTagWithBody Point a tag at a version
+	//
+	// Makes or moves a tag, without a push. It's how an agent's image gets a real tag: agents push only by digest or to `agent-*` tags, and this waits for a
+	// person's approval. An agent's workflow run can't wait, so it's refused other tags. 409 immutable when the tag may not move.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/packages/tags/{tag} (the `SetPackageTag` operationId).
+	SetPackageTagWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, tag string, params *SetPackageTagParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetPackageTag Point a tag at a version
+	//
+	// Makes or moves a tag, without a push. It's how an agent's image gets a real tag: agents push only by digest or to `agent-*` tags, and this waits for a
+	// person's approval. An agent's workflow run can't wait, so it's refused other tags. 409 immutable when the tag may not move.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/packages/tags/{tag} (the `SetPackageTag` operationId).
+	SetPackageTag(ctx context.Context, owner OwnerParam, repo RepoParam, tag string, params *SetPackageTagParams, body SetPackageTagJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListPackageVersions List a package's versions
+	//
+	// What was pushed, the newest first. An image's platforms, and signatures and the like, are their version's (getPackageVersion).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/packages/versions (the `ListPackageVersions` operationId).
+	ListPackageVersions(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListPackageVersionsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeletePackageVersion Delete a package's version
+	//
+	// With its tags, its platforms and what refers to it, but for those that have a tag of their own or that another version names. 409 in_index when an index names it,
+	// 409 held while a legal hold covers the repo.
+	//
+	// Corresponds with DELETE /repos/{owner}/{repo}/packages/versions/{digest} (the `DeletePackageVersion` operationId).
+	DeletePackageVersion(ctx context.Context, owner OwnerParam, repo RepoParam, digest string, params *DeletePackageVersionParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetPackageVersion Get a package's version
+	//
+	// With its platforms, and what refers to it: signatures, SBOMs, attestations.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/packages/versions/{digest} (the `GetPackageVersion` operationId).
+	GetPackageVersion(ctx context.Context, owner OwnerParam, repo RepoParam, digest string, params *GetPackageVersionParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetProperties Get a repository's custom properties
 	//
@@ -21079,6 +21422,25 @@ func (c *Client) SetOrgMember(ctx context.Context, org OrgParam, login LoginPara
 	return c.Client.Do(req)
 }
 
+// ListOrgPackages List an org's packages
+//
+// Those of the repos whose packages the caller may read, the last changed first. A token
+// needs `packages:read` and a scope that lists the org's repos, such as
+// `repo:read`; without `packages:read` the list is empty.
+//
+// Corresponds with GET /orgs/{org}/packages (the `ListOrgPackages` operationId).
+func (c *Client) ListOrgPackages(ctx context.Context, org OrgParam, params *ListOrgPackagesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListOrgPackagesRequest(c.Server, org, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // ListOrgRepositories List an org's repositories visible to the caller
 //
 // Corresponds with GET /orgs/{org}/repos (the `ListOrgRepositories` operationId).
@@ -25132,6 +25494,215 @@ func (c *Client) UpdateMilestoneWithBody(ctx context.Context, owner OwnerParam, 
 // Corresponds with PATCH /repos/{owner}/{repo}/milestones/{milestone_id} (the `UpdateMilestone` operationId).
 func (c *Client) UpdateMilestone(ctx context.Context, owner OwnerParam, repo RepoParam, milestoneId MilestoneIDParam, body UpdateMilestoneJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewUpdateMilestoneRequest(c.Server, owner, repo, milestoneId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeletePackage Delete a package
+//
+// With all its versions and tags. 409 held while a legal hold covers the repo.
+//
+// Corresponds with DELETE /repos/{owner}/{repo}/packages (the `DeletePackage` operationId).
+func (c *Client) DeletePackage(ctx context.Context, owner OwnerParam, repo RepoParam, params *DeletePackageParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeletePackageRequest(c.Server, owner, repo, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListPackages List a repo's packages
+//
+// Container images, Helm charts and other OCI artifacts, the last changed first.
+//
+// Corresponds with GET /repos/{owner}/{repo}/packages (the `ListPackages` operationId).
+func (c *Client) ListPackages(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListPackagesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListPackagesRequest(c.Server, owner, repo, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetPackageSettings Get a repo's package settings
+//
+// Corresponds with GET /repos/{owner}/{repo}/packages/settings (the `GetPackageSettings` operationId).
+func (c *Client) GetPackageSettings(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetPackageSettingsRequest(c.Server, owner, repo)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetPackageSettingsWithBody Change a repo's package settings
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /repos/{owner}/{repo}/packages/settings (the `SetPackageSettings` operationId).
+func (c *Client) SetPackageSettingsWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, params *SetPackageSettingsParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetPackageSettingsRequestWithBody(c.Server, owner, repo, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetPackageSettings Change a repo's package settings
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /repos/{owner}/{repo}/packages/settings (the `SetPackageSettings` operationId).
+func (c *Client) SetPackageSettings(ctx context.Context, owner OwnerParam, repo RepoParam, params *SetPackageSettingsParams, body SetPackageSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetPackageSettingsRequest(c.Server, owner, repo, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListPackageTags List a package's tags
+//
+// The last moved first.
+//
+// Corresponds with GET /repos/{owner}/{repo}/packages/tags (the `ListPackageTags` operationId).
+func (c *Client) ListPackageTags(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListPackageTagsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListPackageTagsRequest(c.Server, owner, repo, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeletePackageTag Delete a tag
+//
+// The version it names stays. 409 held while a legal hold covers the repo.
+//
+// Corresponds with DELETE /repos/{owner}/{repo}/packages/tags/{tag} (the `DeletePackageTag` operationId).
+func (c *Client) DeletePackageTag(ctx context.Context, owner OwnerParam, repo RepoParam, tag string, params *DeletePackageTagParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeletePackageTagRequest(c.Server, owner, repo, tag, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetPackageTagWithBody Point a tag at a version
+//
+// Makes or moves a tag, without a push. It's how an agent's image gets a real tag: agents push only by digest or to `agent-*` tags, and this waits for a
+// person's approval. An agent's workflow run can't wait, so it's refused other tags. 409 immutable when the tag may not move.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /repos/{owner}/{repo}/packages/tags/{tag} (the `SetPackageTag` operationId).
+func (c *Client) SetPackageTagWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, tag string, params *SetPackageTagParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetPackageTagRequestWithBody(c.Server, owner, repo, tag, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetPackageTag Point a tag at a version
+//
+// Makes or moves a tag, without a push. It's how an agent's image gets a real tag: agents push only by digest or to `agent-*` tags, and this waits for a
+// person's approval. An agent's workflow run can't wait, so it's refused other tags. 409 immutable when the tag may not move.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /repos/{owner}/{repo}/packages/tags/{tag} (the `SetPackageTag` operationId).
+func (c *Client) SetPackageTag(ctx context.Context, owner OwnerParam, repo RepoParam, tag string, params *SetPackageTagParams, body SetPackageTagJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetPackageTagRequest(c.Server, owner, repo, tag, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListPackageVersions List a package's versions
+//
+// What was pushed, the newest first. An image's platforms, and signatures and the like, are their version's (getPackageVersion).
+//
+// Corresponds with GET /repos/{owner}/{repo}/packages/versions (the `ListPackageVersions` operationId).
+func (c *Client) ListPackageVersions(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListPackageVersionsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListPackageVersionsRequest(c.Server, owner, repo, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeletePackageVersion Delete a package's version
+//
+// With its tags, its platforms and what refers to it, but for those that have a tag of their own or that another version names. 409 in_index when an index names it,
+// 409 held while a legal hold covers the repo.
+//
+// Corresponds with DELETE /repos/{owner}/{repo}/packages/versions/{digest} (the `DeletePackageVersion` operationId).
+func (c *Client) DeletePackageVersion(ctx context.Context, owner OwnerParam, repo RepoParam, digest string, params *DeletePackageVersionParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeletePackageVersionRequest(c.Server, owner, repo, digest, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetPackageVersion Get a package's version
+//
+// With its platforms, and what refers to it: signatures, SBOMs, attestations.
+//
+// Corresponds with GET /repos/{owner}/{repo}/packages/versions/{digest} (the `GetPackageVersion` operationId).
+func (c *Client) GetPackageVersion(ctx context.Context, owner OwnerParam, repo RepoParam, digest string, params *GetPackageVersionParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetPackageVersionRequest(c.Server, owner, repo, digest, params)
 	if err != nil {
 		return nil, err
 	}
@@ -34966,6 +35537,79 @@ func NewSetOrgMemberRequestWithBody(server string, org OrgParam, login LoginPara
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewListOrgPackagesRequest constructs an http.Request for the ListOrgPackages method
+func NewListOrgPackagesRequest(server string, org OrgParam, params *ListOrgPackagesParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/packages"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
 
 	return req, nil
 }
@@ -47411,6 +48055,821 @@ func NewUpdateMilestoneRequestWithBody(server string, owner OwnerParam, repo Rep
 	return req, nil
 }
 
+// NewDeletePackageRequest constructs an http.Request for the DeletePackage method
+func NewDeletePackageRequest(server string, owner OwnerParam, repo RepoParam, params *DeletePackageParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/packages"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Image != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "image", *params.Image, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.ApprovalId != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Approval-Id", *params.ApprovalId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: "uuid"})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Approval-Id", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewListPackagesRequest constructs an http.Request for the ListPackages method
+func NewListPackagesRequest(server string, owner OwnerParam, repo RepoParam, params *ListPackagesParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/packages"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetPackageSettingsRequest constructs an http.Request for the GetPackageSettings method
+func NewGetPackageSettingsRequest(server string, owner OwnerParam, repo RepoParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/packages/settings"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewSetPackageSettingsRequest calls the generic SetPackageSettings builder with application/json body
+func NewSetPackageSettingsRequest(server string, owner OwnerParam, repo RepoParam, params *SetPackageSettingsParams, body SetPackageSettingsJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewSetPackageSettingsRequestWithBody(server, owner, repo, params, "application/json", bodyReader)
+}
+
+// NewSetPackageSettingsRequestWithBody constructs an http.Request for the SetPackageSettings method, with any body, and a specified content type
+func NewSetPackageSettingsRequestWithBody(server string, owner OwnerParam, repo RepoParam, params *SetPackageSettingsParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/packages/settings"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		if params.ApprovalId != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Approval-Id", *params.ApprovalId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: "uuid"})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Approval-Id", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewListPackageTagsRequest constructs an http.Request for the ListPackageTags method
+func NewListPackageTagsRequest(server string, owner OwnerParam, repo RepoParam, params *ListPackageTagsParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/packages/tags"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Image != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "image", *params.Image, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewDeletePackageTagRequest constructs an http.Request for the DeletePackageTag method
+func NewDeletePackageTagRequest(server string, owner OwnerParam, repo RepoParam, tag string, params *DeletePackageTagParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "tag", tag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/packages/tags/" + pathParam2
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Image != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "image", *params.Image, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.ApprovalId != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Approval-Id", *params.ApprovalId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: "uuid"})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Approval-Id", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewSetPackageTagRequest calls the generic SetPackageTag builder with application/json body
+func NewSetPackageTagRequest(server string, owner OwnerParam, repo RepoParam, tag string, params *SetPackageTagParams, body SetPackageTagJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewSetPackageTagRequestWithBody(server, owner, repo, tag, params, "application/json", bodyReader)
+}
+
+// NewSetPackageTagRequestWithBody constructs an http.Request for the SetPackageTag method, with any body, and a specified content type
+func NewSetPackageTagRequestWithBody(server string, owner OwnerParam, repo RepoParam, tag string, params *SetPackageTagParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "tag", tag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/packages/tags/" + pathParam2
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Image != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "image", *params.Image, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		if params.ApprovalId != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Approval-Id", *params.ApprovalId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: "uuid"})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Approval-Id", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewListPackageVersionsRequest constructs an http.Request for the ListPackageVersions method
+func NewListPackageVersionsRequest(server string, owner OwnerParam, repo RepoParam, params *ListPackageVersionsParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/packages/versions"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Image != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "image", *params.Image, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewDeletePackageVersionRequest constructs an http.Request for the DeletePackageVersion method
+func NewDeletePackageVersionRequest(server string, owner OwnerParam, repo RepoParam, digest string, params *DeletePackageVersionParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "digest", digest, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/packages/versions/" + pathParam2
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Image != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "image", *params.Image, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.ApprovalId != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Approval-Id", *params.ApprovalId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: "uuid"})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Approval-Id", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewGetPackageVersionRequest constructs an http.Request for the GetPackageVersion method
+func NewGetPackageVersionRequest(server string, owner OwnerParam, repo RepoParam, digest string, params *GetPackageVersionParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "digest", digest, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/packages/versions/" + pathParam2
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Image != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "image", *params.Image, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewGetPropertiesRequest constructs an http.Request for the GetProperties method
 func NewGetPropertiesRequest(server string, owner OwnerParam, repo RepoParam) (*http.Request, error) {
 	var err error
@@ -55409,6 +56868,17 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with PUT /orgs/{org}/members/{login} (the `SetOrgMember` operationId).
 	SetOrgMemberWithResponse(ctx context.Context, org OrgParam, login LoginParam, body SetOrgMemberJSONRequestBody, reqEditors ...RequestEditorFn) (*SetOrgMemberResponse, error)
 
+	// ListOrgPackagesWithResponse List an org's packages
+	//
+	// Those of the repos whose packages the caller may read, the last changed first. A token
+	// needs `packages:read` and a scope that lists the org's repos, such as
+	// `repo:read`; without `packages:read` the list is empty.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /orgs/{org}/packages (the `ListOrgPackages` operationId).
+	ListOrgPackagesWithResponse(ctx context.Context, org OrgParam, params *ListOrgPackagesParams, reqEditors ...RequestEditorFn) (*ListOrgPackagesResponse, error)
+
 	// ListOrgRepositoriesWithResponse List an org's repositories visible to the caller
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -57553,6 +59023,111 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with PATCH /repos/{owner}/{repo}/milestones/{milestone_id} (the `UpdateMilestone` operationId).
 	UpdateMilestoneWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, milestoneId MilestoneIDParam, body UpdateMilestoneJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateMilestoneResponse, error)
+
+	// DeletePackageWithResponse Delete a package
+	//
+	// With all its versions and tags. 409 held while a legal hold covers the repo.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /repos/{owner}/{repo}/packages (the `DeletePackage` operationId).
+	DeletePackageWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *DeletePackageParams, reqEditors ...RequestEditorFn) (*DeletePackageResponse, error)
+
+	// ListPackagesWithResponse List a repo's packages
+	//
+	// Container images, Helm charts and other OCI artifacts, the last changed first.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/packages (the `ListPackages` operationId).
+	ListPackagesWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListPackagesParams, reqEditors ...RequestEditorFn) (*ListPackagesResponse, error)
+
+	// GetPackageSettingsWithResponse Get a repo's package settings
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/packages/settings (the `GetPackageSettings` operationId).
+	GetPackageSettingsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*GetPackageSettingsResponse, error)
+
+	// SetPackageSettingsWithBodyWithResponse Change a repo's package settings
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/packages/settings (the `SetPackageSettings` operationId).
+	SetPackageSettingsWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *SetPackageSettingsParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetPackageSettingsResponse, error)
+
+	// SetPackageSettingsWithResponse Change a repo's package settings
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/packages/settings (the `SetPackageSettings` operationId).
+	SetPackageSettingsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *SetPackageSettingsParams, body SetPackageSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*SetPackageSettingsResponse, error)
+
+	// ListPackageTagsWithResponse List a package's tags
+	//
+	// The last moved first.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/packages/tags (the `ListPackageTags` operationId).
+	ListPackageTagsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListPackageTagsParams, reqEditors ...RequestEditorFn) (*ListPackageTagsResponse, error)
+
+	// DeletePackageTagWithResponse Delete a tag
+	//
+	// The version it names stays. 409 held while a legal hold covers the repo.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /repos/{owner}/{repo}/packages/tags/{tag} (the `DeletePackageTag` operationId).
+	DeletePackageTagWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, tag string, params *DeletePackageTagParams, reqEditors ...RequestEditorFn) (*DeletePackageTagResponse, error)
+
+	// SetPackageTagWithBodyWithResponse Point a tag at a version
+	//
+	// Makes or moves a tag, without a push. It's how an agent's image gets a real tag: agents push only by digest or to `agent-*` tags, and this waits for a
+	// person's approval. An agent's workflow run can't wait, so it's refused other tags. 409 immutable when the tag may not move.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/packages/tags/{tag} (the `SetPackageTag` operationId).
+	SetPackageTagWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, tag string, params *SetPackageTagParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetPackageTagResponse, error)
+
+	// SetPackageTagWithResponse Point a tag at a version
+	//
+	// Makes or moves a tag, without a push. It's how an agent's image gets a real tag: agents push only by digest or to `agent-*` tags, and this waits for a
+	// person's approval. An agent's workflow run can't wait, so it's refused other tags. 409 immutable when the tag may not move.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/packages/tags/{tag} (the `SetPackageTag` operationId).
+	SetPackageTagWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, tag string, params *SetPackageTagParams, body SetPackageTagJSONRequestBody, reqEditors ...RequestEditorFn) (*SetPackageTagResponse, error)
+
+	// ListPackageVersionsWithResponse List a package's versions
+	//
+	// What was pushed, the newest first. An image's platforms, and signatures and the like, are their version's (getPackageVersion).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/packages/versions (the `ListPackageVersions` operationId).
+	ListPackageVersionsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListPackageVersionsParams, reqEditors ...RequestEditorFn) (*ListPackageVersionsResponse, error)
+
+	// DeletePackageVersionWithResponse Delete a package's version
+	//
+	// With its tags, its platforms and what refers to it, but for those that have a tag of their own or that another version names. 409 in_index when an index names it,
+	// 409 held while a legal hold covers the repo.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /repos/{owner}/{repo}/packages/versions/{digest} (the `DeletePackageVersion` operationId).
+	DeletePackageVersionWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, digest string, params *DeletePackageVersionParams, reqEditors ...RequestEditorFn) (*DeletePackageVersionResponse, error)
+
+	// GetPackageVersionWithResponse Get a package's version
+	//
+	// With its platforms, and what refers to it: signatures, SBOMs, attestations.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/packages/versions/{digest} (the `GetPackageVersion` operationId).
+	GetPackageVersionWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, digest string, params *GetPackageVersionParams, reqEditors ...RequestEditorFn) (*GetPackageVersionResponse, error)
 
 	// GetPropertiesWithResponse Get a repository's custom properties
 	//
@@ -67253,6 +68828,68 @@ func (r SetOrgMemberResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r SetOrgMemberResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListOrgPackagesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *PackagePage
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListOrgPackagesResponse) GetJSON200() *PackagePage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ListOrgPackagesResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListOrgPackagesResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListOrgPackagesResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListOrgPackagesResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListOrgPackagesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListOrgPackagesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListOrgPackagesResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -77969,6 +79606,696 @@ func (r UpdateMilestoneResponse) ContentType() string {
 	return ""
 }
 
+// DeletePackageResponse202Headers the declared response headers of an HTTP 202 response for DeletePackage
+type DeletePackageResponse202Headers struct {
+	Location *string
+}
+
+type DeletePackageResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON202 the response for an HTTP 202 `application/json` response
+	JSON202 *ApprovalRequiredResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+	// Headers202 the parsed response headers for an HTTP 202 response
+	Headers202 *DeletePackageResponse202Headers
+}
+
+// GetJSON202 returns the response for an HTTP 202 `application/json` response
+func (r DeletePackageResponse) GetJSON202() *ApprovalRequiredResponse {
+	return r.JSON202
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DeletePackageResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r DeletePackageResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DeletePackageResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DeletePackageResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeletePackageResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeletePackageResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeletePackageResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListPackagesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *PackagePage
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListPackagesResponse) GetJSON200() *PackagePage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ListPackagesResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListPackagesResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListPackagesResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListPackagesResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListPackagesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListPackagesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListPackagesResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetPackageSettingsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *PackageSettings
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetPackageSettingsResponse) GetJSON200() *PackageSettings {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetPackageSettingsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetPackageSettingsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetPackageSettingsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetPackageSettingsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetPackageSettingsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetPackageSettingsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// SetPackageSettingsResponse202Headers the declared response headers of an HTTP 202 response for SetPackageSettings
+type SetPackageSettingsResponse202Headers struct {
+	Location *string
+}
+
+type SetPackageSettingsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *PackageSettings
+	// JSON202 the response for an HTTP 202 `application/json` response
+	JSON202 *ApprovalRequiredResponse
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+	// Headers202 the parsed response headers for an HTTP 202 response
+	Headers202 *SetPackageSettingsResponse202Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SetPackageSettingsResponse) GetJSON200() *PackageSettings {
+	return r.JSON200
+}
+
+// GetJSON202 returns the response for an HTTP 202 `application/json` response
+func (r SetPackageSettingsResponse) GetJSON202() *ApprovalRequiredResponse {
+	return r.JSON202
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r SetPackageSettingsResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r SetPackageSettingsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r SetPackageSettingsResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r SetPackageSettingsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r SetPackageSettingsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SetPackageSettingsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SetPackageSettingsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SetPackageSettingsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListPackageTagsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *PackageTagPage
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListPackageTagsResponse) GetJSON200() *PackageTagPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ListPackageTagsResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListPackageTagsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListPackageTagsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListPackageTagsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListPackageTagsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListPackageTagsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListPackageTagsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// DeletePackageTagResponse202Headers the declared response headers of an HTTP 202 response for DeletePackageTag
+type DeletePackageTagResponse202Headers struct {
+	Location *string
+}
+
+type DeletePackageTagResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON202 the response for an HTTP 202 `application/json` response
+	JSON202 *ApprovalRequiredResponse
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+	// Headers202 the parsed response headers for an HTTP 202 response
+	Headers202 *DeletePackageTagResponse202Headers
+}
+
+// GetJSON202 returns the response for an HTTP 202 `application/json` response
+func (r DeletePackageTagResponse) GetJSON202() *ApprovalRequiredResponse {
+	return r.JSON202
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r DeletePackageTagResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DeletePackageTagResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r DeletePackageTagResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DeletePackageTagResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DeletePackageTagResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeletePackageTagResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeletePackageTagResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeletePackageTagResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// SetPackageTagResponse202Headers the declared response headers of an HTTP 202 response for SetPackageTag
+type SetPackageTagResponse202Headers struct {
+	Location *string
+}
+
+type SetPackageTagResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *PackageTag
+	// JSON202 the response for an HTTP 202 `application/json` response
+	JSON202 *ApprovalRequiredResponse
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+	// Headers202 the parsed response headers for an HTTP 202 response
+	Headers202 *SetPackageTagResponse202Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SetPackageTagResponse) GetJSON200() *PackageTag {
+	return r.JSON200
+}
+
+// GetJSON202 returns the response for an HTTP 202 `application/json` response
+func (r SetPackageTagResponse) GetJSON202() *ApprovalRequiredResponse {
+	return r.JSON202
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r SetPackageTagResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r SetPackageTagResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r SetPackageTagResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r SetPackageTagResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r SetPackageTagResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SetPackageTagResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SetPackageTagResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SetPackageTagResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListPackageVersionsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *PackageVersionPage
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListPackageVersionsResponse) GetJSON200() *PackageVersionPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ListPackageVersionsResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListPackageVersionsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListPackageVersionsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListPackageVersionsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListPackageVersionsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListPackageVersionsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListPackageVersionsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// DeletePackageVersionResponse202Headers the declared response headers of an HTTP 202 response for DeletePackageVersion
+type DeletePackageVersionResponse202Headers struct {
+	Location *string
+}
+
+type DeletePackageVersionResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON202 the response for an HTTP 202 `application/json` response
+	JSON202 *ApprovalRequiredResponse
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+	// Headers202 the parsed response headers for an HTTP 202 response
+	Headers202 *DeletePackageVersionResponse202Headers
+}
+
+// GetJSON202 returns the response for an HTTP 202 `application/json` response
+func (r DeletePackageVersionResponse) GetJSON202() *ApprovalRequiredResponse {
+	return r.JSON202
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r DeletePackageVersionResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DeletePackageVersionResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r DeletePackageVersionResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DeletePackageVersionResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DeletePackageVersionResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeletePackageVersionResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeletePackageVersionResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeletePackageVersionResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetPackageVersionResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *PackageVersionDetail
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetPackageVersionResponse) GetJSON200() *PackageVersionDetail {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r GetPackageVersionResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetPackageVersionResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetPackageVersionResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetPackageVersionResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetPackageVersionResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetPackageVersionResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetPackageVersionResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type GetPropertiesResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -87345,6 +89672,23 @@ func (c *ClientWithResponses) SetOrgMemberWithResponse(ctx context.Context, org 
 	return ParseSetOrgMemberResponse(rsp)
 }
 
+// ListOrgPackagesWithResponse List an org's packages
+//
+// Those of the repos whose packages the caller may read, the last changed first. A token
+// needs `packages:read` and a scope that lists the org's repos, such as
+// `repo:read`; without `packages:read` the list is empty.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /orgs/{org}/packages (the `ListOrgPackages` operationId).
+func (c *ClientWithResponses) ListOrgPackagesWithResponse(ctx context.Context, org OrgParam, params *ListOrgPackagesParams, reqEditors ...RequestEditorFn) (*ListOrgPackagesResponse, error) {
+	rsp, err := c.ListOrgPackages(ctx, org, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListOrgPackagesResponse(rsp)
+}
+
 // ListOrgRepositoriesWithResponse List an org's repositories visible to the caller
 //
 // Returns a wrapper object for the known response body format(s).
@@ -90790,6 +93134,183 @@ func (c *ClientWithResponses) UpdateMilestoneWithResponse(ctx context.Context, o
 		return nil, err
 	}
 	return ParseUpdateMilestoneResponse(rsp)
+}
+
+// DeletePackageWithResponse Delete a package
+//
+// With all its versions and tags. 409 held while a legal hold covers the repo.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /repos/{owner}/{repo}/packages (the `DeletePackage` operationId).
+func (c *ClientWithResponses) DeletePackageWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *DeletePackageParams, reqEditors ...RequestEditorFn) (*DeletePackageResponse, error) {
+	rsp, err := c.DeletePackage(ctx, owner, repo, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeletePackageResponse(rsp)
+}
+
+// ListPackagesWithResponse List a repo's packages
+//
+// Container images, Helm charts and other OCI artifacts, the last changed first.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/packages (the `ListPackages` operationId).
+func (c *ClientWithResponses) ListPackagesWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListPackagesParams, reqEditors ...RequestEditorFn) (*ListPackagesResponse, error) {
+	rsp, err := c.ListPackages(ctx, owner, repo, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListPackagesResponse(rsp)
+}
+
+// GetPackageSettingsWithResponse Get a repo's package settings
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/packages/settings (the `GetPackageSettings` operationId).
+func (c *ClientWithResponses) GetPackageSettingsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*GetPackageSettingsResponse, error) {
+	rsp, err := c.GetPackageSettings(ctx, owner, repo, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetPackageSettingsResponse(rsp)
+}
+
+// SetPackageSettingsWithBodyWithResponse Change a repo's package settings
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /repos/{owner}/{repo}/packages/settings (the `SetPackageSettings` operationId).
+func (c *ClientWithResponses) SetPackageSettingsWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *SetPackageSettingsParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetPackageSettingsResponse, error) {
+	rsp, err := c.SetPackageSettingsWithBody(ctx, owner, repo, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetPackageSettingsResponse(rsp)
+}
+
+// SetPackageSettingsWithResponse Change a repo's package settings
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /repos/{owner}/{repo}/packages/settings (the `SetPackageSettings` operationId).
+func (c *ClientWithResponses) SetPackageSettingsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *SetPackageSettingsParams, body SetPackageSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*SetPackageSettingsResponse, error) {
+	rsp, err := c.SetPackageSettings(ctx, owner, repo, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetPackageSettingsResponse(rsp)
+}
+
+// ListPackageTagsWithResponse List a package's tags
+//
+// The last moved first.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/packages/tags (the `ListPackageTags` operationId).
+func (c *ClientWithResponses) ListPackageTagsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListPackageTagsParams, reqEditors ...RequestEditorFn) (*ListPackageTagsResponse, error) {
+	rsp, err := c.ListPackageTags(ctx, owner, repo, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListPackageTagsResponse(rsp)
+}
+
+// DeletePackageTagWithResponse Delete a tag
+//
+// The version it names stays. 409 held while a legal hold covers the repo.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /repos/{owner}/{repo}/packages/tags/{tag} (the `DeletePackageTag` operationId).
+func (c *ClientWithResponses) DeletePackageTagWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, tag string, params *DeletePackageTagParams, reqEditors ...RequestEditorFn) (*DeletePackageTagResponse, error) {
+	rsp, err := c.DeletePackageTag(ctx, owner, repo, tag, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeletePackageTagResponse(rsp)
+}
+
+// SetPackageTagWithBodyWithResponse Point a tag at a version
+//
+// Makes or moves a tag, without a push. It's how an agent's image gets a real tag: agents push only by digest or to `agent-*` tags, and this waits for a
+// person's approval. An agent's workflow run can't wait, so it's refused other tags. 409 immutable when the tag may not move.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /repos/{owner}/{repo}/packages/tags/{tag} (the `SetPackageTag` operationId).
+func (c *ClientWithResponses) SetPackageTagWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, tag string, params *SetPackageTagParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetPackageTagResponse, error) {
+	rsp, err := c.SetPackageTagWithBody(ctx, owner, repo, tag, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetPackageTagResponse(rsp)
+}
+
+// SetPackageTagWithResponse Point a tag at a version
+//
+// Makes or moves a tag, without a push. It's how an agent's image gets a real tag: agents push only by digest or to `agent-*` tags, and this waits for a
+// person's approval. An agent's workflow run can't wait, so it's refused other tags. 409 immutable when the tag may not move.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /repos/{owner}/{repo}/packages/tags/{tag} (the `SetPackageTag` operationId).
+func (c *ClientWithResponses) SetPackageTagWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, tag string, params *SetPackageTagParams, body SetPackageTagJSONRequestBody, reqEditors ...RequestEditorFn) (*SetPackageTagResponse, error) {
+	rsp, err := c.SetPackageTag(ctx, owner, repo, tag, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetPackageTagResponse(rsp)
+}
+
+// ListPackageVersionsWithResponse List a package's versions
+//
+// What was pushed, the newest first. An image's platforms, and signatures and the like, are their version's (getPackageVersion).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/packages/versions (the `ListPackageVersions` operationId).
+func (c *ClientWithResponses) ListPackageVersionsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListPackageVersionsParams, reqEditors ...RequestEditorFn) (*ListPackageVersionsResponse, error) {
+	rsp, err := c.ListPackageVersions(ctx, owner, repo, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListPackageVersionsResponse(rsp)
+}
+
+// DeletePackageVersionWithResponse Delete a package's version
+//
+// With its tags, its platforms and what refers to it, but for those that have a tag of their own or that another version names. 409 in_index when an index names it,
+// 409 held while a legal hold covers the repo.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /repos/{owner}/{repo}/packages/versions/{digest} (the `DeletePackageVersion` operationId).
+func (c *ClientWithResponses) DeletePackageVersionWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, digest string, params *DeletePackageVersionParams, reqEditors ...RequestEditorFn) (*DeletePackageVersionResponse, error) {
+	rsp, err := c.DeletePackageVersion(ctx, owner, repo, digest, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeletePackageVersionResponse(rsp)
+}
+
+// GetPackageVersionWithResponse Get a package's version
+//
+// With its platforms, and what refers to it: signatures, SBOMs, attestations.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/packages/versions/{digest} (the `GetPackageVersion` operationId).
+func (c *ClientWithResponses) GetPackageVersionWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, digest string, params *GetPackageVersionParams, reqEditors ...RequestEditorFn) (*GetPackageVersionResponse, error) {
+	rsp, err := c.GetPackageVersion(ctx, owner, repo, digest, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetPackageVersionResponse(rsp)
 }
 
 // GetPropertiesWithResponse Get a repository's custom properties
@@ -99355,6 +101876,53 @@ func ParseSetOrgMemberResponse(rsp *http.Response) (*SetOrgMemberResponse, error
 			return nil, err
 		}
 		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListOrgPackagesResponse parses an HTTP response from a ListOrgPackagesWithResponse call
+func ParseListOrgPackagesResponse(rsp *http.Response) (*ListOrgPackagesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListOrgPackagesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest PackagePage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest ErrorResponse
@@ -108226,6 +110794,585 @@ func ParseUpdateMilestoneResponse(rsp *http.Response) (*UpdateMilestoneResponse,
 			return nil, err
 		}
 		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeletePackageResponse parses an HTTP response from a DeletePackageWithResponse call
+func ParseDeletePackageResponse(rsp *http.Response) (*DeletePackageResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeletePackageResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 202:
+		var dest ApprovalRequiredResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON202 = &dest
+
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 202:
+		var headers DeletePackageResponse202Headers
+		if values := rsp.Header.Values("Location"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Location", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.Location = &value
+		}
+		response.Headers202 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseListPackagesResponse parses an HTTP response from a ListPackagesWithResponse call
+func ParseListPackagesResponse(rsp *http.Response) (*ListPackagesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListPackagesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest PackagePage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetPackageSettingsResponse parses an HTTP response from a GetPackageSettingsWithResponse call
+func ParseGetPackageSettingsResponse(rsp *http.Response) (*GetPackageSettingsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetPackageSettingsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest PackageSettings
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSetPackageSettingsResponse parses an HTTP response from a SetPackageSettingsWithResponse call
+func ParseSetPackageSettingsResponse(rsp *http.Response) (*SetPackageSettingsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SetPackageSettingsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest PackageSettings
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 202:
+		var dest ApprovalRequiredResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON202 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 202:
+		var headers SetPackageSettingsResponse202Headers
+		if values := rsp.Header.Values("Location"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Location", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.Location = &value
+		}
+		response.Headers202 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseListPackageTagsResponse parses an HTTP response from a ListPackageTagsWithResponse call
+func ParseListPackageTagsResponse(rsp *http.Response) (*ListPackageTagsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListPackageTagsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest PackageTagPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeletePackageTagResponse parses an HTTP response from a DeletePackageTagWithResponse call
+func ParseDeletePackageTagResponse(rsp *http.Response) (*DeletePackageTagResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeletePackageTagResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 202:
+		var dest ApprovalRequiredResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON202 = &dest
+
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 202:
+		var headers DeletePackageTagResponse202Headers
+		if values := rsp.Header.Values("Location"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Location", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.Location = &value
+		}
+		response.Headers202 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseSetPackageTagResponse parses an HTTP response from a SetPackageTagWithResponse call
+func ParseSetPackageTagResponse(rsp *http.Response) (*SetPackageTagResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SetPackageTagResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest PackageTag
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 202:
+		var dest ApprovalRequiredResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON202 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 202:
+		var headers SetPackageTagResponse202Headers
+		if values := rsp.Header.Values("Location"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Location", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.Location = &value
+		}
+		response.Headers202 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseListPackageVersionsResponse parses an HTTP response from a ListPackageVersionsWithResponse call
+func ParseListPackageVersionsResponse(rsp *http.Response) (*ListPackageVersionsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListPackageVersionsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest PackageVersionPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeletePackageVersionResponse parses an HTTP response from a DeletePackageVersionWithResponse call
+func ParseDeletePackageVersionResponse(rsp *http.Response) (*DeletePackageVersionResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeletePackageVersionResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 202:
+		var dest ApprovalRequiredResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON202 = &dest
+
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 202:
+		var headers DeletePackageVersionResponse202Headers
+		if values := rsp.Header.Values("Location"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Location", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.Location = &value
+		}
+		response.Headers202 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseGetPackageVersionResponse parses an HTTP response from a GetPackageVersionWithResponse call
+func ParseGetPackageVersionResponse(rsp *http.Response) (*GetPackageVersionResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetPackageVersionResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest PackageVersionDetail
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest ErrorResponse

@@ -2,6 +2,7 @@ package server_test
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -144,6 +145,7 @@ func newOCI(t *testing.T, h *harness, quota int64) *ociRig {
 	o.srv = server.NewServer(&store.Store{Pool: h.srv.DB.App}, h.srv.Git, server.Options{Now: func() time.Time { return fixture.Now }, BaseURL: ts.URL,
 		Issuer: is, Registry: server.RegistryOptions{Storage: storage, Keys: keys, Quota: quota, Transport: f}})
 	mux.Handle(server.RegistryTokenPath, o.srv.RegistryToken())
+	mux.Handle("/api/", checkPerms(t, h.srv.DB, newConformance(t).wrap(server.New(o.srv))))
 	return o
 }
 
@@ -297,6 +299,38 @@ func (o *ociRig) credential(p, secret string, perms []string) {
 	o.exec(`INSERT INTO credentials (principal_id, kind, secret_hash, permissions) VALUES ($1, 'token', $2, $3)`, p, fixture.Hash(secret), perms)
 }
 
+// as is the API of the server with the registry.
+func (o *ociRig) as(token string) *client.ClientWithResponses {
+	o.t.Helper()
+	c, err := client.NewClientWithResponses(o.url+"/api/v1", client.WithRequestEditorFn(func(_ context.Context, r *http.Request) error {
+		r.Header.Set("Authorization", "Bearer "+token)
+		return nil
+	}))
+	if err != nil {
+		o.t.Fatal(err)
+	}
+	return c
+}
+
+// stored is what the storage registry itself answers for a manifest.
+func (o *ociRig) stored(inner, ref string) int {
+	o.t.Helper()
+	tok, _, err := o.keys.Sign(ctx, issuer.Token{Subject: "hagane", Audience: server.RegistryStorageAudience, TTL: time.Minute,
+		Claims: map[string]any{"access": []any{map[string]any{"type": "repository", "name": inner, "actions": []string{"pull"}}}}})
+	if err != nil {
+		o.t.Fatal(err)
+	}
+	r, _ := http.NewRequest("GET", o.storage.String()+"/v2/"+inner+"/manifests/"+ref, nil)
+	r.Header.Set("Authorization", "Bearer "+tok)
+	r.Header["Accept"] = []string{mtImage, mtIndex}
+	res, err := http.DefaultClient.Do(r)
+	if err != nil {
+		o.t.Fatal(err)
+	}
+	_ = res.Body.Close()
+	return res.StatusCode
+}
+
 const (
 	ociW = "acme/widgets" // private
 	ociS = "acme/site"    // public
@@ -369,7 +403,6 @@ func TestRegistry(t *testing.T) {
 		o.want(who+" and a private repo", o.send(o.tok(secret, pushTo(ociW)), "GET", "/v2/"+ociW+"/manifests/v1", "", ""), 404)
 	}
 	o.want("no one and a private repo", o.send(o.tok("", pushTo(ociW)), "GET", "/v2/"+ociW+"/manifests/v1", "", ""), 401)
-	o.want("an agent's push", o.send(o.tok(fixture.TokenAgentBob, pushTo(ociW)), "POST", "/v2/"+ociW+"/blobs/uploads/", "", ""), 403)
 
 	// Public.
 	o.push(o.tok(alice, pushTo(ociS+"/web/app")), ociS+"/web/app", "latest", "public")
@@ -698,23 +731,7 @@ func TestRegistryPurge(t *testing.T) {
 	m := o.push(b, name, "v1", "one")
 	o.push(b, name, "v2", "two")
 	inner := "r/" + fixture.RepoWidgets + "/api"
-	stored := func(path string) int {
-		t.Helper()
-		tok, _, err := o.keys.Sign(ctx, issuer.Token{Subject: "hagane", Audience: server.RegistryStorageAudience, TTL: time.Minute,
-			Claims: map[string]any{"access": []any{map[string]any{"type": "repository", "name": inner, "actions": []string{"pull"}}}}})
-		if err != nil {
-			t.Fatal(err)
-		}
-		r, _ := http.NewRequest("GET", o.storage.String()+"/v2/"+inner+"/manifests/"+path, nil)
-		r.Header.Set("Authorization", "Bearer "+tok)
-		r.Header.Set("Accept", mtImage)
-		res, err := http.DefaultClient.Do(r)
-		if err != nil {
-			t.Fatal(err)
-		}
-		_ = res.Body.Close()
-		return res.StatusCode
-	}
+	stored := func(path string) int { return o.stored(inner, path) }
 	if stored("m-"+digestOf(m)[7:]) != 200 {
 		t.Fatal("it isn't under its private tag")
 	}
@@ -733,6 +750,7 @@ func TestRegistryPurge(t *testing.T) {
 		t.Error("deleted with the storage registry away")
 	}
 	o.faults.set(nil)
+	o.exec(`UPDATE package_garbage SET due_at = '-infinity'`) // it waits ten minutes
 	if err := o.srv.PackageGarbage(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -871,6 +889,16 @@ jobs:
 	r := o.tok(jobs["reader"], pushTo(ociW))
 	o.want("the default pulls", o.send(r, "GET", "/v2/"+ociW+"/manifests/v1", "", ""), 200)
 	o.want("and doesn't push", o.send(r, "PUT", "/v2/"+ociW+"/manifests/v1", mtImage, m), 403)
+	o.exec(`UPDATE workflow_runs SET trust = 'agent'`)
+	o.want("an agent's run and a real tag", o.send(w, "PUT", "/v2/"+ociW+"/manifests/v2", mtImage, m), 403)
+	o.want("an agent's run and its own", o.send(w, "PUT", "/v2/"+ociW+"/manifests/agent-1", mtImage, m), 201)
+	// It's a bot to the API, which has no person approve what bots do.
+	asked, err := o.as(jobs["writer"]).SetPackageTagWithResponse(ctx, "acme", "widgets", "v2", nil, client.SetPackageTag{Digest: digestOf(m)})
+	if want(t, "an agent's run and the API", asked, err, 403); code(t, asked.Body) != "agent_denied" {
+		t.Errorf("%s", asked.Body)
+	}
+	asked, err = o.as(jobs["writer"]).SetPackageTagWithResponse(ctx, "acme", "widgets", "agent-2", nil, client.SetPackageTag{Digest: digestOf(m)})
+	want(t, "its own, by the API", asked, err, 200)
 	o.exec(`UPDATE job_tasks SET status = 'success', stopped_at = $1`, fixture.Now)
 	o.want("the job over", o.send(w, "GET", "/v2/"+ociW+"/manifests/v1", "", ""), 401)
 }

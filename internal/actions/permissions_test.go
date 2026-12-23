@@ -91,3 +91,11 @@ func TestAgentGrantsNoReleases(t *testing.T) {
 		t.Errorf("granted %v", got)
 	}
 }
+
+// Packages are granted when it names them: its run then pushes agent-* tags
+// only, which the database sees to.
+func TestAgentGrantsPackages(t *testing.T) {
+	if got := (Grants{Write: []string{"packages"}}).Perms(); len(got) != 1 || got[0] != "repo.packages.write" {
+		t.Errorf("granted %v", got)
+	}
+}

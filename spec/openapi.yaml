@@ -44,6 +44,10 @@ tags:
     description: |
       A tag with a title, notes and files to download
       (docs/design/daily-use.md §3).
+  - name: packages
+    description: |
+      Container images and other OCI artifacts, pushed to the registry at
+      /v2/ (docs/design/registry.md).
   - name: graph
     description: |
       The code graph: files, symbols and the edges between them, built by
@@ -133,6 +137,8 @@ paths:
     $ref: paths/org-email.yaml
   /orgs/{org}/avatar:
     $ref: paths/org-avatar.yaml
+  /orgs/{org}/packages:
+    $ref: paths/org-packages.yaml
   /orgs/{org}/repos:
     $ref: paths/org-repos.yaml
   /orgs/{org}/teams:
@@ -579,6 +585,18 @@ paths:
     $ref: paths/branch-sync.yaml
   /repos/{owner}/{repo}/tags:
     $ref: paths/tags.yaml
+  /repos/{owner}/{repo}/packages:
+    $ref: paths/repo-packages.yaml
+  /repos/{owner}/{repo}/packages/versions:
+    $ref: paths/repo-package-versions.yaml
+  /repos/{owner}/{repo}/packages/versions/{digest}:
+    $ref: paths/repo-package-version.yaml
+  /repos/{owner}/{repo}/packages/tags:
+    $ref: paths/repo-package-tags.yaml
+  /repos/{owner}/{repo}/packages/tags/{tag}:
+    $ref: paths/repo-package-tag.yaml
+  /repos/{owner}/{repo}/packages/settings:
+    $ref: paths/repo-package-settings.yaml
   /repos/{owner}/{repo}/releases:
     $ref: paths/repo-releases.yaml
   /repos/{owner}/{repo}/releases/latest:
@@ -891,6 +909,11 @@ components:
       name: limit
       in: query
       schema: {type: integer, minimum: 1, maximum: 100, default: 30}
+    PackageImageParam:
+      name: image
+      in: query
+      description: The package's name below the repo's, such as api for acme/widgets/api. Without it, the repo's own.
+      schema: {type: string, maxLength: 200}
     IfMatchParam:
       name: If-Match
       in: header
@@ -1742,6 +1765,32 @@ components:
       $ref: components/code.yaml#/Tag
     TagPage:
       $ref: components/code.yaml#/TagPage
+    Package:
+      $ref: components/packages.yaml#/Package
+    PackagePage:
+      $ref: components/packages.yaml#/PackagePage
+    PackageRun:
+      $ref: components/packages.yaml#/PackageRun
+    PackageVersion:
+      $ref: components/packages.yaml#/PackageVersion
+    PackageVersionPage:
+      $ref: components/packages.yaml#/PackageVersionPage
+    PackagePlatform:
+      $ref: components/packages.yaml#/PackagePlatform
+    PackageReferrer:
+      $ref: components/packages.yaml#/PackageReferrer
+    PackageVersionDetail:
+      $ref: components/packages.yaml#/PackageVersionDetail
+    PackageTag:
+      $ref: components/packages.yaml#/PackageTag
+    PackageTagPage:
+      $ref: components/packages.yaml#/PackageTagPage
+    SetPackageTag:
+      $ref: components/packages.yaml#/SetPackageTag
+    PackageSettings:
+      $ref: components/packages.yaml#/PackageSettings
+    SetPackageSettings:
+      $ref: components/packages.yaml#/SetPackageSettings
     Release:
       $ref: components/releases.yaml#/Release
     ReleasePage:

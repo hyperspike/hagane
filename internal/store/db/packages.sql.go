@@ -55,17 +55,19 @@ func (q *Queries) PackageAddBlob(ctx context.Context, arg PackageAddBlobParams) 
 }
 
 const packageBlob = `-- name: PackageBlob :one
-SELECT coalesce(hagane_package_blob($1::uuid, $2::text), -1)::bigint
+SELECT coalesce(hagane_package_blob($1::uuid, $2::text, $3::timestamptz), -1)::bigint
 `
 
 type PackageBlobParams struct {
-	Repo   uuid.UUID
-	Digest string
+	Repo       uuid.UUID
+	Digest     string
+	FreedSince *time.Time
 }
 
-// A layer's size; -1 when the repo doesn't have it.
+// A layer's size; -1 when the repo doesn't have it. One freed since
+// freed_since is there for those who may push.
 func (q *Queries) PackageBlob(ctx context.Context, arg PackageBlobParams) (int64, error) {
-	row := q.db.QueryRow(ctx, packageBlob, arg.Repo, arg.Digest)
+	row := q.db.QueryRow(ctx, packageBlob, arg.Repo, arg.Digest, arg.FreedSince)
 	var column_1 int64
 	err := row.Scan(&column_1)
 	return column_1, err
@@ -83,8 +85,8 @@ func (q *Queries) PackageBytes(ctx context.Context, repo uuid.UUID) (int64, erro
 }
 
 const packageCheck = `-- name: PackageCheck :one
-SELECT hagane_package_check($1::uuid, $2::text, $3::text, $4::bigint, $5::text[], $6::text[],
-  $7::bigint)::text
+SELECT hagane_package_check($1::uuid, $2::text, $3::text, $4::bigint, $5::text[],
+  $6::text[], $7::text, $8::bigint, $9::timestamptz)::text
 `
 
 type PackageCheckParams struct {
@@ -94,7 +96,9 @@ type PackageCheckParams struct {
 	Size     int64
 	Layers   []string
 	Children []string
+	Tag      string
 	Quota    int64
+	Now      time.Time
 }
 
 func (q *Queries) PackageCheck(ctx context.Context, arg PackageCheckParams) (string, error) {
@@ -105,11 +109,43 @@ func (q *Queries) PackageCheck(ctx context.Context, arg PackageCheckParams) (str
 		arg.Size,
 		arg.Layers,
 		arg.Children,
+		arg.Tag,
 		arg.Quota,
+		arg.Now,
 	)
 	var column_1 string
 	err := row.Scan(&column_1)
 	return column_1, err
+}
+
+const packageDelete = `-- name: PackageDelete :one
+SELECT refused::text AS refused, digests::text[] AS digests, tags::text[] AS tags
+FROM hagane_package_delete($1::uuid, $2::text, $3::text, $4::timestamptz)
+`
+
+type PackageDeleteParams struct {
+	Repo   uuid.UUID
+	Image  string
+	Digest string
+	Now    time.Time
+}
+
+type PackageDeleteRow struct {
+	Refused string
+	Digests []string
+	Tags    []string
+}
+
+func (q *Queries) PackageDelete(ctx context.Context, arg PackageDeleteParams) (PackageDeleteRow, error) {
+	row := q.db.QueryRow(ctx, packageDelete,
+		arg.Repo,
+		arg.Image,
+		arg.Digest,
+		arg.Now,
+	)
+	var i PackageDeleteRow
+	err := row.Scan(&i.Refused, &i.Digests, &i.Tags)
+	return i, err
 }
 
 const packageFind = `-- name: PackageFind :one
@@ -142,42 +178,6 @@ func (q *Queries) PackageForgetBlobs(ctx context.Context, now time.Time) (int64,
 	return column_1, err
 }
 
-const packageGarbage = `-- name: PackageGarbage :many
-SELECT repo_id::uuid AS repo_id, image::text AS image, digest::text AS digest
-FROM hagane_package_garbage($1::int, $2::timestamptz)
-`
-
-type PackageGarbageParams struct {
-	Lim int32
-	Now time.Time
-}
-
-type PackageGarbageRow struct {
-	RepoID uuid.UUID
-	Image  string
-	Digest string
-}
-
-func (q *Queries) PackageGarbage(ctx context.Context, arg PackageGarbageParams) ([]PackageGarbageRow, error) {
-	rows, err := q.db.Query(ctx, packageGarbage, arg.Lim, arg.Now)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []PackageGarbageRow{}
-	for rows.Next() {
-		var i PackageGarbageRow
-		if err := rows.Scan(&i.RepoID, &i.Image, &i.Digest); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const packageGarbageDone = `-- name: PackageGarbageDone :exec
 SELECT hagane_package_garbage_done($1::uuid, $2::text, $3::text)
 `
@@ -193,11 +193,141 @@ func (q *Queries) PackageGarbageDone(ctx context.Context, arg PackageGarbageDone
 	return err
 }
 
+const packageGarbageLater = `-- name: PackageGarbageLater :exec
+SELECT hagane_package_garbage_later($1::uuid, $2::text, $3::text, $4::timestamptz)
+`
+
+type PackageGarbageLaterParams struct {
+	Repo   uuid.UUID
+	Image  string
+	Digest string
+	Due    time.Time
+}
+
+func (q *Queries) PackageGarbageLater(ctx context.Context, arg PackageGarbageLaterParams) error {
+	_, err := q.db.Exec(ctx, packageGarbageLater,
+		arg.Repo,
+		arg.Image,
+		arg.Digest,
+		arg.Due,
+	)
+	return err
+}
+
+const packageGarbageNext = `-- name: PackageGarbageNext :one
+SELECT repo_id::uuid AS repo_id, image::text AS image, digest::text AS digest FROM hagane_package_garbage_next($1::timestamptz)
+`
+
+type PackageGarbageNextRow struct {
+	RepoID uuid.UUID
+	Image  string
+	Digest string
+}
+
+func (q *Queries) PackageGarbageNext(ctx context.Context, now time.Time) (PackageGarbageNextRow, error) {
+	row := q.db.QueryRow(ctx, packageGarbageNext, now)
+	var i PackageGarbageNextRow
+	err := row.Scan(&i.RepoID, &i.Image, &i.Digest)
+	return i, err
+}
+
+const packageList = `-- name: PackageList :many
+SELECT repo_id::uuid AS repo_id, owner::text AS owner, repo::text AS repo, image::text AS image, tag_count::bigint AS tag_count,
+  latest_tag::text AS latest_tag, latest_digest::text AS latest_digest, updated_at::timestamptz AS updated_at
+FROM hagane_package_list($1::uuid, $2::uuid, $3::int, $4::int)
+`
+
+type PackageListParams struct {
+	Org    *uuid.UUID
+	RepoID *uuid.UUID
+	Lim    int32
+	Off    int32
+}
+
+type PackageListRow struct {
+	RepoID       uuid.UUID
+	Owner        string
+	Repo         string
+	Image        string
+	TagCount     int64
+	LatestTag    string
+	LatestDigest string
+	UpdatedAt    time.Time
+}
+
+// One repo's packages, or with no repo, an org's.
+func (q *Queries) PackageList(ctx context.Context, arg PackageListParams) ([]PackageListRow, error) {
+	rows, err := q.db.Query(ctx, packageList,
+		arg.Org,
+		arg.RepoID,
+		arg.Lim,
+		arg.Off,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PackageListRow{}
+	for rows.Next() {
+		var i PackageListRow
+		if err := rows.Scan(
+			&i.RepoID,
+			&i.Owner,
+			&i.Repo,
+			&i.Image,
+			&i.TagCount,
+			&i.LatestTag,
+			&i.LatestDigest,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const packagePoint = `-- name: PackagePoint :one
+SELECT refused::text AS refused, tagged::boolean AS tagged, previous::text AS previous
+FROM hagane_package_point($1::uuid, $2::text, $3::text, $4::text, $5::timestamptz)
+`
+
+type PackagePointParams struct {
+	Repo   uuid.UUID
+	Image  string
+	Tag    string
+	Digest string
+	Now    time.Time
+}
+
+type PackagePointRow struct {
+	Refused  string
+	Tagged   bool
+	Previous string
+}
+
+func (q *Queries) PackagePoint(ctx context.Context, arg PackagePointParams) (PackagePointRow, error) {
+	row := q.db.QueryRow(ctx, packagePoint,
+		arg.Repo,
+		arg.Image,
+		arg.Tag,
+		arg.Digest,
+		arg.Now,
+	)
+	var i PackagePointRow
+	err := row.Scan(&i.Refused, &i.Tagged, &i.Previous)
+	return i, err
+}
+
 const packagePut = `-- name: PackagePut :one
 SELECT refused::text AS refused, published::boolean AS published, tagged::boolean AS tagged, previous::text AS previous
 FROM hagane_package_put($1::uuid, $2::text, $3::text, $4::text,
   $5::text, $6::text, $7::bigint, $8::jsonb,
-  $9::text[], $10::text[], $11::text, $12::bigint, $13::timestamptz)
+  $9::text[], $10::text[], $11::text[], $12::text, $13::bigint,
+  $14::timestamptz)
 `
 
 type PackagePutParams struct {
@@ -211,6 +341,7 @@ type PackagePutParams struct {
 	Annotations  []byte
 	Layers       []string
 	Children     []string
+	Platforms    []string
 	Tag          string
 	Quota        int64
 	Now          time.Time
@@ -235,6 +366,7 @@ func (q *Queries) PackagePut(ctx context.Context, arg PackagePutParams) (Package
 		arg.Annotations,
 		arg.Layers,
 		arg.Children,
+		arg.Platforms,
 		arg.Tag,
 		arg.Quota,
 		arg.Now,
@@ -308,6 +440,90 @@ func (q *Queries) PackageReferrers(ctx context.Context, arg PackageReferrersPara
 	return items, nil
 }
 
+const packageSetSettings = `-- name: PackageSetSettings :exec
+SELECT hagane_package_set_settings($1::uuid, $2::text[])
+`
+
+type PackageSetSettingsParams struct {
+	Repo          uuid.UUID
+	ImmutableTags []string
+}
+
+func (q *Queries) PackageSetSettings(ctx context.Context, arg PackageSetSettingsParams) error {
+	_, err := q.db.Exec(ctx, packageSetSettings, arg.Repo, arg.ImmutableTags)
+	return err
+}
+
+const packageSettings = `-- name: PackageSettings :one
+SELECT immutable_tags::text[] AS immutable_tags, used::bigint AS used FROM hagane_package_settings($1::uuid)
+`
+
+type PackageSettingsRow struct {
+	ImmutableTags []string
+	Used          int64
+}
+
+func (q *Queries) PackageSettings(ctx context.Context, repo uuid.UUID) (PackageSettingsRow, error) {
+	row := q.db.QueryRow(ctx, packageSettings, repo)
+	var i PackageSettingsRow
+	err := row.Scan(&i.ImmutableTags, &i.Used)
+	return i, err
+}
+
+const packageTagList = `-- name: PackageTagList :many
+SELECT tag::text AS tag, digest::text AS digest, coalesce(moved_by, '00000000-0000-0000-0000-000000000000')::uuid AS moved_by,
+  moved_at::timestamptz AS moved_at, immutable::boolean AS immutable
+FROM hagane_package_tag_list($1::uuid, $2::text, $3::text, $4::int, $5::int)
+`
+
+type PackageTagListParams struct {
+	Repo  uuid.UUID
+	Image string
+	Tag   string
+	Lim   int32
+	Off   int32
+}
+
+type PackageTagListRow struct {
+	Tag       string
+	Digest    string
+	MovedBy   uuid.UUID
+	MovedAt   time.Time
+	Immutable bool
+}
+
+func (q *Queries) PackageTagList(ctx context.Context, arg PackageTagListParams) ([]PackageTagListRow, error) {
+	rows, err := q.db.Query(ctx, packageTagList,
+		arg.Repo,
+		arg.Image,
+		arg.Tag,
+		arg.Lim,
+		arg.Off,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PackageTagListRow{}
+	for rows.Next() {
+		var i PackageTagListRow
+		if err := rows.Scan(
+			&i.Tag,
+			&i.Digest,
+			&i.MovedBy,
+			&i.MovedAt,
+			&i.Immutable,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const packageTags = `-- name: PackageTags :many
 SELECT tag::text AS tag FROM hagane_package_tags($1::uuid, $2::text, $3::text, $4::int)
 `
@@ -337,6 +553,100 @@ func (q *Queries) PackageTags(ctx context.Context, arg PackageTagsParams) ([]str
 			return nil, err
 		}
 		items = append(items, tag)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const packageUntag = `-- name: PackageUntag :one
+SELECT hagane_package_untag($1::uuid, $2::text, $3::text)::text
+`
+
+type PackageUntagParams struct {
+	Repo  uuid.UUID
+	Image string
+	Tag   string
+}
+
+func (q *Queries) PackageUntag(ctx context.Context, arg PackageUntagParams) (string, error) {
+	row := q.db.QueryRow(ctx, packageUntag, arg.Repo, arg.Image, arg.Tag)
+	var column_1 string
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const packageVersions = `-- name: PackageVersions :many
+SELECT digest::text AS digest, media_type::text AS media_type, artifact_type::text AS artifact_type, subject::text AS subject,
+  bytes::bigint AS bytes, annotations::jsonb AS annotations, children::text[] AS children, platforms::text[] AS platforms, tags::text[] AS tags,
+  coalesce(pushed_by, '00000000-0000-0000-0000-000000000000')::uuid AS pushed_by,
+  coalesce(on_behalf_of, '00000000-0000-0000-0000-000000000000')::uuid AS on_behalf_of,
+  coalesce(run_number, 0)::bigint AS run_number, workflow::text AS workflow, commit_sha::text AS commit_sha, created_at::timestamptz AS created_at
+FROM hagane_package_versions($1::uuid, $2::text, $3::text, $4::int, $5::int)
+`
+
+type PackageVersionsParams struct {
+	Repo   uuid.UUID
+	Image  string
+	Digest string
+	Lim    int32
+	Off    int32
+}
+
+type PackageVersionsRow struct {
+	Digest       string
+	MediaType    string
+	ArtifactType string
+	Subject      string
+	Bytes        int64
+	Annotations  []byte
+	Children     []string
+	Platforms    []string
+	Tags         []string
+	PushedBy     uuid.UUID
+	OnBehalfOf   uuid.UUID
+	RunNumber    int64
+	Workflow     string
+	CommitSha    string
+	CreatedAt    time.Time
+}
+
+func (q *Queries) PackageVersions(ctx context.Context, arg PackageVersionsParams) ([]PackageVersionsRow, error) {
+	rows, err := q.db.Query(ctx, packageVersions,
+		arg.Repo,
+		arg.Image,
+		arg.Digest,
+		arg.Lim,
+		arg.Off,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PackageVersionsRow{}
+	for rows.Next() {
+		var i PackageVersionsRow
+		if err := rows.Scan(
+			&i.Digest,
+			&i.MediaType,
+			&i.ArtifactType,
+			&i.Subject,
+			&i.Bytes,
+			&i.Annotations,
+			&i.Children,
+			&i.Platforms,
+			&i.Tags,
+			&i.PushedBy,
+			&i.OnBehalfOf,
+			&i.RunNumber,
+			&i.Workflow,
+			&i.CommitSha,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

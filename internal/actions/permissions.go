@@ -58,8 +58,8 @@ type Grants struct {
 
 // Perms are the Hagane write permissions g's keys give, as a job asking
 // for them all would hold them (merging, with contents and pull-requests).
-// Releases and packages aren't among them: an agent publishes only with
-// approval.
+// Releases aren't among them: an agent publishes only with approval. Nor
+// may its run point a package's tag that isn't agent-* (00128).
 func (g Grants) Perms() []string {
 	if g.Held != nil {
 		return g.Held
@@ -67,7 +67,7 @@ func (g Grants) Perms() []string {
 	var out []string
 	for _, k := range g.Write {
 		if s, ok := scopes[k]; ok {
-			out = append(out, slices.DeleteFunc(slices.Clone(s[1]), func(p string) bool { return isRead(p) || p == "repo.releases.write" || p == "repo.packages.write" })...)
+			out = append(out, slices.DeleteFunc(slices.Clone(s[1]), func(p string) bool { return isRead(p) || p == "repo.releases.write" })...)
 		}
 	}
 	if slices.Contains(out, "repo.branches.write") && slices.Contains(out, "repo.pulls.create") {

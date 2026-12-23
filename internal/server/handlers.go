@@ -98,6 +98,7 @@ func (s *Server) toAPI(r *repoRow) api.Repository {
 	return api.Repository{
 		CloneUrl:      clone,
 		SshUrl:        sshURL,
+		PackageName:   s.packageRef(r.Owner, r.Name, ""),
 		Id:            uuid.MustParse(r.ID),
 		EnterpriseId:  uuid.MustParse(r.Enterprise),
 		Owner:         r.ownerRef(),

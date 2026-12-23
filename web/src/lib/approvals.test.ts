@@ -12,4 +12,11 @@ test("in words", () => {
   assert.deepEqual(describe(a("createOrgRepository", "POST", "/api/v1/orgs/acme/repos", { name: "tool" })), { what: "Create the repository tool", where: "acme", href: "/acme" });
   assert.equal(describe(a("updateRepository", "PATCH", "/api/v1/repos/acme/w", { default_branch: "dev", archived: true })).what, "Change the repository's default branch, archived");
   assert.deepEqual(describe(a("somethingNew", "POST", "/api/v1/user/x?y=1")), { what: "POST /user/x", where: "" });
+  const digest = "sha256:" + "ab".repeat(32);
+  assert.deepEqual(describe(a("setPackageTag", "PUT", "/api/v1/repos/acme/widgets/packages/tags/v1.2.0?image=web%2Fapi", { digest })), {
+    what: "Tag abababababab of acme/widgets/web/api as v1.2.0",
+    where: "acme/widgets",
+    href: `/acme/widgets/packages/versions/${encodeURIComponent(digest)}?image=web%2Fapi`,
+  });
+  assert.equal(describe(a("deletePackageVersion", "DELETE", `/api/v1/repos/acme/widgets/packages/versions/${digest}`)).what, "Delete the version abababababab of acme/widgets");
 });

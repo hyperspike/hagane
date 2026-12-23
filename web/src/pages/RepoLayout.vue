@@ -9,7 +9,7 @@ import Icon from "@/components/Icon.vue";
 import ForkButton from "@/components/ForkButton.vue";
 import Loading from "@/components/Loading.vue";
 import WatchRepo from "@/components/WatchRepo.vue";
-import { actionsLink, activityLink, branchesLink, forksLink, graphLink, issuesLink, ownerLink, param, pullsLink, repoLink, settingsLink } from "@/lib/links";
+import { actionsLink, activityLink, branchesLink, forksLink, graphLink, issuesLink, ownerLink, packagesLink, param, pullsLink, repoLink, settingsLink } from "@/lib/links";
 import { call, useLoad } from "@/lib/load";
 import { provideRepo } from "@/lib/repo";
 import { session } from "@/lib/session";
@@ -38,6 +38,8 @@ const upstream = useLoad(
       ? call(api.GET("/repositories/{repo_id}", { params: { path: { repo_id: repo.data.fork_of } } })).catch(() => undefined)
       : Promise.resolve(undefined),
 );
+const canPackages = computed(() => !!repo.data?.package_name && !!repo.data.viewer_permissions?.includes("repo.packages.read"));
+const packagesActive = computed(() => ["packages", "package", "package-version"].includes(String(route.name)));
 const visibility = { private: "Private", internal: "Internal", limited: "Limited", public: "" } as const;
 const canCode = computed(() => !!repo.data?.viewer_permissions?.includes("repo.contents.read"));
 const graphActive = computed(() => String(route.name).startsWith("graph"));
@@ -91,6 +93,9 @@ const activityActive = computed(() => route.name === "repo-activity");
           </RouterLink>
           <RouterLink v-if="canCode" :to="graphLink(ref)" class="tab" :class="{ active: graphActive }" :aria-current="graphActive ? 'page' : undefined">
             <Icon name="graph" />Graph
+          </RouterLink>
+          <RouterLink v-if="canPackages" :to="packagesLink(ref)" class="tab" :class="{ active: packagesActive }" :aria-current="packagesActive ? 'page' : undefined">
+            <Icon name="package" />Packages
           </RouterLink>
           <RouterLink :to="branchesLink(ref)" class="tab" :class="{ active: branchesActive }" :aria-current="branchesActive ? 'page' : undefined">
             <Icon name="git-branch" />Branches

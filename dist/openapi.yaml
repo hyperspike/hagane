@@ -44,6 +44,10 @@ tags:
     description: |
       A tag with a title, notes and files to download
       (docs/design/daily-use.md §3).
+  - name: packages
+    description: |
+      Container images and other OCI artifacts, pushed to the registry at
+      /v2/ (docs/design/registry.md).
   - name: graph
     description: |
       The code graph: files, symbols and the edges between them, built by
@@ -423,6 +427,37 @@ paths:
       responses:
         '204':
           description: Removed, or there was none.
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/packages:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+    get:
+      operationId: listOrgPackages
+      summary: List an org's packages
+      description: |
+        Those of the repos whose packages the caller may read, the last changed first. A token
+        needs `packages:read` and a scope that lists the org's repos, such as
+        `repo:read`; without `packages:read` the list is empty.
+      tags:
+        - packages
+      x-permission: org.repos.list
+      x-surface: both
+      x-agent: allow
+      parameters:
+        - $ref: '#/components/parameters/CursorParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: A page of packages.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PackagePage'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
         '404':
           $ref: '#/components/responses/NotFoundResponse'
         default:
@@ -10570,6 +10605,323 @@ paths:
           $ref: '#/components/responses/NotFoundResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/packages:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+    get:
+      operationId: listPackages
+      summary: List a repo's packages
+      description: |
+        Container images, Helm charts and other OCI artifacts, the last changed first.
+      tags:
+        - packages
+      x-permission: repo.packages.read
+      x-surface: both
+      x-agent: allow
+      parameters:
+        - $ref: '#/components/parameters/CursorParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: A page of packages.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PackagePage'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    delete:
+      operationId: deletePackage
+      summary: Delete a package
+      description: |
+        With all its versions and tags. 409 held while a legal hold covers the repo.
+      tags:
+        - packages
+      x-permission: repo.packages.delete
+      x-surface: both
+      x-agent: approve
+      x-audit:
+        event: package.deleted
+      parameters:
+        - $ref: '#/components/parameters/PackageImageParam'
+        - $ref: '#/components/parameters/ApprovalHeaderParam'
+      responses:
+        '202':
+          $ref: '#/components/responses/ApprovalRequiredResponse'
+        '204':
+          description: Deleted.
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/packages/versions:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+    get:
+      operationId: listPackageVersions
+      summary: List a package's versions
+      description: |
+        What was pushed, the newest first. An image's platforms, and signatures and the like, are their version's (getPackageVersion).
+      tags:
+        - packages
+      x-permission: repo.packages.read
+      x-surface: both
+      x-agent: allow
+      parameters:
+        - $ref: '#/components/parameters/PackageImageParam'
+        - $ref: '#/components/parameters/CursorParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: A page of versions.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PackageVersionPage'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/packages/versions/{digest}:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - name: digest
+        in: path
+        required: true
+        schema:
+          type: string
+        description: Such as sha256:…
+    get:
+      operationId: getPackageVersion
+      summary: Get a package's version
+      description: |
+        With its platforms, and what refers to it: signatures, SBOMs, attestations.
+      tags:
+        - packages
+      x-permission: repo.packages.read
+      x-surface: both
+      x-agent: allow
+      parameters:
+        - $ref: '#/components/parameters/PackageImageParam'
+      responses:
+        '200':
+          description: The version.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PackageVersionDetail'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    delete:
+      operationId: deletePackageVersion
+      summary: Delete a package's version
+      description: |
+        With its tags, its platforms and what refers to it, but for those that have a tag of their own or that another version names. 409 in_index when an index names it,
+        409 held while a legal hold covers the repo.
+      tags:
+        - packages
+      x-permission: repo.packages.delete
+      x-surface: both
+      x-agent: approve
+      x-audit:
+        event: package.deleted
+      parameters:
+        - $ref: '#/components/parameters/PackageImageParam'
+        - $ref: '#/components/parameters/ApprovalHeaderParam'
+      responses:
+        '202':
+          $ref: '#/components/responses/ApprovalRequiredResponse'
+        '204':
+          description: Deleted.
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/packages/tags:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+    get:
+      operationId: listPackageTags
+      summary: List a package's tags
+      description: |
+        The last moved first.
+      tags:
+        - packages
+      x-permission: repo.packages.read
+      x-surface: both
+      x-agent: allow
+      parameters:
+        - $ref: '#/components/parameters/PackageImageParam'
+        - $ref: '#/components/parameters/CursorParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: A page of tags.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PackageTagPage'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/packages/tags/{tag}:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - name: tag
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$
+    put:
+      operationId: setPackageTag
+      summary: Point a tag at a version
+      description: |
+        Makes or moves a tag, without a push. It's how an agent's image gets a real tag: agents push only by digest or to `agent-*` tags, and this waits for a
+        person's approval. An agent's workflow run can't wait, so it's refused other tags. 409 immutable when the tag may not move.
+      tags:
+        - packages
+      x-permission: repo.packages.write
+      x-surface: both
+      x-agent: approve
+      x-audit:
+        event: package.tagged
+      parameters:
+        - $ref: '#/components/parameters/PackageImageParam'
+        - $ref: '#/components/parameters/ApprovalHeaderParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetPackageTag'
+      responses:
+        '200':
+          description: The tag.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PackageTag'
+        '202':
+          $ref: '#/components/responses/ApprovalRequiredResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    delete:
+      operationId: deletePackageTag
+      summary: Delete a tag
+      description: |
+        The version it names stays. 409 held while a legal hold covers the repo.
+      tags:
+        - packages
+      x-permission: repo.packages.delete
+      x-surface: both
+      x-agent: approve
+      x-audit:
+        event: package.untagged
+      parameters:
+        - $ref: '#/components/parameters/PackageImageParam'
+        - $ref: '#/components/parameters/ApprovalHeaderParam'
+      responses:
+        '202':
+          $ref: '#/components/responses/ApprovalRequiredResponse'
+        '204':
+          description: Deleted.
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/packages/settings:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+    get:
+      operationId: getPackageSettings
+      summary: Get a repo's package settings
+      tags:
+        - packages
+      x-permission: repo.packages.read
+      x-surface: both
+      x-agent: allow
+      responses:
+        '200':
+          description: The settings.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PackageSettings'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    put:
+      operationId: setPackageSettings
+      summary: Change a repo's package settings
+      tags:
+        - packages
+      x-permission: repo.settings.write
+      x-surface: both
+      x-agent: approve
+      x-audit:
+        event: package.settings.updated
+      parameters:
+        - $ref: '#/components/parameters/ApprovalHeaderParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetPackageSettings'
+      responses:
+        '200':
+          description: The settings.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PackageSettings'
+        '202':
+          $ref: '#/components/responses/ApprovalRequiredResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /repos/{owner}/{repo}/releases:
     parameters:
       - $ref: '#/components/parameters/OwnerParam'
@@ -14178,6 +14530,13 @@ components:
         minimum: 1
         maximum: 100
         default: 30
+    PackageImageParam:
+      name: image
+      in: query
+      description: The package's name below the repo's, such as api for acme/widgets/api. Without it, the repo's own.
+      schema:
+        type: string
+        maxLength: 200
     IfMatchParam:
       name: If-Match
       in: header
@@ -19288,6 +19647,10 @@ components:
           format: uri
           example: https://hagane.example/acme/widgets.git
           description: Where to clone it over HTTPS, with an API token, a git token (createGitToken) or an Actions job's token as the password. Absent when this Hagane doesn't serve git.
+        package_name:
+          type: string
+          example: hagane.example/acme/widgets
+          description: What its container images' names start with. Absent when this Hagane has no registry, or when the repo or its owner has a name that images can't have.
         ssh_url:
           type: string
           example: ssh://git@hagane.example:2222/acme/widgets.git
@@ -20502,6 +20865,239 @@ components:
         next_cursor:
           type: string
           nullable: true
+    Package:
+      type: object
+      required:
+        - name
+        - image
+        - owner
+        - repo
+        - tag_count
+        - updated_at
+      properties:
+        name:
+          type: string
+          description: 'Where clients find it: {host}/{owner}/{repo}[/{image}].'
+        image:
+          type: string
+          description: Its name below the repo's; empty for the repo's own.
+        owner:
+          type: string
+        repo:
+          type: string
+        tag_count:
+          type: integer
+        latest_tag:
+          type: string
+          description: The tag moved last.
+        latest_digest:
+          type: string
+        updated_at:
+          type: string
+          format: date-time
+    PackagePage:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Package'
+        next_cursor:
+          type: string
+          nullable: true
+    PackageRun:
+      type: object
+      required:
+        - number
+        - workflow
+        - commit_id
+      properties:
+        number:
+          type: integer
+          format: int64
+        workflow:
+          type: string
+        commit_id:
+          type: string
+    PackageVersion:
+      type: object
+      required:
+        - digest
+        - media_type
+        - artifact_type
+        - size
+        - tags
+        - annotations
+        - created_at
+      properties:
+        digest:
+          type: string
+        media_type:
+          type: string
+        artifact_type:
+          type: string
+          description: 'What it is, as it says: its artifactType, or its config''s media type.'
+        size:
+          type: integer
+          format: int64
+          description: The bytes of its layers, all platforms' together, each once.
+        tags:
+          type: array
+          items:
+            type: string
+        annotations:
+          type: object
+          additionalProperties:
+            type: string
+          description: What whoever built it says about it. Nothing here is checked.
+        pushed_by:
+          allOf:
+            - $ref: '#/components/schemas/PrincipalRef'
+          description: Who pushed it first, as the server saw it.
+          x-go-type-skip-optional-pointer: false
+        on_behalf_of:
+          allOf:
+            - $ref: '#/components/schemas/PrincipalRef'
+          description: Whom the agent that pushed it works for.
+          x-go-type-skip-optional-pointer: false
+        run:
+          allOf:
+            - $ref: '#/components/schemas/PackageRun'
+          description: The workflow run that pushed it, as the server saw it. It says where it came from, not what's in it.
+          x-go-type-skip-optional-pointer: false
+        created_at:
+          type: string
+          format: date-time
+    PackageVersionPage:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/PackageVersion'
+        next_cursor:
+          type: string
+          nullable: true
+    PackagePlatform:
+      type: object
+      required:
+        - digest
+        - platform
+      properties:
+        digest:
+          type: string
+        platform:
+          type: string
+          description: Such as linux/arm64/v8; empty for one that isn't a platform's, such as an attestation.
+    PackageReferrer:
+      type: object
+      required:
+        - digest
+        - artifact_type
+      properties:
+        digest:
+          type: string
+        artifact_type:
+          type: string
+    PackageVersionDetail:
+      allOf:
+        - $ref: '#/components/schemas/PackageVersion'
+        - type: object
+          required:
+            - platforms
+            - referrers
+          properties:
+            subject:
+              type: string
+              description: The version it refers to.
+            platforms:
+              type: array
+              items:
+                $ref: '#/components/schemas/PackagePlatform'
+              description: An index's manifests.
+            referrers:
+              type: array
+              items:
+                $ref: '#/components/schemas/PackageReferrer'
+              description: The first 100.
+    PackageTag:
+      type: object
+      required:
+        - name
+        - digest
+        - moved_at
+        - immutable
+      properties:
+        name:
+          type: string
+        digest:
+          type: string
+        moved_by:
+          allOf:
+            - $ref: '#/components/schemas/PrincipalRef'
+          x-go-type-skip-optional-pointer: false
+        moved_at:
+          type: string
+          format: date-time
+        immutable:
+          type: boolean
+          description: It can't be moved.
+    PackageTagPage:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/PackageTag'
+        next_cursor:
+          type: string
+          nullable: true
+    SetPackageTag:
+      type: object
+      required:
+        - digest
+      properties:
+        digest:
+          type: string
+          pattern: ^sha256:[0-9a-f]{64}$
+          description: A version the package has.
+    PackageSettings:
+      type: object
+      required:
+        - immutable_tags
+        - used
+        - quota
+      properties:
+        immutable_tags:
+          type: array
+          items:
+            type: string
+          description: 'Patterns of tags that can be made but not moved: * is any characters, ? is one.'
+        used:
+          type: integer
+          format: int64
+          description: The bytes the repo's packages take.
+        quota:
+          type: integer
+          format: int64
+          description: The bytes they may take; 0 without a registry.
+    SetPackageSettings:
+      type: object
+      required:
+        - immutable_tags
+      properties:
+        immutable_tags:
+          type: array
+          maxItems: 20
+          items:
+            type: string
+            pattern: ^[A-Za-z0-9._*?-]{1,128}$
     Release:
       type: object
       required:

@@ -1,5 +1,6 @@
 // An agent's approval request in words: what it asks to do, and where.
 import type { Approval } from "@/api/types";
+import { shortDigest } from "./packages.ts";
 
 export interface Described {
   /** "Delete the branch ap-probe". */
@@ -10,6 +11,8 @@ export interface Described {
   href?: string;
 }
 
+const versionPage = (base: string, image: string, digest: string) =>
+  `${base}/packages/versions/${encodeURIComponent(digest)}${image ? `?image=${encodeURIComponent(image)}` : ""}`;
 const dec = (s: string) => decodeURIComponent(s);
 const str = (b: Approval["body"], k: string) => (b && typeof b[k] === "string" ? (b[k] as string) : "");
 
@@ -20,7 +23,23 @@ export function describe(a: Approval): Described {
   const base = repo ? `/${where}` : where ? `/${where}` : "";
   const pull = path.match(/\/pulls\/(\d+)/)?.[1];
   const branch = path.match(/\/branches\/(.+?)(?:\/rename)?$/)?.[1];
+  const query = new URLSearchParams(a.path.split("?")[1] ?? "");
+  const image = query.get("image") ?? "";
+  const pkg = [where.toLowerCase(), image].filter(Boolean).join("/");
+  const pkgPage = `${base}/packages/versions${image ? `?image=${encodeURIComponent(image)}` : ""}`;
   switch (a.operation) {
+    case "setPackageTag":
+      return { what: `Tag ${shortDigest(str(a.body, "digest"))} of ${pkg} as ${dec(path.match(/\/tags\/([^/]+)$/)?.[1] ?? "")}`, where, href: versionPage(base, image, str(a.body, "digest")) };
+    case "deletePackageTag":
+      return { what: `Delete the tag ${dec(path.match(/\/tags\/([^/]+)$/)?.[1] ?? "")} of ${pkg}`, where, href: pkgPage };
+    case "deletePackageVersion": {
+      const digest = dec(path.match(/\/versions\/([^/]+)$/)?.[1] ?? "");
+      return { what: `Delete the version ${shortDigest(digest)} of ${pkg}`, where, href: versionPage(base, image, digest) };
+    }
+    case "deletePackage":
+      return { what: `Delete the package ${pkg}, all its versions`, where, href: pkgPage };
+    case "setPackageSettings":
+      return { what: "Change which package tags are immutable", where, href: `${base}/settings` };
     case "mergePull":
       return { what: `Merge pull request #${pull}${str(a.body, "merge_method") ? ` (${str(a.body, "merge_method").replace("_", "-")})` : ""}`, where, href: `${base}/pulls/${pull}` };
     case "enqueuePull":

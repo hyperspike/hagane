@@ -1,6 +1,6 @@
 # The OCI registry
 
-*Design, 2026-12-23. R1 (§10) is built (00122); [the guide](../guides/registry.md) says how to run it. It refines architecture §4.8. [The spike](../spikes/registry/README.md) (R0) ran it with real clients and distribution v3.1.5 on MinIO. Other facts about distribution, Zot (v2.1.24), GitLab and Harbor are from their source and documentation.*
+*Design, 2026-12-23. R1 and R2 (§10) are built (00122, 00126); [the guide](../guides/registry.md) says how to run it. It refines architecture §4.8. [The spike](../spikes/registry/README.md) (R0) ran it with real clients and distribution v3.1.5 on MinIO. Other facts about distribution, Zot (v2.1.24), GitLab and Harbor are from their source and documentation.*
 
 Images, Helm charts and anything else OCI, at `{host}/{owner}/{repo}[/{image}]`. Hagane decides who may do what and keeps the record; an existing registry keeps the bytes.
 
@@ -85,6 +85,8 @@ This means a workflow that already says `packages: write` **starts to hold it** 
 - A person, or the agent with approval (`x-agent: approve`), then points the real tag at that digest through the API (§7). Nothing is rebuilt, so what was tested is what ships.
 - For agent runs, the org's workflow policy must also name `packages`. No existing policy does.
 
+*As built (R2):* a job acts as the Actions bot, not as an agent, so the API's approval step wouldn't stop an agent's run. The database refuses it every tag but `agent-*`, at the door and in `setPackageTag`. An agent's run can't ask for approval, so a person sets its tag.
+
 ## 5. Tokens
 
 ### What clients get
@@ -160,9 +162,17 @@ package_layers     package_id, manifest_digest, layer_digest
 package_blobs      repo_id, digest, size, created_at                     PRIMARY KEY (repo_id, digest)
 ```
 
-*As built (R1):* the tables have no policies. Definer functions are the only way in, and check the caller's permissions once a call. `package_manifests` also keeps the run's number and workflow, since a run may be gone before its image, the annotations referrers show, and an index's children, which deletion will need. `deleted_at` waits for R2.
+*As built (R1):* the tables have no policies. Definer functions are the only way in, and check the caller's permissions once a call. `package_manifests` also keeps the run's number and workflow, since a run may be gone before its image, the annotations referrers show, and an index's children, which deletion will need.
 
-A layer isn't in a repo until `package_blobs` has it, whatever distribution says, and a manifest may name only those. So each one's size is known, and counted by the door rather than taken from the manifest. A layer no manifest names counts too, as its bytes are there; `hagane registry-forget` drops those, to go with a collection. A purged repo's manifests are queued (`package_garbage`) and deleted from distribution, which R2's deletion can use too.
+A layer isn't in a repo until `package_blobs` has it, whatever distribution says, and a manifest may name only those. So each one's size is known, and counted by the door rather than taken from the manifest. A layer no manifest names counts too, as its bytes are there; `hagane registry-forget` drops those, to go with a collection. A purged repo's manifests are queued (`package_garbage`) and deleted from distribution, which R2's deletion uses too.
+
+*As built (R2):*
+- **A push racing a deletion.** distribution deletes a manifest whoever pushed it last. So a deleted one is queued for an hour later, a push of the same one takes it off the queue, and the worker holds the row's lock until distribution has answered, so that a push meanwhile waits and stores it again. One that fails is tried again after 10 minutes and doesn't hold up the rest.
+- Rows are deleted, not marked (`deleted_at` is dropped from the plan); the audit log keeps what was there.
+- Deleting a version also deletes untagged platforms that no other index names, and untagged referrers, and theirs. Layers no manifest in the repo names stop counting at once, and nobody can download them. But a push under way may have been told they're there, so for an hour a pusher still is, and for a day a manifest may name one (`package_blobs.freed_at`). It then counts again; the rest go with `hagane registry-forget`, a day later.
+- Immutable tags are `package_settings.immutable_tags`, up to 20 patterns with `*` and `?`.
+- An index's platforms are recorded when it's pushed, so its page doesn't ask distribution.
+- Only a manifest's annotations are shown as its builder's claims. Labels in the image's config, where Docker puts `org.opencontainers.image.revision`, aren't read.
 
 ## 8. Garbage collection
 
@@ -187,12 +197,14 @@ Whether R4 is urgent depends on how much CI pushes. Retention rules (R3) don't h
 |---|---|---|---|
 | **R0** | A spike: distribution behind a stub that rewrites names | **Done**, [results](../spikes/registry/README.md) | |
 | **R1** | **Built** (00122). Permissions, tokens, the door, Postgres records, quota, audit and events, `packages:` in workflows. Agents can't push yet | A job pushes an image; a kubelet pulls it; a rename keeps it; a revoked token stops at the next request | R0; the LFS credential code split so both use it |
-| **R2** | Pages and API, provenance, deletion, immutable tags, agents' pushes and promotion | An agent's image reaches `v1.2.0` only by approval, with its run shown | R1 |
+| **R2** | **Built** (00126). Pages and API, provenance, deletion, immutable tags, agents' pushes and promotion | An agent's image reaches `v1.2.0` only by approval, with its run shown | R1 |
 | **R3** | Retention rules, the collection window | Old untagged images go by themselves | R2 |
 | **R4** | Collecting while running | Bytes are freed with pushes going on, under a race test | R3 |
 | **Later** | Signed attestations, `on: registry_package`, pull-through caching, other package formats over the same door | | |
 
 **Checked in R1,** with the real binary, distribution v3.1.5 on MinIO, and TLS before it: Docker 29.10, Helm and ORAS; BuildKit's own push of two platforms with provenance, an SBOM and a registry cache; a k3s 1.34 kubelet with a pull secret, and refused without; a workflow's job on forgejo-runner pushing, and one without `packages: write` refused; Hagane killed twice during a 400 MB push, which left no tag, and a retry that worked; `garbage-collect -m`, after which every image was still pulled; and each recorded size against the bucket's. **Not checked:** AWS's own S3.
+
+**Checked in R2,** with the real binary, distribution v3.1.5 on a directory, and skopeo: an agent's `v1.1` refused and its `agent-fix` pushed; `v1.2.0` refused before approval, set after it, and refused for another digest; an immutable tag not moved; an image of eight platforms deleted (17 manifests), pushed again within the hour, deleted again, collected from distribution, pushed once more and pulled whole. **Not checked:** an agent's run on a real runner (tests cover it), and S3 again.
 
 **Tests that matter most:**
 - A repo that takes a renamed or deleted repo's name sees none of its images.

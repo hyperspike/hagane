@@ -141,6 +141,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/orgs/{org}/packages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List an org's packages
+         * @description Those of the repos whose packages the caller may read, the last changed first. A token
+         *     needs `packages:read` and a scope that lists the org's repos, such as
+         *     `repo:read`; without `packages:read` the list is empty.
+         */
+        get: operations["listOrgPackages"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/orgs/{org}/repos": {
         parameters: {
             query?: never;
@@ -5917,6 +5941,165 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/repos/{owner}/{repo}/packages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List a repo's packages
+         * @description Container images, Helm charts and other OCI artifacts, the last changed first.
+         */
+        get: operations["listPackages"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete a package
+         * @description With all its versions and tags. 409 held while a legal hold covers the repo.
+         */
+        delete: operations["deletePackage"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/packages/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List a package's versions
+         * @description What was pushed, the newest first. An image's platforms, and signatures and the like, are their version's (getPackageVersion).
+         */
+        get: operations["listPackageVersions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/packages/versions/{digest}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                /** @description Such as sha256:… */
+                digest: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Get a package's version
+         * @description With its platforms, and what refers to it: signatures, SBOMs, attestations.
+         */
+        get: operations["getPackageVersion"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete a package's version
+         * @description With its tags, its platforms and what refers to it, but for those that have a tag of their own or that another version names. 409 in_index when an index names it,
+         *     409 held while a legal hold covers the repo.
+         */
+        delete: operations["deletePackageVersion"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/packages/tags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List a package's tags
+         * @description The last moved first.
+         */
+        get: operations["listPackageTags"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/packages/tags/{tag}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                tag: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Point a tag at a version
+         * @description Makes or moves a tag, without a push. It's how an agent's image gets a real tag: agents push only by digest or to `agent-*` tags, and this waits for a
+         *     person's approval. An agent's workflow run can't wait, so it's refused other tags. 409 immutable when the tag may not move.
+         */
+        put: operations["setPackageTag"];
+        post?: never;
+        /**
+         * Delete a tag
+         * @description The version it names stays. 409 held while a legal hold covers the repo.
+         */
+        delete: operations["deletePackageTag"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/packages/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        /** Get a repo's package settings */
+        get: operations["getPackageSettings"];
+        /** Change a repo's package settings */
+        put: operations["setPackageSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/repos/{owner}/{repo}/releases": {
         parameters: {
             query?: never;
@@ -9710,6 +9893,11 @@ export interface components {
              */
             clone_url?: string;
             /**
+             * @description What its container images' names start with. Absent when this Hagane has no registry, or when the repo or its owner has a name that images can't have.
+             * @example hagane.example/acme/widgets
+             */
+            package_name?: string;
+            /**
              * @description Where to clone it over SSH, with one of your SSH keys (addSSHKey) or a deploy key. Absent when this Hagane has no SSH address set.
              * @example ssh://git@hagane.example:2222/acme/widgets.git
              */
@@ -10279,6 +10467,109 @@ export interface components {
         TagPage: {
             items: components["schemas"]["Tag"][];
             next_cursor?: string | null;
+        };
+        Package: {
+            /** @description Where clients find it: {host}/{owner}/{repo}[/{image}]. */
+            name: string;
+            /** @description Its name below the repo's; empty for the repo's own. */
+            image: string;
+            owner: string;
+            repo: string;
+            tag_count: number;
+            /** @description The tag moved last. */
+            latest_tag?: string;
+            latest_digest?: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        PackagePage: {
+            items: components["schemas"]["Package"][];
+            next_cursor?: string | null;
+        };
+        PackageRun: {
+            /** Format: int64 */
+            number: number;
+            workflow: string;
+            commit_id: string;
+        };
+        PackageVersion: {
+            digest: string;
+            media_type: string;
+            /** @description What it is, as it says: its artifactType, or its config's media type. */
+            artifact_type: string;
+            /**
+             * Format: int64
+             * @description The bytes of its layers, all platforms' together, each once.
+             */
+            size: number;
+            tags: string[];
+            /** @description What whoever built it says about it. Nothing here is checked. */
+            annotations: {
+                [key: string]: string;
+            };
+            /** @description Who pushed it first, as the server saw it. */
+            pushed_by?: components["schemas"]["PrincipalRef"];
+            /** @description Whom the agent that pushed it works for. */
+            on_behalf_of?: components["schemas"]["PrincipalRef"];
+            /** @description The workflow run that pushed it, as the server saw it. It says where it came from, not what's in it. */
+            run?: components["schemas"]["PackageRun"];
+            /** Format: date-time */
+            created_at: string;
+        };
+        PackageVersionPage: {
+            items: components["schemas"]["PackageVersion"][];
+            next_cursor?: string | null;
+        };
+        PackagePlatform: {
+            digest: string;
+            /** @description Such as linux/arm64/v8; empty for one that isn't a platform's, such as an attestation. */
+            platform: string;
+        };
+        PackageReferrer: {
+            digest: string;
+            artifact_type: string;
+        };
+        PackageVersionDetail: components["schemas"]["PackageVersion"] & {
+            /** @description The version it refers to. */
+            subject?: string;
+            /** @description An index's manifests. */
+            platforms: components["schemas"]["PackagePlatform"][];
+            /** @description The first 100. */
+            referrers: components["schemas"]["PackageReferrer"][];
+        };
+        PackageTag: {
+            name: string;
+            digest: string;
+            moved_by?: components["schemas"]["PrincipalRef"];
+            /** Format: date-time */
+            moved_at: string;
+            /** @description It can't be moved. */
+            immutable: boolean;
+        };
+        PackageTagPage: {
+            items: components["schemas"]["PackageTag"][];
+            next_cursor?: string | null;
+        };
+        SetPackageTag: {
+            /** @description A version the package has. */
+            digest: string;
+        };
+        PackageSettings: {
+            /** @description Patterns of tags that can be made but not moved: * is any characters, ? is one. */
+            immutable_tags: string[];
+            /**
+             * Format: int64
+             * @description The bytes the repo's packages take.
+             */
+            used: number;
+            /**
+             * Format: int64
+             * @description The bytes they may take; 0 without a registry.
+             */
+            quota: number;
+        };
+        SetPackageSettings: {
+            immutable_tags: string[];
         };
         Release: {
             /** Format: uuid */
@@ -12959,6 +13250,8 @@ export interface components {
         /** @description Opaque cursor from a previous page's `next_cursor`. */
         CursorParam: string;
         LimitParam: number;
+        /** @description The package's name below the repo's, such as api for acme/widgets/api. Without it, the repo's own. */
+        PackageImageParam: string;
         /**
          * @description The `ETag` from a read. Required on writes that take it: missing gives
          *     428, and a changed resource gives 412.
@@ -13371,6 +13664,35 @@ export interface operations {
                 };
                 content?: never;
             };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listOrgPackages: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["CursorParam"];
+                limit?: components["parameters"]["LimitParam"];
+            };
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of packages. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PackagePage"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
             404: components["responses"]["NotFoundResponse"];
             default: components["responses"]["ErrorResponse"];
         };
@@ -23243,6 +23565,338 @@ export interface operations {
                 };
             };
             404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listPackages: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["CursorParam"];
+                limit?: components["parameters"]["LimitParam"];
+            };
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of packages. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PackagePage"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    deletePackage: {
+        parameters: {
+            query?: {
+                /** @description The package's name below the repo's, such as api for acme/widgets/api. Without it, the repo's own. */
+                image?: components["parameters"]["PackageImageParam"];
+            };
+            header?: {
+                /** @description For agents, the approved Approval that unlocks this call. */
+                "Approval-Id"?: components["parameters"]["ApprovalHeaderParam"];
+            };
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            202: components["responses"]["ApprovalRequiredResponse"];
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listPackageVersions: {
+        parameters: {
+            query?: {
+                /** @description The package's name below the repo's, such as api for acme/widgets/api. Without it, the repo's own. */
+                image?: components["parameters"]["PackageImageParam"];
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["CursorParam"];
+                limit?: components["parameters"]["LimitParam"];
+            };
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of versions. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PackageVersionPage"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getPackageVersion: {
+        parameters: {
+            query?: {
+                /** @description The package's name below the repo's, such as api for acme/widgets/api. Without it, the repo's own. */
+                image?: components["parameters"]["PackageImageParam"];
+            };
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                /** @description Such as sha256:… */
+                digest: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The version. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PackageVersionDetail"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    deletePackageVersion: {
+        parameters: {
+            query?: {
+                /** @description The package's name below the repo's, such as api for acme/widgets/api. Without it, the repo's own. */
+                image?: components["parameters"]["PackageImageParam"];
+            };
+            header?: {
+                /** @description For agents, the approved Approval that unlocks this call. */
+                "Approval-Id"?: components["parameters"]["ApprovalHeaderParam"];
+            };
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                /** @description Such as sha256:… */
+                digest: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            202: components["responses"]["ApprovalRequiredResponse"];
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listPackageTags: {
+        parameters: {
+            query?: {
+                /** @description The package's name below the repo's, such as api for acme/widgets/api. Without it, the repo's own. */
+                image?: components["parameters"]["PackageImageParam"];
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["CursorParam"];
+                limit?: components["parameters"]["LimitParam"];
+            };
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of tags. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PackageTagPage"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    setPackageTag: {
+        parameters: {
+            query?: {
+                /** @description The package's name below the repo's, such as api for acme/widgets/api. Without it, the repo's own. */
+                image?: components["parameters"]["PackageImageParam"];
+            };
+            header?: {
+                /** @description For agents, the approved Approval that unlocks this call. */
+                "Approval-Id"?: components["parameters"]["ApprovalHeaderParam"];
+            };
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                tag: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetPackageTag"];
+            };
+        };
+        responses: {
+            /** @description The tag. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PackageTag"];
+                };
+            };
+            202: components["responses"]["ApprovalRequiredResponse"];
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    deletePackageTag: {
+        parameters: {
+            query?: {
+                /** @description The package's name below the repo's, such as api for acme/widgets/api. Without it, the repo's own. */
+                image?: components["parameters"]["PackageImageParam"];
+            };
+            header?: {
+                /** @description For agents, the approved Approval that unlocks this call. */
+                "Approval-Id"?: components["parameters"]["ApprovalHeaderParam"];
+            };
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                tag: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            202: components["responses"]["ApprovalRequiredResponse"];
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getPackageSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The settings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PackageSettings"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    setPackageSettings: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description For agents, the approved Approval that unlocks this call. */
+                "Approval-Id"?: components["parameters"]["ApprovalHeaderParam"];
+            };
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetPackageSettings"];
+            };
+        };
+        responses: {
+            /** @description The settings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PackageSettings"];
+                };
+            };
+            202: components["responses"]["ApprovalRequiredResponse"];
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
             default: components["responses"]["ErrorResponse"];
         };
     };

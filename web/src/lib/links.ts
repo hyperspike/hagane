@@ -55,6 +55,14 @@ export const releasesLink = (r: RepoRef): RouteLocationRaw => ({ name: "releases
 export const newReleaseLink = (r: RepoRef): RouteLocationRaw => ({ name: "new-release", params: { owner: r.owner, repo: r.repo } });
 export const releaseLink = (r: RepoRef, tag: string): RouteLocationRaw => ({ name: "release", params: { owner: r.owner, repo: r.repo, tag } });
 export const editReleaseLink = (r: RepoRef, tag: string): RouteLocationRaw => ({ name: "edit-release", params: { owner: r.owner, repo: r.repo, tag } });
+export const packagesLink = (r: RepoRef): RouteLocationRaw => ({ name: "packages", params: { owner: r.owner, repo: r.repo } });
+/** A package's versions; image is its name below the repo's, "" for the repo's own. */
+export const packageLink = (r: RepoRef, image: string): RouteLocationRaw => ({ name: "package", params: { owner: r.owner, repo: r.repo }, query: image ? { image } : {} });
+export const packageVersionLink = (r: RepoRef, image: string, digest: string): RouteLocationRaw => ({
+  name: "package-version",
+  params: { owner: r.owner, repo: r.repo, digest },
+  query: image ? { image } : {},
+});
 export const activityLink = (r: RepoRef): RouteLocationRaw => ({ name: "repo-activity", params: { owner: r.owner, repo: r.repo } });
 
 export const compareLink = (r: RepoRef, base: string, head: string): RouteLocationRaw => ({

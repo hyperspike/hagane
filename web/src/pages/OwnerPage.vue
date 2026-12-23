@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// An org: its repositories, its activity, and its teams for those who may see them. A
+// An org: its repositories, its packages, its activity, and its teams for those who may see them. A
 // login that is no org's is a user's: their profile.
 import { computed } from "vue";
 import { useRoute } from "vue-router";
@@ -12,6 +12,7 @@ import ErrorState from "@/components/ErrorState.vue";
 import Icon from "@/components/Icon.vue";
 import LoadMore from "@/components/LoadMore.vue";
 import ProfileView from "@/components/ProfileView.vue";
+import PackageList from "@/components/PackageList.vue";
 import RepoList from "@/components/RepoList.vue";
 import Loading from "@/components/Loading.vue";
 import { plural } from "@/lib/format";
@@ -31,7 +32,7 @@ const canSettings = computed(() => ORG_SETTINGS_PERMS.some((p) => info.data?.vie
 const canCreate = computed(() => !!info.data?.viewer_permissions.includes("org.repos.create"));
 const canImport = computed(() => !!info.data?.viewer_permissions.includes("org.imports.write"));
 const canTeams = computed(() => !!info.data?.viewer_permissions.includes("org.teams.read"));
-const tab = computed(() => (route.query.tab === "teams" && canTeams.value ? "teams" : route.query.tab === "activity" ? "activity" : "repos"));
+const tab = computed(() => (route.query.tab === "teams" && canTeams.value ? "teams" : route.query.tab === "activity" ? "activity" : route.query.tab === "packages" ? "packages" : "repos"));
 const activity = (query: FeedQuery) => call(api.GET("/orgs/{org}/activity", { params: { path: { org: org.value }, query } }));
 
 const isUser = computed(() => info.error?.status === 404);
@@ -41,6 +42,14 @@ const repos = usePaged(
   (cursor) =>
     info.data?.login === org.value
       ? call(api.GET("/orgs/{org}/repos", { params: { path: { org: org.value }, query: { limit: 50, ...(cursor ? { cursor } : {}) } } }))
+      : Promise.resolve({ items: [] }),
+);
+// Its packages: the tab is there when it has some the viewer may read.
+const packages = usePaged(
+  () => (info.data?.login === org.value ? org.value : ""),
+  (cursor) =>
+    info.data?.login === org.value
+      ? call(api.GET("/orgs/{org}/packages", { params: { path: { org: org.value }, query: { limit: 30, ...(cursor ? { cursor } : {}) } } }))
       : Promise.resolve({ items: [] }),
 );
 // Repositories offered to the org, for those who may accept them: a
@@ -87,6 +96,9 @@ const teams = usePaged(
           <RouterLink :to="{ query: {} }" class="tab" :class="{ active: tab === 'repos' }" :aria-current="tab === 'repos' ? 'page' : undefined">
             <Icon name="repo" />Repositories
           </RouterLink>
+          <RouterLink v-if="packages.items.length || tab === 'packages'" :to="{ query: { tab: 'packages' } }" class="tab" :class="{ active: tab === 'packages' }" :aria-current="tab === 'packages' ? 'page' : undefined">
+            <Icon name="package" />Packages
+          </RouterLink>
           <RouterLink :to="{ query: { tab: 'activity' } }" class="tab" :class="{ active: tab === 'activity' }" :aria-current="tab === 'activity' ? 'page' : undefined">
             <Icon name="pulse" />Activity
           </RouterLink>
@@ -109,6 +121,7 @@ const teams = usePaged(
       <template v-if="tab === 'repos'">
         <RepoList :repos="repos" :waiting="!info.data" empty="This organization has no repositories you can see." />
       </template>
+      <PackageList v-else-if="tab === 'packages'" :packages="packages" :waiting="!info.data" empty="This organization has no packages you can see." />
       <ActivityFeed v-else-if="tab === 'activity'" :source="`org:${org}`" :load="activity" empty="Nothing has happened here that you can see yet." />
       <template v-else>
         <ErrorState v-if="teams.error" :error="teams.error" />

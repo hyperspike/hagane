@@ -69,10 +69,11 @@ To stop trusting a key at once, do both steps twice.
 
 ### Collecting garbage
 
-People can't delete packages yet. Purging a deleted repo deletes its images
-from distribution, and an upload that never became an image keeps its
-bytes. Both are freed by distribution's collector, which may run only while
-nothing is uploading:
+What people delete is gone for them at once, and stops counting towards the
+quota. Hagane deletes it from distribution an hour later (a purged repo's
+images at once), so that a push of the same image meanwhile finds it whole.
+The bytes stay, as do those of an upload that never became an image, until
+distribution's collector runs, which it may only while nothing is uploading:
 
 1. Stop pushes: restart distribution with `maintenance: {readonly: {enabled:
    true}}` under `storage`. Pulls go on.
@@ -97,7 +98,7 @@ helm push widgets-1.0.0.tgz oci://hagane.example.com/acme/widgets
 ```
 
 - Whoever reads a repo pulls its packages; a public repo's need no login.
-  Pushing takes the write role. Agents can't push yet.
+  Pushing takes the write role, and deleting the admin role.
 - `repo:write` doesn't include packages, and tokens made before this gained
   nothing.
 - The repo and its owner must have names OCI can spell: letters and
@@ -120,6 +121,39 @@ jobs:
 Without `permissions:`, a job may pull. Runs of forks' pull requests never
 push.
 
+### Tags, versions and deleting
+
+A repo's **Packages** tab lists its images, and an org's lists those of all
+its repos. A version's page shows who pushed it, and from which run and
+commit, as the server saw it. The annotations below that are its builder's
+own words.
+
+- **Immutable tags** (the repo's settings): patterns such as `v*`. A tag that
+  matches can be made but not moved, by anyone. Someone who may delete
+  packages can delete it.
+- **Deleting a version** deletes its tags, the platforms no other version
+  uses, and the signatures and SBOMs that refer to it. A version that an
+  index names can't be deleted alone, nor anything under legal hold.
+
+### Agents
+
+An agent pushes by digest, or to tags that start with `agent-`. Any other tag
+is refused. It then asks for the real tag, and the person it acts for
+approves it:
+
+```sh
+docker push hagane.example.com/acme/widgets/api:agent-fix
+curl -X PUT -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"digest": "sha256:…"}' \
+  'https://hagane.example.com/api/v1/repos/acme/widgets/packages/tags/v1.2.0?image=api'
+```
+
+Once it's approved, the agent repeats the call with the approval's id in
+`Approval-Id`. Nothing is built again, so what was tested is what ships.
+
+An agent's workflow run can't ask, so a person sets its tag. It pushes only
+if the org's workflow policy grants it `packages: write` too.
+
 For Kubernetes, make a pull secret with a bot's token that has
 `packages:read`:
 
@@ -128,5 +162,5 @@ kubectl create secret docker-registry hagane --docker-server=hagane.example.com 
   --docker-username=bot --docker-password="$TOKEN"
 ```
 
-A push writes `package.published` and `package.tagged` to the audit log and
-to webhooks. A pull is a line in Hagane's own log (`package.pulled`).
+Pushes, tags and deletions go to the audit log and to webhooks
+(`package.published`, `.tagged`, `.untagged`, `.deleted`). A pull is a line in Hagane's own log (`package.pulled`).

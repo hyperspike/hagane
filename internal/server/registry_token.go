@@ -223,7 +223,7 @@ func (s *Server) registryScope(ctx context.Context, qs *db.Queries, p *Principal
 	var acts []string
 	for _, act := range strings.Split(f[2], ",") {
 		if act == actPull && slices.Contains(a.Effective, packagesRead) ||
-			act == actPush && slices.Contains(a.Effective, packagesWrite) && p != nil && p.Kind != "agent" {
+			act == actPush && slices.Contains(a.Effective, packagesWrite) && p != nil {
 			acts = append(acts, act)
 		}
 	}

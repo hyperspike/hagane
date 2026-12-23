@@ -1,0 +1,43 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+get:
+  operationId: listPackages
+  summary: List a repo's packages
+  description: |
+    Container images, Helm charts and other OCI artifacts, the last changed first.
+  tags: [packages]
+  x-permission: repo.packages.read
+  x-surface: both
+  x-agent: allow
+  parameters:
+    - {$ref: '../openapi.yaml#/components/parameters/CursorParam'}
+    - {$ref: '../openapi.yaml#/components/parameters/LimitParam'}
+  responses:
+    '200':
+      description: A page of packages.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/PackagePage'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+delete:
+  operationId: deletePackage
+  summary: Delete a package
+  description: |
+    With all its versions and tags. 409 held while a legal hold covers the repo.
+  tags: [packages]
+  x-permission: repo.packages.delete
+  x-surface: both
+  x-agent: approve
+  x-audit: {event: package.deleted}
+  parameters:
+    - {$ref: '../openapi.yaml#/components/parameters/PackageImageParam'}
+    - {$ref: '../openapi.yaml#/components/parameters/ApprovalHeaderParam'}
+  responses:
+    '204': {description: Deleted.}
+    '202': {$ref: '../openapi.yaml#/components/responses/ApprovalRequiredResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

@@ -1,0 +1,109 @@
+Package:
+  type: object
+  required: [name, image, owner, repo, tag_count, updated_at]
+  properties:
+    name: {type: string, description: 'Where clients find it: {host}/{owner}/{repo}[/{image}].'}
+    image: {type: string, description: Its name below the repo's; empty for the repo's own.}
+    owner: {type: string}
+    repo: {type: string}
+    tag_count: {type: integer}
+    latest_tag: {type: string, description: The tag moved last.}
+    latest_digest: {type: string}
+    updated_at: {type: string, format: date-time}
+PackagePage:
+  type: object
+  required: [items]
+  properties:
+    items: {type: array, items: {$ref: '#/Package'}}
+    next_cursor: {type: string, nullable: true}
+PackageRun:
+  type: object
+  required: [number, workflow, commit_id]
+  properties:
+    number: {type: integer, format: int64}
+    workflow: {type: string}
+    commit_id: {type: string}
+PackageVersion:
+  type: object
+  required: [digest, media_type, artifact_type, size, tags, annotations, created_at]
+  properties:
+    digest: {type: string}
+    media_type: {type: string}
+    artifact_type: {type: string, description: 'What it is, as it says: its artifactType, or its config''s media type.'}
+    size: {type: integer, format: int64, description: 'The bytes of its layers, all platforms'' together, each once.'}
+    tags: {type: array, items: {type: string}}
+    annotations: {type: object, additionalProperties: {type: string}, description: What whoever built it says about it. Nothing here is checked.}
+    pushed_by:
+      allOf: [{$ref: '../openapi.yaml#/components/schemas/PrincipalRef'}]
+      description: Who pushed it first, as the server saw it.
+      x-go-type-skip-optional-pointer: false
+    on_behalf_of:
+      allOf: [{$ref: '../openapi.yaml#/components/schemas/PrincipalRef'}]
+      description: Whom the agent that pushed it works for.
+      x-go-type-skip-optional-pointer: false
+    run:
+      allOf: [{$ref: '#/PackageRun'}]
+      description: 'The workflow run that pushed it, as the server saw it. It says where it came from, not what''s in it.'
+      x-go-type-skip-optional-pointer: false
+    created_at: {type: string, format: date-time}
+PackageVersionPage:
+  type: object
+  required: [items]
+  properties:
+    items: {type: array, items: {$ref: '#/PackageVersion'}}
+    next_cursor: {type: string, nullable: true}
+PackagePlatform:
+  type: object
+  required: [digest, platform]
+  properties:
+    digest: {type: string}
+    platform: {type: string, description: 'Such as linux/arm64/v8; empty for one that isn''t a platform''s, such as an attestation.'}
+PackageReferrer:
+  type: object
+  required: [digest, artifact_type]
+  properties:
+    digest: {type: string}
+    artifact_type: {type: string}
+PackageVersionDetail:
+  allOf:
+    - {$ref: '#/PackageVersion'}
+    - type: object
+      required: [platforms, referrers]
+      properties:
+        subject: {type: string, description: The version it refers to.}
+        platforms: {type: array, items: {$ref: '#/PackagePlatform'}, description: An index's manifests.}
+        referrers: {type: array, items: {$ref: '#/PackageReferrer'}, description: The first 100.}
+PackageTag:
+  type: object
+  required: [name, digest, moved_at, immutable]
+  properties:
+    name: {type: string}
+    digest: {type: string}
+    moved_by:
+      allOf: [{$ref: '../openapi.yaml#/components/schemas/PrincipalRef'}]
+      x-go-type-skip-optional-pointer: false
+    moved_at: {type: string, format: date-time}
+    immutable: {type: boolean, description: It can't be moved.}
+PackageTagPage:
+  type: object
+  required: [items]
+  properties:
+    items: {type: array, items: {$ref: '#/PackageTag'}}
+    next_cursor: {type: string, nullable: true}
+SetPackageTag:
+  type: object
+  required: [digest]
+  properties:
+    digest: {type: string, pattern: '^sha256:[0-9a-f]{64}$', description: A version the package has.}
+PackageSettings:
+  type: object
+  required: [immutable_tags, used, quota]
+  properties:
+    immutable_tags: {type: array, items: {type: string}, description: 'Patterns of tags that can be made but not moved: * is any characters, ? is one.'}
+    used: {type: integer, format: int64, description: The bytes the repo's packages take.}
+    quota: {type: integer, format: int64, description: The bytes they may take; 0 without a registry.}
+SetPackageSettings:
+  type: object
+  required: [immutable_tags]
+  properties:
+    immutable_tags: {type: array, maxItems: 20, items: {type: string, pattern: '^[A-Za-z0-9._*?-]{1,128}$'}}

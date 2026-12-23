@@ -868,13 +868,14 @@ type PackageBlob struct {
 	Digest    string
 	Size      int64
 	CreatedAt time.Time
+	FreedAt   *time.Time
 }
 
 type PackageGarbage struct {
-	RepoID  uuid.UUID
-	Image   string
-	Digest  string
-	TriedAt *time.Time
+	RepoID uuid.UUID
+	Image  string
+	Digest string
+	DueAt  time.Time
 }
 
 type PackageLayer struct {
@@ -900,6 +901,12 @@ type PackageManifest struct {
 	Workflow     string
 	CommitSha    string
 	CreatedAt    time.Time
+	Platforms    []string
+}
+
+type PackageSetting struct {
+	RepoID        uuid.UUID
+	ImmutableTags []string
 }
 
 type PackageTag struct {

@@ -2408,6 +2408,213 @@
     }
   },
   {
+    "name": "delete_package",
+    "title": "Delete a package",
+    "description": "Delete a package. With all its versions and tags. 409 held while a legal hold covers the repo. Needs a human's approval before it runs.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "approval_id": {
+          "description": "For agents, the approved Approval that unlocks this call.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "image": {
+          "description": "The package's name below the repo's, such as api for acme/widgets/api. Without it, the repo's own.",
+          "maxLength": 200,
+          "type": "string"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "approve",
+      "args": {
+        "approval_id": {
+          "in": "header",
+          "name": "Approval-Id"
+        },
+        "image": {
+          "in": "query",
+          "name": "image"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "deletePackage",
+      "method": "DELETE",
+      "path": "/repos/{owner}/{repo}/packages"
+    }
+  },
+  {
+    "name": "delete_package_tag",
+    "title": "Delete a tag",
+    "description": "Delete a tag. The version it names stays. 409 held while a legal hold covers the repo. Needs a human's approval before it runs.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "approval_id": {
+          "description": "For agents, the approved Approval that unlocks this call.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "image": {
+          "description": "The package's name below the repo's, such as api for acme/widgets/api. Without it, the repo's own.",
+          "maxLength": 200,
+          "type": "string"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        },
+        "tag": {
+          "pattern": "^[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "owner",
+        "repo",
+        "tag"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "approve",
+      "args": {
+        "approval_id": {
+          "in": "header",
+          "name": "Approval-Id"
+        },
+        "image": {
+          "in": "query",
+          "name": "image"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        },
+        "tag": {
+          "in": "path",
+          "name": "tag"
+        }
+      },
+      "id": "deletePackageTag",
+      "method": "DELETE",
+      "path": "/repos/{owner}/{repo}/packages/tags/{tag}"
+    }
+  },
+  {
+    "name": "delete_package_version",
+    "title": "Delete a package's version",
+    "description": "Delete a package's version. With its tags, its platforms and what refers to it, but for those that have a tag of their own or that another version names. 409 in_index when an index names it,\n409 held while a legal hold covers the repo. Needs a human's approval before it runs.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "approval_id": {
+          "description": "For agents, the approved Approval that unlocks this call.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "digest": {
+          "description": "Such as sha256:…",
+          "type": "string"
+        },
+        "image": {
+          "description": "The package's name below the repo's, such as api for acme/widgets/api. Without it, the repo's own.",
+          "maxLength": 200,
+          "type": "string"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "digest",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "approve",
+      "args": {
+        "approval_id": {
+          "in": "header",
+          "name": "Approval-Id"
+        },
+        "digest": {
+          "in": "path",
+          "name": "digest"
+        },
+        "image": {
+          "in": "query",
+          "name": "image"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "deletePackageVersion",
+      "method": "DELETE",
+      "path": "/repos/{owner}/{repo}/packages/versions/{digest}"
+    }
+  },
+  {
     "name": "delete_pull_review",
     "title": "Discard your pending review",
     "description": "Discard your pending review. It goes with its line comments. Only a pending review can be discarded.",
@@ -5856,6 +6063,114 @@
       "id": "getOrganizationAvatar",
       "method": "GET",
       "path": "/orgs/{org}/avatar"
+    }
+  },
+  {
+    "name": "get_package_settings",
+    "title": "Get a repo's package settings",
+    "description": "Get a repo's package settings.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "getPackageSettings",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/packages/settings"
+    }
+  },
+  {
+    "name": "get_package_version",
+    "title": "Get a package's version",
+    "description": "Get a package's version. With its platforms, and what refers to it: signatures, SBOMs, attestations.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "digest": {
+          "description": "Such as sha256:…",
+          "type": "string"
+        },
+        "image": {
+          "description": "The package's name below the repo's, such as api for acme/widgets/api. Without it, the repo's own.",
+          "maxLength": 200,
+          "type": "string"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "digest",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "digest": {
+          "in": "path",
+          "name": "digest"
+        },
+        "image": {
+          "in": "query",
+          "name": "image"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "getPackageVersion",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/packages/versions/{digest}"
     }
   },
   {
@@ -9892,6 +10207,60 @@
     }
   },
   {
+    "name": "list_org_packages",
+    "title": "List an org's packages",
+    "description": "List an org's packages. Those of the repos whose packages the caller may read, the last changed first. A token\nneeds `packages:read` and a scope that lists the org's repos, such as\n`repo:read`; without `packages:read` the list is empty.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "cursor": {
+          "description": "Opaque cursor from a previous page's `next_cursor`.",
+          "maxLength": 512,
+          "type": "string"
+        },
+        "limit": {
+          "default": 30,
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "org": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "org"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "cursor": {
+          "in": "query",
+          "name": "cursor"
+        },
+        "limit": {
+          "in": "query",
+          "name": "limit"
+        },
+        "org": {
+          "in": "path",
+          "name": "org"
+        }
+      },
+      "id": "listOrgPackages",
+      "method": "GET",
+      "path": "/orgs/{org}/packages"
+    }
+  },
+  {
     "name": "list_org_repositories",
     "title": "List an org's repositories visible to the caller",
     "description": "List an org's repositories visible to the caller.",
@@ -10181,6 +10550,216 @@
       "id": "listOrgWebhooks",
       "method": "GET",
       "path": "/orgs/{org}/hooks"
+    }
+  },
+  {
+    "name": "list_package_tags",
+    "title": "List a package's tags",
+    "description": "List a package's tags. The last moved first.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "cursor": {
+          "description": "Opaque cursor from a previous page's `next_cursor`.",
+          "maxLength": 512,
+          "type": "string"
+        },
+        "image": {
+          "description": "The package's name below the repo's, such as api for acme/widgets/api. Without it, the repo's own.",
+          "maxLength": 200,
+          "type": "string"
+        },
+        "limit": {
+          "default": 30,
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "cursor": {
+          "in": "query",
+          "name": "cursor"
+        },
+        "image": {
+          "in": "query",
+          "name": "image"
+        },
+        "limit": {
+          "in": "query",
+          "name": "limit"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "listPackageTags",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/packages/tags"
+    }
+  },
+  {
+    "name": "list_package_versions",
+    "title": "List a package's versions",
+    "description": "List a package's versions. What was pushed, the newest first. An image's platforms, and signatures and the like, are their version's (getPackageVersion).",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "cursor": {
+          "description": "Opaque cursor from a previous page's `next_cursor`.",
+          "maxLength": 512,
+          "type": "string"
+        },
+        "image": {
+          "description": "The package's name below the repo's, such as api for acme/widgets/api. Without it, the repo's own.",
+          "maxLength": 200,
+          "type": "string"
+        },
+        "limit": {
+          "default": 30,
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "cursor": {
+          "in": "query",
+          "name": "cursor"
+        },
+        "image": {
+          "in": "query",
+          "name": "image"
+        },
+        "limit": {
+          "in": "query",
+          "name": "limit"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "listPackageVersions",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/packages/versions"
+    }
+  },
+  {
+    "name": "list_packages",
+    "title": "List a repo's packages",
+    "description": "List a repo's packages. Container images, Helm charts and other OCI artifacts, the last changed first.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "cursor": {
+          "description": "Opaque cursor from a previous page's `next_cursor`.",
+          "maxLength": 512,
+          "type": "string"
+        },
+        "limit": {
+          "default": 30,
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "cursor": {
+          "in": "query",
+          "name": "cursor"
+        },
+        "limit": {
+          "in": "query",
+          "name": "limit"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "listPackages",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/packages"
     }
   },
   {
@@ -14164,6 +14743,163 @@
       "id": "setIssueLabels",
       "method": "PUT",
       "path": "/repos/{owner}/{repo}/issues/{number}/labels"
+    }
+  },
+  {
+    "name": "set_package_settings",
+    "title": "Change a repo's package settings",
+    "description": "Change a repo's package settings. Needs a human's approval before it runs.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "approval_id": {
+          "description": "For agents, the approved Approval that unlocks this call.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "body": {
+          "properties": {
+            "immutable_tags": {
+              "items": {
+                "pattern": "^[A-Za-z0-9._*?-]{1,128}$",
+                "type": "string"
+              },
+              "maxItems": 20,
+              "type": "array"
+            }
+          },
+          "required": [
+            "immutable_tags"
+          ],
+          "type": "object"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "body",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "approve",
+      "args": {
+        "approval_id": {
+          "in": "header",
+          "name": "Approval-Id"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "setPackageSettings",
+      "method": "PUT",
+      "path": "/repos/{owner}/{repo}/packages/settings"
+    }
+  },
+  {
+    "name": "set_package_tag",
+    "title": "Point a tag at a version",
+    "description": "Point a tag at a version. Makes or moves a tag, without a push. It's how an agent's image gets a real tag: agents push only by digest or to `agent-*` tags, and this waits for a\nperson's approval. An agent's workflow run can't wait, so it's refused other tags. 409 immutable when the tag may not move. Needs a human's approval before it runs.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "approval_id": {
+          "description": "For agents, the approved Approval that unlocks this call.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "body": {
+          "properties": {
+            "digest": {
+              "description": "A version the package has.",
+              "pattern": "^sha256:[0-9a-f]{64}$",
+              "type": "string"
+            }
+          },
+          "required": [
+            "digest"
+          ],
+          "type": "object"
+        },
+        "image": {
+          "description": "The package's name below the repo's, such as api for acme/widgets/api. Without it, the repo's own.",
+          "maxLength": 200,
+          "type": "string"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        },
+        "tag": {
+          "pattern": "^[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "body",
+        "owner",
+        "repo",
+        "tag"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "approve",
+      "args": {
+        "approval_id": {
+          "in": "header",
+          "name": "Approval-Id"
+        },
+        "image": {
+          "in": "query",
+          "name": "image"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        },
+        "tag": {
+          "in": "path",
+          "name": "tag"
+        }
+      },
+      "id": "setPackageTag",
+      "method": "PUT",
+      "path": "/repos/{owner}/{repo}/packages/tags/{tag}"
     }
   },
   {

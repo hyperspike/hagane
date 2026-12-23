@@ -405,9 +405,6 @@ func (q *registryRequest) txOn(n packageName, act string, f func(ctx context.Con
 			return err
 		}
 		repo := fromGetRepo(row)
-		if act == actPush && p.Kind == "agent" {
-			return registryErr(http.StatusForbidden, "DENIED", "An agent can't push packages. Ask the person it works for.")
-		}
 		if act == actPush && repo.Archived {
 			return registryErr(http.StatusForbidden, "DENIED", "The repository is archived.")
 		}
@@ -441,6 +438,10 @@ func (q *registryRequest) ask(method, repo, act, path string, query url.Values, 
 
 // ask makes a request about access's name in Storage, with a token for it.
 func (g *registry) ask(ctx context.Context, method string, access registryAccess, path string, query url.Values, contentType string, body []byte) (*http.Response, error) {
+	head := http.Header{}
+	if contentType != "" {
+		head.Set("Content-Type", contentType)
+	}
 	tok, err := g.token(ctx, access)
 	if err != nil {
 		return nil, err
@@ -449,10 +450,8 @@ func (g *registry) ask(ctx context.Context, method string, access registryAccess
 	if err != nil {
 		return nil, err
 	}
+	req.Header = head
 	req.Header.Set("Authorization", "Bearer "+tok)
-	if contentType != "" {
-		req.Header.Set("Content-Type", contentType)
-	}
 	res, err := g.Transport.RoundTrip(req)
 	if err != nil {
 		return nil, err
@@ -508,7 +507,12 @@ func (q *registryRequest) getBlob() error {
 	var repoID string
 	err := q.tx(actPull, func(ctx context.Context, qs *db.Queries, repo *repoRow) error {
 		repoID = repo.ID
-		size, err := qs.PackageBlob(ctx, db.PackageBlobParams{Repo: uuid.MustParse(repo.ID), Digest: q.ref})
+		in := db.PackageBlobParams{Repo: uuid.MustParse(repo.ID), Digest: q.ref}
+		if q.r.Method == http.MethodHead {
+			since := q.s.now().Add(-time.Hour) // a pusher asks this, and then needn't send it
+			in.FreedSince = &since
+		}
+		size, err := qs.PackageBlob(ctx, in)
 		if err == nil && size < 0 {
 			return errNoBlob
 		}
@@ -822,6 +826,7 @@ type manifest struct {
 	mediaType, artifactType, subject string
 	annotations                      []byte
 	layers, children                 []string
+	platforms                        []string // the children's; "" for one that has none
 }
 
 func readManifest(contentType string, b []byte) (*manifest, error) {
@@ -831,13 +836,20 @@ func readManifest(contentType string, b []byte) (*manifest, error) {
 		Digest    string `json:"digest"`
 	}
 	var in struct {
-		MediaType    string            `json:"mediaType"`
-		ArtifactType string            `json:"artifactType"`
-		Config       *descriptor       `json:"config"`
-		Layers       []descriptor      `json:"layers"`
-		Manifests    []descriptor      `json:"manifests"`
-		Subject      *descriptor       `json:"subject"`
-		Annotations  map[string]string `json:"annotations"`
+		MediaType    string       `json:"mediaType"`
+		ArtifactType string       `json:"artifactType"`
+		Config       *descriptor  `json:"config"`
+		Layers       []descriptor `json:"layers"`
+		Manifests    []struct {
+			descriptor
+			Platform struct {
+				OS           string `json:"os"`
+				Architecture string `json:"architecture"`
+				Variant      string `json:"variant"`
+			} `json:"platform"`
+		} `json:"manifests"`
+		Subject     *descriptor       `json:"subject"`
+		Annotations map[string]string `json:"annotations"`
 	}
 	if err := json.Unmarshal(b, &in); err != nil {
 		return nil, invalid("The manifest isn't valid JSON: " + err.Error())
@@ -853,7 +865,7 @@ func readManifest(contentType string, b []byte) (*manifest, error) {
 	if in.MediaType != "" && in.MediaType != mt {
 		return nil, invalid("The manifest's mediaType isn't its Content-Type.")
 	}
-	m := &manifest{mediaType: mt, artifactType: in.ArtifactType, layers: []string{}, children: []string{}, annotations: []byte("{}")}
+	m := &manifest{mediaType: mt, artifactType: in.ArtifactType, layers: []string{}, children: []string{}, platforms: []string{}, annotations: []byte("{}")}
 	if len(in.Annotations) > 0 {
 		if m.annotations, err = json.Marshal(in.Annotations); err != nil {
 			return nil, err
@@ -868,6 +880,11 @@ func readManifest(contentType string, b []byte) (*manifest, error) {
 		}
 		for _, d := range in.Manifests {
 			m.children = append(m.children, d.Digest)
+			name := ""
+			if p := d.Platform; p.OS != "" && p.OS != "unknown" { // BuildKit's attestations are unknown/unknown
+				name = strings.TrimSuffix(p.OS+"/"+p.Architecture+"/"+p.Variant, "/")
+			}
+			m.platforms = append(m.platforms, name)
 		}
 	} else {
 		if in.Config == nil || len(in.Manifests) > 0 {
@@ -893,7 +910,7 @@ func readManifest(contentType string, b []byte) (*manifest, error) {
 		}
 	}
 	// Postgres's text has no NUL.
-	if strings.ContainsRune(m.artifactType, 0) || bytes.Contains(m.annotations, []byte(`\u0000`)) {
+	if strings.ContainsRune(m.artifactType, 0) || strings.ContainsRune(strings.Join(m.platforms, ""), 0) || bytes.Contains(m.annotations, []byte(`\u0000`)) {
 		return nil, invalid("The manifest has a NUL character in it.")
 	}
 	return m, nil
@@ -905,6 +922,11 @@ func refusedPut(why string) error {
 		return nil
 	case "quota":
 		return errQuota
+	case "agent":
+		return registryErr(http.StatusForbidden, "DENIED", "An agent pushes by digest, or to tags that start with agent-. "+
+			"Then ask for the tag you want with setPackageTag (PUT /repos/{owner}/{repo}/packages/tags/{tag}), which a person approves.")
+	case "immutable":
+		return registryErr(http.StatusForbidden, "DENIED", "The tag is immutable in this repository, and names another image.")
 	case "blob":
 		return registryErr(http.StatusBadRequest, "MANIFEST_BLOB_UNKNOWN", "The manifest names a layer that wasn't uploaded to this repository.")
 	}
@@ -943,7 +965,7 @@ func (q *registryRequest) putManifest() error {
 	err = q.tx(actPush, func(ctx context.Context, qs *db.Queries, repo *repoRow) error {
 		repoID = repo.ID
 		why, err := qs.PackageCheck(ctx, db.PackageCheckParams{Repo: uuid.MustParse(repo.ID), Image: q.n.image, Digest: digest,
-			Size: int64(len(b)), Layers: m.layers, Children: m.children, Quota: q.g.Quota})
+			Size: int64(len(b)), Layers: m.layers, Children: m.children, Tag: tag, Quota: q.g.Quota, Now: q.s.now()})
 		if err != nil {
 			return err
 		}
@@ -967,7 +989,7 @@ func (q *registryRequest) putManifest() error {
 	err = q.tx(actPush, func(ctx context.Context, qs *db.Queries, repo *repoRow) error {
 		row, err := qs.PackagePut(ctx, db.PackagePutParams{Repo: uuid.MustParse(repo.ID), Image: q.n.image, Digest: digest, MediaType: m.mediaType,
 			ArtifactType: m.artifactType, Subject: m.subject, Size: int64(len(b)), Annotations: m.annotations, Layers: m.layers,
-			Children: m.children, Tag: tag, Quota: q.g.Quota, Now: q.s.now()})
+			Children: m.children, Platforms: m.platforms, Tag: tag, Quota: q.g.Quota, Now: q.s.now()})
 		if err != nil {
 			return err
 		}
@@ -1014,10 +1036,10 @@ func (q *registryRequest) putManifest() error {
 	return nil
 }
 
-// --- purged repos ---
+// --- deleted packages ---
 
-// RunPackageGarbage deletes purged repos' manifests from Storage, until ctx
-// ends. Their bytes go when its collector next runs.
+// RunPackageGarbage deletes from Storage the manifests that people deleted,
+// or whose repo was purged, until ctx ends. Their bytes go when its collector next runs.
 func (s *Server) RunPackageGarbage(ctx context.Context, every time.Duration) {
 	if s.registry == nil {
 		return
@@ -1026,7 +1048,7 @@ func (s *Server) RunPackageGarbage(ctx context.Context, every time.Duration) {
 	defer t.Stop()
 	for {
 		if err := s.PackageGarbage(ctx); err != nil && ctx.Err() == nil {
-			slog.ErrorContext(ctx, "registry: a purged repo's packages", "err", err)
+			slog.ErrorContext(ctx, "registry: deleting packages from the storage registry", "err", err)
 		}
 		select {
 		case <-ctx.Done():
@@ -1036,33 +1058,58 @@ func (s *Server) RunPackageGarbage(ctx context.Context, every time.Duration) {
 	}
 }
 
-// PackageGarbage deletes what there is, and stops at an error: it's tried
-// again later, after the rest.
+// PackageGarbage deletes what's due. One that fails is tried again later,
+// after the rest.
 func (s *Server) PackageGarbage(ctx context.Context) error {
-	const batch = 100
-	qs := s.store.Queries()
+	var failed error
 	for {
-		rows, err := qs.PackageGarbage(ctx, db.PackageGarbageParams{Lim: batch, Now: s.now()})
+		more, err := s.packageGarbage(ctx)
+		if err != nil {
+			failed = err
+		}
+		if !more {
+			return failed
+		}
+	}
+}
+
+// packageGarbage deletes one manifest. Its row is locked until Storage has
+// answered, so a push of the same one waits, and puts it there again.
+func (s *Server) packageGarbage(ctx context.Context) (more bool, err error) {
+	tx, qs, err := s.store.Tx(ctx, store.Caller{}, false)
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	x, err := qs.PackageGarbageNext(ctx, s.now())
+	if store.NotFound(err) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	name := packageName{image: x.Image}.storage(x.RepoID.String())
+	why := func() error {
+		ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		defer cancel()
+		res, err := s.registry.ask(ctx, http.MethodDelete, registryAccess{Type: "repository", Name: name, Actions: []string{"delete"}},
+			"/manifests/"+x.Digest, nil, "", nil)
 		if err != nil {
 			return err
 		}
-		for _, x := range rows {
-			name := packageName{image: x.Image}.storage(x.RepoID.String())
-			res, err := s.registry.ask(ctx, http.MethodDelete, registryAccess{Type: "repository", Name: name, Actions: []string{"delete"}},
-				"/manifests/"+x.Digest, nil, "", nil)
-			if err != nil {
-				return err
-			}
-			_ = res.Body.Close()
-			if res.StatusCode != http.StatusAccepted && res.StatusCode != http.StatusNotFound {
-				return fmt.Errorf("registry: deleting %s from %s: %s", x.Digest, name, res.Status)
-			}
-			if err := qs.PackageGarbageDone(ctx, db.PackageGarbageDoneParams{Repo: x.RepoID, Image: x.Image, Digest: x.Digest}); err != nil {
-				return err
-			}
+		_ = res.Body.Close()
+		if res.StatusCode != http.StatusAccepted && res.StatusCode != http.StatusNotFound {
+			return fmt.Errorf("registry: deleting %s from %s: %s", x.Digest, name, res.Status)
 		}
-		if len(rows) < batch {
-			return nil
-		}
+		return nil
+	}()
+	if why != nil {
+		err = qs.PackageGarbageLater(ctx, db.PackageGarbageLaterParams{Repo: x.RepoID, Image: x.Image, Digest: x.Digest, Due: s.now().Add(10 * time.Minute)})
+	} else {
+		err = qs.PackageGarbageDone(ctx, db.PackageGarbageDoneParams{Repo: x.RepoID, Image: x.Image, Digest: x.Digest})
 	}
+	if err != nil {
+		return false, errors.Join(why, err)
+	}
+	return true, errors.Join(why, tx.Commit(ctx))
 }
