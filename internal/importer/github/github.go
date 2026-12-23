@@ -22,6 +22,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/hyperspike/hagane/internal/importer"
 )
 
 const (
@@ -84,42 +86,14 @@ func (c *Client) now() time.Time {
 	return time.Now()
 }
 
-// RateLimited says GitHub wants no more requests before Until.
-type RateLimited struct{ Until time.Time }
-
-func (e *RateLimited) Error() string {
-	return "GitHub's rate limit is reached until " + e.Until.UTC().Format(time.RFC3339)
-}
-
-// Error is a refusal by GitHub.
-type Error struct {
-	Status  int
-	Message string
-	// Needs is what permission GitHub says would have done
-	// (X-Accepted-GitHub-Permissions), such as "contents=read".
-	Needs string
-	// Location is where a redirect leads: the repo was renamed or moved.
-	Location string
-}
-
-func (e *Error) Error() string {
-	s := fmt.Sprintf("GitHub answered %d", e.Status)
-	if e.Message != "" {
-		s += ": " + e.Message
-	}
-	if e.Needs != "" {
-		s += " (it needs the permission " + e.Needs + ")"
-	}
-	return s
-}
+// The importer's errors, from GitHub.
+type (
+	RateLimited = importer.RateLimited
+	Error       = importer.Error
+)
 
 // Status is the HTTP status of a refusal, or 0.
-func Status(err error) int {
-	if e := (*Error)(nil); errors.As(err, &e) {
-		return e.Status
-	}
-	return 0
-}
+func Status(err error) int { return importer.Status(err) }
 
 // do sends one request, and decodes its answer into out. It returns the
 // path of the next page, if there is one.
@@ -192,12 +166,12 @@ func (c *Client) refusal(res *http.Response, body []byte) error {
 	}
 	_ = json.Unmarshal(body, &m)
 	if until, ok := c.limited(res, m.Message); ok {
-		return &RateLimited{Until: until}
+		return &RateLimited{Forge: "GitHub", Until: until}
 	}
 	if len(m.Message) > 500 {
 		m.Message = m.Message[:500]
 	}
-	return &Error{Status: res.StatusCode, Message: strings.ToValidUTF8(m.Message, ""), Needs: res.Header.Get("X-Accepted-GitHub-Permissions"),
+	return &Error{Forge: "GitHub", Status: res.StatusCode, Message: strings.ToValidUTF8(m.Message, ""), Needs: res.Header.Get("X-Accepted-GitHub-Permissions"),
 		Location: res.Header.Get("Location")}
 }
 

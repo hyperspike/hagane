@@ -179,7 +179,7 @@ func (c *Client) query(ctx context.Context, q string, vars map[string]any, out a
 			if most := c.now().Add(24 * time.Hour); until.After(most) {
 				until = most
 			}
-			return &RateLimited{Until: until}
+			return &RateLimited{Forge: "GitHub", Until: until}
 		}
 		m := e.Message
 		if len(m) > 500 {
@@ -220,7 +220,7 @@ func (c *Client) Counts(ctx context.Context, owner, name string) (Counts, error)
 		return Counts{}, err
 	}
 	if a.Repository == nil {
-		return Counts{}, &Error{Status: http.StatusNotFound, Message: "GraphQL can't read the repository"}
+		return Counts{}, &Error{Forge: "GitHub", Status: http.StatusNotFound, Message: "GraphQL can't read the repository"}
 	}
 	n := Counts{Issues: a.Repository.Issues.Total, Pulls: a.Repository.Pulls.Total}
 	for _, x := range append(a.Repository.Issues.Nodes, a.Repository.Pulls.Nodes...) {

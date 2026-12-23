@@ -80,13 +80,13 @@ func sourceError(err error) string {
 	var u *url.Error
 	switch {
 	case errors.As(err, &limited):
-		return "GitHub's rate limit is used up until " + limited.Until.UTC().Format("15:04 UTC on 2 January") + "."
+		return limited.Forge + "'s rate limit is used up until " + limited.Until.UTC().Format("15:04 UTC on 2 January") + "."
 	case errors.As(err, &refused):
 		switch {
 		case refused.Status == http.StatusUnauthorized:
-			return "GitHub refused the credential: it is wrong, expired or revoked."
+			return refused.Forge + " refused the credential: it is wrong, expired or revoked."
 		case refused.Location != "":
-			return "GitHub says it has been renamed or moved. Use its new name."
+			return refused.Forge + " says it has been renamed or moved. Use its new name."
 		}
 		return refused.Error() + "."
 	case errors.As(err, &p):

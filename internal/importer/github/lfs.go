@@ -119,7 +119,7 @@ func (c *Client) LFSGet(ctx context.Context, l LFSLink) (io.ReadCloser, error) {
 	b := &download{ReadCloser: res.Body, stall: stall, cancel: cancel}
 	if res.StatusCode != http.StatusOK {
 		_ = b.Close()
-		return nil, &Error{Status: res.StatusCode, Message: "for a Git LFS file"}
+		return nil, &Error{Forge: "GitHub", Status: res.StatusCode, Message: "for a Git LFS file"}
 	}
 	return b, nil
 }

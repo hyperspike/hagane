@@ -250,7 +250,7 @@ func rest[T any](ctx context.Context, c *Client, node, on, field, fields string,
 			return nil, err
 		}
 		if a.Node == nil {
-			return nil, &Error{Status: http.StatusNotFound, Message: "it went while it was being read"}
+			return nil, &Error{Forge: "GitHub", Status: http.StatusNotFound, Message: "it went while it was being read"}
 		}
 		l = a.Node.List
 		out = append(out, l.Nodes...)
