@@ -381,10 +381,10 @@ func queueMessage(e db.QueueStateRow) string {
 
 // queueStatus is the state of a required context on a candidate, given its
 // statuses by context. An Actions job's context ends in its event, and a
-// candidate's jobs run for merge_group: "CI / test (pull_request)", which
-// gated the pull request, is "CI / test (merge_group)" there.
+// candidate's jobs run for merge_group: "CI / test (pull_request)" or
+// "(push)", which gated the pull request, is "CI / test (merge_group)" there.
 func queueStatus(statuses map[string]string, context string) string {
-	for _, ev := range []string{" (pull_request)", " (pull_request_target)"} {
+	for _, ev := range []string{" (pull_request)", " (pull_request_target)", " (push)"} {
 		if job, ok := strings.CutSuffix(context, ev); ok {
 			if st := statuses[job+" (merge_group)"]; st != "" {
 				return st

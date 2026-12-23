@@ -41,16 +41,13 @@ This compares Hagane with Gitea and Forgejo in both directions: what they lack t
 
 ### Fix first
 
-**1. The merge queue doesn't run Hagane Actions.** Three things stop it:
-- `merge_group.checks_requested` is written with no actor (`00047_merge_queue.sql`), and `triggerEvent` ignores events that have none (`internal/server/actions.go`);
-- `triggerEvent` and `matches` (`internal/actions/detect.go`) have no `merge_group` case anyway;
-- a job's status context ends in its event, so a required `CI / test (pull_request)` would not be met by a candidate's `CI / test (merge_group)`.
+All three were fixed on 2026-12-22.
 
-Nothing posts a status on the candidate commits, so an entry whose required check comes from Hagane Actions should time out and leave the queue. External CI that listens for the event and posts statuses is unaffected. A fix also has to decide the run's trust level and actor (probably whoever queued the entry). A fix was in progress on the `forge-compat-gaps` branch on 2026-12-22.
+**1. The merge queue didn't run Hagane Actions.** `merge_group` workflows now run on every candidate, for whoever queued it, and a required `CI / test (pull_request)` is met there by `CI / test (merge_group)`. The base's required workflows gate the batch too (00089).
 
-**2. Users can't create API tokens.** The spec's `bearer` scheme mentions personal tokens, but no operation makes one. `createGitToken` is for git only; bots and agents do have tokens. Scripts and CLIs therefore have to act as a bot.
+**2. Users couldn't create API tokens.** They now do, at `/settings/tokens`: scoped, always expiring, and made only from a signed-in session (00097).
 
-**3. Webhooks send only Hagane's own JSON.** The architecture README (§4.2) promises Gitea- and GitHub-shaped payloads for Argo CD, Woodpecker and Renovate. `internal/webhook` sends the `Event` shape, with only the `X-Hub-Signature-256` header in GitHub's style.
+**3. Webhooks sent only Hagane's own JSON.** A hook's `format` can now be `github` or `gitea` (00098). This covers tools that only receive webhooks, such as Argo CD. Woodpecker and Renovate also call Gitea's or GitHub's REST API, which Hagane doesn't serve, so they need drivers of their own or a compatible API. Commits in a push don't list their changed files yet.
 
 ### Needed for daily use
 
@@ -74,7 +71,7 @@ For comparison, reusable workflows run as separate jobs since [Forgejo 15](https
 
 ## Recommended order
 
-1. The three "fix first" items.
+1. The three "fix first" items (done).
 2. Notifications, with mentions and cross-references, since they share the same parsing.
 3. Importers. Without them nobody can move to Hagane.
 4. Reusable workflows, then web editing and releases.
@@ -91,5 +88,5 @@ For comparison, reusable workflows run as separate jobs since [Forgejo 15](https
 
 1. Nested groups: nest orgs, nest teams, or neither?
 2. Should confidential issues be a flag on an issue, or a separate security-report flow?
-3. Which webhook shape comes first, GitHub's or Gitea's?
+3. Which webhook shape comes first, GitHub's or Gitea's? (Both were built.)
 4. Should the inventory track Gitea as well as Forgejo from now on?
