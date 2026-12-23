@@ -57,8 +57,14 @@ type AdvisoryImport struct {
 // AdvisoryConfigFromEnv reads CODEBOARD_ADVISORIES (off, or a comma list
 // of ecosystems; default all six) and CODEBOARD_ADVISORIES_URL.
 func AdvisoryConfigFromEnv() (*Advisories, error) {
+	return AdvisoryConfigFrom(os.LookupEnv)
+}
+
+// AdvisoryConfigFrom is AdvisoryConfigFromEnv reading its settings
+// through lookup, so another program can name them its own way.
+func AdvisoryConfigFrom(lookup func(string) (string, bool)) (*Advisories, error) {
 	a := &Advisories{Base: DefaultOSV, Ecosystems: advisory.Ecosystems(), HTTP: &http.Client{Timeout: 30 * time.Minute}}
-	if v, ok := os.LookupEnv("CODEBOARD_ADVISORIES"); ok {
+	if v, ok := lookup("CODEBOARD_ADVISORIES"); ok {
 		v = strings.TrimSpace(strings.ToLower(v))
 		switch v {
 		case "off", "false", "0":
@@ -75,7 +81,8 @@ func AdvisoryConfigFromEnv() (*Advisories, error) {
 			}
 		}
 	}
-	if v := strings.TrimSpace(os.Getenv("CODEBOARD_ADVISORIES_URL")); v != "" {
+	if v, _ := lookup("CODEBOARD_ADVISORIES_URL"); strings.TrimSpace(v) != "" {
+		v = strings.TrimSpace(v)
 		u, err := registryURL(v)
 		if err != nil {
 			return nil, fmt.Errorf("CODEBOARD_ADVISORIES_URL: %w", err)

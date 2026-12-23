@@ -4166,7 +4166,7 @@
   {
     "name": "get_org_graph_settings",
     "title": "Get an org's code graph settings",
-    "description": "Get an org's code graph settings. The Go modules the org keeps private, which Hagane never fetches from a public proxy. For the org's owners.",
+    "description": "Get an org's code graph settings. The packages the org keeps private, in any ecosystem, which Hagane never fetches from a public registry. For the org's owners.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {

@@ -133,12 +133,13 @@ type Grants struct {
   - Each round also sweeps the graph database for repos Hagane no longer has, such as ones purged while it was down.
   - An org's purge removes its private modules.
 - **A moved repo's graphs are rebuilt.** A graph's rows are its repo's org's (§1.3), so a transferred repo's next build failed. The builder now purges a repo it finds in another org, and queues every branch it had.
-- **Dependencies: the reference tier** (Go first). Codeboard's reference worker came over whole; Hagane runs it and gives it settings.
+- **Dependencies: the reference tier.** Codeboard's reference worker came over whole, with its fetchers for Go, Cargo, npm, PyPI, Maven and NuGet and its OSV advisory import. Hagane runs it and gives it settings.
   - `HAGANE_GRAPH_REFERENCE_DATABASE_URL`, as `codeboard_reference`, runs it in `hagane serve`. Migrating the graph database creates the tier.
-  - Fetching is a repo setting, off until an admin turns it on (`updateGraphSettings`, `repo.graph.settings.write`). The module paths leave Hagane, for the public proxy and checksum database.
-  - An org's owners list its private modules in GOPRIVATE's syntax (`updateOrgGraphSettings`). No repo fetches them. Modules under `HAGANE_BASE_URL`'s host are Hagane's own repos, and are never fetched either.
-  - Every fetch goes through the egress client: no redirects, and no private addresses unless `HAGANE_GRAPH_REFERENCE_ALLOW_PRIVATE=1`, for a mirror on the LAN. The Go proxy, its checksum database and crates.io answer without redirects.
-  - Only Go is on by default. `HAGANE_GRAPH_REFERENCE_REGISTRIES` can add Cargo. npm, PyPI, Maven and NuGet need fetchers wired in `hagane serve`; NuGet's source fetch follows GitHub's redirects, which the egress client refuses.
+  - Fetching is a repo setting, off until an admin turns it on (`updateGraphSettings`, `repo.graph.settings.write`). The package names leave Hagane, for the public registries.
+  - An org's owners list its private packages in GOPRIVATE's syntax (`updateOrgGraphSettings`), matched against every ecosystem's names (`@acme/*` for an npm scope). No repo fetches them. Go modules under `HAGANE_BASE_URL`'s host are Hagane's own repos, and are never fetched either.
+  - Every fetch goes through the egress client: no redirects, and no private addresses unless `HAGANE_GRAPH_REFERENCE_ALLOW_PRIVATE=1`, for a mirror on the LAN. Every default registry answers without redirects: the Go proxy and its checksum database, crates.io, npm, PyPI (with files.pythonhosted.org), Maven Central, NuGet (whose sources come from codeload.github.com) and OSV's downloads.
+  - Every ecosystem is on by default, from its public registry. `HAGANE_GRAPH_REFERENCE_REGISTRIES` narrows the list or points one at a mirror. Codeboard turned on only Go and Cargo by default; Hagane turns on all six, because nothing is fetched until a repo's admin asks.
+  - OSV's advisories for all six are imported daily (`HAGANE_GRAPH_ADVISORIES`, off or a list; `HAGANE_GRAPH_ADVISORIES_URL` for a mirror).
   - A node's `external_uses` (`getGraphNode`) names each dependency symbol it uses, and the node in the dependency's graph it resolved to.
 - **Analytics and embeddings run beside it,** as Codeboard's worker processes did, each when its role's DSN is set:
   - `HAGANE_GRAPH_ANALYTICS_DATABASE_URL`, as `codeboard_graph`, computes hub scores, communities and the stored report;
@@ -146,8 +147,8 @@ type Grants struct {
 - **Not yet:**
   - co-change edges, which need history the archive lacks;
   - extracting only what changed. Extractors resolve over the whole tree; caching each file's parse by blob would need every extractor split into a parse and a resolve step;
-  - the reads of the dependency graphs themselves: the `dependency` parameter, `graph_upgrade_impact` and `graph_advisories` (§3.1), and the OSV advisory import they read;
-  - the ecosystems other than Go and Cargo, and pruning dependency versions no graph uses any more.
+  - the reads of the dependency graphs themselves: the `dependency` parameter, `graph_upgrade_impact` and `graph_advisories` (§3.1);
+  - pruning dependency versions no graph uses any more.
 
 ### 3.3 What G6 decided: review tiers
 

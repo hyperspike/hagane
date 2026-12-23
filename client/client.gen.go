@@ -5534,9 +5534,9 @@ type NewWorkloadToken struct {
 
 // OrgGraphSettings An org's code graph settings.
 type OrgGraphSettings struct {
-	// PrivateModules The Go modules never fetched from a public proxy, as GOPRIVATE lists them: comma-separated path-prefix globs.
+	// PrivateModules The packages never fetched from a public registry, in any ecosystem, as GOPRIVATE lists them: comma-separated path-prefix globs.
 	//
-	// Example: example.com/acme/*,github.com/acme/internal
+	// Example: example.com/acme/*,@acme/*
 	PrivateModules string `json:"private_modules"`
 }
 
@@ -10560,16 +10560,19 @@ type ClientInterface interface {
 
 	// GetOrgGraphSettings Get an org's code graph settings
 	//
-	// The Go modules the org keeps private, which Hagane never fetches from a public proxy. For the org's owners.
+	// The packages the org keeps private, in any ecosystem, which Hagane never fetches from a public registry. For the org's owners.
 	//
 	// Corresponds with GET /orgs/{org}/graph/settings (the `GetOrgGraphSettings` operationId).
 	GetOrgGraphSettings(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// UpdateOrgGraphSettingsWithBody Set an org's code graph settings
 	//
-	// `private_modules` lists the Go modules whose names must not reach a
-	// public proxy, in GOPRIVATE's syntax: comma-separated path prefixes,
-	// each a glob. Hagane fetches none of them for any repo.
+	// `private_modules` lists the packages whose names must not reach a
+	// public registry, in GOPRIVATE's syntax: comma-separated path prefixes,
+	// each a glob, matched against every ecosystem's package names
+	// (`example.com/acme/*` for Go modules, `@acme/*` for an npm scope,
+	// `acme-*` for Python distributions). Hagane fetches none of them for
+	// any repo.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -10578,9 +10581,12 @@ type ClientInterface interface {
 
 	// UpdateOrgGraphSettings Set an org's code graph settings
 	//
-	// `private_modules` lists the Go modules whose names must not reach a
-	// public proxy, in GOPRIVATE's syntax: comma-separated path prefixes,
-	// each a glob. Hagane fetches none of them for any repo.
+	// `private_modules` lists the packages whose names must not reach a
+	// public registry, in GOPRIVATE's syntax: comma-separated path prefixes,
+	// each a glob, matched against every ecosystem's package names
+	// (`example.com/acme/*` for Go modules, `@acme/*` for an npm scope,
+	// `acme-*` for Python distributions). Hagane fetches none of them for
+	// any repo.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -11758,11 +11764,13 @@ type ClientInterface interface {
 
 	// UpdateGraphSettingsWithBody Change a repo's code graph settings
 	//
-	// With `fetch_dependencies`, Hagane fetches the public Go modules the
-	// repo's code imports, at the versions its go.mod requires, from the
-	// public module proxy, and verifies them against the checksum database.
-	// Their names leave Hagane: list the org's private modules first
-	// (`updateOrgGraphSettings`). Modules under Hagane's own host are never
+	// With `fetch_dependencies`, Hagane fetches the public packages the
+	// repo's code uses, at the versions its manifests and lockfiles pin, from
+	// their registries, and checks each against its registry's hash: Go
+	// modules (the module proxy and checksum database), Rust crates, npm
+	// packages, Python distributions, Maven artifacts and NuGet packages.
+	// Their names leave Hagane: list the org's private packages first
+	// (`updateOrgGraphSettings`). Go modules under Hagane's own host are never
 	// fetched. Turning it off stops new fetches; the graphs fetched stay.
 	//
 	// Takes any type of body and a specified content type.
@@ -11772,11 +11780,13 @@ type ClientInterface interface {
 
 	// UpdateGraphSettings Change a repo's code graph settings
 	//
-	// With `fetch_dependencies`, Hagane fetches the public Go modules the
-	// repo's code imports, at the versions its go.mod requires, from the
-	// public module proxy, and verifies them against the checksum database.
-	// Their names leave Hagane: list the org's private modules first
-	// (`updateOrgGraphSettings`). Modules under Hagane's own host are never
+	// With `fetch_dependencies`, Hagane fetches the public packages the
+	// repo's code uses, at the versions its manifests and lockfiles pin, from
+	// their registries, and checks each against its registry's hash: Go
+	// modules (the module proxy and checksum database), Rust crates, npm
+	// packages, Python distributions, Maven artifacts and NuGet packages.
+	// Their names leave Hagane: list the org's private packages first
+	// (`updateOrgGraphSettings`). Go modules under Hagane's own host are never
 	// fetched. Turning it off stops new fetches; the graphs fetched stay.
 	//
 	// Takes a body of the `application/json` content type.
@@ -15603,7 +15613,7 @@ func (c *Client) RevokeBotToken(ctx context.Context, org OrgParam, login LoginPa
 
 // GetOrgGraphSettings Get an org's code graph settings
 //
-// The Go modules the org keeps private, which Hagane never fetches from a public proxy. For the org's owners.
+// The packages the org keeps private, in any ecosystem, which Hagane never fetches from a public registry. For the org's owners.
 //
 // Corresponds with GET /orgs/{org}/graph/settings (the `GetOrgGraphSettings` operationId).
 func (c *Client) GetOrgGraphSettings(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -15620,9 +15630,12 @@ func (c *Client) GetOrgGraphSettings(ctx context.Context, org OrgParam, reqEdito
 
 // UpdateOrgGraphSettingsWithBody Set an org's code graph settings
 //
-// `private_modules` lists the Go modules whose names must not reach a
-// public proxy, in GOPRIVATE's syntax: comma-separated path prefixes,
-// each a glob. Hagane fetches none of them for any repo.
+// `private_modules` lists the packages whose names must not reach a
+// public registry, in GOPRIVATE's syntax: comma-separated path prefixes,
+// each a glob, matched against every ecosystem's package names
+// (`example.com/acme/*` for Go modules, `@acme/*` for an npm scope,
+// `acme-*` for Python distributions). Hagane fetches none of them for
+// any repo.
 //
 // Takes any type of body and a specified content type.
 //
@@ -15641,9 +15654,12 @@ func (c *Client) UpdateOrgGraphSettingsWithBody(ctx context.Context, org OrgPara
 
 // UpdateOrgGraphSettings Set an org's code graph settings
 //
-// `private_modules` lists the Go modules whose names must not reach a
-// public proxy, in GOPRIVATE's syntax: comma-separated path prefixes,
-// each a glob. Hagane fetches none of them for any repo.
+// `private_modules` lists the packages whose names must not reach a
+// public registry, in GOPRIVATE's syntax: comma-separated path prefixes,
+// each a glob, matched against every ecosystem's package names
+// (`example.com/acme/*` for Go modules, `@acme/*` for an npm scope,
+// `acme-*` for Python distributions). Hagane fetches none of them for
+// any repo.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -18181,11 +18197,13 @@ func (c *Client) GetGraphSettings(ctx context.Context, owner OwnerParam, repo Re
 
 // UpdateGraphSettingsWithBody Change a repo's code graph settings
 //
-// With `fetch_dependencies`, Hagane fetches the public Go modules the
-// repo's code imports, at the versions its go.mod requires, from the
-// public module proxy, and verifies them against the checksum database.
-// Their names leave Hagane: list the org's private modules first
-// (`updateOrgGraphSettings`). Modules under Hagane's own host are never
+// With `fetch_dependencies`, Hagane fetches the public packages the
+// repo's code uses, at the versions its manifests and lockfiles pin, from
+// their registries, and checks each against its registry's hash: Go
+// modules (the module proxy and checksum database), Rust crates, npm
+// packages, Python distributions, Maven artifacts and NuGet packages.
+// Their names leave Hagane: list the org's private packages first
+// (`updateOrgGraphSettings`). Go modules under Hagane's own host are never
 // fetched. Turning it off stops new fetches; the graphs fetched stay.
 //
 // Takes any type of body and a specified content type.
@@ -18205,11 +18223,13 @@ func (c *Client) UpdateGraphSettingsWithBody(ctx context.Context, owner OwnerPar
 
 // UpdateGraphSettings Change a repo's code graph settings
 //
-// With `fetch_dependencies`, Hagane fetches the public Go modules the
-// repo's code imports, at the versions its go.mod requires, from the
-// public module proxy, and verifies them against the checksum database.
-// Their names leave Hagane: list the org's private modules first
-// (`updateOrgGraphSettings`). Modules under Hagane's own host are never
+// With `fetch_dependencies`, Hagane fetches the public packages the
+// repo's code uses, at the versions its manifests and lockfiles pin, from
+// their registries, and checks each against its registry's hash: Go
+// modules (the module proxy and checksum database), Rust crates, npm
+// packages, Python distributions, Maven artifacts and NuGet packages.
+// Their names leave Hagane: list the org's private packages first
+// (`updateOrgGraphSettings`). Go modules under Hagane's own host are never
 // fetched. Turning it off stops new fetches; the graphs fetched stay.
 //
 // Takes a body of the `application/json` content type.
@@ -42776,7 +42796,7 @@ type ClientWithResponsesInterface interface {
 
 	// GetOrgGraphSettingsWithResponse Get an org's code graph settings
 	//
-	// The Go modules the org keeps private, which Hagane never fetches from a public proxy. For the org's owners.
+	// The packages the org keeps private, in any ecosystem, which Hagane never fetches from a public registry. For the org's owners.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -42785,9 +42805,12 @@ type ClientWithResponsesInterface interface {
 
 	// UpdateOrgGraphSettingsWithBodyWithResponse Set an org's code graph settings
 	//
-	// `private_modules` lists the Go modules whose names must not reach a
-	// public proxy, in GOPRIVATE's syntax: comma-separated path prefixes,
-	// each a glob. Hagane fetches none of them for any repo.
+	// `private_modules` lists the packages whose names must not reach a
+	// public registry, in GOPRIVATE's syntax: comma-separated path prefixes,
+	// each a glob, matched against every ecosystem's package names
+	// (`example.com/acme/*` for Go modules, `@acme/*` for an npm scope,
+	// `acme-*` for Python distributions). Hagane fetches none of them for
+	// any repo.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -42796,9 +42819,12 @@ type ClientWithResponsesInterface interface {
 
 	// UpdateOrgGraphSettingsWithResponse Set an org's code graph settings
 	//
-	// `private_modules` lists the Go modules whose names must not reach a
-	// public proxy, in GOPRIVATE's syntax: comma-separated path prefixes,
-	// each a glob. Hagane fetches none of them for any repo.
+	// `private_modules` lists the packages whose names must not reach a
+	// public registry, in GOPRIVATE's syntax: comma-separated path prefixes,
+	// each a glob, matched against every ecosystem's package names
+	// (`example.com/acme/*` for Go modules, `@acme/*` for an npm scope,
+	// `acme-*` for Python distributions). Hagane fetches none of them for
+	// any repo.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -44154,11 +44180,13 @@ type ClientWithResponsesInterface interface {
 
 	// UpdateGraphSettingsWithBodyWithResponse Change a repo's code graph settings
 	//
-	// With `fetch_dependencies`, Hagane fetches the public Go modules the
-	// repo's code imports, at the versions its go.mod requires, from the
-	// public module proxy, and verifies them against the checksum database.
-	// Their names leave Hagane: list the org's private modules first
-	// (`updateOrgGraphSettings`). Modules under Hagane's own host are never
+	// With `fetch_dependencies`, Hagane fetches the public packages the
+	// repo's code uses, at the versions its manifests and lockfiles pin, from
+	// their registries, and checks each against its registry's hash: Go
+	// modules (the module proxy and checksum database), Rust crates, npm
+	// packages, Python distributions, Maven artifacts and NuGet packages.
+	// Their names leave Hagane: list the org's private packages first
+	// (`updateOrgGraphSettings`). Go modules under Hagane's own host are never
 	// fetched. Turning it off stops new fetches; the graphs fetched stay.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -44168,11 +44196,13 @@ type ClientWithResponsesInterface interface {
 
 	// UpdateGraphSettingsWithResponse Change a repo's code graph settings
 	//
-	// With `fetch_dependencies`, Hagane fetches the public Go modules the
-	// repo's code imports, at the versions its go.mod requires, from the
-	// public module proxy, and verifies them against the checksum database.
-	// Their names leave Hagane: list the org's private modules first
-	// (`updateOrgGraphSettings`). Modules under Hagane's own host are never
+	// With `fetch_dependencies`, Hagane fetches the public packages the
+	// repo's code uses, at the versions its manifests and lockfiles pin, from
+	// their registries, and checks each against its registry's hash: Go
+	// modules (the module proxy and checksum database), Rust crates, npm
+	// packages, Python distributions, Maven artifacts and NuGet packages.
+	// Their names leave Hagane: list the org's private packages first
+	// (`updateOrgGraphSettings`). Go modules under Hagane's own host are never
 	// fetched. Turning it off stops new fetches; the graphs fetched stay.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
@@ -67464,7 +67494,7 @@ func (c *ClientWithResponses) RevokeBotTokenWithResponse(ctx context.Context, or
 
 // GetOrgGraphSettingsWithResponse Get an org's code graph settings
 //
-// The Go modules the org keeps private, which Hagane never fetches from a public proxy. For the org's owners.
+// The packages the org keeps private, in any ecosystem, which Hagane never fetches from a public registry. For the org's owners.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -67479,9 +67509,12 @@ func (c *ClientWithResponses) GetOrgGraphSettingsWithResponse(ctx context.Contex
 
 // UpdateOrgGraphSettingsWithBodyWithResponse Set an org's code graph settings
 //
-// `private_modules` lists the Go modules whose names must not reach a
-// public proxy, in GOPRIVATE's syntax: comma-separated path prefixes,
-// each a glob. Hagane fetches none of them for any repo.
+// `private_modules` lists the packages whose names must not reach a
+// public registry, in GOPRIVATE's syntax: comma-separated path prefixes,
+// each a glob, matched against every ecosystem's package names
+// (`example.com/acme/*` for Go modules, `@acme/*` for an npm scope,
+// `acme-*` for Python distributions). Hagane fetches none of them for
+// any repo.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -67496,9 +67529,12 @@ func (c *ClientWithResponses) UpdateOrgGraphSettingsWithBodyWithResponse(ctx con
 
 // UpdateOrgGraphSettingsWithResponse Set an org's code graph settings
 //
-// `private_modules` lists the Go modules whose names must not reach a
-// public proxy, in GOPRIVATE's syntax: comma-separated path prefixes,
-// each a glob. Hagane fetches none of them for any repo.
+// `private_modules` lists the packages whose names must not reach a
+// public registry, in GOPRIVATE's syntax: comma-separated path prefixes,
+// each a glob, matched against every ecosystem's package names
+// (`example.com/acme/*` for Go modules, `@acme/*` for an npm scope,
+// `acme-*` for Python distributions). Hagane fetches none of them for
+// any repo.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -69670,11 +69706,13 @@ func (c *ClientWithResponses) GetGraphSettingsWithResponse(ctx context.Context, 
 
 // UpdateGraphSettingsWithBodyWithResponse Change a repo's code graph settings
 //
-// With `fetch_dependencies`, Hagane fetches the public Go modules the
-// repo's code imports, at the versions its go.mod requires, from the
-// public module proxy, and verifies them against the checksum database.
-// Their names leave Hagane: list the org's private modules first
-// (`updateOrgGraphSettings`). Modules under Hagane's own host are never
+// With `fetch_dependencies`, Hagane fetches the public packages the
+// repo's code uses, at the versions its manifests and lockfiles pin, from
+// their registries, and checks each against its registry's hash: Go
+// modules (the module proxy and checksum database), Rust crates, npm
+// packages, Python distributions, Maven artifacts and NuGet packages.
+// Their names leave Hagane: list the org's private packages first
+// (`updateOrgGraphSettings`). Go modules under Hagane's own host are never
 // fetched. Turning it off stops new fetches; the graphs fetched stay.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -69690,11 +69728,13 @@ func (c *ClientWithResponses) UpdateGraphSettingsWithBodyWithResponse(ctx contex
 
 // UpdateGraphSettingsWithResponse Change a repo's code graph settings
 //
-// With `fetch_dependencies`, Hagane fetches the public Go modules the
-// repo's code imports, at the versions its go.mod requires, from the
-// public module proxy, and verifies them against the checksum database.
-// Their names leave Hagane: list the org's private modules first
-// (`updateOrgGraphSettings`). Modules under Hagane's own host are never
+// With `fetch_dependencies`, Hagane fetches the public packages the
+// repo's code uses, at the versions its manifests and lockfiles pin, from
+// their registries, and checks each against its registry's hash: Go
+// modules (the module proxy and checksum database), Rust crates, npm
+// packages, Python distributions, Maven artifacts and NuGet packages.
+// Their names leave Hagane: list the org's private packages first
+// (`updateOrgGraphSettings`). Go modules under Hagane's own host are never
 // fetched. Turning it off stops new fetches; the graphs fetched stay.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).

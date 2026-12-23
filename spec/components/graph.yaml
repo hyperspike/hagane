@@ -873,8 +873,8 @@ OrgGraphSettings:
     private_modules:
       type: string
       maxLength: 4096
-      description: 'The Go modules never fetched from a public proxy, as GOPRIVATE lists them: comma-separated path-prefix globs.'
-      example: 'example.com/acme/*,github.com/acme/internal'
+      description: 'The packages never fetched from a public registry, in any ecosystem, as GOPRIVATE lists them: comma-separated path-prefix globs.'
+      example: 'example.com/acme/*,@acme/*'
 GraphExternalUse:
   type: object
   description: A use of a dependency's symbol, and the node in the dependency's graph it resolved to.

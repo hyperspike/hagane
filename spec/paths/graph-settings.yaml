@@ -23,11 +23,13 @@ patch:
   operationId: updateGraphSettings
   summary: Change a repo's code graph settings
   description: |
-    With `fetch_dependencies`, Hagane fetches the public Go modules the
-    repo's code imports, at the versions its go.mod requires, from the
-    public module proxy, and verifies them against the checksum database.
-    Their names leave Hagane: list the org's private modules first
-    (`updateOrgGraphSettings`). Modules under Hagane's own host are never
+    With `fetch_dependencies`, Hagane fetches the public packages the
+    repo's code uses, at the versions its manifests and lockfiles pin, from
+    their registries, and checks each against its registry's hash: Go
+    modules (the module proxy and checksum database), Rust crates, npm
+    packages, Python distributions, Maven artifacts and NuGet packages.
+    Their names leave Hagane: list the org's private packages first
+    (`updateOrgGraphSettings`). Go modules under Hagane's own host are never
     fetched. Turning it off stops new fetches; the graphs fetched stay.
   tags: [graph]
   x-permission: repo.graph.settings.write

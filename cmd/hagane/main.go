@@ -46,8 +46,9 @@
 //	                             embed symbols with HAGANE_OLLAMA_URL's model
 //	HAGANE_GRAPH_REFERENCE_DATABASE_URL
 //	                             the code graph's DSN as codeboard_reference, to
-//	                             fetch the public Go modules repos use into the
-//	                             dependency graphs (referenceWorker)
+//	                             fetch the public packages repos use (Go, Cargo,
+//	                             npm, PyPI, Maven, NuGet) into the dependency
+//	                             graphs, with their advisories (referenceWorker)
 //	HAGANE_GRAPH_BUILDERS        graphs built at once from pushed branches
 //	                             (default 1; 0 builds none, as for a second
 //	                             process sharing the database)
@@ -149,11 +150,13 @@ import (
 	"github.com/hyperspike/hagane/internal/codeboard/reference"
 	"github.com/hyperspike/hagane/internal/graphsvc"
 	"log/slog"
+	"maps"
 	"net"
 	"net/http"
 	"net/url"
 	"os"
 	"os/signal"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -425,32 +428,68 @@ func graphWorkers(ctx context.Context, p embeddings.EmbeddingProvider, hagane *p
 				slog.Error("graph dependencies stopped", "err", err)
 			}
 		}()
-		slog.Info("graph dependencies", "fetching", w.Fetcher != nil, "never", w.Private)
+		ecos := slices.Sorted(maps.Keys(w.Packages))
+		if w.Fetcher != nil {
+			ecos = append([]string{reference.EcosystemGo}, ecos...)
+		}
+		slog.Info("graph dependencies", "fetching", ecos, "advisories", w.Advisories != nil, "never", w.Private)
 	}
 	return stop, nil
 }
 
-// referenceWorker fetches the public Go modules that repos fetching their
-// dependencies use into the reference tier, and resolves their uses into
-// it (docs/design/s5-graph.md, §3.2). Its settings are Codeboard's under
-// HAGANE_GRAPH_: HAGANE_GRAPH_REFERENCE_FETCH (on or off),
-// HAGANE_GRAPH_REFERENCE_REGISTRIES (default go=https://proxy.golang.org)
-// and HAGANE_GRAPH_REFERENCE_GOSUMDB (default sum.golang.org). Every fetch
-// goes through the egress client, which refuses private addresses unless
-// HAGANE_GRAPH_REFERENCE_ALLOW_PRIVATE=1 (a mirror on the LAN). Modules
-// under HAGANE_BASE_URL's host are Hagane's own repos, and never fetched.
+// referenceRegistries are where the reference tier fetches each
+// ecosystem's packages from, unless HAGANE_GRAPH_REFERENCE_REGISTRIES
+// says otherwise: the public registries, as Codeboard knows them.
+// Nothing is fetched for a repo until it turns fetching on.
+var referenceRegistries = []struct{ eco, url string }{
+	{reference.EcosystemGo, "https://proxy.golang.org"},
+	{reference.EcosystemCargo, "https://static.crates.io"},
+	{reference.EcosystemNPM, "https://registry.npmjs.org"},
+	{reference.EcosystemPyPI, "https://pypi.org"},
+	{reference.EcosystemMaven, "https://repo1.maven.org/maven2"},
+	{reference.EcosystemNuGet, "https://api.nuget.org/v3/index.json"},
+}
+
+// referenceWorker fetches the public dependencies that repos fetching
+// them use into the reference tier, resolves their uses into it, and
+// imports OSV's advisories for them (docs/design/s5-graph.md, §3.2). Its
+// settings are Codeboard's under HAGANE_GRAPH_:
+//
+//	HAGANE_GRAPH_REFERENCE_FETCH       on (the default) or off
+//	HAGANE_GRAPH_REFERENCE_REGISTRIES  eco=url,... (default every ecosystem's
+//	                                   public registry: go, cargo, npm, pypi,
+//	                                   maven, nuget); one left out isn't fetched
+//	HAGANE_GRAPH_REFERENCE_GOSUMDB     Go's checksum database (sum.golang.org)
+//	HAGANE_GRAPH_REFERENCE_CARGO_INDEX a crates.io mirror's sparse index
+//	HAGANE_GRAPH_ADVISORIES            off, or the ecosystems to import OSV's
+//	                                   advisories for (default all six), daily
+//	HAGANE_GRAPH_ADVISORIES_URL        an OSV mirror
+//
+// Every fetch goes through the egress client, which refuses redirects and
+// private addresses unless HAGANE_GRAPH_REFERENCE_ALLOW_PRIVATE=1 (a mirror
+// on the LAN). Packages an org lists as private are never fetched, in any
+// ecosystem, nor are Go modules under HAGANE_BASE_URL's host (Hagane's own
+// repos).
 func referenceWorker(ctx context.Context, pool *pgxpool.Pool) (*reference.Worker, error) {
+	lookup := func(k string) (string, bool) {
+		return os.LookupEnv("HAGANE_GRAPH_" + strings.TrimPrefix(k, "CODEBOARD_"))
+	}
 	cfg, err := reference.ConfigFrom(func(k string) (string, bool) {
-		v, ok := os.LookupEnv("HAGANE_GRAPH_" + strings.TrimPrefix(k, "CODEBOARD_"))
+		v, ok := lookup(k)
 		if !ok && k == "CODEBOARD_REFERENCE_REGISTRIES" {
-			return "go=" + reference.DefaultRegistries[reference.EcosystemGo], true // Go only, until others are wanted
+			regs := make([]string, len(referenceRegistries))
+			for i, r := range referenceRegistries {
+				regs[i] = r.eco + "=" + r.url
+			}
+			return strings.Join(regs, ","), true
 		}
 		return v, ok
 	})
 	if err != nil {
 		return nil, err
 	}
-	cfg.HTTP = egress.Client(os.Getenv("HAGANE_GRAPH_REFERENCE_ALLOW_PRIVATE") == "1", 5*time.Minute)
+	private := os.Getenv("HAGANE_GRAPH_REFERENCE_ALLOW_PRIVATE") == "1"
+	cfg.HTTP = egress.Client(private, 5*time.Minute)
 	w := &reference.Worker{Pool: pool, Log: slog.Default(), Packages: map[string]reference.PackageFetcher{}}
 	if u, err := url.Parse(os.Getenv("HAGANE_BASE_URL")); err == nil && u.Hostname() != "" {
 		w.Private = u.Hostname()
@@ -460,12 +499,30 @@ func referenceWorker(ctx context.Context, pool *pgxpool.Pool) (*reference.Worker
 			return nil, err
 		}
 	}
-	if cfg.Enabled(reference.EcosystemCargo) {
-		f, err := reference.NewCargoFetcher(cfg)
+	packages := map[string]func(reference.Config) (reference.PackageFetcher, error){
+		reference.EcosystemCargo: func(c reference.Config) (reference.PackageFetcher, error) { return reference.NewCargoFetcher(c) },
+		reference.EcosystemNPM:   func(c reference.Config) (reference.PackageFetcher, error) { return reference.NewNPMFetcher(c) },
+		reference.EcosystemPyPI:  func(c reference.Config) (reference.PackageFetcher, error) { return reference.NewPyPIFetcher(c) },
+		reference.EcosystemMaven: func(c reference.Config) (reference.PackageFetcher, error) { return reference.NewMavenFetcher(c) },
+		reference.EcosystemNuGet: func(c reference.Config) (reference.PackageFetcher, error) { return reference.NewNuGetFetcher(c) },
+	}
+	for eco, newFetcher := range packages {
+		if !cfg.Enabled(eco) {
+			continue
+		}
+		f, err := newFetcher(cfg)
 		if err != nil {
+			return nil, fmt.Errorf("%s: %w", eco, err)
+		}
+		w.Packages[eco] = f
+	}
+	if cfg.Fetch {
+		if w.Advisories, err = reference.AdvisoryConfigFrom(lookup); err != nil {
 			return nil, err
 		}
-		w.Packages[reference.EcosystemCargo] = f
+		if w.Advisories != nil {
+			w.Advisories.HTTP = egress.Client(private, 30*time.Minute)
+		}
 	}
 	return w, nil
 }

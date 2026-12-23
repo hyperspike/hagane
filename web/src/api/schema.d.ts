@@ -70,14 +70,17 @@ export interface paths {
         };
         /**
          * Get an org's code graph settings
-         * @description The Go modules the org keeps private, which Hagane never fetches from a public proxy. For the org's owners.
+         * @description The packages the org keeps private, in any ecosystem, which Hagane never fetches from a public registry. For the org's owners.
          */
         get: operations["getOrgGraphSettings"];
         /**
          * Set an org's code graph settings
-         * @description `private_modules` lists the Go modules whose names must not reach a
-         *     public proxy, in GOPRIVATE's syntax: comma-separated path prefixes,
-         *     each a glob. Hagane fetches none of them for any repo.
+         * @description `private_modules` lists the packages whose names must not reach a
+         *     public registry, in GOPRIVATE's syntax: comma-separated path prefixes,
+         *     each a glob, matched against every ecosystem's package names
+         *     (`example.com/acme/*` for Go modules, `@acme/*` for an npm scope,
+         *     `acme-*` for Python distributions). Hagane fetches none of them for
+         *     any repo.
          */
         put: operations["updateOrgGraphSettings"];
         post?: never;
@@ -5576,11 +5579,13 @@ export interface paths {
         head?: never;
         /**
          * Change a repo's code graph settings
-         * @description With `fetch_dependencies`, Hagane fetches the public Go modules the
-         *     repo's code imports, at the versions its go.mod requires, from the
-         *     public module proxy, and verifies them against the checksum database.
-         *     Their names leave Hagane: list the org's private modules first
-         *     (`updateOrgGraphSettings`). Modules under Hagane's own host are never
+         * @description With `fetch_dependencies`, Hagane fetches the public packages the
+         *     repo's code uses, at the versions its manifests and lockfiles pin, from
+         *     their registries, and checks each against its registry's hash: Go
+         *     modules (the module proxy and checksum database), Rust crates, npm
+         *     packages, Python distributions, Maven artifacts and NuGet packages.
+         *     Their names leave Hagane: list the org's private packages first
+         *     (`updateOrgGraphSettings`). Go modules under Hagane's own host are never
          *     fetched. Turning it off stops new fetches; the graphs fetched stay.
          */
         patch: operations["updateGraphSettings"];
@@ -8776,8 +8781,8 @@ export interface components {
         /** @description An org's code graph settings. */
         OrgGraphSettings: {
             /**
-             * @description The Go modules never fetched from a public proxy, as GOPRIVATE lists them: comma-separated path-prefix globs.
-             * @example example.com/acme/*,github.com/acme/internal
+             * @description The packages never fetched from a public registry, in any ecosystem, as GOPRIVATE lists them: comma-separated path-prefix globs.
+             * @example example.com/acme/*,@acme/*
              */
             private_modules: string;
         };
