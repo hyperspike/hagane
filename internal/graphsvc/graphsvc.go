@@ -100,8 +100,20 @@ func (s *Service) Report(ctx context.Context, r server.GraphRepo, branch string,
 		return api.GraphReport{}, mapErr(err)
 	}
 	out := report(g, rep)
+	// Findings are added per call, for their readers: the stored report
+	// is every reader's, and uploads don't change it.
+	fo, err := s.overview(ctx, r, g.Ref, rep)
+	if err != nil {
+		return api.GraphReport{}, err
+	}
+	if fo != nil {
+		out.Findings = findingsOverview(fo)
+	}
 	if markdown {
 		out.Markdown = rep.Markdown(g)
+		if fo != nil {
+			out.Markdown = fo.InsertMarkdown(out.Markdown)
+		}
 	}
 	return out, nil
 }
@@ -144,6 +156,15 @@ func (s *Service) Node(ctx context.Context, r server.GraphRepo, branch, dep, key
 			e.Resolved = node(*u.Resolved)
 		}
 		out.ExternalUses = append(out.ExternalUses, e)
+	}
+	if dep == "" {
+		w, err := s.within(ctx, r, g.Ref, d.Node)
+		if err != nil {
+			return api.GraphNodeDetail{}, err
+		}
+		if w != nil {
+			out.Findings = *w
+		}
 	}
 	if id := d.Node.Community; id != nil {
 		_, cd, err := s.graph.Community(ctx, c, ref, id, "", 1)

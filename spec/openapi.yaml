@@ -1559,6 +1559,12 @@ components:
       $ref: components/graph.yaml#/OrgGraphSettings
     GraphExternalUse:
       $ref: components/graph.yaml#/GraphExternalUse
+    GraphFindingsWithin:
+      $ref: components/graph.yaml#/GraphFindingsWithin
+    GraphFindingsOverview:
+      $ref: components/graph.yaml#/GraphFindingsOverview
+    GraphFindingNodeCount:
+      $ref: components/graph.yaml#/GraphFindingNodeCount
     GraphUpgradeImpact:
       $ref: components/graph.yaml#/GraphUpgradeImpact
     GraphUpgradeTarget:

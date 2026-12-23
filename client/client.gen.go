@@ -4715,6 +4715,33 @@ type GraphFindingList struct {
 	Ref string `json:"ref"`
 }
 
+// GraphFindingNodeCount defines model for GraphFindingNodeCount.
+type GraphFindingNodeCount struct {
+	N int `json:"n"`
+
+	// Node The declaration's key.
+	Node string `json:"node"`
+
+	// Security Of them, security findings.
+	Security int `json:"security"`
+}
+
+// GraphFindingsOverview A branch's unsuppressed findings in brief.
+type GraphFindingsOverview struct {
+	ByCategory map[string]int `json:"by_category"`
+	BySeverity map[string]int `json:"by_severity"`
+
+	// InHotspots Hotspots that hold findings: complex code that changes often and is already flagged.
+	InHotspots *[]GraphFindingNodeCount `json:"in_hotspots,omitempty"`
+
+	// Nodes The declarations with the most findings.
+	Nodes []GraphFindingNodeCount `json:"nodes"`
+
+	// Rules The rules with the most findings.
+	Rules []GraphFindingCount `json:"rules"`
+	Total int                 `json:"total"`
+}
+
 // GraphFindingsToolResult What an upload did for one tool.
 type GraphFindingsToolResult struct {
 	// Baseline The tool's first upload on the branch, which introduces nothing.
@@ -4764,6 +4791,13 @@ type GraphFindingsUploadResult struct {
 	CommitId string                    `json:"commit_id"`
 	Ref      string                    `json:"ref"`
 	Tools    []GraphFindingsToolResult `json:"tools"`
+}
+
+// GraphFindingsWithin The unsuppressed findings inside a declaration, errors first.
+type GraphFindingsWithin struct {
+	// Findings At most 20.
+	Findings []GraphFinding `json:"findings"`
+	Total    int            `json:"total"`
 }
 
 // GraphGrepMatch defines model for GraphGrepMatch.
@@ -4992,6 +5026,9 @@ type GraphNodeDetail struct {
 	// ExternalUses Its uses of dependencies' symbols, each with the node of the dependency's graph it resolved to, once Hagane has fetched that version (`updateGraphSettings`).
 	ExternalUses *[]GraphExternalUse `json:"external_uses,omitempty"`
 
+	// Findings The unsuppressed findings inside a declaration, errors first.
+	Findings *GraphFindingsWithin `json:"findings,omitempty"`
+
 	// Hotspot A complex function in a file that changes often: the riskiest code to change.
 	Hotspot bool `json:"hotspot"`
 
@@ -5109,6 +5146,9 @@ type GraphReport struct {
 	// Communities Largest first.
 	Communities []GraphCommunity `json:"communities"`
 	Cycles      []GraphCycle     `json:"cycles"`
+
+	// Findings A branch's unsuppressed findings in brief.
+	Findings *GraphFindingsOverview `json:"findings,omitempty"`
 
 	// Hubs The most depended-on code, test and generated code left out. Best first.
 	Hubs []GraphNode `json:"hubs"`

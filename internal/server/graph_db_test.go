@@ -233,6 +233,26 @@ func TestGraphFindings(t *testing.T) {
 	if err != nil || l.StatusCode() != 200 || len(l.JSON200.Findings) != 1 || val(l.JSON200.Findings[0].Node) != "lib/util.go::Clean" {
 		t.Fatalf("list: %v %s", err, l.Body)
 	}
+	// The node and report reads show them to the repo's writers, and to
+	// no one else.
+	n, err := bob.GetGraphNodeWithResponse(ctx, "acme", "widgets", "lib/util.go::Clean", nil)
+	if err != nil || n.StatusCode() != 200 || n.JSON200.Findings == nil || n.JSON200.Findings.Total != 1 ||
+		n.JSON200.Findings.Findings[0].RuleId != "nilness" {
+		t.Fatalf("node findings: %v %s", err, n.Body)
+	}
+	rep, err := bob.GetGraphReportWithResponse(ctx, "acme", "widgets", &client.GetGraphReportParams{Markdown: new(true)})
+	if err != nil || rep.StatusCode() != 200 || rep.JSON200.Findings == nil || rep.JSON200.Findings.Total != 1 ||
+		!strings.Contains(val(rep.JSON200.Markdown), "nilness") {
+		t.Fatalf("report findings: %v %s", err, rep.Body)
+	}
+	ro := h.as(fixture.TokenBobReadOnly)
+	if n, err := ro.GetGraphNodeWithResponse(ctx, "acme", "widgets", "lib/util.go::Clean", nil); err != nil || n.StatusCode() != 200 || n.JSON200.Findings != nil {
+		t.Fatalf("read-only node: %v %s", err, n.Body)
+	}
+	if r, err := ro.GetGraphReportWithResponse(ctx, "acme", "widgets", &client.GetGraphReportParams{Markdown: new(true)}); err != nil ||
+		r.StatusCode() != 200 || r.JSON200.Findings != nil || strings.Contains(val(r.JSON200.Markdown), "nilness") {
+		t.Fatalf("read-only report: %v %s", err, r.Body)
+	}
 	// The branch needs a graph; the SARIF must parse.
 	if r, _ := bob.UploadGraphFindingsWithResponse(ctx, "acme", "widgets", client.GraphFindingsUpload{Ref: "dev", CommitId: tip, Sarif: sarif}); r.StatusCode() != 404 ||
 		code(t, r.Body) != "graph_not_built" {

@@ -16728,6 +16728,9 @@ components:
           description: Analytics are running again on an unchanged graph; hubs and communities may still change.
         stats:
           $ref: '#/components/schemas/GraphStats'
+        findings:
+          $ref: '#/components/schemas/GraphFindingsOverview'
+          description: The branch's findings in brief, for a caller who reads findings (`repo.findings.read`); absent when there are none. With `markdown`, they are in it too.
         hubs:
           type: array
           description: The most depended-on code, test and generated code left out. Best first.
@@ -16827,6 +16830,9 @@ components:
         hotspot:
           type: boolean
           description: 'A complex function in a file that changes often: the riskiest code to change.'
+        findings:
+          $ref: '#/components/schemas/GraphFindingsWithin'
+          description: The findings inside it, for a caller who reads findings (`repo.findings.read`); absent when there are none.
         external_uses:
           type: array
           description: Its uses of dependencies' symbols, each with the node of the dependency's graph it resolved to, once Hagane has fetched that version (`updateGraphSettings`).
@@ -18109,6 +18115,70 @@ components:
         provenance:
           type: string
           description: 'How it resolved: extracted at the exact version, or inferred from another.'
+    GraphFindingsWithin:
+      type: object
+      description: The unsuppressed findings inside a declaration, errors first.
+      required:
+        - findings
+        - total
+      properties:
+        findings:
+          type: array
+          description: At most 20.
+          items:
+            $ref: '#/components/schemas/GraphFinding'
+        total:
+          type: integer
+    GraphFindingsOverview:
+      type: object
+      description: A branch's unsuppressed findings in brief.
+      required:
+        - total
+        - by_severity
+        - by_category
+        - rules
+        - nodes
+      properties:
+        total:
+          type: integer
+        by_severity:
+          type: object
+          additionalProperties:
+            type: integer
+        by_category:
+          type: object
+          additionalProperties:
+            type: integer
+        rules:
+          type: array
+          description: The rules with the most findings.
+          items:
+            $ref: '#/components/schemas/GraphFindingCount'
+        nodes:
+          type: array
+          description: The declarations with the most findings.
+          items:
+            $ref: '#/components/schemas/GraphFindingNodeCount'
+        in_hotspots:
+          type: array
+          description: 'Hotspots that hold findings: complex code that changes often and is already flagged.'
+          items:
+            $ref: '#/components/schemas/GraphFindingNodeCount'
+    GraphFindingNodeCount:
+      type: object
+      required:
+        - node
+        - 'n'
+        - security
+      properties:
+        node:
+          type: string
+          description: The declaration's key.
+        'n':
+          type: integer
+        security:
+          type: integer
+          description: Of them, security findings.
     GraphUpgradeImpact:
       type: object
       description: What moving a dependency to another version touches in a branch's code.

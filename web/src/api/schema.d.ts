@@ -8275,6 +8275,8 @@ export interface components {
             /** @description Analytics are running again on an unchanged graph; hubs and communities may still change. */
             refreshing: boolean;
             stats: components["schemas"]["GraphStats"];
+            /** @description The branch's findings in brief, for a caller who reads findings (`repo.findings.read`); absent when there are none. With `markdown`, they are in it too. */
+            findings?: components["schemas"]["GraphFindingsOverview"];
             /** @description The most depended-on code, test and generated code left out. Best first. */
             hubs: components["schemas"]["GraphNode"][];
             /** @description Largest first. */
@@ -8323,6 +8325,8 @@ export interface components {
             more_outgoing: boolean;
             /** @description A complex function in a file that changes often: the riskiest code to change. */
             hotspot: boolean;
+            /** @description The findings inside it, for a caller who reads findings (`repo.findings.read`); absent when there are none. */
+            findings?: components["schemas"]["GraphFindingsWithin"];
             /** @description Its uses of dependencies' symbols, each with the node of the dependency's graph it resolved to, once Hagane has fetched that version (`updateGraphSettings`). */
             external_uses?: components["schemas"]["GraphExternalUse"][];
         };
@@ -8896,6 +8900,35 @@ export interface components {
             resolved?: components["schemas"]["GraphNode"];
             /** @description How it resolved: extracted at the exact version, or inferred from another. */
             provenance?: string;
+        };
+        /** @description The unsuppressed findings inside a declaration, errors first. */
+        GraphFindingsWithin: {
+            /** @description At most 20. */
+            findings: components["schemas"]["GraphFinding"][];
+            total: number;
+        };
+        /** @description A branch's unsuppressed findings in brief. */
+        GraphFindingsOverview: {
+            total: number;
+            by_severity: {
+                [key: string]: number;
+            };
+            by_category: {
+                [key: string]: number;
+            };
+            /** @description The rules with the most findings. */
+            rules: components["schemas"]["GraphFindingCount"][];
+            /** @description The declarations with the most findings. */
+            nodes: components["schemas"]["GraphFindingNodeCount"][];
+            /** @description Hotspots that hold findings: complex code that changes often and is already flagged. */
+            in_hotspots?: components["schemas"]["GraphFindingNodeCount"][];
+        };
+        GraphFindingNodeCount: {
+            /** @description The declaration's key. */
+            node: string;
+            n: number;
+            /** @description Of them, security findings. */
+            security: number;
         };
         /** @description What moving a dependency to another version touches in a branch's code. */
         GraphUpgradeImpact: {

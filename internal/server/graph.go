@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/hyperspike/hagane/internal/api"
@@ -45,11 +46,14 @@ type GraphRepo struct {
 	// Caller is the principal reading: a user, bot or agent; CallerKind
 	// says which. "" for an anonymous reader of a public repo.
 	Caller, CallerKind string
+	// Findings: the caller holds repo.findings.read, so the node and
+	// report reads show findings too.
+	Findings bool
 }
 
 // graphRepo is r as its graph reads name it, for the request's caller.
 func graphRepo(ctx context.Context, r *repoRow) GraphRepo {
-	g := GraphRepo{RepoKey: r.key(), OrgID: r.OrgID}
+	g := GraphRepo{RepoKey: r.key(), OrgID: r.OrgID, Findings: slices.Contains(viewerPermissions(ctx), "repo.findings.read")}
 	if p := principalFrom(ctx); p != nil {
 		g.Caller, g.CallerKind = p.ID, p.Kind
 	}
