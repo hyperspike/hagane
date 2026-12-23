@@ -53,6 +53,13 @@ const (
 	maxViaRefs = 20_000
 )
 
+// askedFor ends a reason a match is pending; notFetched and noRequest's
+// reason replace it when no request may be filed.
+const (
+	askedFor   = "has been asked for them"
+	notFetched = "isn't fetched, because "
+)
+
 // Levels, weakest first.
 const (
 	LevelPinned    = "pinned"
@@ -417,6 +424,15 @@ func (s *Service) Advisories(ctx context.Context, p access.Caller, ref GraphRef,
 	if err != nil {
 		return Graph{}, AdvisoryReport{}, err
 	}
+	if why := noRequest(p, g); len(requests) > 0 && why != "" {
+		for i := range out.Matches {
+			if m := &out.Matches[i]; m.Pending {
+				m.Pending = false
+				m.Why = strings.ReplaceAll(strings.ReplaceAll(m.Why, askedFor+"; ask again shortly", notFetched+why), askedFor, notFetched+why)
+			}
+		}
+		requests = nil
+	}
 	if len(requests) > 0 {
 		if err := postgres.WithActorTx(ctx, s.pool, p.Actor(), func(tx postgres.Tx) error {
 			for _, r := range requests {
@@ -541,7 +557,7 @@ func (s *Service) reach(ctx context.Context, q *db.Queries, g Graph, eco, name, 
 		m.Why = "no use reaches the vulnerable symbols over calls and references within the dependency (at most 8 steps)"
 		if req != nil {
 			m.Pending = true
-			m.Why += "; the reference tier lacks some of their packages (" + strings.Join(req.dirs, ", ") + ") and has been asked for them"
+			m.Why += "; the reference tier lacks some of their packages (" + strings.Join(req.dirs, ", ") + ") and " + askedFor
 		}
 		return req, nil
 	}
@@ -632,7 +648,7 @@ func vulnerableReach(ctx context.Context, q *db.Queries, eco, name, version stri
 	if len(vuln) == 0 {
 		if vr.request != nil {
 			vr.pending = true
-			vr.why = "the reference tier lacks the vulnerable packages (" + strings.Join(vr.request.dirs, ", ") + ") and has been asked for them; ask again shortly"
+			vr.why = "the reference tier lacks the vulnerable packages (" + strings.Join(vr.request.dirs, ", ") + ") and " + askedFor + "; ask again shortly"
 		} else {
 			vr.why = "the dependency's graph has none of the vulnerable symbols the advisory names"
 		}

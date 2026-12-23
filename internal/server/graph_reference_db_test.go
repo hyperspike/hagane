@@ -2,6 +2,7 @@ package server_test
 
 import (
 	"archive/tar"
+	"archive/zip"
 	"bytes"
 	"compress/gzip"
 	"context"
@@ -17,6 +18,7 @@ import (
 
 	"github.com/hyperspike/hagane/client"
 	"github.com/hyperspike/hagane/internal/codeboard/reference"
+	"github.com/hyperspike/hagane/internal/codeboard/testdb"
 	"github.com/hyperspike/hagane/internal/egress"
 	"github.com/hyperspike/hagane/internal/fixture"
 	"github.com/hyperspike/hagane/internal/graphsvc"
@@ -29,6 +31,9 @@ import (
 type fakeProxy struct {
 	t       *testing.T
 	modules map[string]fstest.MapFS // module@version
+	// missing are module@versions the proxy doesn't have, asked for
+	// without failing the test.
+	missing map[string]bool
 	mu      sync.Mutex
 	calls   []string
 }
@@ -38,6 +43,9 @@ func (f *fakeProxy) Fetch(ctx context.Context, modPath, version string, packages
 	f.calls = append(f.calls, modPath+"@"+version)
 	f.mu.Unlock()
 	fsys, ok := f.modules[modPath+"@"+version]
+	if !ok && f.missing[modPath+"@"+version] {
+		return nil, reference.ErrNotFound
+	}
 	if !ok {
 		f.t.Errorf("fetched %s@%s, which isn't to be fetched", modPath, version)
 		return nil, reference.ErrNotFound
@@ -221,6 +229,141 @@ func TestGraphDependencies(t *testing.T) {
 		if strings.Contains(k, "@acme/secret") && to != "" {
 			t.Errorf("a private package resolved: %s -> %s", k, to)
 		}
+	}
+
+	testDependencyReads(t, h, d, w, proxy, uses[1][strings.Index(uses[1], "-> ")+3:])
+}
+
+// testDependencyReads: a dependency version's graph is read through the
+// repo's graph reads; upgrade impact compares two versions of one,
+// fetching the new one while the repo fetches dependencies and not once it
+// doesn't; and advisories say how far the repo's code reaches into an
+// affected version, for its writers. doKey is example.com/dep@v1.0.0's Do.
+func testDependencyReads(t *testing.T, h *harness, d *testdb.DB, w *reference.Worker, proxy *fakeProxy, doKey string) {
+	t.Helper()
+	ctx := context.Background()
+	alice, bob := h.as(fixture.TokenAlice), h.as(fixture.TokenBob)
+	const dep = "go:example.com/dep@v1.0.0"
+	ptr := func(s string) *client.GraphDependencyParam { v := client.GraphDependencyParam(s); return &v }
+
+	n, err := bob.GetGraphNodeWithResponse(ctx, "acme", "widgets", doKey, &client.GetGraphNodeParams{Dependency: ptr(dep)})
+	want(t, "a dependency's node", n, err, 200)
+	if n.JSON200.Node.Name != "Do" || n.JSON200.Ref != "v1.0.0" {
+		t.Errorf("dependency node %+v", n.JSON200)
+	}
+	f, err := bob.FindGraphNodesWithResponse(ctx, "acme", "widgets", &client.FindGraphNodesParams{Q: "Do", Dependency: ptr(dep)})
+	want(t, "find in a dependency", f, err, 200)
+	if !slices.ContainsFunc(f.JSON200.Nodes, func(n client.GraphNode) bool { return n.Key == doKey }) {
+		t.Errorf("find Do: %+v", f.JSON200.Nodes)
+	}
+	src, err := bob.GetGraphSourceWithResponse(ctx, "acme", "widgets", doKey, &client.GetGraphSourceParams{Dependency: ptr(dep)})
+	want(t, "a dependency's source", src, err, 200)
+	if !strings.Contains(src.JSON200.Text, "func Do()") {
+		t.Errorf("source %q", src.JSON200.Text)
+	}
+	n, err = bob.GetGraphNodeWithResponse(ctx, "acme", "widgets", doKey, &client.GetGraphNodeParams{Dependency: ptr("go:example.com/dep@v0.9.0")})
+	want(t, "a version Hagane hasn't", n, err, 404)
+	if !strings.Contains(string(n.Body), "versions there: v1.0.0") {
+		t.Errorf("missing version: %s", n.Body)
+	}
+	n, err = bob.GetGraphNodeWithResponse(ctx, "acme", "widgets", "nope.go::Nope", &client.GetGraphNodeParams{Dependency: ptr(dep)})
+	want(t, "no such node in a dependency", n, err, 404)
+	if !strings.Contains(string(n.Body), dep+"'s graph has no such node") {
+		t.Errorf("no node: %s", n.Body)
+	}
+
+	// Upgrade impact: v1.1.0 drops Do. Hagane hasn't it, so it's asked for.
+	proxy.modules["example.com/dep@v1.1.0"] = fstest.MapFS{
+		"go.mod": {Data: []byte("module example.com/dep\n\ngo 1.21\n")},
+		"dep.go": {Data: []byte("package dep\n\n// Done is done.\nfunc Done() {}\n")},
+	}
+	in := &client.GetGraphUpgradeImpactParams{Dependency: "go:example.com/dep", To: "v1.1.0"}
+	up, err := bob.GetGraphUpgradeImpactWithResponse(ctx, "acme", "widgets", in)
+	want(t, "upgrade impact", up, err, 200)
+	if !up.JSON200.Pending || !slices.Equal(up.JSON200.From, []string{"v1.0.0"}) {
+		t.Fatalf("first ask: %+v", up.JSON200)
+	}
+	if _, err := w.RunOnce(ctx); err != nil {
+		t.Fatal(err)
+	}
+	up, err = bob.GetGraphUpgradeImpactWithResponse(ctx, "acme", "widgets", in)
+	want(t, "upgrade impact, fetched", up, err, 200)
+	b := up.JSON200
+	if b.Pending || b.Counts.Removed != 1 || b.Counts.UsesOfRemoved != 1 || len(b.Targets) != 1 ||
+		b.Targets[0].Change != client.UpgradeRemoved || len(b.Targets[0].Uses) != 1 || b.Targets[0].Uses[0].Node.Name != "main" ||
+		b.Counts.ApiAdded != 1 {
+		t.Errorf("impact %+v", b)
+	}
+	up, err = bob.GetGraphUpgradeImpactWithResponse(ctx, "acme", "widgets", &client.GetGraphUpgradeImpactParams{Dependency: "go:example.com/dep", To: "1.1"})
+	want(t, "not a version", up, err, 400)
+
+	// A version the proxy lacks: tried once, and its request is gone.
+	proxy.missing = map[string]bool{"example.com/dep@v9.9.9": true}
+	up, err = bob.GetGraphUpgradeImpactWithResponse(ctx, "acme", "widgets", &client.GetGraphUpgradeImpactParams{Dependency: "go:example.com/dep", To: "v9.9.9"})
+	want(t, "a version that doesn't exist", up, err, 200)
+	if _, err := w.RunOnce(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var left int
+	if err := d.Admin.QueryRow(ctx, `SELECT count(*) FROM reference_requests`).Scan(&left); err != nil || left != 0 {
+		t.Errorf("requests left: %d %v", left, err)
+	}
+	up, err = bob.GetGraphUpgradeImpactWithResponse(ctx, "acme", "widgets", &client.GetGraphUpgradeImpactParams{Dependency: "go:example.com/dep", To: "v9.9.9"})
+	want(t, "a version that failed", up, err, 200)
+	if !strings.Contains(val(up.JSON200.Note), "failed") {
+		t.Errorf("failed fetch note %q", val(up.JSON200.Note))
+	}
+
+	// Advisories: Do is vulnerable before v1.1.0, and main calls it.
+	tier, err := reference.LoadTier(ctx, d.Reference)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var zb bytes.Buffer
+	zw := zip.NewWriter(&zb)
+	aw, _ := zw.Create("GO-2026-0100.json")
+	_, _ = aw.Write([]byte(`{"id":"GO-2026-0100","modified":"2026-12-01T00:00:00Z","aliases":["CVE-2026-0100"],"summary":"Do does too much",
+ "affected":[{"package":{"ecosystem":"Go","name":"example.com/dep"},"ranges":[{"type":"SEMVER","events":[{"introduced":"0"},{"fixed":"1.1.0"}]}],
+ "ecosystem_specific":{"imports":[{"path":"example.com/dep","symbols":["Do"]}]}}]}`))
+	_ = zw.Close()
+	if _, err := reference.ImportAdvisories(ctx, d.Reference, tier, "go", bytes.NewReader(zb.Bytes()), int64(zb.Len())); err != nil {
+		t.Fatal(err)
+	}
+	adv, err := bob.ListGraphAdvisoriesWithResponse(ctx, "acme", "widgets", nil)
+	want(t, "advisories", adv, err, 200)
+	i := slices.IndexFunc(adv.JSON200.Matches, func(m client.GraphAdvisoryMatch) bool { return m.Advisory == "GO-2026-0100" })
+	if i < 0 {
+		t.Fatalf("advisories %+v", adv.JSON200)
+	}
+	if m := adv.JSON200.Matches[i]; m.Level != client.AdvisoryReachable || val(m.Fixed) != "1.1.0" && val(m.Fixed) != "v1.1.0" ||
+		len(val(m.ReachingUses)) == 0 || val(m.ReachingUses)[0].ResolvesTo != doKey {
+		t.Errorf("match %+v", m)
+	}
+	if _, ok := adv.JSON200.AdvisoriesImported["go"]; !ok {
+		t.Errorf("imported %+v", adv.JSON200.AdvisoriesImported)
+	}
+	adv, err = bob.ListGraphAdvisoriesWithResponse(ctx, "acme", "widgets", &client.ListGraphAdvisoriesParams{MinLevel: new(client.ListGraphAdvisoriesParamsMinLevel("reachable")), Advisory: new("CVE-2026-0100")})
+	want(t, "advisories by alias", adv, err, 200)
+	if len(adv.JSON200.Matches) != 1 {
+		t.Errorf("by alias %+v", adv.JSON200.Matches)
+	}
+	// Like findings, they're the writers': a read-only token can't.
+	adv, err = h.as(fixture.TokenBobReadOnly).ListGraphAdvisoriesWithResponse(ctx, "acme", "widgets", nil)
+	if err != nil || adv.StatusCode() != 403 && adv.StatusCode() != 404 {
+		t.Errorf("read-only advisories: %d %v", adv.StatusCode(), err)
+	}
+
+	// Fetching off: no request, so nothing is fetched, and the note says why.
+	off := false
+	u, err := alice.UpdateGraphSettingsWithResponse(ctx, "acme", "widgets", client.UpdateGraphSettings{FetchDependencies: &off})
+	want(t, "fetching off", u, err, 200)
+	up, err = bob.GetGraphUpgradeImpactWithResponse(ctx, "acme", "widgets", &client.GetGraphUpgradeImpactParams{Dependency: "go:example.com/dep", To: "v1.2.0"})
+	want(t, "upgrade impact, fetching off", up, err, 200)
+	if up.JSON200.Pending || !strings.Contains(val(up.JSON200.Note), "fetching dependencies is off") {
+		t.Errorf("fetching off: %+v", up.JSON200)
+	}
+	if err := d.Admin.QueryRow(ctx, `SELECT count(*) FROM reference_requests WHERE version = 'v1.2.0'`).Scan(&left); err != nil || left != 0 {
+		t.Errorf("requests filed with fetching off: %d %v", left, err)
 	}
 }
 

@@ -206,6 +206,18 @@ func (s *Service) UpgradeImpact(ctx context.Context, p access.Caller, ref GraphR
 	if err != nil {
 		return Graph{}, UpgradeImpact{}, err
 	}
+	if why := noRequest(p, g); len(missing) > 0 && why != "" {
+		var vs []string
+		for _, m := range missing {
+			vs = append(vs, m.version)
+		}
+		out.Note = fmt.Sprintf("the reference tier has no graph of %s@%s, and it isn't fetched, because %s", name,
+			strings.Join(vs, ", "), why)
+		if len(notes) > 0 {
+			out.Note += "; " + strings.Join(notes, "; ")
+		}
+		return g, out, nil
+	}
 	if len(missing) > 0 {
 		err := postgres.WithActorTx(ctx, s.pool, p.Actor(), func(tx postgres.Tx) error {
 			for _, m := range missing {
@@ -365,3 +377,17 @@ func (s *Service) compareVersions(ctx context.Context, q *db.Queries, out *Upgra
 // symbolKey is the node key a target names: an argument slot ("F#1")
 // names its function.
 func symbolKey(target string) string { k, _, _ := strings.Cut(target, "#"); return k }
+
+// noRequest says why p may not have the reference worker fetch for g's
+// graph, or "" when it may. Fetching is the repo's admin's choice
+// (migration 00047): with it off, no name leaves for a registry. A
+// request is a write, so an anonymous reader of a public repo files none.
+func noRequest(p access.Caller, g Graph) string {
+	switch {
+	case !g.FetchDependencies:
+		return "fetching dependencies is off for this repository"
+	case p.Kind == "anonymous":
+		return "only a signed-in caller can have dependencies fetched"
+	}
+	return ""
+}

@@ -79,7 +79,7 @@ func (s *Service) BranchImpact(ctx context.Context, r server.GraphRepo, p api.Ge
 
 // Rules checks the branch's architecture rules.
 func (s *Service) Rules(ctx context.Context, r server.GraphRepo, p api.CheckGraphRulesParams) (api.GraphRules, error) {
-	c, err := read(r, p.Ref)
+	c, err := read(r, p.Ref, "")
 	if err != nil {
 		return api.GraphRules{}, err
 	}

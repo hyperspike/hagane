@@ -106,10 +106,13 @@ type Grants struct {
   - **Local answers:** while Hagane's graph of the branch is at another commit, `find_graph_nodes` and `get_graph_source` answer from a local index of the checked-out commit, in the API's shapes. They carry degree but no hub score or community. Everything else is forwarded.
   - **Gone:** uploads (graphs, source, decisions, analysis), agent identity, signals and the inbox, and the GitHub PR tools.
   - **Moved to the REST API:** `report` reads `getGraphReport` with `markdown`, `check` composes the branch comparison with findings against a baseline (no hotspot check), and `findings upload` uses `uploadGraphFindings`.
-- **Not ported yet:**
-  - `graph_upgrade_impact` and `graph_advisories`. The reference tier they read is built now (§3.2).
-  - The dependency graphs' `dependency` parameter.
-  - `graph_stats`, which the report covers.
+- **The dependency graphs' reads: done.**
+  - The navigation reads (find, node, neighbours, traverse, dependents, source, path, lookup) take `dependency`, `ecosystem:name@version`, to read a dependency version's graph instead of the branch's. Every caller who can read the repo reads them: they hold public packages only.
+  - `getGraphUpgradeImpact` is `graph_upgrade_impact`, Go only as in Codeboard: the symbols a branch uses that the new version removes or changes, and where.
+  - `listGraphAdvisories` is `graph_advisories`, every ecosystem. It needs `repo.findings.read`, as findings do: a reachable match names a weakness that may not be fixed yet.
+  - Both can ask the reference worker for a version or packages Hagane lacks. They don't when the repo doesn't fetch dependencies, or when the caller is anonymous, and say so; in Codeboard any caller's request was fetched, whatever the repo's setting.
+  - The worker drops a request once it has tried it, fetched or not. Codeboard kept failed ones, so fifty of them would have held up every request after them; a failure is in `reference_fetches`, and asking again files it again.
+- **Not ported:** `graph_stats`, which the report covers.
 
 ### 3.2 What G5 decided
 
@@ -147,7 +150,6 @@ type Grants struct {
 - **Not yet:**
   - co-change edges, which need history the archive lacks;
   - extracting only what changed. Extractors resolve over the whole tree; caching each file's parse by blob would need every extractor split into a parse and a resolve step;
-  - the reads of the dependency graphs themselves: the `dependency` parameter, `graph_upgrade_impact` and `graph_advisories` (§3.1);
   - pruning dependency versions no graph uses any more.
 
 ### 3.3 What G6 decided: review tiers

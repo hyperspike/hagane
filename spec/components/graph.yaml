@@ -888,3 +888,186 @@ GraphExternalUse:
     provenance:
       type: string
       description: 'How it resolved: extracted at the exact version, or inferred from another.'
+GraphUpgradeImpact:
+  type: object
+  description: What moving a dependency to another version touches in a branch's code.
+  required: [ref, commit_id, dependency, from, to, pending, targets, counts, api_changes, truncated]
+  properties:
+    ref: {type: string}
+    commit_id: {type: string}
+    dependency: {type: string, description: '`ecosystem:name`.'}
+    from:
+      type: array
+      description: 'The versions compared from: those the manifests require, or `from`.'
+      items: {type: string}
+    to: {type: string}
+    pending:
+      type: boolean
+      description: 'A version''s graph is being fetched: ask again in a minute or two.'
+    note: {type: string, description: 'Why the answer is pending or incomplete.'}
+    targets:
+      type: array
+      description: 'The symbols of the dependency the code uses, removed ones first.'
+      items: {$ref: '#/GraphUpgradeTarget'}
+    counts: {$ref: '#/GraphUpgradeCounts'}
+    api_changes:
+      type: array
+      description: 'The rest of the change to the exported API of the packages used, beyond what the code uses: at most 50.'
+      items: {$ref: '#/GraphAPIChange'}
+    truncated: {type: boolean, description: 'Uses or targets were cut at their limits (2000 uses, 200 targets).'}
+GraphUpgradeTarget:
+  type: object
+  description: A symbol of the dependency the code uses.
+  required: [target, change, from_version, uses]
+  properties:
+    target: {type: string, description: "The symbol, as the dependency's graph keys it."}
+    change:
+      type: string
+      enum: [removed, changed, unchanged, unknown]
+      x-enum-varnames: [UpgradeRemoved, UpgradeChanged, UpgradeUnchanged, UpgradeUnknown]
+      description: "unknown: neither version's graph has it (reached through a type alias, or in a package not extracted), so nothing is claimed."
+    kind: {type: string}
+    before: {type: string, description: Its signature in the version used now.}
+    after: {type: string, description: Its signature in the new version.}
+    from_version: {type: string}
+    uses:
+      type: array
+      items: {$ref: '#/GraphUpgradeUse'}
+GraphUpgradeUse:
+  type: object
+  description: Where the code uses a symbol.
+  required: [edge_kind, node]
+  properties:
+    edge_kind: {type: string}
+    line: {type: integer, minimum: 1}
+    node: {$ref: '#/GraphNode'}
+GraphUpgradeCounts:
+  type: object
+  required: [removed, changed, unchanged, unknown, uses, uses_of_removed, uses_of_changed, files_affected, api_added, api_removed, api_changed]
+  properties:
+    removed: {type: integer}
+    changed: {type: integer}
+    unchanged: {type: integer}
+    unknown: {type: integer}
+    uses: {type: integer}
+    uses_of_removed: {type: integer}
+    uses_of_changed: {type: integer}
+    files_affected: {type: integer, description: Files with a use of a removed or changed symbol.}
+    api_added: {type: integer}
+    api_removed: {type: integer}
+    api_changed: {type: integer}
+GraphAPIChange:
+  type: object
+  description: An exported declaration that differs between the versions.
+  required: [key, kind, change]
+  properties:
+    key: {type: string}
+    kind: {type: string}
+    change:
+      type: string
+      enum: [added, removed, changed]
+      x-enum-varnames: [APIAdded, APIRemoved, APIChanged]
+    before: {type: string}
+    after: {type: string}
+GraphAdvisories:
+  type: object
+  description: The advisories affecting a branch's dependency versions, worst first.
+  required: [ref, commit_id, matches, dependencies_checked, advisories_imported, truncated]
+  properties:
+    ref: {type: string}
+    commit_id: {type: string}
+    matches:
+      type: array
+      items: {$ref: '#/GraphAdvisoryMatch'}
+    dependencies_checked: {type: integer, description: The dependencies the branch's manifests and lockfiles name.}
+    advisories_imported:
+      type: object
+      description: 'When each ecosystem''s advisories were last imported; an ecosystem never imported is absent.'
+      additionalProperties: {type: string, format: date-time}
+    note: {type: string}
+    truncated: {type: boolean, description: There are more matches than `limit`.}
+    usage:
+      type: object
+      description: "By `ecosystem:name`, where the branch's code imports and uses the dependencies the matches count imports or uses of: at most 50 places each."
+      additionalProperties: {$ref: '#/GraphDependencyUsage'}
+GraphAdvisoryMatch:
+  type: object
+  description: One advisory affecting one version of a dependency.
+  required: [advisory, url, dependency, version, version_from, level]
+  properties:
+    advisory: {type: string, description: The OSV id.}
+    aliases:
+      type: array
+      items: {type: string}
+    summary: {type: string}
+    severity: {type: string, description: 'CRITICAL, HIGH, MODERATE or LOW, as the advisory gives it.'}
+    scores:
+      type: array
+      description: CVSS vectors.
+      items: {type: string}
+    url: {type: string}
+    dependency: {type: string, description: '`ecosystem:name`.'}
+    version: {type: string}
+    version_from:
+      type: string
+      description: 'Where the version came from: locked, required (Go), used (a BOM''s, a Gradle declaration) or declared.'
+    fixed: {type: string, description: The first version that fixes it.}
+    level:
+      type: string
+      enum: [pinned, imported, reachable]
+      x-enum-varnames: [AdvisoryPinned, AdvisoryImported, AdvisoryReachable]
+    why_not_further: {type: string}
+    imports: {type: integer, format: int64}
+    uses: {type: integer, format: int64}
+    vulnerable_symbols:
+      type: array
+      items: {type: string}
+    reaching_uses:
+      type: array
+      items: {$ref: '#/GraphAdvisoryReach'}
+    via:
+      type: array
+      description: "The dependencies a reachable path goes through, from the one the code uses towards the vulnerable one. Empty when the code uses the vulnerable one itself."
+      items: {$ref: '#/GraphAdvisoryHop'}
+    unparsed: {type: boolean, description: 'A version could not be compared, so the advisory may or may not apply.'}
+    pending: {type: boolean, description: "A dependency graph it needs is being fetched: ask again shortly."}
+GraphAdvisoryReach:
+  type: object
+  description: A use in the branch's code that reaches a vulnerable symbol.
+  required: [node, node_kind, file, resolves_to]
+  properties:
+    node: {type: string, description: The using node's key.}
+    node_kind: {type: string}
+    file: {type: string}
+    line: {type: integer, minimum: 1}
+    resolves_to: {type: string, description: "The dependency graph's node it resolved to."}
+    direct: {type: boolean, description: 'It resolves to a vulnerable symbol itself, not to code that reaches one.'}
+GraphAdvisoryHop:
+  type: object
+  required: [dependency, provenance]
+  properties:
+    dependency: {type: string, description: '`ecosystem:name@version`.'}
+    provenance: {type: string, description: 'extracted, or inferred when matched against another version.'}
+GraphDependencyUsage:
+  type: object
+  required: [imports, uses]
+  properties:
+    imports:
+      type: array
+      items: {$ref: '#/GraphAdvisorySite'}
+    uses:
+      type: array
+      items: {$ref: '#/GraphAdvisorySite'}
+GraphAdvisorySite:
+  type: object
+  description: A node of the branch's graph that imports or uses a dependency.
+  required: [node, node_kind, file]
+  properties:
+    node: {type: string}
+    node_kind: {type: string}
+    file: {type: string}
+    line: {type: integer, minimum: 1}
+    use: {type: string, description: 'For a use: calls, references or binds.'}
+    target: {type: string}
+    version: {type: string}
+    resolves_to: {type: string}

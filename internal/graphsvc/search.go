@@ -29,7 +29,7 @@ func (s *Service) Grep(ctx context.Context, r server.GraphRepo, p api.SearchGrap
 	if strings.TrimSpace(p.Pattern) == "" || len(strings.TrimSpace(p.Pattern)) < 2 {
 		return api.GraphGrepResult{}, &server.GraphInvalid{Msg: "pattern needs at least two characters"}
 	}
-	c, err := read(r, p.Ref)
+	c, err := read(r, p.Ref, "")
 	if err != nil {
 		return api.GraphGrepResult{}, err
 	}
@@ -85,7 +85,7 @@ func clip(s string) string {
 
 // Semantic searches a branch's symbols by meaning.
 func (s *Service) Semantic(ctx context.Context, r server.GraphRepo, p api.SearchGraphSemanticParams) (api.GraphSearchResult, error) {
-	c, err := read(r, p.Ref)
+	c, err := read(r, p.Ref, "")
 	if err != nil {
 		return api.GraphSearchResult{}, err
 	}

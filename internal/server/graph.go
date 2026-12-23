@@ -25,7 +25,9 @@ type Graph interface {
 	Report(ctx context.Context, repo GraphRepo, branch string, markdown bool) (api.GraphReport, error)
 	// Node is one node by key and up to limit edges each way
 	// (codegraph.Service.Node), or ErrNoNode.
-	Node(ctx context.Context, repo GraphRepo, branch, key string, limit int) (api.GraphNodeDetail, error)
+	// dependency, when set, names a dependency version's graph to read
+	// instead of branch's.
+	Node(ctx context.Context, repo GraphRepo, branch, dependency, key string, limit int) (api.GraphNodeDetail, error)
 	// Impact is what a change does to the base branch's graph
 	// (codegraph.Service.Impact): ErrNoGraph when the base has none.
 	Impact(ctx context.Context, repo GraphRepo, in GraphImpactInput) (api.GraphImpact, error)
@@ -186,7 +188,7 @@ func (s *Server) GetGraphNode(ctx context.Context, req api.GetGraphNodeRequestOb
 	if s.graph == nil {
 		return nil, noGraph(branch)
 	}
-	d, err := s.graph.Node(ctx, graphRepo(ctx, r), branch, req.Key, limit)
+	d, err := s.graph.Node(ctx, graphRepo(ctx, r), branch, p.Dependency, req.Key, limit)
 	if err != nil {
 		return nil, graphError(err, branch)
 	}

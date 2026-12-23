@@ -30,6 +30,9 @@ type GraphReads interface {
 	// Compare and BranchImpact have p.Base resolved, as the others p.Ref.
 	Compare(ctx context.Context, repo GraphRepo, p api.CompareGraphBranchesParams) (api.GraphCompare, error)
 	BranchImpact(ctx context.Context, repo GraphRepo, p api.GetGraphImpactParams) (api.GraphImpact, error)
+	// UpgradeImpact and Advisories read the dependency graphs too.
+	UpgradeImpact(ctx context.Context, repo GraphRepo, p api.GetGraphUpgradeImpactParams) (api.GraphUpgradeImpact, error)
+	Advisories(ctx context.Context, repo GraphRepo, p api.ListGraphAdvisoriesParams) (api.GraphAdvisories, error)
 }
 
 // GraphReadsUnimplemented answers every read with ErrNoGraph, for a Graph
@@ -98,6 +101,14 @@ func (GraphReadsUnimplemented) Compare(context.Context, GraphRepo, api.CompareGr
 
 func (GraphReadsUnimplemented) BranchImpact(context.Context, GraphRepo, api.GetGraphImpactParams) (api.GraphImpact, error) {
 	return api.GraphImpact{}, ErrNoGraph
+}
+
+func (GraphReadsUnimplemented) UpgradeImpact(context.Context, GraphRepo, api.GetGraphUpgradeImpactParams) (api.GraphUpgradeImpact, error) {
+	return api.GraphUpgradeImpact{}, ErrNoGraph
+}
+
+func (GraphReadsUnimplemented) Advisories(context.Context, GraphRepo, api.ListGraphAdvisoriesParams) (api.GraphAdvisories, error) {
+	return api.GraphAdvisories{}, ErrNoGraph
 }
 
 // graphRead is a graph read's common part: it resolves ref to a branch,
@@ -330,4 +341,28 @@ func (s *Server) GetGraphImpact(ctx context.Context, req api.GetGraphImpactReque
 		return api.GetGraphImpact304Response{Headers: api.NotModifiedResponseResponseHeaders{ETag: etag}}, err
 	}
 	return api.GetGraphImpact200JSONResponse{Body: body, Headers: api.GetGraphImpact200ResponseHeaders{ETag: etag, CacheControl: cacheRevalidate}}, nil
+}
+
+// GetGraphUpgradeImpact is the getGraphUpgradeImpact operation.
+func (s *Server) GetGraphUpgradeImpact(ctx context.Context, req api.GetGraphUpgradeImpactRequestObject) (api.GetGraphUpgradeImpactResponseObject, error) {
+	p := req.Params
+	body, etag, same, err := graphRead(s, ctx, &p.Ref, "graph-upgrade-impact", p.IfNoneMatch, func(repo GraphRepo) (api.GraphUpgradeImpact, error) {
+		return s.graph.UpgradeImpact(ctx, repo, p)
+	})
+	if err != nil || same {
+		return api.GetGraphUpgradeImpact304Response{Headers: api.NotModifiedResponseResponseHeaders{ETag: etag}}, err
+	}
+	return api.GetGraphUpgradeImpact200JSONResponse{Body: body, Headers: api.GetGraphUpgradeImpact200ResponseHeaders{ETag: etag, CacheControl: cacheRevalidate}}, nil
+}
+
+// ListGraphAdvisories is the listGraphAdvisories operation.
+func (s *Server) ListGraphAdvisories(ctx context.Context, req api.ListGraphAdvisoriesRequestObject) (api.ListGraphAdvisoriesResponseObject, error) {
+	p := req.Params
+	body, etag, same, err := graphRead(s, ctx, &p.Ref, "graph-advisories", p.IfNoneMatch, func(repo GraphRepo) (api.GraphAdvisories, error) {
+		return s.graph.Advisories(ctx, repo, p)
+	})
+	if err != nil || same {
+		return api.ListGraphAdvisories304Response{Headers: api.NotModifiedResponseResponseHeaders{ETag: etag}}, err
+	}
+	return api.ListGraphAdvisories200JSONResponse{Body: body, Headers: api.ListGraphAdvisories200ResponseHeaders{ETag: etag, CacheControl: cacheRevalidate}}, nil
 }

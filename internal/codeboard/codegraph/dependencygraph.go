@@ -55,8 +55,8 @@ func resolveDependencyGraph(ctx context.Context, q *db.Queries, dep string) (Gra
 		if verr != nil {
 			return Graph{}, verr
 		}
-		msg := fmt.Sprintf("%s has no graph in the reference tier: it is fetched once a synced repository uses it, "+
-			"unless fetching is off or an organization lists it as private", dep)
+		msg := fmt.Sprintf("%s has no dependency graph: it is fetched once a repository that fetches dependencies "+
+			"uses it, unless its organization lists it as private", dep)
 		if len(versions) > 0 {
 			msg += "; versions there: " + strings.Join(versions, ", ")
 		}

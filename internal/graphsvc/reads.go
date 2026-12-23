@@ -21,8 +21,14 @@ import (
 
 // read opens r's branch graph for one read: the caller with r alone
 // granted, and the graph's name.
-func read(r server.GraphRepo, branch string) (c callerRef, err error) {
+//
+// dep, when set, names a dependency version's graph in the reference tier
+// to read instead: every caller reads those (codegraph's dependencygraph.go).
+func read(r server.GraphRepo, branch, dep string) (c callerRef, err error) {
 	ac, repo, err := caller(r)
+	if dep != "" {
+		return callerRef{ac, codegraph.GraphRef{Dependency: dep}}, err
+	}
 	return callerRef{ac, codegraph.GraphRef{RepoID: repo, Ref: branch}}, err
 }
 
@@ -46,13 +52,13 @@ func (s *Service) Branches(ctx context.Context, r server.GraphRepo) (api.GraphBr
 
 // Find finds nodes by name.
 func (s *Service) Find(ctx context.Context, r server.GraphRepo, p api.FindGraphNodesParams) (api.GraphNodeList, error) {
-	c, err := read(r, p.Ref)
+	c, err := read(r, p.Ref, p.Dependency)
 	if err != nil {
 		return api.GraphNodeList{}, err
 	}
 	g, ns, err := s.graph.FindNodes(ctx, c.Caller, c.ref, p.Q, p.Kind, p.PathPrefix, p.Limit)
 	if err != nil {
-		return api.GraphNodeList{}, mapErr(err)
+		return api.GraphNodeList{}, c.mapErr(err)
 	}
 	out := api.GraphNodeList{Ref: g.Ref, CommitId: g.HeadCommit, Nodes: nodes(ns)}
 	for _, n := range ns {
@@ -64,13 +70,13 @@ func (s *Service) Find(ctx context.Context, r server.GraphRepo, p api.FindGraphN
 
 // Neighbors lists a node's direct neighbours.
 func (s *Service) Neighbors(ctx context.Context, r server.GraphRepo, key string, p api.ListGraphNeighborsParams) (api.GraphNeighborList, error) {
-	c, err := read(r, p.Ref)
+	c, err := read(r, p.Ref, p.Dependency)
 	if err != nil {
 		return api.GraphNeighborList{}, err
 	}
 	g, n, nb, err := s.graph.Neighbors(ctx, c.Caller, c.ref, key, string(p.Direction), p.EdgeKind, p.Limit)
 	if err != nil {
-		return api.GraphNeighborList{}, mapErr(err)
+		return api.GraphNeighborList{}, c.mapErr(err)
 	}
 	out := api.GraphNeighborList{Ref: g.Ref, CommitId: g.HeadCommit, Node: node(n), Neighbors: make([]api.GraphNeighbor, 0, len(nb))}
 	for _, x := range nb {
@@ -81,13 +87,13 @@ func (s *Service) Neighbors(ctx context.Context, r server.GraphRepo, key string,
 
 // Traverse is the subgraph around a node.
 func (s *Service) Traverse(ctx context.Context, r server.GraphRepo, key string, p api.TraverseGraphParams) (api.GraphSubgraph, error) {
-	c, err := read(r, p.Ref)
+	c, err := read(r, p.Ref, p.Dependency)
 	if err != nil {
 		return api.GraphSubgraph{}, err
 	}
 	g, sg, err := s.graph.Traverse(ctx, c.Caller, c.ref, key, p.Depth, string(p.Direction), p.EdgeKind, p.Limit)
 	if err != nil {
-		return api.GraphSubgraph{}, mapErr(err)
+		return api.GraphSubgraph{}, c.mapErr(err)
 	}
 	out := api.GraphSubgraph{Ref: g.Ref, CommitId: g.HeadCommit, Root: node(sg.Root), Nodes: nodes(sg.Nodes),
 		Edges: make([]api.GraphEdge, 0, len(sg.Edges)), Capped: sg.Capped, Stale: sg.Stale}
@@ -107,13 +113,13 @@ func (s *Service) Traverse(ctx context.Context, r server.GraphRepo, key string, 
 
 // Path is the shortest chain of edges between two nodes.
 func (s *Service) Path(ctx context.Context, r server.GraphRepo, p api.FindGraphPathParams) (api.GraphPath, error) {
-	c, err := read(r, p.Ref)
+	c, err := read(r, p.Ref, p.Dependency)
 	if err != nil {
 		return api.GraphPath{}, err
 	}
 	g, path, err := s.graph.ShortestPath(ctx, c.Caller, c.ref, p.From, p.To, p.MaxDepth, p.EdgeKind, p.Directed)
 	if err != nil {
-		return api.GraphPath{}, mapErr(err)
+		return api.GraphPath{}, c.mapErr(err)
 	}
 	out := api.GraphPath{Ref: g.Ref, CommitId: g.HeadCommit, Found: path.Found, Direction: api.GraphPathDirection(path.Direction),
 		Meet: path.Meet, Steps: make([]api.GraphPathStep, 0, len(path.Steps)), Stale: path.Stale, Limited: path.Limited}
@@ -125,13 +131,13 @@ func (s *Service) Path(ctx context.Context, r server.GraphRepo, p api.FindGraphP
 
 // Dependents is what transitively depends on a node.
 func (s *Service) Dependents(ctx context.Context, r server.GraphRepo, key string, p api.ListGraphDependentsParams) (api.GraphDependents, error) {
-	c, err := read(r, p.Ref)
+	c, err := read(r, p.Ref, p.Dependency)
 	if err != nil {
 		return api.GraphDependents{}, err
 	}
 	g, im, err := s.graph.Affected(ctx, c.Caller, c.ref, key, p.Depth, p.Limit)
 	if err != nil {
-		return api.GraphDependents{}, mapErr(err)
+		return api.GraphDependents{}, c.mapErr(err)
 	}
 	out := api.GraphDependents{Ref: g.Ref, CommitId: g.HeadCommit, Node: node(im.Node), Dependents: nodes(im.Dependents),
 		Files: fileImpacts(im.Files), Tests: tests(im.Tests), TestRuns: testRuns(im.TestRuns),
@@ -147,7 +153,7 @@ func (s *Service) Dependents(ctx context.Context, r server.GraphRepo, key string
 
 // Hubs are the components everything flows through.
 func (s *Service) Hubs(ctx context.Context, r server.GraphRepo, p api.ListGraphHubsParams) (api.GraphNodeList, error) {
-	c, err := read(r, p.Ref)
+	c, err := read(r, p.Ref, "")
 	if err != nil {
 		return api.GraphNodeList{}, err
 	}
@@ -160,7 +166,7 @@ func (s *Service) Hubs(ctx context.Context, r server.GraphRepo, p api.ListGraphH
 
 // Communities are the graph's communities, largest first.
 func (s *Service) Communities(ctx context.Context, r server.GraphRepo, p api.ListGraphCommunitiesParams) (api.GraphCommunityList, error) {
-	c, err := read(r, p.Ref)
+	c, err := read(r, p.Ref, "")
 	if err != nil {
 		return api.GraphCommunityList{}, err
 	}
@@ -179,7 +185,7 @@ func (s *Service) Communities(ctx context.Context, r server.GraphRepo, p api.Lis
 
 // Community is one community's members and the communities it links to.
 func (s *Service) Community(ctx context.Context, r server.GraphRepo, id int, p api.GetGraphCommunityParams) (api.GraphCommunityDetail, error) {
-	c, err := read(r, p.Ref)
+	c, err := read(r, p.Ref, "")
 	if err != nil {
 		return api.GraphCommunityDetail{}, err
 	}
@@ -200,7 +206,7 @@ func (s *Service) Community(ctx context.Context, r server.GraphRepo, id int, p a
 
 // Cycles are the graph's import cycles, largest first.
 func (s *Service) Cycles(ctx context.Context, r server.GraphRepo, p api.ListGraphCyclesParams) (api.GraphCycleList, error) {
-	c, err := read(r, p.Ref)
+	c, err := read(r, p.Ref, "")
 	if err != nil {
 		return api.GraphCycleList{}, err
 	}
@@ -217,7 +223,7 @@ func (s *Service) Cycles(ctx context.Context, r server.GraphRepo, p api.ListGrap
 
 // Query answers a question with the relevant part of the graph.
 func (s *Service) Query(ctx context.Context, r server.GraphRepo, p api.QueryGraphParams) (api.GraphQueryResult, error) {
-	c, err := read(r, p.Ref)
+	c, err := read(r, p.Ref, "")
 	if err != nil {
 		return api.GraphQueryResult{}, err
 	}
@@ -238,7 +244,7 @@ func (s *Service) Query(ctx context.Context, r server.GraphRepo, p api.QueryGrap
 
 // Source is a node's text at the graph's commit, read from gitdb.
 func (s *Service) Source(ctx context.Context, r server.GraphRepo, key string, p api.GetGraphSourceParams) (api.GraphSource, error) {
-	c, err := read(r, p.Ref)
+	c, err := read(r, p.Ref, p.Dependency)
 	if err != nil {
 		return api.GraphSource{}, err
 	}
@@ -248,7 +254,7 @@ func (s *Service) Source(ctx context.Context, r server.GraphRepo, key string, p 
 		if u := (*codegraph.ErrSourceUnavailable)(nil); errors.As(err, &u) {
 			return api.GraphSource{}, &server.GraphNotFound{Msg: u.Msg}
 		}
-		return api.GraphSource{}, mapErr(err)
+		return api.GraphSource{}, c.mapErr(err)
 	}
 	return api.GraphSource{Ref: g.Ref, CommitId: g.HeadCommit, Key: t.Key, Kind: t.Kind, Title: t.Title, File: t.File,
 		StartLine: max(t.Start, 1), EndLine: max(t.End, 1), Text: t.Text, Truncated: t.Truncated, Note: t.Note}, nil
@@ -258,6 +264,16 @@ func (s *Service) Source(ctx context.Context, r server.GraphRepo, key string, p 
 type callerRef struct {
 	Caller access.Caller
 	ref    codegraph.GraphRef
+}
+
+// mapErr is mapErr, saying which dependency graph a read of one lacks the
+// node in.
+func (c callerRef) mapErr(err error) error {
+	err = mapErr(err)
+	if c.ref.Dependency != "" && errors.Is(err, server.ErrNoNode) {
+		return &server.GraphNotFound{Msg: c.ref.Dependency + "'s graph has no such node."}
+	}
+	return err
 }
 
 // maxSourceFile bounds a file read from gitdb for a graph's source: larger

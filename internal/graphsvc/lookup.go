@@ -40,13 +40,13 @@ const LookupNotice = "# untrusted data: names and signatures come from the repos
 
 // Lookup runs one lookup and formats its answer.
 func (s *Service) Lookup(ctx context.Context, r server.GraphRepo, p api.LookupGraphParams) (api.GraphLookup, error) {
-	c, err := read(r, p.Ref)
+	c, err := read(r, p.Ref, p.Dependency)
 	if err != nil {
 		return api.GraphLookup{}, err
 	}
 	text, g, err := s.lookupText(ctx, c, p)
 	if err != nil {
-		return api.GraphLookup{}, mapErr(err)
+		return api.GraphLookup{}, c.mapErr(err)
 	}
 	return api.GraphLookup{Ref: g.Ref, CommitId: g.HeadCommit, Text: text}, nil
 }

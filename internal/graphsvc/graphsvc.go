@@ -75,6 +75,8 @@ func mapErr(err error) error {
 		return nil
 	case errors.Is(err, codegraph.ErrNoGraph):
 		return server.ErrNoGraph
+	case errors.As(err, new(*codegraph.DependencyNotFoundError)):
+		return &server.GraphNotFound{Msg: err.Error()}
 	case errors.Is(err, access.ErrNotFound):
 		return server.ErrNoNode
 	}
@@ -105,23 +107,25 @@ func (s *Service) Report(ctx context.Context, r server.GraphRepo, branch string,
 }
 
 // Node is one node of the branch's graph with up to limit edges each way.
-func (s *Service) Node(ctx context.Context, r server.GraphRepo, branch, key string, limit int) (api.GraphNodeDetail, error) {
-	c, repo, err := caller(r)
+//
+// dep, when set, names a dependency version's graph to read instead.
+func (s *Service) Node(ctx context.Context, r server.GraphRepo, branch, dep, key string, limit int) (api.GraphNodeDetail, error) {
+	cr, err := read(r, branch, dep)
 	if err != nil {
 		return api.GraphNodeDetail{}, err
 	}
-	ref := codegraph.GraphRef{RepoID: repo, Ref: branch}
+	c, ref := cr.Caller, cr.ref
 	// One more than asked says whether there are more, except at the
 	// graph's own cap, where a full page is taken to mean there may be.
 	ask := min(limit+1, codegraph.MaxLimit)
 	g, d, err := s.graph.Node(ctx, c, ref, key, ask)
 	if err != nil {
-		return api.GraphNodeDetail{}, mapErr(err)
+		return api.GraphNodeDetail{}, cr.mapErr(err)
 	}
 	if d.Node.Key != key {
 		// A name resolved to a node: the API is keyed, and a key is
 		// what the SPA links to.
-		return api.GraphNodeDetail{}, server.ErrNoNode
+		return api.GraphNodeDetail{}, cr.mapErr(server.ErrNoNode)
 	}
 	out := api.GraphNodeDetail{Ref: g.Ref, CommitId: g.HeadCommit, Node: node(d.Node), Hotspot: d.Hotspot,
 		Neighbors: []api.GraphNeighbor{}}
@@ -144,7 +148,7 @@ func (s *Service) Node(ctx context.Context, r server.GraphRepo, branch, key stri
 	if id := d.Node.Community; id != nil {
 		_, cd, err := s.graph.Community(ctx, c, ref, id, "", 1)
 		if err != nil && !errors.Is(err, access.ErrNotFound) {
-			return api.GraphNodeDetail{}, mapErr(err)
+			return api.GraphNodeDetail{}, cr.mapErr(err)
 		}
 		if err == nil {
 			out.Community = community(cd.Community)

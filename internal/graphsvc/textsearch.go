@@ -119,7 +119,7 @@ files:
 	// Each repo's lines in their declarations, from its graph, when it is
 	// at the commit its text is.
 	for i, ps := range paths {
-		rc, err := read(targets[i].Repo, targets[i].Branch)
+		rc, err := read(targets[i].Repo, targets[i].Branch, "")
 		if err != nil {
 			return nil, err
 		}

@@ -15,6 +15,7 @@ get:
   x-agent: allow
   parameters:
     - $ref: '../openapi.yaml#/components/parameters/GraphBranchParam'
+    - $ref: '../openapi.yaml#/components/parameters/GraphDependencyParam'
     - name: direction
       in: query
       description: '`out`: what the node uses; `in`: what uses it.'

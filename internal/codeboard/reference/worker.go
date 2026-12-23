@@ -237,18 +237,28 @@ func (w *Worker) RunOnce(ctx context.Context) (Pass, error) {
 		if err := ctx.Err(); err != nil {
 			return pass, err
 		}
-		if private.Private(v.Package) {
-			pass.Private++
-			continue
-		}
-		fetched, deferred, err := w.version(ctx, graphs, tier, v, &goBudget, &pass)
-		if err == nil && !deferred && requested[[2]string{v.Package, v.Version}] {
+		// A request is done once tried, fetched or not: a failure is in
+		// reference_fetches, and asking again files it again (backed off).
+		// Kept, failed requests would hold up those behind them for good.
+		done := func() {
+			if !requested[[2]string{v.Package, v.Version}] {
+				return
+			}
 			if derr := postgres.WithTx(ctx, w.Pool, tier.PrincipalID, func(tx postgres.Tx) error {
 				return tx.Q.DeleteReferenceRequest(ctx, db.DeleteReferenceRequestParams{Ecosystem: EcosystemGo,
 					Package: v.Package, Version: v.Version})
 			}); derr != nil {
 				w.logger().Warn("delete reference request", "err", derr)
 			}
+		}
+		if private.Private(v.Package) {
+			pass.Private++
+			done()
+			continue
+		}
+		fetched, deferred, err := w.version(ctx, graphs, tier, v, &goBudget, &pass)
+		if !deferred {
+			done()
 		}
 		switch {
 		case err != nil:
