@@ -6009,7 +6009,7 @@ export interface components {
             required_approving_review_count?: number;
             /** @description Count only approvals of the head as it is now. */
             dismiss_stale_reviews_on_push?: boolean;
-            /** @description An approval from an owner (CODEOWNERS on the base) of each changed file that has one. */
+            /** @description An approval from an owner (CODEOWNERS on the base) of each changed file that has one. A team that owns a file counts its members and those of the teams below it. */
             require_code_owner_review?: boolean;
             /** @description Every line-comment thread resolved. */
             required_review_thread_resolution?: boolean;
@@ -6266,7 +6266,7 @@ export interface components {
             /** Format: int64 */
             deletions: number;
             requested_reviewers: components["schemas"]["PrincipalRef"][];
-            /** @description Teams asked for a review; any member's review answers. */
+            /** @description Teams asked for a review; a review by any member, or any member of a team below, answers. */
             requested_teams: components["schemas"]["PullTeamRef"][];
             review_decision: components["schemas"]["ReviewDecision"];
             /** @description What the base's pull_request rules still need, from getPull (empty from listPulls); viewer_can.merge is false while any applies to you. */
@@ -9070,7 +9070,7 @@ export interface components {
             org: string;
             /** @description The team's handle in URLs; it doesn't change. */
             slug: string;
-            /** @description The parent team's slug. Members of a team hold the repo roles of every team above it. */
+            /** @description The parent team's slug. Members of a team hold the repo roles of every team above it, and their reviews count as those teams'. */
             parent?: string | null;
             name: string;
             description: string;

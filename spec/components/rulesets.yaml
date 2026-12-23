@@ -93,7 +93,7 @@ PullRequestRuleParameters:
   properties:
     required_approving_review_count: {type: integer, minimum: 0, maximum: 10, description: 'Approvals from those who may merge, other than the author.'}
     dismiss_stale_reviews_on_push: {type: boolean, description: Count only approvals of the head as it is now.}
-    require_code_owner_review: {type: boolean, description: 'An approval from an owner (CODEOWNERS on the base) of each changed file that has one.'}
+    require_code_owner_review: {type: boolean, description: 'An approval from an owner (CODEOWNERS on the base) of each changed file that has one. A team that owns a file counts its members and those of the teams below it.'}
     required_review_thread_resolution: {type: boolean, description: Every line-comment thread resolved.}
     required_status_checks:
       type: array

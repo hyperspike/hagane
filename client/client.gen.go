@@ -6047,7 +6047,7 @@ type Pull struct {
 	Number             int64          `json:"number"`
 	RequestedReviewers []PrincipalRef `json:"requested_reviewers"`
 
-	// RequestedTeams Teams asked for a review; any member's review answers.
+	// RequestedTeams Teams asked for a review; a review by any member, or any member of a team below, answers.
 	RequestedTeams []PullTeamRef `json:"requested_teams"`
 
 	// ReviewDecision From each reviewer's latest review that isn't dismissed (comments don't
@@ -6145,7 +6145,7 @@ type PullRequestRuleParameters struct {
 	// MergeMethod merge_queue's: how entries merge (merge, squash or rebase); default merge.
 	MergeMethod *MergeMethod `json:"merge_method,omitempty"`
 
-	// RequireCodeOwnerReview An approval from an owner (CODEOWNERS on the base) of each changed file that has one.
+	// RequireCodeOwnerReview An approval from an owner (CODEOWNERS on the base) of each changed file that has one. A team that owns a file counts its members and those of the teams below it.
 	RequireCodeOwnerReview *bool `json:"require_code_owner_review,omitempty"`
 
 	// RequiredApprovingReviewCount Approvals from those who may merge, other than the author.
@@ -6966,7 +6966,7 @@ type Team struct {
 	// Org The org's login.
 	Org string `json:"org"`
 
-	// Parent The parent team's slug. Members of a team hold the repo roles of every team above it.
+	// Parent The parent team's slug. Members of a team hold the repo roles of every team above it, and their reviews count as those teams'.
 	Parent *string `json:"parent"`
 
 	// Slug The team's handle in URLs; it doesn't change.

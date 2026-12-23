@@ -415,6 +415,77 @@ func TestRequiredReviews(t *testing.T) {
 	}
 }
 
+// TestNestedTeamReviews: a team's review may come from a member of a team
+// below it, for a request and for CODEOWNERS, and not from a team above.
+// Ruleset bypass takes a direct member.
+func TestNestedTeamReviews(t *testing.T) {
+	h := newHarness(t)
+	_, tok := addErin(t, h)
+	alice, bob, erin := h.as(fixture.TokenAlice), h.as(fixture.TokenBob), h.as(tok)
+	h.srv.Git.Push(fixture.RepoWidgets, "main", "Owners", map[string]string{"CODEOWNERS": "pkg/ @acme/eng\n"})
+	for _, x := range [][2]string{{"eng", ""}, {"backend", "eng"}, {"db", "backend"}, {"dba", "db"}} {
+		body := client.CreateTeam{Name: x[0]}
+		if x[1] != "" {
+			body.Parent = &x[1]
+		}
+		c, err := alice.CreateTeamWithResponse(ctx, "acme", body)
+		want(t, "create "+x[0], c, err, 201)
+	}
+	sr, err := alice.SetTeamRepositoryWithResponse(ctx, "acme", "eng", "widgets", client.SetTeamRepository{Role: "write"})
+	want(t, "eng writes widgets", sr, err, 200)
+	am, err := alice.AddTeamMemberWithResponse(ctx, "acme", "db", "erin", client.SetTeamMember{})
+	want(t, "erin on db", am, err, 204)
+	rs, err := alice.CreateRepoRulesetWithResponse(ctx, "acme", "widgets", client.CreateRuleset{Name: "owners",
+		BypassActors: &[]client.BypassActor{{Kind: client.BypassActorKindTeam, Name: "eng"}},
+		Conditions:   client.RulesetConditions{RefName: client.PatternCondition{Include: []string{"~DEFAULT_BRANCH"}}},
+		Rules: []client.RulesetRule{{Type: client.PullRequest, Parameters: &client.PullRequestRuleParameters{
+			RequireCodeOwnerReview: ptr(true)}}}})
+	want(t, "the ruleset", rs, err, 201)
+
+	cr, err := bob.CreatePullWithResponse(ctx, "acme", "widgets", client.CreatePull{Title: "Add w", Head: "feature/x", Base: "main"})
+	want(t, "open", cr, err, 201)
+	if rt := cr.JSON201.RequestedTeams; len(rt) != 1 || rt[0].Slug != "eng" {
+		t.Fatalf("code owners asked: %+v", rt)
+	}
+	rq, err := alice.RequestPullReviewersWithResponse(ctx, "acme", "widgets", 1, client.PullReviewerLogins{TeamReviewers: &[]string{"dba"}})
+	want(t, "ask dba, below erin's team", rq, err, 200)
+
+	blocker := func() *client.MergeBlocker {
+		t.Helper()
+		g, err := erin.GetPullWithResponse(ctx, "acme", "widgets", 1)
+		want(t, "get", g, err, 200)
+		if b := g.JSON200.MergeBlockers; b != nil {
+			for _, x := range *b {
+				if x.Kind == client.BlockerCodeOwners {
+					return &x
+				}
+			}
+		}
+		return nil
+	}
+	if b := blocker(); b == nil || b.Bypassed {
+		t.Fatalf("erin, on a team below the bypassing one: %+v", b)
+	}
+	am, err = alice.AddTeamMemberWithResponse(ctx, "acme", "eng", "erin", client.SetTeamMember{})
+	want(t, "erin on eng", am, err, 204)
+	if b := blocker(); b == nil || !b.Bypassed {
+		t.Fatalf("erin, on the bypassing team: %+v", b)
+	}
+	rm, err := alice.RemoveTeamMemberWithResponse(ctx, "acme", "eng", "erin")
+	want(t, "erin off eng", rm, err, 204)
+
+	ap, err := erin.CreatePullReviewWithResponse(ctx, "acme", "widgets", 1, client.CreatePullReview{Event: client.ReviewEventApprove})
+	want(t, "erin approves", ap, err, 201)
+	if b := blocker(); b != nil {
+		t.Fatalf("after erin's approval: %+v", b)
+	}
+	g, err := bob.GetPullWithResponse(ctx, "acme", "widgets", 1)
+	want(t, "get", g, err, 200)
+	if rt := g.JSON200.RequestedTeams; len(rt) != 1 || rt[0].Slug != "dba" {
+		t.Fatalf("still asked, want dba alone: %+v", rt)
+	}
+}
+
 // TestReviewWorkflow: team review requests, pending reviews, suggestions.
 func TestReviewWorkflow(t *testing.T) {
 	h := newHarness(t)

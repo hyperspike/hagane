@@ -11720,7 +11720,7 @@ components:
           description: Count only approvals of the head as it is now.
         require_code_owner_review:
           type: boolean
-          description: An approval from an owner (CODEOWNERS on the base) of each changed file that has one.
+          description: An approval from an owner (CODEOWNERS on the base) of each changed file that has one. A team that owns a file counts its members and those of the teams below it.
         required_review_thread_resolution:
           type: boolean
           description: Every line-comment thread resolved.
@@ -12366,7 +12366,7 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/PullTeamRef'
-          description: Teams asked for a review; any member's review answers.
+          description: Teams asked for a review; a review by any member, or any member of a team below, answers.
         review_decision:
           $ref: '#/components/schemas/ReviewDecision'
         merge_blockers:
@@ -18528,7 +18528,7 @@ components:
         parent:
           type: string
           nullable: true
-          description: The parent team's slug. Members of a team hold the repo roles of every team above it.
+          description: The parent team's slug. Members of a team hold the repo roles of every team above it, and their reviews count as those teams'.
         name:
           type: string
         description:

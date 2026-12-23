@@ -48,7 +48,7 @@ func (s *Server) codeOwnersIn(ctx context.Context, key RepoKey, commit string) (
 }
 
 // ownerSet resolves owners (logins, and org/team) to principals: a team
-// of the repo's org counts its members.
+// of the repo's org counts its members and those of the teams below it.
 func (s *Server) ownerSet(ctx context.Context, sc scope, owners []string, logins map[string]uuid.UUID) (map[uuid.UUID]bool, error) {
 	out := map[uuid.UUID]bool{}
 	for _, o := range owners {

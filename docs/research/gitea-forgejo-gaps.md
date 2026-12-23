@@ -18,24 +18,24 @@ This compares Hagane with Gitea and Forgejo in both directions: what they lack t
 1. **Gitea is closing the gap faster than our docs assume.** The [inventory](inventory/README.md) follows Forgejo only.
    - A native merge queue [merged on 2026-11-26](https://github.com/go-gitea/gitea/pull/40431) for v29, whose [release checklist is open](https://github.com/go-gitea/gitea/issues/41070).
    - v28 [added audit logging, bot account management and deploy tokens](https://github.com/go-gitea/gitea/releases/tag/v28.0.0).
-2. **Hagane's merge queue can't use Hagane's own Actions** (see below). This is the first thing to fix.
+2. **Hagane's merge queue couldn't use Hagane's own Actions** (see below). Fixed on 2026-12-22.
 3. **Hagane leads on governance and trails on daily use.** Notifications, cross-references, templates, web editing, releases and importers are all missing.
 
 ## What they lack
 
 | Gap | Gitea | Forgejo | Hagane |
 |---|---|---|---|
-| Merge queue | Merged for v29 | [Open request](https://codeberg.org/forgejo/forgejo/issues/5102) | Built, except native CI |
+| Merge queue | Merged for v29 | [Open request](https://codeberg.org/forgejo/forgejo/issues/5102) | Built |
 | Audit log | v28: [off by default, written after the change commits](https://github.com/go-gitea/gitea/pull/38189) | [Open request](https://codeberg.org/forgejo/forgejo/issues/6982) | Built: same transaction, hash-chained, anchored, SIEM streams |
 | SCIM | Not found | [Open PR](https://codeberg.org/forgejo/forgejo/pulls/13080) | Built |
 | Org-wide branch rules | [Paid edition](https://about.gitea.com/products/gitea-enterprise/) | Not found | Built: enterprise, org and repo rulesets |
 | Resolving conflicts in the browser | [No](https://docs.gitea.com/installation/comparison) | Not found | Built |
 | Review suggestions | [Open request, 63 👍](https://github.com/go-gitea/gitea/issues/14765) | Not checked | Built |
-| Nested groups | [Top open request, 263 👍](https://github.com/go-gitea/gitea/issues/1872) | [Open request](https://codeberg.org/forgejo/forgejo/issues/12873) | **Missing** |
+| Nested groups | [Top open request, 263 👍](https://github.com/go-gitea/gitea/issues/1872) | [Open request](https://codeberg.org/forgejo/forgejo/issues/12873) | Nested teams built (00014), as on GitHub; nested orgs won't be (decided 2026-12-23) |
 | Confidential issues | [Open request, 188 👍](https://github.com/go-gitea/gitea/issues/3217) | [Open request](https://codeberg.org/forgejo/forgejo/issues/4944) | **Missing** |
 | Secret scanning | Not found | [Open request](https://codeberg.org/forgejo/forgejo/issues/3721) | **Missing** (planned, enterprise.md) |
 
-[Gitea Enterprise](https://about.gitea.com/products/gitea-enterprise/) also sells SAML, IP allowlists and dependency scanning. Hagane has none of the three yet; IP allowlists are planned (architecture §4.9).
+[Gitea Enterprise](https://about.gitea.com/products/gitea-enterprise/) also sells SAML, IP allowlists and dependency scanning. Hagane has no SAML or IP allowlists yet; IP allowlists are planned (architecture §4.9). Dependency graphs and OSV advisories landed on 2026-12-23 (7ca33d53), fetched only once a repo's admin turns that on.
 
 ## What Hagane lacks
 
@@ -76,7 +76,7 @@ For comparison, reusable workflows run as separate jobs since [Forgejo 15](https
 3. Importers. Without them nobody can move to Hagane.
 4. Reusable workflows, then web editing and releases.
 
-**Decide soon: nested groups.** It is the top open request on Gitea by 👍, and it affects tenancy, permission inheritance and URLs, so it gets harder to add later. Hagane's hierarchy is enterprise > org > repo.
+**Decided 2026-12-23: nested teams, not nested orgs.** Teams nest up to 8 deep within an org, and a team's members hold the repo roles of the teams above it. Their reviews count as those teams' too (00101); ruleset bypass stays with a team's direct members. The hierarchy stays enterprise > org > repo, because nested orgs would complicate tenancy, permission inheritance and URLs. The cost is GitLab's subgroups: folders of repos with their own admins.
 
 **Positioning.** A merge queue won't set Hagane apart once Gitea 29 ships. Lead with:
 - agent governance: agents as principals, approvals, trusted-workflow policy;
@@ -86,7 +86,7 @@ For comparison, reusable workflows run as separate jobs since [Forgejo 15](https
 
 ## Open questions
 
-1. Nested groups: nest orgs, nest teams, or neither?
+1. Nested groups: nest orgs, nest teams, or neither? (Teams, which were already built.)
 2. Should confidential issues be a flag on an issue, or a separate security-report flow?
 3. Which webhook shape comes first, GitHub's or Gitea's? (Both were built.)
 4. Should the inventory track Gitea as well as Forgejo from now on?

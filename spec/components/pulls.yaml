@@ -53,7 +53,7 @@ Pull:
     additions: {type: integer, format: int64}
     deletions: {type: integer, format: int64}
     requested_reviewers: {type: array, items: {$ref: '../openapi.yaml#/components/schemas/PrincipalRef'}}
-    requested_teams: {type: array, items: {$ref: '#/PullTeamRef'}, description: Teams asked for a review; any member's review answers.}
+    requested_teams: {type: array, items: {$ref: '#/PullTeamRef'}, description: 'Teams asked for a review; a review by any member, or any member of a team below, answers.'}
     review_decision: {$ref: '#/ReviewDecision'}
     merge_blockers:
       type: array
