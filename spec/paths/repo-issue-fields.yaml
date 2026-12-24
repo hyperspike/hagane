@@ -1,0 +1,19 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+get:
+  operationId: listRepoIssueFields
+  summary: 'List the issue fields the repo''s issues may have'
+  description: 'Its owner''s, an org''s or a user''s, in order, archived ones too.'
+  tags: [planning]
+  x-permission: repo.issues.read
+  x-surface: both
+  x-agent: allow
+  responses:
+    '200':
+      description: The issue fields.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/IssueFieldList'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

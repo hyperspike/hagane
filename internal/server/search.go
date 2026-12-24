@@ -210,6 +210,10 @@ func login(ctx context.Context, l string) (*uuid.UUID, error) {
 }
 
 func (pgSearch) Issues(ctx context.Context, sq search.Issues, p search.Page) (search.Hits, error) {
+	sq, err := narrowPlanning(ctx, sq)
+	if err != nil {
+		return search.Hits{}, err
+	}
 	arg := db.SearchIssuesParams{Text: sq.Text, Kind: sq.Kind, State: sq.State, Merged: sq.Merged, Draft: sq.Draft,
 		Repos: []string{}, Orgs: lowerAll(sq.Orgs), Labels: lowerAll(sq.Labels), Sort: sq.Sort, Descending: sq.Desc,
 		Off: int32(p.Offset), Lim: int32(p.Limit), OnlyIds: sq.Only, Confidential: sq.Confidential,
@@ -220,7 +224,6 @@ func (pgSearch) Issues(ctx context.Context, sq search.Issues, p search.Page) (se
 	for _, r := range sq.Repos {
 		arg.Repos = append(arg.Repos, strings.ToLower(r.Owner+"/"+r.Name))
 	}
-	var err error
 	if len(sq.Authors) > 0 {
 		if arg.AuthorID, err = login(ctx, sq.Authors[0]); err != nil {
 			return search.Hits{}, err

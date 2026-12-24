@@ -134,7 +134,7 @@ func (s *Server) GetRepoTemplates(ctx context.Context, req api.GetRepoTemplatesR
 		}
 		t, err := templates.ParseIssue(e.Name, b)
 		a := api.IssueTemplate{File: e.Name, Path: e.Path, Name: t.Name, About: t.About, Title: t.Title, Body: t.Body,
-			Labels: append([]string{}, t.Labels...), Assignees: append([]string{}, t.Assignees...)}
+			Labels: append([]string{}, t.Labels...), Assignees: append([]string{}, t.Assignees...), Type: t.Type}
 		if err != nil {
 			a.Error = err.Error()
 		}

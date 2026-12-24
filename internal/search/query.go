@@ -38,8 +38,9 @@ func (e *Error) Error() string { return e.Msg }
 
 func errorf(format string, a ...any) error { return &Error{Msg: fmt.Sprintf(format, a...)} }
 
-// term is one qualifier, key:value.
-type term struct{ key, value string }
+// term is one qualifier, key:value; a field's, field.<name>:value, has
+// the field's name too.
+type term struct{ key, name, value string }
 
 // split separates a query's text from its qualifiers. Quoted values keep
 // their spaces (label:"good first issue"); a qualifier is a known key
@@ -68,6 +69,19 @@ func split(q string, keys []string) (text string, terms []term, err error) {
 		key, value, ok := strings.Cut(w, ":")
 		neg := strings.HasPrefix(key, "-")
 		bare := strings.ToLower(strings.TrimPrefix(key, "-"))
+		// An issue field's: field.<name>, the name quoted if it has spaces.
+		if f, isField := strings.CutPrefix(bare, "field."); ok && isField && slices.Contains(keys, "field") {
+			name := strings.Trim(strings.TrimPrefix(key, "-")[len("field."):], `"`)
+			value = strings.Trim(value, `"`)
+			switch {
+			case neg:
+				return "", nil, errorf("-field.%s: excluding by a qualifier isn't supported yet", f)
+			case strings.TrimSpace(name) == "" || value == "":
+				return "", nil, errorf("field.<name>:<value> needs a name and a value")
+			}
+			terms = append(terms, term{key: "field", name: name, value: value})
+			continue
+		}
 		// Text, not a qualifier: no key (C:x, "quoted:x"), a hyphenated
 		// word that is no key here (e-mail:), or a value that is part of
 		// the word (std::vector, http://x).
@@ -170,6 +184,11 @@ type Issues struct {
 	// ones that block an open issue (is:blocking). Each counts only the
 	// issues the request reads.
 	SubIssues, Blocked, Blocking bool
+	// Types are issue types' names: an issue of any of them matches.
+	Types []string
+	// Fields must each hold: an issue field's name, and what its value
+	// must be (5, >3, 2026-01-01..2026-03-31, an option's name).
+	Fields []FieldTerm
 	// Sort is "best-match" (the default with text), "created" (without),
 	// "updated" or "comments"; Desc orders largest first.
 	Sort string
@@ -179,6 +198,9 @@ type Issues struct {
 	// Text is then empty. Never set from a query.
 	Only []uuid.UUID
 }
+
+// FieldTerm is a field.<name>:value qualifier.
+type FieldTerm struct{ Name, Value string }
 
 // IssueName is owner/name#number.
 type IssueName struct {
@@ -190,7 +212,7 @@ type IssueName struct {
 // only Postgres answers: whether a link counts depends on who asks.
 func (q Issues) Relational() bool { return q.Parent != nil || q.SubIssues || q.Blocked || q.Blocking }
 
-var issueKeys = []string{"is", "state", "type", "repo", "org", "author", "assignee", "label", "sort", "parent-issue", "has"}
+var issueKeys = []string{"is", "state", "type", "repo", "org", "author", "assignee", "label", "sort", "parent-issue", "has", "field"}
 
 func issueName(v string) (IssueName, error) {
 	repo, num, ok := strings.Cut(v, "#")
@@ -208,7 +230,9 @@ func issueName(v string) (IssueName, error) {
 // ParseIssues reads an issue search. is: takes issue, pr, open, closed,
 // merged, unmerged, draft, confidential, blocked, blocking; has: takes
 // sub-issues; parent-issue: an issue (owner/name#N); sort: takes created,
-// updated or comments, with -asc or -desc.
+// updated or comments, with -asc or -desc. type: takes issue or pr, as is:
+// does, and otherwise an issue type's name (as GitHub's); field.<name>:
+// an issue field's value.
 func ParseIssues(q string) (Issues, error) {
 	text, terms, err := split(q, issueKeys)
 	if err != nil {
@@ -261,6 +285,8 @@ func ParseIssues(q string) (Issues, error) {
 				err = kind("issue")
 			case v == "blocking" && t.key == "is":
 				out.Blocking = true
+			case t.key == "type":
+				out.Types = append(out.Types, t.value)
 				err = kind("issue")
 			default:
 				err = errorf("%s:%s: is: takes issue, pr, open, closed, merged, unmerged, draft, confidential, blocked or blocking", t.key, t.value)
@@ -295,6 +321,9 @@ func ParseIssues(q string) (Issues, error) {
 			out.Assignees = append(out.Assignees, t.value)
 		case "label":
 			out.Labels = append(out.Labels, v)
+		case "field":
+			out.Fields = append(out.Fields, FieldTerm{Name: t.name, Value: t.value})
+			err = kind("issue")
 		case "sort":
 			out.Sort, out.Desc, err = sortOf(v, []string{"created", "updated", "comments"})
 		}

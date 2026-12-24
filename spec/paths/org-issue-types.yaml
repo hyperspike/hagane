@@ -1,0 +1,42 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OrgParam'}
+get:
+  operationId: listOrgIssueTypes
+  summary: 'List the org''s issue types'
+  description: In order, archived ones too.
+  tags: [planning]
+  x-permission: org.read
+  x-surface: both
+  x-agent: allow
+  responses:
+    '200':
+      description: The issue types.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/IssueTypeList'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+post:
+  operationId: createOrgIssueType
+  summary: Make an issue type
+  description: 'Needs org.issues.types.write, which the org''s owners hold. 409 when the org has one of that name (case-insensitive), or has 25 already.'
+  tags: [planning]
+  x-permission: org.issues.types.write
+  x-surface: both
+  x-agent: allow
+  x-audit: {event: issue.type.created}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/CreateIssueType'}
+  responses:
+    '201':
+      description: Made.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/IssueType'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

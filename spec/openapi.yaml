@@ -120,6 +120,8 @@ tags:
     description: A repo's labels
   - name: milestones
     description: A repo's milestones
+  - name: planning
+    description: Issue types and issue fields, an org's or a user's
   - name: events
     description: The event outbox
   - name: imports
@@ -529,6 +531,26 @@ paths:
     $ref: paths/org-hook-deliveries.yaml
   /orgs/{org}/hooks/{hook_id}/deliveries/{delivery_id}/redeliver:
     $ref: paths/org-hook-redeliver.yaml
+  /orgs/{org}/issue-types:
+    $ref: paths/org-issue-types.yaml
+  /orgs/{org}/issue-types/{type_id}:
+    $ref: paths/org-issue-type.yaml
+  /orgs/{org}/issue-fields:
+    $ref: paths/org-issue-fields.yaml
+  /orgs/{org}/issue-fields/{field_id}:
+    $ref: paths/org-issue-field.yaml
+  /user/issue-types:
+    $ref: paths/user-issue-types.yaml
+  /user/issue-types/{type_id}:
+    $ref: paths/user-issue-type.yaml
+  /user/issue-fields:
+    $ref: paths/user-issue-fields.yaml
+  /user/issue-fields/{field_id}:
+    $ref: paths/user-issue-field.yaml
+  /repos/{owner}/{repo}/issue-types:
+    $ref: paths/repo-issue-types.yaml
+  /repos/{owner}/{repo}/issue-fields:
+    $ref: paths/repo-issue-fields.yaml
   /repos/{owner}/{repo}/rules:
     $ref: paths/repo-rules.yaml
   /user:
@@ -828,6 +850,7 @@ components:
             repo:findings: Upload and read CI's lint and security findings, as CI does, and read the code they are about.
             org:runners: See, register and remove orgs' Actions runners.
             org:graph: See and set orgs' code graph settings, such as their private Go modules.
+            org:issues: Define orgs' issue types and issue fields.
             actions:read: See repositories' workflow runs, jobs and logs.
             actions:write: Also cancel workflow runs and run them again.
             repo:secrets: Set and remove repositories' Actions secrets and variables.
@@ -1097,6 +1120,37 @@ components:
       in: path
       required: true
       schema: {type: string, format: uuid}
+    IssueTypeIDParam:
+      name: type_id
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    IssueFieldIDParam:
+      name: field_id
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    IssueTypeFilterParam:
+      name: type
+      in: query
+      description: A type's name, none (no type) or any.
+      schema: {type: string, maxLength: 64}
+    IssueFieldFilterParam:
+      name: field
+      in: query
+      description: |
+        A field's name and what its value must be, as name:value; each
+        given must hold. A number or date takes >, >=, <, <= or a range
+        (2..5); a select takes an option's name; text is matched whole,
+        ignoring case.
+      style: form
+      explode: true
+      schema: {type: array, maxItems: 10, items: {type: string, minLength: 3, maxLength: 200}}
+    IssueSortFieldParam:
+      name: sort_field
+      in: query
+      description: With sort=field, the field's name. Issues without a value come last.
+      schema: {type: string, maxLength: 64}
     ReactionContentParam:
       name: content
       in: path
@@ -1146,8 +1200,8 @@ components:
     IssueSortParam:
       name: sort
       in: query
-      description: 'created and updated sort by time, comments by the number of comments. A text query sorts by relevance unless sort is given.'
-      schema: {type: string, enum: [created, updated, comments], default: created, x-enum-varnames: [IssueSortCreated, IssueSortUpdated, IssueSortComments]}
+      description: 'created and updated sort by time, comments by the number of comments, field by sort_field''s value. A text query sorts by relevance unless sort is given.'
+      schema: {type: string, enum: [created, updated, comments, field], default: created, x-enum-varnames: [IssueSortCreated, IssueSortUpdated, IssueSortComments, IssueSortField]}
     DirectionParam:
       name: direction
       in: query
@@ -1630,6 +1684,34 @@ components:
       $ref: components/issues.yaml#/CreateMilestone
     UpdateMilestone:
       $ref: components/issues.yaml#/UpdateMilestone
+    IssueTypeColor:
+      $ref: components/planning.yaml#/IssueTypeColor
+    IssueType:
+      $ref: components/planning.yaml#/IssueType
+    IssueTypeList:
+      $ref: components/planning.yaml#/IssueTypeList
+    CreateIssueType:
+      $ref: components/planning.yaml#/CreateIssueType
+    UpdateIssueType:
+      $ref: components/planning.yaml#/UpdateIssueType
+    IssueFieldKind:
+      $ref: components/planning.yaml#/IssueFieldKind
+    IssueFieldOption:
+      $ref: components/planning.yaml#/IssueFieldOption
+    IssueFieldOptionInput:
+      $ref: components/planning.yaml#/IssueFieldOptionInput
+    IssueField:
+      $ref: components/planning.yaml#/IssueField
+    IssueFieldList:
+      $ref: components/planning.yaml#/IssueFieldList
+    CreateIssueField:
+      $ref: components/planning.yaml#/CreateIssueField
+    UpdateIssueField:
+      $ref: components/planning.yaml#/UpdateIssueField
+    IssueFieldValue:
+      $ref: components/planning.yaml#/IssueFieldValue
+    SetIssueFieldValue:
+      $ref: components/planning.yaml#/SetIssueFieldValue
     Issue:
       $ref: components/issues.yaml#/Issue
     NotificationReason:

@@ -1080,6 +1080,30 @@ func (e ImportState) Valid() bool {
 	}
 }
 
+// Defines values for IssueFieldKind.
+const (
+	FieldDate         IssueFieldKind = "date"
+	FieldNumber       IssueFieldKind = "number"
+	FieldSingleSelect IssueFieldKind = "single_select"
+	FieldText         IssueFieldKind = "text"
+)
+
+// Valid indicates whether the value is a known member of the IssueFieldKind enum.
+func (e IssueFieldKind) Valid() bool {
+	switch e {
+	case FieldDate:
+		return true
+	case FieldNumber:
+		return true
+	case FieldSingleSelect:
+		return true
+	case FieldText:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for IssueState.
 const (
 	Closed IssueState = "closed"
@@ -1134,6 +1158,42 @@ func (e IssueSubscriptionStateLevel) Valid() bool {
 	case ThreadStateMuted:
 		return true
 	case ThreadStateSubscribed:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for IssueTypeColor.
+const (
+	ColorBlue   IssueTypeColor = "blue"
+	ColorGray   IssueTypeColor = "gray"
+	ColorGreen  IssueTypeColor = "green"
+	ColorOrange IssueTypeColor = "orange"
+	ColorPink   IssueTypeColor = "pink"
+	ColorPurple IssueTypeColor = "purple"
+	ColorRed    IssueTypeColor = "red"
+	ColorYellow IssueTypeColor = "yellow"
+)
+
+// Valid indicates whether the value is a known member of the IssueTypeColor enum.
+func (e IssueTypeColor) Valid() bool {
+	switch e {
+	case ColorBlue:
+		return true
+	case ColorGray:
+		return true
+	case ColorGreen:
+		return true
+	case ColorOrange:
+		return true
+	case ColorPink:
+		return true
+	case ColorPurple:
+		return true
+	case ColorRed:
+		return true
+	case ColorYellow:
 		return true
 	default:
 		return false
@@ -2433,6 +2493,7 @@ const (
 	TimelineComment               TimelineItemKind = "comment"
 	TimelineConvertedToDraft      TimelineItemKind = "converted_to_draft"
 	TimelineDemilestoned          TimelineItemKind = "demilestoned"
+	TimelineFieldChanged          TimelineItemKind = "field_changed"
 	TimelineHeadUpdated           TimelineItemKind = "head_updated"
 	TimelineLabeled               TimelineItemKind = "labeled"
 	TimelineLineCommented         TimelineItemKind = "line_commented"
@@ -2457,9 +2518,11 @@ const (
 	TimelineReviewed              TimelineItemKind = "reviewed"
 	TimelineSubIssueAdded         TimelineItemKind = "sub_issue_added"
 	TimelineSubIssueRemoved       TimelineItemKind = "sub_issue_removed"
+	TimelineTyped                 TimelineItemKind = "typed"
 	TimelineUnassigned            TimelineItemKind = "unassigned"
 	TimelineUnlabeled             TimelineItemKind = "unlabeled"
 	TimelineUnlocked              TimelineItemKind = "unlocked"
+	TimelineUntyped               TimelineItemKind = "untyped"
 )
 
 // Valid indicates whether the value is a known member of the TimelineItemKind enum.
@@ -2490,6 +2553,8 @@ func (e TimelineItemKind) Valid() bool {
 	case TimelineConvertedToDraft:
 		return true
 	case TimelineDemilestoned:
+		return true
+	case TimelineFieldChanged:
 		return true
 	case TimelineHeadUpdated:
 		return true
@@ -2539,11 +2604,15 @@ func (e TimelineItemKind) Valid() bool {
 		return true
 	case TimelineSubIssueRemoved:
 		return true
+	case TimelineTyped:
+		return true
 	case TimelineUnassigned:
 		return true
 	case TimelineUnlabeled:
 		return true
 	case TimelineUnlocked:
+		return true
+	case TimelineUntyped:
 		return true
 	default:
 		return false
@@ -2935,6 +3004,7 @@ func (e DirectionParam) Valid() bool {
 const (
 	IssueSortParamIssueSortComments IssueSortParam = "comments"
 	IssueSortParamIssueSortCreated  IssueSortParam = "created"
+	IssueSortParamIssueSortField    IssueSortParam = "field"
 	IssueSortParamIssueSortUpdated  IssueSortParam = "updated"
 )
 
@@ -2944,6 +3014,8 @@ func (e IssueSortParam) Valid() bool {
 	case IssueSortParamIssueSortComments:
 		return true
 	case IssueSortParamIssueSortCreated:
+		return true
+	case IssueSortParamIssueSortField:
 		return true
 	case IssueSortParamIssueSortUpdated:
 		return true
@@ -3466,6 +3538,7 @@ func (e ListIssuesParamsState) Valid() bool {
 const (
 	ListIssuesParamsSortIssueSortComments ListIssuesParamsSort = "comments"
 	ListIssuesParamsSortIssueSortCreated  ListIssuesParamsSort = "created"
+	ListIssuesParamsSortIssueSortField    ListIssuesParamsSort = "field"
 	ListIssuesParamsSortIssueSortUpdated  ListIssuesParamsSort = "updated"
 )
 
@@ -3475,6 +3548,8 @@ func (e ListIssuesParamsSort) Valid() bool {
 	case ListIssuesParamsSortIssueSortComments:
 		return true
 	case ListIssuesParamsSortIssueSortCreated:
+		return true
+	case ListIssuesParamsSortIssueSortField:
 		return true
 	case ListIssuesParamsSortIssueSortUpdated:
 		return true
@@ -5048,13 +5123,42 @@ type CreateIssue struct {
 	// Confidential Open it as confidential. Anyone who may open an issue may; a token needs issues:confidential.
 	Confidential *bool `json:"confidential,omitempty"`
 
+	// IssueFieldValues Values of the owner's issue fields. Needs repo.issues.triage.
+	IssueFieldValues *[]SetIssueFieldValue `json:"issue_field_values,omitempty"`
+
 	// Labels Label names. Needs repo.issues.triage, like assignees and milestone: without it they are refused (403), never dropped.
 	Labels    *[]string           `json:"labels,omitempty"`
 	Milestone *openapi_types.UUID `json:"milestone,omitempty"`
 
-	// Template The file of an issue template of the default branch (getRepoTemplates): its labels and assignees are set too, whoever opens the issue. Its title and body aren't: send those. Needs repo.contents.read.
+	// Template The file of an issue template of the default branch (getRepoTemplates): its labels, assignees and type are set too, whoever opens the issue. Its title and body aren't: send those. Needs repo.contents.read.
 	Template *string `json:"template,omitempty"`
 	Title    string  `json:"title"`
+
+	// Type The name of one of the owner's issue types (listRepoIssueTypes), not archived. Anyone who may open the issue may give it one; it wins over a template's.
+	Type *string `json:"type,omitempty"`
+}
+
+// CreateIssueField defines model for CreateIssueField.
+type CreateIssueField struct {
+	DataType    IssueFieldKind `json:"data_type"`
+	Description *string        `json:"description,omitempty"`
+	IsEnabled   *bool          `json:"is_enabled,omitempty"`
+	Name        string         `json:"name"`
+
+	// Options A single_select's, at least one; no other kind has any.
+	Options  *[]IssueFieldOptionInput `json:"options,omitempty"`
+	Position *int                     `json:"position,omitempty"`
+	TypeIds  *[]openapi_types.UUID    `json:"type_ids,omitempty"`
+}
+
+// CreateIssueType defines model for CreateIssueType.
+type CreateIssueType struct {
+	// Color One of GitHub's colours for types and options.
+	Color       *IssueTypeColor `json:"color,omitempty"`
+	Description *string         `json:"description,omitempty"`
+	IsEnabled   *bool           `json:"is_enabled,omitempty"`
+	Name        string          `json:"name"`
+	Position    *int            `json:"position,omitempty"`
 }
 
 // CreateLabel defines model for CreateLabel.
@@ -5574,6 +5678,7 @@ type Event struct {
 	// issue.made_public, issue.parent_changed, issue.sub_issues_changed,
 	// issue.links_changed (blocks), issue.related_changed,
 	// issue.sub_issues_completed (its last open sub-issue closed),
+	// issue.typed, issue.untyped, issue.field_changed,
 	// issue_comment.created,
 	// issue_comment.edited, issue_comment.deleted, and likewise for
 	// pull requests, reviews, pushes and the rest. Changes to a repo are
@@ -7466,10 +7571,13 @@ type Issue struct {
 
 	// IssueDependenciesSummary How many issues you can read block this one or are blocked by it. It is blocked while any that block it are open.
 	IssueDependenciesSummary IssueDependenciesSummary `json:"issue_dependencies_summary"`
-	Labels                   []Label                  `json:"labels"`
-	LockReason               *LockReason              `json:"lock_reason,omitempty"`
-	Locked                   bool                     `json:"locked"`
-	Milestone                *Milestone               `json:"milestone,omitempty"`
+
+	// IssueFieldValues Its values of its owner's issue fields, in the fields' order.
+	IssueFieldValues []IssueFieldValue `json:"issue_field_values"`
+	Labels           []Label           `json:"labels"`
+	LockReason       *LockReason       `json:"lock_reason,omitempty"`
+	Locked           bool              `json:"locked"`
+	Milestone        *Milestone        `json:"milestone,omitempty"`
 
 	// Number Per repo, shared with pull requests; never reused.
 	Number int64 `json:"number"`
@@ -7494,7 +7602,10 @@ type Issue struct {
 	// SubIssuesSummary The sub-issues you can read, and how many of them are closed. Those you can't read aren't counted.
 	SubIssuesSummary SubIssuesSummary `json:"sub_issues_summary"`
 	Title            string           `json:"title"`
-	UpdatedAt        time.Time        `json:"updated_at"`
+
+	// Type A type an issue of the owner's repos may have: one at most. An owner has at most 25.
+	Type      *IssueType `json:"type,omitempty"`
+	UpdatedAt time.Time  `json:"updated_at"`
 
 	// ViewerCan What the caller may do to this issue, so a client can show only that.
 	ViewerCan struct {
@@ -7509,7 +7620,7 @@ type Issue struct {
 		// SetConfidential Make it confidential or, when it is, public.
 		SetConfidential bool `json:"set_confidential"`
 
-		// Triage Labels, assignees, milestone and the lock.
+		// Triage Labels, assignees, milestone, the lock, the type and issue field values.
 		Triage bool `json:"triage"`
 	} `json:"viewer_can"`
 }
@@ -7562,6 +7673,69 @@ type IssueDependenciesSummary struct {
 	Blocking       int `json:"blocking"`
 	TotalBlockedBy int `json:"total_blocked_by"`
 	TotalBlocking  int `json:"total_blocking"`
+}
+
+// IssueField A value an issue of the owner's repos may have, wherever it is shown. An owner has at most 25.
+type IssueField struct {
+	CreatedAt   time.Time          `json:"created_at"`
+	DataType    IssueFieldKind     `json:"data_type"`
+	Description string             `json:"description"`
+	Id          openapi_types.UUID `json:"id"`
+
+	// IsEnabled False once archived: no new values, and the ones issues have are kept.
+	IsEnabled bool `json:"is_enabled"`
+
+	// Name Example: Priority
+	Name string `json:"name"`
+
+	// Options A single_select's, in order; empty for the rest.
+	Options  []IssueFieldOption `json:"options"`
+	Position int                `json:"position"`
+
+	// TypeIds The types it is for; empty means every type.
+	TypeIds   []openapi_types.UUID `json:"type_ids"`
+	UpdatedAt time.Time            `json:"updated_at"`
+}
+
+// IssueFieldKind defines model for IssueFieldKind.
+type IssueFieldKind string
+
+// IssueFieldList defines model for IssueFieldList.
+type IssueFieldList struct {
+	Items []IssueField `json:"items"`
+}
+
+// IssueFieldOption defines model for IssueFieldOption.
+type IssueFieldOption struct {
+	// Color One of GitHub's colours for types and options.
+	Color       IssueTypeColor     `json:"color"`
+	Description string             `json:"description"`
+	Id          openapi_types.UUID `json:"id"`
+	Name        string             `json:"name"`
+}
+
+// IssueFieldOptionInput defines model for IssueFieldOptionInput.
+type IssueFieldOptionInput struct {
+	// Color One of GitHub's colours for types and options.
+	Color       *IssueTypeColor `json:"color,omitempty"`
+	Description *string         `json:"description,omitempty"`
+
+	// Id An option the field has, to keep it and its values. Leave out for a new one.
+	Id   *openapi_types.UUID `json:"id,omitempty"`
+	Name string              `json:"name"`
+}
+
+// IssueFieldValue An issue's value of a field, as on GitHub: value is a string for text, date (YYYY-MM-DD) and single_select (the option's name), and a number for number.
+type IssueFieldValue struct {
+	DataType     IssueFieldKind     `json:"data_type"`
+	IssueFieldId openapi_types.UUID `json:"issue_field_id"`
+
+	// Name The field's name.
+	Name               string            `json:"name"`
+	SingleSelectOption *IssueFieldOption `json:"single_select_option,omitempty"`
+
+	// Value A string, or a number for a number field.
+	Value any `json:"value"`
 }
 
 // IssueLabelNames defines model for IssueLabelNames.
@@ -7689,6 +7863,36 @@ type IssueTemplate struct {
 
 	// Title What the title starts with.
 	Title string `json:"title"`
+
+	// Type An issue type's name, from the front matter's type:. Left off the issue when the owner has no such type, or it is archived.
+	Type *string `json:"type,omitempty"`
+}
+
+// IssueType A type an issue of the owner's repos may have: one at most. An owner has at most 25.
+type IssueType struct {
+	// Color One of GitHub's colours for types and options.
+	Color       IssueTypeColor     `json:"color"`
+	CreatedAt   time.Time          `json:"created_at"`
+	Description string             `json:"description"`
+	Id          openapi_types.UUID `json:"id"`
+
+	// IsEnabled False once archived: offered to no new issue, kept on the ones that have it.
+	IsEnabled bool `json:"is_enabled"`
+
+	// Name Example: Bug
+	Name string `json:"name"`
+
+	// Position Where it is listed; lower first.
+	Position  int       `json:"position"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+// IssueTypeColor One of GitHub's colours for types and options.
+type IssueTypeColor string
+
+// IssueTypeList defines model for IssueTypeList.
+type IssueTypeList struct {
+	Items []IssueType `json:"items"`
 }
 
 // JWKS A JWK set or a SPIFFE bundle: public keys only. Keys whose use is x509-svid are ignored.
@@ -9632,6 +9836,15 @@ type SetEnterpriseRepoProperties struct {
 	Repositories []string `json:"repositories"`
 }
 
+// SetIssueFieldValue One field's value to set, or with value null, to clear.
+type SetIssueFieldValue struct {
+	// Field The field's id or name.
+	Field string `json:"field"`
+
+	// Value A string for text (up to 1024 characters) and date (YYYY-MM-DD), a number for number, and an option's name or id for single_select; null clears it.
+	Value any `json:"value,omitempty"`
+}
+
 // SetOrgMember defines model for SetOrgMember.
 type SetOrgMember struct {
 	// Role An org role, built-in (member, owner) or the enterprise's own. You can give only a role whose permissions you hold.
@@ -10163,6 +10376,10 @@ type TierThresholdsFrom struct {
 // merged, and comment_id, review_id or review_comment_id when a comment, a
 // submitted review or a line comment did. closed has pull or commit in
 // data when a closing keyword (fixes #12) in one of this repo's did it.
+// typed is a type given (type: name, color; from: the type it had,
+// when it had one) and untyped one taken away (type). field_changed
+// is an issue field's value set, changed or cleared: data field (name),
+// data_type, and from and to, each absent when there was or is none.
 // On what was imported, assigned and unassigned have imported_assignee,
 // and review_requested and review_request_removed imported_reviewer: a
 // login on the forge it came from, and no user's here.
@@ -10382,23 +10599,49 @@ type UpdateImportConnection struct {
 	Token      *string `json:"token,omitempty"`
 }
 
-// UpdateIssue Title and body: the author, while the issue is unlocked, or a triager. State: the author or a triager. Milestone: a triager. Confidential: the author or a triager may make it so; making it public takes a triager with repo.issues.confidential.read.
+// UpdateIssue Title and body: the author, while the issue is unlocked, or a triager. State: the author or a triager. Milestone, type and issue field values: a triager. Confidential: the author or a triager may make it so; making it public takes a triager with repo.issues.confidential.read.
 type UpdateIssue struct {
 	Body           *string `json:"body,omitempty"`
 	ClearMilestone *bool   `json:"clear_milestone,omitempty"`
+	ClearType      *bool   `json:"clear_type,omitempty"`
 
 	// Confidential Not on a pull request. Webhooks and emails already sent are not taken back.
-	Confidential *bool               `json:"confidential,omitempty"`
-	Milestone    *openapi_types.UUID `json:"milestone,omitempty"`
-	State        *IssueState         `json:"state,omitempty"`
+	Confidential *bool `json:"confidential,omitempty"`
+
+	// IssueFieldValues Only the fields named change; value null clears one.
+	IssueFieldValues *[]SetIssueFieldValue `json:"issue_field_values,omitempty"`
+	Milestone        *openapi_types.UUID   `json:"milestone,omitempty"`
+	State            *IssueState           `json:"state,omitempty"`
 
 	// StateReason With state closed (default completed).
 	StateReason *UpdateIssueStateReason `json:"state_reason,omitempty"`
 	Title       *string                 `json:"title,omitempty"`
+
+	// Type The name of one of the owner's issue types, not archived. Not on a pull request.
+	Type *string `json:"type,omitempty"`
 }
 
 // UpdateIssueStateReason With state closed (default completed).
 type UpdateIssueStateReason string
+
+// UpdateIssueField Its kind doesn't change. options, when given, is the whole list: an option left out goes, and its values with it.
+type UpdateIssueField struct {
+	Description *string                  `json:"description,omitempty"`
+	IsEnabled   *bool                    `json:"is_enabled,omitempty"`
+	Name        *string                  `json:"name,omitempty"`
+	Options     *[]IssueFieldOptionInput `json:"options,omitempty"`
+	Position    *int                     `json:"position,omitempty"`
+	TypeIds     *[]openapi_types.UUID    `json:"type_ids,omitempty"`
+}
+
+// UpdateIssueType defines model for UpdateIssueType.
+type UpdateIssueType struct {
+	Color       *IssueTypeColor `json:"color,omitempty"`
+	Description *string         `json:"description,omitempty"`
+	IsEnabled   *bool           `json:"is_enabled,omitempty"`
+	Name        *string         `json:"name,omitempty"`
+	Position    *int            `json:"position,omitempty"`
+}
 
 // UpdateLabel defines model for UpdateLabel.
 type UpdateLabel struct {
@@ -10985,6 +11228,12 @@ type IssueCommentIDParam = openapi_types.UUID
 // IssueConfidentialFilterParam defines model for IssueConfidentialFilterParam.
 type IssueConfidentialFilterParam = bool
 
+// IssueFieldFilterParam defines model for IssueFieldFilterParam.
+type IssueFieldFilterParam = []string
+
+// IssueFieldIDParam defines model for IssueFieldIDParam.
+type IssueFieldIDParam = openapi_types.UUID
+
 // IssueLabelsFilterParam defines model for IssueLabelsFilterParam.
 type IssueLabelsFilterParam = string
 
@@ -10997,11 +11246,20 @@ type IssueNumberParam = int64
 // IssueQueryParam defines model for IssueQueryParam.
 type IssueQueryParam = string
 
+// IssueSortFieldParam defines model for IssueSortFieldParam.
+type IssueSortFieldParam = string
+
 // IssueSortParam defines model for IssueSortParam.
 type IssueSortParam string
 
 // IssueStateFilterParam defines model for IssueStateFilterParam.
 type IssueStateFilterParam string
+
+// IssueTypeFilterParam defines model for IssueTypeFilterParam.
+type IssueTypeFilterParam = string
+
+// IssueTypeIDParam defines model for IssueTypeIDParam.
+type IssueTypeIDParam = openapi_types.UUID
 
 // JobIDParam defines model for JobIDParam.
 type JobIDParam = int64
@@ -12375,11 +12633,23 @@ type ListIssuesParams struct {
 	// Confidential Only confidential issues (true), or only the others (false).
 	Confidential *IssueConfidentialFilterParam `form:"confidential,omitempty" json:"confidential,omitempty"`
 
+	// Type A type's name, none (no type) or any.
+	Type *IssueTypeFilterParam `form:"type,omitempty" json:"type,omitempty"`
+
+	// Field A field's name and what its value must be, as name:value; each
+	// given must hold. A number or date takes >, >=, <, <= or a range
+	// (2..5); a select takes an option's name; text is matched whole,
+	// ignoring case.
+	Field *IssueFieldFilterParam `form:"field,omitempty" json:"field,omitempty"`
+
 	// Q Words that must be in the title or body.
 	Q *IssueQueryParam `form:"q,omitempty" json:"q,omitempty"`
 
-	// Sort created and updated sort by time, comments by the number of comments. A text query sorts by relevance unless sort is given.
-	Sort      *ListIssuesParamsSort      `form:"sort,omitempty" json:"sort,omitempty"`
+	// Sort created and updated sort by time, comments by the number of comments, field by sort_field's value. A text query sorts by relevance unless sort is given.
+	Sort *ListIssuesParamsSort `form:"sort,omitempty" json:"sort,omitempty"`
+
+	// SortField With sort=field, the field's name. Issues without a value come last.
+	SortField *IssueSortFieldParam       `form:"sort_field,omitempty" json:"sort_field,omitempty"`
 	Direction *ListIssuesParamsDirection `form:"direction,omitempty" json:"direction,omitempty"`
 
 	// Count Also say how many match in all, as `total_count`.
@@ -13148,6 +13418,18 @@ type UpdateImportJSONRequestBody = UpdateImport
 // SetOrgIPAllowlistJSONRequestBody defines body for SetOrgIPAllowlist for application/json ContentType.
 type SetOrgIPAllowlistJSONRequestBody = IPAllowlist
 
+// CreateOrgIssueFieldJSONRequestBody defines body for CreateOrgIssueField for application/json ContentType.
+type CreateOrgIssueFieldJSONRequestBody = CreateIssueField
+
+// UpdateOrgIssueFieldJSONRequestBody defines body for UpdateOrgIssueField for application/json ContentType.
+type UpdateOrgIssueFieldJSONRequestBody = UpdateIssueField
+
+// CreateOrgIssueTypeJSONRequestBody defines body for CreateOrgIssueType for application/json ContentType.
+type CreateOrgIssueTypeJSONRequestBody = CreateIssueType
+
+// UpdateOrgIssueTypeJSONRequestBody defines body for UpdateOrgIssueType for application/json ContentType.
+type UpdateOrgIssueTypeJSONRequestBody = UpdateIssueType
+
 // SetOrgMemberJSONRequestBody defines body for SetOrgMember for application/json ContentType.
 type SetOrgMemberJSONRequestBody = SetOrgMember
 
@@ -13387,6 +13669,18 @@ type TransferRepositoryJSONRequestBody = CreateTransfer
 
 // CreateGitTokenJSONRequestBody defines body for CreateGitToken for application/json ContentType.
 type CreateGitTokenJSONRequestBody = CreateGitToken
+
+// CreateUserIssueFieldJSONRequestBody defines body for CreateUserIssueField for application/json ContentType.
+type CreateUserIssueFieldJSONRequestBody = CreateIssueField
+
+// UpdateUserIssueFieldJSONRequestBody defines body for UpdateUserIssueField for application/json ContentType.
+type UpdateUserIssueFieldJSONRequestBody = UpdateIssueField
+
+// CreateUserIssueTypeJSONRequestBody defines body for CreateUserIssueType for application/json ContentType.
+type CreateUserIssueTypeJSONRequestBody = CreateIssueType
+
+// UpdateUserIssueTypeJSONRequestBody defines body for UpdateUserIssueType for application/json ContentType.
+type UpdateUserIssueTypeJSONRequestBody = UpdateIssueType
 
 // MarkNotificationsJSONRequestBody defines body for MarkNotifications for application/json ContentType.
 type MarkNotificationsJSONRequestBody = MarkNotification
@@ -15258,6 +15552,106 @@ type ClientInterface interface {
 	// Corresponds with PUT /orgs/{org}/ip-allowlist (the `SetOrgIPAllowlist` operationId).
 	SetOrgIPAllowlist(ctx context.Context, org OrgParam, body SetOrgIPAllowlistJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ListOrgIssueFields List the org's issue fields
+	//
+	// In order, archived ones too.
+	//
+	// Corresponds with GET /orgs/{org}/issue-fields (the `ListOrgIssueFields` operationId).
+	ListOrgIssueFields(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateOrgIssueFieldWithBody Make an issue field
+	//
+	// Needs org.issues.fields.write, which the org's owners hold. 409 when the org has one of that name (case-insensitive), or has 25 already.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /orgs/{org}/issue-fields (the `CreateOrgIssueField` operationId).
+	CreateOrgIssueFieldWithBody(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateOrgIssueField Make an issue field
+	//
+	// Needs org.issues.fields.write, which the org's owners hold. 409 when the org has one of that name (case-insensitive), or has 25 already.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /orgs/{org}/issue-fields (the `CreateOrgIssueField` operationId).
+	CreateOrgIssueField(ctx context.Context, org OrgParam, body CreateOrgIssueFieldJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteOrgIssueField Delete an issue field
+	//
+	// Every issue loses its value. Archive it (is_enabled false) to keep them.
+	//
+	// Corresponds with DELETE /orgs/{org}/issue-fields/{field_id} (the `DeleteOrgIssueField` operationId).
+	DeleteOrgIssueField(ctx context.Context, org OrgParam, fieldId IssueFieldIDParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateOrgIssueFieldWithBody Change an issue field
+	//
+	// Its kind doesn't change (400). options is the whole list: one left out goes, with its values. 409 when another of the owner's has the name.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PATCH /orgs/{org}/issue-fields/{field_id} (the `UpdateOrgIssueField` operationId).
+	UpdateOrgIssueFieldWithBody(ctx context.Context, org OrgParam, fieldId IssueFieldIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateOrgIssueField Change an issue field
+	//
+	// Its kind doesn't change (400). options is the whole list: one left out goes, with its values. 409 when another of the owner's has the name.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PATCH /orgs/{org}/issue-fields/{field_id} (the `UpdateOrgIssueField` operationId).
+	UpdateOrgIssueField(ctx context.Context, org OrgParam, fieldId IssueFieldIDParam, body UpdateOrgIssueFieldJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListOrgIssueTypes List the org's issue types
+	//
+	// In order, archived ones too.
+	//
+	// Corresponds with GET /orgs/{org}/issue-types (the `ListOrgIssueTypes` operationId).
+	ListOrgIssueTypes(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateOrgIssueTypeWithBody Make an issue type
+	//
+	// Needs org.issues.types.write, which the org's owners hold. 409 when the org has one of that name (case-insensitive), or has 25 already.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /orgs/{org}/issue-types (the `CreateOrgIssueType` operationId).
+	CreateOrgIssueTypeWithBody(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateOrgIssueType Make an issue type
+	//
+	// Needs org.issues.types.write, which the org's owners hold. 409 when the org has one of that name (case-insensitive), or has 25 already.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /orgs/{org}/issue-types (the `CreateOrgIssueType` operationId).
+	CreateOrgIssueType(ctx context.Context, org OrgParam, body CreateOrgIssueTypeJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteOrgIssueType Delete an issue type
+	//
+	// Its issues lose it, and the fields for it are for the rest. Archive it (is_enabled false) to keep it on them.
+	//
+	// Corresponds with DELETE /orgs/{org}/issue-types/{type_id} (the `DeleteOrgIssueType` operationId).
+	DeleteOrgIssueType(ctx context.Context, org OrgParam, typeId IssueTypeIDParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateOrgIssueTypeWithBody Change an issue type
+	//
+	// 409 when another of the owner's has the name.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PATCH /orgs/{org}/issue-types/{type_id} (the `UpdateOrgIssueType` operationId).
+	UpdateOrgIssueTypeWithBody(ctx context.Context, org OrgParam, typeId IssueTypeIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateOrgIssueType Change an issue type
+	//
+	// 409 when another of the owner's has the name.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PATCH /orgs/{org}/issue-types/{type_id} (the `UpdateOrgIssueType` operationId).
+	UpdateOrgIssueType(ctx context.Context, org OrgParam, typeId IssueTypeIDParam, body UpdateOrgIssueTypeJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListOrgMembers List an org's members
 	//
 	// Its own members with their org role, and those who are members only through its teams.
@@ -16840,6 +17234,20 @@ type ClientInterface interface {
 	// Corresponds with POST /repos/{owner}/{repo}/hooks/{hook_id}/deliveries/{delivery_id}/redeliver (the `RedeliverRepoWebhookDelivery` operationId).
 	RedeliverRepoWebhookDelivery(ctx context.Context, owner OwnerParam, repo RepoParam, hookId WebhookIDParam, deliveryId DeliveryIDParam, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ListRepoIssueFields List the issue fields the repo's issues may have
+	//
+	// Its owner's, an org's or a user's, in order, archived ones too.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/issue-fields (the `ListRepoIssueFields` operationId).
+	ListRepoIssueFields(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListRepoIssueTypes List the issue types the repo's issues may have
+	//
+	// Its owner's, an org's or a user's, in order, archived ones too.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/issue-types (the `ListRepoIssueTypes` operationId).
+	ListRepoIssueTypes(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListIssues List the repo's issues
 	//
 	// Newest first by default. Filters combine; labels must all be on the issue.
@@ -16849,7 +17257,7 @@ type ClientInterface interface {
 
 	// CreateIssueWithBody Open an issue
 	//
-	// Labels, assignees and a milestone need repo.issues.triage: without it they are refused (403), not dropped; a template's are set without it. 409 archived on an archived repo.
+	// Labels, assignees, a milestone and issue field values need repo.issues.triage: without it they are refused (403), not dropped; a template's are set without it. Anyone who opens an issue may give it a type. 409 archived on an archived repo.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -16858,7 +17266,7 @@ type ClientInterface interface {
 
 	// CreateIssue Open an issue
 	//
-	// Labels, assignees and a milestone need repo.issues.triage: without it they are refused (403), not dropped; a template's are set without it. 409 archived on an archived repo.
+	// Labels, assignees, a milestone and issue field values need repo.issues.triage: without it they are refused (403), not dropped; a template's are set without it. Anyone who opens an issue may give it a type. 409 archived on an archived repo.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -18552,6 +18960,106 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /user/git-tokens (the `CreateGitToken` operationId).
 	CreateGitToken(ctx context.Context, body CreateGitTokenJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListUserIssueFields List your own issue fields
+	//
+	// Your own, for your personal repositories, in order, archived ones too. None until you have a personal org (your first repository, or your first issue field).
+	//
+	// Corresponds with GET /user/issue-fields (the `ListUserIssueFields` operationId).
+	ListUserIssueFields(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateUserIssueFieldWithBody Make an issue field
+	//
+	// For your personal repositories: you hold org.issues.fields.write in your personal org, which this makes if you have none yet (with the default types and fields). 409 when you have one of that name, or 25 already.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /user/issue-fields (the `CreateUserIssueField` operationId).
+	CreateUserIssueFieldWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateUserIssueField Make an issue field
+	//
+	// For your personal repositories: you hold org.issues.fields.write in your personal org, which this makes if you have none yet (with the default types and fields). 409 when you have one of that name, or 25 already.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /user/issue-fields (the `CreateUserIssueField` operationId).
+	CreateUserIssueField(ctx context.Context, body CreateUserIssueFieldJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteUserIssueField Delete an issue field
+	//
+	// Every issue loses its value. Archive it (is_enabled false) to keep them.
+	//
+	// Corresponds with DELETE /user/issue-fields/{field_id} (the `DeleteUserIssueField` operationId).
+	DeleteUserIssueField(ctx context.Context, fieldId IssueFieldIDParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateUserIssueFieldWithBody Change an issue field
+	//
+	// Its kind doesn't change (400). options is the whole list: one left out goes, with its values. 409 when another of the owner's has the name.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PATCH /user/issue-fields/{field_id} (the `UpdateUserIssueField` operationId).
+	UpdateUserIssueFieldWithBody(ctx context.Context, fieldId IssueFieldIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateUserIssueField Change an issue field
+	//
+	// Its kind doesn't change (400). options is the whole list: one left out goes, with its values. 409 when another of the owner's has the name.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PATCH /user/issue-fields/{field_id} (the `UpdateUserIssueField` operationId).
+	UpdateUserIssueField(ctx context.Context, fieldId IssueFieldIDParam, body UpdateUserIssueFieldJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListUserIssueTypes List your own issue types
+	//
+	// Your own, for your personal repositories, in order, archived ones too. None until you have a personal org (your first repository, or your first issue type).
+	//
+	// Corresponds with GET /user/issue-types (the `ListUserIssueTypes` operationId).
+	ListUserIssueTypes(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateUserIssueTypeWithBody Make an issue type
+	//
+	// For your personal repositories: you hold org.issues.types.write in your personal org, which this makes if you have none yet (with the default types and fields). 409 when you have one of that name, or 25 already.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /user/issue-types (the `CreateUserIssueType` operationId).
+	CreateUserIssueTypeWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateUserIssueType Make an issue type
+	//
+	// For your personal repositories: you hold org.issues.types.write in your personal org, which this makes if you have none yet (with the default types and fields). 409 when you have one of that name, or 25 already.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /user/issue-types (the `CreateUserIssueType` operationId).
+	CreateUserIssueType(ctx context.Context, body CreateUserIssueTypeJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteUserIssueType Delete an issue type
+	//
+	// Its issues lose it, and the fields for it are for the rest. Archive it (is_enabled false) to keep it on them.
+	//
+	// Corresponds with DELETE /user/issue-types/{type_id} (the `DeleteUserIssueType` operationId).
+	DeleteUserIssueType(ctx context.Context, typeId IssueTypeIDParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateUserIssueTypeWithBody Change an issue type
+	//
+	// 409 when another of the owner's has the name.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PATCH /user/issue-types/{type_id} (the `UpdateUserIssueType` operationId).
+	UpdateUserIssueTypeWithBody(ctx context.Context, typeId IssueTypeIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateUserIssueType Change an issue type
+	//
+	// 409 when another of the owner's has the name.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PATCH /user/issue-types/{type_id} (the `UpdateUserIssueType` operationId).
+	UpdateUserIssueType(ctx context.Context, typeId IssueTypeIDParam, body UpdateUserIssueTypeJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListNotifications Read your inbox
 	//
@@ -22395,6 +22903,226 @@ func (c *Client) SetOrgIPAllowlist(ctx context.Context, org OrgParam, body SetOr
 	return c.Client.Do(req)
 }
 
+// ListOrgIssueFields List the org's issue fields
+//
+// In order, archived ones too.
+//
+// Corresponds with GET /orgs/{org}/issue-fields (the `ListOrgIssueFields` operationId).
+func (c *Client) ListOrgIssueFields(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListOrgIssueFieldsRequest(c.Server, org)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateOrgIssueFieldWithBody Make an issue field
+//
+// Needs org.issues.fields.write, which the org's owners hold. 409 when the org has one of that name (case-insensitive), or has 25 already.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /orgs/{org}/issue-fields (the `CreateOrgIssueField` operationId).
+func (c *Client) CreateOrgIssueFieldWithBody(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateOrgIssueFieldRequestWithBody(c.Server, org, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateOrgIssueField Make an issue field
+//
+// Needs org.issues.fields.write, which the org's owners hold. 409 when the org has one of that name (case-insensitive), or has 25 already.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /orgs/{org}/issue-fields (the `CreateOrgIssueField` operationId).
+func (c *Client) CreateOrgIssueField(ctx context.Context, org OrgParam, body CreateOrgIssueFieldJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateOrgIssueFieldRequest(c.Server, org, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteOrgIssueField Delete an issue field
+//
+// Every issue loses its value. Archive it (is_enabled false) to keep them.
+//
+// Corresponds with DELETE /orgs/{org}/issue-fields/{field_id} (the `DeleteOrgIssueField` operationId).
+func (c *Client) DeleteOrgIssueField(ctx context.Context, org OrgParam, fieldId IssueFieldIDParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteOrgIssueFieldRequest(c.Server, org, fieldId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateOrgIssueFieldWithBody Change an issue field
+//
+// Its kind doesn't change (400). options is the whole list: one left out goes, with its values. 409 when another of the owner's has the name.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PATCH /orgs/{org}/issue-fields/{field_id} (the `UpdateOrgIssueField` operationId).
+func (c *Client) UpdateOrgIssueFieldWithBody(ctx context.Context, org OrgParam, fieldId IssueFieldIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateOrgIssueFieldRequestWithBody(c.Server, org, fieldId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateOrgIssueField Change an issue field
+//
+// Its kind doesn't change (400). options is the whole list: one left out goes, with its values. 409 when another of the owner's has the name.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PATCH /orgs/{org}/issue-fields/{field_id} (the `UpdateOrgIssueField` operationId).
+func (c *Client) UpdateOrgIssueField(ctx context.Context, org OrgParam, fieldId IssueFieldIDParam, body UpdateOrgIssueFieldJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateOrgIssueFieldRequest(c.Server, org, fieldId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListOrgIssueTypes List the org's issue types
+//
+// In order, archived ones too.
+//
+// Corresponds with GET /orgs/{org}/issue-types (the `ListOrgIssueTypes` operationId).
+func (c *Client) ListOrgIssueTypes(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListOrgIssueTypesRequest(c.Server, org)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateOrgIssueTypeWithBody Make an issue type
+//
+// Needs org.issues.types.write, which the org's owners hold. 409 when the org has one of that name (case-insensitive), or has 25 already.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /orgs/{org}/issue-types (the `CreateOrgIssueType` operationId).
+func (c *Client) CreateOrgIssueTypeWithBody(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateOrgIssueTypeRequestWithBody(c.Server, org, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateOrgIssueType Make an issue type
+//
+// Needs org.issues.types.write, which the org's owners hold. 409 when the org has one of that name (case-insensitive), or has 25 already.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /orgs/{org}/issue-types (the `CreateOrgIssueType` operationId).
+func (c *Client) CreateOrgIssueType(ctx context.Context, org OrgParam, body CreateOrgIssueTypeJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateOrgIssueTypeRequest(c.Server, org, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteOrgIssueType Delete an issue type
+//
+// Its issues lose it, and the fields for it are for the rest. Archive it (is_enabled false) to keep it on them.
+//
+// Corresponds with DELETE /orgs/{org}/issue-types/{type_id} (the `DeleteOrgIssueType` operationId).
+func (c *Client) DeleteOrgIssueType(ctx context.Context, org OrgParam, typeId IssueTypeIDParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteOrgIssueTypeRequest(c.Server, org, typeId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateOrgIssueTypeWithBody Change an issue type
+//
+// 409 when another of the owner's has the name.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PATCH /orgs/{org}/issue-types/{type_id} (the `UpdateOrgIssueType` operationId).
+func (c *Client) UpdateOrgIssueTypeWithBody(ctx context.Context, org OrgParam, typeId IssueTypeIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateOrgIssueTypeRequestWithBody(c.Server, org, typeId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateOrgIssueType Change an issue type
+//
+// 409 when another of the owner's has the name.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PATCH /orgs/{org}/issue-types/{type_id} (the `UpdateOrgIssueType` operationId).
+func (c *Client) UpdateOrgIssueType(ctx context.Context, org OrgParam, typeId IssueTypeIDParam, body UpdateOrgIssueTypeJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateOrgIssueTypeRequest(c.Server, org, typeId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // ListOrgMembers List an org's members
 //
 // Its own members with their org role, and those who are members only through its teams.
@@ -25727,6 +26455,40 @@ func (c *Client) RedeliverRepoWebhookDelivery(ctx context.Context, owner OwnerPa
 	return c.Client.Do(req)
 }
 
+// ListRepoIssueFields List the issue fields the repo's issues may have
+//
+// Its owner's, an org's or a user's, in order, archived ones too.
+//
+// Corresponds with GET /repos/{owner}/{repo}/issue-fields (the `ListRepoIssueFields` operationId).
+func (c *Client) ListRepoIssueFields(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListRepoIssueFieldsRequest(c.Server, owner, repo)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListRepoIssueTypes List the issue types the repo's issues may have
+//
+// Its owner's, an org's or a user's, in order, archived ones too.
+//
+// Corresponds with GET /repos/{owner}/{repo}/issue-types (the `ListRepoIssueTypes` operationId).
+func (c *Client) ListRepoIssueTypes(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListRepoIssueTypesRequest(c.Server, owner, repo)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // ListIssues List the repo's issues
 //
 // Newest first by default. Filters combine; labels must all be on the issue.
@@ -25746,7 +26508,7 @@ func (c *Client) ListIssues(ctx context.Context, owner OwnerParam, repo RepoPara
 
 // CreateIssueWithBody Open an issue
 //
-// Labels, assignees and a milestone need repo.issues.triage: without it they are refused (403), not dropped; a template's are set without it. 409 archived on an archived repo.
+// Labels, assignees, a milestone and issue field values need repo.issues.triage: without it they are refused (403), not dropped; a template's are set without it. Anyone who opens an issue may give it a type. 409 archived on an archived repo.
 //
 // Takes any type of body and a specified content type.
 //
@@ -25765,7 +26527,7 @@ func (c *Client) CreateIssueWithBody(ctx context.Context, owner OwnerParam, repo
 
 // CreateIssue Open an issue
 //
-// Labels, assignees and a milestone need repo.issues.triage: without it they are refused (403), not dropped; a template's are set without it. 409 archived on an archived repo.
+// Labels, assignees, a milestone and issue field values need repo.issues.triage: without it they are refused (403), not dropped; a template's are set without it. Anyone who opens an issue may give it a type. 409 archived on an archived repo.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -29360,6 +30122,226 @@ func (c *Client) CreateGitTokenWithBody(ctx context.Context, contentType string,
 // Corresponds with POST /user/git-tokens (the `CreateGitToken` operationId).
 func (c *Client) CreateGitToken(ctx context.Context, body CreateGitTokenJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewCreateGitTokenRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListUserIssueFields List your own issue fields
+//
+// Your own, for your personal repositories, in order, archived ones too. None until you have a personal org (your first repository, or your first issue field).
+//
+// Corresponds with GET /user/issue-fields (the `ListUserIssueFields` operationId).
+func (c *Client) ListUserIssueFields(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListUserIssueFieldsRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateUserIssueFieldWithBody Make an issue field
+//
+// For your personal repositories: you hold org.issues.fields.write in your personal org, which this makes if you have none yet (with the default types and fields). 409 when you have one of that name, or 25 already.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /user/issue-fields (the `CreateUserIssueField` operationId).
+func (c *Client) CreateUserIssueFieldWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateUserIssueFieldRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateUserIssueField Make an issue field
+//
+// For your personal repositories: you hold org.issues.fields.write in your personal org, which this makes if you have none yet (with the default types and fields). 409 when you have one of that name, or 25 already.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /user/issue-fields (the `CreateUserIssueField` operationId).
+func (c *Client) CreateUserIssueField(ctx context.Context, body CreateUserIssueFieldJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateUserIssueFieldRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteUserIssueField Delete an issue field
+//
+// Every issue loses its value. Archive it (is_enabled false) to keep them.
+//
+// Corresponds with DELETE /user/issue-fields/{field_id} (the `DeleteUserIssueField` operationId).
+func (c *Client) DeleteUserIssueField(ctx context.Context, fieldId IssueFieldIDParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteUserIssueFieldRequest(c.Server, fieldId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateUserIssueFieldWithBody Change an issue field
+//
+// Its kind doesn't change (400). options is the whole list: one left out goes, with its values. 409 when another of the owner's has the name.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PATCH /user/issue-fields/{field_id} (the `UpdateUserIssueField` operationId).
+func (c *Client) UpdateUserIssueFieldWithBody(ctx context.Context, fieldId IssueFieldIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateUserIssueFieldRequestWithBody(c.Server, fieldId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateUserIssueField Change an issue field
+//
+// Its kind doesn't change (400). options is the whole list: one left out goes, with its values. 409 when another of the owner's has the name.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PATCH /user/issue-fields/{field_id} (the `UpdateUserIssueField` operationId).
+func (c *Client) UpdateUserIssueField(ctx context.Context, fieldId IssueFieldIDParam, body UpdateUserIssueFieldJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateUserIssueFieldRequest(c.Server, fieldId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListUserIssueTypes List your own issue types
+//
+// Your own, for your personal repositories, in order, archived ones too. None until you have a personal org (your first repository, or your first issue type).
+//
+// Corresponds with GET /user/issue-types (the `ListUserIssueTypes` operationId).
+func (c *Client) ListUserIssueTypes(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListUserIssueTypesRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateUserIssueTypeWithBody Make an issue type
+//
+// For your personal repositories: you hold org.issues.types.write in your personal org, which this makes if you have none yet (with the default types and fields). 409 when you have one of that name, or 25 already.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /user/issue-types (the `CreateUserIssueType` operationId).
+func (c *Client) CreateUserIssueTypeWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateUserIssueTypeRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateUserIssueType Make an issue type
+//
+// For your personal repositories: you hold org.issues.types.write in your personal org, which this makes if you have none yet (with the default types and fields). 409 when you have one of that name, or 25 already.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /user/issue-types (the `CreateUserIssueType` operationId).
+func (c *Client) CreateUserIssueType(ctx context.Context, body CreateUserIssueTypeJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateUserIssueTypeRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteUserIssueType Delete an issue type
+//
+// Its issues lose it, and the fields for it are for the rest. Archive it (is_enabled false) to keep it on them.
+//
+// Corresponds with DELETE /user/issue-types/{type_id} (the `DeleteUserIssueType` operationId).
+func (c *Client) DeleteUserIssueType(ctx context.Context, typeId IssueTypeIDParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteUserIssueTypeRequest(c.Server, typeId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateUserIssueTypeWithBody Change an issue type
+//
+// 409 when another of the owner's has the name.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PATCH /user/issue-types/{type_id} (the `UpdateUserIssueType` operationId).
+func (c *Client) UpdateUserIssueTypeWithBody(ctx context.Context, typeId IssueTypeIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateUserIssueTypeRequestWithBody(c.Server, typeId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateUserIssueType Change an issue type
+//
+// 409 when another of the owner's has the name.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PATCH /user/issue-types/{type_id} (the `UpdateUserIssueType` operationId).
+func (c *Client) UpdateUserIssueType(ctx context.Context, typeId IssueTypeIDParam, body UpdateUserIssueTypeJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateUserIssueTypeRequest(c.Server, typeId, body)
 	if err != nil {
 		return nil, err
 	}
@@ -37265,6 +38247,358 @@ func NewSetOrgIPAllowlistRequestWithBody(server string, org OrgParam, contentTyp
 	}
 
 	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewListOrgIssueFieldsRequest constructs an http.Request for the ListOrgIssueFields method
+func NewListOrgIssueFieldsRequest(server string, org OrgParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/issue-fields"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateOrgIssueFieldRequest calls the generic CreateOrgIssueField builder with application/json body
+func NewCreateOrgIssueFieldRequest(server string, org OrgParam, body CreateOrgIssueFieldJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateOrgIssueFieldRequestWithBody(server, org, "application/json", bodyReader)
+}
+
+// NewCreateOrgIssueFieldRequestWithBody constructs an http.Request for the CreateOrgIssueField method, with any body, and a specified content type
+func NewCreateOrgIssueFieldRequestWithBody(server string, org OrgParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/issue-fields"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewDeleteOrgIssueFieldRequest constructs an http.Request for the DeleteOrgIssueField method
+func NewDeleteOrgIssueFieldRequest(server string, org OrgParam, fieldId IssueFieldIDParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "field_id", fieldId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/issue-fields/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUpdateOrgIssueFieldRequest calls the generic UpdateOrgIssueField builder with application/json body
+func NewUpdateOrgIssueFieldRequest(server string, org OrgParam, fieldId IssueFieldIDParam, body UpdateOrgIssueFieldJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateOrgIssueFieldRequestWithBody(server, org, fieldId, "application/json", bodyReader)
+}
+
+// NewUpdateOrgIssueFieldRequestWithBody constructs an http.Request for the UpdateOrgIssueField method, with any body, and a specified content type
+func NewUpdateOrgIssueFieldRequestWithBody(server string, org OrgParam, fieldId IssueFieldIDParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "field_id", fieldId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/issue-fields/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewListOrgIssueTypesRequest constructs an http.Request for the ListOrgIssueTypes method
+func NewListOrgIssueTypesRequest(server string, org OrgParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/issue-types"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateOrgIssueTypeRequest calls the generic CreateOrgIssueType builder with application/json body
+func NewCreateOrgIssueTypeRequest(server string, org OrgParam, body CreateOrgIssueTypeJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateOrgIssueTypeRequestWithBody(server, org, "application/json", bodyReader)
+}
+
+// NewCreateOrgIssueTypeRequestWithBody constructs an http.Request for the CreateOrgIssueType method, with any body, and a specified content type
+func NewCreateOrgIssueTypeRequestWithBody(server string, org OrgParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/issue-types"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewDeleteOrgIssueTypeRequest constructs an http.Request for the DeleteOrgIssueType method
+func NewDeleteOrgIssueTypeRequest(server string, org OrgParam, typeId IssueTypeIDParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "type_id", typeId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/issue-types/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUpdateOrgIssueTypeRequest calls the generic UpdateOrgIssueType builder with application/json body
+func NewUpdateOrgIssueTypeRequest(server string, org OrgParam, typeId IssueTypeIDParam, body UpdateOrgIssueTypeJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateOrgIssueTypeRequestWithBody(server, org, typeId, "application/json", bodyReader)
+}
+
+// NewUpdateOrgIssueTypeRequestWithBody constructs an http.Request for the UpdateOrgIssueType method, with any body, and a specified content type
+func NewUpdateOrgIssueTypeRequestWithBody(server string, org OrgParam, typeId IssueTypeIDParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "type_id", typeId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/issue-types/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
 	if err != nil {
 		return nil, err
 	}
@@ -47808,6 +49142,88 @@ func NewRedeliverRepoWebhookDeliveryRequest(server string, owner OwnerParam, rep
 	return req, nil
 }
 
+// NewListRepoIssueFieldsRequest constructs an http.Request for the ListRepoIssueFields method
+func NewListRepoIssueFieldsRequest(server string, owner OwnerParam, repo RepoParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/issue-fields"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewListRepoIssueTypesRequest constructs an http.Request for the ListRepoIssueTypes method
+func NewListRepoIssueTypesRequest(server string, owner OwnerParam, repo RepoParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/issue-types"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewListIssuesRequest constructs an http.Request for the ListIssues method
 func NewListIssuesRequest(server string, owner OwnerParam, repo RepoParam, params *ListIssuesParams) (*http.Request, error) {
 	var err error
@@ -47934,6 +49350,30 @@ func NewListIssuesRequest(server string, owner OwnerParam, repo RepoParam, param
 
 		}
 
+		if params.Type != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "type", *params.Type, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Field != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "field", *params.Field, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "array", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
 		if params.Q != nil {
 
 			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "q", *params.Q, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
@@ -47949,6 +49389,18 @@ func NewListIssuesRequest(server string, owner OwnerParam, repo RepoParam, param
 		if params.Sort != nil {
 
 			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "sort", *params.Sort, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.SortField != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "sort_field", *params.SortField, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
 				return nil, err
 			} else {
 				for _, qp := range strings.Split(queryFrag, "&") {
@@ -57121,6 +58573,302 @@ func NewCreateGitTokenRequestWithBody(server string, contentType string, body io
 	return req, nil
 }
 
+// NewListUserIssueFieldsRequest constructs an http.Request for the ListUserIssueFields method
+func NewListUserIssueFieldsRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/user/issue-fields"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateUserIssueFieldRequest calls the generic CreateUserIssueField builder with application/json body
+func NewCreateUserIssueFieldRequest(server string, body CreateUserIssueFieldJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateUserIssueFieldRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewCreateUserIssueFieldRequestWithBody constructs an http.Request for the CreateUserIssueField method, with any body, and a specified content type
+func NewCreateUserIssueFieldRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/user/issue-fields"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewDeleteUserIssueFieldRequest constructs an http.Request for the DeleteUserIssueField method
+func NewDeleteUserIssueFieldRequest(server string, fieldId IssueFieldIDParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "field_id", fieldId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/user/issue-fields/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUpdateUserIssueFieldRequest calls the generic UpdateUserIssueField builder with application/json body
+func NewUpdateUserIssueFieldRequest(server string, fieldId IssueFieldIDParam, body UpdateUserIssueFieldJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateUserIssueFieldRequestWithBody(server, fieldId, "application/json", bodyReader)
+}
+
+// NewUpdateUserIssueFieldRequestWithBody constructs an http.Request for the UpdateUserIssueField method, with any body, and a specified content type
+func NewUpdateUserIssueFieldRequestWithBody(server string, fieldId IssueFieldIDParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "field_id", fieldId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/user/issue-fields/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewListUserIssueTypesRequest constructs an http.Request for the ListUserIssueTypes method
+func NewListUserIssueTypesRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/user/issue-types"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateUserIssueTypeRequest calls the generic CreateUserIssueType builder with application/json body
+func NewCreateUserIssueTypeRequest(server string, body CreateUserIssueTypeJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateUserIssueTypeRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewCreateUserIssueTypeRequestWithBody constructs an http.Request for the CreateUserIssueType method, with any body, and a specified content type
+func NewCreateUserIssueTypeRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/user/issue-types"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewDeleteUserIssueTypeRequest constructs an http.Request for the DeleteUserIssueType method
+func NewDeleteUserIssueTypeRequest(server string, typeId IssueTypeIDParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "type_id", typeId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/user/issue-types/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUpdateUserIssueTypeRequest calls the generic UpdateUserIssueType builder with application/json body
+func NewUpdateUserIssueTypeRequest(server string, typeId IssueTypeIDParam, body UpdateUserIssueTypeJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateUserIssueTypeRequestWithBody(server, typeId, "application/json", bodyReader)
+}
+
+// NewUpdateUserIssueTypeRequestWithBody constructs an http.Request for the UpdateUserIssueType method, with any body, and a specified content type
+func NewUpdateUserIssueTypeRequestWithBody(server string, typeId IssueTypeIDParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "type_id", typeId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/user/issue-types/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewListNotificationsRequest constructs an http.Request for the ListNotifications method
 func NewListNotificationsRequest(server string, params *ListNotificationsParams) (*http.Request, error) {
 	var err error
@@ -60158,6 +61906,114 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with PUT /orgs/{org}/ip-allowlist (the `SetOrgIPAllowlist` operationId).
 	SetOrgIPAllowlistWithResponse(ctx context.Context, org OrgParam, body SetOrgIPAllowlistJSONRequestBody, reqEditors ...RequestEditorFn) (*SetOrgIPAllowlistResponse, error)
 
+	// ListOrgIssueFieldsWithResponse List the org's issue fields
+	//
+	// In order, archived ones too.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /orgs/{org}/issue-fields (the `ListOrgIssueFields` operationId).
+	ListOrgIssueFieldsWithResponse(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*ListOrgIssueFieldsResponse, error)
+
+	// CreateOrgIssueFieldWithBodyWithResponse Make an issue field
+	//
+	// Needs org.issues.fields.write, which the org's owners hold. 409 when the org has one of that name (case-insensitive), or has 25 already.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /orgs/{org}/issue-fields (the `CreateOrgIssueField` operationId).
+	CreateOrgIssueFieldWithBodyWithResponse(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateOrgIssueFieldResponse, error)
+
+	// CreateOrgIssueFieldWithResponse Make an issue field
+	//
+	// Needs org.issues.fields.write, which the org's owners hold. 409 when the org has one of that name (case-insensitive), or has 25 already.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /orgs/{org}/issue-fields (the `CreateOrgIssueField` operationId).
+	CreateOrgIssueFieldWithResponse(ctx context.Context, org OrgParam, body CreateOrgIssueFieldJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateOrgIssueFieldResponse, error)
+
+	// DeleteOrgIssueFieldWithResponse Delete an issue field
+	//
+	// Every issue loses its value. Archive it (is_enabled false) to keep them.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /orgs/{org}/issue-fields/{field_id} (the `DeleteOrgIssueField` operationId).
+	DeleteOrgIssueFieldWithResponse(ctx context.Context, org OrgParam, fieldId IssueFieldIDParam, reqEditors ...RequestEditorFn) (*DeleteOrgIssueFieldResponse, error)
+
+	// UpdateOrgIssueFieldWithBodyWithResponse Change an issue field
+	//
+	// Its kind doesn't change (400). options is the whole list: one left out goes, with its values. 409 when another of the owner's has the name.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /orgs/{org}/issue-fields/{field_id} (the `UpdateOrgIssueField` operationId).
+	UpdateOrgIssueFieldWithBodyWithResponse(ctx context.Context, org OrgParam, fieldId IssueFieldIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateOrgIssueFieldResponse, error)
+
+	// UpdateOrgIssueFieldWithResponse Change an issue field
+	//
+	// Its kind doesn't change (400). options is the whole list: one left out goes, with its values. 409 when another of the owner's has the name.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /orgs/{org}/issue-fields/{field_id} (the `UpdateOrgIssueField` operationId).
+	UpdateOrgIssueFieldWithResponse(ctx context.Context, org OrgParam, fieldId IssueFieldIDParam, body UpdateOrgIssueFieldJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateOrgIssueFieldResponse, error)
+
+	// ListOrgIssueTypesWithResponse List the org's issue types
+	//
+	// In order, archived ones too.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /orgs/{org}/issue-types (the `ListOrgIssueTypes` operationId).
+	ListOrgIssueTypesWithResponse(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*ListOrgIssueTypesResponse, error)
+
+	// CreateOrgIssueTypeWithBodyWithResponse Make an issue type
+	//
+	// Needs org.issues.types.write, which the org's owners hold. 409 when the org has one of that name (case-insensitive), or has 25 already.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /orgs/{org}/issue-types (the `CreateOrgIssueType` operationId).
+	CreateOrgIssueTypeWithBodyWithResponse(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateOrgIssueTypeResponse, error)
+
+	// CreateOrgIssueTypeWithResponse Make an issue type
+	//
+	// Needs org.issues.types.write, which the org's owners hold. 409 when the org has one of that name (case-insensitive), or has 25 already.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /orgs/{org}/issue-types (the `CreateOrgIssueType` operationId).
+	CreateOrgIssueTypeWithResponse(ctx context.Context, org OrgParam, body CreateOrgIssueTypeJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateOrgIssueTypeResponse, error)
+
+	// DeleteOrgIssueTypeWithResponse Delete an issue type
+	//
+	// Its issues lose it, and the fields for it are for the rest. Archive it (is_enabled false) to keep it on them.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /orgs/{org}/issue-types/{type_id} (the `DeleteOrgIssueType` operationId).
+	DeleteOrgIssueTypeWithResponse(ctx context.Context, org OrgParam, typeId IssueTypeIDParam, reqEditors ...RequestEditorFn) (*DeleteOrgIssueTypeResponse, error)
+
+	// UpdateOrgIssueTypeWithBodyWithResponse Change an issue type
+	//
+	// 409 when another of the owner's has the name.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /orgs/{org}/issue-types/{type_id} (the `UpdateOrgIssueType` operationId).
+	UpdateOrgIssueTypeWithBodyWithResponse(ctx context.Context, org OrgParam, typeId IssueTypeIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateOrgIssueTypeResponse, error)
+
+	// UpdateOrgIssueTypeWithResponse Change an issue type
+	//
+	// 409 when another of the owner's has the name.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /orgs/{org}/issue-types/{type_id} (the `UpdateOrgIssueType` operationId).
+	UpdateOrgIssueTypeWithResponse(ctx context.Context, org OrgParam, typeId IssueTypeIDParam, body UpdateOrgIssueTypeJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateOrgIssueTypeResponse, error)
+
 	// ListOrgMembersWithResponse List an org's members
 	//
 	// Its own members with their org role, and those who are members only through its teams.
@@ -61964,6 +63820,24 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /repos/{owner}/{repo}/hooks/{hook_id}/deliveries/{delivery_id}/redeliver (the `RedeliverRepoWebhookDelivery` operationId).
 	RedeliverRepoWebhookDeliveryWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, hookId WebhookIDParam, deliveryId DeliveryIDParam, reqEditors ...RequestEditorFn) (*RedeliverRepoWebhookDeliveryResponse, error)
 
+	// ListRepoIssueFieldsWithResponse List the issue fields the repo's issues may have
+	//
+	// Its owner's, an org's or a user's, in order, archived ones too.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/issue-fields (the `ListRepoIssueFields` operationId).
+	ListRepoIssueFieldsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*ListRepoIssueFieldsResponse, error)
+
+	// ListRepoIssueTypesWithResponse List the issue types the repo's issues may have
+	//
+	// Its owner's, an org's or a user's, in order, archived ones too.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/issue-types (the `ListRepoIssueTypes` operationId).
+	ListRepoIssueTypesWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*ListRepoIssueTypesResponse, error)
+
 	// ListIssuesWithResponse List the repo's issues
 	//
 	// Newest first by default. Filters combine; labels must all be on the issue.
@@ -61975,7 +63849,7 @@ type ClientWithResponsesInterface interface {
 
 	// CreateIssueWithBodyWithResponse Open an issue
 	//
-	// Labels, assignees and a milestone need repo.issues.triage: without it they are refused (403), not dropped; a template's are set without it. 409 archived on an archived repo.
+	// Labels, assignees, a milestone and issue field values need repo.issues.triage: without it they are refused (403), not dropped; a template's are set without it. Anyone who opens an issue may give it a type. 409 archived on an archived repo.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -61984,7 +63858,7 @@ type ClientWithResponsesInterface interface {
 
 	// CreateIssueWithResponse Open an issue
 	//
-	// Labels, assignees and a milestone need repo.issues.triage: without it they are refused (403), not dropped; a template's are set without it. 409 archived on an archived repo.
+	// Labels, assignees, a milestone and issue field values need repo.issues.triage: without it they are refused (403), not dropped; a template's are set without it. Anyone who opens an issue may give it a type. 409 archived on an archived repo.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -63862,6 +65736,114 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /user/git-tokens (the `CreateGitToken` operationId).
 	CreateGitTokenWithResponse(ctx context.Context, body CreateGitTokenJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateGitTokenResponse, error)
+
+	// ListUserIssueFieldsWithResponse List your own issue fields
+	//
+	// Your own, for your personal repositories, in order, archived ones too. None until you have a personal org (your first repository, or your first issue field).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /user/issue-fields (the `ListUserIssueFields` operationId).
+	ListUserIssueFieldsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListUserIssueFieldsResponse, error)
+
+	// CreateUserIssueFieldWithBodyWithResponse Make an issue field
+	//
+	// For your personal repositories: you hold org.issues.fields.write in your personal org, which this makes if you have none yet (with the default types and fields). 409 when you have one of that name, or 25 already.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /user/issue-fields (the `CreateUserIssueField` operationId).
+	CreateUserIssueFieldWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateUserIssueFieldResponse, error)
+
+	// CreateUserIssueFieldWithResponse Make an issue field
+	//
+	// For your personal repositories: you hold org.issues.fields.write in your personal org, which this makes if you have none yet (with the default types and fields). 409 when you have one of that name, or 25 already.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /user/issue-fields (the `CreateUserIssueField` operationId).
+	CreateUserIssueFieldWithResponse(ctx context.Context, body CreateUserIssueFieldJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateUserIssueFieldResponse, error)
+
+	// DeleteUserIssueFieldWithResponse Delete an issue field
+	//
+	// Every issue loses its value. Archive it (is_enabled false) to keep them.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /user/issue-fields/{field_id} (the `DeleteUserIssueField` operationId).
+	DeleteUserIssueFieldWithResponse(ctx context.Context, fieldId IssueFieldIDParam, reqEditors ...RequestEditorFn) (*DeleteUserIssueFieldResponse, error)
+
+	// UpdateUserIssueFieldWithBodyWithResponse Change an issue field
+	//
+	// Its kind doesn't change (400). options is the whole list: one left out goes, with its values. 409 when another of the owner's has the name.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /user/issue-fields/{field_id} (the `UpdateUserIssueField` operationId).
+	UpdateUserIssueFieldWithBodyWithResponse(ctx context.Context, fieldId IssueFieldIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateUserIssueFieldResponse, error)
+
+	// UpdateUserIssueFieldWithResponse Change an issue field
+	//
+	// Its kind doesn't change (400). options is the whole list: one left out goes, with its values. 409 when another of the owner's has the name.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /user/issue-fields/{field_id} (the `UpdateUserIssueField` operationId).
+	UpdateUserIssueFieldWithResponse(ctx context.Context, fieldId IssueFieldIDParam, body UpdateUserIssueFieldJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateUserIssueFieldResponse, error)
+
+	// ListUserIssueTypesWithResponse List your own issue types
+	//
+	// Your own, for your personal repositories, in order, archived ones too. None until you have a personal org (your first repository, or your first issue type).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /user/issue-types (the `ListUserIssueTypes` operationId).
+	ListUserIssueTypesWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListUserIssueTypesResponse, error)
+
+	// CreateUserIssueTypeWithBodyWithResponse Make an issue type
+	//
+	// For your personal repositories: you hold org.issues.types.write in your personal org, which this makes if you have none yet (with the default types and fields). 409 when you have one of that name, or 25 already.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /user/issue-types (the `CreateUserIssueType` operationId).
+	CreateUserIssueTypeWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateUserIssueTypeResponse, error)
+
+	// CreateUserIssueTypeWithResponse Make an issue type
+	//
+	// For your personal repositories: you hold org.issues.types.write in your personal org, which this makes if you have none yet (with the default types and fields). 409 when you have one of that name, or 25 already.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /user/issue-types (the `CreateUserIssueType` operationId).
+	CreateUserIssueTypeWithResponse(ctx context.Context, body CreateUserIssueTypeJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateUserIssueTypeResponse, error)
+
+	// DeleteUserIssueTypeWithResponse Delete an issue type
+	//
+	// Its issues lose it, and the fields for it are for the rest. Archive it (is_enabled false) to keep it on them.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /user/issue-types/{type_id} (the `DeleteUserIssueType` operationId).
+	DeleteUserIssueTypeWithResponse(ctx context.Context, typeId IssueTypeIDParam, reqEditors ...RequestEditorFn) (*DeleteUserIssueTypeResponse, error)
+
+	// UpdateUserIssueTypeWithBodyWithResponse Change an issue type
+	//
+	// 409 when another of the owner's has the name.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /user/issue-types/{type_id} (the `UpdateUserIssueType` operationId).
+	UpdateUserIssueTypeWithBodyWithResponse(ctx context.Context, typeId IssueTypeIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateUserIssueTypeResponse, error)
+
+	// UpdateUserIssueTypeWithResponse Change an issue type
+	//
+	// 409 when another of the owner's has the name.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /user/issue-types/{type_id} (the `UpdateUserIssueType` operationId).
+	UpdateUserIssueTypeWithResponse(ctx context.Context, typeId IssueTypeIDParam, body UpdateUserIssueTypeJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateUserIssueTypeResponse, error)
 
 	// ListNotificationsWithResponse Read your inbox
 	//
@@ -72483,6 +74465,488 @@ func (r SetOrgIPAllowlistResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r SetOrgIPAllowlistResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListOrgIssueFieldsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *IssueFieldList
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListOrgIssueFieldsResponse) GetJSON200() *IssueFieldList {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListOrgIssueFieldsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListOrgIssueFieldsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListOrgIssueFieldsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListOrgIssueFieldsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListOrgIssueFieldsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListOrgIssueFieldsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreateOrgIssueFieldResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *IssueField
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateOrgIssueFieldResponse) GetJSON201() *IssueField {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r CreateOrgIssueFieldResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r CreateOrgIssueFieldResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r CreateOrgIssueFieldResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CreateOrgIssueFieldResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateOrgIssueFieldResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateOrgIssueFieldResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateOrgIssueFieldResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateOrgIssueFieldResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeleteOrgIssueFieldResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DeleteOrgIssueFieldResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DeleteOrgIssueFieldResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteOrgIssueFieldResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteOrgIssueFieldResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteOrgIssueFieldResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteOrgIssueFieldResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UpdateOrgIssueFieldResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *IssueField
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r UpdateOrgIssueFieldResponse) GetJSON200() *IssueField {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r UpdateOrgIssueFieldResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r UpdateOrgIssueFieldResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r UpdateOrgIssueFieldResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r UpdateOrgIssueFieldResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r UpdateOrgIssueFieldResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdateOrgIssueFieldResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdateOrgIssueFieldResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UpdateOrgIssueFieldResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListOrgIssueTypesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *IssueTypeList
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListOrgIssueTypesResponse) GetJSON200() *IssueTypeList {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListOrgIssueTypesResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListOrgIssueTypesResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListOrgIssueTypesResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListOrgIssueTypesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListOrgIssueTypesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListOrgIssueTypesResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreateOrgIssueTypeResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *IssueType
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateOrgIssueTypeResponse) GetJSON201() *IssueType {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r CreateOrgIssueTypeResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r CreateOrgIssueTypeResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r CreateOrgIssueTypeResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CreateOrgIssueTypeResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateOrgIssueTypeResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateOrgIssueTypeResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateOrgIssueTypeResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateOrgIssueTypeResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeleteOrgIssueTypeResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DeleteOrgIssueTypeResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DeleteOrgIssueTypeResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteOrgIssueTypeResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteOrgIssueTypeResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteOrgIssueTypeResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteOrgIssueTypeResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UpdateOrgIssueTypeResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *IssueType
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r UpdateOrgIssueTypeResponse) GetJSON200() *IssueType {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r UpdateOrgIssueTypeResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r UpdateOrgIssueTypeResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r UpdateOrgIssueTypeResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r UpdateOrgIssueTypeResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r UpdateOrgIssueTypeResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdateOrgIssueTypeResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdateOrgIssueTypeResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UpdateOrgIssueTypeResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -81450,6 +83914,116 @@ func (r RedeliverRepoWebhookDeliveryResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r RedeliverRepoWebhookDeliveryResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListRepoIssueFieldsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *IssueFieldList
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListRepoIssueFieldsResponse) GetJSON200() *IssueFieldList {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListRepoIssueFieldsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListRepoIssueFieldsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListRepoIssueFieldsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListRepoIssueFieldsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListRepoIssueFieldsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListRepoIssueFieldsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListRepoIssueTypesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *IssueTypeList
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListRepoIssueTypesResponse) GetJSON200() *IssueTypeList {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListRepoIssueTypesResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListRepoIssueTypesResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListRepoIssueTypesResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListRepoIssueTypesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListRepoIssueTypesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListRepoIssueTypesResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -90466,6 +93040,488 @@ func (r CreateGitTokenResponse) ContentType() string {
 	return ""
 }
 
+type ListUserIssueFieldsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *IssueFieldList
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListUserIssueFieldsResponse) GetJSON200() *IssueFieldList {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListUserIssueFieldsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListUserIssueFieldsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListUserIssueFieldsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListUserIssueFieldsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListUserIssueFieldsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListUserIssueFieldsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreateUserIssueFieldResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *IssueField
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateUserIssueFieldResponse) GetJSON201() *IssueField {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r CreateUserIssueFieldResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r CreateUserIssueFieldResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r CreateUserIssueFieldResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CreateUserIssueFieldResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateUserIssueFieldResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateUserIssueFieldResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateUserIssueFieldResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateUserIssueFieldResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeleteUserIssueFieldResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DeleteUserIssueFieldResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DeleteUserIssueFieldResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteUserIssueFieldResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteUserIssueFieldResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteUserIssueFieldResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteUserIssueFieldResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UpdateUserIssueFieldResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *IssueField
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r UpdateUserIssueFieldResponse) GetJSON200() *IssueField {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r UpdateUserIssueFieldResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r UpdateUserIssueFieldResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r UpdateUserIssueFieldResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r UpdateUserIssueFieldResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r UpdateUserIssueFieldResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdateUserIssueFieldResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdateUserIssueFieldResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UpdateUserIssueFieldResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListUserIssueTypesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *IssueTypeList
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListUserIssueTypesResponse) GetJSON200() *IssueTypeList {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListUserIssueTypesResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListUserIssueTypesResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListUserIssueTypesResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListUserIssueTypesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListUserIssueTypesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListUserIssueTypesResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreateUserIssueTypeResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *IssueType
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateUserIssueTypeResponse) GetJSON201() *IssueType {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r CreateUserIssueTypeResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r CreateUserIssueTypeResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r CreateUserIssueTypeResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CreateUserIssueTypeResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateUserIssueTypeResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateUserIssueTypeResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateUserIssueTypeResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateUserIssueTypeResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeleteUserIssueTypeResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DeleteUserIssueTypeResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DeleteUserIssueTypeResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteUserIssueTypeResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteUserIssueTypeResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteUserIssueTypeResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteUserIssueTypeResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UpdateUserIssueTypeResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *IssueType
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r UpdateUserIssueTypeResponse) GetJSON200() *IssueType {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r UpdateUserIssueTypeResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r UpdateUserIssueTypeResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r UpdateUserIssueTypeResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r UpdateUserIssueTypeResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r UpdateUserIssueTypeResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdateUserIssueTypeResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdateUserIssueTypeResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UpdateUserIssueTypeResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListNotificationsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -94961,6 +98017,186 @@ func (c *ClientWithResponses) SetOrgIPAllowlistWithResponse(ctx context.Context,
 	return ParseSetOrgIPAllowlistResponse(rsp)
 }
 
+// ListOrgIssueFieldsWithResponse List the org's issue fields
+//
+// In order, archived ones too.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /orgs/{org}/issue-fields (the `ListOrgIssueFields` operationId).
+func (c *ClientWithResponses) ListOrgIssueFieldsWithResponse(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*ListOrgIssueFieldsResponse, error) {
+	rsp, err := c.ListOrgIssueFields(ctx, org, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListOrgIssueFieldsResponse(rsp)
+}
+
+// CreateOrgIssueFieldWithBodyWithResponse Make an issue field
+//
+// Needs org.issues.fields.write, which the org's owners hold. 409 when the org has one of that name (case-insensitive), or has 25 already.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /orgs/{org}/issue-fields (the `CreateOrgIssueField` operationId).
+func (c *ClientWithResponses) CreateOrgIssueFieldWithBodyWithResponse(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateOrgIssueFieldResponse, error) {
+	rsp, err := c.CreateOrgIssueFieldWithBody(ctx, org, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateOrgIssueFieldResponse(rsp)
+}
+
+// CreateOrgIssueFieldWithResponse Make an issue field
+//
+// Needs org.issues.fields.write, which the org's owners hold. 409 when the org has one of that name (case-insensitive), or has 25 already.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /orgs/{org}/issue-fields (the `CreateOrgIssueField` operationId).
+func (c *ClientWithResponses) CreateOrgIssueFieldWithResponse(ctx context.Context, org OrgParam, body CreateOrgIssueFieldJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateOrgIssueFieldResponse, error) {
+	rsp, err := c.CreateOrgIssueField(ctx, org, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateOrgIssueFieldResponse(rsp)
+}
+
+// DeleteOrgIssueFieldWithResponse Delete an issue field
+//
+// Every issue loses its value. Archive it (is_enabled false) to keep them.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /orgs/{org}/issue-fields/{field_id} (the `DeleteOrgIssueField` operationId).
+func (c *ClientWithResponses) DeleteOrgIssueFieldWithResponse(ctx context.Context, org OrgParam, fieldId IssueFieldIDParam, reqEditors ...RequestEditorFn) (*DeleteOrgIssueFieldResponse, error) {
+	rsp, err := c.DeleteOrgIssueField(ctx, org, fieldId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteOrgIssueFieldResponse(rsp)
+}
+
+// UpdateOrgIssueFieldWithBodyWithResponse Change an issue field
+//
+// Its kind doesn't change (400). options is the whole list: one left out goes, with its values. 409 when another of the owner's has the name.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /orgs/{org}/issue-fields/{field_id} (the `UpdateOrgIssueField` operationId).
+func (c *ClientWithResponses) UpdateOrgIssueFieldWithBodyWithResponse(ctx context.Context, org OrgParam, fieldId IssueFieldIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateOrgIssueFieldResponse, error) {
+	rsp, err := c.UpdateOrgIssueFieldWithBody(ctx, org, fieldId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateOrgIssueFieldResponse(rsp)
+}
+
+// UpdateOrgIssueFieldWithResponse Change an issue field
+//
+// Its kind doesn't change (400). options is the whole list: one left out goes, with its values. 409 when another of the owner's has the name.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /orgs/{org}/issue-fields/{field_id} (the `UpdateOrgIssueField` operationId).
+func (c *ClientWithResponses) UpdateOrgIssueFieldWithResponse(ctx context.Context, org OrgParam, fieldId IssueFieldIDParam, body UpdateOrgIssueFieldJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateOrgIssueFieldResponse, error) {
+	rsp, err := c.UpdateOrgIssueField(ctx, org, fieldId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateOrgIssueFieldResponse(rsp)
+}
+
+// ListOrgIssueTypesWithResponse List the org's issue types
+//
+// In order, archived ones too.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /orgs/{org}/issue-types (the `ListOrgIssueTypes` operationId).
+func (c *ClientWithResponses) ListOrgIssueTypesWithResponse(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*ListOrgIssueTypesResponse, error) {
+	rsp, err := c.ListOrgIssueTypes(ctx, org, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListOrgIssueTypesResponse(rsp)
+}
+
+// CreateOrgIssueTypeWithBodyWithResponse Make an issue type
+//
+// Needs org.issues.types.write, which the org's owners hold. 409 when the org has one of that name (case-insensitive), or has 25 already.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /orgs/{org}/issue-types (the `CreateOrgIssueType` operationId).
+func (c *ClientWithResponses) CreateOrgIssueTypeWithBodyWithResponse(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateOrgIssueTypeResponse, error) {
+	rsp, err := c.CreateOrgIssueTypeWithBody(ctx, org, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateOrgIssueTypeResponse(rsp)
+}
+
+// CreateOrgIssueTypeWithResponse Make an issue type
+//
+// Needs org.issues.types.write, which the org's owners hold. 409 when the org has one of that name (case-insensitive), or has 25 already.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /orgs/{org}/issue-types (the `CreateOrgIssueType` operationId).
+func (c *ClientWithResponses) CreateOrgIssueTypeWithResponse(ctx context.Context, org OrgParam, body CreateOrgIssueTypeJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateOrgIssueTypeResponse, error) {
+	rsp, err := c.CreateOrgIssueType(ctx, org, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateOrgIssueTypeResponse(rsp)
+}
+
+// DeleteOrgIssueTypeWithResponse Delete an issue type
+//
+// Its issues lose it, and the fields for it are for the rest. Archive it (is_enabled false) to keep it on them.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /orgs/{org}/issue-types/{type_id} (the `DeleteOrgIssueType` operationId).
+func (c *ClientWithResponses) DeleteOrgIssueTypeWithResponse(ctx context.Context, org OrgParam, typeId IssueTypeIDParam, reqEditors ...RequestEditorFn) (*DeleteOrgIssueTypeResponse, error) {
+	rsp, err := c.DeleteOrgIssueType(ctx, org, typeId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteOrgIssueTypeResponse(rsp)
+}
+
+// UpdateOrgIssueTypeWithBodyWithResponse Change an issue type
+//
+// 409 when another of the owner's has the name.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /orgs/{org}/issue-types/{type_id} (the `UpdateOrgIssueType` operationId).
+func (c *ClientWithResponses) UpdateOrgIssueTypeWithBodyWithResponse(ctx context.Context, org OrgParam, typeId IssueTypeIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateOrgIssueTypeResponse, error) {
+	rsp, err := c.UpdateOrgIssueTypeWithBody(ctx, org, typeId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateOrgIssueTypeResponse(rsp)
+}
+
+// UpdateOrgIssueTypeWithResponse Change an issue type
+//
+// 409 when another of the owner's has the name.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /orgs/{org}/issue-types/{type_id} (the `UpdateOrgIssueType` operationId).
+func (c *ClientWithResponses) UpdateOrgIssueTypeWithResponse(ctx context.Context, org OrgParam, typeId IssueTypeIDParam, body UpdateOrgIssueTypeJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateOrgIssueTypeResponse, error) {
+	rsp, err := c.UpdateOrgIssueType(ctx, org, typeId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateOrgIssueTypeResponse(rsp)
+}
+
 // ListOrgMembersWithResponse List an org's members
 //
 // Its own members with their org role, and those who are members only through its teams.
@@ -97817,6 +101053,36 @@ func (c *ClientWithResponses) RedeliverRepoWebhookDeliveryWithResponse(ctx conte
 	return ParseRedeliverRepoWebhookDeliveryResponse(rsp)
 }
 
+// ListRepoIssueFieldsWithResponse List the issue fields the repo's issues may have
+//
+// Its owner's, an org's or a user's, in order, archived ones too.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/issue-fields (the `ListRepoIssueFields` operationId).
+func (c *ClientWithResponses) ListRepoIssueFieldsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*ListRepoIssueFieldsResponse, error) {
+	rsp, err := c.ListRepoIssueFields(ctx, owner, repo, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListRepoIssueFieldsResponse(rsp)
+}
+
+// ListRepoIssueTypesWithResponse List the issue types the repo's issues may have
+//
+// Its owner's, an org's or a user's, in order, archived ones too.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/issue-types (the `ListRepoIssueTypes` operationId).
+func (c *ClientWithResponses) ListRepoIssueTypesWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*ListRepoIssueTypesResponse, error) {
+	rsp, err := c.ListRepoIssueTypes(ctx, owner, repo, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListRepoIssueTypesResponse(rsp)
+}
+
 // ListIssuesWithResponse List the repo's issues
 //
 // Newest first by default. Filters combine; labels must all be on the issue.
@@ -97834,7 +101100,7 @@ func (c *ClientWithResponses) ListIssuesWithResponse(ctx context.Context, owner 
 
 // CreateIssueWithBodyWithResponse Open an issue
 //
-// Labels, assignees and a milestone need repo.issues.triage: without it they are refused (403), not dropped; a template's are set without it. 409 archived on an archived repo.
+// Labels, assignees, a milestone and issue field values need repo.issues.triage: without it they are refused (403), not dropped; a template's are set without it. Anyone who opens an issue may give it a type. 409 archived on an archived repo.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -97849,7 +101115,7 @@ func (c *ClientWithResponses) CreateIssueWithBodyWithResponse(ctx context.Contex
 
 // CreateIssueWithResponse Open an issue
 //
-// Labels, assignees and a milestone need repo.issues.triage: without it they are refused (403), not dropped; a template's are set without it. 409 archived on an archived repo.
+// Labels, assignees, a milestone and issue field values need repo.issues.triage: without it they are refused (403), not dropped; a template's are set without it. Anyone who opens an issue may give it a type. 409 archived on an archived repo.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -100872,6 +104138,186 @@ func (c *ClientWithResponses) CreateGitTokenWithResponse(ctx context.Context, bo
 		return nil, err
 	}
 	return ParseCreateGitTokenResponse(rsp)
+}
+
+// ListUserIssueFieldsWithResponse List your own issue fields
+//
+// Your own, for your personal repositories, in order, archived ones too. None until you have a personal org (your first repository, or your first issue field).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /user/issue-fields (the `ListUserIssueFields` operationId).
+func (c *ClientWithResponses) ListUserIssueFieldsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListUserIssueFieldsResponse, error) {
+	rsp, err := c.ListUserIssueFields(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListUserIssueFieldsResponse(rsp)
+}
+
+// CreateUserIssueFieldWithBodyWithResponse Make an issue field
+//
+// For your personal repositories: you hold org.issues.fields.write in your personal org, which this makes if you have none yet (with the default types and fields). 409 when you have one of that name, or 25 already.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /user/issue-fields (the `CreateUserIssueField` operationId).
+func (c *ClientWithResponses) CreateUserIssueFieldWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateUserIssueFieldResponse, error) {
+	rsp, err := c.CreateUserIssueFieldWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateUserIssueFieldResponse(rsp)
+}
+
+// CreateUserIssueFieldWithResponse Make an issue field
+//
+// For your personal repositories: you hold org.issues.fields.write in your personal org, which this makes if you have none yet (with the default types and fields). 409 when you have one of that name, or 25 already.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /user/issue-fields (the `CreateUserIssueField` operationId).
+func (c *ClientWithResponses) CreateUserIssueFieldWithResponse(ctx context.Context, body CreateUserIssueFieldJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateUserIssueFieldResponse, error) {
+	rsp, err := c.CreateUserIssueField(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateUserIssueFieldResponse(rsp)
+}
+
+// DeleteUserIssueFieldWithResponse Delete an issue field
+//
+// Every issue loses its value. Archive it (is_enabled false) to keep them.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /user/issue-fields/{field_id} (the `DeleteUserIssueField` operationId).
+func (c *ClientWithResponses) DeleteUserIssueFieldWithResponse(ctx context.Context, fieldId IssueFieldIDParam, reqEditors ...RequestEditorFn) (*DeleteUserIssueFieldResponse, error) {
+	rsp, err := c.DeleteUserIssueField(ctx, fieldId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteUserIssueFieldResponse(rsp)
+}
+
+// UpdateUserIssueFieldWithBodyWithResponse Change an issue field
+//
+// Its kind doesn't change (400). options is the whole list: one left out goes, with its values. 409 when another of the owner's has the name.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /user/issue-fields/{field_id} (the `UpdateUserIssueField` operationId).
+func (c *ClientWithResponses) UpdateUserIssueFieldWithBodyWithResponse(ctx context.Context, fieldId IssueFieldIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateUserIssueFieldResponse, error) {
+	rsp, err := c.UpdateUserIssueFieldWithBody(ctx, fieldId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateUserIssueFieldResponse(rsp)
+}
+
+// UpdateUserIssueFieldWithResponse Change an issue field
+//
+// Its kind doesn't change (400). options is the whole list: one left out goes, with its values. 409 when another of the owner's has the name.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /user/issue-fields/{field_id} (the `UpdateUserIssueField` operationId).
+func (c *ClientWithResponses) UpdateUserIssueFieldWithResponse(ctx context.Context, fieldId IssueFieldIDParam, body UpdateUserIssueFieldJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateUserIssueFieldResponse, error) {
+	rsp, err := c.UpdateUserIssueField(ctx, fieldId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateUserIssueFieldResponse(rsp)
+}
+
+// ListUserIssueTypesWithResponse List your own issue types
+//
+// Your own, for your personal repositories, in order, archived ones too. None until you have a personal org (your first repository, or your first issue type).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /user/issue-types (the `ListUserIssueTypes` operationId).
+func (c *ClientWithResponses) ListUserIssueTypesWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListUserIssueTypesResponse, error) {
+	rsp, err := c.ListUserIssueTypes(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListUserIssueTypesResponse(rsp)
+}
+
+// CreateUserIssueTypeWithBodyWithResponse Make an issue type
+//
+// For your personal repositories: you hold org.issues.types.write in your personal org, which this makes if you have none yet (with the default types and fields). 409 when you have one of that name, or 25 already.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /user/issue-types (the `CreateUserIssueType` operationId).
+func (c *ClientWithResponses) CreateUserIssueTypeWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateUserIssueTypeResponse, error) {
+	rsp, err := c.CreateUserIssueTypeWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateUserIssueTypeResponse(rsp)
+}
+
+// CreateUserIssueTypeWithResponse Make an issue type
+//
+// For your personal repositories: you hold org.issues.types.write in your personal org, which this makes if you have none yet (with the default types and fields). 409 when you have one of that name, or 25 already.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /user/issue-types (the `CreateUserIssueType` operationId).
+func (c *ClientWithResponses) CreateUserIssueTypeWithResponse(ctx context.Context, body CreateUserIssueTypeJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateUserIssueTypeResponse, error) {
+	rsp, err := c.CreateUserIssueType(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateUserIssueTypeResponse(rsp)
+}
+
+// DeleteUserIssueTypeWithResponse Delete an issue type
+//
+// Its issues lose it, and the fields for it are for the rest. Archive it (is_enabled false) to keep it on them.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /user/issue-types/{type_id} (the `DeleteUserIssueType` operationId).
+func (c *ClientWithResponses) DeleteUserIssueTypeWithResponse(ctx context.Context, typeId IssueTypeIDParam, reqEditors ...RequestEditorFn) (*DeleteUserIssueTypeResponse, error) {
+	rsp, err := c.DeleteUserIssueType(ctx, typeId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteUserIssueTypeResponse(rsp)
+}
+
+// UpdateUserIssueTypeWithBodyWithResponse Change an issue type
+//
+// 409 when another of the owner's has the name.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /user/issue-types/{type_id} (the `UpdateUserIssueType` operationId).
+func (c *ClientWithResponses) UpdateUserIssueTypeWithBodyWithResponse(ctx context.Context, typeId IssueTypeIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateUserIssueTypeResponse, error) {
+	rsp, err := c.UpdateUserIssueTypeWithBody(ctx, typeId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateUserIssueTypeResponse(rsp)
+}
+
+// UpdateUserIssueTypeWithResponse Change an issue type
+//
+// 409 when another of the owner's has the name.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /user/issue-types/{type_id} (the `UpdateUserIssueType` operationId).
+func (c *ClientWithResponses) UpdateUserIssueTypeWithResponse(ctx context.Context, typeId IssueTypeIDParam, body UpdateUserIssueTypeJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateUserIssueTypeResponse, error) {
+	rsp, err := c.UpdateUserIssueType(ctx, typeId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateUserIssueTypeResponse(rsp)
 }
 
 // ListNotificationsWithResponse Read your inbox
@@ -107706,6 +111152,374 @@ func ParseSetOrgIPAllowlistResponse(rsp *http.Response) (*SetOrgIPAllowlistRespo
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest IPAllowlist
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListOrgIssueFieldsResponse parses an HTTP response from a ListOrgIssueFieldsWithResponse call
+func ParseListOrgIssueFieldsResponse(rsp *http.Response) (*ListOrgIssueFieldsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListOrgIssueFieldsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest IssueFieldList
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateOrgIssueFieldResponse parses an HTTP response from a CreateOrgIssueFieldWithResponse call
+func ParseCreateOrgIssueFieldResponse(rsp *http.Response) (*CreateOrgIssueFieldResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateOrgIssueFieldResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest IssueField
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteOrgIssueFieldResponse parses an HTTP response from a DeleteOrgIssueFieldWithResponse call
+func ParseDeleteOrgIssueFieldResponse(rsp *http.Response) (*DeleteOrgIssueFieldResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteOrgIssueFieldResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUpdateOrgIssueFieldResponse parses an HTTP response from a UpdateOrgIssueFieldWithResponse call
+func ParseUpdateOrgIssueFieldResponse(rsp *http.Response) (*UpdateOrgIssueFieldResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdateOrgIssueFieldResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest IssueField
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListOrgIssueTypesResponse parses an HTTP response from a ListOrgIssueTypesWithResponse call
+func ParseListOrgIssueTypesResponse(rsp *http.Response) (*ListOrgIssueTypesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListOrgIssueTypesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest IssueTypeList
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateOrgIssueTypeResponse parses an HTTP response from a CreateOrgIssueTypeWithResponse call
+func ParseCreateOrgIssueTypeResponse(rsp *http.Response) (*CreateOrgIssueTypeResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateOrgIssueTypeResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest IssueType
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteOrgIssueTypeResponse parses an HTTP response from a DeleteOrgIssueTypeWithResponse call
+func ParseDeleteOrgIssueTypeResponse(rsp *http.Response) (*DeleteOrgIssueTypeResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteOrgIssueTypeResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUpdateOrgIssueTypeResponse parses an HTTP response from a UpdateOrgIssueTypeWithResponse call
+func ParseUpdateOrgIssueTypeResponse(rsp *http.Response) (*UpdateOrgIssueTypeResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdateOrgIssueTypeResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest IssueType
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
@@ -115283,6 +119097,86 @@ func ParseRedeliverRepoWebhookDeliveryResponse(rsp *http.Response) (*RedeliverRe
 	return response, nil
 }
 
+// ParseListRepoIssueFieldsResponse parses an HTTP response from a ListRepoIssueFieldsWithResponse call
+func ParseListRepoIssueFieldsResponse(rsp *http.Response) (*ListRepoIssueFieldsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListRepoIssueFieldsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest IssueFieldList
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListRepoIssueTypesResponse parses an HTTP response from a ListRepoIssueTypesWithResponse call
+func ParseListRepoIssueTypesResponse(rsp *http.Response) (*ListRepoIssueTypesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListRepoIssueTypesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest IssueTypeList
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseListIssuesResponse parses an HTTP response from a ListIssuesWithResponse call
 func ParseListIssuesResponse(rsp *http.Response) (*ListIssuesResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -122345,6 +126239,374 @@ func ParseCreateGitTokenResponse(rsp *http.Response) (*CreateGitTokenResponse, e
 			return nil, err
 		}
 		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListUserIssueFieldsResponse parses an HTTP response from a ListUserIssueFieldsWithResponse call
+func ParseListUserIssueFieldsResponse(rsp *http.Response) (*ListUserIssueFieldsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListUserIssueFieldsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest IssueFieldList
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateUserIssueFieldResponse parses an HTTP response from a CreateUserIssueFieldWithResponse call
+func ParseCreateUserIssueFieldResponse(rsp *http.Response) (*CreateUserIssueFieldResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateUserIssueFieldResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest IssueField
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteUserIssueFieldResponse parses an HTTP response from a DeleteUserIssueFieldWithResponse call
+func ParseDeleteUserIssueFieldResponse(rsp *http.Response) (*DeleteUserIssueFieldResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteUserIssueFieldResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUpdateUserIssueFieldResponse parses an HTTP response from a UpdateUserIssueFieldWithResponse call
+func ParseUpdateUserIssueFieldResponse(rsp *http.Response) (*UpdateUserIssueFieldResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdateUserIssueFieldResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest IssueField
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListUserIssueTypesResponse parses an HTTP response from a ListUserIssueTypesWithResponse call
+func ParseListUserIssueTypesResponse(rsp *http.Response) (*ListUserIssueTypesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListUserIssueTypesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest IssueTypeList
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateUserIssueTypeResponse parses an HTTP response from a CreateUserIssueTypeWithResponse call
+func ParseCreateUserIssueTypeResponse(rsp *http.Response) (*CreateUserIssueTypeResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateUserIssueTypeResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest IssueType
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteUserIssueTypeResponse parses an HTTP response from a DeleteUserIssueTypeWithResponse call
+func ParseDeleteUserIssueTypeResponse(rsp *http.Response) (*DeleteUserIssueTypeResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteUserIssueTypeResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUpdateUserIssueTypeResponse parses an HTTP response from a UpdateUserIssueTypeWithResponse call
+func ParseUpdateUserIssueTypeResponse(rsp *http.Response) (*UpdateUserIssueTypeResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdateUserIssueTypeResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest IssueType
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest ErrorResponse

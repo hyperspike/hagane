@@ -1,0 +1,40 @@
+get:
+  operationId: listUserIssueFields
+  summary: List your own issue fields
+  description: Your own, for your personal repositories, in order, archived ones too. None until you have a personal org (your first repository, or your first issue field).
+  tags: [planning]
+  x-permission: user.read
+  x-surface: both
+  x-agent: allow
+  responses:
+    '200':
+      description: The issue fields.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/IssueFieldList'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+post:
+  operationId: createUserIssueField
+  summary: Make an issue field
+  description: 'For your personal repositories: you hold org.issues.fields.write in your personal org, which this makes if you have none yet (with the default types and fields). 409 when you have one of that name, or 25 already.'
+  tags: [planning]
+  x-permission: user.profile.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: issue.field.created}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/CreateIssueField'}
+  responses:
+    '201':
+      description: Made.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/IssueField'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

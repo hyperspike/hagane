@@ -1358,7 +1358,7 @@
   {
     "name": "create_issue",
     "title": "Open an issue",
-    "description": "Open an issue. Labels, assignees and a milestone need repo.issues.triage: without it they are refused (403), not dropped; a template's are set without it. 409 archived on an archived repo.",
+    "description": "Open an issue. Labels, assignees, a milestone and issue field values need repo.issues.triage: without it they are refused (403), not dropped; a template's are set without it. Anyone who opens an issue may give it a type. 409 archived on an archived repo.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -1382,6 +1382,29 @@
               "description": "Open it as confidential. Anyone who may open an issue may; a token needs issues:confidential.",
               "type": "boolean"
             },
+            "issue_field_values": {
+              "description": "Values of the owner's issue fields. Needs repo.issues.triage.",
+              "items": {
+                "description": "One field's value to set, or with value null, to clear.",
+                "properties": {
+                  "field": {
+                    "description": "The field's id or name.",
+                    "maxLength": 64,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "value": {
+                    "description": "A string for text (up to 1024 characters) and date (YYYY-MM-DD), a number for number, and an option's name or id for single_select; null clears it."
+                  }
+                },
+                "required": [
+                  "field"
+                ],
+                "type": "object"
+              },
+              "maxItems": 25,
+              "type": "array"
+            },
             "labels": {
               "description": "Label names. Needs repo.issues.triage, like assignees and milestone: without it they are refused (403), never dropped.",
               "items": {
@@ -1397,13 +1420,19 @@
               "type": "string"
             },
             "template": {
-              "description": "The file of an issue template of the default branch (getRepoTemplates): its labels and assignees are set too, whoever opens the issue. Its title and body aren't: send those. Needs repo.contents.read.",
+              "description": "The file of an issue template of the default branch (getRepoTemplates): its labels, assignees and type are set too, whoever opens the issue. Its title and body aren't: send those. Needs repo.contents.read.",
               "maxLength": 255,
               "minLength": 1,
               "type": "string"
             },
             "title": {
               "maxLength": 256,
+              "minLength": 1,
+              "type": "string"
+            },
+            "type": {
+              "description": "The name of one of the owner's issue types (listRepoIssueTypes), not archived. Anyone who may open the issue may give it one; it wins over a template's.",
+              "maxLength": 50,
               "minLength": 1,
               "type": "string"
             }
@@ -1657,6 +1686,197 @@
       "id": "createMilestone",
       "method": "POST",
       "path": "/repos/{owner}/{repo}/milestones"
+    }
+  },
+  {
+    "name": "create_org_issue_field",
+    "title": "Make an issue field",
+    "description": "Make an issue field. Needs org.issues.fields.write, which the org's owners hold. 409 when the org has one of that name (case-insensitive), or has 25 already.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "properties": {
+            "data_type": {
+              "enum": [
+                "text",
+                "number",
+                "date",
+                "single_select"
+              ],
+              "type": "string"
+            },
+            "description": {
+              "maxLength": 255,
+              "type": "string"
+            },
+            "is_enabled": {
+              "type": "boolean"
+            },
+            "name": {
+              "maxLength": 50,
+              "minLength": 1,
+              "type": "string"
+            },
+            "options": {
+              "description": "A single_select's, at least one; no other kind has any.",
+              "items": {
+                "properties": {
+                  "color": {
+                    "description": "One of GitHub's colours for types and options.",
+                    "enum": [
+                      "gray",
+                      "blue",
+                      "green",
+                      "yellow",
+                      "orange",
+                      "red",
+                      "pink",
+                      "purple"
+                    ],
+                    "type": "string"
+                  },
+                  "description": {
+                    "maxLength": 255,
+                    "type": "string"
+                  },
+                  "id": {
+                    "description": "An option the field has, to keep it and its values. Leave out for a new one.",
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "name": {
+                    "maxLength": 50,
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name"
+                ],
+                "type": "object"
+              },
+              "maxItems": 50,
+              "type": "array"
+            },
+            "position": {
+              "type": "integer"
+            },
+            "type_ids": {
+              "items": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "maxItems": 25,
+              "type": "array"
+            }
+          },
+          "required": [
+            "name",
+            "data_type"
+          ],
+          "type": "object"
+        },
+        "org": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "body",
+        "org"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "org": {
+          "in": "path",
+          "name": "org"
+        }
+      },
+      "id": "createOrgIssueField",
+      "method": "POST",
+      "path": "/orgs/{org}/issue-fields"
+    }
+  },
+  {
+    "name": "create_org_issue_type",
+    "title": "Make an issue type",
+    "description": "Make an issue type. Needs org.issues.types.write, which the org's owners hold. 409 when the org has one of that name (case-insensitive), or has 25 already.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "properties": {
+            "color": {
+              "description": "One of GitHub's colours for types and options.",
+              "enum": [
+                "gray",
+                "blue",
+                "green",
+                "yellow",
+                "orange",
+                "red",
+                "pink",
+                "purple"
+              ],
+              "type": "string"
+            },
+            "description": {
+              "maxLength": 255,
+              "type": "string"
+            },
+            "is_enabled": {
+              "type": "boolean"
+            },
+            "name": {
+              "maxLength": 50,
+              "minLength": 1,
+              "type": "string"
+            },
+            "position": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "name"
+          ],
+          "type": "object"
+        },
+        "org": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "body",
+        "org"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "org": {
+          "in": "path",
+          "name": "org"
+        }
+      },
+      "id": "createOrgIssueType",
+      "method": "POST",
+      "path": "/orgs/{org}/issue-types"
     }
   },
   {
@@ -10078,6 +10298,16 @@
           ],
           "type": "string"
         },
+        "field": {
+          "description": "A field's name and what its value must be, as name:value; each\ngiven must hold. A number or date takes \u003e, \u003e=, \u003c, \u003c= or a range\n(2..5); a select takes an option's name; text is matched whole,\nignoring case.\n",
+          "items": {
+            "maxLength": 200,
+            "minLength": 3,
+            "type": "string"
+          },
+          "maxItems": 10,
+          "type": "array"
+        },
         "labels": {
           "description": "Comma-separated label names, all of which must be on the issue.",
           "maxLength": 1000,
@@ -10117,12 +10347,18 @@
         },
         "sort": {
           "default": "created",
-          "description": "created and updated sort by time, comments by the number of comments. A text query sorts by relevance unless sort is given.",
+          "description": "created and updated sort by time, comments by the number of comments, field by sort_field's value. A text query sorts by relevance unless sort is given.",
           "enum": [
             "created",
             "updated",
-            "comments"
+            "comments",
+            "field"
           ],
+          "type": "string"
+        },
+        "sort_field": {
+          "description": "With sort=field, the field's name. Issues without a value come last.",
+          "maxLength": 64,
           "type": "string"
         },
         "state": {
@@ -10132,6 +10368,11 @@
             "closed",
             "all"
           ],
+          "type": "string"
+        },
+        "type": {
+          "description": "A type's name, none (no type) or any.",
+          "maxLength": 64,
           "type": "string"
         }
       },
@@ -10173,6 +10414,10 @@
           "in": "query",
           "name": "direction"
         },
+        "field": {
+          "in": "query",
+          "name": "field"
+        },
         "labels": {
           "in": "query",
           "name": "labels"
@@ -10205,9 +10450,17 @@
           "in": "query",
           "name": "sort"
         },
+        "sort_field": {
+          "in": "query",
+          "name": "sort_field"
+        },
         "state": {
           "in": "query",
           "name": "state"
+        },
+        "type": {
+          "in": "query",
+          "name": "type"
         }
       },
       "id": "listIssues",
@@ -10712,6 +10965,76 @@
       "id": "listOrgIdpGroups",
       "method": "GET",
       "path": "/orgs/{org}/idp-groups"
+    }
+  },
+  {
+    "name": "list_org_issue_fields",
+    "title": "List the org's issue fields",
+    "description": "List the org's issue fields. In order, archived ones too.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "org": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "org"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "org": {
+          "in": "path",
+          "name": "org"
+        }
+      },
+      "id": "listOrgIssueFields",
+      "method": "GET",
+      "path": "/orgs/{org}/issue-fields"
+    }
+  },
+  {
+    "name": "list_org_issue_types",
+    "title": "List the org's issue types",
+    "description": "List the org's issue types. In order, archived ones too.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "org": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "org"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "org": {
+          "in": "path",
+          "name": "org"
+        }
+      },
+      "id": "listOrgIssueTypes",
+      "method": "GET",
+      "path": "/orgs/{org}/issue-types"
     }
   },
   {
@@ -12090,6 +12413,96 @@
     }
   },
   {
+    "name": "list_repo_issue_fields",
+    "title": "List the issue fields the repo's issues may have",
+    "description": "List the issue fields the repo's issues may have. Its owner's, an org's or a user's, in order, archived ones too.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "listRepoIssueFields",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/issue-fields"
+    }
+  },
+  {
+    "name": "list_repo_issue_types",
+    "title": "List the issue types the repo's issues may have",
+    "description": "List the issue types the repo's issues may have. Its owner's, an org's or a user's, in order, archived ones too.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "listRepoIssueTypes",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/issue-types"
+    }
+  },
+  {
     "name": "list_repo_rulesets",
     "title": "List the repo's rulesets",
     "description": "List the repo's rulesets.",
@@ -13085,6 +13498,50 @@
       "id": "listUserActivity",
       "method": "GET",
       "path": "/users/{login}/activity"
+    }
+  },
+  {
+    "name": "list_user_issue_fields",
+    "title": "List your own issue fields",
+    "description": "List your own issue fields. Your own, for your personal repositories, in order, archived ones too. None until you have a personal org (your first repository, or your first issue field).",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {},
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {},
+      "id": "listUserIssueFields",
+      "method": "GET",
+      "path": "/user/issue-fields"
+    }
+  },
+  {
+    "name": "list_user_issue_types",
+    "title": "List your own issue types",
+    "description": "List your own issue types. Your own, for your personal repositories, in order, archived ones too. None until you have a personal org (your first repository, or your first issue type).",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {},
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {},
+      "id": "listUserIssueTypes",
+      "method": "GET",
+      "path": "/user/issue-types"
     }
   },
   {
@@ -16461,7 +16918,7 @@
       "additionalProperties": false,
       "properties": {
         "body": {
-          "description": "Title and body: the author, while the issue is unlocked, or a triager. State: the author or a triager. Milestone: a triager. Confidential: the author or a triager may make it so; making it public takes a triager with repo.issues.confidential.read.",
+          "description": "Title and body: the author, while the issue is unlocked, or a triager. State: the author or a triager. Milestone, type and issue field values: a triager. Confidential: the author or a triager may make it so; making it public takes a triager with repo.issues.confidential.read.",
           "properties": {
             "body": {
               "maxLength": 65536,
@@ -16470,9 +16927,35 @@
             "clear_milestone": {
               "type": "boolean"
             },
+            "clear_type": {
+              "type": "boolean"
+            },
             "confidential": {
               "description": "Not on a pull request. Webhooks and emails already sent are not taken back.",
               "type": "boolean"
+            },
+            "issue_field_values": {
+              "description": "Only the fields named change; value null clears one.",
+              "items": {
+                "description": "One field's value to set, or with value null, to clear.",
+                "properties": {
+                  "field": {
+                    "description": "The field's id or name.",
+                    "maxLength": 64,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "value": {
+                    "description": "A string for text (up to 1024 characters) and date (YYYY-MM-DD), a number for number, and an option's name or id for single_select; null clears it."
+                  }
+                },
+                "required": [
+                  "field"
+                ],
+                "type": "object"
+              },
+              "maxItems": 25,
+              "type": "array"
             },
             "milestone": {
               "format": "uuid",
@@ -16490,6 +16973,12 @@
             },
             "title": {
               "maxLength": 256,
+              "minLength": 1,
+              "type": "string"
+            },
+            "type": {
+              "description": "The name of one of the owner's issue types, not archived. Not on a pull request.",
+              "maxLength": 50,
               "minLength": 1,
               "type": "string"
             }
@@ -16778,6 +17267,186 @@
       "id": "updateMilestone",
       "method": "PATCH",
       "path": "/repos/{owner}/{repo}/milestones/{milestone_id}"
+    }
+  },
+  {
+    "name": "update_org_issue_field",
+    "title": "Change an issue field",
+    "description": "Change an issue field. Its kind doesn't change (400). options is the whole list: one left out goes, with its values. 409 when another of the owner's has the name.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "description": "Its kind doesn't change. options, when given, is the whole list: an option left out goes, and its values with it.",
+          "properties": {
+            "description": {
+              "maxLength": 255,
+              "type": "string"
+            },
+            "is_enabled": {
+              "type": "boolean"
+            },
+            "name": {
+              "maxLength": 50,
+              "minLength": 1,
+              "type": "string"
+            },
+            "options": {
+              "items": {
+                "properties": {
+                  "color": {
+                    "description": "One of GitHub's colours for types and options.",
+                    "enum": [
+                      "gray",
+                      "blue",
+                      "green",
+                      "yellow",
+                      "orange",
+                      "red",
+                      "pink",
+                      "purple"
+                    ],
+                    "type": "string"
+                  },
+                  "description": {
+                    "maxLength": 255,
+                    "type": "string"
+                  },
+                  "id": {
+                    "description": "An option the field has, to keep it and its values. Leave out for a new one.",
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "name": {
+                    "maxLength": 50,
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name"
+                ],
+                "type": "object"
+              },
+              "maxItems": 50,
+              "type": "array"
+            },
+            "position": {
+              "type": "integer"
+            },
+            "type_ids": {
+              "items": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "maxItems": 25,
+              "type": "array"
+            }
+          },
+          "type": "object"
+        },
+        "field_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "org": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "body",
+        "field_id",
+        "org"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "field_id": {
+          "in": "path",
+          "name": "field_id"
+        },
+        "org": {
+          "in": "path",
+          "name": "org"
+        }
+      },
+      "id": "updateOrgIssueField",
+      "method": "PATCH",
+      "path": "/orgs/{org}/issue-fields/{field_id}"
+    }
+  },
+  {
+    "name": "update_org_issue_type",
+    "title": "Change an issue type",
+    "description": "Change an issue type. 409 when another of the owner's has the name.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "properties": {
+            "color": {},
+            "description": {
+              "maxLength": 255,
+              "type": "string"
+            },
+            "is_enabled": {
+              "type": "boolean"
+            },
+            "name": {
+              "maxLength": 50,
+              "minLength": 1,
+              "type": "string"
+            },
+            "position": {
+              "type": "integer"
+            }
+          },
+          "type": "object"
+        },
+        "org": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "type_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "body",
+        "org",
+        "type_id"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "org": {
+          "in": "path",
+          "name": "org"
+        },
+        "type_id": {
+          "in": "path",
+          "name": "type_id"
+        }
+      },
+      "id": "updateOrgIssueType",
+      "method": "PATCH",
+      "path": "/orgs/{org}/issue-types/{type_id}"
     }
   },
   {

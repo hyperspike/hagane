@@ -233,6 +233,12 @@ permissions:
   org.runners.write:
     resource: org
     description: See, register and remove the org's Actions runners, which run every repo's jobs.
+  org.issues.types.write:
+    resource: org
+    description: Make, change, archive and delete the org's issue types, which every repo's issues may have. A user holds it for their own.
+  org.issues.fields.write:
+    resource: org
+    description: Make, change, archive and delete the org's issue fields and their options. A user holds it for their own.
   team.members.write:
     resource: team
     description: Add, promote and remove a team's members.
@@ -322,7 +328,7 @@ permissions:
     description: See who you are signed in as.
   user.profile.write:
     resource: self
-    description: Set or remove your avatar.
+    description: Set or remove your avatar, and define your own issue types and issue fields.
   user.notifications.read:
     resource: self
     description: Read your inbox, and your email settings.
@@ -412,6 +418,8 @@ scopes:
     permissions: [org.runners.write]
   org:graph:
     permissions: [org.graph.settings.read, org.graph.settings.write]
+  org:issues:
+    permissions: [org.issues.types.write, org.issues.fields.write]
   actions:read:
     permissions: [repo.actions.read, repo.metadata.read]
   actions:write:
@@ -530,7 +538,7 @@ roles:
                     org.rulesets.read, org.rulesets.write, org.audit.read, org.bots.write, org.agents.write, org.delete,
                     org.profile.write, org.webhooks.read, org.webhooks.write, org.runners.write, org.secrets.write,
                     org.graph.settings.read, org.graph.settings.write, org.email.write, org.imports.read, org.imports.write,
-                    org.ipallowlist.read, org.ipallowlist.write]
+                    org.ipallowlist.read, org.ipallowlist.write, org.issues.types.write, org.issues.fields.write]
   team:
     # A team's maintainers, and the org's owners (org.teams.write) on every
     # team in the org.

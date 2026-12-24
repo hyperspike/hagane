@@ -115,7 +115,7 @@ UpdateMilestone:
 Issue:
   type: object
   required: [id, number, title, body, state, author, labels, assignees, locked, confidential, comments, reactions,
-             created_at, updated_at, viewer_can, sub_issues_summary, issue_dependencies_summary]
+             issue_field_values, created_at, updated_at, viewer_can, sub_issues_summary, issue_dependencies_summary]
   properties:
     id: {type: string, format: uuid}
     number: {type: integer, format: int64, description: 'Per repo, shared with pull requests; never reused.'}
@@ -130,6 +130,8 @@ Issue:
     assignees: {type: array, items: {$ref: '#/PrincipalRef'}}
     imported_assignees: {type: array, items: {$ref: '#/ImportedAccount'}, description: 'Who was assigned on the forge it was imported from.'}
     milestone: {$ref: '#/Milestone'}
+    type: {$ref: 'planning.yaml#/IssueType'}
+    issue_field_values: {type: array, items: {$ref: 'planning.yaml#/IssueFieldValue'}, description: 'Its values of its owner''s issue fields, in the fields'' order.'}
     locked: {type: boolean}
     lock_reason: {$ref: '#/LockReason'}
     confidential: {type: boolean, description: 'Only its author, its assignees and those with repo.issues.confidential.read see it. To the rest it does not exist.'}
@@ -160,7 +162,7 @@ Issue:
       properties:
         edit: {type: boolean, description: Change the title and body.}
         close: {type: boolean, description: Close or reopen it.}
-        triage: {type: boolean, description: 'Labels, assignees, milestone and the lock.'}
+        triage: {type: boolean, description: 'Labels, assignees, milestone, the lock, the type and issue field values.'}
         comment: {type: boolean}
         delete: {type: boolean}
         set_confidential: {type: boolean, description: 'Make it confidential or, when it is, public.'}
@@ -190,10 +192,12 @@ CreateIssue:
     assignees: {type: array, maxItems: 10, items: {type: string, minLength: 1, maxLength: 100}, description: Logins.}
     milestone: {type: string, format: uuid}
     confidential: {type: boolean, description: 'Open it as confidential. Anyone who may open an issue may; a token needs issues:confidential.'}
-    template: {type: string, minLength: 1, maxLength: 255, description: 'The file of an issue template of the default branch (getRepoTemplates): its labels and assignees are set too, whoever opens the issue. Its title and body aren''t: send those. Needs repo.contents.read.'}
+    template: {type: string, minLength: 1, maxLength: 255, description: 'The file of an issue template of the default branch (getRepoTemplates): its labels, assignees and type are set too, whoever opens the issue. Its title and body aren''t: send those. Needs repo.contents.read.'}
+    type: {type: string, minLength: 1, maxLength: 50, description: 'The name of one of the owner''s issue types (listRepoIssueTypes), not archived. Anyone who may open the issue may give it one; it wins over a template''s.'}
+    issue_field_values: {type: array, maxItems: 25, items: {$ref: 'planning.yaml#/SetIssueFieldValue'}, description: 'Values of the owner''s issue fields. Needs repo.issues.triage.'}
 UpdateIssue:
   type: object
-  description: 'Title and body: the author, while the issue is unlocked, or a triager. State: the author or a triager. Milestone: a triager. Confidential: the author or a triager may make it so; making it public takes a triager with repo.issues.confidential.read.'
+  description: 'Title and body: the author, while the issue is unlocked, or a triager. State: the author or a triager. Milestone, type and issue field values: a triager. Confidential: the author or a triager may make it so; making it public takes a triager with repo.issues.confidential.read.'
   properties:
     title: {type: string, minLength: 1, maxLength: 256, x-go-type-skip-optional-pointer: false}
     body: {type: string, maxLength: 65536, x-go-type-skip-optional-pointer: false}
@@ -208,6 +212,9 @@ UpdateIssue:
     milestone: {type: string, format: uuid, x-go-type-skip-optional-pointer: false}
     clear_milestone: {type: boolean, x-go-type-skip-optional-pointer: false}
     confidential: {type: boolean, description: 'Not on a pull request. Webhooks and emails already sent are not taken back.', x-go-type-skip-optional-pointer: false}
+    type: {type: string, minLength: 1, maxLength: 50, description: 'The name of one of the owner''s issue types, not archived. Not on a pull request.', x-go-type-skip-optional-pointer: false}
+    clear_type: {type: boolean, x-go-type-skip-optional-pointer: false}
+    issue_field_values: {type: array, maxItems: 25, items: {$ref: 'planning.yaml#/SetIssueFieldValue'}, description: 'Only the fields named change; value null clears one.', x-go-type-skip-optional-pointer: false}
 LockIssue:
   type: object
   properties:
@@ -283,6 +290,10 @@ TimelineItem:
     merged, and comment_id, review_id or review_comment_id when a comment, a
     submitted review or a line comment did. closed has pull or commit in
     data when a closing keyword (fixes #12) in one of this repo's did it.
+    typed is a type given (type: name, color; from: the type it had,
+    when it had one) and untyped one taken away (type). field_changed
+    is an issue field's value set, changed or cleared: data field (name),
+    data_type, and from and to, each absent when there was or is none.
     On what was imported, assigned and unassigned have imported_assignee,
     and review_requested and review_request_removed imported_reviewer: a
     login on the forge it came from, and no user's here.
@@ -296,7 +307,8 @@ TimelineItem:
              review_requested, review_request_removed, auto_merge_enabled, auto_merge_disabled,
              added_to_merge_queue, removed_from_merge_queue, line_commented, restacked, referenced,
              parent_added, parent_removed, sub_issue_added, sub_issue_removed, blocked_by_added, blocked_by_removed,
-             blocking_added, blocking_removed, related_added, related_removed]
+             blocking_added, blocking_removed, related_added, related_removed,
+             typed, untyped, field_changed]
       x-enum-varnames: [TimelineComment, TimelineClosed, TimelineReopened, TimelineRenamed, TimelineLabeled, TimelineUnlabeled,
                         TimelineAssigned, TimelineUnassigned, TimelineMilestoned, TimelineDemilestoned, TimelineLocked, TimelineUnlocked,
                         TimelineMadeConfidential, TimelineMadePublic, TimelineMerged, TimelineBaseChanged, TimelineHeadUpdated, TimelineConvertedToDraft, TimelineReadyForReview,
@@ -305,7 +317,8 @@ TimelineItem:
                         TimelineAddedToMergeQueue, TimelineRemovedFromMergeQueue, TimelineLineCommented, TimelineRestacked, TimelineReferenced,
                         TimelineParentAdded, TimelineParentRemoved, TimelineSubIssueAdded, TimelineSubIssueRemoved,
                         TimelineBlockedByAdded, TimelineBlockedByRemoved, TimelineBlockingAdded, TimelineBlockingRemoved,
-                        TimelineRelatedAdded, TimelineRelatedRemoved]
+                        TimelineRelatedAdded, TimelineRelatedRemoved,
+                        TimelineTyped, TimelineUntyped, TimelineFieldChanged]
     at: {type: string, format: date-time}
     actor: {$ref: '#/PrincipalRef'}
     comment: {$ref: '#/IssueComment'}
@@ -341,6 +354,7 @@ Event:
         issue.made_public, issue.parent_changed, issue.sub_issues_changed,
         issue.links_changed (blocks), issue.related_changed,
         issue.sub_issues_completed (its last open sub-issue closed),
+        issue.typed, issue.untyped, issue.field_changed,
         issue_comment.created,
         issue_comment.edited, issue_comment.deleted, and likewise for
         pull requests, reviews, pushes and the rest. Changes to a repo are

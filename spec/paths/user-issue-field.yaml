@@ -1,0 +1,39 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/IssueFieldIDParam'}
+patch:
+  operationId: updateUserIssueField
+  summary: Change an issue field
+  description: 'Its kind doesn''t change (400). options is the whole list: one left out goes, with its values. 409 when another of the owner''s has the name.'
+  tags: [planning]
+  x-permission: user.profile.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: issue.field.updated}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/UpdateIssueField'}
+  responses:
+    '200':
+      description: As changed.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/IssueField'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+delete:
+  operationId: deleteUserIssueField
+  summary: Delete an issue field
+  description: Every issue loses its value. Archive it (is_enabled false) to keep them.
+  tags: [planning]
+  x-permission: user.profile.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: issue.field.deleted}
+  responses:
+    '204': {description: Deleted.}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

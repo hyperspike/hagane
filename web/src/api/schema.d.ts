@@ -2248,7 +2248,7 @@ export interface paths {
         put?: never;
         /**
          * Open an issue
-         * @description Labels, assignees and a milestone need repo.issues.triage: without it they are refused (403), not dropped; a template's are set without it. 409 archived on an archived repo.
+         * @description Labels, assignees, a milestone and issue field values need repo.issues.triage: without it they are refused (403), not dropped; a template's are set without it. Anyone who opens an issue may give it a type. 409 archived on an archived repo.
          */
         post: operations["createIssue"];
         delete?: never;
@@ -5183,6 +5183,260 @@ export interface paths {
          * @description Puts the delivery back in the queue, with its retries afresh. The event and its webhook-id are the same.
          */
         post: operations["redeliverOrgWebhookDelivery"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/issue-types": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List the org's issue types
+         * @description In order, archived ones too.
+         */
+        get: operations["listOrgIssueTypes"];
+        put?: never;
+        /**
+         * Make an issue type
+         * @description Needs org.issues.types.write, which the org's owners hold. 409 when the org has one of that name (case-insensitive), or has 25 already.
+         */
+        post: operations["createOrgIssueType"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/issue-types/{type_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                type_id: components["parameters"]["IssueTypeIDParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete an issue type
+         * @description Its issues lose it, and the fields for it are for the rest. Archive it (is_enabled false) to keep it on them.
+         */
+        delete: operations["deleteOrgIssueType"];
+        options?: never;
+        head?: never;
+        /**
+         * Change an issue type
+         * @description 409 when another of the owner's has the name.
+         */
+        patch: operations["updateOrgIssueType"];
+        trace?: never;
+    };
+    "/orgs/{org}/issue-fields": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List the org's issue fields
+         * @description In order, archived ones too.
+         */
+        get: operations["listOrgIssueFields"];
+        put?: never;
+        /**
+         * Make an issue field
+         * @description Needs org.issues.fields.write, which the org's owners hold. 409 when the org has one of that name (case-insensitive), or has 25 already.
+         */
+        post: operations["createOrgIssueField"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/issue-fields/{field_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                field_id: components["parameters"]["IssueFieldIDParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete an issue field
+         * @description Every issue loses its value. Archive it (is_enabled false) to keep them.
+         */
+        delete: operations["deleteOrgIssueField"];
+        options?: never;
+        head?: never;
+        /**
+         * Change an issue field
+         * @description Its kind doesn't change (400). options is the whole list: one left out goes, with its values. 409 when another of the owner's has the name.
+         */
+        patch: operations["updateOrgIssueField"];
+        trace?: never;
+    };
+    "/user/issue-types": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List your own issue types
+         * @description Your own, for your personal repositories, in order, archived ones too. None until you have a personal org (your first repository, or your first issue type).
+         */
+        get: operations["listUserIssueTypes"];
+        put?: never;
+        /**
+         * Make an issue type
+         * @description For your personal repositories: you hold org.issues.types.write in your personal org, which this makes if you have none yet (with the default types and fields). 409 when you have one of that name, or 25 already.
+         */
+        post: operations["createUserIssueType"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/user/issue-types/{type_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                type_id: components["parameters"]["IssueTypeIDParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete an issue type
+         * @description Its issues lose it, and the fields for it are for the rest. Archive it (is_enabled false) to keep it on them.
+         */
+        delete: operations["deleteUserIssueType"];
+        options?: never;
+        head?: never;
+        /**
+         * Change an issue type
+         * @description 409 when another of the owner's has the name.
+         */
+        patch: operations["updateUserIssueType"];
+        trace?: never;
+    };
+    "/user/issue-fields": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List your own issue fields
+         * @description Your own, for your personal repositories, in order, archived ones too. None until you have a personal org (your first repository, or your first issue field).
+         */
+        get: operations["listUserIssueFields"];
+        put?: never;
+        /**
+         * Make an issue field
+         * @description For your personal repositories: you hold org.issues.fields.write in your personal org, which this makes if you have none yet (with the default types and fields). 409 when you have one of that name, or 25 already.
+         */
+        post: operations["createUserIssueField"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/user/issue-fields/{field_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                field_id: components["parameters"]["IssueFieldIDParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete an issue field
+         * @description Every issue loses its value. Archive it (is_enabled false) to keep them.
+         */
+        delete: operations["deleteUserIssueField"];
+        options?: never;
+        head?: never;
+        /**
+         * Change an issue field
+         * @description Its kind doesn't change (400). options is the whole list: one left out goes, with its values. 409 when another of the owner's has the name.
+         */
+        patch: operations["updateUserIssueField"];
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/issue-types": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List the issue types the repo's issues may have
+         * @description Its owner's, an org's or a user's, in order, archived ones too.
+         */
+        get: operations["listRepoIssueTypes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/issue-fields": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List the issue fields the repo's issues may have
+         * @description Its owner's, an org's or a user's, in order, archived ones too.
+         */
+        get: operations["listRepoIssueFields"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -9960,6 +10214,124 @@ export interface components {
             clear_due_on?: boolean;
             state?: components["schemas"]["IssueState"];
         };
+        /**
+         * @description One of GitHub's colours for types and options.
+         * @enum {string}
+         */
+        IssueTypeColor: "gray" | "blue" | "green" | "yellow" | "orange" | "red" | "pink" | "purple";
+        /** @description A type an issue of the owner's repos may have: one at most. An owner has at most 25. */
+        IssueType: {
+            /** Format: uuid */
+            id: string;
+            /** @example Bug */
+            name: string;
+            description: string;
+            color: components["schemas"]["IssueTypeColor"];
+            /** @description False once archived: offered to no new issue, kept on the ones that have it. */
+            is_enabled: boolean;
+            /** @description Where it is listed; lower first. */
+            position: number;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        IssueTypeList: {
+            items: components["schemas"]["IssueType"][];
+        };
+        CreateIssueType: {
+            name: string;
+            description?: string;
+            color?: components["schemas"]["IssueTypeColor"];
+            is_enabled?: boolean;
+            position?: number;
+        };
+        UpdateIssueType: {
+            name?: string;
+            description?: string;
+            color?: components["schemas"]["IssueTypeColor"];
+            is_enabled?: boolean;
+            position?: number;
+        };
+        /** @enum {string} */
+        IssueFieldKind: "text" | "number" | "date" | "single_select";
+        IssueFieldOption: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            color: components["schemas"]["IssueTypeColor"];
+            description: string;
+        };
+        IssueFieldOptionInput: {
+            /**
+             * Format: uuid
+             * @description An option the field has, to keep it and its values. Leave out for a new one.
+             */
+            id?: string;
+            name: string;
+            color?: components["schemas"]["IssueTypeColor"];
+            description?: string;
+        };
+        /** @description A value an issue of the owner's repos may have, wherever it is shown. An owner has at most 25. */
+        IssueField: {
+            /** Format: uuid */
+            id: string;
+            /** @example Priority */
+            name: string;
+            description: string;
+            data_type: components["schemas"]["IssueFieldKind"];
+            /** @description A single_select's, in order; empty for the rest. */
+            options: components["schemas"]["IssueFieldOption"][];
+            /** @description The types it is for; empty means every type. */
+            type_ids: string[];
+            /** @description False once archived: no new values, and the ones issues have are kept. */
+            is_enabled: boolean;
+            position: number;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        IssueFieldList: {
+            items: components["schemas"]["IssueField"][];
+        };
+        CreateIssueField: {
+            name: string;
+            description?: string;
+            data_type: components["schemas"]["IssueFieldKind"];
+            /** @description A single_select's, at least one; no other kind has any. */
+            options?: components["schemas"]["IssueFieldOptionInput"][];
+            type_ids?: string[];
+            is_enabled?: boolean;
+            position?: number;
+        };
+        /** @description Its kind doesn't change. options, when given, is the whole list: an option left out goes, and its values with it. */
+        UpdateIssueField: {
+            name?: string;
+            description?: string;
+            options?: components["schemas"]["IssueFieldOptionInput"][];
+            type_ids?: string[];
+            is_enabled?: boolean;
+            position?: number;
+        };
+        /** @description An issue's value of a field, as on GitHub: value is a string for text, date (YYYY-MM-DD) and single_select (the option's name), and a number for number. */
+        IssueFieldValue: {
+            /** Format: uuid */
+            issue_field_id: string;
+            /** @description The field's name. */
+            name: string;
+            data_type: components["schemas"]["IssueFieldKind"];
+            /** @description A string, or a number for a number field. */
+            value: unknown;
+            single_select_option?: components["schemas"]["IssueFieldOption"];
+        };
+        /** @description One field's value to set, or with value null, to clear. */
+        SetIssueFieldValue: {
+            /** @description The field's id or name. */
+            field: string;
+            /** @description A string for text (up to 1024 characters) and date (YYYY-MM-DD), a number for number, and an option's name or id for single_select; null clears it. */
+            value?: unknown;
+        };
         Issue: {
             /** Format: uuid */
             id: string;
@@ -9983,6 +10355,9 @@ export interface components {
             /** @description Who was assigned on the forge it was imported from. */
             imported_assignees?: components["schemas"]["ImportedAccount"][];
             milestone?: components["schemas"]["Milestone"];
+            type?: components["schemas"]["IssueType"];
+            /** @description Its values of its owner's issue fields, in the fields' order. */
+            issue_field_values: components["schemas"]["IssueFieldValue"][];
             locked: boolean;
             lock_reason?: components["schemas"]["LockReason"];
             /** @description Only its author, its assignees and those with repo.issues.confidential.read see it. To the rest it does not exist. */
@@ -10013,7 +10388,7 @@ export interface components {
                 edit: boolean;
                 /** @description Close or reopen it. */
                 close: boolean;
-                /** @description Labels, assignees, milestone and the lock. */
+                /** @description Labels, assignees, milestone, the lock, the type and issue field values. */
                 triage: boolean;
                 comment: boolean;
                 delete: boolean;
@@ -10221,6 +10596,8 @@ export interface components {
             labels: string[];
             /** @description Logins; those who can't read the repo are left out of the issue, and of a confidential one those who can't read them. */
             assignees: string[];
+            /** @description An issue type's name, from the front matter's type:. Left off the issue when the owner has no such type, or it is archived. */
+            type?: string;
             /** @description What the body starts as. */
             body?: string;
             fields?: components["schemas"]["TemplateField"][];
@@ -10395,10 +10772,14 @@ export interface components {
             milestone?: string;
             /** @description Open it as confidential. Anyone who may open an issue may; a token needs issues:confidential. */
             confidential?: boolean;
-            /** @description The file of an issue template of the default branch (getRepoTemplates): its labels and assignees are set too, whoever opens the issue. Its title and body aren't: send those. Needs repo.contents.read. */
+            /** @description The file of an issue template of the default branch (getRepoTemplates): its labels, assignees and type are set too, whoever opens the issue. Its title and body aren't: send those. Needs repo.contents.read. */
             template?: string;
+            /** @description The name of one of the owner's issue types (listRepoIssueTypes), not archived. Anyone who may open the issue may give it one; it wins over a template's. */
+            type?: string;
+            /** @description Values of the owner's issue fields. Needs repo.issues.triage. */
+            issue_field_values?: components["schemas"]["SetIssueFieldValue"][];
         };
-        /** @description Title and body: the author, while the issue is unlocked, or a triager. State: the author or a triager. Milestone: a triager. Confidential: the author or a triager may make it so; making it public takes a triager with repo.issues.confidential.read. */
+        /** @description Title and body: the author, while the issue is unlocked, or a triager. State: the author or a triager. Milestone, type and issue field values: a triager. Confidential: the author or a triager may make it so; making it public takes a triager with repo.issues.confidential.read. */
         UpdateIssue: {
             title?: string;
             body?: string;
@@ -10413,6 +10794,11 @@ export interface components {
             clear_milestone?: boolean;
             /** @description Not on a pull request. Webhooks and emails already sent are not taken back. */
             confidential?: boolean;
+            /** @description The name of one of the owner's issue types, not archived. Not on a pull request. */
+            type?: string;
+            clear_type?: boolean;
+            /** @description Only the fields named change; value null clears one. */
+            issue_field_values?: components["schemas"]["SetIssueFieldValue"][];
         };
         LockIssue: {
             reason?: components["schemas"]["LockReason"];
@@ -10478,6 +10864,10 @@ export interface components {
          *     merged, and comment_id, review_id or review_comment_id when a comment, a
          *     submitted review or a line comment did. closed has pull or commit in
          *     data when a closing keyword (fixes #12) in one of this repo's did it.
+         *     typed is a type given (type: name, color; from: the type it had,
+         *     when it had one) and untyped one taken away (type). field_changed
+         *     is an issue field's value set, changed or cleared: data field (name),
+         *     data_type, and from and to, each absent when there was or is none.
          *     On what was imported, assigned and unassigned have imported_assignee,
          *     and review_requested and review_request_removed imported_reviewer: a
          *     login on the forge it came from, and no user's here.
@@ -10486,7 +10876,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
-            kind: "comment" | "closed" | "reopened" | "renamed" | "labeled" | "unlabeled" | "assigned" | "unassigned" | "milestoned" | "demilestoned" | "locked" | "unlocked" | "made_confidential" | "made_public" | "merged" | "base_changed" | "head_updated" | "converted_to_draft" | "ready_for_review" | "reviewed" | "review_dismissed" | "review_requested" | "review_request_removed" | "auto_merge_enabled" | "auto_merge_disabled" | "added_to_merge_queue" | "removed_from_merge_queue" | "line_commented" | "restacked" | "referenced" | "parent_added" | "parent_removed" | "sub_issue_added" | "sub_issue_removed" | "blocked_by_added" | "blocked_by_removed" | "blocking_added" | "blocking_removed" | "related_added" | "related_removed";
+            kind: "comment" | "closed" | "reopened" | "renamed" | "labeled" | "unlabeled" | "assigned" | "unassigned" | "milestoned" | "demilestoned" | "locked" | "unlocked" | "made_confidential" | "made_public" | "merged" | "base_changed" | "head_updated" | "converted_to_draft" | "ready_for_review" | "reviewed" | "review_dismissed" | "review_requested" | "review_request_removed" | "auto_merge_enabled" | "auto_merge_disabled" | "added_to_merge_queue" | "removed_from_merge_queue" | "line_commented" | "restacked" | "referenced" | "parent_added" | "parent_removed" | "sub_issue_added" | "sub_issue_removed" | "blocked_by_added" | "blocked_by_removed" | "blocking_added" | "blocking_removed" | "related_added" | "related_removed" | "typed" | "untyped" | "field_changed";
             /** Format: date-time */
             at: string;
             actor?: components["schemas"]["PrincipalRef"];
@@ -10519,6 +10909,7 @@ export interface components {
              *     issue.made_public, issue.parent_changed, issue.sub_issues_changed,
              *     issue.links_changed (blocks), issue.related_changed,
              *     issue.sub_issues_completed (its last open sub-issue closed),
+             *     issue.typed, issue.untyped, issue.field_changed,
              *     issue_comment.created,
              *     issue_comment.edited, issue_comment.deleted, and likewise for
              *     pull requests, reviews, pushes and the rest. Changes to a repo are
@@ -14204,6 +14595,19 @@ export interface components {
         LinkedIssueIDParam: string;
         LabelIDParam: string;
         MilestoneIDParam: string;
+        IssueTypeIDParam: string;
+        IssueFieldIDParam: string;
+        /** @description A type's name, none (no type) or any. */
+        IssueTypeFilterParam: string;
+        /**
+         * @description A field's name and what its value must be, as name:value; each
+         *     given must hold. A number or date takes >, >=, <, <= or a range
+         *     (2..5); a select takes an option's name; text is matched whole,
+         *     ignoring case.
+         */
+        IssueFieldFilterParam: string[];
+        /** @description With sort=field, the field's name. Issues without a value come last. */
+        IssueSortFieldParam: string;
         ReactionContentParam: components["schemas"]["ReactionContent"];
         IssueStateFilterParam: "open" | "closed" | "all";
         /** @description Comma-separated label names, all of which must be on the issue. */
@@ -14220,8 +14624,8 @@ export interface components {
         IssueConfidentialFilterParam: boolean;
         /** @description Words that must be in the title or body. */
         IssueQueryParam: string;
-        /** @description created and updated sort by time, comments by the number of comments. A text query sorts by relevance unless sort is given. */
-        IssueSortParam: "created" | "updated" | "comments";
+        /** @description created and updated sort by time, comments by the number of comments, field by sort_field's value. A text query sorts by relevance unless sort is given. */
+        IssueSortParam: "created" | "updated" | "comments" | "field";
         DirectionParam: "asc" | "desc";
         MilestoneStateFilterParam: "open" | "closed" | "all";
         /** @description The seq of the last event you handled; 0 from the start. */
@@ -18658,10 +19062,21 @@ export interface operations {
                 author?: components["parameters"]["IssueAuthorFilterParam"];
                 /** @description Only confidential issues (true), or only the others (false). */
                 confidential?: components["parameters"]["IssueConfidentialFilterParam"];
+                /** @description A type's name, none (no type) or any. */
+                type?: components["parameters"]["IssueTypeFilterParam"];
+                /**
+                 * @description A field's name and what its value must be, as name:value; each
+                 *     given must hold. A number or date takes >, >=, <, <= or a range
+                 *     (2..5); a select takes an option's name; text is matched whole,
+                 *     ignoring case.
+                 */
+                field?: components["parameters"]["IssueFieldFilterParam"];
                 /** @description Words that must be in the title or body. */
                 q?: components["parameters"]["IssueQueryParam"];
-                /** @description created and updated sort by time, comments by the number of comments. A text query sorts by relevance unless sort is given. */
+                /** @description created and updated sort by time, comments by the number of comments, field by sort_field's value. A text query sorts by relevance unless sort is given. */
                 sort?: components["parameters"]["IssueSortParam"];
+                /** @description With sort=field, the field's name. Issues without a value come last. */
+                sort_field?: components["parameters"]["IssueSortFieldParam"];
                 direction?: components["parameters"]["DirectionParam"];
                 /** @description Also say how many match in all, as `total_count`. */
                 count?: components["parameters"]["CountParam"];
@@ -23233,6 +23648,478 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WebhookDelivery"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listOrgIssueTypes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The issue types. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueTypeList"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    createOrgIssueType: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateIssueType"];
+            };
+        };
+        responses: {
+            /** @description Made. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueType"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    deleteOrgIssueType: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                type_id: components["parameters"]["IssueTypeIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    updateOrgIssueType: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                type_id: components["parameters"]["IssueTypeIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateIssueType"];
+            };
+        };
+        responses: {
+            /** @description As changed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueType"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listOrgIssueFields: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The issue fields. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueFieldList"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    createOrgIssueField: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateIssueField"];
+            };
+        };
+        responses: {
+            /** @description Made. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueField"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    deleteOrgIssueField: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                field_id: components["parameters"]["IssueFieldIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    updateOrgIssueField: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                field_id: components["parameters"]["IssueFieldIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateIssueField"];
+            };
+        };
+        responses: {
+            /** @description As changed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueField"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listUserIssueTypes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The issue types. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueTypeList"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    createUserIssueType: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateIssueType"];
+            };
+        };
+        responses: {
+            /** @description Made. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueType"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    deleteUserIssueType: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                type_id: components["parameters"]["IssueTypeIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    updateUserIssueType: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                type_id: components["parameters"]["IssueTypeIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateIssueType"];
+            };
+        };
+        responses: {
+            /** @description As changed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueType"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listUserIssueFields: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The issue fields. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueFieldList"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    createUserIssueField: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateIssueField"];
+            };
+        };
+        responses: {
+            /** @description Made. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueField"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    deleteUserIssueField: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                field_id: components["parameters"]["IssueFieldIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    updateUserIssueField: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                field_id: components["parameters"]["IssueFieldIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateIssueField"];
+            };
+        };
+        responses: {
+            /** @description As changed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueField"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listRepoIssueTypes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The issue types. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueTypeList"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listRepoIssueFields: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The issue fields. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueFieldList"];
                 };
             };
             404: components["responses"]["NotFoundResponse"];

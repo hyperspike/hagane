@@ -622,6 +622,7 @@ type Issue struct {
 	ImportAuthorID *uuid.UUID
 	ImportClosedBy *uuid.UUID
 	ImportedAt     *time.Time
+	TypeID         *uuid.UUID
 	ParentID       *uuid.UUID
 	SubIssueRank   *float64
 }
@@ -658,6 +659,31 @@ type IssueEvent struct {
 	At            time.Time
 	Pos           int64
 	ImportActorID *uuid.UUID
+}
+
+type IssueField struct {
+	ID          uuid.UUID
+	OrgID       uuid.UUID
+	Name        string
+	Description string
+	Kind        string
+	Options     []byte
+	TypeIds     []uuid.UUID
+	Position    int32
+	ArchivedAt  *time.Time
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+}
+
+type IssueFieldValue struct {
+	IssueID     uuid.UUID
+	FieldID     uuid.UUID
+	RepoID      uuid.UUID
+	TextValue   *string
+	NumberValue *float64
+	DateValue   pgtype.Date
+	OptionID    *uuid.UUID
+	UpdatedAt   time.Time
 }
 
 type IssueLabel struct {
@@ -697,6 +723,18 @@ type IssueSubscription struct {
 	IssueID     uuid.UUID
 	Level       string
 	At          time.Time
+}
+
+type IssueType struct {
+	ID          uuid.UUID
+	OrgID       uuid.UUID
+	Name        string
+	Description string
+	Color       string
+	Position    int32
+	ArchivedAt  *time.Time
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
 }
 
 type JobLogLine struct {

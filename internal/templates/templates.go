@@ -60,8 +60,10 @@ func IsIssue(name string) bool {
 type Issue struct {
 	Name, About, Title string
 	Labels, Assignees  []string
-	Body               string
-	Fields             []Field
+	// Type is an issue type's name, as GitHub's type: (planning, PL2).
+	Type   string
+	Body   string
+	Fields []Field
 }
 
 // Field is one element of a form.
@@ -120,10 +122,12 @@ type meta struct {
 	Title       string `yaml:"title"`
 	Labels      names  `yaml:"labels"`
 	Assignees   names  `yaml:"assignees"`
+	Type        string `yaml:"type"`
 }
 
 func (m meta) issue(file string) (Issue, error) {
-	i := Issue{Name: strings.TrimSpace(m.Name), About: strings.TrimSpace(m.About), Title: m.Title, Labels: m.Labels, Assignees: m.Assignees}
+	i := Issue{Name: strings.TrimSpace(m.Name), About: strings.TrimSpace(m.About), Title: m.Title, Labels: m.Labels, Assignees: m.Assignees,
+		Type: strings.TrimSpace(m.Type)}
 	if i.About == "" {
 		i.About = strings.TrimSpace(m.Description)
 	}

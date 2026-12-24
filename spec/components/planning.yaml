@@ -1,0 +1,120 @@
+IssueTypeColor:
+  type: string
+  description: One of GitHub's colours for types and options.
+  enum: [gray, blue, green, yellow, orange, red, pink, purple]
+  x-enum-varnames: [ColorGray, ColorBlue, ColorGreen, ColorYellow, ColorOrange, ColorRed, ColorPink, ColorPurple]
+IssueType:
+  type: object
+  description: 'A type an issue of the owner''s repos may have: one at most. An owner has at most 25.'
+  required: [id, name, description, color, is_enabled, position, created_at, updated_at]
+  properties:
+    id: {type: string, format: uuid}
+    name: {type: string, example: Bug}
+    description: {type: string}
+    color: {$ref: '#/IssueTypeColor'}
+    is_enabled: {type: boolean, description: 'False once archived: offered to no new issue, kept on the ones that have it.'}
+    position: {type: integer, description: Where it is listed; lower first.}
+    created_at: {type: string, format: date-time}
+    updated_at: {type: string, format: date-time}
+IssueTypeList:
+  type: object
+  required: [items]
+  properties:
+    items: {type: array, items: {$ref: '#/IssueType'}}
+CreateIssueType:
+  type: object
+  required: [name]
+  properties:
+    name: {type: string, minLength: 1, maxLength: 50}
+    description: {type: string, maxLength: 255}
+    color: {$ref: '#/IssueTypeColor'}
+    is_enabled: {type: boolean, x-go-type-skip-optional-pointer: false}
+    position: {type: integer, x-go-type-skip-optional-pointer: false}
+UpdateIssueType:
+  type: object
+  properties:
+    name: {type: string, minLength: 1, maxLength: 50, x-go-type-skip-optional-pointer: false}
+    description: {type: string, maxLength: 255, x-go-type-skip-optional-pointer: false}
+    color:
+      allOf: [{$ref: '#/IssueTypeColor'}]
+      x-go-type-skip-optional-pointer: false
+    is_enabled: {type: boolean, x-go-type-skip-optional-pointer: false}
+    position: {type: integer, x-go-type-skip-optional-pointer: false}
+IssueFieldKind:
+  type: string
+  enum: [text, number, date, single_select]
+  x-enum-varnames: [FieldText, FieldNumber, FieldDate, FieldSingleSelect]
+IssueFieldOption:
+  type: object
+  required: [id, name, color, description]
+  properties:
+    id: {type: string, format: uuid}
+    name: {type: string}
+    color: {$ref: '#/IssueTypeColor'}
+    description: {type: string}
+IssueFieldOptionInput:
+  type: object
+  required: [name]
+  properties:
+    id: {type: string, format: uuid, description: 'An option the field has, to keep it and its values. Leave out for a new one.'}
+    name: {type: string, minLength: 1, maxLength: 50}
+    color: {$ref: '#/IssueTypeColor'}
+    description: {type: string, maxLength: 255}
+IssueField:
+  type: object
+  description: 'A value an issue of the owner''s repos may have, wherever it is shown. An owner has at most 25.'
+  required: [id, name, description, data_type, options, type_ids, is_enabled, position, created_at, updated_at]
+  properties:
+    id: {type: string, format: uuid}
+    name: {type: string, example: Priority}
+    description: {type: string}
+    data_type: {$ref: '#/IssueFieldKind'}
+    options: {type: array, items: {$ref: '#/IssueFieldOption'}, description: 'A single_select''s, in order; empty for the rest.'}
+    type_ids: {type: array, items: {type: string, format: uuid}, description: 'The types it is for; empty means every type.'}
+    is_enabled: {type: boolean, description: 'False once archived: no new values, and the ones issues have are kept.'}
+    position: {type: integer}
+    created_at: {type: string, format: date-time}
+    updated_at: {type: string, format: date-time}
+IssueFieldList:
+  type: object
+  required: [items]
+  properties:
+    items: {type: array, items: {$ref: '#/IssueField'}}
+CreateIssueField:
+  type: object
+  required: [name, data_type]
+  properties:
+    name: {type: string, minLength: 1, maxLength: 50}
+    description: {type: string, maxLength: 255}
+    data_type: {$ref: '#/IssueFieldKind'}
+    options: {type: array, maxItems: 50, items: {$ref: '#/IssueFieldOptionInput'}, description: 'A single_select''s, at least one; no other kind has any.'}
+    type_ids: {type: array, maxItems: 25, items: {type: string, format: uuid}}
+    is_enabled: {type: boolean, x-go-type-skip-optional-pointer: false}
+    position: {type: integer, x-go-type-skip-optional-pointer: false}
+UpdateIssueField:
+  type: object
+  description: 'Its kind doesn''t change. options, when given, is the whole list: an option left out goes, and its values with it.'
+  properties:
+    name: {type: string, minLength: 1, maxLength: 50, x-go-type-skip-optional-pointer: false}
+    description: {type: string, maxLength: 255, x-go-type-skip-optional-pointer: false}
+    options: {type: array, maxItems: 50, items: {$ref: '#/IssueFieldOptionInput'}, x-go-type-skip-optional-pointer: false}
+    type_ids: {type: array, maxItems: 25, items: {type: string, format: uuid}, x-go-type-skip-optional-pointer: false}
+    is_enabled: {type: boolean, x-go-type-skip-optional-pointer: false}
+    position: {type: integer, x-go-type-skip-optional-pointer: false}
+IssueFieldValue:
+  type: object
+  description: 'An issue''s value of a field, as on GitHub: value is a string for text, date (YYYY-MM-DD) and single_select (the option''s name), and a number for number.'
+  required: [issue_field_id, name, data_type, value]
+  properties:
+    issue_field_id: {type: string, format: uuid}
+    name: {type: string, description: The field's name.}
+    data_type: {$ref: '#/IssueFieldKind'}
+    value: {description: 'A string, or a number for a number field.'}
+    single_select_option: {$ref: '#/IssueFieldOption'}
+SetIssueFieldValue:
+  type: object
+  description: 'One field''s value to set, or with value null, to clear.'
+  required: [field]
+  properties:
+    field: {type: string, minLength: 1, maxLength: 64, description: 'The field''s id or name.'}
+    value: {description: 'A string for text (up to 1024 characters) and date (YYYY-MM-DD), a number for number, and an option''s name or id for single_select; null clears it.'}

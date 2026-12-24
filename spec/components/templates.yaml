@@ -20,6 +20,7 @@ IssueTemplate:
     title: {type: string, description: What the title starts with.}
     labels: {type: array, items: {type: string}, description: 'Label names; those the repo lacks are left out of the issue.'}
     assignees: {type: array, items: {type: string}, description: 'Logins; those who can''t read the repo are left out of the issue, and of a confidential one those who can''t read them.'}
+    type: {type: string, description: 'An issue type''s name, from the front matter''s type:. Left off the issue when the owner has no such type, or it is archived.'}
     body: {type: string, description: What the body starts as.}
     fields: {type: array, items: {$ref: '#/TemplateField'}}
     error: {type: string, description: 'Why it can''t be used: the file is broken.'}

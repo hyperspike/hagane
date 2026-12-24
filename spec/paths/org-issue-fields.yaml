@@ -1,0 +1,42 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OrgParam'}
+get:
+  operationId: listOrgIssueFields
+  summary: 'List the org''s issue fields'
+  description: In order, archived ones too.
+  tags: [planning]
+  x-permission: org.read
+  x-surface: both
+  x-agent: allow
+  responses:
+    '200':
+      description: The issue fields.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/IssueFieldList'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+post:
+  operationId: createOrgIssueField
+  summary: Make an issue field
+  description: 'Needs org.issues.fields.write, which the org''s owners hold. 409 when the org has one of that name (case-insensitive), or has 25 already.'
+  tags: [planning]
+  x-permission: org.issues.fields.write
+  x-surface: both
+  x-agent: allow
+  x-audit: {event: issue.field.created}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/CreateIssueField'}
+  responses:
+    '201':
+      description: Made.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/IssueField'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

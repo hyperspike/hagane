@@ -22,6 +22,11 @@ type indexSearch struct {
 }
 
 func (x indexSearch) Issues(ctx context.Context, sq search.Issues, p search.Page) (search.Hits, error) {
+	// The index knows no types or fields: Postgres answers those.
+	sq, err := narrowPlanning(ctx, sq)
+	if err != nil {
+		return search.Hits{}, err
+	}
 	// Whether a link counts depends on who asks, which the index doesn't
 	// know: Postgres answers those.
 	if sq.Only != nil || sq.Relational() {
@@ -36,7 +41,6 @@ func (x indexSearch) Issues(ctx context.Context, sq search.Issues, p search.Page
 	if p := principalFrom(ctx); p != nil {
 		iq.Viewer = uuidPtr(p.ID)
 	}
-	var err error
 	if len(sq.Authors) > 0 {
 		if iq.Author, err = login(ctx, sq.Authors[0]); err != nil {
 			return search.Hits{}, err

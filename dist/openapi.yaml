@@ -120,6 +120,8 @@ tags:
     description: A repo's labels
   - name: milestones
     description: A repo's milestones
+  - name: planning
+    description: Issue types and issue fields, an org's or a user's
   - name: events
     description: The event outbox
   - name: imports
@@ -4749,8 +4751,11 @@ paths:
         - $ref: '#/components/parameters/IssueAssigneeFilterParam'
         - $ref: '#/components/parameters/IssueAuthorFilterParam'
         - $ref: '#/components/parameters/IssueConfidentialFilterParam'
+        - $ref: '#/components/parameters/IssueTypeFilterParam'
+        - $ref: '#/components/parameters/IssueFieldFilterParam'
         - $ref: '#/components/parameters/IssueQueryParam'
         - $ref: '#/components/parameters/IssueSortParam'
+        - $ref: '#/components/parameters/IssueSortFieldParam'
         - $ref: '#/components/parameters/DirectionParam'
         - $ref: '#/components/parameters/CountParam'
         - $ref: '#/components/parameters/CursorParam'
@@ -4770,7 +4775,7 @@ paths:
       operationId: createIssue
       summary: Open an issue
       description: |
-        Labels, assignees and a milestone need repo.issues.triage: without it they are refused (403), not dropped; a template's are set without it. 409 archived on an archived repo.
+        Labels, assignees, a milestone and issue field values need repo.issues.triage: without it they are refused (403), not dropped; a template's are set without it. Anyone who opens an issue may give it a type. 409 archived on an archived repo.
       tags:
         - issues
       x-permission: repo.issues.create
@@ -9328,6 +9333,484 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/WebhookDelivery'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/issue-types:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+    get:
+      operationId: listOrgIssueTypes
+      summary: List the org's issue types
+      description: In order, archived ones too.
+      tags:
+        - planning
+      x-permission: org.read
+      x-surface: both
+      x-agent: allow
+      responses:
+        '200':
+          description: The issue types.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IssueTypeList'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    post:
+      operationId: createOrgIssueType
+      summary: Make an issue type
+      description: Needs org.issues.types.write, which the org's owners hold. 409 when the org has one of that name (case-insensitive), or has 25 already.
+      tags:
+        - planning
+      x-permission: org.issues.types.write
+      x-surface: both
+      x-agent: allow
+      x-audit:
+        event: issue.type.created
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateIssueType'
+      responses:
+        '201':
+          description: Made.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IssueType'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/issue-types/{type_id}:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+      - $ref: '#/components/parameters/IssueTypeIDParam'
+    patch:
+      operationId: updateOrgIssueType
+      summary: Change an issue type
+      description: 409 when another of the owner's has the name.
+      tags:
+        - planning
+      x-permission: org.issues.types.write
+      x-surface: both
+      x-agent: allow
+      x-audit:
+        event: issue.type.updated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateIssueType'
+      responses:
+        '200':
+          description: As changed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IssueType'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    delete:
+      operationId: deleteOrgIssueType
+      summary: Delete an issue type
+      description: Its issues lose it, and the fields for it are for the rest. Archive it (is_enabled false) to keep it on them.
+      tags:
+        - planning
+      x-permission: org.issues.types.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: issue.type.deleted
+      responses:
+        '204':
+          description: Deleted.
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/issue-fields:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+    get:
+      operationId: listOrgIssueFields
+      summary: List the org's issue fields
+      description: In order, archived ones too.
+      tags:
+        - planning
+      x-permission: org.read
+      x-surface: both
+      x-agent: allow
+      responses:
+        '200':
+          description: The issue fields.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IssueFieldList'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    post:
+      operationId: createOrgIssueField
+      summary: Make an issue field
+      description: Needs org.issues.fields.write, which the org's owners hold. 409 when the org has one of that name (case-insensitive), or has 25 already.
+      tags:
+        - planning
+      x-permission: org.issues.fields.write
+      x-surface: both
+      x-agent: allow
+      x-audit:
+        event: issue.field.created
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateIssueField'
+      responses:
+        '201':
+          description: Made.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IssueField'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/issue-fields/{field_id}:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+      - $ref: '#/components/parameters/IssueFieldIDParam'
+    patch:
+      operationId: updateOrgIssueField
+      summary: Change an issue field
+      description: 'Its kind doesn''t change (400). options is the whole list: one left out goes, with its values. 409 when another of the owner''s has the name.'
+      tags:
+        - planning
+      x-permission: org.issues.fields.write
+      x-surface: both
+      x-agent: allow
+      x-audit:
+        event: issue.field.updated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateIssueField'
+      responses:
+        '200':
+          description: As changed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IssueField'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    delete:
+      operationId: deleteOrgIssueField
+      summary: Delete an issue field
+      description: Every issue loses its value. Archive it (is_enabled false) to keep them.
+      tags:
+        - planning
+      x-permission: org.issues.fields.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: issue.field.deleted
+      responses:
+        '204':
+          description: Deleted.
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /user/issue-types:
+    get:
+      operationId: listUserIssueTypes
+      summary: List your own issue types
+      description: Your own, for your personal repositories, in order, archived ones too. None until you have a personal org (your first repository, or your first issue type).
+      tags:
+        - planning
+      x-permission: user.read
+      x-surface: both
+      x-agent: allow
+      responses:
+        '200':
+          description: The issue types.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IssueTypeList'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    post:
+      operationId: createUserIssueType
+      summary: Make an issue type
+      description: 'For your personal repositories: you hold org.issues.types.write in your personal org, which this makes if you have none yet (with the default types and fields). 409 when you have one of that name, or 25 already.'
+      tags:
+        - planning
+      x-permission: user.profile.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: issue.type.created
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateIssueType'
+      responses:
+        '201':
+          description: Made.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IssueType'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /user/issue-types/{type_id}:
+    parameters:
+      - $ref: '#/components/parameters/IssueTypeIDParam'
+    patch:
+      operationId: updateUserIssueType
+      summary: Change an issue type
+      description: 409 when another of the owner's has the name.
+      tags:
+        - planning
+      x-permission: user.profile.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: issue.type.updated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateIssueType'
+      responses:
+        '200':
+          description: As changed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IssueType'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    delete:
+      operationId: deleteUserIssueType
+      summary: Delete an issue type
+      description: Its issues lose it, and the fields for it are for the rest. Archive it (is_enabled false) to keep it on them.
+      tags:
+        - planning
+      x-permission: user.profile.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: issue.type.deleted
+      responses:
+        '204':
+          description: Deleted.
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /user/issue-fields:
+    get:
+      operationId: listUserIssueFields
+      summary: List your own issue fields
+      description: Your own, for your personal repositories, in order, archived ones too. None until you have a personal org (your first repository, or your first issue field).
+      tags:
+        - planning
+      x-permission: user.read
+      x-surface: both
+      x-agent: allow
+      responses:
+        '200':
+          description: The issue fields.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IssueFieldList'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    post:
+      operationId: createUserIssueField
+      summary: Make an issue field
+      description: 'For your personal repositories: you hold org.issues.fields.write in your personal org, which this makes if you have none yet (with the default types and fields). 409 when you have one of that name, or 25 already.'
+      tags:
+        - planning
+      x-permission: user.profile.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: issue.field.created
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateIssueField'
+      responses:
+        '201':
+          description: Made.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IssueField'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /user/issue-fields/{field_id}:
+    parameters:
+      - $ref: '#/components/parameters/IssueFieldIDParam'
+    patch:
+      operationId: updateUserIssueField
+      summary: Change an issue field
+      description: 'Its kind doesn''t change (400). options is the whole list: one left out goes, with its values. 409 when another of the owner''s has the name.'
+      tags:
+        - planning
+      x-permission: user.profile.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: issue.field.updated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateIssueField'
+      responses:
+        '200':
+          description: As changed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IssueField'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    delete:
+      operationId: deleteUserIssueField
+      summary: Delete an issue field
+      description: Every issue loses its value. Archive it (is_enabled false) to keep them.
+      tags:
+        - planning
+      x-permission: user.profile.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: issue.field.deleted
+      responses:
+        '204':
+          description: Deleted.
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/issue-types:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+    get:
+      operationId: listRepoIssueTypes
+      summary: List the issue types the repo's issues may have
+      description: Its owner's, an org's or a user's, in order, archived ones too.
+      tags:
+        - planning
+      x-permission: repo.issues.read
+      x-surface: both
+      x-agent: allow
+      responses:
+        '200':
+          description: The issue types.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IssueTypeList'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/issue-fields:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+    get:
+      operationId: listRepoIssueFields
+      summary: List the issue fields the repo's issues may have
+      description: Its owner's, an org's or a user's, in order, archived ones too.
+      tags:
+        - planning
+      x-permission: repo.issues.read
+      x-surface: both
+      x-agent: allow
+      responses:
+        '200':
+          description: The issue fields.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IssueFieldList'
         '404':
           $ref: '#/components/responses/NotFoundResponse'
         default:
@@ -15274,6 +15757,7 @@ components:
             repo:findings: Upload and read CI's lint and security findings, as CI does, and read the code they are about.
             org:runners: See, register and remove orgs' Actions runners.
             org:graph: See and set orgs' code graph settings, such as their private Go modules.
+            org:issues: Define orgs' issue types and issue fields.
             actions:read: See repositories' workflow runs, jobs and logs.
             actions:write: Also cancel workflow runs and run them again.
             repo:secrets: Set and remove repositories' Actions secrets and variables.
@@ -15647,6 +16131,51 @@ components:
       schema:
         type: string
         format: uuid
+    IssueTypeIDParam:
+      name: type_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    IssueFieldIDParam:
+      name: field_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    IssueTypeFilterParam:
+      name: type
+      in: query
+      description: A type's name, none (no type) or any.
+      schema:
+        type: string
+        maxLength: 64
+    IssueFieldFilterParam:
+      name: field
+      in: query
+      description: |
+        A field's name and what its value must be, as name:value; each
+        given must hold. A number or date takes >, >=, <, <= or a range
+        (2..5); a select takes an option's name; text is matched whole,
+        ignoring case.
+      style: form
+      explode: true
+      schema:
+        type: array
+        maxItems: 10
+        items:
+          type: string
+          minLength: 3
+          maxLength: 200
+    IssueSortFieldParam:
+      name: sort_field
+      in: query
+      description: With sort=field, the field's name. Issues without a value come last.
+      schema:
+        type: string
+        maxLength: 64
     ReactionContentParam:
       name: content
       in: path
@@ -15721,18 +16250,20 @@ components:
     IssueSortParam:
       name: sort
       in: query
-      description: created and updated sort by time, comments by the number of comments. A text query sorts by relevance unless sort is given.
+      description: created and updated sort by time, comments by the number of comments, field by sort_field's value. A text query sorts by relevance unless sort is given.
       schema:
         type: string
         enum:
           - created
           - updated
           - comments
+          - field
         default: created
         x-enum-varnames:
           - IssueSortCreated
           - IssueSortUpdated
           - IssueSortComments
+          - IssueSortField
     DirectionParam:
       name: direction
       in: query
@@ -19537,6 +20068,315 @@ components:
           allOf:
             - $ref: '#/components/schemas/IssueState'
           x-go-type-skip-optional-pointer: false
+    IssueTypeColor:
+      type: string
+      description: One of GitHub's colours for types and options.
+      enum:
+        - gray
+        - blue
+        - green
+        - yellow
+        - orange
+        - red
+        - pink
+        - purple
+      x-enum-varnames:
+        - ColorGray
+        - ColorBlue
+        - ColorGreen
+        - ColorYellow
+        - ColorOrange
+        - ColorRed
+        - ColorPink
+        - ColorPurple
+    IssueType:
+      type: object
+      description: 'A type an issue of the owner''s repos may have: one at most. An owner has at most 25.'
+      required:
+        - id
+        - name
+        - description
+        - color
+        - is_enabled
+        - position
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          example: Bug
+        description:
+          type: string
+        color:
+          $ref: '#/components/schemas/IssueTypeColor'
+        is_enabled:
+          type: boolean
+          description: 'False once archived: offered to no new issue, kept on the ones that have it.'
+        position:
+          type: integer
+          description: Where it is listed; lower first.
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    IssueTypeList:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/IssueType'
+    CreateIssueType:
+      type: object
+      required:
+        - name
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 50
+        description:
+          type: string
+          maxLength: 255
+        color:
+          $ref: '#/components/schemas/IssueTypeColor'
+        is_enabled:
+          type: boolean
+          x-go-type-skip-optional-pointer: false
+        position:
+          type: integer
+          x-go-type-skip-optional-pointer: false
+    UpdateIssueType:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 50
+          x-go-type-skip-optional-pointer: false
+        description:
+          type: string
+          maxLength: 255
+          x-go-type-skip-optional-pointer: false
+        color:
+          allOf:
+            - $ref: '#/components/schemas/IssueTypeColor'
+          x-go-type-skip-optional-pointer: false
+        is_enabled:
+          type: boolean
+          x-go-type-skip-optional-pointer: false
+        position:
+          type: integer
+          x-go-type-skip-optional-pointer: false
+    IssueFieldKind:
+      type: string
+      enum:
+        - text
+        - number
+        - date
+        - single_select
+      x-enum-varnames:
+        - FieldText
+        - FieldNumber
+        - FieldDate
+        - FieldSingleSelect
+    IssueFieldOption:
+      type: object
+      required:
+        - id
+        - name
+        - color
+        - description
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        color:
+          $ref: '#/components/schemas/IssueTypeColor'
+        description:
+          type: string
+    IssueFieldOptionInput:
+      type: object
+      required:
+        - name
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: An option the field has, to keep it and its values. Leave out for a new one.
+        name:
+          type: string
+          minLength: 1
+          maxLength: 50
+        color:
+          $ref: '#/components/schemas/IssueTypeColor'
+        description:
+          type: string
+          maxLength: 255
+    IssueField:
+      type: object
+      description: A value an issue of the owner's repos may have, wherever it is shown. An owner has at most 25.
+      required:
+        - id
+        - name
+        - description
+        - data_type
+        - options
+        - type_ids
+        - is_enabled
+        - position
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          example: Priority
+        description:
+          type: string
+        data_type:
+          $ref: '#/components/schemas/IssueFieldKind'
+        options:
+          type: array
+          items:
+            $ref: '#/components/schemas/IssueFieldOption'
+          description: A single_select's, in order; empty for the rest.
+        type_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+          description: The types it is for; empty means every type.
+        is_enabled:
+          type: boolean
+          description: 'False once archived: no new values, and the ones issues have are kept.'
+        position:
+          type: integer
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    IssueFieldList:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/IssueField'
+    CreateIssueField:
+      type: object
+      required:
+        - name
+        - data_type
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 50
+        description:
+          type: string
+          maxLength: 255
+        data_type:
+          $ref: '#/components/schemas/IssueFieldKind'
+        options:
+          type: array
+          maxItems: 50
+          items:
+            $ref: '#/components/schemas/IssueFieldOptionInput'
+          description: A single_select's, at least one; no other kind has any.
+        type_ids:
+          type: array
+          maxItems: 25
+          items:
+            type: string
+            format: uuid
+        is_enabled:
+          type: boolean
+          x-go-type-skip-optional-pointer: false
+        position:
+          type: integer
+          x-go-type-skip-optional-pointer: false
+    UpdateIssueField:
+      type: object
+      description: 'Its kind doesn''t change. options, when given, is the whole list: an option left out goes, and its values with it.'
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 50
+          x-go-type-skip-optional-pointer: false
+        description:
+          type: string
+          maxLength: 255
+          x-go-type-skip-optional-pointer: false
+        options:
+          type: array
+          maxItems: 50
+          items:
+            $ref: '#/components/schemas/IssueFieldOptionInput'
+          x-go-type-skip-optional-pointer: false
+        type_ids:
+          type: array
+          maxItems: 25
+          items:
+            type: string
+            format: uuid
+          x-go-type-skip-optional-pointer: false
+        is_enabled:
+          type: boolean
+          x-go-type-skip-optional-pointer: false
+        position:
+          type: integer
+          x-go-type-skip-optional-pointer: false
+    IssueFieldValue:
+      type: object
+      description: 'An issue''s value of a field, as on GitHub: value is a string for text, date (YYYY-MM-DD) and single_select (the option''s name), and a number for number.'
+      required:
+        - issue_field_id
+        - name
+        - data_type
+        - value
+      properties:
+        issue_field_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          description: The field's name.
+        data_type:
+          $ref: '#/components/schemas/IssueFieldKind'
+        value:
+          description: A string, or a number for a number field.
+        single_select_option:
+          $ref: '#/components/schemas/IssueFieldOption'
+    SetIssueFieldValue:
+      type: object
+      description: One field's value to set, or with value null, to clear.
+      required:
+        - field
+      properties:
+        field:
+          type: string
+          minLength: 1
+          maxLength: 64
+          description: The field's id or name.
+        value:
+          description: A string for text (up to 1024 characters) and date (YYYY-MM-DD), a number for number, and an option's name or id for single_select; null clears it.
     Issue:
       type: object
       required:
@@ -19552,6 +20392,7 @@ components:
         - confidential
         - comments
         - reactions
+        - issue_field_values
         - created_at
         - updated_at
         - viewer_can
@@ -19597,6 +20438,13 @@ components:
           description: Who was assigned on the forge it was imported from.
         milestone:
           $ref: '#/components/schemas/Milestone'
+        type:
+          $ref: '#/components/schemas/IssueType'
+        issue_field_values:
+          type: array
+          items:
+            $ref: '#/components/schemas/IssueFieldValue'
+          description: Its values of its owner's issue fields, in the fields' order.
         locked:
           type: boolean
         lock_reason:
@@ -19658,7 +20506,7 @@ components:
               description: Close or reopen it.
             triage:
               type: boolean
-              description: Labels, assignees, milestone and the lock.
+              description: Labels, assignees, milestone, the lock, the type and issue field values.
             comment:
               type: boolean
             delete:
@@ -20057,6 +20905,9 @@ components:
           items:
             type: string
           description: Logins; those who can't read the repo are left out of the issue, and of a confidential one those who can't read them.
+        type:
+          type: string
+          description: An issue type's name, from the front matter's type:. Left off the issue when the owner has no such type, or it is archived.
         body:
           type: string
           description: What the body starts as.
@@ -20409,10 +21260,21 @@ components:
           type: string
           minLength: 1
           maxLength: 255
-          description: 'The file of an issue template of the default branch (getRepoTemplates): its labels and assignees are set too, whoever opens the issue. Its title and body aren''t: send those. Needs repo.contents.read.'
+          description: 'The file of an issue template of the default branch (getRepoTemplates): its labels, assignees and type are set too, whoever opens the issue. Its title and body aren''t: send those. Needs repo.contents.read.'
+        type:
+          type: string
+          minLength: 1
+          maxLength: 50
+          description: The name of one of the owner's issue types (listRepoIssueTypes), not archived. Anyone who may open the issue may give it one; it wins over a template's.
+        issue_field_values:
+          type: array
+          maxItems: 25
+          items:
+            $ref: '#/components/schemas/SetIssueFieldValue'
+          description: Values of the owner's issue fields. Needs repo.issues.triage.
     UpdateIssue:
       type: object
-      description: 'Title and body: the author, while the issue is unlocked, or a triager. State: the author or a triager. Milestone: a triager. Confidential: the author or a triager may make it so; making it public takes a triager with repo.issues.confidential.read.'
+      description: 'Title and body: the author, while the issue is unlocked, or a triager. State: the author or a triager. Milestone, type and issue field values: a triager. Confidential: the author or a triager may make it so; making it public takes a triager with repo.issues.confidential.read.'
       properties:
         title:
           type: string
@@ -20445,6 +21307,22 @@ components:
         confidential:
           type: boolean
           description: Not on a pull request. Webhooks and emails already sent are not taken back.
+          x-go-type-skip-optional-pointer: false
+        type:
+          type: string
+          minLength: 1
+          maxLength: 50
+          description: The name of one of the owner's issue types, not archived. Not on a pull request.
+          x-go-type-skip-optional-pointer: false
+        clear_type:
+          type: boolean
+          x-go-type-skip-optional-pointer: false
+        issue_field_values:
+          type: array
+          maxItems: 25
+          items:
+            $ref: '#/components/schemas/SetIssueFieldValue'
+          description: Only the fields named change; value null clears one.
           x-go-type-skip-optional-pointer: false
     LockIssue:
       type: object
@@ -20575,6 +21453,10 @@ components:
         merged, and comment_id, review_id or review_comment_id when a comment, a
         submitted review or a line comment did. closed has pull or commit in
         data when a closing keyword (fixes #12) in one of this repo's did it.
+        typed is a type given (type: name, color; from: the type it had,
+        when it had one) and untyped one taken away (type). field_changed
+        is an issue field's value set, changed or cleared: data field (name),
+        data_type, and from and to, each absent when there was or is none.
         On what was imported, assigned and unassigned have imported_assignee,
         and review_requested and review_request_removed imported_reviewer: a
         login on the forge it came from, and no user's here.
@@ -20629,6 +21511,9 @@ components:
             - blocking_removed
             - related_added
             - related_removed
+            - typed
+            - untyped
+            - field_changed
           x-enum-varnames:
             - TimelineComment
             - TimelineClosed
@@ -20670,6 +21555,9 @@ components:
             - TimelineBlockingRemoved
             - TimelineRelatedAdded
             - TimelineRelatedRemoved
+            - TimelineTyped
+            - TimelineUntyped
+            - TimelineFieldChanged
         at:
           type: string
           format: date-time
@@ -20726,6 +21614,7 @@ components:
             issue.made_public, issue.parent_changed, issue.sub_issues_changed,
             issue.links_changed (blocks), issue.related_changed,
             issue.sub_issues_completed (its last open sub-issue closed),
+            issue.typed, issue.untyped, issue.field_changed,
             issue_comment.created,
             issue_comment.edited, issue_comment.deleted, and likewise for
             pull requests, reviews, pushes and the rest. Changes to a repo are

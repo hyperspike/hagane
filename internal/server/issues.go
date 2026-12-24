@@ -275,6 +275,10 @@ func (s *Server) issuesAPI(ctx context.Context, sc scope, issues []db.Issue) ([]
 	if err != nil {
 		return nil, internalError(err)
 	}
+	pl, err := planningOf(ctx, issues)
+	if err != nil {
+		return nil, err
+	}
 	canComment := sc.p != nil && !sc.repo.Archived && sc.has("repo.issues.create")
 	own := ownConfidential(ctx, sc)
 	for _, is := range issues {
@@ -295,6 +299,7 @@ func (s *Server) issuesAPI(ctx context.Context, sc scope, issues []db.Issue) ([]
 		if is.MilestoneID != nil {
 			a.Milestone = ms[*is.MilestoneID]
 		}
+		pl.render(&a, is)
 		for _, l := range lrows {
 			if l.IssueID == is.ID {
 				a.Labels = append(a.Labels, labelAPI(db.Label{ID: l.ID, Name: l.Name, Color: l.Color, Description: l.Description,
@@ -608,6 +613,9 @@ func (s *Server) ListIssues(ctx context.Context, req api.ListIssuesRequestObject
 			return nil, internalError(err)
 		}
 	}
+	if err := listPlanning(ctx, sc, pr, &arg); err != nil {
+		return nil, err
+	}
 	rows, err := q(ctx).ListIssues(ctx, arg)
 	if err != nil {
 		return nil, internalError(err)
@@ -615,7 +623,8 @@ func (s *Server) ListIssues(ctx context.Context, req api.ListIssuesRequestObject
 	page := api.IssuePage{}
 	if pr.Count {
 		n, err := q(ctx).CountIssues(ctx, db.CountIssuesParams{RepoID: arg.RepoID, State: arg.State, Labels: arg.Labels, MilestoneMode: arg.MilestoneMode, MilestoneID: arg.MilestoneID,
-			AssigneeMode: arg.AssigneeMode, AssigneeID: arg.AssigneeID, AuthorID: arg.AuthorID, Confidential: arg.Confidential, Q: arg.Q})
+			AssigneeMode: arg.AssigneeMode, AssigneeID: arg.AssigneeID, AuthorID: arg.AuthorID, Confidential: arg.Confidential, Q: arg.Q,
+			TypeMode: arg.TypeMode, TypeID: arg.TypeID, OnlyIds: arg.OnlyIds})
 		if err != nil {
 			return nil, internalError(err)
 		}
@@ -656,8 +665,8 @@ func (s *Server) CreateIssue(ctx context.Context, req api.CreateIssueRequestObje
 	}
 	b := req.Body
 	var zero uuid.UUID
-	if (len(b.Labels) > 0 || len(b.Assignees) > 0 || b.Milestone != zero) && !sc.triage() {
-		return nil, needTriage("Setting labels, assignees or a milestone")
+	if (len(b.Labels) > 0 || len(b.Assignees) > 0 || b.Milestone != zero || len(b.IssueFieldValues) > 0) && !sc.triage() {
+		return nil, needTriage("Setting labels, assignees, a milestone or issue field values")
 	}
 	labels, err := labelsByName(ctx, sc, b.Labels)
 	if err != nil {
@@ -691,12 +700,27 @@ func (s *Server) CreateIssue(ctx context.Context, req api.CreateIssueRequestObje
 			return nil, err
 		}
 	}
+	// Anyone who opens it may give it a type, or the template may.
+	var typ *db.IssueType
+	if b.Type != "" {
+		t, err := issueTypeNamed(ctx, sc, b.Type)
+		if err != nil {
+			return nil, err
+		}
+		typ = &t
+	} else if typ, err = templateType(ctx, sc, tmpl.Type); err != nil {
+		return nil, err
+	}
+	var tid *uuid.UUID
+	if typ != nil {
+		tid = &typ.ID
+	}
 	n, err := q(ctx).NextIssueNumber(ctx, sc.rid)
 	if err != nil {
 		return nil, internalError(err)
 	}
 	i, err := q(ctx).CreateIssue(ctx, db.CreateIssueParams{RepoID: sc.rid, Number: n, Kind: "issue", Title: title, Body: b.Body,
-		AuthorID: actor, OnBehalfOf: behalf, MilestoneID: mid, Confidential: b.Confidential, At: s.now()})
+		AuthorID: actor, OnBehalfOf: behalf, MilestoneID: mid, Confidential: b.Confidential, TypeID: tid, At: s.now()})
 	if err != nil {
 		return nil, internalError(err)
 	}
@@ -718,6 +742,14 @@ func (s *Server) CreateIssue(ctx context.Context, req api.CreateIssueRequestObje
 		}
 	}
 	if _, err := s.assign(ctx, sc, i.ID, b.Assignees); err != nil {
+		return nil, err
+	}
+	if typ != nil {
+		if err := s.timeline(ctx, sc, i.ID, "typed", map[string]any{"type": typeData(*typ)}); err != nil {
+			return nil, internalError(err)
+		}
+	}
+	if _, err := s.setFieldValues(ctx, sc, &i, b.IssueFieldValues); err != nil {
 		return nil, err
 	}
 	out, err := s.issueAPI(ctx, sc, i)
@@ -776,6 +808,18 @@ func (s *Server) UpdateIssue(ctx context.Context, req api.UpdateIssueRequestObje
 	}
 	if (b.Milestone != nil || (b.ClearMilestone != nil && *b.ClearMilestone)) && !sc.triage() {
 		return nil, needTriage("Setting the milestone")
+	}
+	retype := b.Type != nil || (b.ClearType != nil && *b.ClearType)
+	if (retype || b.IssueFieldValues != nil) && !sc.triage() {
+		return nil, needTriage("Setting the type or issue field values")
+	}
+	var typ *db.IssueType
+	if b.Type != nil {
+		t, err := issueTypeNamed(ctx, sc, *b.Type)
+		if err != nil {
+			return nil, err
+		}
+		typ = &t
 	}
 	was := i.Confidential
 	hide := b.Confidential != nil && *b.Confidential && !was
@@ -883,6 +927,19 @@ func (s *Server) UpdateIssue(ctx context.Context, req api.UpdateIssueRequestObje
 			}
 		}
 	}
+	var pev []planEvent
+	if retype {
+		if pev, err = s.setIssueType(ctx, sc, &i, typ); err != nil {
+			return nil, err
+		}
+	}
+	if b.IssueFieldValues != nil {
+		vev, err := s.setFieldValues(ctx, sc, &i, *b.IssueFieldValues)
+		if err != nil {
+			return nil, err
+		}
+		pev = append(pev, vev...)
+	}
 	out, err := s.issueAPI(ctx, sc, i)
 	if err != nil {
 		return nil, err
@@ -892,7 +949,8 @@ func (s *Server) UpdateIssue(ctx context.Context, req api.UpdateIssueRequestObje
 			return nil, err
 		}
 	}
-	issueAudited(ctx, i, map[string]any{"changed": typs})
+	issueAudited(ctx, i, map[string]any{"changed": append(typs, planTypes(pev)...)})
+	planEvents(ctx, issuePerm(i.Confidential), out, pev)
 	for _, t := range typs {
 		var c map[string]any
 		if t == "issue.edited" {

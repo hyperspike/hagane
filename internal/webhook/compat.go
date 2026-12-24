@@ -54,6 +54,7 @@ var translated = map[string]bool{
 	"issue.labeled": true, "issue.unlabeled": true, "issue.assigned": true, "issue.unassigned": true,
 	"issue.milestoned": true, "issue.demilestoned": true, "issue.locked": false, "issue.unlocked": false,
 	"issue.parent_changed": false, "issue.sub_issues_changed": false, "issue.links_changed": false,
+	"issue.typed": false, "issue.untyped": false,
 	"issue_comment.created": true, "issue_comment.edited": true, "issue_comment.deleted": true,
 	"pull_review.submitted": true, "pull_review.dismissed": false,
 	"pull_review_comment.created": false, "pull_review_comment.edited": false, "pull_review_comment.deleted": false,
@@ -500,6 +501,29 @@ func (t *translation) labels(ls []api.Label) []obj {
 	return out
 }
 
+// issueType is a type as GitHub's issue_type, or nil for none.
+func (t *translation) issueType(it api.IssueType) any {
+	if it.Id == uuid.Nil {
+		return nil
+	}
+	return obj{"id": numID(it.Id.String()), "node_id": "", "name": it.Name, "description": it.Description,
+		"color": string(it.Color), "is_enabled": it.IsEnabled, "created_at": optTime(it.CreatedAt), "updated_at": optTime(it.UpdatedAt)}
+}
+
+// fieldValues are an issue's values as GitHub's issue_field_values.
+func (t *translation) fieldValues(vs []api.IssueFieldValue) []obj {
+	out := make([]obj, len(vs))
+	for i, v := range vs {
+		o := obj{"issue_field_id": numID(v.IssueFieldId.String()), "node_id": "", "data_type": string(v.DataType), "value": v.Value}
+		if v.SingleSelectOption.Id != uuid.Nil {
+			o["single_select_option"] = obj{"id": numID(v.SingleSelectOption.Id.String()), "name": v.SingleSelectOption.Name,
+				"color": string(v.SingleSelectOption.Color)}
+		}
+		out[i] = o
+	}
+	return out
+}
+
 func (t *translation) milestone(m api.Milestone) any {
 	if m.Id == uuid.Nil {
 		return nil
@@ -555,6 +579,9 @@ func (t *translation) issueObj() obj {
 		o["repository_url"], o["state_reason"] = t.api(""), nil
 		if t.issue.StateReason != "" {
 			o["state_reason"] = string(t.issue.StateReason)
+		}
+		if !t.ctx.IsPull {
+			o["type"], o["issue_field_values"] = t.issueType(t.issue.Type), t.fieldValues(t.issue.IssueFieldValues)
 		}
 	}
 	return o
@@ -737,6 +764,17 @@ func (t *translation) issueEvent(action string) ([]message, error) {
 		kind = "milestone"
 		if m := t.milestone(t.issue.Milestone); !t.gitea && m != nil {
 			extra["milestone"] = m
+		}
+	case "typed", "untyped": // GitHub's only
+		var was struct {
+			Type struct{ From api.IssueType }
+		}
+		if err := t.field("changes", &was); err != nil {
+			return nil, err
+		}
+		extra["type"] = t.issueType(t.issue.Type)
+		if action == "untyped" {
+			extra["type"] = t.issueType(was.Type.From)
 		}
 	}
 	typ := func(prefix string) string {

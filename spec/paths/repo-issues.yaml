@@ -18,8 +18,11 @@ get:
     - {$ref: '../openapi.yaml#/components/parameters/IssueAssigneeFilterParam'}
     - {$ref: '../openapi.yaml#/components/parameters/IssueAuthorFilterParam'}
     - {$ref: '../openapi.yaml#/components/parameters/IssueConfidentialFilterParam'}
+    - {$ref: '../openapi.yaml#/components/parameters/IssueTypeFilterParam'}
+    - {$ref: '../openapi.yaml#/components/parameters/IssueFieldFilterParam'}
     - {$ref: '../openapi.yaml#/components/parameters/IssueQueryParam'}
     - {$ref: '../openapi.yaml#/components/parameters/IssueSortParam'}
+    - {$ref: '../openapi.yaml#/components/parameters/IssueSortFieldParam'}
     - {$ref: '../openapi.yaml#/components/parameters/DirectionParam'}
     - {$ref: '../openapi.yaml#/components/parameters/CountParam'}
     - {$ref: '../openapi.yaml#/components/parameters/CursorParam'}
@@ -36,7 +39,7 @@ post:
   operationId: createIssue
   summary: Open an issue
   description: |
-    Labels, assignees and a milestone need repo.issues.triage: without it they are refused (403), not dropped; a template's are set without it. 409 archived on an archived repo.
+    Labels, assignees, a milestone and issue field values need repo.issues.triage: without it they are refused (403), not dropped; a template's are set without it. Anyone who opens an issue may give it a type. 409 archived on an archived repo.
   tags: [issues]
   x-permission: repo.issues.create
   x-surface: both

@@ -1,0 +1,40 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OrgParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/IssueTypeIDParam'}
+patch:
+  operationId: updateOrgIssueType
+  summary: Change an issue type
+  description: '409 when another of the owner''s has the name.'
+  tags: [planning]
+  x-permission: org.issues.types.write
+  x-surface: both
+  x-agent: allow
+  x-audit: {event: issue.type.updated}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/UpdateIssueType'}
+  responses:
+    '200':
+      description: As changed.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/IssueType'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+delete:
+  operationId: deleteOrgIssueType
+  summary: Delete an issue type
+  description: Its issues lose it, and the fields for it are for the rest. Archive it (is_enabled false) to keep it on them.
+  tags: [planning]
+  x-permission: org.issues.types.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: issue.type.deleted}
+  responses:
+    '204': {description: Deleted.}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

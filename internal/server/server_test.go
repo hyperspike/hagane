@@ -79,8 +79,8 @@ var ctx = context.Background()
 
 func TestEveryOperationHasMetadata(t *testing.T) {
 	// specgen fails the build without it; this guards the generated table.
-	if got := len(specmeta.Operations); got != 453 {
-		t.Fatalf("specmeta has %d operations, want 453", got)
+	if got := len(specmeta.Operations); got != 471 {
+		t.Fatalf("specmeta has %d operations, want 471", got)
 	}
 	for id, op := range specmeta.Operations {
 		if op.Permission == "" || op.Surface == "" || op.Agent == "" {
@@ -274,7 +274,7 @@ func TestIfMatch(t *testing.T) {
 	}
 	body := client.UpdateRepositoryJSONRequestBody{Archived: ptr(true)}
 	if r, _ := alice.UpdateRepositoryWithResponse(ctx, "acme", "widgets", &client.UpdateRepositoryParams{}, body); r.StatusCode() != 428 {
-		t.Fatalf("no If-Match: %d, want 428", r.StatusCode())
+		t.Fatalf("no If-Match: %d, want 446", r.StatusCode())
 	}
 	r, _ := alice.UpdateRepositoryWithResponse(ctx, "acme", "widgets", &client.UpdateRepositoryParams{IfMatch: &tag}, body)
 	if r.StatusCode() != 200 || !r.JSON200.Archived {

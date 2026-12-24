@@ -1,0 +1,40 @@
+get:
+  operationId: listUserIssueTypes
+  summary: List your own issue types
+  description: Your own, for your personal repositories, in order, archived ones too. None until you have a personal org (your first repository, or your first issue type).
+  tags: [planning]
+  x-permission: user.read
+  x-surface: both
+  x-agent: allow
+  responses:
+    '200':
+      description: The issue types.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/IssueTypeList'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+post:
+  operationId: createUserIssueType
+  summary: Make an issue type
+  description: 'For your personal repositories: you hold org.issues.types.write in your personal org, which this makes if you have none yet (with the default types and fields). 409 when you have one of that name, or 25 already.'
+  tags: [planning]
+  x-permission: user.profile.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: issue.type.created}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/CreateIssueType'}
+  responses:
+    '201':
+      description: Made.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/IssueType'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

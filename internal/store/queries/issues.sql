@@ -2,9 +2,9 @@
 SELECT hagane_next_issue_number(sqlc.arg(repo_id)::uuid)::bigint AS number;
 
 -- name: CreateIssue :one
-INSERT INTO issues (repo_id, number, kind, title, body, author_id, on_behalf_of, milestone_id, confidential, created_at, updated_at)
+INSERT INTO issues (repo_id, number, kind, title, body, author_id, on_behalf_of, milestone_id, confidential, type_id, created_at, updated_at)
 VALUES (sqlc.arg(repo_id), sqlc.arg(number), sqlc.arg(kind)::text, sqlc.arg(title), sqlc.arg(body), sqlc.narg(author_id),
-  sqlc.narg(on_behalf_of), sqlc.narg(milestone_id), sqlc.arg(confidential), sqlc.arg(at), sqlc.arg(at))
+  sqlc.narg(on_behalf_of), sqlc.narg(milestone_id), sqlc.arg(confidential), sqlc.narg(type_id), sqlc.arg(at), sqlc.arg(at))
 RETURNING *;
 
 -- name: SeesConfidential :one
@@ -40,7 +40,17 @@ WHERE i.repo_id = sqlc.arg(repo_id) AND i.kind = 'issue' AND i.deleted_at IS NUL
   AND (sqlc.narg(author_id)::uuid IS NULL OR i.author_id = sqlc.narg(author_id)::uuid)
   AND (sqlc.narg(confidential)::boolean IS NULL OR i.confidential = sqlc.narg(confidential)::boolean)
   AND (sqlc.arg(q)::text = '' OR hagane_issue_search(i.title, i.body) @@ plainto_tsquery('simple', sqlc.arg(q)::text))
+  AND CASE sqlc.arg(type_mode)::text
+    WHEN 'none' THEN i.type_id IS NULL
+    WHEN 'any' THEN i.type_id IS NOT NULL
+    WHEN 'id' THEN i.type_id = sqlc.narg(type_id)::uuid
+    ELSE true END
+  AND (sqlc.narg(only_ids)::uuid[] IS NULL OR i.id = ANY(sqlc.narg(only_ids)::uuid[]))
 ORDER BY
+  CASE WHEN sqlc.arg(sort)::text = 'field' AND sqlc.arg(dir)::text = 'asc' THEN hagane_issue_field_key(i.id, sqlc.narg(sort_field)::uuid) END ASC NULLS LAST,
+  CASE WHEN sqlc.arg(sort)::text = 'field' AND sqlc.arg(dir)::text = 'desc' THEN hagane_issue_field_key(i.id, sqlc.narg(sort_field)::uuid) END DESC NULLS LAST,
+  CASE WHEN sqlc.arg(sort)::text = 'field' AND sqlc.arg(dir)::text = 'asc' THEN hagane_issue_field_text(i.id, sqlc.narg(sort_field)::uuid) END ASC NULLS LAST,
+  CASE WHEN sqlc.arg(sort)::text = 'field' AND sqlc.arg(dir)::text = 'desc' THEN hagane_issue_field_text(i.id, sqlc.narg(sort_field)::uuid) END DESC NULLS LAST,
   CASE WHEN sqlc.arg(sort)::text = 'relevance' THEN ts_rank(hagane_issue_search(i.title, i.body), plainto_tsquery('simple', sqlc.arg(q)::text)) END DESC,
   CASE WHEN sqlc.arg(sort)::text = 'created' AND sqlc.arg(dir)::text = 'asc' THEN i.number END ASC,
   CASE WHEN sqlc.arg(sort)::text = 'updated' AND sqlc.arg(dir)::text = 'asc' THEN i.updated_at END ASC,
@@ -257,4 +267,10 @@ WHERE i.repo_id = sqlc.arg(repo_id) AND i.kind = 'issue' AND i.deleted_at IS NUL
     ELSE true END
   AND (sqlc.narg(author_id)::uuid IS NULL OR i.author_id = sqlc.narg(author_id)::uuid)
   AND (sqlc.narg(confidential)::boolean IS NULL OR i.confidential = sqlc.narg(confidential)::boolean)
-  AND (sqlc.arg(q)::text = '' OR hagane_issue_search(i.title, i.body) @@ plainto_tsquery('simple', sqlc.arg(q)::text));
+  AND (sqlc.arg(q)::text = '' OR hagane_issue_search(i.title, i.body) @@ plainto_tsquery('simple', sqlc.arg(q)::text))
+  AND CASE sqlc.arg(type_mode)::text
+    WHEN 'none' THEN i.type_id IS NULL
+    WHEN 'any' THEN i.type_id IS NOT NULL
+    WHEN 'id' THEN i.type_id = sqlc.narg(type_id)::uuid
+    ELSE true END
+  AND (sqlc.narg(only_ids)::uuid[] IS NULL OR i.id = ANY(sqlc.narg(only_ids)::uuid[]));
