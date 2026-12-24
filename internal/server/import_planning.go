@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"slices"
 	"sort"
@@ -28,6 +29,7 @@ const (
 	importValuesAtOnce    = 200
 	importRelatedAtOnce   = 50
 	importNoProjectAccess = "left.project.no_permission"
+	importProjectPages    = 600
 )
 
 // The forms 00157 takes.
@@ -35,6 +37,7 @@ type (
 	importRef struct {
 		Repo   string `json:"repo"`
 		Number int64  `json:"number"`
+		IID    int64  `json:"iid,omitempty"`
 		Pull   bool   `json:"pull,omitempty"`
 	}
 	importOption struct {
@@ -129,6 +132,7 @@ type (
 		Kind      string            `json:"kind"`
 		Repo      string            `json:"repo"`
 		Number    int64             `json:"number"`
+		IID       int64             `json:"iid,omitempty"`
 		Title     string            `json:"title,omitempty"`
 		Body      string            `json:"body,omitempty"`
 		Archived  bool              `json:"archived"`
@@ -300,7 +304,7 @@ func (m *issueJob) relations(ctx context.Context, src importForge, after int64) 
 				}
 				y := make([]importRef, len(l))
 				for i, ref := range l {
-					y[i] = importRef{Repo: ref.Repo, Number: ref.Number, Pull: ref.Pull}
+					y[i] = importRef{Repo: ref.Repo, Number: ref.Number, IID: ref.IID, Pull: ref.Pull}
 				}
 				x[key] = y
 			}
@@ -309,7 +313,7 @@ func (m *issueJob) relations(ctx context.Context, src importForge, after int64) 
 			refs("blocking", rel.Blocking)
 			refs("related", rel.Related)
 			if rel.Parent != nil {
-				x["parent"] = importRef{Repo: rel.Parent.Repo, Number: rel.Parent.Number}
+				x["parent"] = importRef{Repo: rel.Parent.Repo, Number: rel.Parent.Number, IID: rel.Parent.IID}
 			}
 			out = append(out, x)
 		}
@@ -334,15 +338,12 @@ func forbidden(err error) bool {
 // the repo, or is linked to it, whole: one made by another repo of the
 // import is brought up to date, and adds this repo's items.
 func (m *issueJob) projects(ctx context.Context, src importForge, may bool) error {
-	none := func() error {
-		return held(m.q.ImportProjectDone(ctx, db.ImportProjectDoneParams{ID: m.c.ID, Lease: m.c.Lease, ProjectID: m.c.ID, Since: m.s.now(),
-			Key: "access", Counts: []byte(`{"` + importNoProjectAccess + `": 0}`), Now: m.s.now()}))
-	}
+	none := func() error { return m.tally(ctx, "access", map[string]int{importNoProjectAccess: 0}) }
 	if !may {
 		return none()
 	}
-	found := map[string]bool{}
-	linked, err := src.ProjectsOf(ctx, nil)
+	found, others := map[string]bool{}, map[string]bool{}
+	linked, _, err := src.ProjectsOf(ctx, nil)
 	if forbidden(err) {
 		return none()
 	}
@@ -365,7 +366,7 @@ func (m *issueJob) projects(ctx context.Context, src importForge, may bool) erro
 			nodes[i] = r.Node
 		}
 		after = rows[len(rows)-1].Number
-		ids, err := projectsOf(ctx, src, nodes)
+		ids, other, err := projectsOf(ctx, src, nodes)
 		if forbidden(err) {
 			return none()
 		}
@@ -375,6 +376,15 @@ func (m *issueJob) projects(ctx context.Context, src importForge, may bool) erro
 		for _, id := range ids {
 			found[id] = true
 		}
+		for _, id := range other {
+			others[id] = true
+		}
+	}
+	for id := range found {
+		delete(others, id)
+	}
+	if err := m.tally(ctx, "outside", map[string]int{"left.project.outside": len(others)}); err != nil {
+		return err
 	}
 	ids := make([]string, 0, len(found))
 	for id := range found {
@@ -389,19 +399,29 @@ func (m *issueJob) projects(ctx context.Context, src importForge, may bool) erro
 	return nil
 }
 
+// tally keeps counts as key's in the repo's tally, replacing what an
+// earlier try counted.
+func (m *issueJob) tally(ctx context.Context, key string, counts map[string]int) error {
+	b, err := json.Marshal(counts)
+	if err != nil {
+		return err
+	}
+	return held(m.q.ImportTally(ctx, db.ImportTallyParams{ID: m.c.ID, Lease: m.c.Lease, Key: key, Counts: b, Now: m.s.now()}))
+}
+
 // projectsOf asks for the projects of nodes, in halves while GitHub runs
 // out of time on them.
-func projectsOf(ctx context.Context, src importForge, nodes []string) ([]string, error) {
-	ids, err := src.ProjectsOf(ctx, nodes)
+func projectsOf(ctx context.Context, src importForge, nodes []string) (ids, others []string, err error) {
+	ids, others, err = src.ProjectsOf(ctx, nodes)
 	if s := importer.Status(err); (s == http.StatusBadGateway || s == http.StatusGatewayTimeout) && len(nodes) > 1 {
-		a, err := projectsOf(ctx, src, nodes[:len(nodes)/2])
+		a, ao, err := projectsOf(ctx, src, nodes[:len(nodes)/2])
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
-		b, err := projectsOf(ctx, src, nodes[len(nodes)/2:])
-		return append(a, b...), err
+		b, bo, err := projectsOf(ctx, src, nodes[len(nodes)/2:])
+		return append(a, b...), append(ao, bo...), err
 	}
-	return ids, err
+	return ids, others, err
 }
 
 // project brings one project, its items a page at a time.
@@ -409,7 +429,8 @@ func (m *issueJob) project(ctx context.Context, src importForge, id string) erro
 	since := m.s.now()
 	p, err := src.Project(ctx, id)
 	if importGone(err) || forbidden(err) {
-		return nil // gone meanwhile, or not to be read: the items' repos count nothing of it
+		// Gone meanwhile, or not to be read: counted, and nothing else.
+		return m.tally(ctx, id, map[string]int{"left.project.unreadable": 1})
 	}
 	if err != nil {
 		return err
@@ -445,14 +466,19 @@ func (m *issueJob) project(ctx context.Context, src importForge, id string) erro
 		return err
 	}
 	var made struct {
-		ID      string         `json:"id"`
+		ID      *string        `json:"id"`
+		Why     string         `json:"why"`
 		Made    bool           `json:"made"`
 		LeftOut map[string]int `json:"left_out"`
 	}
 	if err := json.Unmarshal(raw, &made); err != nil {
 		return err
 	}
-	pid, err := uuid.Parse(made.ID)
+	if made.ID == nil {
+		// Deleted here, which stands, or past the import's 100.
+		return m.tally(ctx, id, map[string]int{"left.project." + made.Why: 1})
+	}
+	pid, err := uuid.Parse(*made.ID)
 	if err != nil {
 		return err
 	}
@@ -468,7 +494,14 @@ func (m *issueJob) project(ctx context.Context, src importForge, id string) erro
 			counts["left."+k] += n
 		}
 	}
-	for next := ""; ; {
+	seen := map[string]bool{}
+	for page, next := 0, ""; ; page++ {
+		// 50,000 items, 100 a page, is a project's most: one that goes on,
+		// or comes back to a cursor, is wrong.
+		if page > importProjectPages || seen[next] {
+			return fmt.Errorf("the source's listing of project %s doesn't end", id)
+		}
+		seen[next] = true
 		items, after, err := src.ProjectItems(ctx, id, next)
 		if importGone(err) {
 			return nil
@@ -486,7 +519,7 @@ func (m *issueJob) project(ctx context.Context, src importForge, id string) erro
 			case it.Draft:
 				y.Kind, y.Title, y.Body = "draft", it.Title, it.Body
 			default:
-				y.Kind, y.Repo, y.Number = "issue", it.Issue.Repo, it.Issue.Number
+				y.Kind, y.Repo, y.Number, y.IID = "issue", it.Issue.Repo, it.Issue.Number, it.Issue.IID
 				if it.Issue.Pull {
 					y.Kind = "pull"
 				}
@@ -524,32 +557,44 @@ func (m *issueJob) project(ctx context.Context, src importForge, id string) erro
 
 // leftOut says, a sentence each, why some of a kind have no home here.
 var leftOut = map[string]string{
-	"sub_issue.other_owner":  "The other issue is another owner's here, and sub-issues stay within one owner.",
-	"sub_issue.limit":        "It would break a limit: 100 sub-issues to a parent, 8 levels, and no cycle.",
-	"sub_issue.not_here":     "The other issue isn't here, or whoever started the import can't read it.",
-	"issue_link.other_owner": "The other issue is another owner's here, and links stay within one owner.",
-	"issue_link.limit":       "It would break a limit: 50 links of a kind, and no cycle.",
-	"issue_link.not_here":    "The other issue isn't here, or whoever started the import can't read it.",
-	"issue_type.room":        "The owner has 25 types already.",
-	"issue_field.room":       "The owner has 25 fields already.",
-	"issue_field.kind":       "The owner has a field of that name of another kind, or the source says two kinds.",
-	"issue_field.options":    "A select field has 50 options at most.",
-	"field_value.unnamed":    "The source didn't say which field it is of.",
-	"field_value.no_field":   "Its field didn't come.",
-	"field_value.kind":       "It isn't a value its field here takes.",
-	"field_value.option":     "Its option didn't come.",
-	"project.no_permission":  "The connection may not read projects. A GitHub App needs the organization projects permission (read).",
-	"project_item.hidden":    "The source wouldn't say what it is. Nothing of it is kept.",
-	"project_item.not_here":  "Its issue isn't here, or whoever started the import can't read it. Nothing of it is kept.",
-	"project_item.room":      "A project has at most 50,000 items.",
-	"project_field.no_kind":  "Hagane has no field of that kind (tracks, tracked by), or it has no iterations.",
-	"project_field.many":     "Only a project's first 50 fields are read.",
-	"project_field.room":     "A project has at most 50 fields.",
-	"project_field.taken":    "Another of its fields has the name, or the issue has a column of that name.",
-	"project_view.layout":    "Hagane has no view of that layout.",
-	"project_view.many":      "Only a project's first 50 views are read.",
-	"project_view.room":      "A project has at most 50 views.",
-	"project_workflow.none":  "Hagane has no such workflow, or the source doesn't give its filter (auto-add, auto-archive).",
+	"sub_issue.other_owner":          "The other issue is another owner's here, and sub-issues stay within one owner.",
+	"sub_issue.limit":                "It would break a limit: 100 sub-issues to a parent, 8 levels, and no cycle.",
+	"sub_issue.not_here":             "The other issue isn't here, or whoever started the import can't read it, or can't triage its repo.",
+	"issue_link.other_owner":         "The other issue is another owner's here, and links stay within one owner.",
+	"issue_link.limit":               "It would break a limit: 50 links of a kind, and no cycle.",
+	"issue_link.not_here":            "The other issue isn't here, or whoever started the import can't read it, or can't triage its repo.",
+	"sub_issue.has_parent":           "Someone gave the sub-issue another parent here, which stands.",
+	"issue_type.no_permission":       "Whoever started the import may not make the owner's issue types.",
+	"issue_type.changed_here":        "Someone changed the issue's type here, which stands.",
+	"issue_field.no_permission":      "Whoever started the import may not make the owner's issue fields.",
+	"issue_field.options_permission": "Whoever started the import may not add options to the owner's issue fields.",
+	"field_value.changed_here":       "Someone changed the value here, which stands.",
+	"project.outside":                "Someone else's project there holds the repo's issues. Only the owner's and those linked to the repo come.",
+	"project.many":                   "An import brings at most 100 projects.",
+	"project.deleted_here":           "It was deleted here, and isn't made again.",
+	"project.unreadable":             "The connection can't read it there, or it is gone.",
+	"project_field.options":          "A select field has 50 options at most.",
+	"issue_type.untyped":             "An issue's type didn't come, so it has none here.",
+	"issue_type.room":                "The owner has 25 types already.",
+	"issue_field.room":               "The owner has 25 fields already.",
+	"issue_field.kind":               "The owner has a field of that name of another kind, or the source says two kinds.",
+	"issue_field.options":            "A select field has 50 options at most.",
+	"field_value.unnamed":            "The source didn't say which field it is of.",
+	"field_value.no_field":           "Its field didn't come.",
+	"field_value.kind":               "It isn't a value its field here takes.",
+	"field_value.option":             "Its option didn't come.",
+	"project.no_permission":          "The connection may not read projects. A GitHub App needs the organization projects permission (read).",
+	"project_item.hidden":            "The source wouldn't say what it is. Nothing of it is kept.",
+	"project_item.not_here":          "Its issue isn't here, or whoever started the import can't read it. Nothing of it is kept.",
+	"project_item.room":              "A project has at most 50,000 items.",
+	"project_field.no_kind":          "Hagane has no field of that kind (tracks, tracked by), or it has no iterations.",
+	"project_field.many":             "Only a project's first 50 fields are read.",
+	"project_field.room":             "A project has at most 50 fields.",
+	"project_field.taken":            "Another of its fields has the name, or the issue has a column of that name.",
+	"project_view.layout":            "Hagane has no view of that layout.",
+	"project_view.many":              "Only a project's first 50 views are read.",
+	"project_view.room":              "A project has at most 50 views.",
+	"project_workflow.none":          "Hagane has no such workflow, or the source doesn't give its filter (auto-add, auto-archive).",
 }
 
 // planningReport is the report of the planning phase, from its tally.
@@ -629,7 +674,7 @@ func (g *githubRepo) Relations(ctx context.Context, number int64, children, bloc
 	return g.c.Relations(ctx, g.owner, g.name, number, children, blockers)
 }
 
-func (g *githubRepo) ProjectsOf(ctx context.Context, nodes []string) ([]string, error) {
+func (g *githubRepo) ProjectsOf(ctx context.Context, nodes []string) ([]string, []string, error) {
 	return g.c.ProjectsOf(ctx, g.owner, g.name, nodes)
 }
 

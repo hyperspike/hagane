@@ -286,3 +286,6 @@ SELECT hagane_import_project_done(sqlc.arg(id)::uuid, sqlc.arg(lease)::uuid, sql
 
 -- name: ImportTallied :one
 SELECT hagane_import_tallied(sqlc.arg(id)::uuid, sqlc.arg(lease)::uuid)::jsonb AS tally;
+
+-- name: ImportTally :one
+SELECT hagane_import_tally(sqlc.arg(id)::uuid, sqlc.arg(lease)::uuid, sqlc.arg(key)::text, sqlc.arg(counts)::jsonb, sqlc.arg(now)::timestamptz)::boolean AS held;

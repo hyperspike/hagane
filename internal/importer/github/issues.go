@@ -223,6 +223,7 @@ func (c *Client) query(ctx context.Context, q string, vars map[string]any, out a
 		Errors []struct {
 			Type    string `json:"type"`
 			Message string `json:"message"`
+			Path    []any  `json:"path"`
 		} `json:"errors"`
 	}
 	h, err := c.sendTo(ctx, http.MethodPost, c.Host.graphql(), map[string]any{"query": q, "variables": vars}, &a)
@@ -233,7 +234,14 @@ func (c *Client) query(ctx context.Context, q string, vars map[string]any, out a
 		switch e.Type {
 		case "NOT_FOUND":
 			continue
-		case "FORBIDDEN", "INSUFFICIENT_SCOPES":
+		case "FORBIDDEN":
+			// One part refused, as a project of an org the token can't
+			// read: it is null, as one gone is, and the rest stands.
+			if len(e.Path) > 0 && len(a.Data) > 0 && string(a.Data) != "null" {
+				continue
+			}
+			return &Error{Forge: "GitHub", Status: http.StatusForbidden, Message: strings.ToValidUTF8(e.Message[:min(len(e.Message), 500)], "")}
+		case "INSUFFICIENT_SCOPES":
 			return &Error{Forge: "GitHub", Status: http.StatusForbidden, Message: strings.ToValidUTF8(e.Message[:min(len(e.Message), 500)], "")}
 		case "RATE_LIMITED", "RATE_LIMIT":
 			until := c.now().Add(time.Minute)

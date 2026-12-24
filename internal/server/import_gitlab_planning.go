@@ -1,11 +1,9 @@
 package server
 
 import (
-	"cmp"
 	"context"
 	"net/http"
 	"strconv"
-	"strings"
 
 	"github.com/hyperspike/hagane/internal/importer"
 	"github.com/hyperspike/hagane/internal/importer/gitlab"
@@ -65,8 +63,10 @@ func (g *gitlabRepo) IssueFields(context.Context) ([]importer.IssueField, error)
 	return gitlab.Fields(nil, map[string]int{}), nil
 }
 
-// Relations reads an issue's work item, and says what it names by the
-// numbers here. One that has none here is number 0, which isn't here.
+// Relations reads an issue's work item. What it names is said by iid,
+// with its project's path ("" for this one's): the import says, from the
+// numbers it gave, which issue here each is, as it does for the import's
+// other repos and those an earlier import brought.
 func (g *gitlabRepo) Relations(ctx context.Context, number int64, _, _ bool) (importer.Relations, error) {
 	k, err := g.was(ctx, number)
 	if err != nil {
@@ -84,64 +84,46 @@ func (g *gitlabRepo) Relations(ctx context.Context, number int64, _, _ bool) (im
 	}
 	r := ws[0].Relations(g.at.Project)
 	r.Number = number
-	lists := []*[]importer.IssueRef{&r.Children, &r.BlockedBy, &r.Blocking, &r.Related}
-	var ts []gitlab.Target
-	for _, l := range lists {
-		for _, x := range *l {
-			ts = append(ts, g.target(x))
-		}
+	byIID := func(x importer.IssueRef) importer.IssueRef {
+		return importer.IssueRef{Repo: x.Repo, IID: x.Number, Pull: x.Pull}
 	}
-	if r.Parent != nil {
-		ts = append(ts, g.target(*r.Parent))
-	}
-	names, own, err := g.lookup(ctx, ts)
-	if err != nil {
-		return importer.Relations{}, err
-	}
-	n := 0
-	here := func(x importer.IssueRef) importer.IssueRef {
-		defer func() { n++ }()
-		if own[n] > 0 {
-			return importer.IssueRef{Number: own[n]}
-		}
-		_, num, _ := strings.Cut(names[n], "#")
-		v, _ := strconv.ParseInt(num, 10, 64)
-		return importer.IssueRef{Repo: x.Repo, Number: v}
-	}
-	for _, l := range lists {
+	for _, l := range []*[]importer.IssueRef{&r.Children, &r.BlockedBy, &r.Blocking, &r.Related} {
 		for i := range *l {
-			(*l)[i] = here((*l)[i])
+			(*l)[i] = byIID((*l)[i])
 		}
 	}
 	if r.Parent != nil {
-		p := here(*r.Parent)
+		p := byIID(*r.Parent)
 		r.Parent = &p
 	}
 	return r, nil
 }
 
-func (g *gitlabRepo) target(x importer.IssueRef) gitlab.Target {
-	return gitlab.Target{Project: cmp.Or(x.Repo, g.at.Project), Key: gitlab.Key{IID: x.Number}}
-}
-
 // ProjectsOf: a project's boards, and its statuses and iterations, are
-// projects of the repo's own, found once.
-func (g *gitlabRepo) ProjectsOf(ctx context.Context, nodes []string) ([]string, error) {
+// projects of the repo's own, found once. Their ids name the repo, so that
+// two repos of an import don't share one.
+func (g *gitlabRepo) ProjectsOf(ctx context.Context, nodes []string) ([]string, []string, error) {
 	if nodes != nil {
-		return nil, nil
+		return nil, nil, nil
 	}
 	bs, err := g.r.Boards(ctx)
 	if gitlabPlanless(err) {
 		bs, err = nil, nil
 	}
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	ids := []string{"plan"}
+	ids := []string{g.planID()}
 	for _, b := range bs {
-		ids = append(ids, "board:"+strconv.FormatInt(b.ID, 10))
+		ids = append(ids, g.boardID(b.ID))
 	}
-	return ids, nil
+	return ids, nil, nil
+}
+
+func (g *gitlabRepo) planID() string { return "plan:" + g.at.Project }
+
+func (g *gitlabRepo) boardID(id int64) string {
+	return "board:" + g.at.Project + ":" + strconv.FormatInt(id, 10)
 }
 
 // cards are the repo's issues, as projects take them: by their numbers
@@ -165,12 +147,8 @@ func (g *gitlabRepo) cards(ctx context.Context) ([]gitlab.Card, error) {
 		for k := range ws {
 			by[ws[k].IID] = &ws[k]
 		}
-		iss := append([]importer.Issue{}, is...)
-		if err := g.here(ctx, iss); err != nil {
-			return nil, err
-		}
-		for k, i := range is {
-			out = append(out, gitlab.Card{IID: iss[k].Number, Path: g.at.Project, Labels: i.Labels, Closed: i.Closed, Work: by[i.Number]})
+		for _, i := range is {
+			out = append(out, gitlab.Card{IID: i.Number, Path: g.at.Project, Labels: i.Labels, Closed: i.Closed, Work: by[i.Number]})
 		}
 		if next = after; next == "" {
 			return out, nil
@@ -189,7 +167,7 @@ func (g *gitlabRepo) board(ctx context.Context, id string) (importer.Project, []
 		return importer.Project{}, nil, err
 	}
 	left := map[string]int{}
-	if id == "plan" {
+	if id == g.planID() {
 		// The statuses are those the issues have, as GitLab lists no
 		// project's own.
 		var ss []gitlab.Status
@@ -209,7 +187,7 @@ func (g *gitlabRepo) board(ctx context.Context, id string) (importer.Project, []
 		return importer.Project{}, nil, err
 	}
 	for _, b := range bs {
-		if "board:"+strconv.FormatInt(b.ID, 10) == id {
+		if g.boardID(b.ID) == id {
 			p := gitlab.BoardProject(g.at.Project, b, left)
 			p.ID, p.LeftOut = id, left
 			return p, gitlab.BoardItems(p, cs), nil
@@ -218,11 +196,12 @@ func (g *gitlabRepo) board(ctx context.Context, id string) (importer.Project, []
 	return importer.Project{}, nil, &importer.Error{Forge: "GitLab", Status: http.StatusNotFound, Message: "the board is gone"}
 }
 
-// ProjectItems are all on one page. Their refs are to the repo's own.
+// ProjectItems are all on one page. Their refs are to the repo's own, by
+// iid, as Relations' are.
 func (g *gitlabRepo) ProjectItems(ctx context.Context, id, _ string) ([]importer.ProjectItem, string, error) {
 	_, items, err := g.board(ctx, id)
 	for k := range items {
-		items[k].Issue.Repo = ""
+		items[k].Issue = &importer.IssueRef{IID: items[k].Issue.Number}
 	}
 	return items, "", err
 }

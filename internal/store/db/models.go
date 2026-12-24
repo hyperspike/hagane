@@ -615,6 +615,13 @@ type ImportIdentity struct {
 	MapDue       *time.Time
 }
 
+type ImportIssueMark struct {
+	IssueID uuid.UUID
+	Typed   bool
+	TypeID  *uuid.UUID
+	Vals    []byte
+}
+
 type ImportItem struct {
 	ImportRepoID uuid.UUID
 	Kind         string
@@ -632,6 +639,13 @@ type ImportItem struct {
 	Withheld     int32
 }
 
+type ImportLink struct {
+	SourceID uuid.UUID
+	TargetID uuid.UUID
+	Kind     string
+	ImportID uuid.UUID
+}
+
 type ImportNumber struct {
 	ImportRepoID uuid.UUID
 	Merge        bool
@@ -646,6 +660,7 @@ type ImportPending struct {
 	FromRepo uuid.UUID
 	Source   string
 	Number   int64
+	Iid      int64
 	Rank     int32
 }
 
@@ -658,8 +673,9 @@ type ImportPlan struct {
 type ImportProject struct {
 	ImportID  uuid.UUID
 	SourceID  string
-	ProjectID uuid.UUID
+	ProjectID *uuid.UUID
 	MadeBy    *uuid.UUID
+	Fields    []uuid.UUID
 }
 
 type ImportProjectItem struct {
@@ -667,6 +683,12 @@ type ImportProjectItem struct {
 	SourceID  string
 	ItemID    uuid.UUID
 	SeenAt    time.Time
+}
+
+type ImportProjectView struct {
+	ProjectID uuid.UUID
+	SourceID  string
+	ViewID    *uuid.UUID
 }
 
 type ImportRepo struct {
@@ -705,6 +727,12 @@ type ImportRepo struct {
 type ImportReviewer struct {
 	IssueID    uuid.UUID
 	IdentityID uuid.UUID
+}
+
+type ImportSubIssue struct {
+	ChildID  uuid.UUID
+	ParentID uuid.UUID
+	ImportID uuid.UUID
 }
 
 type IpAllowlistEntry struct {

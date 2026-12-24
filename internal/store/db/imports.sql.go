@@ -1697,6 +1697,31 @@ func (q *Queries) ImportTallied(ctx context.Context, arg ImportTalliedParams) ([
 	return tally, err
 }
 
+const importTally = `-- name: ImportTally :one
+SELECT hagane_import_tally($1::uuid, $2::uuid, $3::text, $4::jsonb, $5::timestamptz)::boolean AS held
+`
+
+type ImportTallyParams struct {
+	ID     uuid.UUID
+	Lease  uuid.UUID
+	Key    string
+	Counts []byte
+	Now    time.Time
+}
+
+func (q *Queries) ImportTally(ctx context.Context, arg ImportTallyParams) (bool, error) {
+	row := q.db.QueryRow(ctx, importTally,
+		arg.ID,
+		arg.Lease,
+		arg.Key,
+		arg.Counts,
+		arg.Now,
+	)
+	var held bool
+	err := row.Scan(&held)
+	return held, err
+}
+
 const importUneven = `-- name: ImportUneven :many
 SELECT u.number::bigint AS number FROM hagane_import_uneven($1::uuid, $2::uuid, $3::int) u
 `

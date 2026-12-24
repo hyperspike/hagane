@@ -228,13 +228,18 @@ const MaxProjectNodes = 50
 
 // ProjectsOf says which projects hold any of these issues and pull
 // requests, by their node ids, and which are linked to the repo, each once.
-// Projects come by their node ids.
-func (c *Client) ProjectsOf(ctx context.Context, owner, name string, nodes []string) ([]string, error) {
-	found := map[string]bool{}
+// Projects come by their node ids. Of those that hold the issues, only the
+// repo's owner's are kept: anyone may put a public issue in a project of
+// their own, and that is no part of the repo. Others are those left.
+func (c *Client) ProjectsOf(ctx context.Context, owner, name string, nodes []string) (ids, others []string, err error) {
+	found, other := map[string]bool{}, map[string]bool{}
 	type items struct {
 		Items list[struct {
 			Project *struct {
-				ID string `json:"id"`
+				ID    string `json:"id"`
+				Owner struct {
+					Login string `json:"login"`
+				} `json:"owner"`
 			} `json:"project"`
 		}] `json:"projectItems"`
 	}
@@ -242,18 +247,23 @@ func (c *Client) ProjectsOf(ctx context.Context, owner, name string, nodes []str
 		var a struct {
 			Nodes []*items `json:"nodes"`
 		}
-		err := c.query(ctx, `query($ids: [ID!]!) { nodes(ids: $ids) { ... on Issue { projectItems(first: 50, includeArchived: true) { `+pageFields+` nodes { project { id } } } }
-			... on PullRequest { projectItems(first: 50, includeArchived: true) { `+pageFields+` nodes { project { id } } } } } }`, map[string]any{"ids": nodes}, &a)
+		const project = `nodes { project { id owner { ... on Organization { login } ... on User { login } } } }`
+		err := c.query(ctx, `query($ids: [ID!]!) { nodes(ids: $ids) { ... on Issue { projectItems(first: 50, includeArchived: true) { `+pageFields+` `+project+` } }
+			... on PullRequest { projectItems(first: 50, includeArchived: true) { `+pageFields+` `+project+` } } } }`, map[string]any{"ids": nodes}, &a)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		for _, n := range a.Nodes {
 			if n == nil {
 				continue
 			}
 			for _, x := range n.Items.Nodes {
-				if x.Project != nil && x.Project.ID != "" {
+				switch {
+				case x.Project == nil || x.Project.ID == "":
+				case strings.EqualFold(x.Project.Owner.Login, owner):
 					found[x.Project.ID] = true
+				default:
+					other[x.Project.ID] = true
 				}
 			}
 		}
@@ -268,20 +278,26 @@ func (c *Client) ProjectsOf(ctx context.Context, owner, name string, nodes []str
 		err := c.query(ctx, `query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { projectsV2(first: 100) { `+pageFields+` nodes { id } } } }`,
 			map[string]any{"owner": owner, "name": name}, &a)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		if a.Repository != nil {
+			// Linked to the repo, which takes its admin: whoever owns it.
 			for _, p := range a.Repository.Projects.Nodes {
 				found[p.ID] = true
 			}
 		}
 	}
-	out := make([]string, 0, len(found))
 	for id := range found {
-		out = append(out, id)
+		ids = append(ids, id)
 	}
-	sort.Strings(out)
-	return out, nil
+	sort.Strings(ids)
+	for id := range other {
+		if !found[id] {
+			others = append(others, id)
+		}
+	}
+	sort.Strings(others)
+	return ids, others, nil
 }
 
 const (

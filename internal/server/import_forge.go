@@ -46,8 +46,10 @@ type importForge interface {
 	IssueFields(ctx context.Context) ([]importer.IssueField, error)
 	Relations(ctx context.Context, number int64, children, blockers bool) (importer.Relations, error)
 	// ProjectsOf names the projects that hold any of these issues or pull
-	// requests, by their nodes; with none, those linked to the repo.
-	ProjectsOf(ctx context.Context, nodes []string) ([]string, error)
+	// requests, by their nodes; with none, those linked to the repo. Of
+	// those that hold them, the repo owner's are brought, and others are
+	// those of anyone else, which aren't.
+	ProjectsOf(ctx context.Context, nodes []string) (ids, others []string, err error)
 	Project(ctx context.Context, id string) (importer.Project, error)
 	ProjectItems(ctx context.Context, id, next string) ([]importer.ProjectItem, string, error)
 }

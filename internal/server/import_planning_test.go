@@ -61,11 +61,15 @@ func TestImportPlanning(t *testing.T) {
 			{ID: "I4", Draft: "Write the docs", Body: "soon"},
 			{ID: "I5", Repo: "old-acme/outside", Number: 1},
 			{ID: "I6", Repo: "old-acme/hidden", Number: 1}}}
-	lone := &githubtest.Project{ID: 2, Owner: "zoe", User: true, Number: 5, Title: "Lib only",
+	// zoe's own project, linked to lib: it comes. mallory's holds kit#1,
+	// as anyone's may hold a public issue: it doesn't.
+	lone := &githubtest.Project{ID: 2, Owner: "zoe", User: true, Number: 5, Title: "Lib only", Linked: []string{"old-acme/lib"},
 		Items: []*githubtest.Item{{ID: "J1", Repo: "old-acme/lib", Number: 1}}}
+	theirs := &githubtest.Project{ID: 3, Owner: "mallory", User: true, Number: 1, Title: "Mallory's",
+		Items: []*githubtest.Item{{ID: "M1", Repo: "old-acme/kit", Number: 1}}}
 	gh.With(func() {
 		gh.Fields = map[string][]*githubtest.Field{"old-acme": {prio, effort, notes}}
-		gh.Projects = []*githubtest.Project{board, lone}
+		gh.Projects = []*githubtest.Project{board, lone, theirs}
 	})
 	h.srv.Git.Remotes = map[string]map[string]string{gh.URL + "/old-acme/kit.git": {"refs/heads/main": "# kit\n"},
 		gh.URL + "/old-acme/lib.git": {"refs/heads/main": "# lib\n"}}
@@ -154,7 +158,7 @@ func TestImportPlanning(t *testing.T) {
 	if p := lr.PersonalProjects; p == nil || *p != 1 || kr.PersonalProjects != nil {
 		t.Errorf("personal projects %v %v", p, kr.PersonalProjects)
 	}
-	if got, want := strings.Join(left(kr), ", "), "issue_link 1, project_field 1, project_item 1, project_item 1, project_workflow 1, sub_issue 1"; got != want {
+	if got, want := strings.Join(left(kr), ", "), "issue_link 1, project 1, project_field 1, project_item 1, project_item 1, project_workflow 1, sub_issue 1"; got != want {
 		t.Errorf("kit left out %s, want %s", got, want)
 	}
 
@@ -230,6 +234,9 @@ func TestImportPlanning(t *testing.T) {
 		AND e.kind NOT IN ('labeled', 'closed', 'reopened', 'renamed', 'milestoned', 'assigned')`); n != 0 {
 		t.Errorf("%d events", n)
 	}
+	if n := count(`SELECT count(*) FROM projects WHERE title = 'Mallory''s'`); n != 0 {
+		t.Errorf("someone else's project came")
+	}
 
 	// A sync with nothing new writes nothing; one with a sub-issue gone
 	// takes it away, and an item gone there goes here.
@@ -254,8 +261,33 @@ func TestImportPlanning(t *testing.T) {
 		b, a := strings.Fields(before), strings.Fields(after)
 		t.Errorf("an idle sync wrote rows: %v", slices.DeleteFunc(a, func(x string) bool { return slices.Contains(b, x) }))
 	}
+	// What people do here meanwhile stands: kit#3 is given another
+	// parent, kit#2 another type and a value of its own, kit#1 and kit#3
+	// a link, and the board kit#3 and a view, and loses view 2.
+	issueID := func(repo string, n int) (id string) {
+		t.Helper()
+		if err := super.QueryRow(ctx, `SELECT i.id::text FROM issues i JOIN repos r ON r.id = i.repo_id WHERE r.name = $1 AND i.number = $2`, repo, n).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	kit1, kit2, kit3 := issueID("kit", 1), issueID("kit", 2), issueID("kit", 3)
+	exec(`UPDATE issues SET parent_id = NULL WHERE id = $1`, kit3)
+	exec(`UPDATE issues SET parent_id = $1 WHERE id = $2`, issueID("lib", 1), kit3)
+	exec(`UPDATE issues SET type_id = (SELECT id FROM issue_types WHERE org_id = $1 AND name = 'Saga') WHERE id = $2`, fixture.OrgAcme, kit2)
+	exec(`UPDATE issue_field_values SET option_id = (SELECT (o->>'id')::uuid FROM issue_fields f, jsonb_array_elements(f.options) o
+		WHERE f.org_id = $1 AND f.name = 'Priority' AND o->>'name' = 'P0') WHERE issue_id = $2`, fixture.OrgAcme, kit2)
+	exec(`INSERT INTO issue_links (source_id, target_id, kind, created_at, created_by) VALUES (least($1::uuid, $2::uuid), greatest($1::uuid, $2::uuid), 'relates_to', now(), $3)`,
+		kit1, kit3, fixture.Alice)
+	exec(`INSERT INTO project_items (project_id, issue_id, repo_id, created_at, updated_at, creator_id) SELECT $1, i.id, i.repo_id, now(), now(), $3
+		FROM issues i WHERE i.id = $2`, pid, kit3, fixture.Alice)
+	exec(`DELETE FROM project_views WHERE project_id = $1 AND name = 'Plan'`, pid)
+	exec(`INSERT INTO project_views (project_id, name, layout, created_at, updated_at) VALUES ($1, 'Mine', 'table', now(), now())`, pid)
 	h.srv.Advance(time.Hour)
 	gh.With(func() {
+		k3.Updated = at.Add(time.Hour)
+		k2.Updated = at.Add(time.Hour)
+		board.Views[0].Name = "Board two"
 		k1.SubIssues = k1.SubIssues[1:]
 		k1.Updated = at.Add(time.Hour)
 		board.Items = slices.DeleteFunc(board.Items, func(it *githubtest.Item) bool { return it.ID == "I2" })
@@ -267,8 +299,53 @@ func TestImportPlanning(t *testing.T) {
 	if got := count(`SELECT count(*) FROM issues c JOIN issues p ON p.id = c.parent_id WHERE p.number = 1 AND p.repo_id = c.repo_id AND c.number = 2`); got != 0 {
 		t.Errorf("kit#2 is still a sub-issue")
 	}
-	if got := count(`SELECT count(*) FROM project_items WHERE project_id = $1`, pid); got != 3 {
+	if got := count(`SELECT count(*) FROM project_items WHERE project_id = $1`, pid); got != 4 {
 		t.Errorf("%d items after the sync", got)
+	}
+	if got := count(`SELECT count(*) FROM issues WHERE id = $1 AND parent_id = $2`, kit3, issueID("lib", 1)); got != 1 {
+		t.Errorf("kit#3's parent set here was replaced")
+	}
+	if got := count(`SELECT count(*) FROM issues i JOIN issue_types y ON y.id = i.type_id WHERE i.id = $1 AND y.name = 'Saga'`, kit2); got != 1 {
+		t.Errorf("kit#2's type set here was replaced")
+	}
+	if got := count(`SELECT count(*) FROM issue_field_values v JOIN issue_fields f ON f.id = v.field_id, jsonb_array_elements(f.options) o
+		WHERE v.issue_id = $1 AND o->>'id' = v.option_id::text AND o->>'name' = 'P0'`, kit2); got != 1 {
+		t.Errorf("kit#2's value set here was replaced")
+	}
+	if got := count(`SELECT count(*) FROM issue_links WHERE kind = 'relates_to' AND created_by = $1`, fixture.Alice); got != 1 {
+		t.Errorf("the link made here went")
+	}
+	if got := count(`SELECT count(*) FROM project_items WHERE project_id = $1 AND issue_id = $2 AND creator_id = $3`, pid, kit3, fixture.Alice); got != 1 {
+		t.Errorf("the item added here went")
+	}
+	var names string
+	if err := super.QueryRow(ctx, `SELECT string_agg(name, ' ' ORDER BY name) FROM project_views WHERE project_id = $1`, pid).Scan(&names); err != nil {
+		t.Fatal(err)
+	}
+	if names != "Board two Mine" {
+		t.Errorf("views after the sync %q", names)
+	}
+	kr = reports()["old-acme/kit"].Report
+	if !slices.ContainsFunc(*kr.LeftOut, func(l client.ImportLeftOut) bool {
+		return l.Kind == "sub_issue" && strings.Contains(l.Why, "another parent")
+	}) {
+		t.Errorf("the report doesn't say kit#3 kept its parent: %v", *kr.LeftOut)
+	}
+
+	// A project deleted here isn't made again, and the report says so.
+	exec(`DELETE FROM projects WHERE id = $1`, pid)
+	h.srv.Advance(time.Hour)
+	y, err = alice.SyncImportWithResponse(ctx, "acme", id)
+	want(t, "sync", y, err, 200)
+	h.work()
+	kr = reports()["old-acme/kit"].Report
+	if n := count(`SELECT count(*) FROM projects WHERE org_id = $1 AND title = 'Roadmap'`, fixture.OrgAcme); n != 0 {
+		t.Errorf("the project deleted here came again")
+	}
+	if !slices.ContainsFunc(*kr.LeftOut, func(l client.ImportLeftOut) bool {
+		return l.Kind == "project" && strings.Contains(l.Why, "deleted here")
+	}) {
+		t.Errorf("the report doesn't say the project was deleted here: %v", *kr.LeftOut)
 	}
 }
 
@@ -353,6 +430,13 @@ func TestImportPlanningConfidential(t *testing.T) {
 		return &githubtest.Issue{ID: id, Number: n, Title: title, By: zoe, At: at, Updated: at}
 	}
 	k1, k2, k3 := issue(1, 1, "Top"), issue(2, 2, "Middle"), issue(3, 3, "Last")
+	// dave may not make acme's types or fields, nor add an option.
+	k1.Type = &githubtest.IssueType{ID: 1, Name: "Saga", Color: "purple"}
+	size := &githubtest.Field{ID: 40, Name: "Size", Kind: "number"}
+	tier := &githubtest.Field{ID: 41, Name: "Tier", Kind: "single_select", Options: []githubtest.FieldOption{{ID: 1, Name: "Gold", Color: "yellow"}}}
+	k1.Values = []githubtest.Value{{Field: size, Value: 3}, {Field: tier, Option: 1}}
+	exec(`INSERT INTO issue_fields (org_id, name, kind, options, position, created_at, updated_at) VALUES ($1, 'Tier', 'single_select',
+		jsonb_build_array(jsonb_build_object('id', gen_random_uuid(), 'name', 'Silver', 'color', 'gray')), 0, now(), now())`, fixture.OrgAcme)
 	k1.SubIssues = []githubtest.Ref{{Repo: "old-acme/widgets", Number: 901}, {Number: 2}}
 	k2.BlockedBy = []githubtest.Ref{{Repo: "old-acme/site", Number: 902}}
 	k3.BlockedBy = []githubtest.Ref{{Number: 2}}
@@ -363,7 +447,10 @@ func TestImportPlanningConfidential(t *testing.T) {
 	board := &githubtest.Project{ID: 1, Owner: "old-acme", Number: 1, Title: "Board", Linked: []string{"old-acme/kit"},
 		Items: []*githubtest.Item{{ID: "I1", Repo: "old-acme/kit", Number: 1}, {ID: "I2", Repo: "old-acme/kit", Number: 2}, {ID: "I3", Repo: "old-acme/kit", Number: 3},
 			{ID: "I4", Repo: "old-acme/widgets", Number: 901}, {ID: "I5", Repo: "old-acme/site", Number: 902}}}
-	gh.With(func() { gh.Projects = []*githubtest.Project{board} })
+	gh.With(func() {
+		gh.Projects = []*githubtest.Project{board}
+		gh.Fields = map[string][]*githubtest.Field{"old-acme": {size, tier}}
+	})
 	h.srv.Git.Remotes = map[string]map[string]string{gh.URL + "/old-acme/kit.git": {"refs/heads/main": "# kit\n"}}
 	conn := h.connect(gh, "acme")
 	// old-acme/widgets came before, into beta's vault, and old-acme/site
@@ -409,10 +496,18 @@ func TestImportPlanningConfidential(t *testing.T) {
 		left = append(left, fmt.Sprintf("%s %d %s", l.Kind, l.Count, l.Why))
 	}
 	slices.Sort(left)
-	if want := []string{"issue_link 1 The other issue isn't here, or whoever started the import can't read it.",
+	if want := []string{"field_value 1 Its field didn't come.", "field_value 1 Its option didn't come.",
+		"issue_field 1 Whoever started the import may not add options to the owner's issue fields.",
+		"issue_field 1 Whoever started the import may not make the owner's issue fields.",
+		"issue_link 1 The other issue isn't here, or whoever started the import can't read it, or can't triage its repo.",
+		"issue_type 1 An issue's type didn't come, so it has none here.", "issue_type 1 Whoever started the import may not make the owner's issue types.",
 		"project_item 2 Its issue isn't here, or whoever started the import can't read it. Nothing of it is kept.",
-		"sub_issue 1 The other issue isn't here, or whoever started the import can't read it."}; !slices.Equal(left, want) {
+		"sub_issue 1 The other issue isn't here, or whoever started the import can't read it, or can't triage its repo."}; !slices.Equal(left, want) {
 		t.Errorf("left out %q", left)
+	}
+	if n := count(`SELECT count(*) FROM issue_types WHERE org_id = $1 AND name = 'Saga'`, fixture.OrgAcme) + count(`SELECT count(*) FROM issue_fields WHERE org_id = $1 AND name = 'Size'`, fixture.OrgAcme) +
+		count(`SELECT count(*) FROM issue_fields f, jsonb_array_elements(f.options) o WHERE f.org_id = $1 AND o->>'name' = 'Gold'`, fixture.OrgAcme); n != 0 {
+		t.Errorf("dave made %d of acme's types, fields and options", n)
 	}
 	const targets = `('aaaaaaaa-0000-4000-8000-000000000001', 'aaaaaaaa-0000-4000-8000-000000000002')`
 	if n := count(`SELECT count(*) FROM issues WHERE parent_id IN ` + targets); n != 0 {

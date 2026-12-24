@@ -230,7 +230,7 @@ func (s *Server) projects(bearer, query string, ids []string, id, after, owner, 
 					for _, p := range s.Projects {
 						for _, it := range p.Items {
 							if strings.EqualFold(it.Repo, x.FullName) && it.Number == i.Number {
-								held = append(held, map[string]any{"project": map[string]any{"id": p.Node()}})
+								held = append(held, map[string]any{"project": map[string]any{"id": p.Node(), "owner": map[string]any{"login": p.Owner}}})
 							}
 						}
 					}

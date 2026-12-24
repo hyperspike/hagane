@@ -158,7 +158,10 @@ type Reaction struct {
 type IssueRef struct {
 	Repo   string
 	Number int64
-	Pull   bool // a pull request, or a merge request
+	// IID is its number there, where that isn't the one here (GitLab's):
+	// the import says which it is, and Number is 0.
+	IID  int64
+	Pull bool // a pull request, or a merge request
 }
 
 // Relations are one issue's sub-issues, parent and links, as its forge
