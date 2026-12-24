@@ -27,7 +27,7 @@ SELECT p.id::uuid AS id, p.org_id::uuid AS org_id FROM hagane_graph_repos_presen
 SELECT hagane_graph_requeue(sqlc.arg(repo_id)::uuid, sqlc.arg(branches)::text[], sqlc.arg(commits)::text[],
   sqlc.arg(now)::timestamptz)::int AS queued;
 
--- Planning in the code graph (00154).
+-- Planning in the code graph (00158).
 
 -- name: GraphPlanningClaim :many
 SELECT c.repo_id::uuid AS repo_id, c.org_id::uuid AS org_id, c.gitdb_id::bigint AS gitdb_id, c.owner::text AS owner,

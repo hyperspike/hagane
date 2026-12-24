@@ -16,7 +16,7 @@ import (
 )
 
 // Issues and projects in the code graph (docs/design/planning.md §6, PL5;
-// 00154). The graph of a repo's default branch has a synthetic file,
+// 00158). The graph of a repo's default branch has a synthetic file,
 // .hagane/planning, of its issues and their projects. Every build of the
 // default branch writes it; between builds, the graph queue follows issue
 // and project events into graph_planning, and RunGraphBuilds' workers
