@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/hyperspike/hagane/internal/api"
+	"github.com/hyperspike/hagane/internal/metrics"
 	"github.com/hyperspike/hagane/internal/rules"
 	"github.com/hyperspike/hagane/internal/store"
 	"github.com/hyperspike/hagane/internal/store/db"
@@ -628,7 +629,7 @@ func (s *Server) RunRestacks(ctx context.Context, interval time.Duration) {
 	t := time.NewTicker(interval)
 	defer t.Stop()
 	for {
-		if _, err := s.Restacks(ctx); err != nil && !errors.Is(err, context.Canceled) {
+		if err := metrics.Run(ctx, "restacks", func(ctx context.Context) error { _, err := s.Restacks(ctx); return err }); err != nil && !errors.Is(err, context.Canceled) {
 			slog.Warn("restack", "err", err)
 		}
 		select {

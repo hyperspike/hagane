@@ -72,6 +72,13 @@
 //	                             OTEL_EXPORTER_OTLP_TRACES_ENDPOINT; with the
 //	                             other standard OTEL_ variables); unset, spans
 //	                             go nowhere (internal/tracing)
+//	HAGANE_TRACE_WORKERS         1 traces each run of a background worker
+//	                             (webhooks, Actions, mail...) as its own
+//	                             trace; default off, since most runs are idle
+//	HAGANE_METRICS_LISTEN        the operations listener, such as :9090:
+//	                             Prometheus /metrics, /healthz and /readyz,
+//	                             never behind the ingress; unset, none
+//	                             (internal/metrics)
 //	HAGANE_ONNX_MODEL_DIR        instead of Ollama, embed in process with the
 //	                             ONNX model there (model.onnx, vocab.txt), in
 //	                             a binary built with make build-onnx; see
@@ -222,6 +229,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -232,14 +240,17 @@ import (
 	"github.com/hyperspike/hagane/internal/codeboard/findings"
 	"github.com/hyperspike/hagane/internal/codeboard/jobs"
 	graphdb "github.com/hyperspike/hagane/internal/codeboard/postgres"
+	graphpg "github.com/hyperspike/hagane/internal/codeboard/postgres/db"
 	"github.com/hyperspike/hagane/internal/codeboard/reference"
 	"github.com/hyperspike/hagane/internal/codeboard/telemetry"
 	"github.com/hyperspike/hagane/internal/graphsvc"
+	"github.com/hyperspike/hagane/internal/metrics"
 	"github.com/hyperspike/hagane/internal/tracing"
 
 	"github.com/go-jose/go-jose/v4"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials"
 
@@ -393,10 +404,12 @@ func openGraph(ctx context.Context, git server.Git, hagane *pgxpool.Pool) (serve
 	// Row-level security keys every read to the transaction's principal,
 	// so a statement outside one sees nothing rather than failing: the
 	// guard logs any such statement, which the tests forbid.
-	pool, err := graphdb.OpenWithTracer(ctx, dsn, telemetry.MultiTracer{&graphdb.TxGuard{Logger: slog.Default()}, tracing.Queries})
+	cb := graphMetrics()
+	pool, err := graphdb.OpenWithTracer(ctx, dsn, telemetry.MultiTracer{&graphdb.TxGuard{Logger: slog.Default()}, telemetry.PGXTracer{Metrics: cb}})
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("graph database: %w", err)
 	}
+	metrics.Pool(pool, graphdb.RoleApp)
 	if err := graphdb.CheckRuntimeRole(ctx, pool, graphdb.RoleApp); err != nil {
 		pool.Close()
 		return nil, nil, nil, fmt.Errorf("graph database: %w", err)
@@ -406,8 +419,10 @@ func openGraph(ctx context.Context, git server.Git, hagane *pgxpool.Pool) (serve
 		return nil, nil, nil, fmt.Errorf("graph database: %w", err)
 	}
 	cg := codegraph.NewService(pool)
+	cg.Observer = cb
+	cb.Running("serve")
 	var embedder embeddings.EmbeddingProvider
-	if cg.Semantic, embedder, err = semantic(); err != nil {
+	if cg.Semantic, embedder, err = semantic(cb); err != nil {
 		pool.Close()
 		return nil, nil, nil, err
 	}
@@ -447,9 +462,10 @@ func graphWorkers(ctx context.Context, p embeddings.EmbeddingProvider, hagane *p
 		}
 	}
 	open := func(key, role string) (*pgxpool.Pool, error) {
-		pool, err := graphdb.OpenWithTracer(ctx, os.Getenv(key), tracing.Queries)
+		pool, err := graphdb.OpenWithTracer(ctx, os.Getenv(key), telemetry.PGXTracer{Metrics: graphMetrics()})
 		if err == nil {
 			pools = append(pools, pool)
+			metrics.Pool(pool, role)
 			err = graphdb.CheckRuntimeRole(ctx, pool, role)
 		}
 		if err != nil {
@@ -465,6 +481,13 @@ func graphWorkers(ctx context.Context, p embeddings.EmbeddingProvider, hagane *p
 		}
 		m := codegraph.NewMaintainer(pool)
 		m.Logger, m.MaintainAfter, m.MaintainRows = slog.Default(), 2*time.Minute, 20000
+		m.Observe = metrics.Runner("graph_analytics")
+		cb := graphMetrics()
+		cb.Running("graph")
+		cb.RegisterGraph(m.LastPass, func(ctx context.Context) (float64, float64, error) {
+			st, err := graphpg.New(pool).CodeGraphsDueStats(ctx)
+			return float64(st.Due), st.OldestSeconds, err
+		})
 		go func() {
 			if err := m.Run(ctx, 5*time.Second); err != nil && !errors.Is(err, context.Canceled) {
 				slog.Error("graph analytics stopped", "err", err)
@@ -498,7 +521,10 @@ func graphWorkers(ctx context.Context, p embeddings.EmbeddingProvider, hagane *p
 		// each call takes the minute a CPU may: the lease isn't renewed.
 		// The rest of a graph is a continuation job.
 		ix.Budget = 256
-		w := ix.Worker(jobs.Config{Name: "hagane", Lease: 15 * time.Minute, Logger: slog.Default()})
+		cb := graphMetrics()
+		cb.Running("worker")
+		graphQueue(cb, pool)
+		w := ix.Worker(jobs.Config{Name: "hagane", Lease: 15 * time.Minute, Logger: slog.Default(), Metrics: cb.Jobs()})
 		go func() {
 			if err := w.Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
 				slog.Error("graph embeddings stopped", "err", err)
@@ -522,6 +548,8 @@ func graphWorkers(ctx context.Context, p embeddings.EmbeddingProvider, hagane *p
 			stop()
 			return nil, fmt.Errorf("HAGANE_GRAPH_REFERENCE_DATABASE_URL: %w", err)
 		}
+		w.Observe = metrics.Runner("graph_dependencies")
+		graphMetrics().Running("reference")
 		go func() {
 			if err := w.Run(ctx, time.Minute); err != nil && !errors.Is(err, context.Canceled) {
 				slog.Error("graph dependencies stopped", "err", err)
@@ -735,6 +763,11 @@ func serve(ctx context.Context, args []string) error {
 	}
 	defer pool.Close()
 	if err := pool.Ping(ctx); err != nil {
+		return err
+	}
+	metrics.Pool(pool, "hagane")
+	metrics.Backlogs(pool)
+	if err := serveMetrics(ctx, pool); err != nil {
 		return err
 	}
 	addr := listenAddr()
@@ -1003,7 +1036,7 @@ func serve(ctx context.Context, args []string) error {
 		return err
 	}
 	root := giteacompat.OnHost(os.Getenv("HAGANE_GITEA_HOST"), func(r *http.Request) bool { return server.IsGitPath(r) || server.IsLFSPath(r) }, mux)
-	hs := &http.Server{Addr: addr, Handler: tracing.Handler(proxies.Middleware(withRegistry(srv, root))), ReadHeaderTimeout: 5 * time.Second}
+	hs := &http.Server{Addr: addr, Handler: metrics.HTTP(proxies.Middleware(withRegistry(srv, root))), ReadHeaderTimeout: 5 * time.Second}
 	go func() {
 		<-ctx.Done()
 		sctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -1137,6 +1170,9 @@ func serveAuthz(ctx context.Context, pool *pgxpool.Pool, l string, git server.Gi
 		prov.SetHistory(g) // commit rules read the repo's history through gitdb's public API
 	}
 	prov.SetLFS(srv)
+	// Spans continuing gitdb's traces, and gitdb's calls counted.
+	opts = append(opts, grpc.StatsHandler(otelgrpc.NewServerHandler()),
+		grpc.ChainUnaryInterceptor(metrics.UnaryServer), grpc.ChainStreamInterceptor(metrics.StreamServer))
 	gs := grpc.NewServer(opts...)
 	prov.Register(gs)
 	prov.RegisterHook(gs)
@@ -1285,6 +1321,48 @@ func registryKeys(seal secrets.Sealer, pool *pgxpool.Pool) issuer.Keyring {
 		key = "hagane-registry"
 	}
 	return issuer.NewTransitKeysFor(t.Signer(key), pool, nil, issuer.PurposeRegistry, jose.ES256)
+}
+
+// graphMetrics is the code graph's metrics (codeboard_), served with
+// Hagane's by the operations listener once a part of the graph runs.
+var graphMetrics = sync.OnceValue(func() *telemetry.Metrics {
+	m := telemetry.NewEmbedded(tracing.Version())
+	metrics.Include(m.Registry)
+	return m
+})
+
+// graphQueue reports the embedding jobs the worker's role sees, as
+// Codeboard's worker does (codeboard_jobs, _oldest_pending_age_seconds).
+func graphQueue(m *telemetry.Metrics, pool *pgxpool.Pool) {
+	q := graphpg.New(pool)
+	m.RegisterQueue(func(ctx context.Context) (map[[2]string]float64, error) {
+		rows, err := q.JobCounts(ctx)
+		out := map[[2]string]float64{}
+		for _, r := range rows {
+			out[[2]string{r.Kind, r.Status}] = float64(r.Jobs)
+		}
+		return out, err
+	}, func(ctx context.Context) (map[string]float64, error) {
+		rows, err := q.OldestReadyJobAge(ctx)
+		out := map[string]float64{}
+		for _, r := range rows {
+			out[r.Kind] = r.AgeSeconds
+		}
+		return out, err
+	})
+}
+
+// serveMetrics serves /metrics, /healthz and /readyz on
+// HAGANE_METRICS_LISTEN, when it is set; ready is the database answering.
+func serveMetrics(ctx context.Context, pool *pgxpool.Pool) error {
+	addr := os.Getenv("HAGANE_METRICS_LISTEN")
+	if addr == "" {
+		return nil
+	}
+	if err := metrics.Serve(ctx, addr, pool.Ping); err != nil {
+		return fmt.Errorf("HAGANE_METRICS_LISTEN: %w", err)
+	}
+	return nil
 }
 
 func listenAddr() string {

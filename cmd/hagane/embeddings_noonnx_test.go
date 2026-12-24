@@ -20,7 +20,7 @@ func TestSemanticNeedsOnnxBuild(t *testing.T) {
 	}
 	t.Setenv("HAGANE_OLLAMA_URL", "")
 	t.Setenv("HAGANE_ONNX_MODEL_DIR", dir)
-	if _, _, err := semantic(); err == nil || !strings.Contains(err.Error(), "make build-onnx") {
+	if _, _, err := semantic(nil); err == nil || !strings.Contains(err.Error(), "make build-onnx") {
 		t.Fatalf("err %v", err)
 	}
 }

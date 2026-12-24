@@ -25,6 +25,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/hyperspike/hagane/internal/issuer"
+	"github.com/hyperspike/hagane/internal/metrics"
 	"github.com/hyperspike/hagane/internal/store"
 	"github.com/hyperspike/hagane/internal/store/db"
 )
@@ -1047,7 +1048,7 @@ func (s *Server) RunPackageGarbage(ctx context.Context, every time.Duration) {
 	t := time.NewTicker(every)
 	defer t.Stop()
 	for {
-		if err := s.PackageGarbage(ctx); err != nil && ctx.Err() == nil {
+		if err := metrics.Run(ctx, "package_garbage", s.PackageGarbage); err != nil && ctx.Err() == nil {
 			slog.ErrorContext(ctx, "registry: deleting packages from the storage registry", "err", err)
 		}
 		select {

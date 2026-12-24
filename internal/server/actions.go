@@ -19,6 +19,7 @@ import (
 
 	"github.com/hyperspike/hagane/internal/actions"
 	"github.com/hyperspike/hagane/internal/api"
+	"github.com/hyperspike/hagane/internal/metrics"
 	"github.com/hyperspike/hagane/internal/rules"
 	"github.com/hyperspike/hagane/internal/store/db"
 )
@@ -31,13 +32,13 @@ import (
 // RunActions triggers workflows until ctx ends, every interval.
 func (s *Server) RunActions(ctx context.Context, svc *actions.Service, every time.Duration) {
 	for {
-		if err := s.TriggerActions(ctx, svc); err != nil && !errors.Is(err, context.Canceled) {
+		if err := metrics.Run(ctx, "actions_trigger", func(ctx context.Context) error { return s.TriggerActions(ctx, svc) }); err != nil && !errors.Is(err, context.Canceled) {
 			slog.Warn("actions: triggering", "err", err)
 		}
-		if err := s.FireSchedules(ctx, svc); err != nil && !errors.Is(err, context.Canceled) {
+		if err := metrics.Run(ctx, "actions_schedules", func(ctx context.Context) error { return s.FireSchedules(ctx, svc) }); err != nil && !errors.Is(err, context.Canceled) {
 			slog.Warn("actions: schedules", "err", err)
 		}
-		if err := s.ExpandCalls(ctx, svc); err != nil && !errors.Is(err, context.Canceled) {
+		if err := metrics.Run(ctx, "actions_calls", func(ctx context.Context) error { return s.ExpandCalls(ctx, svc) }); err != nil && !errors.Is(err, context.Canceled) {
 			slog.Warn("actions: called workflows", "err", err)
 		}
 		select {

@@ -33,6 +33,7 @@ import (
 
 	"github.com/hyperspike/hagane/internal/api"
 	"github.com/hyperspike/hagane/internal/egress"
+	"github.com/hyperspike/hagane/internal/metrics"
 	"github.com/hyperspike/hagane/internal/secrets"
 	"github.com/hyperspike/hagane/internal/store/db"
 )
@@ -111,7 +112,8 @@ func (w *Worker) Run(ctx context.Context, tick time.Duration) {
 	defer t.Stop()
 	for {
 		for {
-			n, err := w.Tick(ctx)
+			var n int
+			err := metrics.Run(ctx, "webhooks", func(ctx context.Context) (err error) { n, err = w.Tick(ctx); return err })
 			if err != nil {
 				slog.Error("webhooks: deliver", "err", err)
 			}
@@ -120,7 +122,8 @@ func (w *Worker) Run(ctx context.Context, tick time.Duration) {
 			}
 		}
 		if now := w.opt.Now(); now.Sub(lastPrune) >= 24*time.Hour {
-			if n, err := w.Prune(ctx); err != nil {
+			var n int64
+			if err := metrics.Run(ctx, "webhooks_prune", func(ctx context.Context) (err error) { n, err = w.Prune(ctx); return err }); err != nil {
 				slog.Error("webhooks: prune", "err", err)
 			} else {
 				lastPrune = now

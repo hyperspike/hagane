@@ -42,6 +42,10 @@ type Worker struct {
 	Pool    *pgxpool.Pool // codeboard_reference
 	Fetcher ModuleFetcher
 	Log     *slog.Logger
+	// Observe, when set, runs each of Run's passes (pass), to time, count
+	// or trace it; hagane serve sets it. A pass with no tier to work on
+	// isn't a failure to it.
+	Observe func(ctx context.Context, pass func(context.Context) error) error
 	// Packages fetch whole packages for the ecosystems whose uses resolve
 	// by path, by ecosystem (pathworker.go); one left out is only resolved
 	// against graphs already fetched.
@@ -81,7 +85,22 @@ func (w *Worker) Run(ctx context.Context, interval time.Duration) error {
 	t := time.NewTicker(interval)
 	defer t.Stop()
 	for {
-		pass, err := w.RunOnce(ctx)
+		var (
+			pass Pass
+			err  error
+		)
+		run := func(ctx context.Context) error {
+			pass, err = w.RunOnce(ctx)
+			if errors.Is(err, ErrNoTier) {
+				return nil
+			}
+			return err
+		}
+		if w.Observe != nil {
+			_ = w.Observe(ctx, run)
+		} else {
+			_ = run(ctx)
+		}
 		switch {
 		case ctx.Err() != nil:
 			return nil

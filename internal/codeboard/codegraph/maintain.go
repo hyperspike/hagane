@@ -39,6 +39,9 @@ type Maintainer struct {
 	// Batch is the most graphs claimed per pass (default 50).
 	Batch  int
 	Logger *slog.Logger
+	// Observe, when set, runs each of Run's passes (pass), to time, count
+	// or trace it; hagane serve sets it.
+	Observe func(ctx context.Context, pass func(context.Context) error) error
 	// Similarity, when set, keeps semantically_similar_to edges current
 	// with the graphs' symbol embeddings (similar.go).
 	Similarity *Similarity
@@ -618,7 +621,14 @@ func (m *Maintainer) Run(ctx context.Context, interval time.Duration) error {
 	defer t.Stop()
 	defer m.Close()
 	for {
-		res, err := m.RunOnce(ctx)
+		var res PassResult
+		pass := func(ctx context.Context) (err error) { res, err = m.RunOnce(ctx); return err }
+		var err error
+		if m.Observe != nil {
+			err = m.Observe(ctx, pass)
+		} else {
+			err = pass(ctx)
+		}
 		if ctx.Err() != nil {
 			return nil
 		}

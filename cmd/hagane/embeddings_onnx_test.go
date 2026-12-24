@@ -20,7 +20,7 @@ func TestSemanticInProcess(t *testing.T) {
 	t.Setenv("HAGANE_OLLAMA_URL", "")
 	t.Setenv("HAGANE_ONNX_MODEL_DIR", dir)
 	t.Setenv("HAGANE_ONNXRUNTIME_LIB", os.Getenv("CODEBOARD_ONNXRUNTIME_LIB"))
-	sem, batches, err := semantic()
+	sem, batches, err := semantic(nil)
 	if err != nil {
 		t.Fatal(err)
 	}

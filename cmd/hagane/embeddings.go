@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/hyperspike/hagane/internal/codeboard/codegraph"
 	"github.com/hyperspike/hagane/internal/codeboard/embeddings"
+	"github.com/hyperspike/hagane/internal/codeboard/telemetry"
 	"github.com/hyperspike/hagane/internal/tracing"
 )
 
@@ -107,7 +109,7 @@ func loadEmbeddingConfig(getenv func(string) string) (c embeddingConfig, ok bool
 // with: no provider, and no semantic search, without one. The second
 // provider is the embedding worker's: uncached, since a symbol's text is
 // embedded once, and with longer to answer a batch.
-func semantic() (codegraph.Semantic, embeddings.EmbeddingProvider, error) {
+func semantic(m *telemetry.Metrics) (codegraph.Semantic, embeddings.EmbeddingProvider, error) {
 	c, ok, err := loadEmbeddingConfig(os.Getenv)
 	if err != nil || !ok {
 		return codegraph.Semantic{}, nil, err
@@ -134,6 +136,7 @@ func semantic() (codegraph.Semantic, embeddings.EmbeddingProvider, error) {
 			return codegraph.Semantic{}, nil, fmt.Errorf("HAGANE_OLLAMA_URL: %w", err)
 		}
 	}
+	p, batches = observed(p, m, "query"), observed(batches, m, "document")
 	var wait time.Duration
 	if v := os.Getenv("HAGANE_EMBEDDING_QUERY_TIMEOUT"); v != "" {
 		if wait, err = time.ParseDuration(v); err != nil || wait <= 0 {
@@ -144,4 +147,27 @@ func semantic() (codegraph.Semantic, embeddings.EmbeddingProvider, error) {
 	// A search across repos asks for its query's embedding once per repo.
 	cached := embeddings.NewQueryCache(p, 1024, 10*time.Minute)
 	return codegraph.Semantic{Provider: cached, MinSimilarity: c.minSim, QueryTimeout: wait, Logger: slog.Default()}, batches, nil
+}
+
+// observedProvider records an embedding provider's latency and errors in
+// the code graph's metrics (codeboard_embedding_*), by purpose: query for
+// searches, document for the workers.
+type observedProvider struct {
+	embeddings.EmbeddingProvider
+	m       *telemetry.Metrics
+	purpose string
+}
+
+func (p observedProvider) Embed(ctx context.Context, texts []string) ([][]float32, error) {
+	start := time.Now()
+	v, err := p.EmbeddingProvider.Embed(ctx, texts)
+	p.m.Embedding(p.Model().Name, p.purpose, time.Since(start), err)
+	return v, err
+}
+
+func observed(p embeddings.EmbeddingProvider, m *telemetry.Metrics, purpose string) embeddings.EmbeddingProvider {
+	if p == nil || m == nil {
+		return p
+	}
+	return observedProvider{EmbeddingProvider: p, m: m, purpose: purpose}
 }

@@ -44,6 +44,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/hyperspike/hagane/internal/api"
+	"github.com/hyperspike/hagane/internal/metrics"
 	"github.com/hyperspike/hagane/internal/server"
 	"github.com/hyperspike/hagane/internal/signing"
 	"github.com/hyperspike/hagane/internal/store/db"
@@ -77,9 +78,11 @@ var _ server.Git = (*Git)(nil)
 
 // New dials gitdb lazily (the connection is made on the first call).
 func New(cfg Config) (*Git, error) {
-	// Spans for every call, carrying the trace to gitdb's router.
+	// Spans for every call, carrying the trace to gitdb's router, and
+	// every call counted and timed.
 	opts := []client.Option{client.WithToken(cfg.Token),
-		client.WithDialOptions(grpc.WithStatsHandler(otelgrpc.NewClientHandler()))}
+		client.WithDialOptions(grpc.WithStatsHandler(otelgrpc.NewClientHandler()),
+			grpc.WithChainUnaryInterceptor(metrics.UnaryClient), grpc.WithChainStreamInterceptor(metrics.StreamClient))}
 	if cfg.Insecure {
 		opts = append(opts, client.WithInsecure())
 	}

@@ -55,18 +55,18 @@ func TestHandlerNamesSpans(t *testing.T) {
 			w.WriteHeader(http.StatusBadGateway)
 		}
 	}))
-	for _, p := range []string{"/api/v1/repos/acme/widgets", "/api/actions/x", "/acme/widgets.git/info/refs", "/mcp", "/acme/widgets/issues/1", "/boom"} {
+	for _, p := range []string{"/api/v1/repos/acme/widgets", "/api/actions/x", "/acme/widgets.git/info/refs", "/mcp", "/v2/acme/widgets/manifests/latest", "/acme/widgets/issues/1", "/boom"} {
 		h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, p, nil))
 	}
 	var names []string
 	for _, s := range rec.Ended() {
 		names = append(names, s.Name())
 	}
-	want := "getRepo|GET actions|GET git|GET mcp|GET web|GET web"
+	want := "getRepo|GET actions|GET git|GET mcp|GET registry|GET web|GET web"
 	if got := strings.Join(names, "|"); got != want {
 		t.Fatalf("span names %s, want %s", got, want)
 	}
-	if last := rec.Ended()[5]; last.Status().Code != codes.Error {
+	if last := rec.Ended()[6]; last.Status().Code != codes.Error {
 		t.Errorf("a 502's span: %v", last.Status())
 	}
 	if first := rec.Ended()[0]; first.Status().Code == codes.Error {

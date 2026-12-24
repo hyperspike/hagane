@@ -14,6 +14,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/hyperspike/hagane/internal/api"
+	"github.com/hyperspike/hagane/internal/metrics"
 	"github.com/hyperspike/hagane/internal/rules"
 	"github.com/hyperspike/hagane/internal/store"
 	"github.com/hyperspike/hagane/internal/store/db"
@@ -185,7 +186,7 @@ func (s *Server) RunMergeQueue(ctx context.Context, interval time.Duration) {
 	t := time.NewTicker(interval)
 	defer t.Stop()
 	for {
-		if err := s.MergeQueues(ctx); err != nil && !errors.Is(err, context.Canceled) {
+		if err := metrics.Run(ctx, "merge_queue", s.MergeQueues); err != nil && !errors.Is(err, context.Canceled) {
 			slog.Warn("merge queue", "err", err)
 		}
 		select {

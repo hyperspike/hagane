@@ -1,0 +1,68 @@
+# promtool unit tests for Hagane's example alerts:
+#   make check-alerts
+rule_files:
+  - hagane-rules.yaml
+evaluation_interval: 1m
+tests:
+  - interval: 1m
+    input_series:
+      - series: 'hagane_http_requests_total{kind="api",operation="getRepo",method="GET",code="2xx",instance="h1"}'
+        values: '0+90x30'
+      - series: 'hagane_http_requests_total{kind="api",operation="getRepo",method="GET",code="5xx",instance="h1"}'
+        values: '0+10x30'
+      - series: 'hagane_http_requests_total{kind="git",operation="",method="GET",code="2xx",instance="h1"}'
+        values: '0+100x30'
+      - series: 'hagane_worker_runs_total{worker="webhooks",outcome="error",instance="h1"}'
+        values: '0+30x60'
+      - series: 'hagane_worker_runs_total{worker="webhooks",outcome="ok",instance="h1"}'
+        values: '0x60'
+      - series: 'hagane_worker_runs_total{worker="emails",outcome="error",instance="h1"}'
+        values: '0+1x60'
+      - series: 'hagane_worker_runs_total{worker="emails",outcome="ok",instance="h1"}'
+        values: '0+6x60'
+      - series: 'hagane_worker_last_success_timestamp_seconds{worker="notifications",instance="h1"}'
+        values: '0x30'
+      - series: 'hagane_worker_last_success_timestamp_seconds{worker="purge",instance="h1"}'
+        values: '0x30'
+      - series: 'hagane_queue_oldest_waiting_seconds{queue="emails",class="",instance="h1"}'
+        values: '0+60x30'
+      - series: 'hagane_actions_runners_registered{class="standard",instance="h1"}'
+        values: '2x30'
+      - series: 'hagane_actions_runners_online{class="standard",instance="h1"}'
+        values: '2 2 0x28'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: HaganeServerErrors
+        exp_alerts:
+          - exp_labels: {severity: warning, kind: api}
+            exp_annotations:
+              summary: "10% of Hagane's api requests fail"
+              description: "More than 5% of api requests have answered 5xx for 10 minutes. The logs carry each one's trace_id when traces are exported."
+      - eval_time: 40m
+        alertname: HaganeWorkerFailing
+        exp_alerts:
+          - exp_labels: {severity: warning, worker: webhooks}
+            exp_annotations:
+              summary: "Hagane's webhooks worker fails every run"
+              description: "No run of webhooks has succeeded for 30 minutes. Its error is in the logs; with HAGANE_TRACE_WORKERS=1 each run is a trace."
+      - eval_time: 25m
+        alertname: HaganeWorkerStalled
+        exp_alerts:
+          - exp_labels: {severity: critical, worker: notifications, instance: h1}
+            exp_annotations:
+              summary: "Hagane's notifications worker on h1 hasn't finished a run for 15 minutes"
+              description: "A run may be stuck (a lock, gitdb, the database). Restarting the process starts the worker again."
+      - eval_time: 29m
+        alertname: HaganeQueueBacklog
+        exp_alerts:
+          - exp_labels: {severity: warning, queue: emails, instance: h1}
+            exp_annotations:
+              summary: "Hagane's emails have waited 29m 0s"
+              description: "Work has been due for more than 15 minutes. Check hagane_worker_runs_total for its worker (webhooks, emails)."
+      - eval_time: 15m
+        alertname: HaganeNoRunnersOnline
+        exp_alerts:
+          - exp_labels: {severity: warning, class: standard, instance: h1}
+            exp_annotations:
+              summary: "None of Hagane's standard runners is online"
+              description: "Runners are registered, and none has polled for 10 minutes."

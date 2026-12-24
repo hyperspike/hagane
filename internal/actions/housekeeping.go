@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/hyperspike/hagane/internal/metrics"
 	"github.com/hyperspike/hagane/internal/store/db"
 )
 
@@ -99,7 +100,8 @@ func (s *Service) collectBlobs(ctx context.Context) error {
 // RunHousekeeping has a round every interval until ctx ends.
 func (s *Service) RunHousekeeping(ctx context.Context, every time.Duration) {
 	for {
-		n, err := s.Housekeep(ctx)
+		var n Housekept
+		err := metrics.Run(ctx, "actions_housekeeping", func(ctx context.Context) (err error) { n, err = s.Housekeep(ctx); return err })
 		switch {
 		case err != nil && !errors.Is(err, context.Canceled):
 			slog.Warn("actions: housekeeping", "err", err)

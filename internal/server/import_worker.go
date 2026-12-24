@@ -18,6 +18,7 @@ import (
 	"github.com/hyperspike/hagane/internal/api"
 	"github.com/hyperspike/hagane/internal/importer"
 	"github.com/hyperspike/hagane/internal/importer/github"
+	"github.com/hyperspike/hagane/internal/metrics"
 	"github.com/hyperspike/hagane/internal/store"
 	"github.com/hyperspike/hagane/internal/store/db"
 )
@@ -65,7 +66,8 @@ func (s *Server) RunImports(ctx context.Context, workers int, every time.Duratio
 	for range workers {
 		go func() {
 			for ctx.Err() == nil {
-				worked, err := s.Import(ctx)
+				var worked bool
+				err := metrics.Run(ctx, "imports", func(ctx context.Context) (err error) { worked, err = s.Import(ctx); return err })
 				if err != nil && !errors.Is(err, context.Canceled) {
 					slog.Warn("imports", "err", err)
 				}

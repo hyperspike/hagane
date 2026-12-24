@@ -18,6 +18,7 @@ import (
 
 	"github.com/hyperspike/hagane/internal/api"
 	"github.com/hyperspike/hagane/internal/blobstore"
+	"github.com/hyperspike/hagane/internal/metrics"
 	"github.com/hyperspike/hagane/internal/store"
 	"github.com/hyperspike/hagane/internal/store/db"
 )
@@ -219,7 +220,8 @@ func (s *Server) ExpireAttachments(ctx context.Context) (int64, error) {
 // RunAttachments expires them every interval until ctx ends.
 func (s *Server) RunAttachments(ctx context.Context, every time.Duration) {
 	for {
-		if n, err := s.ExpireAttachments(ctx); err != nil && !errors.Is(err, context.Canceled) {
+		var n int64
+		if err := metrics.Run(ctx, "attachments", func(ctx context.Context) (err error) { n, err = s.ExpireAttachments(ctx); return err }); err != nil && !errors.Is(err, context.Canceled) {
 			slog.Warn("attachments: expiry", "err", err)
 		} else if n > 0 {
 			slog.Info("attachments: expired", "n", n)

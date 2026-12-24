@@ -25,6 +25,7 @@ import (
 
 	"github.com/hyperspike/hagane/internal/codeboard/embeddings"
 	"github.com/hyperspike/hagane/internal/codeboard/postgres"
+	"github.com/hyperspike/hagane/internal/metrics"
 	"github.com/hyperspike/hagane/internal/server"
 	"github.com/hyperspike/hagane/internal/store/db"
 )
@@ -202,7 +203,8 @@ func (e *Embedder) Step(ctx context.Context) (int, error) {
 // nothing, and after a failure.
 func (e *Embedder) Run(ctx context.Context, every time.Duration) error {
 	for {
-		n, err := e.Step(ctx)
+		var n int
+		err := metrics.Run(ctx, "issue_embeddings", func(ctx context.Context) (err error) { n, err = e.Step(ctx); return err })
 		if err != nil && e.Logger != nil && ctx.Err() == nil {
 			e.Logger.Warn("issue embeddings", "err", err)
 		}

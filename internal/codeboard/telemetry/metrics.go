@@ -51,6 +51,10 @@ type Metrics struct {
 
 	poolsOnce sync.Once
 	pools     *poolCollector
+
+	// parts is build_info by component, when the metrics are embedded in
+	// another process (NewEmbedded); nil in Codeboard's own.
+	parts *prometheus.GaugeVec
 }
 
 // New registers the process, Go and build collectors and every metric.
@@ -58,11 +62,39 @@ type Metrics struct {
 func New(component, version string) *Metrics {
 	r := prometheus.NewRegistry()
 	r.MustRegister(collectors.NewGoCollector(), collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}))
-	f := func(c prometheus.Collector) { r.MustRegister(c) }
 	build := prometheus.NewGauge(prometheus.GaugeOpts{Namespace: ns, Name: "build_info", Help: "Build information.",
 		ConstLabels: prometheus.Labels{"version": version, "component": component}})
 	build.Set(1)
-	f(build)
+	r.MustRegister(build)
+	m := newMetrics(r)
+	r.MustRegister(m.ready)
+	return m
+}
+
+// NewEmbedded is the code graph's metrics inside another process (hagane
+// serve), which has its own Go, process and readiness metrics: its
+// registry has none of them, and build_info counts each part the process
+// runs (Running), so the alerts on Codeboard's components still apply.
+func NewEmbedded(version string) *Metrics {
+	r := prometheus.NewRegistry()
+	m := newMetrics(r)
+	m.parts = prometheus.NewGaugeVec(prometheus.GaugeOpts{Namespace: ns, Name: "build_info", Help: "Build information.",
+		ConstLabels: prometheus.Labels{"version": version}}, []string{"component"})
+	r.MustRegister(m.parts)
+	return m
+}
+
+// Running records that the process runs component ("serve", "graph",
+// "worker", "reference") of an embedded code graph; Codeboard's own
+// processes are one component each, from New.
+func (m *Metrics) Running(component string) {
+	if m.parts != nil {
+		m.parts.WithLabelValues(component).Set(1)
+	}
+}
+
+func newMetrics(r *prometheus.Registry) *Metrics {
+	f := func(c prometheus.Collector) { r.MustRegister(c) }
 	latency := []float64{.005, .01, .025, .05, .1, .2, .3, .5, .75, 1, 2, 5, 10}
 	m := &Metrics{Registry: r,
 		httpRequests: prometheus.NewCounterVec(prometheus.CounterOpts{Namespace: ns, Name: "http_requests_total",
@@ -106,7 +138,7 @@ func New(component, version string) *Metrics {
 		mirrorHeld: prometheus.NewCounterVec(prometheus.CounterOpts{Namespace: ns, Name: "mirror_held_total",
 			Help: "Events held behind an earlier event that was not exported."}, []string{"repository"}),
 	}
-	for _, c := range []prometheus.Collector{m.httpRequests, m.httpDuration, m.toolCalls, m.toolDuration, m.ready,
+	for _, c := range []prometheus.Collector{m.httpRequests, m.httpDuration, m.toolCalls, m.toolDuration,
 		m.jobsClaimed, m.jobsDone, m.jobsRetried, m.jobsDead, m.jobsReaped, m.jobDuration, m.lastPoll, m.embedLatency, m.embedErrors,
 		m.mirrorExports, m.mirrorCommits, m.mirrorDuration, m.mirrorFailures, m.mirrorSecrets, m.mirrorHeld} {
 		f(c)

@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/hyperspike/hagane/internal/metrics"
 	"github.com/hyperspike/hagane/internal/store/db"
 )
 
@@ -34,7 +35,8 @@ func (s *Server) RunGraphBuilds(ctx context.Context, workers int, every time.Dur
 	for range workers {
 		go func() {
 			for ctx.Err() == nil {
-				built, err := s.BuildGraph(ctx, b)
+				var built bool
+				err := metrics.Run(ctx, "graph_builds", func(ctx context.Context) (err error) { built, err = s.BuildGraph(ctx, b); return err })
 				if err != nil && !errors.Is(err, context.Canceled) {
 					slog.Warn("graph builds: claim", "err", err)
 				}
@@ -50,7 +52,8 @@ func (s *Server) RunGraphBuilds(ctx context.Context, workers int, every time.Dur
 		}()
 	}
 	for ctx.Err() == nil {
-		n, err := s.QueueGraphBuilds(ctx)
+		var n int
+		err := metrics.Run(ctx, "graph_queue", func(ctx context.Context) (err error) { n, err = s.QueueGraphBuilds(ctx); return err })
 		if err != nil && !errors.Is(err, context.Canceled) {
 			slog.Warn("graph builds: queue", "err", err)
 		}

@@ -15,6 +15,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/hyperspike/hagane/internal/api"
+	"github.com/hyperspike/hagane/internal/metrics"
 	mdrefs "github.com/hyperspike/hagane/internal/refs"
 	"github.com/hyperspike/hagane/internal/store/db"
 )
@@ -59,7 +60,7 @@ func notifyTypes() []string {
 // RunNotifications fills inboxes until ctx ends, every interval.
 func (s *Server) RunNotifications(ctx context.Context, every time.Duration) {
 	for {
-		if err := s.Notifications(ctx); err != nil && !errors.Is(err, context.Canceled) {
+		if err := metrics.Run(ctx, "notifications", s.Notifications); err != nil && !errors.Is(err, context.Canceled) {
 			slog.Warn("notifications", "err", err)
 		}
 		select {

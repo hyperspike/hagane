@@ -47,7 +47,7 @@ What is left to build, and in what order, is in the [roadmap](../roadmap.md).
    - Repos can't be starred.
    - Markdown renders no Mermaid or maths, and CSV files don't render.
    - There are no language statistics.
-   - The Hagane server has no metrics endpoint.
+   - The Hagane server had no metrics endpoint (added since, 00132).
 
 ## What they lack
 
@@ -179,7 +179,7 @@ Hagane also lacks pinned issues, saved replies and bulk edit. Each is in at leas
 
 | Feature | Gitea | Forgejo | GitLab | GitHub | Hagane |
 |---|---|---|---|---|---|
-| Prometheus metrics for the server | ✓ | ✓ | ✓ | ✓ (GHES) | ◐ Codeboard only; Hagane has tracing |
+| Prometheus metrics for the server | ✓ | ✓ | ✓ | ✓ (GHES) | ✓ since this was written (00132), with tracing and example alerts |
 | Rate limits per principal | ◐ | ◐ | ✓ | ✓ | – |
 | One backup and restore procedure | ✓ `dump` | ✓ | ✓ | ✓ backup service (GA in 3.20) | – (gitdb backs up its own part) |
 | Translations | ✓ | ✓ | ✓ | – | – |

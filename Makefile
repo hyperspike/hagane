@@ -99,9 +99,10 @@ stdlib: ## Rewrite the Go extractor's standard library types from the installed 
 PROMETHEUS_IMAGE := prom/prometheus:v3.5.0
 
 .PHONY: check-alerts
-check-alerts: ## Validate and unit-test the code graph's example alert rules with promtool (Docker).
-	docker run --rm -v $(CURDIR)/deploy/observability:/rules -w /rules --entrypoint promtool $(PROMETHEUS_IMAGE) check rules codeboard-rules.yaml
+check-alerts: ## Validate and unit-test the example alert rules (Hagane's and the code graph's) with promtool (Docker).
+	docker run --rm -v $(CURDIR)/deploy/observability:/rules -w /rules --entrypoint promtool $(PROMETHEUS_IMAGE) check rules codeboard-rules.yaml hagane-rules.yaml
 	docker run --rm -v $(CURDIR)/deploy/observability:/rules -w /rules --entrypoint promtool $(PROMETHEUS_IMAGE) test rules codeboard-rules-test.yaml
+	docker run --rm -v $(CURDIR)/deploy/observability:/rules -w /rules --entrypoint promtool $(PROMETHEUS_IMAGE) test rules hagane-rules-test.yaml
 
 .PHONY: runners
 runners: ## Build forgejo-runner and gitea-runner into bin/runners, for the Actions tests.

@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/hyperspike/hagane/internal/api"
+	"github.com/hyperspike/hagane/internal/metrics"
 	"github.com/hyperspike/hagane/internal/store/db"
 )
 
@@ -123,7 +124,7 @@ func (s *Server) RunAutoMerge(ctx context.Context, interval time.Duration) {
 	t := time.NewTicker(interval)
 	defer t.Stop()
 	for {
-		if _, err := s.AutoMerges(ctx); err != nil && !errors.Is(err, context.Canceled) {
+		if err := metrics.Run(ctx, "auto_merge", func(ctx context.Context) error { _, err := s.AutoMerges(ctx); return err }); err != nil && !errors.Is(err, context.Canceled) {
 			slog.Warn("auto-merge", "err", err)
 		}
 		select {

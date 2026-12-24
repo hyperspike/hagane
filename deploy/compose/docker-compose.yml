@@ -130,6 +130,8 @@ services:
       # Traces, to an OTLP/HTTP collector: HAGANE_DEMO_OTLP=http://host.docker.internal:4318
       # for one on the host. Unset, spans go nowhere.
       OTEL_EXPORTER_OTLP_ENDPOINT: ${HAGANE_DEMO_OTLP:-}
+      # Prometheus metrics, /healthz and /readyz, inside the compose network.
+      HAGANE_METRICS_LISTEN: ":9090"
     volumes: ["state:/state:ro", "authz:/run/hagane", "blobs:/blobs"]
     ports:
       - "127.0.0.1:${HAGANE_DEMO_PORT:-8090}:${HAGANE_DEMO_PORT:-8090}"

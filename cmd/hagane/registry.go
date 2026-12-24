@@ -17,6 +17,7 @@ import (
 	"github.com/hyperspike/hagane/internal/clientip"
 	"github.com/hyperspike/hagane/internal/egress"
 	"github.com/hyperspike/hagane/internal/issuer"
+	"github.com/hyperspike/hagane/internal/metrics"
 	"github.com/hyperspike/hagane/internal/secrets"
 	"github.com/hyperspike/hagane/internal/server"
 	"github.com/hyperspike/hagane/internal/spiffe"
@@ -153,6 +154,10 @@ func registryCmd(ctx context.Context) error {
 		return err
 	}
 	defer pool.Close()
+	metrics.Pool(pool, "hagane")
+	if err := serveMetrics(ctx, pool); err != nil {
+		return err
+	}
 	seal, err := serveSecrets(ctx)
 	if err != nil {
 		return err
@@ -189,7 +194,7 @@ func registryCmd(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	return listen(ctx, addr, tracing.Handler(proxies.Middleware(withRegistry(srv, mux))))
+	return listen(ctx, addr, metrics.HTTP(proxies.Middleware(withRegistry(srv, mux))))
 }
 
 // listen serves h on addr until ctx ends, and then lets requests finish.

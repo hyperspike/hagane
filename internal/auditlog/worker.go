@@ -22,6 +22,7 @@ import (
 
 	"github.com/hyperspike/hagane/internal/api"
 	"github.com/hyperspike/hagane/internal/egress"
+	"github.com/hyperspike/hagane/internal/metrics"
 	"github.com/hyperspike/hagane/internal/secrets"
 	"github.com/hyperspike/hagane/internal/store/db"
 )
@@ -115,13 +116,14 @@ func (w *Worker) Run(ctx context.Context, tick time.Duration) {
 	for {
 		now := w.opt.Now()
 		if w.opt.Anchors != nil && now.Sub(lastAnchor) >= w.opt.AnchorEvery {
-			if _, err := w.Anchor(ctx); err != nil {
+			if err := metrics.Run(ctx, "audit_anchor", func(ctx context.Context) error { _, err := w.Anchor(ctx); return err }); err != nil {
 				slog.Error("audit: anchor", "err", err)
 			} else {
 				lastAnchor = now
 			}
 			if now.Sub(lastPrune) >= w.opt.PruneEvery {
-				if rows, err := w.Prune(ctx); err != nil {
+				var rows []db.PruneAuditLogRow
+				if err := metrics.Run(ctx, "audit_prune", func(ctx context.Context) (err error) { rows, err = w.Prune(ctx); return err }); err != nil {
 					slog.Error("audit: prune", "err", err)
 				} else {
 					lastPrune = now
@@ -131,7 +133,7 @@ func (w *Worker) Run(ctx context.Context, tick time.Duration) {
 				}
 			}
 		}
-		if _, err := w.Deliver(ctx); err != nil {
+		if err := metrics.Run(ctx, "audit_deliver", func(ctx context.Context) error { _, err := w.Deliver(ctx); return err }); err != nil {
 			slog.Error("audit: deliver", "err", err)
 		}
 		select {

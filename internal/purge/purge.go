@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/hyperspike/hagane/internal/metrics"
 	"github.com/hyperspike/hagane/internal/store/db"
 )
 
@@ -64,7 +65,8 @@ func (w *Worker) Run(ctx context.Context, every time.Duration) {
 	t := time.NewTicker(every)
 	defer t.Stop()
 	for {
-		c, err := w.PurgeAll(ctx)
+		var c Counts
+		err := metrics.Run(ctx, "purge", func(ctx context.Context) (err error) { c, err = w.PurgeAll(ctx); return err })
 		if err != nil {
 			slog.Error("purge", "err", err)
 		}

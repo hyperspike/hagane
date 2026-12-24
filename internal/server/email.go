@@ -17,6 +17,7 @@ import (
 
 	"github.com/hyperspike/hagane/internal/api"
 	"github.com/hyperspike/hagane/internal/mail"
+	"github.com/hyperspike/hagane/internal/metrics"
 	"github.com/hyperspike/hagane/internal/store/db"
 )
 
@@ -30,7 +31,7 @@ const maxEmailText = 20_000
 // RunEmails sends what is due until ctx ends, every interval.
 func (s *Server) RunEmails(ctx context.Context, every time.Duration) {
 	for {
-		if err := s.Emails(ctx); err != nil && !errors.Is(err, context.Canceled) {
+		if err := metrics.Run(ctx, "emails", s.Emails); err != nil && !errors.Is(err, context.Canceled) {
 			slog.Warn("email", "err", err)
 		}
 		select {
