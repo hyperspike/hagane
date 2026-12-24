@@ -334,6 +334,8 @@ The refusal names what tainted the run and what it read. It is also a finding (`
 
 **Scope fan-out.** `agent-fan-out` refuses a run's 21st distinct repo by default. A run that declares its repos when its token is minted (`repo_ids`, which agent tokens already take) is bounded by them anyway, so fan-out is for runs minted without a repo list.
 
+**Outside agents.** Agents on other platforms (Claude Managed Agents and others) reach Hagane with workload authorization grants ([WAG](wag.md)). Each one is an agent principal of its own, with a sponsor, so everything here applies to it. Their taint is kept per agent rather than per run, since their sessions share a token.
+
 **What this doesn't cover.** Egress from runners and agents' own hosts. That is the forge operator's (egress policy for agent runs) and the MCP gateway's network. The research's Codecov and tj-actions signals belong there, not here. This design records what agents do through Hagane.
 
 ## 7. Seeing it
@@ -409,6 +411,7 @@ Each slice lands on its own. Hagane migrations are claimed with the peers at the
 4. **The pages.** Your security page, and the org and enterprise pages.
 5. **Agents.** Taint, `agent-trust-boundary`, `agent-fan-out`, and the approval override.
 6. **Custom rules.** CRUD over the API and MCP, the test runner, Sigma import and export.
+   Outside agents arrive through [WAG](wag.md), whose first two slices can land before this one.
 7. **Later:**
    - step-up at the IdP;
    - city geo and `impossible-travel`;

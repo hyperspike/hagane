@@ -1,0 +1,139 @@
+# Workload authorization grants: outside agents with their own identity (design, 2026-12-24)
+
+A **workload authorization grant** (WAG) lets an agent running on another platform call Hagane as itself, with no token for anyone to store. The draft is [draft-carleton-workload-authz-grant](https://datatracker.ietf.org/doc/draft-carleton-workload-authz-grant/), co-written by Anthropic, Okta, OpenAI, Ping Identity and Defakto. Claude Managed Agents sends grants today, both hosted and self-hosted ([Anthropic: accept grants](https://platform.claude.com/docs/en/managed-agents/accept-workload-authorization-grants)). Okta is building support.
+
+This design makes Hagane the authorization server and MCP server those agents call. It also ties them into [security signals](security-signals.md): each outside agent is a principal of its own, so its behaviour is mapped, flagged, frozen and refused like any other agent's.
+
+Status: proposed 2026-12-24. Questions under [Open](#open).
+
+## How a grant works
+
+1. A customer adds a `wag` credential for Hagane's MCP URL on their agent platform. The platform gives them an **issuer URL** for their organization, such as `https://identity.anthropic.com/issuers/iss_…`. The customer registers that issuer with Hagane.
+2. When an agent calls Hagane's MCP server, the platform signs a **grant**. It's a JWT with `typ: oauth-wag+jwt` that expires within 45 seconds. It names the issuer, the agent (`sub`, `agent_id`), the workspace, and optionally a scope and an `aud_tenant`.
+3. The platform sends the grant to Hagane's token endpoint as an RFC 7523 JWT bearer grant (`assertion`, `resource`, `scope`), with no client authentication.
+4. Hagane checks the grant and returns a short-lived bearer token with no refresh token. The platform calls the MCP server with that token, and signs a new grant when the token nears expiry or gets a 401.
+
+All sessions of one agent share its token. So a token identifies an **agent**, not a session or run.
+
+## What there is today
+
+- **Agents are principals** with an `on_behalf_of` human. Their permissions are the intersection of their own grants and their human's (00019). Their tokens carry a `run` (00028), and `x-agent` policy and approvals apply to them.
+- **SPIFFE federation** (00021) is the closest pattern. An enterprise trusts a trust domain and its keys, fetched from its bundle endpoint and refreshed. A bot is bound to a SPIFFE ID, and a verified JWT-SVID becomes a `svid` credential until it expires.
+- **The MCP gateway** (`internal/mcpgw`) serves the generated tools and forwards the caller's bearer token to the API. It has no OAuth metadata.
+- **Hagane is no OAuth authorization server.** It has no token endpoint and no RFC 8414 or RFC 9728 metadata. Its issuers (gitdb, registry, Actions OIDC) sign tokens for others to verify.
+
+## 1. Decisions proposed
+
+- **An outside agent is a Hagane agent principal,** bound to (issuer, `agent_id`). It is not a bot: it is an AI agent, so `x-agent` policy, never force-pushing, approvals and the trust boundary (security-signals §6) all apply.
+- **Every bound agent has a sponsor,** the person who bound it, as its `on_behalf_of`. Its permissions are its own grants intersected with the sponsor's. Approvals and findings go to the sponsor. If the sponsor leaves or is frozen, the agent stops. Hagane's rule that every agent answers to a person holds for outside agents too.
+- **Trusting an issuer is an enterprise act; binding agents is an org act.** This follows SPIFFE: enterprise owners trust domains, and the org that owns a bot binds it.
+- **Tokens are Hagane's ordinary opaque tokens,** of a new credential kind, `wag`. They last 5 minutes, have no refresh, and are accepted on the API and the MCP gateway. The API and the gateway are one authority, so restricting the audience to the gateway adds nothing: the gateway forwards to the same API with the same token.
+- **The issuer and its keys are discovered,** never pasted, for hosted platforms. Self-hosted platforms (a self-hosted Managed Agents deployment) can paste their JWKS instead, as a SPIFFE domain can.
+
+## 2. Trust
+
+### 2.1 Issuers
+
+The table `agent_issuers` (enterprise):
+
+| Column | Meaning |
+|---|---|
+| `issuer` | the exact URL, such as `https://identity.anthropic.com/issuers/iss_…` |
+| `platform` | `anthropic`, or `other`. With `anthropic`, the URL must start with `https://identity.anthropic.com/issuers/`, and `tenant` must equal its last segment |
+| `jwks` | pasted keys (self-hosted platforms); else fetched |
+| `tenant` | a required `tenant` claim, for issuers that serve several customers |
+| `refreshed_at`, `refresh_error` | as on SPIFFE domains |
+
+Operations: `GET`/`POST /enterprises/{enterprise}/agent-issuers` and `DELETE .../{id}` (`enterprise.agents.write`), audited as `enterprise.agentissuer.created` and `.deleted`. `x-agent: deny`: an agent never adds an issuer.
+
+**Keys.** Keys are fetched only for a stored issuer:
+- Hagane reads `{issuer}/.well-known/openid-configuration`, checks that its `issuer` matches exactly, and fetches `jwks_uri`.
+- Both fetches go through `internal/egress`, the SSRF guard, as SPIFFE bundle fetches do.
+- A key set is cached for at most 5 minutes, and fetched again when a grant names an unknown `kid`, at most once a minute per issuer.
+- Only `ES256`, `ES384`, `ES512` and `RS256` keys are accepted, and a grant's `alg` must equal its key's. `none` and HMAC are never accepted.
+
+Deleting an issuer revokes its `wag` credentials at once, as `hagane_revoke_svids` does for a trust domain.
+
+### 2.2 Binding agents
+
+An org binds an outside agent to one of its agent principals: `POST /orgs/{org}/agents` with `wag: {issuer, agent_id}`, or `PATCH` an existing agent.
+- The binding is unique per (issuer, `agent_id`).
+- **The sponsor** is the caller, and must be an org member allowed to manage agents. An owner can move an agent to another sponsor.
+- **A workspace binding** (`wag: {issuer, workspace}`) covers every agent in that workspace, now and later. Each new `agent_id` seen becomes an agent principal of its own, created on first grant with the binding's grants and sponsor. Every agent in a workspace still has its own identity, its own signals and its own freeze.
+- **The binding's limits:** `scopes` (the most a token may carry) and `repo_ids` (the repos it may touch). They narrow further what the agent's grants allow.
+- Audited as `agent.wag.bound` and `.unbound`.
+
+Identity is (`iss`, `agent_id`). `sub` is shown but not keyed on, because the platform may change its format. `nickname` is the customer's label, shown as the agent's display name until an owner renames it, and never used to decide anything.
+
+## 3. The token endpoint
+
+`POST /oauth/token` serves only `urn:ietf:params:oauth:grant-type:jwt-bearer`, and only for WAG. It is a plain form endpoint outside the API surfaces: no CORS, no cookies, rate-limited per issuer (security-signals' `anonymous` class, keyed by issuer).
+
+Checks, in this order, each with its own refusal reason:
+1. `iss` is a stored issuer, and its `tenant` matches if one is set or required by the platform. Unknown: `invalid_grant`.
+2. The signature verifies with the issuer's key named by `kid`, and `alg` matches the key.
+3. `typ` is `oauth-wag+jwt`.
+4. `aud` is exactly Hagane's issuer URL, as a string or as the only array item.
+5. `nbf ≤ now ≤ exp`, with 5 seconds of skew. A grant whose `exp` is more than 60 seconds after `iat` is refused.
+6. `resource` is Hagane's MCP URL, or its API URL.
+7. If the instance hosts several enterprises, `aud_tenant` is required and must name the issuer's enterprise.
+8. (`iss`, `agent_id`) is bound, or its workspace is. The agent and its sponsor aren't frozen, deleted or deactivated. Not bound: `invalid_grant`.
+9. `scope`, or the binding's default when absent, is within the binding's `scopes`, the agent's grants, and the org's token policy (`allowed_scopes`). Otherwise `invalid_scope`.
+10. `jti` hasn't been seen, which is checked with `SET NX` in Valkey until `exp` plus the skew. Without Valkey, a table `wag_jtis` pruned by `exp` does the same.
+
+**On success,** Hagane mints a credential of kind `wag`:
+- 5 minutes long (`expires_in: 300`), with no refresh token;
+- with the granted scopes and the binding's `repo_ids`;
+- `run` set to `wag:<agent_id>`, so the audit log's `run` filter finds everything one outside agent did. Its sessions share one token, so there is no finer run to name.
+
+**Metadata:**
+- `/.well-known/oauth-authorization-server` (RFC 8414) gives `issuer`, `token_endpoint`, `grant_types_supported` with jwt-bearer, and `authorization_grant_profiles_supported` with `urn:ietf:params:oauth:grant-profile:wag`.
+- The MCP gateway serves `/.well-known/oauth-protected-resource` (RFC 9728), with `resource` its URL and `authorization_servers` Hagane's issuer.
+- Its 401s carry `WWW-Authenticate` with `resource_metadata`.
+- Neither metadata endpoint redirects.
+
+**At the gateway:**
+- 401 for a missing or invalid token, which makes the platform sign a new grant. 403 for a missing scope.
+- Once a tool has started, a failure is a tool error, never a 401 or 403, so the platform doesn't send the call again and run the tool twice. The gateway maps API answers to MCP results already; it must map a mid-call 401 or 403 the same way.
+- Tokens never appear in tool results.
+
+## 4. Behaviour and security signals
+
+Outside agents get everything the [security signals](security-signals.md) design gives agents, plus:
+
+- **A new signal class, `auth.grant`,** for each token request. It records the issuer, workspace, `agent_id`, scope, outcome and refusal reason (one of the ten checks). Refused grants are the signal of a misconfigured or hijacked platform account.
+- **Sightings key on (issuer, workspace)** for `wag` credentials, not on the network. Every grant comes from the platform's own addresses, so a new network means nothing. A new workspace for a known agent does mean something.
+- **New built-in rules:**
+
+| Rule | Kind, group, window | Default | Response, mode |
+|---|---|---|---|
+| `grant-replay` | any reused `jti` | 1 | freeze the agent, enforce (a replayed grant means a stolen one) |
+| `grant-unbound` | distinct unbound `agent_id`s from a trusted issuer | 5 / 1 h | notify the enterprise's owners |
+| `grant-refusals` | `auth.grant` refused, per issuer | 50 / 10 min | throttle the issuer, enforce |
+| `grant-new-workspace` | first_seen workspace for a bound agent or issuer | | notify |
+
+- **Freezing an outside agent** refuses its grants (`invalid_grant`) and revokes its live token. The platform backs off after a refused grant, so a frozen agent stops calling soon. The agent's security page shows the platform, the workspace and the issuer, so the sponsor knows where to look.
+- **The trust boundary** (security-signals §6) keys its taint on the agent (`wag:<agent_id>`) and keeps it for 24 hours. All of an agent's sessions share one token, and a 5-minute token must not reset the taint each time it's renewed. This is stricter for outside agents than for Hagane's own runs: one tainted session taints the agent's other sessions for the day. The sponsor can clear the taint from the agent's page, which is audited.
+- **Approvals.** An outside agent's `x-agent: approve` calls go to its sponsor, as for any agent. Managed Agents has its own tool-confirmation step as well. The two don't conflict: the platform's confirmation is the customer's, Hagane's approval is the sponsor's.
+
+## 5. What's left out
+
+- **Claude Tag's tokens,** whose format is different and which don't pass these checks ([Claude Tag: connect an authorization server](https://claude.com/docs/claude-tag/admins/federated-access/authorization-server)). They'd be a second grant profile on the same endpoint, later.
+- **Hagane as a grant issuer,** signing grants for its own agents to call other MCP servers. Hagane's agents call out through the forge operator's MCP egress, which is a separate design.
+- **WAF integration** (the forge operator has a WAF deployment): taking its blocks as signals, and pushing findings back as block rules. Later.
+- **Identity-provider policy over outside agents** (Okta deciding which agents get access). Okta's support is still being built, and the Anthropic docs call it beta.
+
+## 6. Order of work
+
+1. Issuers, key discovery, and bindings (one migration, claimed with the peers).
+2. The token endpoint, `wag` credentials, the metadata, and the gateway's 401 and tool-error mapping. Tested against a fake issuer in `servertest`, then against a real Managed Agents beta organization, which needs Anthropic to grant access ([request form](https://claude.com/form/workload-authorization-grants)).
+3. `auth.grant` signals and the four rules. This lands with security signals' slice 3, since the rule engine comes from there.
+4. Workspace bindings.
+
+Slices 1 and 2 don't depend on security signals and can land first.
+
+## Open
+
+1. **Sponsors.** Is a sponsor (the binding person as `on_behalf_of`) right for agents that "don't act for any one user"? The alternative is to make outside agents bots. Bots have no human and aren't under `x-agent` policy, approvals or the trust boundary. Recommended: sponsors, as written.
+2. **Workspace bindings** create principals on first grant. Should that need an owner's approval (the agent waits as `pending`) rather than happen automatically?
+3. **Token lifetime:** 5 minutes, as the Anthropic example shows, or longer (15 minutes) to cut token-endpoint traffic for busy agents?

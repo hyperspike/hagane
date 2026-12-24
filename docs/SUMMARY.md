@@ -25,6 +25,7 @@
 - [Tools made for Gitea](design/tool-compat.md)
 - [Token policy and rate limits](design/token-policy.md)
 - [Security signals, findings and freezes](design/security-signals.md)
+- [Workload authorization grants (WAG)](design/wag.md)
 
 # Research
 
