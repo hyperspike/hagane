@@ -17,9 +17,9 @@ import ProjectTable from "@/components/projects/ProjectTable.vue";
 import ViewBar from "@/components/projects/ViewBar.vue";
 import { param, projectLink, projectSettingsLink, projectsLink } from "@/lib/links";
 import { useLoad } from "@/lib/load";
-import { getProject, listFields, listViews, may, ownerIssueFields, type ProjectAt } from "@/lib/projectCalls";
+import { getProject, listFields, listItems, listViews, may, ownerIssueFields, type ProjectAt } from "@/lib/projectCalls";
 import type { ProjectCtx } from "@/lib/projectPage";
-import { issueFieldsSeen, laneFields, laneQuery, lanesOf, type IssueFieldDef } from "@/lib/projects";
+import { countFor, issueFieldsSeen, laneFields, laneQuery, lanesOf, type IssueFieldDef } from "@/lib/projects";
 import { session } from "@/lib/session";
 
 const route = useRoute();
@@ -70,6 +70,21 @@ const sliceField = computed(() => laneFields(page.data?.fields ?? []).find((f) =
 const slices = computed(() => (sliceField.value ? lanesOf(sliceField.value) : []));
 const slice = computed(() => slices.value.find((s) => s.key === route.query.slice));
 const archived = computed(() => route.query.archived === "1");
+// How many of the view's items each slice holds, in one call; none when it can't be counted.
+const sliceCounts = useLoad(
+  () => JSON.stringify([at.value, view.value?.number, sliceField.value?.id, dirty.value && filter.value, archived.value]),
+  async () => {
+    if (!sliceField.value || !view.value) return [];
+    const p = await listItems(at.value, {
+      view: dirty.value ? undefined : view.value.number,
+      q: dirty.value ? filter.value : "",
+      archived: archived.value,
+      limit: 1,
+      countsBy: sliceField.value.id,
+    }).catch(() => undefined);
+    return p?.counts;
+  },
+);
 
 const say = reactive({ error: "", status: "" });
 const ctx = computed((): ProjectCtx | undefined => {
@@ -187,7 +202,8 @@ const archivedLink = computed(() => ({ query: { ...route.query, archived: archiv
         <nav v-if="sliceField" class="slices" :aria-label="`Slices by ${sliceField.name}`">
           <h2 class="slice-head small">{{ sliceField.name }}</h2>
           <RouterLink v-for="s in slices" :key="s.key" :to="sliceLink(s.key)" class="slice small" :class="{ on: slice?.key === s.key }" :aria-current="slice?.key === s.key ? 'true' : undefined">
-            {{ s.name }}
+            <span class="grow">{{ s.name }}</span>
+            <span v-if="sliceCounts.data" class="counter" :aria-label="`${countFor(sliceCounts.data, s)} items`">{{ countFor(sliceCounts.data, s) }}</span>
           </RouterLink>
         </nav>
         <div class="layout">
@@ -272,9 +288,16 @@ const archivedLink = computed(() => ({ query: { ...route.query, archived: archiv
 }
 
 .slice {
+  display: flex;
+  gap: var(--space-2);
   padding: 4px 8px;
   border-radius: var(--radius-default);
   color: var(--color-text-default);
+}
+
+.grow {
+  flex: 1;
+  min-width: 0;
 }
 
 .slice.on {

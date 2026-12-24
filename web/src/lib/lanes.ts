@@ -1,12 +1,13 @@
 // A view's items in lanes: a board's columns, a table's groups, or one
-// lane of every item. Each lane is its own query to the API (the view's
-// filter, and the lane's term), so its count is the API's total_count of
-// what the reader can read, and it pages on its own.
+// lane of every item. Each lane pages on its own query (the view's filter,
+// and the lane's term). The counts are the API's, of what the reader can
+// read: for lanes by a field, one counts_by call gives every lane's; for
+// one lane, its first page asks for total_count.
 import { reactive, watch } from "vue";
 import type { ProjectItem } from "@/api/types";
 import { ApiError } from "./load";
 import { listItems, type ProjectAt } from "./projectCalls";
-import { laneQuery, placed, type LaneSpec } from "./projects";
+import { countFor, laneQuery, placed, type LaneSpec } from "./projects";
 
 export interface Lane extends LaneSpec {
   items: ProjectItem[];
@@ -24,6 +25,8 @@ export interface LaneSource {
   q: string;
   specs: LaneSpec[];
   archived?: boolean | undefined;
+  /** The field the lanes are the values of: counted by it in one call. */
+  countsBy?: string | undefined;
 }
 
 export interface Lanes {
@@ -84,8 +87,19 @@ export function useLanes(source: () => LaneSource | undefined): Lanes {
     },
   }) as Lanes;
 
-  const ask = (s: LaneSource, spec: LaneSpec, cursor?: string) =>
-    listItems(s.at, { view: s.view, q: laneQuery(s.q, spec.q), archived: s.archived, limit: LIMIT, cursor });
+  const ask = (s: LaneSource, spec: LaneSpec, cursor?: string, count = false) =>
+    listItems(s.at, { view: s.view, q: laneQuery(s.q, spec.q), archived: s.archived, limit: LIMIT, cursor, count });
+
+  // Every lane's count in one call, by the lanes' field.
+  async function counts(s: LaneSource, mine: number) {
+    try {
+      const p = await listItems(s.at, { view: s.view, q: s.q, archived: s.archived, limit: 1, countsBy: s.countsBy });
+      if (mine !== seq) return;
+      for (const lane of state.lanes) lane.total = countFor(p.counts ?? [], lane);
+    } catch (e) {
+      if (mine === seq) for (const lane of state.lanes) lane.error ??= asError(e);
+    }
+  }
 
   async function reload() {
     const s = source();
@@ -95,19 +109,21 @@ export function useLanes(source: () => LaneSource | undefined): Lanes {
       return;
     }
     state.lanes = s.specs.map((spec) => ({ ...spec, items: [], total: 0, next: undefined, loading: true, error: undefined }));
-    await Promise.all(
-      state.lanes.map(async (lane, k) => {
+    const one = !s.countsBy;
+    await Promise.all([
+      ...(one ? [] : [counts(s, mine)]),
+      ...state.lanes.map(async (lane, k) => {
         try {
-          const p = await ask(s, s.specs[k]!);
+          const p = await ask(s, s.specs[k]!, undefined, one);
           if (mine !== seq) return;
-          Object.assign(lane, { items: p.items, total: p.total_count, next: p.next_cursor ?? undefined });
+          Object.assign(lane, { items: p.items, next: p.next_cursor ?? undefined, ...(one ? { total: p.total_count ?? p.items.length } : {}) });
         } catch (e) {
           if (mine === seq) lane.error = asError(e);
         } finally {
           if (mine === seq) lane.loading = false;
         }
       }),
-    );
+    ]);
   }
 
   async function more(lane: Lane) {
@@ -120,7 +136,6 @@ export function useLanes(source: () => LaneSource | undefined): Lanes {
       if (mine !== seq) return;
       // An item moved here meanwhile may come again: keep one of each.
       lane.items.push(...p.items.filter((x) => !lane.items.some((y) => y.id === x.id)));
-      lane.total = p.total_count;
       lane.next = p.next_cursor ?? undefined;
     } catch (e) {
       if (mine === seq) lane.error = asError(e);

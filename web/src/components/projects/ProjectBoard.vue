@@ -1,8 +1,8 @@
 <script setup lang="ts">
 // A project's board layout: a column an option of a select field, or an
-// iteration, "No <field>" first. Each column is its own query, so its
-// count is the API's: a reader sees, and counts, only the items they can
-// read. A card moves by dragging, or by its handle with Space and the
+// iteration, "No <field>" first. Each column pages on its own query, and
+// one counts_by call counts them all: a reader sees, and counts, only the
+// items they can read. A card moves by dragging, or by its handle with Space and the
 // arrow keys; either way the drop is one write, of the column's value and
 // the card's place in the view's order.
 import { computed } from "vue";
@@ -38,6 +38,7 @@ const lanes = useLanes(() =>
         q: props.ctx.q,
   archived: props.ctx.archived,
         specs: specs.value,
+        countsBy: field.value.id,
       }
     : undefined,
 );

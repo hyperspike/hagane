@@ -6,7 +6,10 @@
 import { computed, ref } from "vue";
 import type { ProjectItem } from "@/api/types";
 import Avatar from "@/components/Avatar.vue";
+import Icon from "@/components/Icon.vue";
 import LabelChip from "@/components/LabelChip.vue";
+import { issueLink, pullLink } from "@/lib/links";
+import { splitName } from "@/lib/refs";
 import { COLORS } from "@/lib/planning";
 import { cellText, editText, valueOf, type Column, type IssueFieldDef } from "@/lib/projects";
 import ItemTitle from "./ItemTitle.vue";
@@ -50,8 +53,21 @@ function set(raw: string) {
         <LabelChip v-for="l in c.labels" :key="l.id" :name="l.name" :color="l.color" :description="l.description" />
       </span>
       <span v-else-if="column.builtin === 'repository' && c" class="small">{{ c.repository.owner }}/{{ c.repository.name }}</span>
-      <span v-else-if="['milestone', 'type'].includes(column.builtin)">{{ text }}</span>
-      <span v-else class="muted small" title="The API doesn't send this for an item yet">–</span>
+      <span v-else-if="column.builtin === 'linked_pull_requests' && c" class="chips">
+        <RouterLink v-for="p in c.linked_pull_requests ?? []" :key="`${p.repository}#${p.number}`" :to="pullLink(splitName(p.repository), p.number)" class="small" :title="p.title">
+          <Icon name="git-pull-request" :size="12" />{{ p.repository }}#{{ p.number }}
+        </RouterLink>
+      </span>
+      <RouterLink v-else-if="column.builtin === 'parent_issue' && c?.parent" :to="issueLink(splitName(c.parent.repository), c.parent.number)" class="small">
+        {{ c.parent.title }} <span class="muted">{{ c.parent.repository }}#{{ c.parent.number }}</span>
+      </RouterLink>
+      <span v-else-if="column.builtin === 'sub_issues_progress' && c?.sub_issues_summary?.total" class="progress small">
+        <progress max="100" :value="c.sub_issues_summary.percent_completed" :aria-label="`${text} sub-issues closed`" />{{ text }}
+      </span>
+      <span v-else-if="column.builtin === 'reviewers' && c" class="people">
+        <span v-for="r in c.reviewers ?? []" :key="r.login" class="person"><Avatar :name="r.login" :src="r.avatar_url" :size="20" />{{ r.login }}</span>
+      </span>
+      <span v-else>{{ text }}</span>
     </template>
     <ValueEditor
       v-else-if="editing"
@@ -92,6 +108,18 @@ function set(raw: string) {
   align-items: center;
   gap: 4px;
   font-size: var(--font-size-sm);
+}
+
+.progress {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.progress progress {
+  width: 4rem;
+  height: 0.5rem;
+  accent-color: var(--color-success-text);
 }
 
 .value {

@@ -6,6 +6,7 @@ import { computed, reactive, ref, watch } from "vue";
 import type { ProjectField, ProjectWorkflow, ProjectWorkflowKind } from "@/api/types";
 import ErrorState from "@/components/ErrorState.vue";
 import Loading from "@/components/Loading.vue";
+import RelTime from "@/components/RelTime.vue";
 import { useLoad } from "@/lib/load";
 import { listWorkflows, refusal, updateWorkflow, type ProjectAt } from "@/lib/projectCalls";
 
@@ -127,6 +128,10 @@ async function save(w: ProjectWorkflow, enabled = w.enabled) {
             <button v-if="canAdmin" type="submit" class="btn btn-small">Save</button>
           </fieldset>
         </form>
+        <p v-if="w.kind === 'auto_add' && w.skipped" class="small text-attention skipped">
+          It passed over {{ w.skipped }} issue{{ w.skipped === 1 ? "" : "s" }} because the project was full<template v-if="w.skipped_at">, last <RelTime :at="w.skipped_at" /></template>.
+          Archive or remove items to make room.
+        </p>
         <p v-if="errors[w.kind]" class="text-danger small" role="alert">{{ errors[w.kind] }}</p>
         <p v-if="saved === w.kind" class="small text-success" role="status">Saved.</p>
       </li>
@@ -155,6 +160,11 @@ async function save(w: ProjectWorkflow, enabled = w.enabled) {
 }
 
 .settings {
+  padding-left: 22px;
+}
+
+.skipped {
+  margin: 0;
   padding-left: 22px;
 }
 

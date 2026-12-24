@@ -64,6 +64,10 @@ export interface ItemQuery {
   archived?: boolean | undefined;
   cursor?: string | undefined;
   limit?: number | undefined;
+  /** Ask for total_count, which costs the server a look at every item. */
+  count?: boolean | undefined;
+  /** A select or iteration field: counts of the matching items by its value. */
+  countsBy?: string | undefined;
 }
 export function listItems(at: ProjectAt, o: ItemQuery): Promise<ProjectItemPage> {
   const query = {
@@ -72,6 +76,8 @@ export function listItems(at: ProjectAt, o: ItemQuery): Promise<ProjectItemPage>
     ...(o.q ? { q: o.q } : {}),
     ...(o.archived ? { archived: true } : {}),
     ...(o.cursor ? { cursor: o.cursor } : {}),
+    ...(o.count ? { count: true } : {}),
+    ...(o.countsBy ? { counts_by: o.countsBy } : {}),
   };
   return call(api.GET("/projects/{owner}/{project_number}/items", { params: { path: at, query } }));
 }

@@ -262,19 +262,20 @@ What it hasn't:
 
 **PL4 as built** (2026-12-24, the SPA only, no API change). Where it differs from §8:
 - Pages: `/{owner}/-/projects` (open and closed, and New project for an org's members or the user on their own), `/{owner}/-/projects/{n}/views/{v}`, and `/{owner}/-/projects/{n}/settings` with general, fields, workflows and access. The org page has a Projects tab, and a user's profile a link.
-- Each board column, and each table group by a select or iteration field, is its own `listProjectItems` with the column's term (`<field id>:<option id>`, or `no:<field id>`) beside the view, so its count is the API's `total_count` and it pages on its own. A table grouped by anything else groups the rows loaded, and counts a group only once every row is loaded.
+- Each board column, and each table group by a select or iteration field, pages on its own `listProjectItems` with the column's term (`<field id>:<option id>`, or `no:<field id>`) beside the view. One more call with `counts_by` counts every column, and a view's slices the same way; a layout of one lane asks its first page for `count=true`. A table grouped by anything else groups the rows loaded, and counts a group only once every row is loaded.
 - A move is one `updateProjectItem`: the column's value, and `move` with the view and `after` the item above where it lands (none for the top). A sorted view, or a filter not yet saved, moves between columns but keeps its order.
 - Dragging is the browser's own drag and drop for rows and cards, and pointer events for roadmap bars. With a keyboard, Space or Enter picks up, the arrow keys move, Space or Enter drops, and Escape puts it back; a live region says where it is.
 - The filter applies as typed, without the view (so in the project's order) until saved. The view's other settings are saved as they are chosen, by those who write; readers only filter.
 - A roadmap's dates are the first two date fields among the view's `fields` (a project's, or an issue field's, which is written to the issue), else its iteration field. Without dates an item gets a "Set" button.
 - Iteration settings send the whole list, the completed ones too, and warn of any left out. A break is a gap before an iteration; adding or taking one out moves the iterations after it.
 - The issue page's sidebar lists its projects with their Status (`listIssueProjects`), changes the Status, and adds it to an open project of the repo's owner, or the viewer's own, that they may write to.
+- The issue's parent, sub-issue progress, linked pull requests and reviewers are columns, from the item's content; the API doesn't sort by them, so the sort menu leaves them out.
+- auto_add's `skipped` shows in the workflow settings, with when it last passed an issue over.
 - Not tried in a browser: the PL4 session had none. Its API calls were tried with curl against `make serve`.
 
 What it hasn't:
-- Linked pull requests, parent, sub-issue progress and reviewers as columns: `ProjectItemContent` doesn't carry them, so they aren't offered (a view naming one shows a dash).
 - Editing an issue's title, assignees, labels or milestone in a cell: those link to the issue. Issue fields are edited in a cell when the owner's are readable (an org's, or your own).
-- Counts on slices, and on table groups other than by a select or iteration field.
+- Counts on table groups other than by a select or iteration field, until every row is loaded.
 - Grouping a roadmap or a board's swimlanes.
 
 ## 12. Later

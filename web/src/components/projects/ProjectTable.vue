@@ -1,8 +1,8 @@
 <script setup lang="ts">
 // A project's table layout: a row an item, a column a field of the view's,
 // cells edited in place. Grouped by a select or iteration field, each
-// group is its own query, so its count is the API's, and moving a row into
-// another group sets that field. Grouped by anything else, the groups are
+// group pages on its own query, the API counts them all in one call, and
+// moving a row into another group sets that field. Grouped by anything else, the groups are
 // of the rows loaded, and are counted only once every row is. A row moves
 // by its handle: dragged, or with Space and the arrow keys.
 import { computed, reactive } from "vue";
@@ -44,6 +44,7 @@ const lanes = useLanes(() => ({
   q: props.ctx.q,
   archived: props.ctx.archived,
   specs: specs.value,
+  countsBy: laneField.value?.id,
 }));
 const loaded = computed(() => lanes.lanes.flatMap((l) => l.items));
 const issueRefs = computed(() => issueFieldsSeen(loaded.value, props.ctx.issueDefs));

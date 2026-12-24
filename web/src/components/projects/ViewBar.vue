@@ -92,8 +92,10 @@ async function remove() {
 const lanes = computed(() => laneFields(props.fields));
 const columns = computed(() => allColumns(props.fields, props.issueRefs));
 const groupable = computed(() => columns.value.filter((c) => c.key !== "title" && (c.kind !== "field" || c.field.data_type !== "text")));
+// The API sorts by neither links nor progress.
+const UNSORTED = ["linked_pull_requests", "parent_issue", "sub_issues_progress", "reviewers"];
 const sortable = computed(() => [
-  ...columns.value,
+  ...columns.value.filter((c) => !UNSORTED.includes(c.key)),
   { key: "number", name: "Number" },
   { key: "created", name: "Created" },
   { key: "updated", name: "Updated" },
@@ -243,7 +245,6 @@ const val = (e: Event) => (e.target as HTMLSelectElement).value;
             </span>
           </li>
         </ul>
-        <p class="small muted">Four of the issue's columns (linked pull requests, parent, sub-issue progress, reviewers) aren't offered: the API doesn't send them for an item yet.</p>
       </fieldset>
       <div v-if="canWrite" class="pad danger">
         <button v-if="!sure" type="button" class="btn btn-small text-danger" :disabled="views.length <= 1" @click="sure = true"><Icon name="trash" />Delete this view</button>

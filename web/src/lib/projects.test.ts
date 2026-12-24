@@ -8,6 +8,7 @@ import {
   canReorder,
   cellText,
   columnsOf,
+  countFor,
   dayNumber,
   dragged,
   groupBy,
@@ -256,4 +257,30 @@ test("moveWrite: the value when the lane changes, the place when the order may",
   assert.deepEqual(moveWrite({ view: 2, field: status, from: todo!, to: none!, after: null, reorder: false }), { fields: [{ field: "f-status", value: null }] });
   assert.deepEqual(moveWrite({ view: 2, field: status, from: todo!, to: todo!, after: null, reorder: true }), { move: { view: 2 } });
   assert.equal(moveWrite({ view: 2, field: status, from: todo!, to: todo!, after: "x", reorder: false }), null);
+});
+
+test("countFor: a lane's entry of counts_by, the one without an id for none", () => {
+  const [none, todo, doing] = lanesOf(status);
+  const counts = [{ id: "o-todo", name: "Todo", count: 3 }, { count: 2 }];
+  assert.equal(countFor(counts, todo!), 3);
+  assert.equal(countFor(counts, none!), 2);
+  assert.equal(countFor(counts, doing!), 0);
+});
+
+test("cellText: parent, sub-issues, linked pull requests and reviewers", () => {
+  const it = item("a", {
+    content_type: "Issue",
+    content: {
+      parent: { id: "p", repository: "acme/w", number: 4, title: "Epic", state: "open", confidential: false },
+      sub_issues_summary: { total: 5, completed: 2, percent_completed: 40 },
+      linked_pull_requests: [{ repository: "acme/w", number: 9, title: "Fix", state: "open" }],
+      reviewers: [{ login: "bob", kind: "user" }],
+      issue_field_values: [],
+    },
+  } as unknown as Partial<ProjectItem>);
+  const text = (k: string) => cellText(it, columnsOf([k], [], []).find((c) => c.key === k)!);
+  assert.equal(text("parent_issue"), "acme/w#4 Epic");
+  assert.equal(text("sub_issues_progress"), "2 of 5");
+  assert.equal(text("linked_pull_requests"), "acme/w#9");
+  assert.equal(text("reviewers"), "bob");
 });

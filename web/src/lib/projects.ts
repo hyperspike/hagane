@@ -20,8 +20,8 @@ export const BUILTIN: Record<string, string> = {
   reviewers: "Reviewers",
 };
 
-/** The issue's columns the API gives an item's data for. The rest it names but doesn't send. */
-export const SHOWN_BUILTIN = ["title", "assignees", "labels", "milestone", "repository", "type"];
+/** The issue's columns, in the order a view's menu offers them. */
+export const SHOWN_BUILTIN = Object.keys(BUILTIN);
 
 /** An issue field a column can show: the owner's, or one an item carries. */
 export interface IssueFieldRef {
@@ -140,6 +140,16 @@ export function cellText(it: ProjectItem, c: Column): string {
       return `${i.repository.owner}/${i.repository.name}`;
     case "type":
       return i.type ?? "";
+    case "linked_pull_requests":
+      return (i.linked_pull_requests ?? []).map((p) => `${p.repository}#${p.number}`).join(", ");
+    case "parent_issue":
+      return i.parent ? `${i.parent.repository}#${i.parent.number} ${i.parent.title}` : "";
+    case "sub_issues_progress": {
+      const s = i.sub_issues_summary;
+      return s && s.total ? `${s.completed} of ${s.total}` : "";
+    }
+    case "reviewers":
+      return (i.reviewers ?? []).map((r) => r.login).join(", ");
   }
   return "";
 }
@@ -175,6 +185,16 @@ export function lanesOf(f: ProjectField): LaneSpec[] {
   }
   const its = f.configuration?.iterations ?? [];
   return [none, ...its.map((it) => ({ key: it.id, name: it.title, q: `${f.id}:${it.id}`, value: it.id, dates: iterationDates(it) }))];
+}
+
+/**
+ * A lane's count, from the API's counts_by answer: the entry of its
+ * option or iteration, or the one without an id for "No <field>". A lane
+ * the answer doesn't name has none.
+ */
+export function countFor(counts: { id?: string | undefined; count: number }[], lane: LaneSpec): number {
+  const c = lane.value === null ? counts.find((x) => !x.id) : counts.find((x) => x.id === lane.value);
+  return c?.count ?? 0;
 }
 
 /** The one lane of a layout that isn't split: every item. */
