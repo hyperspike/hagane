@@ -447,3 +447,32 @@ func (s *Server) checkRunsAPI(ctx context.Context, rows []db.CheckRun) ([]api.Ch
 	}
 	return out, nil
 }
+
+const maxCommitAnnotations = 3000
+
+func (s *Server) ListCommitCheckAnnotations(ctx context.Context, req api.ListCommitCheckAnnotationsRequestObject) (api.ListCommitCheckAnnotationsResponseObject, error) {
+	sc := s.issueScope(ctx)
+	rows, err := q(ctx).CommitCheckAnnotations(ctx, db.CommitCheckAnnotationsParams{RepoID: sc.rid, HeadSha: req.Sha, Lim: maxCommitAnnotations + 1})
+	if err != nil {
+		return nil, internalError(err)
+	}
+	if len(rows) == 0 {
+		cs, _, _, err := s.git.ListCommits(ctx, sc.repo.key(), req.Sha, "", "", 1)
+		if err != nil {
+			return nil, gitError(err)
+		}
+		if len(cs) == 0 || cs[0].Id != req.Sha {
+			return nil, problem(http.StatusNotFound, "not_found", "The repository has no such commit.")
+		}
+	}
+	out := api.CommitCheckAnnotations{Sha: req.Sha, Items: []api.CommitCheckAnnotation{}, Truncated: len(rows) > maxCommitAnnotations}
+	for i, r := range rows {
+		if i == maxCommitAnnotations {
+			break
+		}
+		out.Items = append(out.Items, api.CommitCheckAnnotation{Id: r.ID, CheckRunId: r.CheckRunID, CheckRunName: r.RunName, Path: r.Path,
+			StartLine: int(r.StartLine), EndLine: int(r.EndLine), StartColumn: int(r.StartColumn), EndColumn: int(r.EndColumn),
+			AnnotationLevel: api.AnnotationLevel(r.Level), Title: r.Title, Message: r.Message, RawDetails: r.RawDetails})
+	}
+	return api.ListCommitCheckAnnotations200JSONResponse(out), nil
+}

@@ -2,6 +2,8 @@
 // A commit: its message, author and parents, then its diff against the
 // first parent.
 import ChecksList from "@/components/checks/ChecksList.vue";
+import LineAnnotations from "@/components/checks/LineAnnotations.vue";
+import { place } from "@/lib/annotations";
 import { stateClass, stateIcon, summary, useStatus } from "@/lib/statuses";
 import { computed } from "vue";
 import { useRoute } from "vue-router";
@@ -28,6 +30,17 @@ const view = useLoad(
 );
 // The route may name the commit by a short id; checks are by the full one.
 const checks = useStatus(() => ({ repo: repoRef.value, sha: view.data?.commit.id }));
+// Its check annotations, at their lines where the diff shows them.
+const notes = useLoad(
+  () => [repoRef.value, view.data?.commit.id],
+  async () => {
+    const id = view.data?.commit.id;
+    if (!id) return null;
+    return call(api.GET("/repos/{owner}/{repo}/commits/{sha}/check-annotations", { params: { path: { ...repoRef.value, sha: id } } })).catch(() => null);
+  },
+);
+const placed = computed(() => place(notes.data?.items ?? [], view.data?.files ?? [], !view.data?.files_truncated));
+const keys = (path: string) => new Set([...(placed.value.at.get(path)?.keys() ?? [])].map((l) => `right:${l}`));
 const totals = computed(() => {
   const files = view.data?.files ?? [];
   return { files: files.length, additions: files.reduce((n, f) => n + f.additions, 0), deletions: files.reduce((n, f) => n + f.deletions, 0) };
@@ -74,7 +87,15 @@ const totals = computed(() => {
         <span class="add">{{ plural(totals.additions, "addition") }}</span> and
         <span class="del">{{ plural(totals.deletions, "deletion") }}</span>
       </p>
-      <DiffFile v-for="f in view.data.files" :key="f.path" :repo="repoRef" :file="f" :head-id="view.data.commit.id" />
+      <details v-if="placed.elsewhere.length" class="box elsewhere">
+        <summary class="box-header">{{ plural(placed.elsewhere.length, "check annotation") }} on lines the diff doesn't show</summary>
+        <LineAnnotations :repo="repoRef" :items="placed.elsewhere" show-path />
+      </details>
+      <DiffFile v-for="f in view.data.files" :key="f.path" :repo="repoRef" :file="f" :head-id="view.data.commit.id" :annotated="keys(f.path)">
+        <template #line="{ side, line }">
+          <LineAnnotations v-if="side === 'right' && placed.at.get(f.path)?.get(line)" :repo="repoRef" :items="placed.at.get(f.path)!.get(line)!" />
+        </template>
+      </DiffFile>
       <p v-if="view.data.files_truncated" class="box box-empty">Some files have only their stats listed: the commit is too large to show every patch.</p>
     </template>
   </div>

@@ -14,7 +14,7 @@ Commit statuses (00045) say pass or fail in a context, and nothing more. CI, lin
 ## Slices
 
 1. **Check runs** (00150): the tables, the API (create, update, read, list a commit's, list a run's annotations), statuses mirrored, Actions jobs as check runs with workflow-command annotations, and the SPA's check run page linked from the checks list.
-2. **Annotations in the diff**: a pull request's annotations on the lines of its files, in the files view.
+2. **Annotations in the diff** (no migration): the head's annotations, from the latest run of each name, under the last line of their range that a pull request's or a commit's diff shows; those on lines it doesn't show are listed apart, as outdated review threads are. One operation, listCommitCheckAnnotations, at most 3000.
 3. **Test and coverage reports**: JUnit XML uploaded to a check run, read into counts, failures as annotations and a summary; coverage (Cobertura, LCOV, Go's profile) read into a figure, with the changed lines' coverage on a pull request.
 
 ## Not doing

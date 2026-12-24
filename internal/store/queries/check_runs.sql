@@ -53,3 +53,17 @@ RETURNING *;
 SELECT hagane_runner_annotate(sqlc.arg(runner)::bigint, sqlc.arg(task)::bigint, sqlc.arg(lines)::bigint[], sqlc.arg(levels)::text[],
   sqlc.arg(paths)::text[], sqlc.arg(start_lines)::int[], sqlc.arg(end_lines)::int[], sqlc.arg(start_cols)::int[],
   sqlc.arg(end_cols)::int[], sqlc.arg(titles)::text[], sqlc.arg(messages)::text[])::int AS added;
+
+-- name: CommitCheckAnnotations :many
+-- The line annotations of a commit's latest run of each name.
+WITH latest AS (
+  SELECT DISTINCT ON (c.name) c.id, c.name FROM check_runs c
+  WHERE c.repo_id = sqlc.arg(repo_id) AND c.head_sha = sqlc.arg(head_sha)
+  ORDER BY c.name, c.seq DESC
+)
+SELECT a.id, a.check_run_id, l.name AS run_name, a.path, a.start_line, a.end_line, a.start_column, a.end_column, a.level, a.title,
+  a.message, a.raw_details
+FROM check_run_annotations a JOIN latest l ON l.id = a.check_run_id
+WHERE a.path <> '' AND a.start_line > 0
+ORDER BY a.path, a.start_line, a.id
+LIMIT sqlc.arg(lim);

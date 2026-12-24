@@ -111,7 +111,7 @@ Hagane also lacks pinned issues, saved replies and bulk edit. Each is in at leas
 
 | Feature | Gitea | Forgejo | GitLab | GitHub | Hagane |
 |---|---|---|---|---|---|
-| Check runs with annotations | – | – | ◐ report widgets | ✓ | ✓ (00150); not yet in the diff |
+| Check runs with annotations | – | – | ◐ report widgets | ✓ | ✓ (00150), in the diff too |
 | Test and coverage reports | – | – | ✓ | pre: coverage on PRs (2026-05) | – |
 | Named approval rules, each with its own approvers | – | – | ✓ (P) | ◐ required reviewer rule (GA 2026-02-17) | ◐ counts, CODEOWNERS and review tiers |
 | AI review built in | – | – | ✓ Duo Code Review Flow | ✓ Copilot code review | ◐ an MCP prompt; agents can review through the API |

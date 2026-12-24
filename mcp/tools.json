@@ -9644,6 +9644,61 @@
     }
   },
   {
+    "name": "list_commit_check_annotations",
+    "title": "List the annotations of a commit's check runs",
+    "description": "List the annotations of a commit's check runs. The annotations on lines of files of the latest check run of each\nname on the commit, by path and then line, at most 3000: what a pull\nrequest's files show at their lines. An annotation of a run as a\nwhole, with no file, is only on its run (listCheckRunAnnotations).",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        },
+        "sha": {
+          "description": "A full commit id.",
+          "pattern": "^[0-9a-f]{40}([0-9a-f]{24})?$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "owner",
+        "repo",
+        "sha"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        },
+        "sha": {
+          "in": "path",
+          "name": "sha"
+        }
+      },
+      "id": "listCommitCheckAnnotations",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/commits/{sha}/check-annotations"
+    }
+  },
+  {
     "name": "list_commit_check_runs",
     "title": "List a commit's check runs",
     "description": "List a commit's check runs. The latest check run of each name on the commit, by name, Actions jobs' included.",

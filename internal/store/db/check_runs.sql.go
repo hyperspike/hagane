@@ -67,6 +67,75 @@ func (q *Queries) CheckRunJob(ctx context.Context, jobID int64) (CheckRunJobRow,
 	return i, err
 }
 
+const commitCheckAnnotations = `-- name: CommitCheckAnnotations :many
+WITH latest AS (
+  SELECT DISTINCT ON (c.name) c.id, c.name FROM check_runs c
+  WHERE c.repo_id = $2 AND c.head_sha = $3
+  ORDER BY c.name, c.seq DESC
+)
+SELECT a.id, a.check_run_id, l.name AS run_name, a.path, a.start_line, a.end_line, a.start_column, a.end_column, a.level, a.title,
+  a.message, a.raw_details
+FROM check_run_annotations a JOIN latest l ON l.id = a.check_run_id
+WHERE a.path <> '' AND a.start_line > 0
+ORDER BY a.path, a.start_line, a.id
+LIMIT $1
+`
+
+type CommitCheckAnnotationsParams struct {
+	Lim     int32
+	RepoID  uuid.UUID
+	HeadSha string
+}
+
+type CommitCheckAnnotationsRow struct {
+	ID          int64
+	CheckRunID  uuid.UUID
+	RunName     string
+	Path        string
+	StartLine   int32
+	EndLine     int32
+	StartColumn int32
+	EndColumn   int32
+	Level       string
+	Title       string
+	Message     string
+	RawDetails  string
+}
+
+// The line annotations of a commit's latest run of each name.
+func (q *Queries) CommitCheckAnnotations(ctx context.Context, arg CommitCheckAnnotationsParams) ([]CommitCheckAnnotationsRow, error) {
+	rows, err := q.db.Query(ctx, commitCheckAnnotations, arg.Lim, arg.RepoID, arg.HeadSha)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CommitCheckAnnotationsRow{}
+	for rows.Next() {
+		var i CommitCheckAnnotationsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.CheckRunID,
+			&i.RunName,
+			&i.Path,
+			&i.StartLine,
+			&i.EndLine,
+			&i.StartColumn,
+			&i.EndColumn,
+			&i.Level,
+			&i.Title,
+			&i.Message,
+			&i.RawDetails,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const countCheckAnnotations = `-- name: CountCheckAnnotations :many
 SELECT check_run_id, level, count(*)::int AS n FROM check_run_annotations
 WHERE check_run_id = ANY($1::uuid[]) GROUP BY check_run_id, level

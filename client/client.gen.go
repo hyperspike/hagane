@@ -5743,6 +5743,36 @@ type CommitChangeAction string
 // CommitChangeEncoding Of `content`; utf-8 when left out.
 type CommitChangeEncoding string
 
+// CommitCheckAnnotation An annotation of one of a commit's check runs, with the run it belongs to.
+type CommitCheckAnnotation struct {
+	AnnotationLevel AnnotationLevel    `json:"annotation_level"`
+	CheckRunId      openapi_types.UUID `json:"check_run_id"`
+	CheckRunName    string             `json:"check_run_name"`
+	EndColumn       *int               `json:"end_column,omitempty"`
+	EndLine         int                `json:"end_line"`
+	Id              int64              `json:"id"`
+	Message         string             `json:"message"`
+
+	// Path Empty for an annotation of the run as a whole, which only Actions makes.
+	Path        string `json:"path"`
+	RawDetails  string `json:"raw_details"`
+	StartColumn *int   `json:"start_column,omitempty"`
+
+	// StartLine 0 when it has none.
+	StartLine int    `json:"start_line"`
+	Title     string `json:"title"`
+}
+
+// CommitCheckAnnotations defines model for CommitCheckAnnotations.
+type CommitCheckAnnotations struct {
+	// Items By path, then line; only those on a file's lines.
+	Items []CommitCheckAnnotation `json:"items"`
+	Sha   string                  `json:"sha"`
+
+	// Truncated There were more than 3000: the rest are on their check runs.
+	Truncated bool `json:"truncated"`
+}
+
 // CommitPage defines model for CommitPage.
 type CommitPage struct {
 	Items      []GitCommit `json:"items"`
@@ -19262,6 +19292,16 @@ type ClientInterface interface {
 	// Corresponds with GET /repos/{owner}/{repo}/commits/{sha} (the `GetCommit` operationId).
 	GetCommit(ctx context.Context, owner OwnerParam, repo RepoParam, sha CommitIDParam, params *GetCommitParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ListCommitCheckAnnotations List the annotations of a commit's check runs
+	//
+	// The annotations on lines of files of the latest check run of each
+	// name on the commit, by path and then line, at most 3000: what a pull
+	// request's files show at their lines. An annotation of a run as a
+	// whole, with no file, is only on its run (listCheckRunAnnotations).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/commits/{sha}/check-annotations (the `ListCommitCheckAnnotations` operationId).
+	ListCommitCheckAnnotations(ctx context.Context, owner OwnerParam, repo RepoParam, sha CommitIDParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListCommitCheckRuns List a commit's check runs
 	//
 	// The latest check run of each name on the commit, by name, Actions jobs' included.
@@ -29249,6 +29289,26 @@ func (c *Client) CommitFiles(ctx context.Context, owner OwnerParam, repo RepoPar
 // Corresponds with GET /repos/{owner}/{repo}/commits/{sha} (the `GetCommit` operationId).
 func (c *Client) GetCommit(ctx context.Context, owner OwnerParam, repo RepoParam, sha CommitIDParam, params *GetCommitParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetCommitRequest(c.Server, owner, repo, sha, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListCommitCheckAnnotations List the annotations of a commit's check runs
+//
+// The annotations on lines of files of the latest check run of each
+// name on the commit, by path and then line, at most 3000: what a pull
+// request's files show at their lines. An annotation of a run as a
+// whole, with no file, is only on its run (listCheckRunAnnotations).
+//
+// Corresponds with GET /repos/{owner}/{repo}/commits/{sha}/check-annotations (the `ListCommitCheckAnnotations` operationId).
+func (c *Client) ListCommitCheckAnnotations(ctx context.Context, owner OwnerParam, repo RepoParam, sha CommitIDParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListCommitCheckAnnotationsRequest(c.Server, owner, repo, sha)
 	if err != nil {
 		return nil, err
 	}
@@ -51042,6 +51102,54 @@ func NewGetCommitRequest(server string, owner OwnerParam, repo RepoParam, sha Co
 	return req, nil
 }
 
+// NewListCommitCheckAnnotationsRequest constructs an http.Request for the ListCommitCheckAnnotations method
+func NewListCommitCheckAnnotationsRequest(server string, owner OwnerParam, repo RepoParam, sha CommitIDParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "sha", sha, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/commits/" + pathParam2 + "/check-annotations"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewListCommitCheckRunsRequest constructs an http.Request for the ListCommitCheckRuns method
 func NewListCommitCheckRunsRequest(server string, owner OwnerParam, repo RepoParam, sha CommitIDParam) (*http.Request, error) {
 	var err error
@@ -71434,6 +71542,18 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /repos/{owner}/{repo}/commits/{sha} (the `GetCommit` operationId).
 	GetCommitWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, sha CommitIDParam, params *GetCommitParams, reqEditors ...RequestEditorFn) (*GetCommitResponse, error)
 
+	// ListCommitCheckAnnotationsWithResponse List the annotations of a commit's check runs
+	//
+	// The annotations on lines of files of the latest check run of each
+	// name on the commit, by path and then line, at most 3000: what a pull
+	// request's files show at their lines. An annotation of a run as a
+	// whole, with no file, is only on its run (listCheckRunAnnotations).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/commits/{sha}/check-annotations (the `ListCommitCheckAnnotations` operationId).
+	ListCommitCheckAnnotationsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, sha CommitIDParam, reqEditors ...RequestEditorFn) (*ListCommitCheckAnnotationsResponse, error)
+
 	// ListCommitCheckRunsWithResponse List a commit's check runs
 	//
 	// The latest check run of each name on the commit, by name, Actions jobs' included.
@@ -91456,6 +91576,61 @@ func (r GetCommitResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r GetCommitResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListCommitCheckAnnotationsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *CommitCheckAnnotations
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListCommitCheckAnnotationsResponse) GetJSON200() *CommitCheckAnnotations {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListCommitCheckAnnotationsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListCommitCheckAnnotationsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListCommitCheckAnnotationsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListCommitCheckAnnotationsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListCommitCheckAnnotationsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListCommitCheckAnnotationsResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -112944,6 +113119,24 @@ func (c *ClientWithResponses) GetCommitWithResponse(ctx context.Context, owner O
 	return ParseGetCommitResponse(rsp)
 }
 
+// ListCommitCheckAnnotationsWithResponse List the annotations of a commit's check runs
+//
+// The annotations on lines of files of the latest check run of each
+// name on the commit, by path and then line, at most 3000: what a pull
+// request's files show at their lines. An annotation of a run as a
+// whole, with no file, is only on its run (listCheckRunAnnotations).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/commits/{sha}/check-annotations (the `ListCommitCheckAnnotations` operationId).
+func (c *ClientWithResponses) ListCommitCheckAnnotationsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, sha CommitIDParam, reqEditors ...RequestEditorFn) (*ListCommitCheckAnnotationsResponse, error) {
+	rsp, err := c.ListCommitCheckAnnotations(ctx, owner, repo, sha, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListCommitCheckAnnotationsResponse(rsp)
+}
+
 // ListCommitCheckRunsWithResponse List a commit's check runs
 //
 // The latest check run of each name on the commit, by name, Actions jobs' included.
@@ -131052,6 +131245,46 @@ func ParseGetCommitResponse(rsp *http.Response) (*GetCommitResponse, error) {
 			headers.ETag = &value
 		}
 		response.Headers304 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseListCommitCheckAnnotationsResponse parses an HTTP response from a ListCommitCheckAnnotationsWithResponse call
+func ParseListCommitCheckAnnotationsResponse(rsp *http.Response) (*ListCommitCheckAnnotationsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListCommitCheckAnnotationsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest CommitCheckAnnotations
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
 	}
 
 	return response, nil

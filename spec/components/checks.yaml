@@ -151,3 +151,22 @@ UpdateCheckRun:
     output:
       allOf: [{$ref: '#/CheckOutput'}]
       x-go-type-skip-optional-pointer: false
+CommitCheckAnnotation:
+  description: An annotation of one of a commit's check runs, with the run it belongs to.
+  allOf:
+    - {$ref: '#/CheckAnnotation'}
+    - type: object
+      required: [check_run_id, check_run_name]
+      properties:
+        check_run_id: {type: string, format: uuid}
+        check_run_name: {type: string}
+CommitCheckAnnotations:
+  type: object
+  required: [sha, items, truncated]
+  properties:
+    sha: {type: string}
+    items:
+      type: array
+      items: {$ref: '#/CommitCheckAnnotation'}
+      description: By path, then line; only those on a file's lines.
+    truncated: {type: boolean, description: 'There were more than 3000: the rest are on their check runs.'}

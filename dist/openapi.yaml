@@ -14781,6 +14781,35 @@ paths:
           $ref: '#/components/responses/NotFoundResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/commits/{sha}/check-annotations:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/CommitIDParam'
+    get:
+      operationId: listCommitCheckAnnotations
+      summary: List the annotations of a commit's check runs
+      description: |
+        The annotations on lines of files of the latest check run of each
+        name on the commit, by path and then line, at most 3000: what a pull
+        request's files show at their lines. An annotation of a run as a
+        whole, with no file, is only on its run (listCheckRunAnnotations).
+      tags:
+        - code
+      x-permission: repo.contents.read
+      x-surface: both
+      x-agent: allow
+      responses:
+        '200':
+          description: The commit's annotations.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommitCheckAnnotations'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /repos/{owner}/{repo}/check-runs:
     parameters:
       - $ref: '#/components/parameters/OwnerParam'
@@ -19141,6 +19170,37 @@ components:
           allOf:
             - $ref: '#/components/schemas/CheckOutput'
           x-go-type-skip-optional-pointer: false
+    CommitCheckAnnotation:
+      description: An annotation of one of a commit's check runs, with the run it belongs to.
+      allOf:
+        - $ref: '#/components/schemas/CheckAnnotation'
+        - type: object
+          required:
+            - check_run_id
+            - check_run_name
+          properties:
+            check_run_id:
+              type: string
+              format: uuid
+            check_run_name:
+              type: string
+    CommitCheckAnnotations:
+      type: object
+      required:
+        - sha
+        - items
+        - truncated
+      properties:
+        sha:
+          type: string
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/CommitCheckAnnotation'
+          description: By path, then line; only those on a file's lines.
+        truncated:
+          type: boolean
+          description: 'There were more than 3000: the rest are on their check runs.'
     MergeBlocker:
       type: object
       required:

@@ -1,0 +1,24 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/CommitIDParam'}
+get:
+  operationId: listCommitCheckAnnotations
+  summary: List the annotations of a commit's check runs
+  description: |
+    The annotations on lines of files of the latest check run of each
+    name on the commit, by path and then line, at most 3000: what a pull
+    request's files show at their lines. An annotation of a run as a
+    whole, with no file, is only on its run (listCheckRunAnnotations).
+  tags: [code]
+  x-permission: repo.contents.read
+  x-surface: both
+  x-agent: allow
+  responses:
+    '200':
+      description: The commit's annotations.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/CommitCheckAnnotations'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

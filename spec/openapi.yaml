@@ -773,6 +773,8 @@ paths:
     $ref: paths/repo-commit-statuses.yaml
   /repos/{owner}/{repo}/commits/{sha}/check-runs:
     $ref: paths/repo-commit-check-runs.yaml
+  /repos/{owner}/{repo}/commits/{sha}/check-annotations:
+    $ref: paths/repo-commit-check-annotations.yaml
   /repos/{owner}/{repo}/check-runs:
     $ref: paths/repo-check-runs.yaml
   /repos/{owner}/{repo}/check-runs/{check_run_id}:
@@ -1549,6 +1551,10 @@ components:
       $ref: components/checks.yaml#/CreateCheckRun
     UpdateCheckRun:
       $ref: components/checks.yaml#/UpdateCheckRun
+    CommitCheckAnnotation:
+      $ref: components/checks.yaml#/CommitCheckAnnotation
+    CommitCheckAnnotations:
+      $ref: components/checks.yaml#/CommitCheckAnnotations
     MergeBlocker:
       $ref: components/pulls.yaml#/MergeBlocker
     ReviewTier:

@@ -8305,6 +8305,35 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/repos/{owner}/{repo}/commits/{sha}/check-annotations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                /** @description A full commit id. */
+                sha: components["parameters"]["CommitIDParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List the annotations of a commit's check runs
+         * @description The annotations on lines of files of the latest check run of each
+         *     name on the commit, by path and then line, at most 3000: what a pull
+         *     request's files show at their lines. An annotation of a run as a
+         *     whole, with no file, is only on its run (listCheckRunAnnotations).
+         */
+        get: operations["listCommitCheckAnnotations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/repos/{owner}/{repo}/check-runs": {
         parameters: {
             query?: never;
@@ -9984,6 +10013,19 @@ export interface components {
             details_url?: string;
             external_id?: string;
             output?: components["schemas"]["CheckOutput"];
+        };
+        /** @description An annotation of one of a commit's check runs, with the run it belongs to. */
+        CommitCheckAnnotation: components["schemas"]["CheckAnnotation"] & {
+            /** Format: uuid */
+            check_run_id: string;
+            check_run_name: string;
+        };
+        CommitCheckAnnotations: {
+            sha: string;
+            /** @description By path, then line; only those on a file's lines. */
+            items: components["schemas"]["CommitCheckAnnotation"][];
+            /** @description There were more than 3000: the rest are on their check runs. */
+            truncated: boolean;
         };
         MergeBlocker: {
             /**
@@ -30790,6 +30832,34 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CheckRunList"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listCommitCheckAnnotations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                /** @description A full commit id. */
+                sha: components["parameters"]["CommitIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The commit's annotations. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommitCheckAnnotations"];
                 };
             };
             404: components["responses"]["NotFoundResponse"];

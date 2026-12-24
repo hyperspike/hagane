@@ -113,6 +113,17 @@ func TestCheckRuns(t *testing.T) {
 		t.Fatalf("page 2 %s", p2.Body)
 	}
 
+	// The commit's annotations, by path and line, from its latest runs.
+	ca, err := reader.ListCommitCheckAnnotationsWithResponse(ctx, "acme", "widgets", head)
+	want(t, "the commit's annotations", ca, err, 200)
+	if it := ca.JSON200.Items; len(it) != 2 || it[0].Path != "a.go" || it[1].Path != "b.go" || it[0].CheckRunName != "lint" ||
+		it[0].CheckRunId != c.Id || ca.JSON200.Truncated {
+		t.Fatalf("commit annotations %s", ca.Body)
+	}
+	if r, err := outsider.ListCommitCheckAnnotationsWithResponse(ctx, "acme", "widgets", head); err != nil || r.StatusCode() != 404 {
+		t.Fatalf("an outsider's: %v %d", err, r.StatusCode())
+	}
+
 	// A new run of the name is the one that counts.
 	create(bob, client.CreateCheckRun{Name: "lint", HeadSha: head, Conclusion: ptr(client.ConclusionNeutral)}, 201)
 	l, err := reader.ListCommitCheckRunsWithResponse(ctx, "acme", "widgets", head)
@@ -122,6 +133,9 @@ func TestCheckRuns(t *testing.T) {
 	}
 	if m := blocked(); strings.Contains(m, "lint") {
 		t.Fatalf("neutral passes: %s", m)
+	}
+	if ca, _ := reader.ListCommitCheckAnnotationsWithResponse(ctx, "acme", "widgets", head); len(ca.JSON200.Items) != 0 {
+		t.Fatalf("the replaced run's annotations: %s", ca.Body)
 	}
 	var events []string
 	for _, a := range h.srv.Audit(t) {

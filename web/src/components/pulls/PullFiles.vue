@@ -19,6 +19,8 @@ import { plural } from "@/lib/format";
 import type { RepoRef } from "@/lib/links";
 import { ApiError, call } from "@/lib/load";
 import ReviewThread from "./ReviewThread.vue";
+import LineAnnotations from "@/components/checks/LineAnnotations.vue";
+import { place, type LineAnnotation } from "@/lib/annotations";
 
 type Side = "left" | "right";
 export interface Draft {
@@ -77,6 +79,24 @@ watch(
   { immediate: true },
 );
 
+// The head's check annotations, at their lines where the diff shows them.
+const checkNotes = reactive({ items: [] as LineAnnotation[], truncated: false });
+watch(
+  () => ids.value.head,
+  async (sha) => {
+    Object.assign(checkNotes, { items: [], truncated: false });
+    if (!sha) return;
+    try {
+      const r = await call(api.GET("/repos/{owner}/{repo}/commits/{sha}/check-annotations", { params: { path: { ...props.repo, sha } } }));
+      if (ids.value.head === sha) Object.assign(checkNotes, { items: r.items, truncated: r.truncated });
+    } catch {
+      // Annotations are extra: the files show without them.
+    }
+  },
+  { immediate: true },
+);
+const placed = computed(() => place(checkNotes.items, files.items, !files.next && !files.loading));
+
 // Threads that still apply, by file and "side:line"; the outdated apart,
 // as their lines may be gone.
 const all = computed(() => groupThreads(props.comments));
@@ -106,6 +126,7 @@ function suggest() {
 const formKey = computed(() => (form.path ? `${form.side}:${form.line}` : ""));
 function annotated(path: string): Set<string> {
   const s = new Set(threads.value.get(path)?.keys() ?? []);
+  for (const line of placed.value.at.get(path)?.keys() ?? []) s.add(`right:${line}`);
   if (form.path === path) s.add(formKey.value);
   return s;
 }
@@ -183,6 +204,13 @@ const needsBody = computed(() => reviewing.event !== "approve" && !pendingCount.
         />
       </div>
     </details>
+    <details v-if="placed.elsewhere.length || checkNotes.truncated" class="box outdated">
+      <summary class="box-header">
+        <Icon name="alert" /> {{ plural(placed.elsewhere.length, "check annotation") }} on lines the diff doesn't show
+        <template v-if="checkNotes.truncated"> (and more on the checks)</template>
+      </summary>
+      <div class="box-body"><LineAnnotations :repo="repo" :items="placed.elsewhere" show-path /></div>
+    </details>
     <p v-if="!ids.head" class="box box-empty">The head branch is gone, so its files can't be shown.</p>
     <ErrorState v-else-if="files.error" :error="files.error" />
     <Loading v-else-if="files.loading && !files.items.length" />
@@ -199,6 +227,7 @@ const needsBody = computed(() => reviewing.event !== "approve" && !pendingCount.
     >
       <template #line="{ side, line }">
         <div class="annotations">
+          <LineAnnotations v-if="side === 'right' && placed.at.get(f.path)?.get(line)" :repo="repo" :items="placed.at.get(f.path)!.get(line)!" />
           <ReviewThread
             v-for="th in threads.get(f.path)?.get(`${side}:${line}`) ?? []"
             :key="th[0]!.id"
