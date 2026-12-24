@@ -23,7 +23,7 @@ What Hagane still lacks, and a proposed order for building it. It draws on three
 | 4 | First-hour gaps: repo templates, stars, Mermaid, maths and CSV, language stats, live logs | Every other forge has each of these, and each is small. Templates are half built: the API takes `template` and ignores it | M in all, S each | Missing; `/metrics` done (00132) |
 | **Next** | | | | |
 | 5 | Token policy per org, and rate limits per principal | Listed for v1. Agents make both matter sooner | M | Missing |
-| 6 | Planning: dependencies, sub-issues, issue types, custom fields, boards | The largest daily-use gap. GitHub and GitLab both have it, and imports from them will bring the data. First, decided 2026-12-24 | L | Designed ([planning](design/planning.md)); six questions for Dan |
+| 6 | Planning: dependencies, sub-issues, issue types, custom fields, boards | The largest daily-use gap. GitHub and GitLab both have it, and imports from them will bring the data. First, decided 2026-12-24 | L | Designed ([planning](design/planning.md)); Dan answered six questions, two more open |
 | 7 | Agent tasks: issue, run, pull request, cost and budget as one resource | GitHub's cloud agent and agentic workflows, and GitLab's Duo flows, made this table stakes in 2026. Ours is the governed version | L | Missing |
 | 8 | Check runs with annotations; test and coverage reports | CI and agents need somewhere to report more than pass or fail. GitHub's tools post check runs | M | Missing (commit statuses only) |
 | 9 | Push rules: file size, paths, commit message pattern | GitLab and GitHub both have them. They fit the rules engine | S | Missing |

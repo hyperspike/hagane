@@ -1,125 +1,172 @@
-# Planning: dependencies, sub-issues, issue types, custom fields and boards
+# Planning: dependencies, sub-issues, issue types, issue fields and projects
 
-*Design, 2026-12-24. Nothing is built yet. Dan decided the same day that planning comes before agent tasks ([roadmap](../roadmap.md) #6). The questions in §9 are his to answer before PL1 starts.*
+*Design, 2026-12-24. Nothing is built yet. Dan decided the same day that planning comes before agent tasks ([roadmap](../roadmap.md) #6), and answered the first questions (§10): follow GitHub's conventions, types and fields for users too, GitHub-style projects that also go into the code graph, offer to close a parent, `relates_to` now, iterations now.*
 
 Hagane has labels, milestones and issue templates, and nothing else for planning. GitHub has sub-issues, dependencies, issue types, issue fields and Projects. GitLab has work items with types, fields and statuses, and boards. Gitea and Forgejo have dependencies and boards ([gaps](../research/forge-gaps.md)). Anyone moving from those forges expects these, and the [importers](importers.md) will bring the data.
 
-The idea that runs through this design: **one model, not two.** A board isn't a separate store with its own fields, as GitHub's Projects are. It's a saved view over issues, and its columns are the values of a field the issues already have. What someone sees on a board, an agent gets from the API by asking for the same field.
+**Hagane follows GitHub's model throughout,** so that the importer and the `/compat` APIs can carry it over as it is. Where Hagane adds something, it says so: projects in the code graph (§6), and the rule that a link nobody may see isn't shown or counted (§1).
+
+**Owners are orgs, and users are orgs too.** Every user has a personal org (00078, `orgs.personal_principal_id`). Types, fields and projects are keyed by `org_id`, and a user's belong to their personal org. A user owns theirs the way an org admin owns an org's, which is what GitHub has done since 2026-11-11.
 
 ## 1. Relationships
 
 **Sub-issues.** `issues.parent_id`, nullable, pointing at another issue.
-- An issue has one parent at most. Depth is limited to 8 and a parent to 100 children, as in GitHub. A trigger refuses a cycle.
-- **The parent can be in another repo of the same owner,** as in GitHub. That is how an epic in a planning repo collects work from several code repos. Never across owners.
+- An issue has one parent at most. As in GitHub, a parent has at most 100 children, depth is at most 8, and the order of children is the parent's own (`sub_issue_rank`). A trigger refuses a cycle.
+- **The child can be in any repo the person linking can read,** as in GitHub, whose picker offers other repos. The same check applies to dependencies.
 - A pull request is never a parent or a child. Pull requests are linked to issues by `closes` in `issue_refs` (00102), as they are now.
-- The parent shows its children and how many are closed. Closing a parent doesn't close its children, and closing the last child doesn't close the parent (§9.4).
+- The parent shows its children, and how many are closed (`sub_issues_summary`, as in GitHub's API).
+- **Offer to close.** When the last open child closes, nothing else closes. The parent shows "All N sub-issues are closed" with a *Close* button until someone closes or reopens it. The response to the close says `parent_ready_to_close: {owner, repo, number}`, so an agent closing through MCP is offered it too. The parent's assignees are notified, as participants are for any other event.
 
-**Dependencies.** A new table `issue_links(source_id, target_id, kind)`, where `kind` is `blocks`. "A blocks B" is one row, and B shows "blocked by A".
-- The same owner's repos, the same as for parents. A trigger refuses a cycle.
-- An issue is *blocked* while any issue that blocks it is open. That is a filter (`is:blocked`) and a mark in lists. It stops nothing: a blocked issue can still be closed, and the pull request for it can still merge.
-- `relates_to` as a second kind is §9.5.
+**Links.** A new table, `issue_links(source_id, target_id, kind)`:
+- `blocks`: "A blocks B" is one row. B shows "blocked by A", and A shows "blocking B". An issue is *blocked* while any issue blocking it is open. That is a filter (`is:blocked`) and a mark in lists. It stops nothing: a blocked issue can still be closed, and its pull request can still merge. A trigger refuses a cycle.
+- `relates_to`: symmetric, kept once with the smaller id first, and shown on both issues.
 
-**Who may change them:** `repo.issues.triage` on the repo of the issue being changed (the child, or the one blocked), and `repo.issues.read` on the other. Hagane reads both through `hagane_sees_issue`. **A link to an issue the reader can't see isn't shown, and isn't counted.** A confidential parent doesn't leak its title to a public child's readers. The word test from [confidential issues](confidential-issues.md) is extended to links.
+**Who may change them:** `repo.issues.triage` on the repo of the issue being changed (the child, or the one blocked), and `repo.issues.read` on the other. Both are read through `hagane_sees_issue`. **A link to an issue the reader can't see isn't shown, and isn't counted.** That is stricter than GitHub, which shows such links redacted: a confidential parent doesn't leak even its existence to a public child's readers. The word test from [confidential issues](confidential-issues.md) is extended to links and to `sub_issues_summary`.
 
 ## 2. Issue types
 
-Types belong to an **org**: `issue_types(org_id, name, description, color, position, archived_at)`. A new org gets *Bug*, *Feature* and *Task*, which it can rename or archive. An issue has one type at most: `issues.type_id`.
-- Defining types needs a new permission, `org.issue_types.write`, in the org's admin role.
-- Setting an issue's type needs `repo.issues.triage`, the same as a label. Whoever opens an issue can pick its type, as with a template.
-- An issue template's front matter can name a type.
-- Personal repos (§9.2).
+`issue_types(org_id, name, description, color, position, archived_at)`, at most 25 per owner, as in GitHub. A new owner gets *Bug*, *Feature* and *Task*, which it can rename or archive. An issue has one type at most: `issues.type_id`. If the issue's repo moves to another owner, its type is dropped, unless the new owner has a type of the same name.
+- Defining types needs a new permission, `org.issue_types.write`, which an org's admins have, and a user has in their personal org.
+- Setting an issue's type needs `repo.issues.triage`, the same as a label. Whoever opens an issue can pick its type, as with a template, and an issue template's front matter can name one (`type:`, as in GitHub).
 
-**Why not exclusive labels.** `labels.exclusive` already gives "one of these at a time". But labels belong to a repo, and a type has to mean the same thing across every repo of the org. Fields hang off types (§3), and GitHub and GitLab both export types as their own thing.
+## 3. Issue fields
 
-## 3. Custom fields
-
-Fields belong to an org too: `issue_fields(org_id, name, kind, options, type_ids, position, archived_at)`.
-- `kind` is `text`, `number`, `date`, `single_select` or `iteration` (§9.6). This matches what GitHub's issue fields and GitLab's custom fields have in common. Multi-select is left out because labels already do that.
+GitHub's issue fields: values that belong to the issue, wherever it is shown. `issue_fields(org_id, name, kind, options, type_ids, position, archived_at)`.
+- `kind` is `text`, `number`, `date` or `single_select`, as in GitHub.
+- A new owner gets *Priority* (select), *Effort* (number), *Start date* and *Target date*, as in GitHub.
 - `type_ids` limits a field to some types. Empty means every type.
-- Values: `issue_field_values(issue_id, field_id, text_value, number_value, date_value, option_id)`, with one typed column for each kind. Boards filter, group and sort on them, which jsonb in `repos.properties` would make slow and loose.
-- A select option has a name, a color and a position. **An option can close the issue** (`closes_as`: `completed` or `not_planned`). An org's *Status* field is an ordinary single-select field whose options *Done* and *Won't do* close. Moving a card to Done then closes the issue, and closing an issue sets the first such option. This is GitLab's custom statuses and GitHub's preview statuses in one mechanism.
-- Defining fields needs `org.issue_fields.write`. Setting a value needs `repo.issues.triage`.
-- It is modeled on custom properties (00026), but per org and per issue, and kept separate. A repo's properties are about the repo.
+- Values go in `issue_field_values(issue_id, field_id, text_value, number_value, date_value, option_id)`, one typed column for each kind, indexed so that lists and projects can filter and sort on them.
+- Defining needs `org.issue_fields.write`. Setting a value needs `repo.issues.triage`.
+- These are separate from custom properties (00026), which belong to repos and to the enterprise.
 
-## 4. Boards
+## 4. Projects
 
-`boards(org_id, name, query, group_by, ...)`. A board is a saved search across the org's repos, shown in columns.
-- **`query`** is the same language as issue search: `repo:`, `type:`, `label:`, `milestone:`, `assignee:`, `is:blocked`, `parent:`, and `field.<name>:`. A board for one repo is a board whose query says `repo:`.
-- **`group_by`** is a single-select field, the type, the assignee or the milestone. Each value is a column, and "none" is the last one. Moving a card sets that value, so the permission is whatever setting it needs.
-- **Order within a column** is the board's own: `board_cards(board_id, issue_id, rank)`, a fractional rank so that a move writes one row. Issues the board hasn't ranked yet come last, newest first.
-- **A table view** of the same board (columns of fields) is the same API with no grouping. A roadmap view by date is later.
-- Reading a board needs only `org.read`. Every card goes through `hagane_sees_issue`, so two people can see the same board with different cards. Creating or editing a board needs a new permission, `org.boards.write`, which members have.
-- **Agents' work queues.** An agent asks `listBoardCards(board, column: "Ready")` and moves the card it takes to *In progress*. That needs triage on the issue's repo, which an agent gets through its grants. Nothing in this design is for agents only.
+GitHub's Projects, owned by an org or a user (a user's belong to their personal org), numbered per owner (`/{owner}/-/projects/{n}`).
 
-GitHub's draft items (cards that aren't issues) are left out: a draft is an issue in a planning repo.
+**Items.** `project_items(project_id, issue_id, draft_title, draft_body, rank, archived_at)`.
+- An item is an issue, a pull request or a draft. A draft can be turned into an issue in a repo the person can write to.
+- Items can come from any repo the person adding them can read. **A reader of the project sees an item only if they can read its issue,** so two people can see the same project with different items. The hidden ones aren't counted.
+- A limit on items per project, set to GitHub's.
+
+**Fields.** A project shows the issue's own data (title, assignees, labels, milestone, repo, type, the issue fields of §3, linked pull requests, parent, sub-issue progress) and fields of its own: `project_fields(project_id, name, kind, options, iteration)`, with values in `project_item_values`.
+- Kinds: `text`, `number`, `date`, `single_select` and `iteration`.
+- *Status* is a select field every new project has (*Todo*, *In progress*, *Done*), as in GitHub.
+- **Iterations** (decided: now): a duration in days or weeks, a start date, and the list of iterations with their titles and breaks between them. As in GitHub, a new iteration field starts with three, and past iterations are shown as *completed*.
+
+**Views.** `project_views(project_id, number, name, layout, filter, group_by, sort_by, column_field, fields, slice_by)`.
+- `layout` is `table`, `board` or `roadmap`. A board's columns are the values of a select or iteration field, and moving a card sets that value. A roadmap sets dates or iterations by dragging.
+- `filter` is GitHub's project filter language: `status:`, `iteration:@current`, `assignee:@me`, `-label:`, `is:open`, `parent-issue:` and the rest.
+- Each view saves its order separately from the field order. Moving a card writes one `rank`.
+
+**Workflows.** The built-in ones are GitHub's:
+- an item added sets *Todo*;
+- closed sets *Done*;
+- a merged pull request sets *Done*;
+- reopened sets *In progress*;
+- auto-add from a repo by filter;
+- auto-archive by filter.
+
+Each one can be turned off. Hagane adds one, *Status sets closed*, off by default: setting an option that is marked closing closes the issue, as GitLab's statuses do.
+
+**Permissions.** Projects are `public` or `private`.
+- Roles on a project are `read`, `write` and `admin`, granted to people and teams, as in GitHub.
+- An org sets the base role its members have on its projects: none, `read` (Hagane's default) or `write`.
+- New permissions: `org.projects.create`, and `project.read`, `project.write` and `project.admin`.
+- Changing an item's own fields needs `project.write`. Changing the issue's own data from the project needs what the issue needs (triage on its repo).
+
+**Agents' work queues.** An agent with a grant on a project asks `listProjectItems(view: "Ready")` and moves the item it takes to *In progress*. Nothing is for agents only.
 
 ## 5. Events, webhooks and search
 
-- **Timeline:** `parent_added`, `parent_removed`, `sub_issue_added`, `sub_issue_removed`, `blocked_by_added`, `blocked_by_removed`, `blocking_added`, `blocking_removed`, `typed`, `field_changed`. A change to a link writes to both issues' timelines, and each half is shown only to that issue's readers.
-- **Activity and audit:** `issue.parent_changed`, `issue.links_changed`, `issue.typed`, `issue.field_changed`, `issue_type.*`, `issue_field.*` and `board.*`. Every write has its `x-audit` event, and `make policy` checks them.
-- **Webhooks:** GitHub's `sub_issues` and `issue_dependencies` events and `issues.typed` in the compatible format. Fields go in the issue's payload as `issue_field_values`, as in GitHub.
-- **Search:** in Postgres search and in Bleve (P5), the filters from §4's query, plus `has:parent`, `has:sub-issues` and `-is:blocked`.
-- **MCP:** the operations come out of the spec into `mcp/tools.json` as now, with `x-agent` set on reading and moving cards.
+- **Timeline:** `parent_added`, `parent_removed`, `sub_issue_added`, `sub_issue_removed`, `blocked_by_added`, `blocked_by_removed`, `blocking_added`, `blocking_removed`, `related_added`, `related_removed`, `typed`, `untyped`, `field_changed`, `added_to_project`, `removed_from_project`, `project_status_changed`. A change to a link writes to both issues' timelines, and each half is shown only to that issue's readers.
+- **Activity and audit:** `issue.parent_changed`, `issue.links_changed`, `issue.typed`, `issue.field_changed`, `issue_type.*`, `issue_field.*`, `project.*`, `project_item.*`, `project_field.*` and `project_view.*`. Every write has its `x-audit` event, and `make policy` checks them.
+- **Webhooks:** in the GitHub-compatible format, `sub_issues`, `issue_dependencies`, `issues.typed`, `projects_v2` and `projects_v2_item`. Issue fields go in the issue's payload as `issue_field_values`, as in GitHub.
+- **Search:** in Postgres and in Bleve (P5), `type:`, `parent-issue:`, `has:sub-issues`, `is:blocked`, `is:blocking`, `project:owner/n` and `field.<name>:`.
+- **MCP:** the operations come out of the spec into `mcp/tools.json` as now, with `x-agent` on reading projects and moving items.
 
-## 6. Data and API
+## 6. Projects and issues in the code graph
 
-About 28 operations, across six specs:
-- `spec/paths/issue-relations.yaml`: sub-issues list, add, remove and reorder; links list, add and remove.
-- `org-issue-types.yaml` and `org-issue-fields.yaml`: CRUD for each, and options.
-- Issue create and update take `type` and `fields`, and lists filter on them.
-- `org-boards.yaml`: CRUD, `listBoardCards`, `moveBoardCard`.
+A Hagane addition. **The code graph learns what work touches what code.** An agent can then ask "which open issues touch this function?", "what's blocked around the files in my diff?", or "which iteration's work changed this package?", and a review tier can see that a pull request touches code an open blocking issue is about.
 
-RLS on every new table goes through `hagane_sees_issue` or org membership. `CheckRepoPermsSet` already runs after every write in the server tests, and the new permissions go in `spec/permissions.yaml` and both forms of `hagane_effective_*_perms`.
+- **Where:** in the graph of the repo's default branch, a synthetic file `.hagane/planning`, the way documents enter through `.codeboard/history` (doc links).
+- **Nodes:** `issue` (key `issue:N`; title, state, type, labels, issue fields, and the projects, iterations and status it has), `project`, and `iteration`.
+- **Edges:**
+  - `child_of`, `blocks` and `relates_to` between issues of the same repo. Edges never cross graphs, so a link to another repo's issue is an attribute that names `owner/repo#N`, as `ExternalRef` names a dependency's symbol.
+  - `resolved_by` from an issue to the files and symbols its merged pull requests changed, with a confidence that falls as the change spreads.
+  - `in_project` and `in_iteration`.
+- **What never enters:** a graph's readers are the repo's readers, and no node may carry what some of them can't see. So no confidential issue enters, and a project or iteration enters only if the project is public. A link to an issue of a repo that is less visible than this one is left out.
+- **When:** issue and project changes come through the change log (00099), and the graph worker rewrites `.hagane/planning` only, without rebuilding the code. A merge rewrites the `resolved_by` edges of the issues it closes.
+- **Queries:** the graph's query language and MCP tools gain `issues_touching(node)`, `code_of(issue)` and `blocked_near(paths)`.
 
-## 7. The SPA
+## 7. Data and API
 
-- **The issue page:** a sidebar with type, fields, parent, sub-issues (with a progress bar) and dependencies, and a picker that searches across the owner's repos.
+About 55 operations:
+- `spec/paths/issue-relations.yaml`: sub-issues list, add, remove and reprioritize; dependencies list, add and remove; related list, add and remove. These are GitHub's REST paths, and `/compat` serves them too.
+- `owner-issue-types.yaml` and `owner-issue-fields.yaml`: CRUD for each, with options, under `/orgs/{org}/` and `/user/` as in GitHub.
+- Issue create and update take `type` and `issue_field_values`, and lists filter on them.
+- `projects.yaml`: projects, items (with drafts and conversion), fields, iterations, views, workflows and collaborators.
+
+RLS on every new table goes through `hagane_sees_issue`, project roles or org membership. `CheckRepoPermsSet` runs after every write in the server tests as now. The new permissions go in `spec/permissions.yaml` and both forms of `hagane_effective_*_perms`. Project permissions get a function of their own, `hagane_effective_project_perms`, with its set form and the same test.
+
+## 8. The SPA
+
+- **The issue page:** a sidebar with type, fields, projects with their status, parent, sub-issues (with progress, add and reorder), and relationships. A picker searches across the repos the person can read. The banner of §1 is here too.
 - **The issue list:** columns and filters for type and fields, and a *blocked* mark.
-- **Org settings:** pages for types and fields.
-- **Boards:** a new page, `/{org}/-/boards/{id}`, with drag-and-drop (no library, as with the rest of the SPA), and its table view.
+- **Settings:** pages for types and fields, for an org and for a user.
+- **Projects:** `/{owner}/-/projects` and the project page with its three layouts, the view bar, field settings, workflows and access. Drag-and-drop is written without a library, as the rest of the SPA is.
 
-## 8. Importers
+## 9. Importers
 
 What each forge has, and where it goes:
 
 | Source | Has | Goes to |
 |---|---|---|
 | GitHub | Sub-issues, dependencies | `parent_id`, `issue_links` |
-| GitHub | Issue types, issue fields | Types and fields of the org that receives it, matched by name, with the import's mapping step |
-| GitHub | Projects v2 | A board per project. Its fields become org fields, and its Status field becomes the board's grouping |
+| GitHub | Issue types, issue fields | Types and fields of the receiving owner, matched by name in the import's mapping step |
+| GitHub | Projects v2 | Projects as they are: items, fields, iterations, views and workflows |
 | GitLab | Tasks and child items | `parent_id` |
-| GitLab | Linked items: blocks, relates to | `issue_links` (relates_to waits for §9.5) |
+| GitLab | Linked items: blocks, relates to | `issue_links` |
 | GitLab | Epics | Issues of type *Epic*, in a repo the person importing chooses, with their issues as children |
-| GitLab | Custom fields and statuses, weights, iterations | Fields; statuses as a closing *Status* field |
-| GitLab | Issue boards (columns by label) | A board grouped by the label set. A label has to become a select field first, which mapping can do |
+| GitLab | Custom fields, weights | Issue fields (a weight becomes *Effort*) |
+| GitLab | Statuses | A project's *Status*, with *Status sets closed* turned on |
+| GitLab | Iterations | An iteration field in a project for the group |
+| GitLab | Issue boards (columns by label) | A project with a board view. Its label lists become *Status* options |
 
-Whatever has no home is **counted in the report.** Right now that isn't true: `docs/design/importers.md` says epics and boards are counted, but `ImportReport` has no such fields. That is fixed in PL6, which also adds the records in `internal/importer/records.go` that both forges fill.
+Whatever has no home is **counted in the report.** That isn't true now: `importers.md` says GitLab's epics and boards are counted, but `ImportReport` has no such fields. GitHub's sub-issues, types and projects are dropped without a word. PL7 fixes both and adds the records to `internal/importer/records.go`.
 
-## 9. Questions for Dan
+## 10. Questions
 
-1. **Cross-repo parents and dependencies.** I propose the same owner's repos. The alternatives are the same repo only (simpler, as in Gitea) or any repo the person can see (as GitHub has for dependencies).
-2. **Personal repos.** Types, fields and boards belong to orgs here. Do personal repos get nothing, the three default types fixed, or user-level types and fields?
-3. **Boards as views.** I propose boards as saved searches whose columns are a field, with no fields of a board's own. That means a GitHub project's fields become org fields when it's imported. The alternative is GitHub's model, a project with its own fields and draft items, which costs a second store of values.
-4. **Closing.** Should closing the last sub-issue offer to close the parent, close it, or do nothing (as proposed)?
-5. **`relates_to`.** Add it in PL1 as a second link kind, or leave it out (GitHub has it in preview, GitLab has it)?
-6. **Iterations.** As a field kind in PL3 (GitHub's model), or later, with milestones as the plan for now?
+Answered by Dan, 2026-12-24:
+1. Cross-repo links: follow GitHub (§1).
+2. Personal repos: GitHub's model, so users have types and fields (§2, and the owners paragraph above).
+3. Projects: GitHub-style, and taken into the code graph (§4, §6).
+4. The last sub-issue closing: offer to close the parent (§1).
+5. `relates_to`: yes, in PL1.
+6. Iterations: now, in projects (§4).
 
-## 10. Build order
+Still open:
+7. **Private projects in the graph.** §6 leaves them out of every graph, because a graph's readers aren't the project's. A private org project could go into the graphs of its own org's private repos when its base role lets every member read it. Is that worth the check, or are public projects enough?
+8. **Links across owners.** GitHub's docs don't say whether a sub-issue can sit under another org's parent. §1 allows any repo the person can read. Should it be limited to the same owner instead?
+
+## 11. Build order
+
+Migration numbers are claimed when a slice starts. The next free one is 00135.
 
 | Slice | What | Exit | Needs |
 |---|---|---|---|
-| **PL1** | Sub-issues and dependencies: tables, triggers, policies, API, events, webhooks, search, and the issue page's part | A child in another repo shows on its parent with the progress count. A cycle is refused. The word test finds nothing with a confidential parent | §9.1, §9.5 |
-| **PL2** | Issue types: tables, defaults, permission, templates, filters, settings page | Types are set from a template and filtered in lists and search | §9.2 |
-| **PL3** | Custom fields, closing options and Status | Moving to Done closes. Filtering and sorting on a number field use an index | PL2, §9.6 |
-| **PL4** | Boards: the API, ranks and moves | An agent takes a card from Ready through MCP | PL3, §9.3 |
-| **PL5** | The board page and its table view | Two people see the same board with different cards. A move by drag-and-drop is one write | PL4 |
-| **PL6** | Importers: records, GitHub, then GitLab, and the report's counts | A GitHub project arrives as a board, and a GitLab epic as a parent issue | PL4, importers M5 |
+| **PL1** | Relationships: sub-issues, `blocks` and `relates_to`, triggers, policies, API, `/compat`, events, webhooks, search, offer to close, and the issue page's part | A child in another repo shows on its parent with progress. A cycle is refused. The word test finds nothing with a confidential parent | §10.8 |
+| **PL2** | Issue types and issue fields for orgs and users: defaults, permissions, templates, filters, settings pages | A type is set from a template, and a number field filters and sorts through its index | – |
+| **PL3** | Projects: items and drafts, fields and iterations, views, workflows, permissions, API, events, webhooks | An agent takes an item from Ready through MCP, and *closed sets Done* fires | PL2 |
+| **PL4** | The projects SPA: table, board and roadmap | Two people see the same board with different items. A drag is one write | PL3 |
+| **PL5** | The code graph: `.hagane/planning`, updates from the change log, `resolved_by`, queries and tools | `issues_touching` finds the issue whose pull request changed a function, and never a confidential one | PL1, PL3, §10.7 |
+| **PL6** | GitHub-compatible projects in `/compat` | Only if a tool asks for it. GitHub's Projects API is GraphQL, which Hagane won't serve (decided 2026-12-24) | – |
+| **PL7** | Importers: records, GitHub, then GitLab, and the report's counts | A GitHub project arrives with its views and iterations, and a GitLab epic as a parent issue | PL3, importers M5 |
 
-PL1 to PL3 can be built in parallel once §9 is answered, apart from PL3 needing PL2's types.
+PL1 and PL2 can be built in parallel. PL6 is likely to stay unbuilt.
 
-## 11. Later
+## 12. Later
 
-- Time tracking and estimates (Gitea and GitLab have them): a field kind, or a feature of its own.
-- A roadmap view of a board, by date or iteration.
-- Automation on boards: setting a field when a pull request opens or merges. Workflows can already do this through the API.
-- Weights and burndown charts.
+- Time tracking (Gitea and GitLab have it).
+- Charts of a project (GitHub's insights): burn-up by iteration.
+- Status updates on a project (GitHub's), and a project's README.
+- Templates for projects, copied with their fields and views.
