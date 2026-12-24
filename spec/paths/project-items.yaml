@@ -1,0 +1,69 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/ProjectNumberParam'}
+get:
+  operationId: listProjectItems
+  summary: "List a project's items"
+  description: |
+    The items you can read, in the view's order, or the project's. Items whose
+    issues you can't read aren't listed or counted. 400 for a filter that
+    names a field, option or user that doesn't exist.
+  tags: [projects]
+  x-permission: project.read
+  x-surface: both
+  x-agent: allow
+  parameters:
+    - name: view
+      in: query
+      description: "A view's number: its filter, then its sort and order."
+      schema: {type: integer, minimum: 1}
+    - name: q
+      in: query
+      description: "A filter, as a view's (status:Todo assignee:@me), and the view's too when both are given."
+      schema: {type: string, maxLength: 1024}
+    - name: archived
+      in: query
+      description: 'The archived items instead.'
+      schema: {type: boolean, default: false}
+    - {$ref: '../openapi.yaml#/components/parameters/CursorParam'}
+    - {$ref: '../openapi.yaml#/components/parameters/LimitParam'}
+  responses:
+    '200':
+      description: A page of items.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/ProjectItemPage'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+post:
+  operationId: addProjectItem
+  summary: 'Add an item'
+  description: |
+    An issue or pull request from any repo you can read, or a draft. Adding
+    one already there is 200 with it. 409 when the project has 50000 items.
+  tags: [projects]
+  x-permission: project.write
+  x-surface: both
+  x-agent: allow
+  x-audit: {event: project.item.created}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/AddProjectItem'}
+  responses:
+    '201':
+      description: Added.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/ProjectItem'}
+    '200':
+      description: It was there already.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/ProjectItem'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

@@ -16,7 +16,7 @@ Role:
       description: 'For an org role: the repo role it gives on every repo of the org, as owner gives admin.'
 RoleLevel:
   type: string
-  enum: [repo, org, team, enterprise]
+  enum: [repo, org, team, enterprise, project]
   description: 'Where the role is held. Custom roles are repo or org roles.'
 RolePage:
   type: object

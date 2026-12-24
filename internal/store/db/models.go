@@ -465,6 +465,7 @@ type Event struct {
 	OnBehalfLogin string
 	Payload       []byte
 	At            time.Time
+	ProjectID     *uuid.UUID
 }
 
 type ExternalIdentity struct {
@@ -745,6 +746,7 @@ type IssueEvent struct {
 	At            time.Time
 	Pos           int64
 	ImportActorID *uuid.UUID
+	ProjectID     *uuid.UUID
 }
 
 type IssueField struct {
@@ -1098,6 +1100,115 @@ type Principal struct {
 	SpiffeID       *string
 	PurgedAt       *time.Time
 	DeletedWithOrg bool
+}
+
+type Project struct {
+	ID               uuid.UUID
+	OrgID            uuid.UUID
+	Number           int64
+	Title            string
+	ShortDescription string
+	Public           bool
+	BaseRole         string
+	ClosedAt         *time.Time
+	CreatorID        *uuid.UUID
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
+}
+
+type ProjectCollaborator struct {
+	ProjectID   uuid.UUID
+	PrincipalID uuid.UUID
+	Role        string
+	CreatedAt   time.Time
+}
+
+type ProjectField struct {
+	ID        uuid.UUID
+	ProjectID uuid.UUID
+	Name      string
+	Kind      string
+	Options   []byte
+	Iteration []byte
+	Position  int32
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+type ProjectItem struct {
+	ID         uuid.UUID
+	ProjectID  uuid.UUID
+	IssueID    *uuid.UUID
+	RepoID     *uuid.UUID
+	DraftTitle *string
+	DraftBody  *string
+	Rank       pgtype.Numeric
+	ArchivedAt *time.Time
+	CreatorID  *uuid.UUID
+	CreatedAt  time.Time
+	UpdatedAt  time.Time
+}
+
+type ProjectItemValue struct {
+	ItemID      uuid.UUID
+	FieldID     uuid.UUID
+	ProjectID   uuid.UUID
+	TextValue   *string
+	NumberValue *float64
+	DateValue   pgtype.Date
+	OptionID    *uuid.UUID
+	IterationID *uuid.UUID
+	UpdatedAt   time.Time
+}
+
+type ProjectNumber struct {
+	OrgID uuid.UUID
+	Last  int64
+}
+
+type ProjectTeam struct {
+	ProjectID uuid.UUID
+	TeamID    uuid.UUID
+	Role      string
+	CreatedAt time.Time
+}
+
+type ProjectView struct {
+	ID          uuid.UUID
+	ProjectID   uuid.UUID
+	Number      int32
+	Name        string
+	Layout      string
+	Filter      string
+	GroupBy     *string
+	ColumnField *string
+	SortBy      *string
+	SortDesc    bool
+	SliceBy     *string
+	Fields      []string
+	Position    int32
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+}
+
+type ProjectViewRank struct {
+	ViewID    uuid.UUID
+	ItemID    uuid.UUID
+	ProjectID uuid.UUID
+	Rank      pgtype.Numeric
+}
+
+type ProjectWorkflow struct {
+	ProjectID uuid.UUID
+	Kind      string
+	Enabled   bool
+	FieldID   *uuid.UUID
+	OptionID  *uuid.UUID
+	OptionIds []uuid.UUID
+	RepoID    *uuid.UUID
+	Filter    string
+	Terms     []byte
+	UpdatedAt time.Time
 }
 
 type PropertyDefinition struct {

@@ -15,7 +15,8 @@ SELECT s.id::uuid AS id, s.score::float8 AS score, s.total::integer AS total FRO
   sqlc.narg(author_id)::uuid, sqlc.narg(assignee_id)::uuid, sqlc.arg(labels)::text[], sqlc.arg(sort)::text,
   sqlc.arg(descending)::boolean, sqlc.arg(off)::integer, sqlc.arg(lim)::integer, sqlc.narg(only_ids)::uuid[], sqlc.narg(confidential)::boolean,
   sqlc.narg(parent_id)::uuid, sqlc.arg(has_sub_issues)::boolean, sqlc.arg(blocked)::boolean, sqlc.arg(blocking)::boolean,
-  sqlc.arg(types)::text[], sqlc.narg(fields)::jsonb) s;
+  sqlc.arg(types)::text[], sqlc.narg(fields)::jsonb,
+  sqlc.narg(project_id)::uuid) s;
 
 -- name: IssueSearchRepos :many
 -- The repos whose issues the request may read: those semantic issue

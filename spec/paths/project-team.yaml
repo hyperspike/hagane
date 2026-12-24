@@ -1,0 +1,42 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/ProjectNumberParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/TeamParam'}
+put:
+  operationId: setProjectTeam
+  summary: 'Give a team a role on a project'
+  description: |
+    A team of the project's org.
+  tags: [projects]
+  x-permission: project.admin
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: project.team.set}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/SetProjectRole'}
+  responses:
+    '200':
+      description: The team's role.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/ProjectCollaborator'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+delete:
+  operationId: removeProjectTeam
+  summary: "Take away a team's role"
+  description: |
+    404 when it had none.
+  tags: [projects]
+  x-permission: project.admin
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: project.team.removed}
+  responses:
+    '204': {description: Done.}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

@@ -393,7 +393,8 @@ SELECT s.id::uuid AS id, s.score::float8 AS score, s.total::integer AS total FRO
   $8::uuid, $9::uuid, $10::text[], $11::text,
   $12::boolean, $13::integer, $14::integer, $15::uuid[], $16::boolean,
   $17::uuid, $18::boolean, $19::boolean, $20::boolean,
-  $21::text[], $22::jsonb) s
+  $21::text[], $22::jsonb,
+  $23::uuid) s
 `
 
 type SearchIssuesParams struct {
@@ -419,6 +420,7 @@ type SearchIssuesParams struct {
 	Blocking     bool
 	Types        []string
 	Fields       []byte
+	ProjectID    *uuid.UUID
 }
 
 type SearchIssuesRow struct {
@@ -461,6 +463,7 @@ func (q *Queries) SearchIssues(ctx context.Context, arg SearchIssuesParams) ([]S
 		arg.Blocking,
 		arg.Types,
 		arg.Fields,
+		arg.ProjectID,
 	)
 	if err != nil {
 		return nil, err

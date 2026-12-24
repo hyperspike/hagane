@@ -1,0 +1,528 @@
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+	openapi_types "github.com/oapi-codegen/runtime/types"
+
+	"github.com/hyperspike/hagane/internal/api"
+	"github.com/hyperspike/hagane/internal/store"
+	"github.com/hyperspike/hagane/internal/store/db"
+)
+
+// A project's fields, views and workflows.
+
+const (
+	maxProjectFields = 50
+	maxProjectViews  = 50
+	maxProjectItems  = 50000
+)
+
+func projectOptions(f db.ProjectField) []fieldOption {
+	var out []fieldOption
+	_ = json.Unmarshal(f.Options, &out)
+	return out
+}
+
+// iteration is one of an iteration field's, as project_fields.iteration
+// keeps it.
+type iteration struct {
+	ID        uuid.UUID `json:"id"`
+	Title     string    `json:"title"`
+	StartDate string    `json:"start_date"`
+	Duration  int       `json:"duration"`
+}
+
+type iterationConfig struct {
+	Duration   int         `json:"duration"`
+	StartDate  string      `json:"start_date"`
+	Iterations []iteration `json:"iterations"`
+}
+
+func (it iteration) start() time.Time {
+	t, _ := time.Parse(time.DateOnly, it.StartDate)
+	return t
+}
+
+func (it iteration) end() time.Time { return it.start().AddDate(0, 0, it.Duration) }
+
+func iterationConfigOf(f db.ProjectField) iterationConfig {
+	var c iterationConfig
+	_ = json.Unmarshal(f.Iteration, &c)
+	return c
+}
+
+func iterationsOf(f db.ProjectField) []iteration { return iterationConfigOf(f).Iterations }
+
+// pickIteration is the iteration v names: its id or title, or @current
+// (the one today is in), @next (the first after) or @previous (the last
+// before).
+func pickIteration(its []iteration, v string, today time.Time) (iteration, bool) {
+	var found *iteration
+	switch strings.ToLower(v) {
+	case "@current":
+		for i := range its {
+			if !today.Before(its[i].start()) && today.Before(its[i].end()) {
+				return its[i], true
+			}
+		}
+	case "@next":
+		for i := range its {
+			if its[i].start().After(today) && (found == nil || its[i].start().Before(found.start())) {
+				found = &its[i]
+			}
+		}
+	case "@previous":
+		for i := range its {
+			if !its[i].end().After(today) && (found == nil || its[i].end().After(found.end())) {
+				found = &its[i]
+			}
+		}
+	default:
+		id, idErr := uuid.Parse(v)
+		for i := range its {
+			if (idErr == nil && its[i].ID == id) || strings.EqualFold(its[i].Title, v) {
+				return its[i], true
+			}
+		}
+	}
+	if found != nil {
+		return *found, true
+	}
+	return iteration{}, false
+}
+
+func iterationAPI(it iteration) api.ProjectIteration {
+	return api.ProjectIteration{Id: it.ID, Title: it.Title, StartDate: openapi_types.Date{Time: it.start()}, Duration: it.Duration}
+}
+
+func projectFieldAPI(f db.ProjectField, today time.Time) api.ProjectField {
+	out := api.ProjectField{Id: f.ID, Name: f.Name, DataType: api.ProjectFieldKind(f.Kind), Options: []api.IssueFieldOption{},
+		Position: int(f.Position), CreatedAt: f.CreatedAt, UpdatedAt: f.UpdatedAt}
+	for _, o := range projectOptions(f) {
+		out.Options = append(out.Options, optionAPI(o))
+	}
+	if f.Kind == string(api.ProjectFieldIteration) {
+		c := iterationConfigOf(f)
+		start, _ := time.Parse(time.DateOnly, c.StartDate)
+		out.Configuration = api.ProjectIterationConfig{Duration: c.Duration, StartDate: openapi_types.Date{Time: start},
+			Iterations: []api.ProjectIteration{}, CompletedIterations: []api.ProjectIteration{}}
+		for _, it := range c.Iterations {
+			if it.end().After(today) {
+				out.Configuration.Iterations = append(out.Configuration.Iterations, iterationAPI(it))
+			} else {
+				out.Configuration.CompletedIterations = append(out.Configuration.CompletedIterations, iterationAPI(it))
+			}
+		}
+	}
+	return out
+}
+
+// iterations makes an iteration field's configuration from in: the whole
+// list when in has one (those with an id it had keep it), three from the
+// start for a new field without.
+func iterations(have iterationConfig, in api.ProjectIterationConfigInput, today time.Time, fresh bool) ([]byte, error) {
+	c := have
+	if in.Duration != 0 {
+		c.Duration = in.Duration
+	}
+	if c.Duration == 0 {
+		c.Duration = 14
+	}
+	if !in.StartDate.IsZero() {
+		c.StartDate = in.StartDate.Format(time.DateOnly)
+	}
+	if c.StartDate == "" {
+		c.StartDate = today.Format(time.DateOnly)
+	}
+	bad := func(msg string) error { return problem(http.StatusBadRequest, "invalid_iterations", msg) }
+	switch {
+	case in.Iterations != nil:
+		next, _ := time.Parse(time.DateOnly, c.StartDate)
+		c.Iterations = []iteration{}
+		for n, x := range *in.Iterations {
+			it := iteration{ID: x.Id, Title: strings.TrimSpace(x.Title), Duration: x.Duration}
+			if it.ID == uuid.Nil {
+				it.ID = uuid.New()
+			} else {
+				known := false
+				for _, h := range have.Iterations {
+					known = known || h.ID == it.ID
+				}
+				if !known {
+					return nil, bad("The field has no iteration " + it.ID.String() + ".")
+				}
+			}
+			if it.Title == "" {
+				it.Title = "Iteration " + strconv.Itoa(n+1)
+			}
+			if it.Duration == 0 {
+				it.Duration = c.Duration
+			}
+			start := next
+			if !x.StartDate.IsZero() {
+				start = x.StartDate.Time
+			}
+			it.StartDate = start.Format(time.DateOnly)
+			next = it.end()
+			c.Iterations = append(c.Iterations, it)
+		}
+	case fresh:
+		start, _ := time.Parse(time.DateOnly, c.StartDate)
+		for n := range 3 {
+			c.Iterations = append(c.Iterations, iteration{ID: uuid.New(), Title: "Iteration " + strconv.Itoa(n+1),
+				StartDate: start.AddDate(0, 0, n*c.Duration).Format(time.DateOnly), Duration: c.Duration})
+		}
+	}
+	return json.Marshal(c)
+}
+
+func projectFieldError(err error, name string) error {
+	switch {
+	case store.IsUniqueViolation(err, "project_fields_name"), store.IsConstraint(err, "project_fields_reserved"):
+		return problem(http.StatusConflict, "name_taken", "The project has a field named "+name+", or an issue has a column of the name.")
+	case store.IsConstraint(err, "project_fields_limit"):
+		return problem(http.StatusConflict, "too_many", "A project has at most "+strconv.Itoa(maxProjectFields)+" fields.")
+	case store.IsConstraint(err, "project_fields_options"):
+		return problem(http.StatusBadRequest, "invalid_options", "A field's options need different names.")
+	case store.IsCode(err, "23514"):
+		return problem(http.StatusBadRequest, "invalid_request", "That isn't a field Hagane can keep.")
+	case store.IsCode(err, "42501"):
+		return problem(http.StatusForbidden, "forbidden", "Changing the project's fields needs project.write.")
+	}
+	return internalError(err)
+}
+
+func fieldAudited(ctx context.Context, j project, f db.ProjectField) {
+	projectAudited(ctx, j, map[string]any{"field": f.ID, "name": f.Name})
+}
+
+func (s *Server) ListProjectFields(ctx context.Context, _ api.ListProjectFieldsRequestObject) (api.ListProjectFieldsResponseObject, error) {
+	pr := projectFrom(ctx)
+	fs, err := q(ctx).ListProjectFields(ctx, pr.ID)
+	if err != nil {
+		return nil, internalError(err)
+	}
+	out := api.ProjectFieldList{Items: []api.ProjectField{}}
+	for _, f := range fs {
+		out.Items = append(out.Items, projectFieldAPI(f, s.today()))
+	}
+	return api.ListProjectFields200JSONResponse(out), nil
+}
+
+func (s *Server) CreateProjectField(ctx context.Context, req api.CreateProjectFieldRequestObject) (api.CreateProjectFieldResponseObject, error) {
+	j, err := theProject(ctx)
+	if err != nil {
+		return nil, err
+	}
+	b := *req.Body
+	name, err := blankName(b.Name)
+	if err != nil {
+		return nil, err
+	}
+	kind := string(b.DataType)
+	optKind := "" // fieldOptions takes options only for a select
+	if kind == string(api.ProjectFieldSingleSelect) {
+		optKind = string(api.FieldSingleSelect)
+	}
+	opts, err := fieldOptions(optKind, nil, b.Options)
+	if err != nil {
+		return nil, err
+	}
+	var iter []byte
+	if kind == string(api.ProjectFieldIteration) {
+		if iter, err = iterations(iterationConfig{}, b.Configuration, s.today(), true); err != nil {
+			return nil, err
+		}
+	}
+	pos := 0
+	if b.Position != nil {
+		pos = *b.Position
+	} else {
+		n, err := q(ctx).NextProjectFieldPosition(ctx, j.ID)
+		if err != nil {
+			return nil, internalError(err)
+		}
+		pos = int(n)
+	}
+	f, err := q(ctx).CreateProjectField(ctx, db.CreateProjectFieldParams{ProjectID: j.ID, Name: name, Kind: kind, Options: opts,
+		Iteration: iter, Position: int32(pos), At: s.now()})
+	if err != nil {
+		return nil, projectFieldError(err, name)
+	}
+	fieldAudited(ctx, j, f)
+	return api.CreateProjectField201JSONResponse(projectFieldAPI(f, s.today())), nil
+}
+
+func fieldOf(ctx context.Context, j project, id uuid.UUID) (db.ProjectField, error) {
+	f, err := q(ctx).GetProjectField(ctx, db.GetProjectFieldParams{ProjectID: j.ID, ID: id})
+	if store.NotFound(err) {
+		return f, problem(http.StatusNotFound, "not_found", "The project has no field "+id.String()+".")
+	}
+	if err != nil {
+		return f, internalError(err)
+	}
+	return f, nil
+}
+
+func (s *Server) UpdateProjectField(ctx context.Context, req api.UpdateProjectFieldRequestObject) (api.UpdateProjectFieldResponseObject, error) {
+	j, err := theProject(ctx)
+	if err != nil {
+		return nil, err
+	}
+	f, err := fieldOf(ctx, j, req.FieldId)
+	if err != nil {
+		return nil, err
+	}
+	b := *req.Body
+	arg := db.UpdateProjectFieldParams{ProjectID: j.ID, ID: f.ID, Name: f.Name, Options: f.Options, Iteration: f.Iteration,
+		Position: f.Position, At: s.now()}
+	if b.Name != nil {
+		if arg.Name, err = blankName(*b.Name); err != nil {
+			return nil, err
+		}
+	}
+	if b.Options != nil {
+		if f.Kind != string(api.ProjectFieldSingleSelect) {
+			return nil, problem(http.StatusBadRequest, "invalid_options", "Only a single_select field has options.")
+		}
+		if arg.Options, err = fieldOptions(string(api.FieldSingleSelect), projectOptions(f), *b.Options); err != nil {
+			return nil, err
+		}
+	}
+	if b.Configuration != nil {
+		if f.Kind != string(api.ProjectFieldIteration) {
+			return nil, problem(http.StatusBadRequest, "invalid_iterations", "Only an iteration field has iterations.")
+		}
+		if arg.Iteration, err = iterations(iterationConfigOf(f), *b.Configuration, s.today(), false); err != nil {
+			return nil, err
+		}
+	}
+	if b.Position != nil {
+		arg.Position = int32(*b.Position)
+	}
+	if f, err = q(ctx).UpdateProjectField(ctx, arg); err != nil {
+		return nil, projectFieldError(err, arg.Name)
+	}
+	fieldAudited(ctx, j, f)
+	return api.UpdateProjectField200JSONResponse(projectFieldAPI(f, s.today())), nil
+}
+
+func (s *Server) DeleteProjectField(ctx context.Context, req api.DeleteProjectFieldRequestObject) (api.DeleteProjectFieldResponseObject, error) {
+	j, err := theProject(ctx)
+	if err != nil {
+		return nil, err
+	}
+	f, err := fieldOf(ctx, j, req.FieldId)
+	if err != nil {
+		return nil, err
+	}
+	n, err := q(ctx).DeleteProjectField(ctx, db.DeleteProjectFieldParams{ProjectID: j.ID, ID: f.ID})
+	if err != nil {
+		return nil, projectFieldError(err, f.Name)
+	}
+	if n == 0 {
+		return nil, notFound()
+	}
+	if err := q(ctx).ForgetProjectField(ctx, db.ForgetProjectFieldParams{ProjectID: j.ID, Key: f.ID.String()}); err != nil {
+		return nil, internalError(err)
+	}
+	fieldAudited(ctx, j, f)
+	return api.DeleteProjectField204Response{}, nil
+}
+
+// --- views ---
+
+func projectViewAPI(v db.ProjectView) api.ProjectView {
+	out := api.ProjectView{Number: int(v.Number), Name: v.Name, Layout: api.ProjectViewLayout(v.Layout), Filter: v.Filter,
+		Fields: append([]string{}, v.Fields...), SortDirection: api.ViewSortAsc, Position: int(v.Position),
+		CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt}
+	if v.SortDesc {
+		out.SortDirection = api.ViewSortDesc
+	}
+	str := func(p *string) string {
+		if p == nil {
+			return ""
+		}
+		return *p
+	}
+	out.GroupBy, out.ColumnField, out.SortBy, out.SliceBy = str(v.GroupBy), str(v.ColumnField), str(v.SortBy), str(v.SliceBy)
+	return out
+}
+
+func (s *Server) ListProjectViews(ctx context.Context, _ api.ListProjectViewsRequestObject) (api.ListProjectViewsResponseObject, error) {
+	vs, err := q(ctx).ListProjectViews(ctx, projectFrom(ctx).ID)
+	if err != nil {
+		return nil, internalError(err)
+	}
+	out := api.ProjectViewList{Items: []api.ProjectView{}}
+	for _, v := range vs {
+		out.Items = append(out.Items, projectViewAPI(v))
+	}
+	return api.ListProjectViews200JSONResponse(out), nil
+}
+
+// viewInput applies in to v, checking each column it names.
+func (s *Server) viewInput(ctx context.Context, j project, v *db.ProjectView, in api.ProjectViewInput) error {
+	fields, err := q(ctx).ListProjectFields(ctx, j.ID)
+	if err != nil {
+		return internalError(err)
+	}
+	if in.Name != nil {
+		if v.Name, err = blankName(*in.Name); err != nil {
+			return err
+		}
+	}
+	if in.Layout != nil {
+		v.Layout = string(*in.Layout)
+	}
+	if in.Filter != nil {
+		if _, err := s.viewTerms(ctx, j, fields, *in.Filter); err != nil {
+			return err
+		}
+		v.Filter = strings.TrimSpace(*in.Filter)
+	}
+	key := func(p *string, sortable bool) (*string, error) {
+		k, err := sortKey(fields, strings.TrimSpace(*p), sortable)
+		if err != nil || k == "" {
+			return nil, err
+		}
+		return &k, nil
+	}
+	if in.GroupBy != nil {
+		if v.GroupBy, err = key(in.GroupBy, false); err != nil {
+			return err
+		}
+	}
+	if in.SliceBy != nil {
+		if v.SliceBy, err = key(in.SliceBy, false); err != nil {
+			return err
+		}
+	}
+	if in.SortBy != nil {
+		if v.SortBy, err = key(in.SortBy, true); err != nil {
+			return err
+		}
+	}
+	if in.SortDirection != nil {
+		v.SortDesc = *in.SortDirection == "desc"
+	}
+	if in.ColumnField != nil {
+		if v.ColumnField, err = key(in.ColumnField, false); err != nil {
+			return err
+		}
+		if v.ColumnField != nil {
+			f, ok := (&filterContext{fields: fields}).field(*v.ColumnField)
+			if !ok || (f.Kind != string(api.ProjectFieldSingleSelect) && f.Kind != string(api.ProjectFieldIteration)) {
+				return problem(http.StatusBadRequest, "invalid_column_field", "A board's columns are a single_select or iteration field's.")
+			}
+		}
+	}
+	if in.Fields != nil {
+		v.Fields = []string{}
+		for _, k := range *in.Fields {
+			k, err := sortKey(fields, strings.TrimSpace(k), false)
+			if err != nil {
+				return err
+			}
+			if k != "" {
+				v.Fields = append(v.Fields, k)
+			}
+		}
+	}
+	if in.Position != nil {
+		v.Position = int32(*in.Position)
+	}
+	return nil
+}
+
+func viewAudited(ctx context.Context, j project, v db.ProjectView) {
+	projectAudited(ctx, j, map[string]any{"view": v.Number})
+}
+
+func (s *Server) CreateProjectView(ctx context.Context, req api.CreateProjectViewRequestObject) (api.CreateProjectViewResponseObject, error) {
+	j, err := theProject(ctx)
+	if err != nil {
+		return nil, err
+	}
+	n, err := q(ctx).CountProjectViews(ctx, j.ID)
+	if err != nil {
+		return nil, internalError(err)
+	}
+	v := db.ProjectView{Name: "View " + strconv.Itoa(int(n)+1), Layout: string(api.ViewTable), Fields: []string{"title", "assignees"},
+		Position: n}
+	if err := s.viewInput(ctx, j, &v, *req.Body); err != nil {
+		return nil, err
+	}
+	out, err := q(ctx).CreateProjectView(ctx, db.CreateProjectViewParams{ProjectID: j.ID, Name: v.Name, Layout: v.Layout, Filter: v.Filter,
+		GroupBy: v.GroupBy, ColumnField: v.ColumnField, SortBy: v.SortBy, SortDesc: v.SortDesc, SliceBy: v.SliceBy, Fields: v.Fields,
+		Position: v.Position, At: s.now()})
+	switch {
+	case store.IsConstraint(err, "project_views_limit"):
+		return nil, problem(http.StatusConflict, "too_many", "A project has at most "+strconv.Itoa(maxProjectViews)+" views.")
+	case store.IsCode(err, "23514"):
+		return nil, problem(http.StatusBadRequest, "invalid_request", "That isn't a view Hagane can keep.")
+	case err != nil:
+		return nil, internalError(err)
+	}
+	viewAudited(ctx, j, out)
+	return api.CreateProjectView201JSONResponse(projectViewAPI(out)), nil
+}
+
+func (s *Server) UpdateProjectView(ctx context.Context, req api.UpdateProjectViewRequestObject) (api.UpdateProjectViewResponseObject, error) {
+	j, err := theProject(ctx)
+	if err != nil {
+		return nil, err
+	}
+	v, err := viewOf(ctx, j, req.ViewNumber)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.viewInput(ctx, j, &v, *req.Body); err != nil {
+		return nil, err
+	}
+	out, err := q(ctx).UpdateProjectView(ctx, db.UpdateProjectViewParams{ID: v.ID, Name: v.Name, Layout: v.Layout, Filter: v.Filter,
+		GroupBy: v.GroupBy, ColumnField: v.ColumnField, SortBy: v.SortBy, SortDesc: v.SortDesc, SliceBy: v.SliceBy, Fields: v.Fields,
+		Position: v.Position, At: s.now()})
+	switch {
+	case store.NotFound(err):
+		return nil, notFound()
+	case store.IsCode(err, "23514"):
+		return nil, problem(http.StatusBadRequest, "invalid_request", "That isn't a view Hagane can keep.")
+	case err != nil:
+		return nil, internalError(err)
+	}
+	viewAudited(ctx, j, out)
+	return api.UpdateProjectView200JSONResponse(projectViewAPI(out)), nil
+}
+
+func (s *Server) DeleteProjectView(ctx context.Context, req api.DeleteProjectViewRequestObject) (api.DeleteProjectViewResponseObject, error) {
+	j, err := theProject(ctx)
+	if err != nil {
+		return nil, err
+	}
+	v, err := viewOf(ctx, j, req.ViewNumber)
+	if err != nil {
+		return nil, err
+	}
+	n, err := q(ctx).CountProjectViews(ctx, j.ID)
+	if err != nil {
+		return nil, internalError(err)
+	}
+	if n <= 1 {
+		return nil, problem(http.StatusConflict, "last_view", "A project keeps one view at least.")
+	}
+	if c, err := q(ctx).DeleteProjectView(ctx, v.ID); err != nil {
+		return nil, internalError(err)
+	} else if c == 0 {
+		return nil, notFound()
+	}
+	viewAudited(ctx, j, v)
+	return api.DeleteProjectView204Response{}, nil
+}

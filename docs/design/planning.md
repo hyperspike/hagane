@@ -1,6 +1,6 @@
 # Planning: dependencies, sub-issues, issue types, issue fields and projects
 
-*Design, 2026-12-24. PL1 (relationships, migration 00140) and PL2 (issue types and fields, 00141) are built; §11 says how they differ from this design. Nothing else is built. Dan decided the same day that planning comes before agent tasks ([roadmap](../roadmap.md) #6), and answered every question (§10): GitHub's conventions with links kept to one owner, types and fields for users too, GitHub-style projects that also go into the code graph (private ones filtered per reader), offer to close a parent, `relates_to` now, iterations now.*
+*Design, 2026-12-24. PL1 (relationships, migration 00140), PL2 (issue types and fields, 00141) and PL3 (projects' backend and API, 00142) are built; §11 says how they differ from this design. Nothing else is built. Dan decided the same day that planning comes before agent tasks ([roadmap](../roadmap.md) #6), and answered every question (§10): GitHub's conventions with links kept to one owner, types and fields for users too, GitHub-style projects that also go into the code graph (private ones filtered per reader), offer to close a parent, `relates_to` now, iterations now.*
 
 Hagane has labels, milestones and issue templates, and nothing else for planning. GitHub has sub-issues, dependencies, issue types, issue fields and Projects. GitLab has work items with types, fields and statuses, and boards. Gitea and Forgejo have dependencies and boards ([gaps](../research/forge-gaps.md)). Anyone moving from those forges expects these, and the [importers](importers.md) will bring the data.
 
@@ -157,7 +157,7 @@ Migration numbers are claimed when a slice starts. PL1 has 00140, PL2 00141 and 
 |---|---|---|---|
 | **PL1** (built) | Relationships: sub-issues, `blocks` and `relates_to`, triggers, policies, API, `/compat`, events, webhooks, search, offer to close, and the issue page's part | A child in another repo of the owner shows on its parent with progress. A cycle, and a link to another owner, are refused. The word test finds nothing with a confidential parent | – |
 | **PL2** | Issue types and issue fields for orgs and users: defaults, permissions, templates, filters, settings pages | A type is set from a template, and a number field filters and sorts through its index | – |
-| **PL3** | Projects: items and drafts, fields and iterations, views, workflows, permissions, API, events, webhooks | An agent takes an item from Ready through MCP, and *closed sets Done* fires | PL2 |
+| **PL3** (built) | Projects: items and drafts, fields and iterations, views, workflows, permissions, API, events, webhooks | An agent takes an item from Ready through MCP, and *closed sets Done* fires | PL2 |
 | **PL4** | The projects SPA: table, board and roadmap | Two people see the same board with different items. A drag is one write | PL3 |
 | **PL5** | The code graph: `.hagane/planning`, updates from the change log, `resolved_by`, queries and tools | `issues_touching` finds the issue whose pull request changed a function, and never a confidential one. A repo reader without access to a private project sees none of it | PL1, PL3 |
 | **PL6** | GitHub-compatible projects in `/compat` | Only if a tool asks for it. GitHub's Projects API is GraphQL, which Hagane won't serve (decided 2026-12-24) | – |
@@ -190,6 +190,28 @@ What it hasn't:
 - Org-level events when a type or field is defined. The audit log has them.
 - A timeline entry when a move to another owner drops a type, or drops a value for want of a same-named field or option.
 - Type and values in the issue a comment's webhook carries.
+
+**PL3 as built** (00142, 29 operations). Where it differs from §4 and §5:
+- Paths: `/orgs/{org}/projects`, `/users/{login}/projects` and `/user/projects` to list and make; a project's own are under `/projects/{owner}/{project_number}` (items, fields, views, workflows, collaborators, teams), whose resource is the project. `GET /repos/{owner}/{repo}/issues/{number}/projects` gives an issue's projects and its status in each.
+- Permissions: `project.read`, `project.write` and `project.admin`, from the project roles read, write and admin. `org.projects.create` is the org member role's; `org.projects.admin` (admin of every project of the org) the owner role's. Scopes `projects:read`, `projects:write` and `projects:admin`. A job's token, and a token kept to some repos, read only public projects.
+- The base role (none, read or write) is the project's own, as on GitHub, and read by default. A user's project has none: only the user and those given a role.
+- An org's project's maker is its admin. Collaborators are of the project's enterprise; teams of its org.
+- Filters are read by the server into terms and matched in SQL (`hagane_project_item_matches`), under the policies: `status:`, any field by name, `is:`, `repo:`, `author:`, `assignee:` (`@me`), `label:`, `milestone:`, `type:`, `parent-issue:`, `has:`/`no:`, `updated:`/`created:` with `@today-2w`, an iteration's `@current`, `@next` and `@previous`, the owner's issue fields, and plain words for the title. A login, repo or issue the reader can't see matches nothing; an unknown field or option is 400.
+- An item's order is a numeric rank; a view may keep its own (`project_view_ranks`). Moving after an item the mover can't read is 400, as after one that doesn't exist.
+- Workflows are rows of their own, each switchable. One auto_add a project, of one repo of the owner's; its filter is of the issue alone. auto_archive runs hourly in a worker and needs a filter. Status sets closed closes an issue (never a pull request) only for someone who triages its repo or wrote it, and only through updateProjectItem; a value given when an item is added doesn't close.
+- Workflow changes write the issue's timeline (`project_status_changed`, `added_to_project` with `workflow: true`) and send no events.
+- Events: `project.created`, `.edited`, `.closed`, `.reopened`; `project_item.created`, `.edited` (one per field), `.archived`, `.restored`, `.deleted`, `.converted`, `.reordered`. One about an issue's item is read with the issue's permission on its repo and `project.read`, so the project's other readers never learn of it; a draft's and the project's with `project.read`. `events.project_id` carries it. Only a public project's deletion is sent (as the org's, read with `org.read`); a private one's isn't. An item of an issue of another enterprise's public repo sends none.
+- Webhooks: GitHub's `projects_v2` and `projects_v2_item`, to org hooks whose creator reads the project (and the issue), checked again at sending. An item names its content by node id only, as GitHub's does. Gitea has no projects.
+- Search: `project:owner/N` in issue search, in Postgres.
+- Timeline: `added_to_project`, `removed_from_project`, `project_status_changed` and `converted_from_draft`, read only by the project's readers.
+- Limits: 50 fields, 50 views, 50,000 items (a deleted issue's not counted), 100 iterations a field.
+
+What it hasn't:
+- The SPA (PL4), and the issue page's projects box.
+- Events or webhooks for fields, views and workflows (the audit log has them), or for what workflows do.
+- A project's `updated_at` doesn't move when its items do.
+- Roadmap dates: a roadmap view names its date fields through `fields`; nothing else is kept for it.
+- Status sets closed for pull requests, and when an item is added.
 
 ## 12. Later
 

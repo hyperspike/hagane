@@ -1,0 +1,26 @@
+post:
+  operationId: createUserProject
+  summary: 'Make a project of your own'
+  description: |
+    Yours, in your personal org, which this makes if you have none yet. Only
+    you, and those you give a role, can change it.
+  tags: [projects]
+  x-permission: user.profile.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: project.created}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/CreateProject'}
+  responses:
+    '201':
+      description: Made.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/Project'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

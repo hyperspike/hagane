@@ -1,0 +1,28 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/ProjectNumberParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/ProjectWorkflowParam'}
+patch:
+  operationId: updateProjectWorkflow
+  summary: 'Change a workflow'
+  description: |
+    Turn it on or off, or say what it sets or matches. Needs project.admin.
+  tags: [projects]
+  x-permission: project.admin
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: project.workflow.updated}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/UpdateProjectWorkflow'}
+  responses:
+    '200':
+      description: As changed.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/ProjectWorkflow'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

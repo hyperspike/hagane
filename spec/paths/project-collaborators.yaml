@@ -1,0 +1,21 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/ProjectNumberParam'}
+get:
+  operationId: listProjectCollaborators
+  summary: 'List who has a role on a project'
+  description: |
+    People and teams, with their roles. The org's owners are admins of
+    every project, and its members hold the base role; neither is listed.
+  tags: [projects]
+  x-permission: project.admin
+  x-surface: both
+  x-agent: deny
+  responses:
+    '200':
+      description: People and teams.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/ProjectCollaboratorList'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

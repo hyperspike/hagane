@@ -1,0 +1,28 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/LoginParam'}
+get:
+  operationId: listUserProjects
+  summary: "List a user's projects"
+  description: |
+    A user's own projects that you can read: the public ones, and all of them
+    for the user. 404 for a login no one in your enterprise has, as for getUser.
+  tags: [projects]
+  x-permission: users.read
+  x-surface: both
+  x-agent: allow
+  parameters:
+    - name: state
+      in: query
+      description: 'Open (the default), closed or all.'
+      schema: {type: string, enum: [open, closed, all], default: open, x-enum-varnames: [ProjectsOpen, ProjectsClosed, ProjectsAll]}
+    - {$ref: '../openapi.yaml#/components/parameters/CursorParam'}
+    - {$ref: '../openapi.yaml#/components/parameters/LimitParam'}
+  responses:
+    '200':
+      description: A page of projects.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/ProjectPage'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

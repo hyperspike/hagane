@@ -1,0 +1,45 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/ProjectNumberParam'}
+get:
+  operationId: listProjectViews
+  summary: "List a project's views"
+  description: |
+    In order.
+  tags: [projects]
+  x-permission: project.read
+  x-surface: both
+  x-agent: allow
+  responses:
+    '200':
+      description: The views.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/ProjectViewList'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+post:
+  operationId: createProjectView
+  summary: 'Make a view'
+  description: |
+    409 when the project has 50.
+  tags: [projects]
+  x-permission: project.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: project.view.created}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/ProjectViewInput'}
+  responses:
+    '201':
+      description: Made.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/ProjectView'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

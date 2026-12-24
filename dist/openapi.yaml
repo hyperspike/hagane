@@ -122,6 +122,8 @@ tags:
     description: A repo's milestones
   - name: planning
     description: Issue types and issue fields, an org's or a user's
+  - name: projects
+    description: Projects, an org's or a user's, with their items, fields, views and workflows
   - name: events
     description: The event outbox
   - name: imports
@@ -10438,6 +10440,905 @@ paths:
           $ref: '#/components/responses/NotFoundResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/projects:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+    get:
+      operationId: listOrgProjects
+      summary: List the org's projects
+      description: |
+        The org's projects that you can read, newest first: the public ones, and the
+        private ones you have a role on or that the org's base role lets you read.
+      tags:
+        - projects
+      x-permission: org.read
+      x-surface: both
+      x-agent: allow
+      parameters:
+        - name: state
+          in: query
+          description: Open (the default), closed or all.
+          schema:
+            type: string
+            enum:
+              - open
+              - closed
+              - all
+            default: open
+            x-enum-varnames:
+              - ProjectsOpen
+              - ProjectsClosed
+              - ProjectsAll
+        - $ref: '#/components/parameters/CursorParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: A page of projects.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectPage'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    post:
+      operationId: createOrgProject
+      summary: Make a project
+      description: |
+        Needs org.projects.create, which the org's members hold. It starts with a
+        Status field (Todo, In progress, Done), one table view, and GitHub's
+        workflows on. Its maker is its admin.
+      tags:
+        - projects
+      x-permission: org.projects.create
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: project.created
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateProject'
+      responses:
+        '201':
+          description: Made.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Project'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /users/{login}/projects:
+    parameters:
+      - $ref: '#/components/parameters/LoginParam'
+    get:
+      operationId: listUserProjects
+      summary: List a user's projects
+      description: |
+        A user's own projects that you can read: the public ones, and all of them
+        for the user. 404 for a login no one in your enterprise has, as for getUser.
+      tags:
+        - projects
+      x-permission: users.read
+      x-surface: both
+      x-agent: allow
+      parameters:
+        - name: state
+          in: query
+          description: Open (the default), closed or all.
+          schema:
+            type: string
+            enum:
+              - open
+              - closed
+              - all
+            default: open
+            x-enum-varnames:
+              - ProjectsOpen
+              - ProjectsClosed
+              - ProjectsAll
+        - $ref: '#/components/parameters/CursorParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: A page of projects.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectPage'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /user/projects:
+    post:
+      operationId: createUserProject
+      summary: Make a project of your own
+      description: |
+        Yours, in your personal org, which this makes if you have none yet. Only
+        you, and those you give a role, can change it.
+      tags:
+        - projects
+      x-permission: user.profile.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: project.created
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateProject'
+      responses:
+        '201':
+          description: Made.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Project'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /projects/{owner}/{project_number}:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/ProjectNumberParam'
+    get:
+      operationId: getProject
+      summary: Get a project
+      description: |
+        An org's project, or a user's. 404 when you can't read it.
+      tags:
+        - projects
+      x-permission: project.read
+      x-surface: both
+      x-agent: allow
+      responses:
+        '200':
+          description: The project.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Project'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    patch:
+      operationId: updateProject
+      summary: Change a project
+      description: |
+        Its title, description, whether it is public or closed, and the org
+        members' base role. Needs project.admin.
+      tags:
+        - projects
+      x-permission: project.admin
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: project.updated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateProject'
+      responses:
+        '200':
+          description: As changed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Project'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    delete:
+      operationId: deleteProject
+      summary: Delete a project
+      description: |
+        With its fields, views, items and their values. The issues stay.
+      tags:
+        - projects
+      x-permission: project.admin
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: project.deleted
+      responses:
+        '204':
+          description: Done.
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /projects/{owner}/{project_number}/items:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/ProjectNumberParam'
+    get:
+      operationId: listProjectItems
+      summary: List a project's items
+      description: |
+        The items you can read, in the view's order, or the project's. Items whose
+        issues you can't read aren't listed or counted. 400 for a filter that
+        names a field, option or user that doesn't exist.
+      tags:
+        - projects
+      x-permission: project.read
+      x-surface: both
+      x-agent: allow
+      parameters:
+        - name: view
+          in: query
+          description: 'A view''s number: its filter, then its sort and order.'
+          schema:
+            type: integer
+            minimum: 1
+        - name: q
+          in: query
+          description: A filter, as a view's (status:Todo assignee:@me), and the view's too when both are given.
+          schema:
+            type: string
+            maxLength: 1024
+        - name: archived
+          in: query
+          description: The archived items instead.
+          schema:
+            type: boolean
+            default: false
+        - $ref: '#/components/parameters/CursorParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: A page of items.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectItemPage'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    post:
+      operationId: addProjectItem
+      summary: Add an item
+      description: |
+        An issue or pull request from any repo you can read, or a draft. Adding
+        one already there is 200 with it. 409 when the project has 50000 items.
+      tags:
+        - projects
+      x-permission: project.write
+      x-surface: both
+      x-agent: allow
+      x-audit:
+        event: project.item.created
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AddProjectItem'
+      responses:
+        '200':
+          description: It was there already.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectItem'
+        '201':
+          description: Added.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectItem'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /projects/{owner}/{project_number}/items/{item_id}:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/ProjectNumberParam'
+      - $ref: '#/components/parameters/ProjectItemIDParam'
+    get:
+      operationId: getProjectItem
+      summary: Get an item
+      description: |
+        404 when you can't read its issue.
+      tags:
+        - projects
+      x-permission: project.read
+      x-surface: both
+      x-agent: allow
+      responses:
+        '200':
+          description: The item.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectItem'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    patch:
+      operationId: updateProjectItem
+      summary: Change an item
+      description: |
+        Set or clear field values, archive or restore it, move it in a view's
+        order, or change a draft. Setting a status that status_closes names closes
+        the issue too, when you may close it.
+      tags:
+        - projects
+      x-permission: project.write
+      x-surface: both
+      x-agent: allow
+      x-audit:
+        event: project.item.updated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateProjectItem'
+      responses:
+        '200':
+          description: As changed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectItem'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    delete:
+      operationId: deleteProjectItem
+      summary: Remove an item
+      description: |
+        From the project, with its values. An issue stays as it is.
+      tags:
+        - projects
+      x-permission: project.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: project.item.deleted
+      responses:
+        '204':
+          description: Done.
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /projects/{owner}/{project_number}/items/{item_id}/convert:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/ProjectNumberParam'
+      - $ref: '#/components/parameters/ProjectItemIDParam'
+    post:
+      operationId: convertProjectItem
+      summary: Make a draft an issue
+      description: |
+        Opens it in a repo where you may open issues, keeping the item and its
+        values. 409 for an item that isn't a draft.
+      tags:
+        - projects
+      x-permission: project.write
+      x-surface: both
+      x-agent: allow
+      x-audit:
+        event: project.item.converted
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConvertProjectItem'
+      responses:
+        '200':
+          description: The item, an issue now.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectItem'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /projects/{owner}/{project_number}/fields:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/ProjectNumberParam'
+    get:
+      operationId: listProjectFields
+      summary: List a project's fields
+      description: |
+        In order. Every project has a Status field.
+      tags:
+        - projects
+      x-permission: project.read
+      x-surface: both
+      x-agent: allow
+      responses:
+        '200':
+          description: The fields.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectFieldList'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    post:
+      operationId: createProjectField
+      summary: Make a field
+      description: |
+        409 when the project has one of the name, or 50 fields. A name such as
+        Title, Assignees or Labels is taken: those are an issue's.
+      tags:
+        - projects
+      x-permission: project.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: project.field.created
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateProjectField'
+      responses:
+        '201':
+          description: Made.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectField'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /projects/{owner}/{project_number}/fields/{field_id}:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/ProjectNumberParam'
+      - $ref: '#/components/parameters/ProjectFieldIDParam'
+    patch:
+      operationId: updateProjectField
+      summary: Change a field
+      description: |
+        Its kind doesn't change. An option or iteration left out goes, with its
+        values.
+      tags:
+        - projects
+      x-permission: project.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: project.field.updated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateProjectField'
+      responses:
+        '200':
+          description: As changed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectField'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    delete:
+      operationId: deleteProjectField
+      summary: Delete a field
+      description: |
+        Every item loses its value. Views that use it stop using it.
+      tags:
+        - projects
+      x-permission: project.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: project.field.deleted
+      responses:
+        '204':
+          description: Done.
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /projects/{owner}/{project_number}/views:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/ProjectNumberParam'
+    get:
+      operationId: listProjectViews
+      summary: List a project's views
+      description: |
+        In order.
+      tags:
+        - projects
+      x-permission: project.read
+      x-surface: both
+      x-agent: allow
+      responses:
+        '200':
+          description: The views.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectViewList'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    post:
+      operationId: createProjectView
+      summary: Make a view
+      description: |
+        409 when the project has 50.
+      tags:
+        - projects
+      x-permission: project.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: project.view.created
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProjectViewInput'
+      responses:
+        '201':
+          description: Made.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectView'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /projects/{owner}/{project_number}/views/{view_number}:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/ProjectNumberParam'
+      - $ref: '#/components/parameters/ProjectViewNumberParam'
+    patch:
+      operationId: updateProjectView
+      summary: Change a view
+      description: |
+        Only what is given changes.
+      tags:
+        - projects
+      x-permission: project.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: project.view.updated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProjectViewInput'
+      responses:
+        '200':
+          description: As changed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectView'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    delete:
+      operationId: deleteProjectView
+      summary: Delete a view
+      description: |
+        409 for a project's last one.
+      tags:
+        - projects
+      x-permission: project.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: project.view.deleted
+      responses:
+        '204':
+          description: Done.
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /projects/{owner}/{project_number}/workflows:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/ProjectNumberParam'
+    get:
+      operationId: listProjectWorkflows
+      summary: List a project's workflows
+      description: |
+        Each of the seven, on or off.
+      tags:
+        - projects
+      x-permission: project.read
+      x-surface: both
+      x-agent: allow
+      responses:
+        '200':
+          description: The workflows.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectWorkflowList'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /projects/{owner}/{project_number}/workflows/{workflow}:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/ProjectNumberParam'
+      - $ref: '#/components/parameters/ProjectWorkflowParam'
+    patch:
+      operationId: updateProjectWorkflow
+      summary: Change a workflow
+      description: |
+        Turn it on or off, or say what it sets or matches. Needs project.admin.
+      tags:
+        - projects
+      x-permission: project.admin
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: project.workflow.updated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateProjectWorkflow'
+      responses:
+        '200':
+          description: As changed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectWorkflow'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /projects/{owner}/{project_number}/collaborators:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/ProjectNumberParam'
+    get:
+      operationId: listProjectCollaborators
+      summary: List who has a role on a project
+      description: |
+        People and teams, with their roles. The org's owners are admins of
+        every project, and its members hold the base role; neither is listed.
+      tags:
+        - projects
+      x-permission: project.admin
+      x-surface: both
+      x-agent: deny
+      responses:
+        '200':
+          description: People and teams.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectCollaboratorList'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /projects/{owner}/{project_number}/collaborators/{login}:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/ProjectNumberParam'
+      - $ref: '#/components/parameters/LoginParam'
+    put:
+      operationId: setProjectCollaborator
+      summary: Give someone a role on a project
+      description: |
+        Someone of your enterprise, an agent or a bot too. On a user's project
+        they don't have to be in an org.
+      tags:
+        - projects
+      x-permission: project.admin
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: project.collaborator.set
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetProjectRole'
+      responses:
+        '200':
+          description: Their role.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectCollaborator'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    delete:
+      operationId: removeProjectCollaborator
+      summary: Take away their role
+      description: |
+        404 when they had none.
+      tags:
+        - projects
+      x-permission: project.admin
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: project.collaborator.removed
+      responses:
+        '204':
+          description: Done.
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /projects/{owner}/{project_number}/teams/{team}:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/ProjectNumberParam'
+      - $ref: '#/components/parameters/TeamParam'
+    put:
+      operationId: setProjectTeam
+      summary: Give a team a role on a project
+      description: |
+        A team of the project's org.
+      tags:
+        - projects
+      x-permission: project.admin
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: project.team.set
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetProjectRole'
+      responses:
+        '200':
+          description: The team's role.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectCollaborator'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    delete:
+      operationId: removeProjectTeam
+      summary: Take away a team's role
+      description: |
+        404 when it had none.
+      tags:
+        - projects
+      x-permission: project.admin
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: project.team.removed
+      responses:
+        '204':
+          description: Done.
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/issues/{number}/projects:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/IssueNumberParam'
+    get:
+      operationId: listIssueProjects
+      summary: List the projects an issue is in
+      description: |
+        Those you can read, with the issue's values there, and its status.
+      tags:
+        - issues
+      x-permission: repo.issues.read
+      x-surface: both
+      x-agent: allow
+      responses:
+        '200':
+          description: The projects.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IssueProjectList'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /repos/{owner}/{repo}/rules:
     parameters:
       - $ref: '#/components/parameters/OwnerParam'
@@ -16539,6 +17440,9 @@ components:
             org:runners: See, register and remove orgs' Actions runners.
             org:graph: See and set orgs' code graph settings, such as their private Go modules.
             org:issues: Define orgs' issue types and issue fields.
+            projects:read: See the projects you can read, and the items in them whose issues you can read.
+            projects:write: Also make projects, and change the items, fields and views of those you can write to.
+            projects:admin: Also change projects' settings, workflows and roles, and delete them.
             actions:read: See repositories' workflow runs, jobs and logs.
             actions:write: Also cancel workflow runs and run them again.
             repo:secrets: Set and remove repositories' Actions secrets and variables.
@@ -16935,6 +17839,42 @@ components:
       schema:
         type: string
         format: uuid
+    ProjectNumberParam:
+      name: project_number
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int64
+        minimum: 1
+    ProjectItemIDParam:
+      name: item_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    ProjectFieldIDParam:
+      name: field_id
+      in: path
+      required: true
+      description: The field's id.
+      schema:
+        type: string
+        format: uuid
+    ProjectViewNumberParam:
+      name: view_number
+      in: path
+      required: true
+      schema:
+        type: integer
+        minimum: 1
+    ProjectWorkflowParam:
+      name: workflow
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/ProjectWorkflowKind'
     IssueTypeFilterParam:
       name: type
       in: query
@@ -21472,6 +22412,865 @@ components:
           allOf:
             - $ref: '#/components/schemas/IssueState'
           x-go-type-skip-optional-pointer: false
+    ProjectRole:
+      type: string
+      description: read sees the project and the items whose issues you can read; write also adds, changes and moves items, fields and views; admin also changes its settings, workflows and who has a role.
+      enum:
+        - read
+        - write
+        - admin
+      x-enum-varnames:
+        - ProjectRoleRead
+        - ProjectRoleWrite
+        - ProjectRoleAdmin
+    ProjectBaseRole:
+      type: string
+      description: What the org's members hold on the project. A user's project has none.
+      enum:
+        - none
+        - read
+        - write
+      x-enum-varnames:
+        - ProjectBaseNone
+        - ProjectBaseRead
+        - ProjectBaseWrite
+    ProjectOwner:
+      type: object
+      required:
+        - login
+        - kind
+      properties:
+        login:
+          type: string
+        kind:
+          type: string
+          enum:
+            - org
+            - user
+          x-enum-varnames:
+            - ProjectOwnerOrg
+            - ProjectOwnerUser
+    Project:
+      type: object
+      description: |
+        A GitHub-style project, an org's or a user's, numbered per owner. Its
+        items are issues, pull requests and drafts; each reader sees only the
+        items whose issues they can read, and the rest aren't counted.
+      required:
+        - id
+        - number
+        - owner
+        - title
+        - short_description
+        - public
+        - closed
+        - base_role
+        - creator
+        - created_at
+        - updated_at
+        - viewer_permissions
+      properties:
+        id:
+          type: string
+          format: uuid
+        number:
+          type: integer
+          format: int64
+        owner:
+          $ref: '#/components/schemas/ProjectOwner'
+        title:
+          type: string
+        short_description:
+          type: string
+        public:
+          type: boolean
+          description: Anyone may read it. Its items still show only to those who can read their issues.
+        closed:
+          type: boolean
+        closed_at:
+          type: string
+          format: date-time
+        base_role:
+          $ref: '#/components/schemas/ProjectBaseRole'
+        creator:
+          $ref: '#/components/schemas/PrincipalRef'
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        viewer_permissions:
+          type: array
+          items:
+            type: string
+          description: 'What you may do on it: project.read, project.write, project.admin.'
+    ProjectPage:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Project'
+        next_cursor:
+          type: string
+          nullable: true
+    CreateProject:
+      type: object
+      required:
+        - title
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 256
+        short_description:
+          type: string
+          maxLength: 256
+        public:
+          type: boolean
+    UpdateProject:
+      type: object
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 256
+          x-go-type-skip-optional-pointer: false
+        short_description:
+          type: string
+          maxLength: 256
+          x-go-type-skip-optional-pointer: false
+        public:
+          type: boolean
+          x-go-type-skip-optional-pointer: false
+        closed:
+          type: boolean
+          x-go-type-skip-optional-pointer: false
+        base_role:
+          allOf:
+            - $ref: '#/components/schemas/ProjectBaseRole'
+          x-go-type-skip-optional-pointer: false
+    ProjectFieldKind:
+      type: string
+      enum:
+        - text
+        - number
+        - date
+        - single_select
+        - iteration
+      x-enum-varnames:
+        - ProjectFieldText
+        - ProjectFieldNumber
+        - ProjectFieldDate
+        - ProjectFieldSingleSelect
+        - ProjectFieldIteration
+    ProjectIteration:
+      type: object
+      required:
+        - id
+        - title
+        - start_date
+        - duration
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        start_date:
+          type: string
+          format: date
+        duration:
+          type: integer
+          description: In days.
+    ProjectIterationConfig:
+      type: object
+      description: An iteration field's iterations. Those that have ended are completed_iterations. A gap between two is a break.
+      required:
+        - duration
+        - start_date
+        - iterations
+        - completed_iterations
+      properties:
+        duration:
+          type: integer
+          description: A new iteration's length, in days.
+        start_date:
+          type: string
+          format: date
+        iterations:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProjectIteration'
+        completed_iterations:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProjectIteration'
+    ProjectIterationInput:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: One the field has, to keep it and its values. Leave out for a new one.
+        title:
+          type: string
+          minLength: 1
+          maxLength: 100
+        start_date:
+          type: string
+          format: date
+        duration:
+          type: integer
+          minimum: 1
+          maximum: 365
+    ProjectIterationConfigInput:
+      type: object
+      description: 'A new field without iterations gets three, from start_date, each duration days long. iterations, when given, is the whole list: one left out goes, and its values with it.'
+      properties:
+        duration:
+          type: integer
+          minimum: 1
+          maximum: 365
+          description: In days; 14 if not given.
+        start_date:
+          type: string
+          format: date
+          description: Today if not given.
+        iterations:
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/ProjectIterationInput'
+          x-go-type-skip-optional-pointer: false
+    ProjectField:
+      type: object
+      required:
+        - id
+        - name
+        - data_type
+        - options
+        - position
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          example: Status
+        data_type:
+          $ref: '#/components/schemas/ProjectFieldKind'
+        options:
+          type: array
+          items:
+            $ref: '#/components/schemas/IssueFieldOption'
+          description: A single_select's, in order.
+        configuration:
+          $ref: '#/components/schemas/ProjectIterationConfig'
+        position:
+          type: integer
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    ProjectFieldList:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProjectField'
+    CreateProjectField:
+      type: object
+      required:
+        - name
+        - data_type
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 50
+        data_type:
+          $ref: '#/components/schemas/ProjectFieldKind'
+        options:
+          type: array
+          maxItems: 50
+          items:
+            $ref: '#/components/schemas/IssueFieldOptionInput'
+          description: A single_select's, at least one.
+        configuration:
+          $ref: '#/components/schemas/ProjectIterationConfigInput'
+        position:
+          type: integer
+          x-go-type-skip-optional-pointer: false
+    UpdateProjectField:
+      type: object
+      description: 'Its kind doesn''t change. options, when given, is the whole list: an option left out goes, and its values with it.'
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 50
+          x-go-type-skip-optional-pointer: false
+        options:
+          type: array
+          maxItems: 50
+          items:
+            $ref: '#/components/schemas/IssueFieldOptionInput'
+          x-go-type-skip-optional-pointer: false
+        configuration:
+          allOf:
+            - $ref: '#/components/schemas/ProjectIterationConfigInput'
+          x-go-type-skip-optional-pointer: false
+        position:
+          type: integer
+          x-go-type-skip-optional-pointer: false
+    ProjectItemValue:
+      type: object
+      description: 'An item''s value of one of the project''s fields: a string for text, date (YYYY-MM-DD), single_select (the option''s name) and iteration (its title), a number for number.'
+      required:
+        - field_id
+        - name
+        - data_type
+        - value
+      properties:
+        field_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        data_type:
+          $ref: '#/components/schemas/ProjectFieldKind'
+        value:
+          description: A string, or a number for a number field.
+        single_select_option:
+          $ref: '#/components/schemas/IssueFieldOption'
+        iteration:
+          $ref: '#/components/schemas/ProjectIteration'
+    SetProjectItemValue:
+      type: object
+      description: One field's value to set, or with value null, to clear.
+      required:
+        - field
+      properties:
+        field:
+          type: string
+          minLength: 1
+          maxLength: 64
+          description: The field's id or name.
+        value:
+          description: A string for text (up to 1024 characters) and date (YYYY-MM-DD); a number for number; an option's name or id for single_select; an iteration's title or id, or @current, @next or @previous, for iteration. null clears it.
+    ProjectItemContent:
+      type: object
+      description: The issue or pull request an item is, as it is now.
+      required:
+        - id
+        - repository
+        - number
+        - pull_request
+        - title
+        - state
+        - confidential
+        - author
+        - assignees
+        - labels
+        - issue_field_values
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        repository:
+          $ref: '#/components/schemas/RepositoryName'
+        number:
+          type: integer
+          format: int64
+        pull_request:
+          type: boolean
+        title:
+          type: string
+        state:
+          $ref: '#/components/schemas/IssueState'
+        state_reason:
+          $ref: '#/components/schemas/StateReason'
+        draft:
+          type: boolean
+          description: A pull request's.
+        merged:
+          type: boolean
+          description: A pull request's.
+        confidential:
+          type: boolean
+        author:
+          $ref: '#/components/schemas/PrincipalRef'
+        assignees:
+          type: array
+          items:
+            $ref: '#/components/schemas/PrincipalRef'
+        labels:
+          type: array
+          items:
+            $ref: '#/components/schemas/Label'
+        milestone:
+          type: string
+          description: The milestone's title.
+        type:
+          type: string
+          description: The issue type's name.
+        issue_field_values:
+          type: array
+          items:
+            $ref: '#/components/schemas/IssueFieldValue'
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        closed_at:
+          type: string
+          format: date-time
+    ProjectDraft:
+      type: object
+      required:
+        - title
+        - body
+      properties:
+        title:
+          type: string
+        body:
+          type: string
+    ProjectItem:
+      type: object
+      required:
+        - id
+        - content_type
+        - archived
+        - fields
+        - creator
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        content_type:
+          type: string
+          enum:
+            - Issue
+            - PullRequest
+            - DraftIssue
+          x-enum-varnames:
+            - ItemIssue
+            - ItemPullRequest
+            - ItemDraftIssue
+        content:
+          $ref: '#/components/schemas/ProjectItemContent'
+        draft:
+          $ref: '#/components/schemas/ProjectDraft'
+        fields:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProjectItemValue'
+          description: Its values of the project's fields.
+        archived:
+          type: boolean
+        archived_at:
+          type: string
+          format: date-time
+        creator:
+          $ref: '#/components/schemas/PrincipalRef'
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    ProjectItemPage:
+      type: object
+      required:
+        - items
+        - total_count
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProjectItem'
+        total_count:
+          type: integer
+          description: How many match in all, of those you can read.
+        next_cursor:
+          type: string
+          nullable: true
+    AddProjectItem:
+      type: object
+      description: An issue or pull request (repository and number), from any repo you can read, or a draft (title and body).
+      properties:
+        repository:
+          type: string
+          minLength: 3
+          maxLength: 140
+          description: owner/name.
+        number:
+          type: integer
+          format: int64
+          minimum: 1
+        title:
+          type: string
+          minLength: 1
+          maxLength: 256
+          description: A draft's.
+        body:
+          type: string
+          maxLength: 65536
+          description: A draft's.
+        fields:
+          type: array
+          maxItems: 50
+          items:
+            $ref: '#/components/schemas/SetProjectItemValue'
+    ProjectItemMove:
+      type: object
+      description: 'Where the item goes in a view''s order (or the project''s, without view): after the item after names, or first without it.'
+      properties:
+        view:
+          type: integer
+          minimum: 1
+          x-go-type-skip-optional-pointer: false
+        after:
+          type: string
+          format: uuid
+          x-go-type-skip-optional-pointer: false
+    UpdateProjectItem:
+      type: object
+      properties:
+        fields:
+          type: array
+          maxItems: 50
+          items:
+            $ref: '#/components/schemas/SetProjectItemValue'
+          x-go-type-skip-optional-pointer: false
+        archived:
+          type: boolean
+          x-go-type-skip-optional-pointer: false
+        title:
+          type: string
+          minLength: 1
+          maxLength: 256
+          description: A draft's.
+          x-go-type-skip-optional-pointer: false
+        body:
+          type: string
+          maxLength: 65536
+          description: A draft's.
+          x-go-type-skip-optional-pointer: false
+        move:
+          allOf:
+            - $ref: '#/components/schemas/ProjectItemMove'
+          x-go-type-skip-optional-pointer: false
+    ConvertProjectItem:
+      type: object
+      required:
+        - repository
+      properties:
+        repository:
+          type: string
+          minLength: 3
+          maxLength: 140
+          description: 'owner/name: a repo you may open issues in.'
+    ProjectViewLayout:
+      type: string
+      enum:
+        - table
+        - board
+        - roadmap
+      x-enum-varnames:
+        - ViewTable
+        - ViewBoard
+        - ViewRoadmap
+    ProjectView:
+      type: object
+      description: |
+        A saved view. filter is GitHub's project filter language (status:Done
+        -label:bug assignee:@me iteration:@current is:open). fields are the
+        columns shown, in order: a project field's id, issue_field:<id> for
+        an issue field, or one of title, assignees, labels, milestone,
+        repository, type, linked_pull_requests, parent_issue,
+        sub_issues_progress, reviewers. group_by, column_field (a board's
+        columns: a single_select or iteration field), sort_by and slice_by
+        name one of those; sort_by also takes number, created and updated.
+      required:
+        - number
+        - name
+        - layout
+        - filter
+        - fields
+        - sort_direction
+        - position
+        - created_at
+        - updated_at
+      properties:
+        number:
+          type: integer
+        name:
+          type: string
+        layout:
+          $ref: '#/components/schemas/ProjectViewLayout'
+        filter:
+          type: string
+        group_by:
+          type: string
+        column_field:
+          type: string
+        sort_by:
+          type: string
+        sort_direction:
+          type: string
+          enum:
+            - asc
+            - desc
+          x-enum-varnames:
+            - ViewSortAsc
+            - ViewSortDesc
+        slice_by:
+          type: string
+        fields:
+          type: array
+          items:
+            type: string
+        position:
+          type: integer
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    ProjectViewList:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProjectView'
+    ProjectViewInput:
+      type: object
+      description: Empty clears group_by, column_field, sort_by and slice_by.
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          x-go-type-skip-optional-pointer: false
+        layout:
+          allOf:
+            - $ref: '#/components/schemas/ProjectViewLayout'
+          x-go-type-skip-optional-pointer: false
+        filter:
+          type: string
+          maxLength: 1024
+          x-go-type-skip-optional-pointer: false
+        group_by:
+          type: string
+          maxLength: 64
+          x-go-type-skip-optional-pointer: false
+        column_field:
+          type: string
+          maxLength: 64
+          x-go-type-skip-optional-pointer: false
+        sort_by:
+          type: string
+          maxLength: 64
+          x-go-type-skip-optional-pointer: false
+        sort_direction:
+          type: string
+          enum:
+            - asc
+            - desc
+          x-go-type-skip-optional-pointer: false
+        slice_by:
+          type: string
+          maxLength: 64
+          x-go-type-skip-optional-pointer: false
+        fields:
+          type: array
+          maxItems: 100
+          items:
+            type: string
+            maxLength: 64
+          x-go-type-skip-optional-pointer: false
+        position:
+          type: integer
+          x-go-type-skip-optional-pointer: false
+    ProjectWorkflowKind:
+      type: string
+      description: |
+        GitHub's: item_added, item_closed, pull_merged and item_reopened set
+        a field (Status) to an option; auto_add adds the issues of a repo of
+        the owner's that match a filter as they are opened or labelled;
+        auto_archive archives the items that match one. Hagane's
+        status_closes closes an item's issue when someone who may close it
+        sets the field to one of its options.
+      enum:
+        - item_added
+        - item_closed
+        - pull_merged
+        - item_reopened
+        - auto_add
+        - auto_archive
+        - status_closes
+      x-enum-varnames:
+        - WorkflowItemAdded
+        - WorkflowItemClosed
+        - WorkflowPullMerged
+        - WorkflowItemReopened
+        - WorkflowAutoAdd
+        - WorkflowAutoArchive
+        - WorkflowStatusCloses
+    ProjectWorkflow:
+      type: object
+      required:
+        - kind
+        - enabled
+        - filter
+        - values
+      properties:
+        kind:
+          $ref: '#/components/schemas/ProjectWorkflowKind'
+        enabled:
+          type: boolean
+        field_id:
+          type: string
+          format: uuid
+        value:
+          type: string
+          description: 'The option it sets: its name.'
+        values:
+          type: array
+          items:
+            type: string
+          description: status_closes's options, by name.
+        repository:
+          type: string
+          description: 'auto_add''s repo: owner/name.'
+        filter:
+          type: string
+    ProjectWorkflowList:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProjectWorkflow'
+    UpdateProjectWorkflow:
+      type: object
+      description: 'auto_add needs a repository and auto_archive a filter before they are enabled. Their filters take is:, label:, assignee:, author:, milestone:, type:, updated: and the project''s select, text and number fields, but not @me or @current.'
+      properties:
+        enabled:
+          type: boolean
+          x-go-type-skip-optional-pointer: false
+        field:
+          type: string
+          maxLength: 64
+          description: 'A single_select field: its id or name.'
+          x-go-type-skip-optional-pointer: false
+        value:
+          type: string
+          maxLength: 64
+          description: 'Its option to set: a name or id.'
+          x-go-type-skip-optional-pointer: false
+        values:
+          type: array
+          maxItems: 50
+          items:
+            type: string
+            maxLength: 64
+          description: status_closes's options.
+          x-go-type-skip-optional-pointer: false
+        repository:
+          type: string
+          maxLength: 140
+          description: 'auto_add''s: owner/name, a repo of the project''s owner that you read.'
+          x-go-type-skip-optional-pointer: false
+        filter:
+          type: string
+          maxLength: 1024
+          x-go-type-skip-optional-pointer: false
+    ProjectCollaborator:
+      type: object
+      description: Someone, or a team, with a role on the project.
+      required:
+        - role
+      properties:
+        user:
+          $ref: '#/components/schemas/PrincipalRef'
+        team:
+          type: string
+          description: The team's slug.
+        role:
+          $ref: '#/components/schemas/ProjectRole'
+    ProjectCollaboratorList:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProjectCollaborator'
+    SetProjectRole:
+      type: object
+      required:
+        - role
+      properties:
+        role:
+          $ref: '#/components/schemas/ProjectRole'
+    IssueProject:
+      type: object
+      description: A project an issue is in, as you can read it, and the issue's status there.
+      required:
+        - project
+        - item_id
+        - archived
+        - fields
+      properties:
+        project:
+          $ref: '#/components/schemas/Project'
+        item_id:
+          type: string
+          format: uuid
+        archived:
+          type: boolean
+        status:
+          type: string
+          description: 'Its Status: an option''s name.'
+        fields:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProjectItemValue'
+    IssueProjectList:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/IssueProject'
     IssueTypeColor:
       type: string
       description: One of GitHub's colours for types and options.
@@ -22861,6 +24660,11 @@ components:
         when it had one) and untyped one taken away (type). field_changed
         is an issue field's value set, changed or cleared: data field (name),
         data_type, and from and to, each absent when there was or is none.
+        added_to_project, removed_from_project, project_status_changed (field,
+        from, to: option names) and converted_from_draft (the issue was a
+        draft there) have data project (owner, number, title, as it was then),
+        and workflow true when a project's workflow did it; they are listed
+        only while you can read the project.
         On what was imported, assigned and unassigned have imported_assignee,
         and review_requested and review_request_removed imported_reviewer: a
         login on the forge it came from, and no user's here.
@@ -22918,6 +24722,10 @@ components:
             - typed
             - untyped
             - field_changed
+            - added_to_project
+            - removed_from_project
+            - project_status_changed
+            - converted_from_draft
           x-enum-varnames:
             - TimelineComment
             - TimelineClosed
@@ -22962,6 +24770,10 @@ components:
             - TimelineTyped
             - TimelineUntyped
             - TimelineFieldChanged
+            - TimelineAddedToProject
+            - TimelineRemovedFromProject
+            - TimelineProjectStatusChanged
+            - TimelineConvertedFromDraft
         at:
           type: string
           format: date-time
@@ -28148,6 +29960,7 @@ components:
         - org
         - team
         - enterprise
+        - project
       description: Where the role is held. Custom roles are repo or org roles.
     RolePage:
       type: object

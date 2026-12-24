@@ -5820,6 +5820,482 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/orgs/{org}/projects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List the org's projects
+         * @description The org's projects that you can read, newest first: the public ones, and the
+         *     private ones you have a role on or that the org's base role lets you read.
+         */
+        get: operations["listOrgProjects"];
+        put?: never;
+        /**
+         * Make a project
+         * @description Needs org.projects.create, which the org's members hold. It starts with a
+         *     Status field (Todo, In progress, Done), one table view, and GitHub's
+         *     workflows on. Its maker is its admin.
+         */
+        post: operations["createOrgProject"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/users/{login}/projects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List a user's projects
+         * @description A user's own projects that you can read: the public ones, and all of them
+         *     for the user. 404 for a login no one in your enterprise has, as for getUser.
+         */
+        get: operations["listUserProjects"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/user/projects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Make a project of your own
+         * @description Yours, in your personal org, which this makes if you have none yet. Only
+         *     you, and those you give a role, can change it.
+         */
+        post: operations["createUserProject"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{owner}/{project_number}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                project_number: components["parameters"]["ProjectNumberParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Get a project
+         * @description An org's project, or a user's. 404 when you can't read it.
+         */
+        get: operations["getProject"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete a project
+         * @description With its fields, views, items and their values. The issues stay.
+         */
+        delete: operations["deleteProject"];
+        options?: never;
+        head?: never;
+        /**
+         * Change a project
+         * @description Its title, description, whether it is public or closed, and the org
+         *     members' base role. Needs project.admin.
+         */
+        patch: operations["updateProject"];
+        trace?: never;
+    };
+    "/projects/{owner}/{project_number}/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                project_number: components["parameters"]["ProjectNumberParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List a project's items
+         * @description The items you can read, in the view's order, or the project's. Items whose
+         *     issues you can't read aren't listed or counted. 400 for a filter that
+         *     names a field, option or user that doesn't exist.
+         */
+        get: operations["listProjectItems"];
+        put?: never;
+        /**
+         * Add an item
+         * @description An issue or pull request from any repo you can read, or a draft. Adding
+         *     one already there is 200 with it. 409 when the project has 50000 items.
+         */
+        post: operations["addProjectItem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{owner}/{project_number}/items/{item_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                project_number: components["parameters"]["ProjectNumberParam"];
+                item_id: components["parameters"]["ProjectItemIDParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Get an item
+         * @description 404 when you can't read its issue.
+         */
+        get: operations["getProjectItem"];
+        put?: never;
+        post?: never;
+        /**
+         * Remove an item
+         * @description From the project, with its values. An issue stays as it is.
+         */
+        delete: operations["deleteProjectItem"];
+        options?: never;
+        head?: never;
+        /**
+         * Change an item
+         * @description Set or clear field values, archive or restore it, move it in a view's
+         *     order, or change a draft. Setting a status that status_closes names closes
+         *     the issue too, when you may close it.
+         */
+        patch: operations["updateProjectItem"];
+        trace?: never;
+    };
+    "/projects/{owner}/{project_number}/items/{item_id}/convert": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                project_number: components["parameters"]["ProjectNumberParam"];
+                item_id: components["parameters"]["ProjectItemIDParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Make a draft an issue
+         * @description Opens it in a repo where you may open issues, keeping the item and its
+         *     values. 409 for an item that isn't a draft.
+         */
+        post: operations["convertProjectItem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{owner}/{project_number}/fields": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                project_number: components["parameters"]["ProjectNumberParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List a project's fields
+         * @description In order. Every project has a Status field.
+         */
+        get: operations["listProjectFields"];
+        put?: never;
+        /**
+         * Make a field
+         * @description 409 when the project has one of the name, or 50 fields. A name such as
+         *     Title, Assignees or Labels is taken: those are an issue's.
+         */
+        post: operations["createProjectField"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{owner}/{project_number}/fields/{field_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                project_number: components["parameters"]["ProjectNumberParam"];
+                /** @description The field's id. */
+                field_id: components["parameters"]["ProjectFieldIDParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a field
+         * @description Every item loses its value. Views that use it stop using it.
+         */
+        delete: operations["deleteProjectField"];
+        options?: never;
+        head?: never;
+        /**
+         * Change a field
+         * @description Its kind doesn't change. An option or iteration left out goes, with its
+         *     values.
+         */
+        patch: operations["updateProjectField"];
+        trace?: never;
+    };
+    "/projects/{owner}/{project_number}/views": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                project_number: components["parameters"]["ProjectNumberParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List a project's views
+         * @description In order.
+         */
+        get: operations["listProjectViews"];
+        put?: never;
+        /**
+         * Make a view
+         * @description 409 when the project has 50.
+         */
+        post: operations["createProjectView"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{owner}/{project_number}/views/{view_number}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                project_number: components["parameters"]["ProjectNumberParam"];
+                view_number: components["parameters"]["ProjectViewNumberParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a view
+         * @description 409 for a project's last one.
+         */
+        delete: operations["deleteProjectView"];
+        options?: never;
+        head?: never;
+        /**
+         * Change a view
+         * @description Only what is given changes.
+         */
+        patch: operations["updateProjectView"];
+        trace?: never;
+    };
+    "/projects/{owner}/{project_number}/workflows": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                project_number: components["parameters"]["ProjectNumberParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List a project's workflows
+         * @description Each of the seven, on or off.
+         */
+        get: operations["listProjectWorkflows"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{owner}/{project_number}/workflows/{workflow}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                project_number: components["parameters"]["ProjectNumberParam"];
+                workflow: components["parameters"]["ProjectWorkflowParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change a workflow
+         * @description Turn it on or off, or say what it sets or matches. Needs project.admin.
+         */
+        patch: operations["updateProjectWorkflow"];
+        trace?: never;
+    };
+    "/projects/{owner}/{project_number}/collaborators": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                project_number: components["parameters"]["ProjectNumberParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List who has a role on a project
+         * @description People and teams, with their roles. The org's owners are admins of
+         *     every project, and its members hold the base role; neither is listed.
+         */
+        get: operations["listProjectCollaborators"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{owner}/{project_number}/collaborators/{login}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                project_number: components["parameters"]["ProjectNumberParam"];
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Give someone a role on a project
+         * @description Someone of your enterprise, an agent or a bot too. On a user's project
+         *     they don't have to be in an org.
+         */
+        put: operations["setProjectCollaborator"];
+        post?: never;
+        /**
+         * Take away their role
+         * @description 404 when they had none.
+         */
+        delete: operations["removeProjectCollaborator"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{owner}/{project_number}/teams/{team}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                project_number: components["parameters"]["ProjectNumberParam"];
+                /** @description The team's slug. */
+                team: components["parameters"]["TeamParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Give a team a role on a project
+         * @description A team of the project's org.
+         */
+        put: operations["setProjectTeam"];
+        post?: never;
+        /**
+         * Take away a team's role
+         * @description 404 when it had none.
+         */
+        delete: operations["removeProjectTeam"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/issues/{number}/projects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List the projects an issue is in
+         * @description Those you can read, with the issue's values there, and its status.
+         */
+        get: operations["listIssueProjects"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/repos/{owner}/{repo}/rules": {
         parameters: {
             query?: never;
@@ -10990,6 +11466,359 @@ export interface components {
             state?: components["schemas"]["IssueState"];
         };
         /**
+         * @description read sees the project and the items whose issues you can read; write also adds, changes and moves items, fields and views; admin also changes its settings, workflows and who has a role.
+         * @enum {string}
+         */
+        ProjectRole: "read" | "write" | "admin";
+        /**
+         * @description What the org's members hold on the project. A user's project has none.
+         * @enum {string}
+         */
+        ProjectBaseRole: "none" | "read" | "write";
+        ProjectOwner: {
+            login: string;
+            /** @enum {string} */
+            kind: "org" | "user";
+        };
+        /**
+         * @description A GitHub-style project, an org's or a user's, numbered per owner. Its
+         *     items are issues, pull requests and drafts; each reader sees only the
+         *     items whose issues they can read, and the rest aren't counted.
+         */
+        Project: {
+            /** Format: uuid */
+            id: string;
+            /** Format: int64 */
+            number: number;
+            owner: components["schemas"]["ProjectOwner"];
+            title: string;
+            short_description: string;
+            /** @description Anyone may read it. Its items still show only to those who can read their issues. */
+            public: boolean;
+            closed: boolean;
+            /** Format: date-time */
+            closed_at?: string;
+            base_role: components["schemas"]["ProjectBaseRole"];
+            creator: components["schemas"]["PrincipalRef"];
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+            /** @description What you may do on it: project.read, project.write, project.admin. */
+            viewer_permissions: string[];
+        };
+        ProjectPage: {
+            items: components["schemas"]["Project"][];
+            next_cursor?: string | null;
+        };
+        CreateProject: {
+            title: string;
+            short_description?: string;
+            public?: boolean;
+        };
+        UpdateProject: {
+            title?: string;
+            short_description?: string;
+            public?: boolean;
+            closed?: boolean;
+            base_role?: components["schemas"]["ProjectBaseRole"];
+        };
+        /** @enum {string} */
+        ProjectFieldKind: "text" | "number" | "date" | "single_select" | "iteration";
+        ProjectIteration: {
+            /** Format: uuid */
+            id: string;
+            title: string;
+            /** Format: date */
+            start_date: string;
+            /** @description In days. */
+            duration: number;
+        };
+        /** @description An iteration field's iterations. Those that have ended are completed_iterations. A gap between two is a break. */
+        ProjectIterationConfig: {
+            /** @description A new iteration's length, in days. */
+            duration: number;
+            /** Format: date */
+            start_date: string;
+            iterations: components["schemas"]["ProjectIteration"][];
+            completed_iterations: components["schemas"]["ProjectIteration"][];
+        };
+        ProjectIterationInput: {
+            /**
+             * Format: uuid
+             * @description One the field has, to keep it and its values. Leave out for a new one.
+             */
+            id?: string;
+            title?: string;
+            /** Format: date */
+            start_date?: string;
+            duration?: number;
+        };
+        /** @description A new field without iterations gets three, from start_date, each duration days long. iterations, when given, is the whole list: one left out goes, and its values with it. */
+        ProjectIterationConfigInput: {
+            /** @description In days; 14 if not given. */
+            duration?: number;
+            /**
+             * Format: date
+             * @description Today if not given.
+             */
+            start_date?: string;
+            iterations?: components["schemas"]["ProjectIterationInput"][];
+        };
+        ProjectField: {
+            /** Format: uuid */
+            id: string;
+            /** @example Status */
+            name: string;
+            data_type: components["schemas"]["ProjectFieldKind"];
+            /** @description A single_select's, in order. */
+            options: components["schemas"]["IssueFieldOption"][];
+            configuration?: components["schemas"]["ProjectIterationConfig"];
+            position: number;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        ProjectFieldList: {
+            items: components["schemas"]["ProjectField"][];
+        };
+        CreateProjectField: {
+            name: string;
+            data_type: components["schemas"]["ProjectFieldKind"];
+            /** @description A single_select's, at least one. */
+            options?: components["schemas"]["IssueFieldOptionInput"][];
+            configuration?: components["schemas"]["ProjectIterationConfigInput"];
+            position?: number;
+        };
+        /** @description Its kind doesn't change. options, when given, is the whole list: an option left out goes, and its values with it. */
+        UpdateProjectField: {
+            name?: string;
+            options?: components["schemas"]["IssueFieldOptionInput"][];
+            configuration?: components["schemas"]["ProjectIterationConfigInput"];
+            position?: number;
+        };
+        /** @description An item's value of one of the project's fields: a string for text, date (YYYY-MM-DD), single_select (the option's name) and iteration (its title), a number for number. */
+        ProjectItemValue: {
+            /** Format: uuid */
+            field_id: string;
+            name: string;
+            data_type: components["schemas"]["ProjectFieldKind"];
+            /** @description A string, or a number for a number field. */
+            value: unknown;
+            single_select_option?: components["schemas"]["IssueFieldOption"];
+            iteration?: components["schemas"]["ProjectIteration"];
+        };
+        /** @description One field's value to set, or with value null, to clear. */
+        SetProjectItemValue: {
+            /** @description The field's id or name. */
+            field: string;
+            /** @description A string for text (up to 1024 characters) and date (YYYY-MM-DD); a number for number; an option's name or id for single_select; an iteration's title or id, or @current, @next or @previous, for iteration. null clears it. */
+            value?: unknown;
+        };
+        /** @description The issue or pull request an item is, as it is now. */
+        ProjectItemContent: {
+            /** Format: uuid */
+            id: string;
+            repository: components["schemas"]["RepositoryName"];
+            /** Format: int64 */
+            number: number;
+            pull_request: boolean;
+            title: string;
+            state: components["schemas"]["IssueState"];
+            state_reason?: components["schemas"]["StateReason"];
+            /** @description A pull request's. */
+            draft?: boolean;
+            /** @description A pull request's. */
+            merged?: boolean;
+            confidential: boolean;
+            author: components["schemas"]["PrincipalRef"];
+            assignees: components["schemas"]["PrincipalRef"][];
+            labels: components["schemas"]["Label"][];
+            /** @description The milestone's title. */
+            milestone?: string;
+            /** @description The issue type's name. */
+            type?: string;
+            issue_field_values: components["schemas"]["IssueFieldValue"][];
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+            /** Format: date-time */
+            closed_at?: string;
+        };
+        ProjectDraft: {
+            title: string;
+            body: string;
+        };
+        ProjectItem: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            content_type: "Issue" | "PullRequest" | "DraftIssue";
+            content?: components["schemas"]["ProjectItemContent"];
+            draft?: components["schemas"]["ProjectDraft"];
+            /** @description Its values of the project's fields. */
+            fields: components["schemas"]["ProjectItemValue"][];
+            archived: boolean;
+            /** Format: date-time */
+            archived_at?: string;
+            creator: components["schemas"]["PrincipalRef"];
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        ProjectItemPage: {
+            items: components["schemas"]["ProjectItem"][];
+            /** @description How many match in all, of those you can read. */
+            total_count: number;
+            next_cursor?: string | null;
+        };
+        /** @description An issue or pull request (repository and number), from any repo you can read, or a draft (title and body). */
+        AddProjectItem: {
+            /** @description owner/name. */
+            repository?: string;
+            /** Format: int64 */
+            number?: number;
+            /** @description A draft's. */
+            title?: string;
+            /** @description A draft's. */
+            body?: string;
+            fields?: components["schemas"]["SetProjectItemValue"][];
+        };
+        /** @description Where the item goes in a view's order (or the project's, without view): after the item after names, or first without it. */
+        ProjectItemMove: {
+            view?: number;
+            /** Format: uuid */
+            after?: string;
+        };
+        UpdateProjectItem: {
+            fields?: components["schemas"]["SetProjectItemValue"][];
+            archived?: boolean;
+            /** @description A draft's. */
+            title?: string;
+            /** @description A draft's. */
+            body?: string;
+            move?: components["schemas"]["ProjectItemMove"];
+        };
+        ConvertProjectItem: {
+            /** @description owner/name: a repo you may open issues in. */
+            repository: string;
+        };
+        /** @enum {string} */
+        ProjectViewLayout: "table" | "board" | "roadmap";
+        /**
+         * @description A saved view. filter is GitHub's project filter language (status:Done
+         *     -label:bug assignee:@me iteration:@current is:open). fields are the
+         *     columns shown, in order: a project field's id, issue_field:<id> for
+         *     an issue field, or one of title, assignees, labels, milestone,
+         *     repository, type, linked_pull_requests, parent_issue,
+         *     sub_issues_progress, reviewers. group_by, column_field (a board's
+         *     columns: a single_select or iteration field), sort_by and slice_by
+         *     name one of those; sort_by also takes number, created and updated.
+         */
+        ProjectView: {
+            number: number;
+            name: string;
+            layout: components["schemas"]["ProjectViewLayout"];
+            filter: string;
+            group_by?: string;
+            column_field?: string;
+            sort_by?: string;
+            /** @enum {string} */
+            sort_direction: "asc" | "desc";
+            slice_by?: string;
+            fields: string[];
+            position: number;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        ProjectViewList: {
+            items: components["schemas"]["ProjectView"][];
+        };
+        /** @description Empty clears group_by, column_field, sort_by and slice_by. */
+        ProjectViewInput: {
+            name?: string;
+            layout?: components["schemas"]["ProjectViewLayout"];
+            filter?: string;
+            group_by?: string;
+            column_field?: string;
+            sort_by?: string;
+            /** @enum {string} */
+            sort_direction?: "asc" | "desc";
+            slice_by?: string;
+            fields?: string[];
+            position?: number;
+        };
+        /**
+         * @description GitHub's: item_added, item_closed, pull_merged and item_reopened set
+         *     a field (Status) to an option; auto_add adds the issues of a repo of
+         *     the owner's that match a filter as they are opened or labelled;
+         *     auto_archive archives the items that match one. Hagane's
+         *     status_closes closes an item's issue when someone who may close it
+         *     sets the field to one of its options.
+         * @enum {string}
+         */
+        ProjectWorkflowKind: "item_added" | "item_closed" | "pull_merged" | "item_reopened" | "auto_add" | "auto_archive" | "status_closes";
+        ProjectWorkflow: {
+            kind: components["schemas"]["ProjectWorkflowKind"];
+            enabled: boolean;
+            /** Format: uuid */
+            field_id?: string;
+            /** @description The option it sets: its name. */
+            value?: string;
+            /** @description status_closes's options, by name. */
+            values: string[];
+            /** @description auto_add's repo: owner/name. */
+            repository?: string;
+            filter: string;
+        };
+        ProjectWorkflowList: {
+            items: components["schemas"]["ProjectWorkflow"][];
+        };
+        /** @description auto_add needs a repository and auto_archive a filter before they are enabled. Their filters take is:, label:, assignee:, author:, milestone:, type:, updated: and the project's select, text and number fields, but not @me or @current. */
+        UpdateProjectWorkflow: {
+            enabled?: boolean;
+            /** @description A single_select field: its id or name. */
+            field?: string;
+            /** @description Its option to set: a name or id. */
+            value?: string;
+            /** @description status_closes's options. */
+            values?: string[];
+            /** @description auto_add's: owner/name, a repo of the project's owner that you read. */
+            repository?: string;
+            filter?: string;
+        };
+        /** @description Someone, or a team, with a role on the project. */
+        ProjectCollaborator: {
+            user?: components["schemas"]["PrincipalRef"];
+            /** @description The team's slug. */
+            team?: string;
+            role: components["schemas"]["ProjectRole"];
+        };
+        ProjectCollaboratorList: {
+            items: components["schemas"]["ProjectCollaborator"][];
+        };
+        SetProjectRole: {
+            role: components["schemas"]["ProjectRole"];
+        };
+        /** @description A project an issue is in, as you can read it, and the issue's status there. */
+        IssueProject: {
+            project: components["schemas"]["Project"];
+            /** Format: uuid */
+            item_id: string;
+            archived: boolean;
+            /** @description Its Status: an option's name. */
+            status?: string;
+            fields: components["schemas"]["ProjectItemValue"][];
+        };
+        IssueProjectList: {
+            items: components["schemas"]["IssueProject"][];
+        };
+        /**
          * @description One of GitHub's colours for types and options.
          * @enum {string}
          */
@@ -11643,6 +12472,11 @@ export interface components {
          *     when it had one) and untyped one taken away (type). field_changed
          *     is an issue field's value set, changed or cleared: data field (name),
          *     data_type, and from and to, each absent when there was or is none.
+         *     added_to_project, removed_from_project, project_status_changed (field,
+         *     from, to: option names) and converted_from_draft (the issue was a
+         *     draft there) have data project (owner, number, title, as it was then),
+         *     and workflow true when a project's workflow did it; they are listed
+         *     only while you can read the project.
          *     On what was imported, assigned and unassigned have imported_assignee,
          *     and review_requested and review_request_removed imported_reviewer: a
          *     login on the forge it came from, and no user's here.
@@ -11651,7 +12485,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
-            kind: "comment" | "closed" | "reopened" | "renamed" | "labeled" | "unlabeled" | "assigned" | "unassigned" | "milestoned" | "demilestoned" | "locked" | "unlocked" | "made_confidential" | "made_public" | "merged" | "base_changed" | "head_updated" | "converted_to_draft" | "ready_for_review" | "reviewed" | "review_dismissed" | "review_requested" | "review_request_removed" | "auto_merge_enabled" | "auto_merge_disabled" | "added_to_merge_queue" | "removed_from_merge_queue" | "line_commented" | "restacked" | "referenced" | "parent_added" | "parent_removed" | "sub_issue_added" | "sub_issue_removed" | "blocked_by_added" | "blocked_by_removed" | "blocking_added" | "blocking_removed" | "related_added" | "related_removed" | "typed" | "untyped" | "field_changed";
+            kind: "comment" | "closed" | "reopened" | "renamed" | "labeled" | "unlabeled" | "assigned" | "unassigned" | "milestoned" | "demilestoned" | "locked" | "unlocked" | "made_confidential" | "made_public" | "merged" | "base_changed" | "head_updated" | "converted_to_draft" | "ready_for_review" | "reviewed" | "review_dismissed" | "review_requested" | "review_request_removed" | "auto_merge_enabled" | "auto_merge_disabled" | "added_to_merge_queue" | "removed_from_merge_queue" | "line_commented" | "restacked" | "referenced" | "parent_added" | "parent_removed" | "sub_issue_added" | "sub_issue_removed" | "blocked_by_added" | "blocked_by_removed" | "blocking_added" | "blocking_removed" | "related_added" | "related_removed" | "typed" | "untyped" | "field_changed" | "added_to_project" | "removed_from_project" | "project_status_changed" | "converted_from_draft";
             /** Format: date-time */
             at: string;
             actor?: components["schemas"]["PrincipalRef"];
@@ -14056,7 +14890,7 @@ export interface components {
          * @description Where the role is held. Custom roles are repo or org roles.
          * @enum {string}
          */
-        RoleLevel: "repo" | "org" | "team" | "enterprise";
+        RoleLevel: "repo" | "org" | "team" | "enterprise" | "project";
         RolePage: {
             items: components["schemas"]["Role"][];
             next_cursor?: string | null;
@@ -15548,6 +16382,12 @@ export interface components {
         MilestoneIDParam: string;
         IssueTypeIDParam: string;
         IssueFieldIDParam: string;
+        ProjectNumberParam: number;
+        ProjectItemIDParam: string;
+        /** @description The field's id. */
+        ProjectFieldIDParam: string;
+        ProjectViewNumberParam: number;
+        ProjectWorkflowParam: components["schemas"]["ProjectWorkflowKind"];
         /** @description A type's name, none (no type) or any. */
         IssueTypeFilterParam: string;
         /**
@@ -25629,6 +26469,867 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["IssueFieldList"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listOrgProjects: {
+        parameters: {
+            query?: {
+                /** @description Open (the default), closed or all. */
+                state?: "open" | "closed" | "all";
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["CursorParam"];
+                limit?: components["parameters"]["LimitParam"];
+            };
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of projects. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectPage"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    createOrgProject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateProject"];
+            };
+        };
+        responses: {
+            /** @description Made. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Project"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listUserProjects: {
+        parameters: {
+            query?: {
+                /** @description Open (the default), closed or all. */
+                state?: "open" | "closed" | "all";
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["CursorParam"];
+                limit?: components["parameters"]["LimitParam"];
+            };
+            header?: never;
+            path: {
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of projects. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectPage"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    createUserProject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateProject"];
+            };
+        };
+        responses: {
+            /** @description Made. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Project"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getProject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                project_number: components["parameters"]["ProjectNumberParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The project. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Project"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    deleteProject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                project_number: components["parameters"]["ProjectNumberParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    updateProject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                project_number: components["parameters"]["ProjectNumberParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateProject"];
+            };
+        };
+        responses: {
+            /** @description As changed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Project"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listProjectItems: {
+        parameters: {
+            query?: {
+                /** @description A view's number: its filter, then its sort and order. */
+                view?: number;
+                /** @description A filter, as a view's (status:Todo assignee:@me), and the view's too when both are given. */
+                q?: string;
+                /** @description The archived items instead. */
+                archived?: boolean;
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["CursorParam"];
+                limit?: components["parameters"]["LimitParam"];
+            };
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                project_number: components["parameters"]["ProjectNumberParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of items. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectItemPage"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    addProjectItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                project_number: components["parameters"]["ProjectNumberParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddProjectItem"];
+            };
+        };
+        responses: {
+            /** @description It was there already. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectItem"];
+                };
+            };
+            /** @description Added. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectItem"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getProjectItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                project_number: components["parameters"]["ProjectNumberParam"];
+                item_id: components["parameters"]["ProjectItemIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The item. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectItem"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    deleteProjectItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                project_number: components["parameters"]["ProjectNumberParam"];
+                item_id: components["parameters"]["ProjectItemIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    updateProjectItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                project_number: components["parameters"]["ProjectNumberParam"];
+                item_id: components["parameters"]["ProjectItemIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateProjectItem"];
+            };
+        };
+        responses: {
+            /** @description As changed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectItem"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    convertProjectItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                project_number: components["parameters"]["ProjectNumberParam"];
+                item_id: components["parameters"]["ProjectItemIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConvertProjectItem"];
+            };
+        };
+        responses: {
+            /** @description The item, an issue now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectItem"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listProjectFields: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                project_number: components["parameters"]["ProjectNumberParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The fields. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectFieldList"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    createProjectField: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                project_number: components["parameters"]["ProjectNumberParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateProjectField"];
+            };
+        };
+        responses: {
+            /** @description Made. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectField"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    deleteProjectField: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                project_number: components["parameters"]["ProjectNumberParam"];
+                /** @description The field's id. */
+                field_id: components["parameters"]["ProjectFieldIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    updateProjectField: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                project_number: components["parameters"]["ProjectNumberParam"];
+                /** @description The field's id. */
+                field_id: components["parameters"]["ProjectFieldIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateProjectField"];
+            };
+        };
+        responses: {
+            /** @description As changed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectField"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listProjectViews: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                project_number: components["parameters"]["ProjectNumberParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The views. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectViewList"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    createProjectView: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                project_number: components["parameters"]["ProjectNumberParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProjectViewInput"];
+            };
+        };
+        responses: {
+            /** @description Made. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectView"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    deleteProjectView: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                project_number: components["parameters"]["ProjectNumberParam"];
+                view_number: components["parameters"]["ProjectViewNumberParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    updateProjectView: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                project_number: components["parameters"]["ProjectNumberParam"];
+                view_number: components["parameters"]["ProjectViewNumberParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProjectViewInput"];
+            };
+        };
+        responses: {
+            /** @description As changed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectView"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listProjectWorkflows: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                project_number: components["parameters"]["ProjectNumberParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The workflows. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectWorkflowList"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    updateProjectWorkflow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                project_number: components["parameters"]["ProjectNumberParam"];
+                workflow: components["parameters"]["ProjectWorkflowParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateProjectWorkflow"];
+            };
+        };
+        responses: {
+            /** @description As changed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectWorkflow"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listProjectCollaborators: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                project_number: components["parameters"]["ProjectNumberParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description People and teams. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectCollaboratorList"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    setProjectCollaborator: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                project_number: components["parameters"]["ProjectNumberParam"];
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetProjectRole"];
+            };
+        };
+        responses: {
+            /** @description Their role. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectCollaborator"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    removeProjectCollaborator: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                project_number: components["parameters"]["ProjectNumberParam"];
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    setProjectTeam: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                project_number: components["parameters"]["ProjectNumberParam"];
+                /** @description The team's slug. */
+                team: components["parameters"]["TeamParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetProjectRole"];
+            };
+        };
+        responses: {
+            /** @description The team's role. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectCollaborator"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    removeProjectTeam: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                project_number: components["parameters"]["ProjectNumberParam"];
+                /** @description The team's slug. */
+                team: components["parameters"]["TeamParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listIssueProjects: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The projects. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueProjectList"];
                 };
             };
             404: components["responses"]["NotFoundResponse"];

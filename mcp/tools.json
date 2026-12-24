@@ -385,6 +385,103 @@
     }
   },
   {
+    "name": "add_project_item",
+    "title": "Add an item",
+    "description": "Add an item. An issue or pull request from any repo you can read, or a draft. Adding\none already there is 200 with it. 409 when the project has 50000 items.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "description": "An issue or pull request (repository and number), from any repo you can read, or a draft (title and body).",
+          "properties": {
+            "body": {
+              "description": "A draft's.",
+              "maxLength": 65536,
+              "type": "string"
+            },
+            "fields": {
+              "items": {
+                "description": "One field's value to set, or with value null, to clear.",
+                "properties": {
+                  "field": {
+                    "description": "The field's id or name.",
+                    "maxLength": 64,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "value": {
+                    "description": "A string for text (up to 1024 characters) and date (YYYY-MM-DD); a number for number; an option's name or id for single_select; an iteration's title or id, or @current, @next or @previous, for iteration. null clears it."
+                  }
+                },
+                "required": [
+                  "field"
+                ],
+                "type": "object"
+              },
+              "maxItems": 50,
+              "type": "array"
+            },
+            "number": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            },
+            "repository": {
+              "description": "owner/name.",
+              "maxLength": 140,
+              "minLength": 3,
+              "type": "string"
+            },
+            "title": {
+              "description": "A draft's.",
+              "maxLength": 256,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "project_number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "body",
+        "owner",
+        "project_number"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "project_number": {
+          "in": "path",
+          "name": "project_number"
+        }
+      },
+      "id": "addProjectItem",
+      "method": "POST",
+      "path": "/projects/{owner}/{project_number}/items"
+    }
+  },
+  {
     "name": "add_related_issue",
     "title": "Relate an issue to another",
     "description": "Relate an issue to another. The other is an issue of the same owner you can read. At most 50 to an issue (409).",
@@ -1191,6 +1288,76 @@
       "id": "completeRepoAgentTask",
       "method": "POST",
       "path": "/repos/{owner}/{repo}/agent-tasks/{task_number}/complete"
+    }
+  },
+  {
+    "name": "convert_project_item",
+    "title": "Make a draft an issue",
+    "description": "Make a draft an issue. Opens it in a repo where you may open issues, keeping the item and its\nvalues. 409 for an item that isn't a draft.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "properties": {
+            "repository": {
+              "description": "owner/name: a repo you may open issues in.",
+              "maxLength": 140,
+              "minLength": 3,
+              "type": "string"
+            }
+          },
+          "required": [
+            "repository"
+          ],
+          "type": "object"
+        },
+        "item_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "project_number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "body",
+        "item_id",
+        "owner",
+        "project_number"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "item_id": {
+          "in": "path",
+          "name": "item_id"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "project_number": {
+          "in": "path",
+          "name": "project_number"
+        }
+      },
+      "id": "convertProjectItem",
+      "method": "POST",
+      "path": "/projects/{owner}/{project_number}/items/{item_id}/convert"
     }
   },
   {
@@ -7227,6 +7394,107 @@
     }
   },
   {
+    "name": "get_project",
+    "title": "Get a project",
+    "description": "Get a project. An org's project, or a user's. 404 when you can't read it.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "project_number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "owner",
+        "project_number"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "project_number": {
+          "in": "path",
+          "name": "project_number"
+        }
+      },
+      "id": "getProject",
+      "method": "GET",
+      "path": "/projects/{owner}/{project_number}"
+    }
+  },
+  {
+    "name": "get_project_item",
+    "title": "Get an item",
+    "description": "Get an item. 404 when you can't read its issue.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "item_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "project_number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "item_id",
+        "owner",
+        "project_number"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "item_id": {
+          "in": "path",
+          "name": "item_id"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "project_number": {
+          "in": "path",
+          "name": "project_number"
+        }
+      },
+      "id": "getProjectItem",
+      "method": "GET",
+      "path": "/projects/{owner}/{project_number}/items/{item_id}"
+    }
+  },
+  {
     "name": "get_properties",
     "title": "Get a repository's custom properties",
     "description": "Get a repository's custom properties.",
@@ -8320,7 +8588,8 @@
             "repo",
             "org",
             "team",
-            "enterprise"
+            "enterprise",
+            "project"
           ],
           "type": "string"
         },
@@ -10806,6 +11075,61 @@
     }
   },
   {
+    "name": "list_issue_projects",
+    "title": "List the projects an issue is in",
+    "description": "List the projects an issue is in. Those you can read, with the issue's values there, and its status.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "number",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "number": {
+          "in": "path",
+          "name": "number"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "listIssueProjects",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/issues/{number}/projects"
+    }
+  },
+  {
     "name": "list_issue_timeline",
     "title": "An issue's timeline",
     "description": "An issue's timeline. Comments and changes (closed, labeled, assigned, ...), oldest first.",
@@ -11811,6 +12135,74 @@
     }
   },
   {
+    "name": "list_org_projects",
+    "title": "List the org's projects",
+    "description": "List the org's projects. The org's projects that you can read, newest first: the public ones, and the\nprivate ones you have a role on or that the org's base role lets you read.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "cursor": {
+          "description": "Opaque cursor from a previous page's `next_cursor`.",
+          "maxLength": 512,
+          "type": "string"
+        },
+        "limit": {
+          "default": 30,
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "org": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "state": {
+          "default": "open",
+          "description": "Open (the default), closed or all.",
+          "enum": [
+            "open",
+            "closed",
+            "all"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "org"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "cursor": {
+          "in": "query",
+          "name": "cursor"
+        },
+        "limit": {
+          "in": "query",
+          "name": "limit"
+        },
+        "org": {
+          "in": "path",
+          "name": "org"
+        },
+        "state": {
+          "in": "query",
+          "name": "state"
+        }
+      },
+      "id": "listOrgProjects",
+      "method": "GET",
+      "path": "/orgs/{org}/projects"
+    }
+  },
+  {
     "name": "list_org_repositories",
     "title": "List an org's repositories visible to the caller",
     "description": "List an org's repositories visible to the caller.",
@@ -12358,6 +12750,236 @@
       "id": "listPackages",
       "method": "GET",
       "path": "/repos/{owner}/{repo}/packages"
+    }
+  },
+  {
+    "name": "list_project_fields",
+    "title": "List a project's fields",
+    "description": "List a project's fields. In order. Every project has a Status field.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "project_number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "owner",
+        "project_number"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "project_number": {
+          "in": "path",
+          "name": "project_number"
+        }
+      },
+      "id": "listProjectFields",
+      "method": "GET",
+      "path": "/projects/{owner}/{project_number}/fields"
+    }
+  },
+  {
+    "name": "list_project_items",
+    "title": "List a project's items",
+    "description": "List a project's items. The items you can read, in the view's order, or the project's. Items whose\nissues you can't read aren't listed or counted. 400 for a filter that\nnames a field, option or user that doesn't exist.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "archived": {
+          "default": false,
+          "description": "The archived items instead.",
+          "type": "boolean"
+        },
+        "cursor": {
+          "description": "Opaque cursor from a previous page's `next_cursor`.",
+          "maxLength": 512,
+          "type": "string"
+        },
+        "limit": {
+          "default": 30,
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "project_number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "q": {
+          "description": "A filter, as a view's (status:Todo assignee:@me), and the view's too when both are given.",
+          "maxLength": 1024,
+          "type": "string"
+        },
+        "view": {
+          "description": "A view's number: its filter, then its sort and order.",
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "owner",
+        "project_number"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "archived": {
+          "in": "query",
+          "name": "archived"
+        },
+        "cursor": {
+          "in": "query",
+          "name": "cursor"
+        },
+        "limit": {
+          "in": "query",
+          "name": "limit"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "project_number": {
+          "in": "path",
+          "name": "project_number"
+        },
+        "q": {
+          "in": "query",
+          "name": "q"
+        },
+        "view": {
+          "in": "query",
+          "name": "view"
+        }
+      },
+      "id": "listProjectItems",
+      "method": "GET",
+      "path": "/projects/{owner}/{project_number}/items"
+    }
+  },
+  {
+    "name": "list_project_views",
+    "title": "List a project's views",
+    "description": "List a project's views. In order.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "project_number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "owner",
+        "project_number"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "project_number": {
+          "in": "path",
+          "name": "project_number"
+        }
+      },
+      "id": "listProjectViews",
+      "method": "GET",
+      "path": "/projects/{owner}/{project_number}/views"
+    }
+  },
+  {
+    "name": "list_project_workflows",
+    "title": "List a project's workflows",
+    "description": "List a project's workflows. Each of the seven, on or off.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "project_number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "owner",
+        "project_number"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "project_number": {
+          "in": "path",
+          "name": "project_number"
+        }
+      },
+      "id": "listProjectWorkflows",
+      "method": "GET",
+      "path": "/projects/{owner}/{project_number}/workflows"
     }
   },
   {
@@ -13537,7 +14159,8 @@
             "repo",
             "org",
             "team",
-            "enterprise"
+            "enterprise",
+            "project"
           ],
           "type": "string"
         },
@@ -14353,6 +14976,75 @@
       "id": "listUserIssueTypes",
       "method": "GET",
       "path": "/user/issue-types"
+    }
+  },
+  {
+    "name": "list_user_projects",
+    "title": "List a user's projects",
+    "description": "List a user's projects. A user's own projects that you can read: the public ones, and all of them\nfor the user. 404 for a login no one in your enterprise has, as for getUser.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "cursor": {
+          "description": "Opaque cursor from a previous page's `next_cursor`.",
+          "maxLength": 512,
+          "type": "string"
+        },
+        "limit": {
+          "default": 30,
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "login": {
+          "description": "A user or bot login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$",
+          "type": "string"
+        },
+        "state": {
+          "default": "open",
+          "description": "Open (the default), closed or all.",
+          "enum": [
+            "open",
+            "closed",
+            "all"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "login"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "cursor": {
+          "in": "query",
+          "name": "cursor"
+        },
+        "limit": {
+          "in": "query",
+          "name": "limit"
+        },
+        "login": {
+          "in": "path",
+          "name": "login"
+        },
+        "state": {
+          "in": "query",
+          "name": "state"
+        }
+      },
+      "id": "listUserProjects",
+      "method": "GET",
+      "path": "/users/{login}/projects"
     }
   },
   {
@@ -18434,6 +19126,104 @@
       "id": "updateOrgIssueType",
       "method": "PATCH",
       "path": "/orgs/{org}/issue-types/{type_id}"
+    }
+  },
+  {
+    "name": "update_project_item",
+    "title": "Change an item",
+    "description": "Change an item. Set or clear field values, archive or restore it, move it in a view's\norder, or change a draft. Setting a status that status_closes names closes\nthe issue too, when you may close it.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "properties": {
+            "archived": {
+              "type": "boolean"
+            },
+            "body": {
+              "description": "A draft's.",
+              "maxLength": 65536,
+              "type": "string"
+            },
+            "fields": {
+              "items": {
+                "description": "One field's value to set, or with value null, to clear.",
+                "properties": {
+                  "field": {
+                    "description": "The field's id or name.",
+                    "maxLength": 64,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "value": {
+                    "description": "A string for text (up to 1024 characters) and date (YYYY-MM-DD); a number for number; an option's name or id for single_select; an iteration's title or id, or @current, @next or @previous, for iteration. null clears it."
+                  }
+                },
+                "required": [
+                  "field"
+                ],
+                "type": "object"
+              },
+              "maxItems": 50,
+              "type": "array"
+            },
+            "move": {},
+            "title": {
+              "description": "A draft's.",
+              "maxLength": 256,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "item_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "project_number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "body",
+        "item_id",
+        "owner",
+        "project_number"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "item_id": {
+          "in": "path",
+          "name": "item_id"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "project_number": {
+          "in": "path",
+          "name": "project_number"
+        }
+      },
+      "id": "updateProjectItem",
+      "method": "PATCH",
+      "path": "/projects/{owner}/{project_number}/items/{item_id}"
     }
   },
   {

@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/google/uuid"
@@ -48,6 +49,7 @@ const (
 	principalKey ctxKey = iota
 	credentialKey
 	repoKey
+	projectKey // projectRow, for a project's operations
 	stateKey
 	approvalKey
 	txKey
@@ -224,6 +226,30 @@ func (s *Server) authorize(f StrictHandlerFunc, operationID string) StrictHandle
 			if !slices.Contains(a.Effective, meta.Permission) {
 				return nil, denied(meta, slices.Contains(a.Held, meta.Permission))
 			}
+		case "project":
+			n, err := strconv.ParseInt(r.PathValue("project_number"), 10, 64)
+			if err != nil {
+				return nil, notFound()
+			}
+			a, err := q(ctx).AuthorizeProject(ctx, db.AuthorizeProjectParams{Owner: r.PathValue("owner"), Number: n})
+			if store.NotFound(err) {
+				return nil, notFound()
+			}
+			if err != nil {
+				return nil, internalError(err)
+			}
+			if a.Sso != "" && !slices.Contains(a.Effective, meta.Permission) && slices.Contains(a.Held, meta.Permission) {
+				return nil, ssoRequired(a.Sso)
+			}
+			// One you can't read is as one that doesn't exist.
+			if !slices.Contains(a.Effective, "project.read") && !slices.Contains(a.Effective, meta.Permission) {
+				return nil, notFound()
+			}
+			if !slices.Contains(a.Effective, meta.Permission) {
+				return nil, denied(meta, slices.Contains(a.Held, meta.Permission))
+			}
+			ctx = context.WithValue(ctx, projectKey, &projectRow{ID: a.ProjectID, OrgID: a.OrgID})
+			ctx = context.WithValue(ctx, viewerKey, a.Effective)
 		case "enterprise":
 			a, err := q(ctx).AuthorizeEnterprise(ctx, r.PathValue("enterprise"))
 			if store.NotFound(err) {

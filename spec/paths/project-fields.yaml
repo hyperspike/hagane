@@ -1,0 +1,46 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/ProjectNumberParam'}
+get:
+  operationId: listProjectFields
+  summary: "List a project's fields"
+  description: |
+    In order. Every project has a Status field.
+  tags: [projects]
+  x-permission: project.read
+  x-surface: both
+  x-agent: allow
+  responses:
+    '200':
+      description: The fields.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/ProjectFieldList'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+post:
+  operationId: createProjectField
+  summary: 'Make a field'
+  description: |
+    409 when the project has one of the name, or 50 fields. A name such as
+    Title, Assignees or Labels is taken: those are an issue's.
+  tags: [projects]
+  x-permission: project.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: project.field.created}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/CreateProjectField'}
+  responses:
+    '201':
+      description: Made.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/ProjectField'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

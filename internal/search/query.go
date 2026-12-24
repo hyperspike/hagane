@@ -184,6 +184,10 @@ type Issues struct {
 	// ones that block an open issue (is:blocking). Each counts only the
 	// issues the request reads.
 	SubIssues, Blocked, Blocking bool
+	// Project, when set, keeps to the items of that project
+	// (project:owner/N, an org's or a user's); the backend resolves it,
+	// and one the request can't read has none.
+	Project *ProjectName
 	// Types are issue types' names: an issue of any of them matches.
 	Types []string
 	// Fields must each hold: an issue field's name, and what its value
@@ -202,6 +206,12 @@ type Issues struct {
 // FieldTerm is a field.<name>:value qualifier.
 type FieldTerm struct{ Name, Value string }
 
+// ProjectName is owner/number.
+type ProjectName struct {
+	Owner  string
+	Number int64
+}
+
 // IssueName is owner/name#number.
 type IssueName struct {
 	Repo   RepoName
@@ -210,14 +220,16 @@ type IssueName struct {
 
 // Relational reports whether q filters on sub-issues or links, which
 // only Postgres answers: whether a link counts depends on who asks.
-func (q Issues) Relational() bool { return q.Parent != nil || q.SubIssues || q.Blocked || q.Blocking }
+func (q Issues) Relational() bool {
+	return q.Parent != nil || q.SubIssues || q.Blocked || q.Blocking || q.Project != nil
+}
 
 // isWords are is:'s words. As a type: they stay errors, as they were
 // before types: no issue type of these names can be searched for.
 var isWords = map[string]bool{"open": true, "closed": true, "merged": true, "unmerged": true, "draft": true,
 	"confidential": true, "blocked": true, "blocking": true}
 
-var issueKeys = []string{"is", "state", "type", "repo", "org", "author", "assignee", "label", "sort", "parent-issue", "has", "field"}
+var issueKeys = []string{"is", "state", "type", "repo", "org", "author", "assignee", "label", "sort", "parent-issue", "has", "field", "project"}
 
 func issueName(v string) (IssueName, error) {
 	repo, num, ok := strings.Cut(v, "#")
@@ -234,7 +246,8 @@ func issueName(v string) (IssueName, error) {
 
 // ParseIssues reads an issue search. is: takes issue, pr, open, closed,
 // merged, unmerged, draft, confidential, blocked, blocking; has: takes
-// sub-issues; parent-issue: an issue (owner/name#N); sort: takes created,
+// sub-issues; parent-issue: an issue (owner/name#N); project: a project
+// (owner/N), whose items whose issues the request reads match; sort: takes created,
 // updated or comments, with -asc or -desc. type: takes issue or pr, as is:
 // does, and otherwise an issue type's name (as GitHub's); field.<name>:
 // an issue field's value.
@@ -313,6 +326,18 @@ func ParseIssues(q string) (Issues, error) {
 				out.Parent = &n
 				err = kind("issue")
 			}
+		case "project":
+			if out.Project != nil {
+				err = errorf("give project: once")
+				break
+			}
+			owner, num, ok := strings.Cut(t.value, "/")
+			n, perr := strconv.ParseInt(num, 10, 64)
+			if !ok || owner == "" || perr != nil || n < 1 {
+				err = errorf("project:%s: a project is owner/number", t.value)
+				break
+			}
+			out.Project = &ProjectName{Owner: owner, Number: n}
 		case "repo":
 			var r RepoName
 			if r, err = repoName(t.value); err == nil {

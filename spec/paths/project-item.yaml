@@ -1,0 +1,62 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/ProjectNumberParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/ProjectItemIDParam'}
+get:
+  operationId: getProjectItem
+  summary: 'Get an item'
+  description: |
+    404 when you can't read its issue.
+  tags: [projects]
+  x-permission: project.read
+  x-surface: both
+  x-agent: allow
+  responses:
+    '200':
+      description: The item.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/ProjectItem'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+patch:
+  operationId: updateProjectItem
+  summary: 'Change an item'
+  description: |
+    Set or clear field values, archive or restore it, move it in a view's
+    order, or change a draft. Setting a status that status_closes names closes
+    the issue too, when you may close it.
+  tags: [projects]
+  x-permission: project.write
+  x-surface: both
+  x-agent: allow
+  x-audit: {event: project.item.updated}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/UpdateProjectItem'}
+  responses:
+    '200':
+      description: As changed.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/ProjectItem'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+delete:
+  operationId: deleteProjectItem
+  summary: 'Remove an item'
+  description: |
+    From the project, with its values. An issue stays as it is.
+  tags: [projects]
+  x-permission: project.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: project.item.deleted}
+  responses:
+    '204': {description: Done.}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

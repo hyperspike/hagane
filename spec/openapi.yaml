@@ -122,6 +122,8 @@ tags:
     description: A repo's milestones
   - name: planning
     description: Issue types and issue fields, an org's or a user's
+  - name: projects
+    description: Projects, an org's or a user's, with their items, fields, views and workflows
   - name: events
     description: The event outbox
   - name: imports
@@ -581,6 +583,40 @@ paths:
     $ref: paths/repo-issue-types.yaml
   /repos/{owner}/{repo}/issue-fields:
     $ref: paths/repo-issue-fields.yaml
+  /orgs/{org}/projects:
+    $ref: paths/org-projects.yaml
+  /users/{login}/projects:
+    $ref: paths/users-login-projects.yaml
+  /user/projects:
+    $ref: paths/user-projects.yaml
+  /projects/{owner}/{project_number}:
+    $ref: paths/project.yaml
+  /projects/{owner}/{project_number}/items:
+    $ref: paths/project-items.yaml
+  /projects/{owner}/{project_number}/items/{item_id}:
+    $ref: paths/project-item.yaml
+  /projects/{owner}/{project_number}/items/{item_id}/convert:
+    $ref: paths/project-item-convert.yaml
+  /projects/{owner}/{project_number}/fields:
+    $ref: paths/project-fields.yaml
+  /projects/{owner}/{project_number}/fields/{field_id}:
+    $ref: paths/project-field.yaml
+  /projects/{owner}/{project_number}/views:
+    $ref: paths/project-views.yaml
+  /projects/{owner}/{project_number}/views/{view_number}:
+    $ref: paths/project-view.yaml
+  /projects/{owner}/{project_number}/workflows:
+    $ref: paths/project-workflows.yaml
+  /projects/{owner}/{project_number}/workflows/{workflow}:
+    $ref: paths/project-workflow.yaml
+  /projects/{owner}/{project_number}/collaborators:
+    $ref: paths/project-collaborators.yaml
+  /projects/{owner}/{project_number}/collaborators/{login}:
+    $ref: paths/project-collaborator.yaml
+  /projects/{owner}/{project_number}/teams/{team}:
+    $ref: paths/project-team.yaml
+  /repos/{owner}/{repo}/issues/{number}/projects:
+    $ref: paths/repo-issue-projects.yaml
   /repos/{owner}/{repo}/rules:
     $ref: paths/repo-rules.yaml
   /user:
@@ -889,6 +925,9 @@ components:
             org:runners: See, register and remove orgs' Actions runners.
             org:graph: See and set orgs' code graph settings, such as their private Go modules.
             org:issues: Define orgs' issue types and issue fields.
+            projects:read: See the projects you can read, and the items in them whose issues you can read.
+            projects:write: Also make projects, and change the items, fields and views of those you can write to.
+            projects:admin: Also change projects' settings, workflows and roles, and delete them.
             actions:read: See repositories' workflow runs, jobs and logs.
             actions:write: Also cancel workflow runs and run them again.
             repo:secrets: Set and remove repositories' Actions secrets and variables.
@@ -1175,6 +1214,32 @@ components:
       in: path
       required: true
       schema: {type: string, format: uuid}
+    ProjectNumberParam:
+      name: project_number
+      in: path
+      required: true
+      schema: {type: integer, format: int64, minimum: 1}
+    ProjectItemIDParam:
+      name: item_id
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    ProjectFieldIDParam:
+      name: field_id
+      in: path
+      required: true
+      description: The field's id.
+      schema: {type: string, format: uuid}
+    ProjectViewNumberParam:
+      name: view_number
+      in: path
+      required: true
+      schema: {type: integer, minimum: 1}
+    ProjectWorkflowParam:
+      name: workflow
+      in: path
+      required: true
+      schema: {$ref: '#/components/schemas/ProjectWorkflowKind'}
     IssueTypeFilterParam:
       name: type
       in: query
@@ -1776,6 +1841,84 @@ components:
       $ref: components/issues.yaml#/CreateMilestone
     UpdateMilestone:
       $ref: components/issues.yaml#/UpdateMilestone
+    ProjectRole:
+      $ref: components/projects.yaml#/ProjectRole
+    ProjectBaseRole:
+      $ref: components/projects.yaml#/ProjectBaseRole
+    ProjectOwner:
+      $ref: components/projects.yaml#/ProjectOwner
+    Project:
+      $ref: components/projects.yaml#/Project
+    ProjectPage:
+      $ref: components/projects.yaml#/ProjectPage
+    CreateProject:
+      $ref: components/projects.yaml#/CreateProject
+    UpdateProject:
+      $ref: components/projects.yaml#/UpdateProject
+    ProjectFieldKind:
+      $ref: components/projects.yaml#/ProjectFieldKind
+    ProjectIteration:
+      $ref: components/projects.yaml#/ProjectIteration
+    ProjectIterationConfig:
+      $ref: components/projects.yaml#/ProjectIterationConfig
+    ProjectIterationInput:
+      $ref: components/projects.yaml#/ProjectIterationInput
+    ProjectIterationConfigInput:
+      $ref: components/projects.yaml#/ProjectIterationConfigInput
+    ProjectField:
+      $ref: components/projects.yaml#/ProjectField
+    ProjectFieldList:
+      $ref: components/projects.yaml#/ProjectFieldList
+    CreateProjectField:
+      $ref: components/projects.yaml#/CreateProjectField
+    UpdateProjectField:
+      $ref: components/projects.yaml#/UpdateProjectField
+    ProjectItemValue:
+      $ref: components/projects.yaml#/ProjectItemValue
+    SetProjectItemValue:
+      $ref: components/projects.yaml#/SetProjectItemValue
+    ProjectItemContent:
+      $ref: components/projects.yaml#/ProjectItemContent
+    ProjectDraft:
+      $ref: components/projects.yaml#/ProjectDraft
+    ProjectItem:
+      $ref: components/projects.yaml#/ProjectItem
+    ProjectItemPage:
+      $ref: components/projects.yaml#/ProjectItemPage
+    AddProjectItem:
+      $ref: components/projects.yaml#/AddProjectItem
+    ProjectItemMove:
+      $ref: components/projects.yaml#/ProjectItemMove
+    UpdateProjectItem:
+      $ref: components/projects.yaml#/UpdateProjectItem
+    ConvertProjectItem:
+      $ref: components/projects.yaml#/ConvertProjectItem
+    ProjectViewLayout:
+      $ref: components/projects.yaml#/ProjectViewLayout
+    ProjectView:
+      $ref: components/projects.yaml#/ProjectView
+    ProjectViewList:
+      $ref: components/projects.yaml#/ProjectViewList
+    ProjectViewInput:
+      $ref: components/projects.yaml#/ProjectViewInput
+    ProjectWorkflowKind:
+      $ref: components/projects.yaml#/ProjectWorkflowKind
+    ProjectWorkflow:
+      $ref: components/projects.yaml#/ProjectWorkflow
+    ProjectWorkflowList:
+      $ref: components/projects.yaml#/ProjectWorkflowList
+    UpdateProjectWorkflow:
+      $ref: components/projects.yaml#/UpdateProjectWorkflow
+    ProjectCollaborator:
+      $ref: components/projects.yaml#/ProjectCollaborator
+    ProjectCollaboratorList:
+      $ref: components/projects.yaml#/ProjectCollaboratorList
+    SetProjectRole:
+      $ref: components/projects.yaml#/SetProjectRole
+    IssueProject:
+      $ref: components/projects.yaml#/IssueProject
+    IssueProjectList:
+      $ref: components/projects.yaml#/IssueProjectList
     IssueTypeColor:
       $ref: components/planning.yaml#/IssueTypeColor
     IssueType:

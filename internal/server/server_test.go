@@ -49,6 +49,7 @@ func checkPerms(t *testing.T, db *pgtest.DB, h http.Handler) http.Handler {
 		h.ServeHTTP(w, r)
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			db.CheckRepoPermsSet(t)
+			db.CheckProjectPermsSet(t)
 		}
 	})
 }
@@ -79,8 +80,8 @@ var ctx = context.Background()
 
 func TestEveryOperationHasMetadata(t *testing.T) {
 	// specgen fails the build without it; this guards the generated table.
-	if got := len(specmeta.Operations); got != 495 {
-		t.Fatalf("specmeta has %d operations, want 495", got)
+	if got := len(specmeta.Operations); got != 524 {
+		t.Fatalf("specmeta has %d operations, want 524", got)
 	}
 	for id, op := range specmeta.Operations {
 		if op.Permission == "" || op.Surface == "" || op.Agent == "" {

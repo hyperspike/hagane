@@ -23,6 +23,18 @@ type outEvent struct {
 	repo *uuid.UUID
 	// in is the repo emitIn's event is about; nil for the request's.
 	in *repoRow
+	// project is the project a project's event is about (emitProject,
+	// emitItem).
+	project *projectEvent
+}
+
+// projectEvent is the project an event is about, and for one about an
+// issue's item, the issue's repo. gone is a deleted project's: the org's
+// event, read with perm on the org.
+type projectEvent struct {
+	id, org, enterprise uuid.UUID
+	repo                *uuid.UUID
+	gone                bool
 }
 
 // emit queues an event about the request's repo, readable with perm.
@@ -101,6 +113,25 @@ func (s *Server) writeEvents(ctx context.Context, events []outEvent) error {
 		b, err := json.Marshal(eventPayload(e.payload))
 		if err != nil {
 			return err
+		}
+		if pe := e.project; pe != nil {
+			if pe.enterprise.String() != p.Enterprise {
+				continue // a change from another enterprise is none of this one's hooks' news
+			}
+			if pe.gone {
+				if err := q(ctx).InsertEvent(ctx, db.InsertEventParams{EnterpriseID: pe.enterprise, Type: e.typ, OrgID: &pe.org, Perm: e.perm,
+					ActorID: uuidPtr(p.ID), ActorLogin: p.Login, ActorKind: p.Kind, OnBehalfOf: uuidPtr(p.OnBehalfOf),
+					OnBehalfLogin: p.OnBehalfLogin, Payload: b, At: s.now()}); err != nil {
+					return err
+				}
+				continue
+			}
+			if err := q(ctx).InsertProjectEvent(ctx, db.InsertProjectEventParams{EnterpriseID: pe.enterprise, Type: e.typ, OrgID: &pe.org,
+				RepoID: pe.repo, ProjectID: &pe.id, Perm: e.perm, ActorID: uuidPtr(p.ID), ActorLogin: p.Login, ActorKind: p.Kind,
+				OnBehalfOf: uuidPtr(p.OnBehalfOf), OnBehalfLogin: p.OnBehalfLogin, Payload: b, At: s.now()}); err != nil {
+				return err
+			}
+			continue
 		}
 		if e.org != uuid.Nil {
 			if err := q(ctx).ChangeEvent(ctx, db.ChangeEventParams{Type: e.typ, OrgID: e.org, RepoID: e.repo,

@@ -25,7 +25,8 @@ func (h *harness) sweep(token string, numbers ...int64) []string {
 	h.t.Helper()
 	param := regexp.MustCompile(`\{(\w+)\}`)
 	known := map[string]string{"owner": "acme", "org": "acme", "repo": "site", "enterprise": "acme", "login": "dave", "username": "dave",
-		"branch": "main", "ref": "main", "sha": "main", "path": "README.md"}
+		"branch": "main", "ref": "main", "sha": "main", "path": "README.md",
+		"project_number": "1", "view_number": "1", "workflow": "status_closes"}
 	var out []string
 	for id, op := range specmeta.Operations {
 		if op.Method != http.MethodGet {
@@ -438,6 +439,11 @@ var checkedFunctions = map[string]string{
 	"hagane_queue_state":             "pull requests only",
 	"hagane_rename_pull_refs":        "pull requests only",
 	"hagane_restack_due":             "pull requests only",
+	"hagane_reads_project_issue":     "checks",
+	"hagane_project_item_check":      "a trigger: reads the issue's repo, for an item the caller may write (its policy checks)",
+	"hagane_project_workflow_set":    "a trigger's: notes the project's own entry, which only the project's readers who read the issue see",
+	"hagane_project_issue_moved":     "a trigger: sets the issue's items' values, and notes it as hagane_project_workflow_set does",
+	"hagane_project_auto_add":        "a trigger: adds an issue of the project owner's own repo, and notes it only to those who read both",
 }
 
 func TestConfidentialFunctions(t *testing.T) {

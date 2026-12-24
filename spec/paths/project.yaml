@@ -1,0 +1,59 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/ProjectNumberParam'}
+get:
+  operationId: getProject
+  summary: 'Get a project'
+  description: |
+    An org's project, or a user's. 404 when you can't read it.
+  tags: [projects]
+  x-permission: project.read
+  x-surface: both
+  x-agent: allow
+  responses:
+    '200':
+      description: The project.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/Project'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+patch:
+  operationId: updateProject
+  summary: 'Change a project'
+  description: |
+    Its title, description, whether it is public or closed, and the org
+    members' base role. Needs project.admin.
+  tags: [projects]
+  x-permission: project.admin
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: project.updated}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/UpdateProject'}
+  responses:
+    '200':
+      description: As changed.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/Project'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+delete:
+  operationId: deleteProject
+  summary: 'Delete a project'
+  description: |
+    With its fields, views, items and their values. The issues stay.
+  tags: [projects]
+  x-permission: project.admin
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: project.deleted}
+  responses:
+    '204': {description: Done.}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

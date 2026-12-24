@@ -6,6 +6,8 @@
 #   repo: the {owner}/{repo} or {repo_id} path parameters
 #   org:  the {org} path parameter
 #   team: the {org}/{team} path parameters
+#   project: the {owner}/{project_number} path parameters (an org's
+#     project, or a user's)
 #   enterprise: the {enterprise} path parameter (the caller's own)
 #   self: the caller (no resource in the path)
 #   anyone: nothing; anyone may, signed in or not (what a sign-in page
@@ -257,6 +259,21 @@ permissions:
   org.issues.fields.write:
     resource: org
     description: Make, change, archive and delete the org's issue fields and their options. A user holds it for their own.
+  org.projects.create:
+    resource: org
+    description: Make projects in the org. A user holds it for their own.
+  org.projects.admin:
+    resource: org
+    description: Be an admin of every project of the org, private ones too, and of every item in them you can read.
+  project.read:
+    resource: project
+    description: See a project, its fields, views and workflows, and the items in it whose issues you can read.
+  project.write:
+    resource: project
+    description: Add, change, move, archive and remove a project's items, and change its fields and views.
+  project.admin:
+    resource: project
+    description: Change a project's settings and workflows, say who has a role on it, close it and delete it.
   team.members.write:
     resource: team
     description: Add, promote and remove a team's members.
@@ -352,7 +369,7 @@ permissions:
     description: See who you are signed in as.
   user.profile.write:
     resource: self
-    description: Set or remove your avatar, and define your own issue types and issue fields.
+    description: Set or remove your avatar, define your own issue types and issue fields, and make your own projects.
   user.notifications.read:
     resource: self
     description: Read your inbox, and your email settings.
@@ -444,6 +461,14 @@ scopes:
     permissions: [org.graph.settings.read, org.graph.settings.write]
   org:issues:
     permissions: [org.issues.types.write, org.issues.fields.write]
+  projects:read:
+    permissions: [project.read]
+  projects:write:
+    extends: projects:read
+    permissions: [project.write, org.projects.create]
+  projects:admin:
+    extends: projects:write
+    permissions: [project.admin, org.projects.admin]
   actions:read:
     permissions: [repo.actions.read, repo.metadata.read]
   actions:write:
@@ -563,7 +588,7 @@ roles:
     # A team member is a member of the team's org too.
     member:
       extends: viewer
-      permissions: [org.teams.read, org.members.read, org.bots.read, org.agents.read, org.agents.create]
+      permissions: [org.teams.read, org.members.read, org.bots.read, org.agents.read, org.agents.create, org.projects.create]
     owner:
       extends: member
       permissions: [org.repos.create, org.teams.write, org.transfers.respond, org.members.write,
@@ -572,7 +597,19 @@ roles:
                     org.graph.settings.read, org.graph.settings.write, org.email.write, org.imports.read, org.imports.write,
                     org.ipallowlist.read, org.ipallowlist.write, org.issues.types.write, org.issues.fields.write,
                     org.tokenpolicy.read, org.tokenpolicy.write,
-                    org.tokenapprovals.read, org.tokenapprovals.write]
+                    org.tokenapprovals.read, org.tokenapprovals.write,
+                    org.projects.admin]
+  project:
+    # Held on a project: granted to people and teams, an org's members'
+    # base role, and admin for the org's owners and a user's own.
+    read:
+      permissions: [project.read]
+    write:
+      extends: read
+      permissions: [project.write]
+    admin:
+      extends: write
+      permissions: [project.admin]
   team:
     # A team's maintainers, and the org's owners (org.teams.write) on every
     # team in the org.

@@ -239,6 +239,11 @@ func (pgSearch) Issues(ctx context.Context, sq search.Issues, p search.Page) (se
 			return search.Hits{}, err
 		}
 	}
+	if sq.Project != nil {
+		if arg.ProjectID, err = projectOf(ctx, *sq.Project); err != nil {
+			return search.Hits{}, err
+		}
+	}
 	rows, err := q(ctx).SearchIssues(ctx, arg)
 	if err != nil {
 		return search.Hits{}, err
@@ -263,6 +268,19 @@ func (pgSearch) Orgs(ctx context.Context, sq search.Orgs, p search.Page) (search
 		return search.Hits{}, err
 	}
 	return hitsOf(rows, func(r db.SearchOrgsRow) (uuid.UUID, float64, int32) { return r.ID, r.Score, r.Total }), nil
+}
+
+// projectOf resolves project: as the request reads it; one it can't read
+// is uuid.Nil, which has no items.
+func projectOf(ctx context.Context, n search.ProjectName) (*uuid.UUID, error) {
+	a, err := q(ctx).AuthorizeProject(ctx, db.AuthorizeProjectParams{Owner: n.Owner, Number: n.Number})
+	if store.NotFound(err) || (err == nil && !slices.Contains(a.Effective, "project.read")) {
+		return &uuid.Nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &a.ProjectID, nil
 }
 
 // parentOf resolves parent-issue: as the request reads it; one it can't

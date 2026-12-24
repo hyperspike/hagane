@@ -214,6 +214,7 @@ func (s *Server) NewDB(t testing.TB) *DB {
 	t.Cleanup(func() {
 		if !t.Failed() {
 			db.CheckRepoPermsSet(t)
+			db.CheckProjectPermsSet(t)
 		}
 		db.App.Close()
 		db.Super.Close()
@@ -260,8 +261,18 @@ func sanitize(name string) string {
 // can't drift apart.
 func (db *DB) CheckRepoPermsSet(t testing.TB) {
 	t.Helper()
-	ctx := context.Background()
-	const check = `
+	db.checkPermsSet(t, "repo", repoPermsCheck)
+}
+
+// CheckProjectPermsSet is CheckRepoPermsSet for projects: the set form
+// hagane_effective_projects_perms (00142) against
+// hagane_effective_project_perms, for every caller and every project.
+func (db *DB) CheckProjectPermsSet(t testing.TB) {
+	t.Helper()
+	db.checkPermsSet(t, "project", projectPermsCheck)
+}
+
+const repoPermsCheck = `
 WITH callers AS (
   SELECT row_number() OVER () AS k, x.p, x.c FROM (
     SELECT principal_id AS p, id AS c FROM credentials
@@ -290,6 +301,15 @@ WHERE one.perms IS DISTINCT FROM halved.perms OR one.k IS NULL OR halved.k IS NU
 UNION ALL
 SELECT cl.p::text, cl.c::text, dup.rids || ' (twice)', dup.repo_id::text, NULL, NULL FROM dup JOIN callers cl ON cl.k = dup.k
 LIMIT 20`
+
+var projectPermsCheck = strings.NewReplacer("hagane_effective_repos_perms", "hagane_effective_projects_perms",
+	"hagane_effective_repo_perms", "hagane_effective_project_perms", "repo_id", "project_id", "FROM repos", "FROM projects",
+	"CROSS JOIN repos", "CROSS JOIN projects").Replace(repoPermsCheck)
+
+func (db *DB) checkPermsSet(t testing.TB, kind, check string) {
+	t.Helper()
+	ctx := context.Background()
+
 	for _, pass := range []struct{ name, setup string }{
 		{"as the test left it", ""},
 		{"with every job task running", `UPDATE job_tasks SET status = 'running' WHERE true`},
@@ -297,34 +317,34 @@ LIMIT 20`
 	} {
 		tx, err := db.Super.Begin(ctx)
 		if err != nil {
-			t.Errorf("pgtest: repo perms check: %v", err)
+			t.Errorf("pgtest: "+kind+" perms check: %v", err)
 			return
 		}
 		if pass.setup != "" {
 			if _, err := tx.Exec(ctx, pass.setup); err != nil {
 				_ = tx.Rollback(ctx)
-				t.Errorf("pgtest: repo perms check, %s: %v", pass.name, err)
+				t.Errorf("pgtest: "+kind+" perms check, %s: %v", pass.name, err)
 				return
 			}
 		}
 		rows, err := tx.Query(ctx, check)
 		if err != nil {
 			_ = tx.Rollback(ctx)
-			t.Errorf("pgtest: repo perms check, %s: %v", pass.name, err)
+			t.Errorf("pgtest: "+kind+" perms check, %s: %v", pass.name, err)
 			return
 		}
 		for rows.Next() {
 			var p, c, rids, repo, one, many *string
 			if err := rows.Scan(&p, &c, &rids, &repo, &one, &many); err != nil {
-				t.Errorf("pgtest: repo perms check: %v", err)
+				t.Errorf("pgtest: "+kind+" perms check: %v", err)
 				break
 			}
-			t.Errorf("pgtest: hagane_effective_repos_perms disagrees, %s: principal %s, credential %s, repo %s (rids %s): one %s, many %s",
-				pass.name, deref(p), deref(c), deref(repo), deref(rids), deref(one), deref(many))
+			t.Errorf("pgtest: hagane_effective_%ss_perms disagrees, %s: principal %s, credential %s, %s %s (ids %s): one %s, many %s",
+				kind, pass.name, deref(p), deref(c), kind, deref(repo), deref(rids), deref(one), deref(many))
 		}
 		rows.Close()
 		if err := rows.Err(); err != nil {
-			t.Errorf("pgtest: repo perms check, %s: %v", pass.name, err)
+			t.Errorf("pgtest: "+kind+" perms check, %s: %v", pass.name, err)
 		}
 		_ = tx.Rollback(ctx)
 	}

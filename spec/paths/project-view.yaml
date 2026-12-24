@@ -1,0 +1,43 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/ProjectNumberParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/ProjectViewNumberParam'}
+patch:
+  operationId: updateProjectView
+  summary: 'Change a view'
+  description: |
+    Only what is given changes.
+  tags: [projects]
+  x-permission: project.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: project.view.updated}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/ProjectViewInput'}
+  responses:
+    '200':
+      description: As changed.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/ProjectView'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+delete:
+  operationId: deleteProjectView
+  summary: 'Delete a view'
+  description: |
+    409 for a project's last one.
+  tags: [projects]
+  x-permission: project.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: project.view.deleted}
+  responses:
+    '204': {description: Done.}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

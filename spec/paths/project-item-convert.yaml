@@ -1,0 +1,30 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/ProjectNumberParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/ProjectItemIDParam'}
+post:
+  operationId: convertProjectItem
+  summary: 'Make a draft an issue'
+  description: |
+    Opens it in a repo where you may open issues, keeping the item and its
+    values. 409 for an item that isn't a draft.
+  tags: [projects]
+  x-permission: project.write
+  x-surface: both
+  x-agent: allow
+  x-audit: {event: project.item.converted}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/ConvertProjectItem'}
+  responses:
+    '200':
+      description: The item, an issue now.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/ProjectItem'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

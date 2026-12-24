@@ -1,0 +1,44 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/ProjectNumberParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/ProjectFieldIDParam'}
+patch:
+  operationId: updateProjectField
+  summary: 'Change a field'
+  description: |
+    Its kind doesn't change. An option or iteration left out goes, with its
+    values.
+  tags: [projects]
+  x-permission: project.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: project.field.updated}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/UpdateProjectField'}
+  responses:
+    '200':
+      description: As changed.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/ProjectField'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+delete:
+  operationId: deleteProjectField
+  summary: 'Delete a field'
+  description: |
+    Every item loses its value. Views that use it stop using it.
+  tags: [projects]
+  x-permission: project.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: project.field.deleted}
+  responses:
+    '204': {description: Done.}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

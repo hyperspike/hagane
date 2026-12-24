@@ -62,6 +62,9 @@ var translated = map[string]bool{
 	"workflow_run.requested": true, "workflow_run.in_progress": true, "workflow_run.completed": true,
 	"release.published": true, "release.edited": true, "release.deleted": true,
 	"workflow_job.waiting": true, "workflow_job.queued": true, "workflow_job.in_progress": true, "workflow_job.completed": true,
+	"project.created": false, "project.edited": false, "project.closed": false, "project.reopened": false, "project.deleted": false,
+	"project_item.created": false, "project_item.edited": false, "project_item.archived": false, "project_item.restored": false,
+	"project_item.deleted": false, "project_item.converted": false, "project_item.reordered": false,
 }
 
 // Translates says whether format has an equivalent of event type typ.
@@ -117,6 +120,8 @@ type translation struct {
 		Issue    json.RawMessage
 		Pull     json.RawMessage
 		HeadRepo *repoInfo `json:"head_repo"`
+		// Project is set on a project's event that has no repo.
+		Project bool
 	}
 	payload map[string]json.RawMessage
 	issue   api.Issue
@@ -132,6 +137,13 @@ func translate(format, base string, d db.WebhookDueRow, context []byte) ([]messa
 	if err := json.Unmarshal(context, &t.ctx); err != nil {
 		return nil, err
 	}
+	family, action, _ := strings.Cut(d.Type, ".")
+	if (family == "project" || family == "project_item") && (t.ctx.Project || t.ctx.Repo != nil) {
+		if err := json.Unmarshal(d.Payload, &t.payload); err != nil {
+			return nil, err
+		}
+		return t.project(family, action)
+	}
 	if t.ctx.Repo == nil {
 		return nil, fmt.Errorf("the hook's creator may no longer read this event: %w", errNoRetry)
 	}
@@ -141,7 +153,6 @@ func translate(format, base string, d db.WebhookDueRow, context []byte) ([]messa
 	if err := t.load(); err != nil {
 		return nil, err
 	}
-	family, action, _ := strings.Cut(d.Type, ".")
 	switch d.Type {
 	case "issue.parent_changed", "issue.sub_issues_changed", "issue.links_changed":
 		return t.relation()
@@ -447,6 +458,109 @@ func (t *translation) release(action string) ([]message, error) {
 		action = "updated"
 	}
 	return []message{t.event("release", "", obj{"action": action, "release": t.releaseObj(r)})}, nil
+}
+
+// --- projects_v2, projects_v2_item ---
+
+// projectEvent is how Hagane's project events name a project and item.
+type projectEvent struct {
+	Project struct {
+		ID               string
+		Number           int64
+		Title            string
+		ShortDescription string `json:"short_description"`
+		Public           bool
+		ClosedAt         *time.Time `json:"closed_at"`
+		CreatedAt        time.Time  `json:"created_at"`
+		UpdatedAt        time.Time  `json:"updated_at"`
+		Owner            struct{ Login, Kind string }
+	}
+	Item struct {
+		ID          string
+		ContentType string     `json:"content_type"`
+		ContentID   string     `json:"content_id"`
+		ArchivedAt  *time.Time `json:"archived_at"`
+		CreatedAt   time.Time  `json:"created_at"`
+		UpdatedAt   time.Time  `json:"updated_at"`
+	}
+	DeletedAt *time.Time `json:"deleted_at"`
+	Changes   struct {
+		FieldValue *struct {
+			FieldID   string `json:"field_id"`
+			FieldName string `json:"field_name"`
+			FieldType string `json:"field_type"`
+		} `json:"field_value"`
+		Title, ShortDescription, Public json.RawMessage
+	}
+}
+
+func optTimeP(at *time.Time) any {
+	if at == nil {
+		return nil
+	}
+	return optTime(*at)
+}
+
+// project is GitHub's projects_v2 or projects_v2_item: the project, or the
+// item, by id, as GitHub's has it; an item's content only by its node id,
+// as GitHub's does.
+func (t *translation) project(family, action string) ([]message, error) {
+	var e projectEvent
+	raw, err := json.Marshal(t.payload)
+	if err != nil {
+		return nil, err
+	}
+	if err := json.Unmarshal(raw, &e); err != nil {
+		return nil, err
+	}
+	owner, kind := e.Project.Owner.Login, "org"
+	if e.Project.Owner.Kind == "user" {
+		kind = "user"
+	}
+	b := obj{"action": action, "sender": t.sender()}
+	if kind == "org" {
+		b["organization"] = obj{"login": owner, "id": numID("login:" + strings.ToLower(owner)), "node_id": "", "description": nil,
+			"url": t.base + "/api/v1/orgs/" + owner, "avatar_url": ""}
+	}
+	node := "PVT_" + e.Project.ID
+	if family == "project" {
+		p := obj{"id": numID(e.Project.ID), "node_id": node, "number": e.Project.Number, "title": e.Project.Title,
+			"short_description": e.Project.ShortDescription, "description": nil, "public": e.Project.Public,
+			"closed_at": optTimeP(e.Project.ClosedAt), "created_at": optTime(e.Project.CreatedAt), "updated_at": optTime(e.Project.UpdatedAt),
+			"deleted_at": optTimeP(e.DeletedAt), "owner": t.owner(owner, "", kind),
+			"creator": nil}
+		b["projects_v2"] = p
+		ch := obj{}
+		for k, v := range map[string]json.RawMessage{"title": e.Changes.Title, "short_description": e.Changes.ShortDescription,
+			"public": e.Changes.Public} {
+			if v != nil {
+				var from struct{ From any }
+				_ = json.Unmarshal(v, &from)
+				ch[k] = obj{"from": from.From}
+			}
+		}
+		if len(ch) > 0 {
+			b["changes"] = ch
+		}
+		return []message{{event: "projects_v2", body: b}}, nil
+	}
+	item := obj{"id": numID(e.Item.ID), "node_id": "PVTI_" + e.Item.ID, "project_node_id": node, "content_type": e.Item.ContentType,
+		"creator": nil, "created_at": optTime(e.Item.CreatedAt), "updated_at": optTime(e.Item.UpdatedAt),
+		"archived_at": optTimeP(e.Item.ArchivedAt)}
+	if e.Item.ContentID != "" {
+		prefix := "I_"
+		if e.Item.ContentType == "PullRequest" {
+			prefix = "PR_"
+		}
+		item["content_node_id"] = prefix + e.Item.ContentID
+	} else {
+		item["content_node_id"] = "DI_" + e.Item.ID
+	}
+	b["projects_v2_item"] = item
+	if f := e.Changes.FieldValue; f != nil {
+		b["changes"] = obj{"field_value": obj{"field_node_id": "PVTF_" + f.FieldID, "field_type": f.FieldType, "field_name": f.FieldName}}
+	}
+	return []message{{event: "projects_v2_item", body: b}}, nil
 }
 
 func (t *translation) releaseObj(r api.Release) obj {

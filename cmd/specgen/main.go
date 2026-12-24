@@ -315,6 +315,10 @@ func collect(doc *openapi3.T, cat catalogue, bad func(string, ...any)) []op {
 				if !has("org") || !has("team") {
 					bad("%s: team permission but no {org}/{team} in the path", where)
 				}
+			case "project":
+				if !has("owner") || !has("project_number") {
+					bad("%s: project permission but no {owner}/{project_number} in the path", where)
+				}
 			case "enterprise":
 				if !has("enterprise") {
 					bad("%s: enterprise permission but no {enterprise} in the path", where)

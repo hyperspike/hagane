@@ -1180,7 +1180,7 @@ func (q *Queries) ListMilestones(ctx context.Context, arg ListMilestonesParams) 
 }
 
 const listRepoEvents = `-- name: ListRepoEvents :many
-SELECT enterprise_id, seq, id, type, org_id, repo_id, perm, actor_id, actor_login, actor_kind, on_behalf_of, on_behalf_login, payload, at FROM events
+SELECT enterprise_id, seq, id, type, org_id, repo_id, perm, actor_id, actor_login, actor_kind, on_behalf_of, on_behalf_login, payload, at, project_id FROM events
 WHERE repo_id = $1::uuid AND enterprise_id = $2 AND seq > $3
 ORDER BY seq LIMIT $4
 `
@@ -1221,6 +1221,7 @@ func (q *Queries) ListRepoEvents(ctx context.Context, arg ListRepoEventsParams) 
 			&i.OnBehalfLogin,
 			&i.Payload,
 			&i.At,
+			&i.ProjectID,
 		); err != nil {
 			return nil, err
 		}
