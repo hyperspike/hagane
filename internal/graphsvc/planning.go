@@ -124,7 +124,9 @@ func patchLines(patch string, limit int) []int {
 				}
 			}
 		case strings.HasPrefix(l, "+"):
-			out = append(out, line)
+			if len(out) == 0 || out[len(out)-1] != line {
+				out = append(out, line)
+			}
 			line++
 		case strings.HasPrefix(l, "-"):
 			if len(out) == 0 || out[len(out)-1] != line {
