@@ -11,6 +11,7 @@ import (
 	"sync"
 
 	"github.com/google/uuid"
+	lru "github.com/hashicorp/golang-lru/v2"
 
 	"github.com/hyperspike/hagane/internal/api"
 	"github.com/hyperspike/hagane/internal/codeboard/access"
@@ -19,18 +20,23 @@ import (
 )
 
 // The planning file (docs/design/planning.md §6): issues, projects and
-// iterations, and what links them to each other and to code. It is
-// written with every build of the default branch, and on its own between
-// builds (WritePlanning).
+// iterations, and what links them to each other and to code. Only
+// WritePlanning writes it, never a build: Hagane's graph worker rewrites
+// it after every build of the default branch, and whenever issues and
+// projects change.
 
 // Limits on resolved_by: the merges read per issue (the newest), the
 // lines of a file's diff placed in declarations, and the code an issue
-// reaches.
+// reaches. Limits on reading the merges' diffs: those read per call when not
+// cached, how many at once, the commits cached, and the lines kept of one.
 const (
 	maxIssueMerges   = 3
 	maxDiffLines     = 2000
 	maxResolvedBy    = 100
-	maxCachedChanges = 20000
+	maxColdDiffs     = 1000
+	maxDiffReaders   = 8
+	maxCachedChanges = 10000
+	maxChangeLines   = 5000
 )
 
 // resolvedConfidence falls as a change spreads: a change of one file is
@@ -58,35 +64,28 @@ type change struct {
 	lines map[string][]int
 }
 
-// changes caches merge commits' changes in the process, by commit id: a
-// merged commit never changes.
+// changes caches merge commits' changes in the process, by repo and
+// commit id (an import names its pull requests' commits, so an id alone
+// could be another repo's), least recently used out first.
 type changes struct {
-	mu sync.Mutex
-	m  map[string]*change
+	once sync.Once
+	c    *lru.Cache[string, *change]
 }
 
-func (c *changes) get(id string) (*change, bool) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	ch, ok := c.m[id]
-	return ch, ok
+func (c *changes) cache() *lru.Cache[string, *change] {
+	c.once.Do(func() { c.c, _ = lru.New[string, *change](maxCachedChanges) })
+	return c.c
 }
 
-func (c *changes) put(id string, ch *change) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.m == nil || len(c.m) >= maxCachedChanges {
-		c.m = map[string]*change{}
-	}
-	c.m[id] = ch
-}
+func changeKey(repo server.RepoKey, commit string) string { return repo.ID + "\x00" + commit }
 
 // mergeChange reads what commit changed, through the commit's diff with
 // its first parent: a merge commit's is the whole pull request, as a
 // squash's is. A rebased or fast-forwarded pull request's is its last
-// commit's.
+// commit's. At most maxChangeLines lines are kept of it.
 func (s *Service) mergeChange(ctx context.Context, repo server.RepoKey, commit string) (*change, error) {
-	if ch, ok := s.changes.get(commit); ok {
+	key := changeKey(repo, commit)
+	if ch, ok := s.changes.cache().Get(key); ok {
 		return ch, nil
 	}
 	v, _, err := s.git.CommitView(server.AsService(ctx), repo, commit)
@@ -94,14 +93,17 @@ func (s *Service) mergeChange(ctx context.Context, repo server.RepoKey, commit s
 		return nil, err
 	}
 	ch := &change{lines: map[string][]int{}}
+	budget := maxChangeLines
 	for _, f := range v.Files {
 		if string(f.Status) == "deleted" {
 			continue
 		}
 		ch.paths = append(ch.paths, f.Path)
-		ch.lines[f.Path] = patchLines(f.Patch, maxDiffLines)
+		ls := patchLines(f.Patch, min(maxDiffLines, budget))
+		budget -= len(ls)
+		ch.lines[f.Path] = ls
 	}
-	s.changes.put(commit, ch)
+	s.changes.cache().Add(key, ch)
 	return ch, nil
 }
 
@@ -144,44 +146,16 @@ func patchLines(patch string, limit int) []int {
 // codegraph.Service.Locate does.
 type locator func(path string, line int) string
 
-// filesLocator is a locator over extracted files.
-func filesLocator(files []codegraph.File) (locator, func(string) bool) {
-	type span struct {
-		key        string
-		start, end int
-	}
-	byFile := map[string][]span{}
-	have := map[string]bool{}
-	for _, f := range files {
-		for _, n := range f.Nodes {
-			if n.Kind == "file" && n.Key == f.Path {
-				have[f.Path] = true
-			}
-			if n.Kind == "file" || n.Kind == "package" || n.StartLine <= 0 || n.EndLine < n.StartLine {
-				continue
-			}
-			byFile[f.Path] = append(byFile[f.Path], span{n.Key, n.StartLine, n.EndLine})
-		}
-	}
-	return func(path string, line int) string {
-		best, size := "", -1
-		for _, sp := range byFile[path] {
-			if line < sp.start || line > sp.end {
-				continue
-			}
-			if n := sp.end - sp.start; size < 0 || n < size || n == size && sp.key < best {
-				best, size = sp.key, n
-			}
-		}
-		return best
-	}, func(p string) bool { return have[p] }
-}
-
 // resolved is the code each issue's merges changed: its files and the
 // declarations their changed lines are in, with a confidence by how far
-// each change spread. A merge that can't be read is left out.
-func (s *Service) resolved(ctx context.Context, repo server.RepoKey, pl *server.GraphPlanning) map[int64][]*change {
-	out := map[int64][]*change{}
+// each change spread. A merge that can't be read is left out. Diffs not
+// cached are read maxDiffReaders at a time, at most maxColdDiffs a call:
+// partial says some were left for the next call, which the caller
+// schedules, so a cold rewrite of a large repo stays short.
+func (s *Service) resolved(ctx context.Context, repo server.RepoKey, pl *server.GraphPlanning) (out map[int64][]*change, partial bool) {
+	out = map[int64][]*change{}
+	issues := map[string][]int64{}
+	var commits []string
 	for _, is := range pl.Issues {
 		ms := slices.Clone(is.Merges)
 		slices.SortFunc(ms, func(a, b server.PlanningMerge) int { return int(b.Pull - a.Pull) })
@@ -189,15 +163,51 @@ func (s *Service) resolved(ctx context.Context, repo server.RepoKey, pl *server.
 			if m.Commit == "" {
 				continue
 			}
-			ch, err := s.mergeChange(ctx, repo, m.Commit)
-			if err != nil {
-				slog.WarnContext(ctx, "graph planning: a merge's change", "repo", repo.ID, "pull", m.Pull, "err", err)
-				continue
+			if _, seen := issues[m.Commit]; !seen {
+				commits = append(commits, m.Commit)
 			}
-			out[is.Number] = append(out[is.Number], ch)
+			issues[m.Commit] = append(issues[m.Commit], is.Number)
 		}
 	}
-	return out
+	var cold []string
+	for _, c := range commits {
+		if ch, ok := s.changes.cache().Get(changeKey(repo, c)); ok {
+			for _, n := range issues[c] {
+				out[n] = append(out[n], ch)
+			}
+		} else {
+			cold = append(cold, c)
+		}
+	}
+	if len(cold) > maxColdDiffs {
+		cold, partial = cold[:maxColdDiffs], true
+	}
+	var mu sync.Mutex
+	var wg sync.WaitGroup
+	sem := make(chan struct{}, maxDiffReaders)
+	for _, c := range cold {
+		if ctx.Err() != nil {
+			partial = true
+			break
+		}
+		sem <- struct{}{}
+		wg.Add(1)
+		go func() {
+			defer func() { <-sem; wg.Done() }()
+			ch, err := s.mergeChange(ctx, repo, c)
+			if err != nil {
+				slog.WarnContext(ctx, "graph planning: a merge's change", "repo", repo.ID, "commit", c, "err", err)
+				return
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			for _, n := range issues[c] {
+				out[n] = append(out[n], ch)
+			}
+		}()
+	}
+	wg.Wait()
+	return out, partial
 }
 
 // changedPaths are every path the changes name.
@@ -361,35 +371,43 @@ func planningFile(pl *server.GraphPlanning, rs map[int64][]*change, locate locat
 	return f
 }
 
-// WritePlanning rewrites the planning file of the branch's graph, leaving
-// its code as it is. The code its issues' merges changed is placed in the
-// graph's declarations as they are now.
-func (s *Service) WritePlanning(ctx context.Context, b server.GraphPlanningBuild) (bool, error) {
+// WritePlanning brings the planning files of the repo's graphs to
+// b.Planning: the default branch's (b.Branch) gets it, and every other
+// branch's loses any it has. A nil b.Planning removes them all. The code
+// the issues' merges changed is placed in the default branch graph's
+// declarations as they are now.
+func (s *Service) WritePlanning(ctx context.Context, b server.GraphPlanningBuild) (server.GraphPlanningWritten, error) {
+	var out server.GraphPlanningWritten
 	c, repo, err := builder(b.Repo, false)
 	if err != nil {
-		return false, err
+		return out, err
 	}
 	org, err := uuid.Parse(b.Repo.OrgID)
 	if err != nil {
-		return false, fmt.Errorf("graph: org id %q: %w", b.Repo.OrgID, err)
+		return out, fmt.Errorf("graph: org id %q: %w", b.Repo.OrgID, err)
 	}
-	rs := s.resolved(ctx, b.Repo.RepoKey, b.Planning)
-	paths := changedPaths(rs)
-	ref := codegraph.GraphRef{RepoID: repo, Ref: b.Branch}
-	_, loc, err := s.graph.Locate(ctx, c, ref, paths)
-	if errors.Is(err, codegraph.ErrNoGraph) || errors.Is(err, access.ErrNotFound) {
-		return false, nil // the branch's first build writes it
+	var f *codegraph.File
+	if b.Planning != nil {
+		rs, partial := s.resolved(ctx, b.Repo.RepoKey, b.Planning)
+		_, loc, err := s.graph.Locate(ctx, c, codegraph.GraphRef{RepoID: repo, Ref: b.Branch}, changedPaths(rs))
+		switch {
+		case errors.Is(err, codegraph.ErrNoGraph) || errors.Is(err, access.ErrNotFound):
+			// No graph of the default branch yet: its first build queues
+			// a rewrite.
+		case err != nil:
+			return out, fmt.Errorf("graph planning: locate: %w", err)
+		default:
+			// A path the graph lacks makes an edge that is dropped.
+			pf := planningFile(b.Planning, rs, locator(loc), func(string) bool { return true })
+			f, out.Partial = &pf, partial
+		}
 	}
+	w, err := s.graph.WritePlanning(ctx, c, repo, org, b.Name, b.Branch, f)
 	if err != nil {
-		return false, fmt.Errorf("graph planning: locate: %w", err)
+		return out, fmt.Errorf("graph planning: %w", err)
 	}
-	// A path the graph lacks makes an edge the ingest drops.
-	f := planningFile(b.Planning, rs, locator(loc), func(string) bool { return true })
-	ok, err := s.graph.WritePlanning(ctx, c, repo, org, b.Name, b.Branch, f)
-	if err != nil {
-		return false, fmt.Errorf("graph planning: %w", err)
-	}
-	return ok, nil
+	out.Written, out.Changed = w.Written, w.Changed
+	return out, nil
 }
 
 // IssuesTouching is issues_touching(node).

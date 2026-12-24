@@ -32,34 +32,30 @@ func (s *Server) RunGraphBuilds(ctx context.Context, workers int, every time.Dur
 		return
 	}
 	wake := make(chan struct{}, workers)
-	for range workers {
-		go func() {
-			for ctx.Err() == nil {
-				var built bool
-				err := metrics.Run(ctx, "graph_builds", func(ctx context.Context) (err error) { built, err = s.BuildGraph(ctx, b); return err })
-				if err != nil && !errors.Is(err, context.Canceled) {
-					slog.Warn("graph builds: claim", "err", err)
-				}
-				if !built && ctx.Err() == nil {
-					err = metrics.Run(ctx, "graph_planning", func(ctx context.Context) (err error) {
-						built, err = s.WriteGraphPlanning(ctx, b)
-						return err
-					})
-					if err != nil && !errors.Is(err, context.Canceled) {
-						slog.Warn("graph planning: claim", "err", err)
-					}
-				}
-				if built {
-					continue
-				}
-				select {
-				case <-ctx.Done():
-				case <-wake:
-				case <-time.After(every):
-				}
+	run := func(name string, step func(ctx context.Context, b GraphBuilder) (bool, error), wake <-chan struct{}) {
+		for ctx.Err() == nil {
+			var did bool
+			err := metrics.Run(ctx, name, func(ctx context.Context) (err error) { did, err = step(ctx, b); return err })
+			if err != nil && !errors.Is(err, context.Canceled) {
+				slog.Warn(name+": claim", "err", err)
 			}
-		}()
+			if did {
+				continue
+			}
+			select {
+			case <-ctx.Done():
+			case <-wake:
+			case <-time.After(every):
+			}
+		}
 	}
+	for range workers {
+		go run("graph_builds", s.BuildGraph, wake)
+	}
+	// Planning rewrites have a worker of their own, so one that takes a
+	// confidential issue out never waits behind code builds.
+	planWake := make(chan struct{}, 1)
+	go run("graph_planning", s.WriteGraphPlanning, planWake)
 	for ctx.Err() == nil {
 		var n int
 		err := metrics.Run(ctx, "graph_queue", func(ctx context.Context) (err error) { n, err = s.QueueGraphBuilds(ctx); return err })
@@ -69,6 +65,12 @@ func (s *Server) RunGraphBuilds(ctx context.Context, workers int, every time.Dur
 		for range min(n, workers) {
 			select {
 			case wake <- struct{}{}:
+			default:
+			}
+		}
+		if n > 0 {
+			select {
+			case planWake <- struct{}{}:
 			default:
 			}
 		}
@@ -109,14 +111,18 @@ func (s *Server) BuildGraph(ctx context.Context, b GraphBuilder) (bool, error) {
 	if c.CommitID == "" {
 		err = b.DropBranch(bctx, repo, c.Branch)
 	} else {
-		// The default branch's build writes its planning file too: a
-		// build without it would drop it.
-		var pl *GraphPlanning
-		if pl, err = s.graphPlanning(bctx, c.RepoID, c.Branch); err == nil {
-			built, err = b.Build(bctx, GraphBuild{Repo: repo, Name: c.Name, Branch: c.Branch, Commit: c.CommitID, Planning: pl})
-		}
+		built, err = b.Build(bctx, GraphBuild{Repo: repo, Name: c.Name, Branch: c.Branch, Commit: c.CommitID})
 	}
 	cancel()
+	// A build never writes the planning file: a rewrite after it places
+	// the issues' merges in the new code. Only the default branch's
+	// queues one.
+	if err == nil && c.CommitID != "" && !built.Skipped && ctx.Err() == nil {
+		branch := c.Branch
+		if qerr := s.queueGraphPlanning(ctx, qs, c.RepoID, &branch, 0, false); qerr != nil {
+			slog.Warn("graph builds: queue the planning", "repo", c.Owner+"/"+c.Name, "err", qerr)
+		}
+	}
 	if len(built.Moved) > 0 {
 		s.requeueGraphs(ctx, repo.RepoKey, c.RepoID, built.Moved)
 	}

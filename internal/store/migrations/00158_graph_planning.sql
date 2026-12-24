@@ -4,10 +4,10 @@
 -- The graph of each repo's default branch has a synthetic file,
 -- .hagane/planning, with the repo's issues, their projects and iterations,
 -- the links between them, and the code their merged pull requests changed.
--- The builder writes it with every build of the default branch, and on its
--- own when issues and projects change: the graph queue follows the change
--- log (events) into graph_planning, one row a repo, and a worker rewrites
--- that file alone, without rebuilding the code.
+-- Builds never write it. The graph queue follows the change log (events)
+-- into graph_planning, one row a repo, a build of the default branch
+-- queues a row too, and a worker of its own rewrites that file alone,
+-- without rebuilding the code.
 --
 -- What enters (hagane_graph_planning): the repo's issues, not deleted and
 -- never confidential; public projects with items of them; private projects
@@ -29,9 +29,8 @@ CREATE TABLE graph_planning (
 CREATE INDEX graph_planning_due ON graph_planning (not_before);
 ALTER TABLE graph_planning ENABLE ROW LEVEL SECURITY;
 
--- The queue (00074), now also of the repos whose planning changed: an
--- issue's or pull request's event, a project item's, a label's, and a
--- project's own, for every repo with items in it. It counts both.
+-- The queue, as 00075 has it, now also of the repos whose planning
+-- changed. It counts both.
 -- +goose StatementBegin
 CREATE OR REPLACE FUNCTION hagane_graph_queue(lim int, now_at timestamptz) RETURNS int
 LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public, pg_temp AS $$
@@ -51,19 +50,49 @@ BEGIN
       AND v.type IN ('push.created', 'push.updated', 'push.deleted') AND left(v.payload->>'ref', 11) = 'refs/heads/'
     ORDER BY v.repo_id, v.payload->>'ref', v.seq DESC
     ON CONFLICT (repo_id, branch) DO UPDATE SET commit_id = excluded.commit_id, queued_at = excluded.queued_at,
-      not_before = excluded.not_before, attempts = 0, last_error = '';
+      not_before = excluded.not_before, attempts = 0, last_error = '', failed_at = NULL;
     GET DIAGNOSTICS k = ROW_COUNT;
     n := n + k;
+    -- The repos whose planning changed: the event's own, for an issue's,
+    -- a pull request's, a project item's, a label's or a repo's event;
+    -- every repo with items in a project, for the project's own; and the
+    -- repos whose issues link to (or are the parent or a sub-issue of) the
+    -- event's issue, or any issue of the event's repo for a repo's event,
+    -- since their planning files name it (owner/repo#N) by its state, and
+    -- leave it out once it is confidential, deleted or of a private repo.
+    WITH ev AS MATERIALIZED (
+      SELECT v.type, v.repo_id, v.project_id, v.payload FROM events v
+      WHERE v.enterprise_id = c.enterprise_id AND v.seq > c.seq AND v.seq <= top
+        AND (v.repo_id IS NOT NULL OR v.project_id IS NOT NULL)
+    ),
+    touched AS MATERIALIZED (
+      SELECT i.id, i.repo_id, i.parent_id FROM ev v
+      JOIN issues i ON i.id = CASE WHEN v.payload->'issue'->>'id' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+                                  THEN (v.payload->'issue'->>'id')::uuid END
+        AND i.repo_id = v.repo_id
+      WHERE v.type LIKE 'issue.%'
+      UNION
+      SELECT i.id, i.repo_id, i.parent_id FROM ev v JOIN issues i ON i.repo_id = v.repo_id
+      WHERE v.type LIKE 'repo.%'
+    )
     INSERT INTO graph_planning AS g (repo_id, queued_at, not_before)
     SELECT DISTINCT x.repo_id, now_at, now_at FROM (
-      SELECT v.repo_id FROM events v
-      WHERE v.enterprise_id = c.enterprise_id AND v.seq > c.seq AND v.seq <= top AND v.repo_id IS NOT NULL
-        AND (v.type LIKE 'issue.%' OR v.type LIKE 'project\_item.%' OR v.type LIKE 'label.%'
-             OR v.type IN ('pull.merged', 'pull.closed', 'pull.reopened', 'pull.edited'))
+      SELECT v.repo_id FROM ev v
+      WHERE v.type LIKE 'issue.%' OR v.type LIKE 'project\_item.%' OR v.type LIKE 'label.%' OR v.type LIKE 'repo.%'
+         OR v.type IN ('pull.merged', 'pull.closed', 'pull.reopened', 'pull.edited')
       UNION
-      SELECT pi.repo_id FROM events v JOIN project_items pi ON pi.project_id = v.project_id AND pi.repo_id IS NOT NULL
-      WHERE v.enterprise_id = c.enterprise_id AND v.seq > c.seq AND v.seq <= top AND v.project_id IS NOT NULL
-        AND v.type LIKE 'project.%'
+      SELECT pi.repo_id FROM ev v JOIN project_items pi ON pi.project_id = v.project_id AND pi.repo_id IS NOT NULL
+      WHERE v.project_id IS NOT NULL AND v.type LIKE 'project.%'
+      UNION
+      SELECT o.repo_id FROM touched t JOIN issue_links k ON k.source_id = t.id JOIN issues o ON o.id = k.target_id
+      WHERE o.repo_id <> t.repo_id
+      UNION
+      SELECT o.repo_id FROM touched t JOIN issue_links k ON k.target_id = t.id JOIN issues o ON o.id = k.source_id
+      WHERE o.repo_id <> t.repo_id
+      UNION
+      SELECT o.repo_id FROM touched t JOIN issues o ON o.parent_id = t.id WHERE o.repo_id <> t.repo_id
+      UNION
+      SELECT o.repo_id FROM touched t JOIN issues o ON o.id = t.parent_id WHERE o.repo_id <> t.repo_id
     ) x JOIN repos r ON r.id = x.repo_id AND r.deleted_at IS NULL
     ON CONFLICT (repo_id) DO UPDATE SET queued_at = excluded.queued_at, not_before = excluded.not_before,
       attempts = 0, last_error = '';
@@ -95,7 +124,9 @@ END $$;
 -- +goose StatementEnd
 
 -- Records a claimed rewrite's outcome. One queued since the claim keeps
--- the row, to run again at once.
+-- the row, to run as queued. A failure is tried again with backoff, at
+-- most an hour apart, and never given up: a rewrite is what takes a
+-- confidential or deleted issue out of the graph.
 -- +goose StatementBegin
 CREATE FUNCTION hagane_graph_planning_done(rid uuid, queued timestamptz, err text, now_at timestamptz) RETURNS void
 LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public, pg_temp AS $$
@@ -105,17 +136,59 @@ BEGIN
     DELETE FROM graph_planning WHERE repo_id = rid AND queued_at = queued;
   ELSE
     UPDATE graph_planning SET leased_until = NULL, last_error = left(err, 1000),
-      not_before = CASE WHEN attempts >= 6 THEN 'infinity'::timestamptz
-                        ELSE now_at + least(interval '1 hour', interval '30 seconds' * power(2, attempts - 1)) END
+      not_before = now_at + least(interval '1 hour', interval '30 seconds' * power(2, least(attempts, 10) - 1))
     WHERE repo_id = rid AND queued_at = queued;
   END IF;
   UPDATE graph_planning SET leased_until = NULL WHERE repo_id = rid AND queued_at <> queued;
 END $$;
 -- +goose StatementEnd
 
+-- Queues a rewrite of repo rid's planning, due after delay, and with
+-- linked those of the repos whose issues link to rid's: after a build of
+-- the default branch (branch_, when it is the default; null for any), a
+-- partial rewrite, a change of the default branch, or before the repo is
+-- deleted. A worker may, and a request that may change the repo's
+-- settings or contents, or delete it.
+-- +goose StatementBegin
+CREATE FUNCTION hagane_graph_planning_queue(rid uuid, branch_ text, now_at timestamptz, delay interval, linked boolean) RETURNS void
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+DECLARE perms text[];
+BEGIN
+  IF hagane_current_principal() IS NOT NULL THEN
+    perms := hagane_request_repo_perms(rid);
+    IF NOT ('repo.settings.write' = ANY(perms) OR 'repo.contents.write' = ANY(perms) OR 'repo.delete' = ANY(perms)) THEN
+      RAISE EXCEPTION 'not allowed' USING ERRCODE = 'insufficient_privilege';
+    END IF;
+  END IF;
+  IF branch_ IS NOT NULL AND NOT EXISTS (SELECT 1 FROM repos WHERE id = rid AND default_branch = branch_) THEN
+    RETURN;
+  END IF;
+  INSERT INTO graph_planning AS g (repo_id, queued_at, not_before)
+  SELECT x.repo_id, now_at, now_at + delay FROM (
+    SELECT rid AS repo_id
+    UNION
+    SELECT o.repo_id FROM issues b JOIN issue_links k ON k.source_id = b.id JOIN issues o ON o.id = k.target_id
+    WHERE linked AND b.repo_id = rid AND o.repo_id <> rid
+    UNION
+    SELECT o.repo_id FROM issues b JOIN issue_links k ON k.target_id = b.id JOIN issues o ON o.id = k.source_id
+    WHERE linked AND b.repo_id = rid AND o.repo_id <> rid
+    UNION
+    SELECT o.repo_id FROM issues b JOIN issues o ON o.parent_id = b.id WHERE linked AND b.repo_id = rid AND o.repo_id <> rid
+    UNION
+    SELECT o.repo_id FROM issues b JOIN issues o ON o.id = b.parent_id WHERE linked AND b.repo_id = rid AND o.repo_id <> rid
+  ) x JOIN repos r ON r.id = x.repo_id
+  ON CONFLICT (repo_id) DO UPDATE SET queued_at = excluded.queued_at,
+    -- A row waiting keeps the sooner time; one being written waits delay.
+    not_before = CASE WHEN g.leased_until IS NULL OR g.leased_until < now_at THEN least(g.not_before, excluded.not_before)
+                      ELSE excluded.not_before END,
+    attempts = 0, last_error = '';
+END $$;
+-- +goose StatementEnd
+
 -- What the builder writes into the planning file of repo rid's branch_,
 -- as one document; null unless branch_ is the repo's default branch. At
--- most 5000 issues, open ones first, then the most recently updated.
+-- most 5000 issues, open ones first, then the most recently updated. The
+-- other end of a link is looked up only for the links the issues have.
 -- +goose StatementBegin
 CREATE FUNCTION hagane_graph_planning(rid uuid, branch_ text) RETURNS jsonb
 LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public, pg_temp AS $$
@@ -135,19 +208,35 @@ BEGIN
     ORDER BY (i.state = 'open') DESC, i.updated_at DESC, i.number DESC
     LIMIT 5000
   ),
-  -- An issue another repo's graph may name: of a live public repo, not
-  -- deleted or confidential. Links never leave the owner (00140).
-  named AS (
-    SELECT i.id, i.number, i.state, o2.login || '/' || r2.name || '#' || i.number AS ref
-    FROM issues i JOIN repos r2 ON r2.id = i.repo_id AND r2.deleted_at IS NULL AND r2.visibility = 'public'
-    JOIN orgs o2 ON o2.id = r2.org_id AND o2.deleted_at IS NULL
-    WHERE i.kind = 'issue' AND i.deleted_at IS NULL AND NOT i.confidential AND i.repo_id <> rid
-  ),
-  -- The other end of a link: in the graph (number) or named (ref).
-  ends AS (
-    SELECT i.id, jsonb_build_object('number', i.number, 'state', i.state) AS j FROM iss i
+  -- Each link of an issue in the graph, from its side.
+  links AS MATERIALIZED (
+    SELECT i.id AS issue_id, 'blocked_by' AS role, k.source_id AS other
+    FROM iss i JOIN issue_links k ON k.target_id = i.id AND k.kind = 'blocks'
     UNION ALL
-    SELECT n.id, jsonb_build_object('ref', n.ref, 'state', n.state) FROM named n
+    SELECT i.id, 'blocking', k.target_id FROM iss i JOIN issue_links k ON k.source_id = i.id AND k.kind = 'blocks'
+    UNION ALL
+    SELECT i.id, 'related', k.target_id FROM iss i JOIN issue_links k ON k.source_id = i.id AND k.kind = 'relates_to'
+    UNION ALL
+    SELECT i.id, 'related', k.source_id FROM iss i JOIN issue_links k ON k.target_id = i.id AND k.kind = 'relates_to'
+    UNION ALL
+    SELECT i.id, 'parent', i.parent_id FROM iss i WHERE i.parent_id IS NOT NULL
+  ),
+  -- The other ends: an issue in the graph (number), or one of a live
+  -- public repo that isn't deleted or confidential (ref). Links never
+  -- leave the owner (00140). Any other end is left out.
+  ends AS MATERIALIZED (
+    SELECT o.id, CASE WHEN o.repo_id = rid THEN jsonb_build_object('number', o.number, 'state', o.state)
+                      ELSE jsonb_build_object('ref', o2.login || '/' || r2.name || '#' || o.number, 'state', o.state) END AS j
+    FROM (SELECT DISTINCT l.other FROM links l) l
+    JOIN issues o ON o.id = l.other AND o.kind = 'issue' AND o.deleted_at IS NULL AND NOT o.confidential
+    JOIN repos r2 ON r2.id = o.repo_id AND r2.deleted_at IS NULL
+    JOIN orgs o2 ON o2.id = r2.org_id AND o2.deleted_at IS NULL
+    WHERE (o.repo_id = rid AND o.id IN (SELECT id FROM iss)) OR (o.repo_id <> rid AND r2.visibility = 'public')
+  ),
+  link_j AS (
+    SELECT l.issue_id, l.role, jsonb_agg(e.j ORDER BY e.j) AS j
+    FROM links l JOIN ends e ON e.id = l.other WHERE l.role <> 'parent'
+    GROUP BY l.issue_id, l.role
   ),
   projs AS MATERIALIZED (
     SELECT DISTINCT j.id, j.number, j.title, j.public, j.closed_at, po.login AS owner
@@ -157,7 +246,8 @@ BEGIN
   ),
   items AS (
     SELECT pi.id AS item_id, pi.issue_id, p.* FROM project_items pi JOIN projs p ON p.id = pi.project_id
-    WHERE pi.archived_at IS NULL AND pi.issue_id IN (SELECT id FROM iss)
+    JOIN iss i ON i.id = pi.issue_id
+    WHERE pi.archived_at IS NULL
   ),
   issue_projects AS (
     SELECT it.issue_id, jsonb_agg(jsonb_build_object(
@@ -177,10 +267,10 @@ BEGIN
   merges AS (
     SELECT ir.target_issue AS issue_id, jsonb_agg(DISTINCT jsonb_build_object('pull', pis.number, 'commit', p.merge_commit_sha,
       'method', coalesce(p.merge_method, 'merge'))) AS j
-    FROM issue_refs ir JOIN pulls p ON p.issue_id = ir.source_issue
+    FROM issue_refs ir JOIN iss i ON i.id = ir.target_issue
+    JOIN pulls p ON p.issue_id = ir.source_issue
     JOIN issues pis ON pis.id = p.issue_id AND pis.deleted_at IS NULL
-    WHERE ir.closes AND ir.target_issue IN (SELECT id FROM iss) AND p.repo_id = rid AND p.merged_at IS NOT NULL
-      AND p.base_ref = r.default_branch
+    WHERE ir.closes AND p.repo_id = rid AND p.merged_at IS NOT NULL AND p.base_ref = r.default_branch
     GROUP BY ir.target_issue
   )
   SELECT jsonb_build_object(
@@ -189,7 +279,7 @@ BEGIN
         'title', p.title, 'public', p.public, 'closed', p.closed_at IS NOT NULL) ORDER BY p.owner, p.number), '[]') FROM projs p),
     'issues', (SELECT coalesce(jsonb_agg(jsonb_build_object(
         'number', i.number, 'title', i.title, 'state', i.state, 'state_reason', i.state_reason,
-        'type', (SELECT t.name FROM issue_types t WHERE t.id = i.type_id),
+        'type', t.name,
         'labels', (SELECT coalesce(jsonb_agg(l.name ORDER BY l.name), '[]') FROM issue_labels il JOIN labels l ON l.id = il.label_id
                    WHERE il.issue_id = i.id),
         'fields', (SELECT coalesce(jsonb_object_agg(f.name, coalesce(to_jsonb(v.text_value), to_jsonb(v.number_value),
@@ -197,17 +287,19 @@ BEGIN
                                                      WHERE o->>'id' = v.option_id::text LIMIT 1))), '{}')
                    FROM issue_field_values v JOIN issue_fields f ON f.id = v.field_id AND f.archived_at IS NULL
                    WHERE v.issue_id = i.id),
-        'parent', (SELECT e.j FROM ends e WHERE e.id = i.parent_id),
-        'blocked_by', (SELECT coalesce(jsonb_agg(e.j ORDER BY e.j), '[]') FROM issue_links k JOIN ends e ON e.id = k.source_id
-                       WHERE k.target_id = i.id AND k.kind = 'blocks'),
-        'blocking', (SELECT coalesce(jsonb_agg(e.j ORDER BY e.j), '[]') FROM issue_links k JOIN ends e ON e.id = k.target_id
-                     WHERE k.source_id = i.id AND k.kind = 'blocks'),
-        'related', (SELECT coalesce(jsonb_agg(e.j ORDER BY e.j), '[]') FROM issue_links k
-                    JOIN ends e ON e.id = CASE WHEN k.source_id = i.id THEN k.target_id ELSE k.source_id END
-                    WHERE (k.source_id = i.id OR k.target_id = i.id) AND k.kind = 'relates_to'),
-        'projects', coalesce((SELECT ip.j FROM issue_projects ip WHERE ip.issue_id = i.id), '[]'),
-        'merges', coalesce((SELECT m.j FROM merges m WHERE m.issue_id = i.id), '[]')
-      ) ORDER BY i.number), '[]') FROM iss i)
+        'parent', pe.j,
+        'blocked_by', coalesce(bb.j, '[]'), 'blocking', coalesce(bk.j, '[]'), 'related', coalesce(rl.j, '[]'),
+        'projects', coalesce(ip.j, '[]'),
+        'merges', coalesce(m.j, '[]')
+      ) ORDER BY i.number), '[]')
+      FROM iss i
+      LEFT JOIN issue_types t ON t.id = i.type_id
+      LEFT JOIN ends pe ON pe.id = i.parent_id
+      LEFT JOIN link_j bb ON bb.issue_id = i.id AND bb.role = 'blocked_by'
+      LEFT JOIN link_j bk ON bk.issue_id = i.id AND bk.role = 'blocking'
+      LEFT JOIN link_j rl ON rl.issue_id = i.id AND rl.role = 'related'
+      LEFT JOIN issue_projects ip ON ip.issue_id = i.id
+      LEFT JOIN merges m ON m.issue_id = i.id)
   ) INTO out;
   RETURN out;
 END $$;
@@ -228,16 +320,18 @@ $$;
 
 REVOKE ALL ON FUNCTION hagane_graph_planning_claim(timestamptz, interval),
   hagane_graph_planning_done(uuid, timestamptz, text, timestamptz), hagane_graph_planning(uuid, text),
-  hagane_graph_readable_projects(uuid) FROM PUBLIC;
+  hagane_graph_planning_queue(uuid, text, timestamptz, interval, boolean), hagane_graph_readable_projects(uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION hagane_graph_planning_claim(timestamptz, interval),
   hagane_graph_planning_done(uuid, timestamptz, text, timestamptz), hagane_graph_planning(uuid, text),
-  hagane_graph_readable_projects(uuid) TO hagane_app;
+  hagane_graph_planning_queue(uuid, text, timestamptz, interval, boolean), hagane_graph_readable_projects(uuid) TO hagane_app;
 
 -- +goose Down
 DROP FUNCTION hagane_graph_readable_projects(uuid);
 DROP FUNCTION hagane_graph_planning(uuid, text);
+DROP FUNCTION hagane_graph_planning_queue(uuid, text, timestamptz, interval, boolean);
 DROP FUNCTION hagane_graph_planning_done(uuid, timestamptz, text, timestamptz);
 DROP FUNCTION hagane_graph_planning_claim(timestamptz, interval);
+-- 00075's queue.
 -- +goose StatementBegin
 CREATE OR REPLACE FUNCTION hagane_graph_queue(lim int, now_at timestamptz) RETURNS int
 LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public, pg_temp AS $$
@@ -257,7 +351,7 @@ BEGIN
       AND v.type IN ('push.created', 'push.updated', 'push.deleted') AND left(v.payload->>'ref', 11) = 'refs/heads/'
     ORDER BY v.repo_id, v.payload->>'ref', v.seq DESC
     ON CONFLICT (repo_id, branch) DO UPDATE SET commit_id = excluded.commit_id, queued_at = excluded.queued_at,
-      not_before = excluded.not_before, attempts = 0, last_error = '';
+      not_before = excluded.not_before, attempts = 0, last_error = '', failed_at = NULL;
     GET DIAGNOSTICS k = ROW_COUNT;
     n := n + k;
     UPDATE graph_cursors SET seq = top WHERE enterprise_id = c.enterprise_id;

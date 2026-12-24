@@ -65,18 +65,6 @@ func caller(r server.GraphRepo) (access.Caller, uuid.UUID, error) {
 	if org, err := uuid.Parse(r.OrgID); err == nil {
 		c.Grants.ReadOrgs = []uuid.UUID{org}
 	}
-	// What of the planning file the caller reads (planning.md §6): its
-	// issues with repo.issues.read, and of its projects those Hagane
-	// says. The graph database hides the rest (codeboard 00069); this is
-	// the only place a read's grants are made, so every read carries it.
-	if r.Planning {
-		c.Grants.PlanningRepos = []uuid.UUID{repo}
-		for _, p := range r.Projects {
-			if id, err := uuid.Parse(p); err == nil {
-				c.Grants.ReadProjects = append(c.Grants.ReadProjects, id)
-			}
-		}
-	}
 	if r.Caller != "" {
 		if c.ID, err = uuid.Parse(r.Caller); err != nil {
 			return access.Caller{}, uuid.Nil, fmt.Errorf("graph: caller id %q: %w", r.Caller, err)

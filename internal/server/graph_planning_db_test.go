@@ -1,11 +1,14 @@
 package server_test
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/hyperspike/hagane/client"
 	"github.com/hyperspike/hagane/internal/fixture"
@@ -80,6 +83,12 @@ func TestGraphPlanning(t *testing.T) {
 	want(t, "sub-issue", sub, err, 201)
 	b, err := bob.AddIssueBlockedByWithResponse(ctx, "acme", "widgets", epic.Number, client.LinkIssue{Number: &blocker.Number})
 	want(t, "blocked by", b, err, 201)
+	// And an issue of a public repo of the owner blocks it: named, not an
+	// edge.
+	outside := openIssue(t, alice, "site", "Site cache")
+	ob, err := bob.AddIssueBlockedByWithResponse(ctx, "acme", "widgets", epic.Number,
+		client.LinkIssue{Repository: ptr("acme/site"), Number: &outside.Number})
+	want(t, "blocked by site", ob, err, 201)
 
 	// A public project, and a private one bob can't read.
 	pub, err := alice.CreateOrgProjectWithResponse(ctx, "acme", client.CreateProject{Title: "Open roadmap", Public: ptr(true)})
@@ -134,7 +143,9 @@ func TestGraphPlanning(t *testing.T) {
 	if len(it.Code) == 0 || it.Code[0].Confidence < 80 {
 		t.Errorf("code %+v", it.Code)
 	}
-	if e := got[epic.Number]; len(val(e.Blockers)) != 1 || val(val(e.Blockers)[0].Number) != blocker.Number {
+	if e := got[epic.Number]; len(val(e.Blockers)) != 2 || !slices.ContainsFunc(val(e.Blockers), func(r client.GraphIssueRef) bool {
+		return val(r.Number) == blocker.Number
+	}) {
 		t.Errorf("blockers %+v", e.Blockers)
 	}
 	if ps := projects(touching(alice, "lib::Run")[fix.Number]); !slices.Equal(ps, []string{"Covert plan", "Open roadmap"}) {
@@ -226,4 +237,149 @@ func TestGraphPlanning(t *testing.T) {
 		len(r.JSON200.Issues) != 0 {
 		t.Errorf("blocked near after confidential: %s", r.Body)
 	}
+
+	issueOf := func(c *client.ClientWithResponses, ref string, n int64) (client.GraphIssue, int) {
+		t.Helper()
+		r, err := c.GetGraphIssueCodeWithResponse(ctx, "acme", "widgets", n, &client.GetGraphIssueCodeParams{Ref: &ref})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if r.JSON200 == nil {
+			return client.GraphIssue{}, r.StatusCode()
+		}
+		return r.JSON200.Issue, r.StatusCode()
+	}
+	siteRef := fmt.Sprintf("acme/site#%d", outside.Number)
+	names := func(rs *[]client.GraphIssueRef) []string {
+		var out []string
+		for _, r := range val(rs) {
+			out = append(out, val(r.Ref))
+		}
+		return out
+	}
+
+	// Another repo's issue is named while it may be, and its repo's
+	// change requeues this one: once it is confidential, it goes.
+	if e, _ := issueOf(bob, "main", epic.Number); !slices.Contains(names(e.BlockedBy), siteRef) {
+		t.Fatalf("the epic's blockers: %v", names(e.BlockedBy))
+	}
+	oc, err := alice.UpdateIssueWithResponse(ctx, "acme", "site", outside.Number, client.UpdateIssue{Confidential: ptr(true)})
+	want(t, "site issue confidential", oc, err, 200)
+	settle()
+	if e, _ := issueOf(bob, "main", epic.Number); slices.Contains(names(e.BlockedBy), siteRef) {
+		t.Errorf("the confidential site issue is still named: %v", names(e.BlockedBy))
+	}
+
+	// A build that runs after a rewrite never puts back what the rewrite
+	// took out: builds don't write the planning file at all.
+	s.Git.Push(W, "main", "more", map[string]string{"lib/extra.go": "package lib\n\nfunc Extra() { Tidy() }\n"})
+	if err := s.Pushes(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.QueueGraphBuilds(ctx); err != nil {
+		t.Fatal(err)
+	}
+	bc, err := bob.UpdateIssueWithResponse(ctx, "acme", "widgets", blocker.Number, client.UpdateIssue{Confidential: ptr(true)})
+	want(t, "blocker confidential", bc, err, 200)
+	if _, err := s.QueueGraphBuilds(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := s.WriteGraphPlanning(ctx, svc); err != nil || !ok {
+		t.Fatalf("the rewrite: %v %v", ok, err)
+	}
+	if ok, err := s.BuildGraph(ctx, svc); err != nil || !ok {
+		t.Fatalf("the build: %v %v", ok, err)
+	}
+	if _, code := issueOf(alice, "main", blocker.Number); code != 404 {
+		t.Errorf("after the build, the confidential blocker: %d", code)
+	}
+	settle()
+	if _, code := issueOf(alice, "main", blocker.Number); code != 404 {
+		t.Errorf("after settling, the confidential blocker: %d", code)
+	}
+
+	// A rewrite that fails is tried again with backoff, never given up,
+	// and recovers.
+	et, err := bob.UpdateIssueWithResponse(ctx, "acme", "widgets", epic.Number, client.UpdateIssue{Title: ptr("Speed epic, again")})
+	want(t, "retitle", et, err, 200)
+	if _, err := s.QueueGraphBuilds(ctx); err != nil {
+		t.Fatal(err)
+	}
+	// The retitle requeued site too (the epic names its issue): only
+	// widgets' row matters here.
+	if _, err := s.DB.Super.Exec(ctx, `DELETE FROM graph_planning WHERE repo_id <> $1`, W); err != nil {
+		t.Fatal(err)
+	}
+	failing := failingPlanner{svc}
+	if ok, err := s.WriteGraphPlanning(ctx, failing); err != nil || !ok {
+		t.Fatalf("the failing rewrite: %v %v", ok, err)
+	}
+	row := func() (attempts int, last string, wait time.Duration) {
+		t.Helper()
+		var nb, q time.Time
+		if err := s.DB.Super.QueryRow(ctx, `SELECT attempts, last_error, not_before, queued_at FROM graph_planning WHERE repo_id = $1`, W).
+			Scan(&attempts, &last, &nb, &q); err != nil {
+			t.Fatal(err)
+		}
+		return attempts, last, nb.Sub(q)
+	}
+	if a, last, wait := row(); a != 1 || !strings.Contains(last, "no planning today") || wait <= 0 {
+		t.Fatalf("after a failure: %d %q %s", a, last, wait)
+	}
+	if ok, _ := s.WriteGraphPlanning(ctx, failing); ok {
+		t.Fatal("a failed rewrite ran again at once")
+	}
+	if _, err := s.DB.Super.Exec(ctx, `UPDATE graph_planning SET attempts = 30, not_before = queued_at WHERE repo_id = $1`, W); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := s.WriteGraphPlanning(ctx, failing); err != nil || !ok {
+		t.Fatalf("the 31st: %v %v", ok, err)
+	}
+	if a, _, wait := row(); a != 31 || wait <= 0 || wait > 2*time.Hour {
+		t.Fatalf("after 31 failures: %d, waits %s", a, wait)
+	}
+	if _, err := s.DB.Super.Exec(ctx, `UPDATE graph_planning SET not_before = queued_at WHERE repo_id = $1`, W); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := s.WriteGraphPlanning(ctx, svc); err != nil || !ok {
+		t.Fatalf("the recovery: %v %v", ok, err)
+	}
+	var left int
+	if err := s.DB.Super.QueryRow(ctx, `SELECT count(*) FROM graph_planning WHERE repo_id = $1`, W).Scan(&left); err != nil || left != 0 {
+		t.Fatalf("after the recovery: %d rows %v", left, err)
+	}
+	if e, _ := issueOf(bob, "main", epic.Number); e.Title != "Speed epic, again" {
+		t.Errorf("after the recovery: %q", e.Title)
+	}
+
+	// The default branch moves: the old one's graph shows no planning at
+	// once, and the rewrite moves the file to the new one's.
+	s.Git.Push(W, "dev", "dev", map[string]string{"lib/dev.go": "package lib\n\nfunc Dev() {}\n"})
+	settle()
+	if _, code := issueOf(alice, "dev", epic.Number); code != 404 {
+		t.Errorf("a branch other than the default: %d", code)
+	}
+	g, err := alice.GetRepositoryWithResponse(ctx, "acme", "widgets")
+	want(t, "get widgets", g, err, 200)
+	tag := g.HTTPResponse.Header.Get("ETag")
+	ur, err := alice.UpdateRepositoryWithResponse(ctx, "acme", "widgets", &client.UpdateRepositoryParams{IfMatch: &tag},
+		client.UpdateRepository{DefaultBranch: ptr("dev")})
+	want(t, "default dev", ur, err, 200)
+	if _, code := issueOf(alice, "main", epic.Number); code != 404 {
+		t.Errorf("the old default, before the rewrite: %d", code)
+	}
+	settle()
+	if _, code := issueOf(alice, "main", epic.Number); code != 404 {
+		t.Errorf("the old default, after the rewrite: %d", code)
+	}
+	if e, code := issueOf(alice, "dev", epic.Number); code != 200 || e.Title != "Speed epic, again" {
+		t.Errorf("the new default: %d %+v", code, e)
+	}
+}
+
+// failingPlanner is a builder whose rewrites fail.
+type failingPlanner struct{ server.GraphBuilder }
+
+func (failingPlanner) WritePlanning(context.Context, server.GraphPlanningBuild) (server.GraphPlanningWritten, error) {
+	return server.GraphPlanningWritten{}, errors.New("no planning today")
 }

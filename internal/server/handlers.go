@@ -364,6 +364,10 @@ func (s *Server) UpdateRepository(ctx context.Context, req api.UpdateRepositoryR
 		if err := s.git.SetHead(ctx, r.key(), *b.DefaultBranch); err != nil {
 			return nil, gitError(err)
 		}
+		// The planning file moves to the new default branch's graph.
+		if err := s.queueGraphPlanning(ctx, q(ctx), uuid.MustParse(r.ID), nil, 0, false); err != nil {
+			return nil, internalError(err)
+		}
 	}
 	out := fromRepo(updated, r.Owner, r.GitdbOrg, r.OwnerUser)
 	if out.Name != r.Name {
@@ -384,6 +388,10 @@ func (s *Server) UpdateRepository(ctx context.Context, req api.UpdateRepositoryR
 
 func (s *Server) DeleteRepository(ctx context.Context, _ api.DeleteRepositoryRequestObject) (api.DeleteRepositoryResponseObject, error) {
 	r := s.repoFrom(ctx)
+	// The repos whose planning files name its issues leave them out.
+	if err := s.queueGraphPlanning(ctx, q(ctx), uuid.MustParse(r.ID), nil, 0, true); err != nil {
+		return nil, internalError(err)
+	}
 	if err := q(ctx).SoftDeleteRepo(ctx, db.SoftDeleteRepoParams{ID: uuid.MustParse(r.ID), Now: s.now()}); err != nil {
 		return nil, internalError(err)
 	}

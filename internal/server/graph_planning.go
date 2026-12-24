@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -17,10 +18,11 @@ import (
 
 // Issues and projects in the code graph (docs/design/planning.md §6, PL5;
 // 00158). The graph of a repo's default branch has a synthetic file,
-// .hagane/planning, of its issues and their projects. Every build of the
-// default branch writes it; between builds, the graph queue follows issue
-// and project events into graph_planning, and RunGraphBuilds' workers
-// rewrite that file alone (GraphBuilder.WritePlanning).
+// .hagane/planning, of its issues and their projects. Builds never write
+// it. The graph queue follows issue, project and repo events into
+// graph_planning, a build of the default branch queues a rewrite too, and
+// RunGraphBuilds' planning worker rewrites that file alone, apart from the
+// builds (GraphBuilder.WritePlanning).
 
 // GraphPlanning is what enters a repo's planning file, as
 // hagane_graph_planning reads it: the issues that aren't confidential, and
@@ -97,14 +99,29 @@ type PlanningMerge struct {
 	Method string `json:"method"`
 }
 
-// GraphPlanningBuild is a planning file to write on its own, at the
-// branch graph's head.
+// GraphPlanningBuild is a rewrite of a repo's planning files: Planning
+// into the graph of Branch, the default branch, at its head, and none in
+// any other branch's graph. A nil Planning removes them all.
 type GraphPlanningBuild struct {
 	Repo     GraphRepo
 	Name     string
 	Branch   string
 	Planning *GraphPlanning
 }
+
+// GraphPlanningWritten is what a rewrite did. Partial says some merges'
+// diffs were left to read in the next rewrite, which is queued.
+type GraphPlanningWritten struct {
+	Written, Partial bool
+	Changed          int64
+}
+
+// Rewrites: a partial one's rest is queued this long after, and a repo
+// whose rewrites failed this many times in a row is logged as an error.
+const (
+	graphPlanningRest  = 30 * time.Second
+	graphPlanningAlarm = 6
+)
 
 // graphPlanning is what enters repo's planning file on branch, as the
 // worker reads it; nil unless branch is the repo's default.
@@ -120,8 +137,22 @@ func (s *Server) graphPlanning(ctx context.Context, repo uuid.UUID, branch strin
 	return &p, nil
 }
 
+// queueGraphPlanning queues a rewrite of repo's planning after delay,
+// through qs: the worker's, or a request's. With branch, only a build of
+// the default branch queues one; with linked, the repos whose issues link
+// to repo's are queued too.
+func (s *Server) queueGraphPlanning(ctx context.Context, qs *db.Queries, repo uuid.UUID, branch *string, delay time.Duration, linked bool) error {
+	return qs.GraphPlanningQueue(ctx, db.GraphPlanningQueueParams{RepoID: repo, Branch: branch, Now: s.now(),
+		Delay: pgtype.Interval{Microseconds: delay.Microseconds(), Valid: true}, Linked: linked})
+}
+
 // WriteGraphPlanning claims the planning rewrite due first and runs it,
-// and says whether there was one. Its own failure is recorded on its row.
+// and says whether there was one. Its own failure is recorded on its row,
+// to be tried again with backoff, and never given up.
+//
+// When what enters can't be read, the repo's planning files are taken
+// out, not left as they were: a rewrite is how a confidential or deleted
+// issue leaves the graph, so a stale file must not stay while it fails.
 func (s *Server) WriteGraphPlanning(ctx context.Context, b GraphBuilder) (bool, error) {
 	qs := s.store.Queries()
 	rows, err := qs.GraphPlanningClaim(ctx, db.GraphPlanningClaimParams{Now: s.now(),
@@ -130,20 +161,37 @@ func (s *Server) WriteGraphPlanning(ctx context.Context, b GraphBuilder) (bool, 
 		return false, err
 	}
 	c := rows[0]
-	repo := GraphRepo{RepoKey: RepoKey{ID: c.RepoID.String(), GitdbID: c.GitdbID}, OrgID: c.OrgID.String()}
+	repo := GraphRepo{RepoKey: RepoKey{ID: c.RepoID.String(), GitdbID: c.GitdbID}, OrgID: c.OrgID.String(), DefaultBranch: c.Branch}
 	bctx, cancel := context.WithTimeout(ctx, graphBuildTimeout)
-	pl, err := s.graphPlanning(bctx, c.RepoID, c.Branch)
-	if err == nil && pl != nil {
-		_, err = b.WritePlanning(bctx, GraphPlanningBuild{Repo: repo, Name: c.Name, Branch: c.Branch, Planning: pl})
+	build := GraphPlanningBuild{Repo: repo, Name: c.Name, Branch: c.Branch}
+	var w GraphPlanningWritten
+	build.Planning, err = s.graphPlanning(bctx, c.RepoID, c.Branch)
+	if err != nil {
+		err = fmt.Errorf("read the planning: %w", err)
+		build.Planning = nil
+		if _, derr := b.WritePlanning(bctx, build); derr != nil {
+			err = fmt.Errorf("%w; and taking it out: %w", err, derr)
+		}
+	} else {
+		w, err = b.WritePlanning(bctx, build)
 	}
 	cancel()
 	if ctx.Err() != nil {
 		return true, ctx.Err()
 	}
 	msg := ""
-	if err != nil {
+	switch {
+	case err != nil:
 		msg = err.Error()
-		slog.Warn("graph planning: write failed", "repo", c.Owner+"/"+c.Name, "attempt", c.Attempts, "err", err)
+		log := slog.Warn
+		if c.Attempts >= graphPlanningAlarm {
+			log = slog.Error
+		}
+		log("graph planning: write failed", "repo", c.Owner+"/"+c.Name, "attempt", c.Attempts, "err", err)
+	case w.Partial:
+		if err := s.queueGraphPlanning(ctx, qs, c.RepoID, nil, graphPlanningRest, false); err != nil {
+			slog.Warn("graph planning: queue the rest", "repo", c.Owner+"/"+c.Name, "err", err)
+		}
 	}
 	return true, qs.GraphPlanningDone(context.WithoutCancel(ctx), db.GraphPlanningDoneParams{RepoID: c.RepoID,
 		QueuedAt: c.QueuedAt, Err: msg, Now: s.now()})

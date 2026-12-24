@@ -233,6 +233,31 @@ func (q *Queries) GraphPlanningDone(ctx context.Context, arg GraphPlanningDonePa
 	return err
 }
 
+const graphPlanningQueue = `-- name: GraphPlanningQueue :exec
+SELECT hagane_graph_planning_queue($1::uuid, $2::text, $3::timestamptz, $4::interval,
+  $5::boolean)
+`
+
+type GraphPlanningQueueParams struct {
+	RepoID uuid.UUID
+	Branch *string
+	Now    time.Time
+	Delay  pgtype.Interval
+	Linked bool
+}
+
+// As a worker, or a request that may change the repo.
+func (q *Queries) GraphPlanningQueue(ctx context.Context, arg GraphPlanningQueueParams) error {
+	_, err := q.db.Exec(ctx, graphPlanningQueue,
+		arg.RepoID,
+		arg.Branch,
+		arg.Now,
+		arg.Delay,
+		arg.Linked,
+	)
+	return err
+}
+
 const graphQueue = `-- name: GraphQueue :one
 
 SELECT hagane_graph_queue($1::int, $2::timestamptz)::int AS queued

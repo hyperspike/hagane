@@ -9,6 +9,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/google/uuid"
+
 	"github.com/hyperspike/hagane/internal/api"
 	"github.com/hyperspike/hagane/internal/codeboard/access"
 	"github.com/hyperspike/hagane/internal/codeboard/codegraph"
@@ -29,7 +31,28 @@ func read(r server.GraphRepo, branch, dep string) (c callerRef, err error) {
 	if dep != "" {
 		return callerRef{ac, codegraph.GraphRef{Dependency: dep}}, err
 	}
+	if branch != "" && branch == r.DefaultBranch {
+		readPlanning(&ac, r, repo)
+	}
 	return callerRef{ac, codegraph.GraphRef{RepoID: repo, Ref: branch}}, err
+}
+
+// readPlanning grants c what it reads of the planning file
+// (planning.md §6), on a read of the default branch's graph and no other:
+// its issues with repo.issues.read, and of its projects those Hagane
+// says. The graph database hides the rest (codeboard 00069). Every read
+// of a branch's graph comes through read, so this is the one place a
+// read is granted the planning; any other read has none of it.
+func readPlanning(c *access.Caller, r server.GraphRepo, repo uuid.UUID) {
+	if !r.Planning {
+		return
+	}
+	c.Grants.PlanningRepos = []uuid.UUID{repo}
+	for _, p := range r.Projects {
+		if id, err := uuid.Parse(p); err == nil {
+			c.Grants.ReadProjects = append(c.Grants.ReadProjects, id)
+		}
+	}
 }
 
 // Branches are the repo's branches with a graph.

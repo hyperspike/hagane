@@ -33,7 +33,7 @@ DELETE FROM code_edges WHERE graph_id = @graph_id AND kind <> 'semantically_simi
 -- (PostgreSQL zips select-list unnest calls row by row).
 -- Unchanged nodes are left alone so pgGraph's sync log only sees real
 -- changes; ids stay stable across commits.
--- name: UpsertCodeNodes :exec
+-- name: UpsertCodeNodes :execrows
 INSERT INTO code_nodes (org_id, repo_id, graph_id, key, kind, name, qualified_name, file_path,
                         language, start_line, end_line, signature, summary, attrs, reference)
 SELECT @org_id, @repo_id, @graph_id, u.key, u.kind, u.name, NULLIF(u.qualified_name, ''), u.file_path,
@@ -63,6 +63,15 @@ WHERE graph_id = @graph_id AND file_path = ANY(@paths::text[]) AND NOT (key = AN
 
 -- name: DeleteCodeNodesNotIn :execrows
 DELETE FROM code_nodes WHERE graph_id = @graph_id AND NOT (key = ANY(@keep::text[]));
+
+-- A full ingest's deletes. They leave the planning file (.hagane/planning,
+-- PL5) be: only WritePlanning writes it, so a build never puts back what a
+-- rewrite took out.
+-- name: DeleteCodeNodesNotInForIngest :execrows
+DELETE FROM code_nodes WHERE graph_id = @graph_id AND NOT (key = ANY(@keep::text[])) AND file_path <> '.hagane/planning';
+
+-- name: DeleteCodeEdgesOfGraphForIngest :execrows
+DELETE FROM code_edges WHERE graph_id = @graph_id AND kind <> 'semantically_similar_to' AND origin_path <> '.hagane/planning';
 
 -- name: CodeNodeIDsByKey :many
 SELECT id, key FROM code_nodes WHERE graph_id = @graph_id AND key = ANY(@keys::text[]);

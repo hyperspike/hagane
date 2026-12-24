@@ -79,8 +79,8 @@ func TestPlanningPrivateProjects(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The planning file arrives on its own, at the graph's head.
-	if ok, err := cg.WritePlanning(ctx, w.paymentsWriter, repo.ID, repo.OrgID, "payments", "main", planning); err != nil || !ok {
-		t.Fatalf("write planning: %v %v", ok, err)
+	if pw, err := cg.WritePlanning(ctx, w.paymentsWriter, repo.ID, repo.OrgID, "payments", "main", &planning); err != nil || !pw.Written {
+		t.Fatalf("write planning: %+v %v", pw, err)
 	}
 	ref := codegraph.GraphRef{RepoID: repo.ID, Ref: "main"}
 	reader := w.paymentsReader
@@ -266,5 +266,105 @@ func TestPlanningPrivateProjects(t *testing.T) {
 	// Another repo's reader reads none of it.
 	if n := w.count(w.billingWriter, `SELECT count(*) FROM code_nodes WHERE file_path = '.hagane/planning'`); n != 0 {
 		t.Errorf("billing reads %d of payments' planning nodes", n)
+	}
+}
+
+// TestPlanningWrites: the planning file is written apart from the code. A
+// rewrite writes only what changed and nothing at all when nothing did,
+// with no commit, state version or change log; an ingest, full or not,
+// leaves it be and can't write it; and a graph other than the default
+// branch's loses it.
+func TestPlanningWrites(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	cg := codegraph.NewService(w.db.App)
+	repo := w.scopes["acme/platform/payments"]
+	code := codegraph.File{Path: "lib/a.go", Language: "go", Nodes: []codegraph.Node{
+		{Key: "lib/a.go", Kind: "file", Name: "a.go"},
+		{Key: "lib/a.go::Pay", Kind: "function", Name: "Pay", StartLine: 3, EndLine: 9},
+	}}
+	ingest := func(ref, commit, base string, full bool, files ...codegraph.File) error {
+		_, err := cg.Ingest(ctx, w.paymentsWriter, codegraph.IngestInput{RepoID: repo.ID, OrgID: repo.OrgID, Repo: "payments",
+			Ref: ref, Commit: commit, BaseCommit: base, Full: full, Extractor: "test/1", Files: files})
+		return err
+	}
+	c1, c2 := strings.Repeat("a", 40), strings.Repeat("b", 40)
+	for _, ref := range []string{"main", "old"} {
+		if err := ingest(ref, c1, "", true, code); err != nil {
+			t.Fatal(err)
+		}
+	}
+	file := func(title string, conf int) *codegraph.File {
+		return &codegraph.File{Path: codegraph.PlanningPath, Nodes: []codegraph.Node{
+			{Key: codegraph.IssueKey(1), Kind: codegraph.IssueKind, Name: title, Attrs: map[string]any{"number": 1, "state": "open"}},
+			{Key: codegraph.IssueKey(2), Kind: codegraph.IssueKind, Name: "Two", Attrs: map[string]any{"number": 2, "state": "open"}},
+		}, Edges: []codegraph.Edge{
+			{Src: codegraph.IssueKey(1), Dst: "lib/a.go::Pay", Kind: codegraph.ResolvedByKind, Provenance: "inferred", Confidence: conf},
+			{Src: codegraph.IssueKey(2), Dst: codegraph.IssueKey(1), Kind: codegraph.ChildOfKind, Provenance: "extracted", Confidence: 100},
+		}}
+	}
+	state := func(ref string) (version int64, commits int) {
+		t.Helper()
+		if err := w.db.Admin.QueryRow(ctx, `SELECT g.state_version, (SELECT count(*) FROM code_graph_commits c WHERE c.graph_id = g.id)
+			FROM code_graphs g WHERE g.repo_id = $1 AND g.ref = $2`, repo.ID, ref).Scan(&version, &commits); err != nil {
+			t.Fatal(err)
+		}
+		return version, commits
+	}
+	planning := func(ref string) (nodes, edges int) {
+		t.Helper()
+		if err := w.db.Admin.QueryRow(ctx, `SELECT (SELECT count(*) FROM code_nodes n JOIN code_graphs g ON g.id = n.graph_id
+			WHERE g.repo_id = $1 AND g.ref = $2 AND n.file_path = $3),
+			(SELECT count(*) FROM code_edges e JOIN code_graphs g ON g.id = e.graph_id
+			WHERE g.repo_id = $1 AND g.ref = $2 AND e.origin_path = $3)`, repo.ID, ref, codegraph.PlanningPath).Scan(&nodes, &edges); err != nil {
+			t.Fatal(err)
+		}
+		return nodes, edges
+	}
+	// An old default branch's graph has a planning file, as a graph did
+	// before the default moved.
+	if pw, err := cg.WritePlanning(ctx, w.paymentsWriter, repo.ID, repo.OrgID, "payments", "old", file("One", 90)); err != nil || !pw.Written {
+		t.Fatalf("old: %+v %v", pw, err)
+	}
+	v0, c0 := state("main")
+	pw, err := cg.WritePlanning(ctx, w.paymentsWriter, repo.ID, repo.OrgID, "payments", "main", file("One", 90))
+	if err != nil || !pw.Written || pw.Changed != 4+2 { // main gets 2 nodes and 2 edges; old loses 2 nodes
+		t.Fatalf("first write: %+v %v", pw, err)
+	}
+	if n, e := planning("old"); n != 0 || e != 0 {
+		t.Errorf("the old default keeps %d nodes, %d edges", n, e)
+	}
+	if v, c := state("main"); v != v0 || c != c0 {
+		t.Errorf("a rewrite moved the graph: version %d→%d, commits %d→%d", v0, v, c0, c)
+	}
+	// The same again changes nothing; a new title and confidence change
+	// one node and one edge.
+	if pw, err := cg.WritePlanning(ctx, w.paymentsWriter, repo.ID, repo.OrgID, "payments", "main", file("One", 90)); err != nil || pw.Changed != 0 {
+		t.Fatalf("same write: %+v %v", pw, err)
+	}
+	if pw, err := cg.WritePlanning(ctx, w.paymentsWriter, repo.ID, repo.OrgID, "payments", "main", file("Uno", 70)); err != nil || pw.Changed != 2 {
+		t.Fatalf("changed write: %+v %v", pw, err)
+	}
+	// Ingests leave it be, full or not, and may not write it.
+	if err := ingest("main", c2, c1, true, code); err != nil {
+		t.Fatal(err)
+	}
+	if n, e := planning("main"); n != 2 || e != 2 {
+		t.Errorf("after a full ingest: %d nodes, %d edges", n, e)
+	}
+	if err := ingest("main", strings.Repeat("d", 40), c2, false, *file("Mine", 90)); err == nil {
+		t.Error("an ingest wrote the planning file")
+	}
+	bad := code
+	bad.Path, bad.Nodes = "lib/b.go", []codegraph.Node{{Key: codegraph.IssueKey(7), Kind: "file", Name: "b.go"}}
+	if err := ingest("main", strings.Repeat("d", 40), c2, false, bad); err == nil {
+		t.Error("an ingest defined a planning key")
+	}
+	// None removes it all.
+	if pw, err := cg.WritePlanning(ctx, w.paymentsWriter, repo.ID, repo.OrgID, "payments", "main", nil); err != nil || pw.Written || pw.Changed != 2 {
+		t.Fatalf("remove: %+v %v", pw, err)
+	}
+	if n, e := planning("main"); n != 0 || e != 0 {
+		t.Errorf("after removal: %d nodes, %d edges", n, e)
 	}
 }

@@ -45,3 +45,8 @@ SELECT hagane_graph_planning(sqlc.arg(repo_id)::uuid, sqlc.arg(branch)::text)::j
 -- name: GraphReadableProjects :one
 -- As the request.
 SELECT hagane_graph_readable_projects(sqlc.arg(repo_id)::uuid)::uuid[] AS projects;
+
+-- name: GraphPlanningQueue :exec
+-- As a worker, or a request that may change the repo.
+SELECT hagane_graph_planning_queue(sqlc.arg(repo_id)::uuid, sqlc.narg(branch)::text, sqlc.arg(now)::timestamptz, sqlc.arg(delay)::interval,
+  sqlc.arg(linked)::boolean);

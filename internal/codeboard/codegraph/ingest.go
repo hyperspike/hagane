@@ -107,6 +107,9 @@ func summarize(ctx context.Context, src parts) (partSummary, error) {
 			return s, err
 		}
 		for _, p := range v.Removed {
+			if p == PlanningPath {
+				return s, invalidf("%s is written by the planning rewrite, not an ingest", PlanningPath)
+			}
 			if seenPath[p] {
 				return s, invalidf("path %q is listed more than once", p)
 			}
@@ -114,12 +117,18 @@ func summarize(ctx context.Context, src parts) (partSummary, error) {
 			s.paths = append(s.paths, p)
 		}
 		for _, f := range v.Files {
+			if f.Path == PlanningPath {
+				return s, invalidf("%s is written by the planning rewrite, not an ingest", PlanningPath)
+			}
 			if seenPath[f.Path] {
 				return s, invalidf("path %q is listed more than once", f.Path)
 			}
 			seenPath[f.Path] = true
 			s.paths = append(s.paths, f.Path)
 			for _, n := range f.Nodes {
+				if planningKey(n.Key) {
+					return s, invalidf("node key %q is a planning node's", n.Key)
+				}
 				if prev, dup := keyPath[n.Key]; dup {
 					return s, invalidf("node key %q is defined in both %q and %q", n.Key, prev, f.Path)
 				}
@@ -299,7 +308,7 @@ func ingest(ctx context.Context, tx postgres.Tx, p access.Caller, hdr IngestInpu
 	}
 
 	if v.Full {
-		_, err = q.DeleteCodeEdgesOfGraph(ctx, g.ID)
+		_, err = q.DeleteCodeEdgesOfGraphForIngest(ctx, g.ID)
 		if err == nil {
 			_, err = q.DeleteCodeExternalRefsOfGraph(ctx, g.ID)
 		}
@@ -327,7 +336,7 @@ func ingest(ctx context.Context, tx postgres.Tx, p access.Caller, hdr IngestInpu
 	res.NodesWritten = sum.nodes
 
 	if v.Full {
-		res.NodesDeleted, err = q.DeleteCodeNodesNotIn(ctx, db.DeleteCodeNodesNotInParams{GraphID: g.ID, Keep: keep})
+		res.NodesDeleted, err = q.DeleteCodeNodesNotInForIngest(ctx, db.DeleteCodeNodesNotInForIngestParams{GraphID: g.ID, Keep: keep})
 	} else {
 		res.NodesDeleted, err = q.DeleteStaleCodeNodes(ctx, db.DeleteStaleCodeNodesParams{GraphID: g.ID, Paths: paths, Keep: keep})
 	}
@@ -401,6 +410,14 @@ func ingest(ctx context.Context, tx postgres.Tx, p access.Caller, hdr IngestInpu
 }
 
 func upsertNodes(ctx context.Context, q *db.Queries, org, repo, graph uuid.UUID, v *validated, cl *changeLog) error {
+	_, err := upsertNodesCounted(ctx, q, org, repo, graph, v, cl)
+	return err
+}
+
+// upsertNodesCounted is upsertNodes, counting the nodes it wrote: a node
+// whose content is the same isn't written.
+func upsertNodesCounted(ctx context.Context, q *db.Queries, org, repo, graph uuid.UUID, v *validated, cl *changeLog) (int64, error) {
+	var written int64
 	var b db.UpsertCodeNodesParams
 	reset := func() {
 		b = db.UpsertCodeNodesParams{OrgID: org, RepoID: repo, GraphID: graph}
@@ -409,9 +426,11 @@ func upsertNodes(ctx context.Context, q *db.Queries, org, repo, graph uuid.UUID,
 		if len(b.Keys) == 0 {
 			return nil
 		}
-		if err := q.UpsertCodeNodes(ctx, b); err != nil {
+		n, err := q.UpsertCodeNodes(ctx, b)
+		if err != nil {
 			return access.MapDBError(err)
 		}
+		written += n
 		reset()
 		return nil
 	}
@@ -434,12 +453,13 @@ func upsertNodes(ctx context.Context, q *db.Queries, org, repo, graph uuid.UUID,
 			b.Attrs = append(b.Attrs, v.attrs[n.Key])
 			if len(b.Keys) == batchSize {
 				if err := flush(); err != nil {
-					return err
+					return 0, err
 				}
 			}
 		}
 	}
-	return flush()
+	err := flush()
+	return written, err
 }
 
 // insertEdges resolves edge endpoints to node ids and writes the edges,
@@ -515,7 +535,8 @@ func insertEdges(ctx context.Context, q *db.Queries, org, repo, graph uuid.UUID,
 		for _, e := range f.Edges {
 			src, okSrc := ids[e.Src]
 			dst, okDst := ids[e.Dst]
-			if !okSrc || !okDst {
+			// Nothing an ingest writes points into the planning file.
+			if !okSrc || !okDst || planningKey(e.Dst) {
 				unresolved++
 				continue
 			}

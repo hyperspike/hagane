@@ -56,13 +56,16 @@ type GraphRepo struct {
 	// database shows nothing else of it (codeboard 00069).
 	Planning bool
 	Projects []string
+	// DefaultBranch is the repo's: only its graph has a planning file,
+	// and only its graph's reads see one.
+	DefaultBranch string
 }
 
 // graphRepo is r as its graph reads name it, for the request's caller.
 func graphRepo(ctx context.Context, r *repoRow) GraphRepo {
 	perms := viewerPermissions(ctx)
 	g := GraphRepo{RepoKey: r.key(), OrgID: r.OrgID, Findings: slices.Contains(perms, "repo.findings.read"),
-		Planning: slices.Contains(perms, "repo.issues.read")}
+		Planning: slices.Contains(perms, "repo.issues.read"), DefaultBranch: r.DefaultBranch}
 	if g.Planning {
 		g.Projects = readableProjects(ctx, r.ID)
 	}
@@ -295,8 +298,6 @@ type GraphBuild struct {
 	Name   string // the repo's name, as its graph is labelled
 	Branch string
 	Commit string
-	// Planning, on the default branch, is its planning file's content.
-	Planning *GraphPlanning
 }
 
 // GraphBuilt is what a build did.
@@ -319,9 +320,10 @@ type GraphBuilt struct {
 // builder writes graphs: clients don't upload them (§1.2).
 type GraphBuilder interface {
 	Build(ctx context.Context, b GraphBuild) (GraphBuilt, error)
-	// WritePlanning rewrites the branch graph's planning file alone, and
-	// says false when the branch has no graph yet.
-	WritePlanning(ctx context.Context, b GraphPlanningBuild) (bool, error)
+	// WritePlanning rewrites the repo's planning files alone: the default
+	// branch graph's, and any other's goes. Written is false when the
+	// default branch has no graph yet.
+	WritePlanning(ctx context.Context, b GraphPlanningBuild) (GraphPlanningWritten, error)
 	// DropBranch empties a deleted branch's graph; none is no error.
 	DropBranch(ctx context.Context, repo GraphRepo, branch string) error
 }

@@ -2620,6 +2620,18 @@ func (q *Queries) DeleteCodeEdgesOfGraph(ctx context.Context, graphID uuid.UUID)
 	return result.RowsAffected(), nil
 }
 
+const deleteCodeEdgesOfGraphForIngest = `-- name: DeleteCodeEdgesOfGraphForIngest :execrows
+DELETE FROM code_edges WHERE graph_id = $1 AND kind <> 'semantically_similar_to' AND origin_path <> '.hagane/planning'
+`
+
+func (q *Queries) DeleteCodeEdgesOfGraphForIngest(ctx context.Context, graphID uuid.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteCodeEdgesOfGraphForIngest, graphID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const deleteCodeExternalRefsByOrigin = `-- name: DeleteCodeExternalRefsByOrigin :execrows
 DELETE FROM code_external_refs WHERE graph_id = $1 AND origin_path = ANY($2::text[])
 `
@@ -2660,6 +2672,26 @@ type DeleteCodeNodesNotInParams struct {
 
 func (q *Queries) DeleteCodeNodesNotIn(ctx context.Context, arg DeleteCodeNodesNotInParams) (int64, error) {
 	result, err := q.db.Exec(ctx, deleteCodeNodesNotIn, arg.GraphID, arg.Keep)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const deleteCodeNodesNotInForIngest = `-- name: DeleteCodeNodesNotInForIngest :execrows
+DELETE FROM code_nodes WHERE graph_id = $1 AND NOT (key = ANY($2::text[])) AND file_path <> '.hagane/planning'
+`
+
+type DeleteCodeNodesNotInForIngestParams struct {
+	GraphID uuid.UUID
+	Keep    []string
+}
+
+// A full ingest's deletes. They leave the planning file (.hagane/planning,
+// PL5) be: only WritePlanning writes it, so a build never puts back what a
+// rewrite took out.
+func (q *Queries) DeleteCodeNodesNotInForIngest(ctx context.Context, arg DeleteCodeNodesNotInForIngestParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteCodeNodesNotInForIngest, arg.GraphID, arg.Keep)
 	if err != nil {
 		return 0, err
 	}
@@ -3668,7 +3700,7 @@ func (q *Queries) UpsertCodeGraphLayout(ctx context.Context, arg UpsertCodeGraph
 	return result.RowsAffected(), nil
 }
 
-const upsertCodeNodes = `-- name: UpsertCodeNodes :exec
+const upsertCodeNodes = `-- name: UpsertCodeNodes :execrows
 INSERT INTO code_nodes (org_id, repo_id, graph_id, key, kind, name, qualified_name, file_path,
                         language, start_line, end_line, signature, summary, attrs, reference)
 SELECT $1, $2, $3, u.key, u.kind, u.name, NULLIF(u.qualified_name, ''), u.file_path,
@@ -3712,8 +3744,8 @@ type UpsertCodeNodesParams struct {
 // (PostgreSQL zips select-list unnest calls row by row).
 // Unchanged nodes are left alone so pgGraph's sync log only sees real
 // changes; ids stay stable across commits.
-func (q *Queries) UpsertCodeNodes(ctx context.Context, arg UpsertCodeNodesParams) error {
-	_, err := q.db.Exec(ctx, upsertCodeNodes,
+func (q *Queries) UpsertCodeNodes(ctx context.Context, arg UpsertCodeNodesParams) (int64, error) {
+	result, err := q.db.Exec(ctx, upsertCodeNodes,
 		arg.OrgID,
 		arg.RepoID,
 		arg.GraphID,
@@ -3729,5 +3761,8 @@ func (q *Queries) UpsertCodeNodes(ctx context.Context, arg UpsertCodeNodesParams
 		arg.Summaries,
 		arg.Attrs,
 	)
-	return err
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }

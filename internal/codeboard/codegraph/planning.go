@@ -12,12 +12,13 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/hyperspike/hagane/internal/codeboard/access"
+	"github.com/hyperspike/hagane/internal/codeboard/postgres"
 	"github.com/hyperspike/hagane/internal/codeboard/postgres/db"
 )
 
-// Issues and projects in the code graph (docs/design/planning.md §6). The
-// builder writes them into the synthetic file PlanningPath of the default
-// branch's graph, as documents enter through HistoryPath:
+// Issues and projects in the code graph (docs/design/planning.md §6).
+// WritePlanning, and nothing else, writes them into the synthetic file
+// PlanningPath of the default branch's graph:
 //
 //   - an IssueKind node per issue that isn't confidential, keyed IssueKey,
 //     with its title, state, type, labels, issue fields, and the projects,
@@ -94,45 +95,252 @@ func PlanningApart(files []File) []File {
 	return out
 }
 
+// planningEdgeKinds are the planning file's edge kinds; no extractor uses
+// them.
+var planningEdgeKinds = []string{ChildOfKind, BlocksKind, RelatesToKind, ResolvedByKind, InProjectKind, InIterationKind}
+
+func isPlanningEdgeKind(k string) bool { return slices.Contains(planningEdgeKinds, k) }
+
+// readsPlanning says p reads the planning file of ref's graph.
+func readsPlanning(p access.Caller, ref GraphRef) bool {
+	return ref.Dependency == "" && slices.Contains(p.Grants.PlanningRepos, ref.RepoID)
+}
+
 // unprojected is the edge kinds a pgGraph traversal from a planning node
-// may follow: kinds, or every kind the graph has when kinds is empty,
+// may follow: kinds, or when kinds is empty the links between issues,
+// resolved_by and the code's dependency and structural kinds, each
 // without InProjectKind and InIterationKind. A traversal runs outside the
 // policies, so it must not reach a project the caller can't read.
-func unprojected(ctx context.Context, tx pgx.Tx, graph uuid.UUID, kinds, present []string) (out []string, none bool, err error) {
+func unprojected(ctx context.Context, q *db.Queries, graph uuid.UUID, kinds, present []string) (out []string, none bool, err error) {
 	if len(kinds) == 0 {
-		rows, err := tx.Query(ctx, `SELECT DISTINCT kind FROM code_edges WHERE graph_id = $1`, graph)
-		if err != nil {
-			return nil, false, err
-		}
-		if present, err = pgx.CollectRows(rows, pgx.RowTo[string]); err != nil {
-			return nil, false, err
+		all := append([]string{ChildOfKind, BlocksKind, RelatesToKind, ResolvedByKind}, DependencyKinds...)
+		all = append(all, structuralKinds...)
+		slices.Sort(all)
+		if present, none, err = presentKinds(ctx, q, graph, slices.Compact(all)); err != nil || none {
+			return nil, true, err
 		}
 	}
 	out = slices.DeleteFunc(slices.Clone(present), func(k string) bool { return k == InProjectKind || k == InIterationKind })
 	return out, len(out) == 0, nil
 }
 
-// WritePlanning replaces the planning file of the branch's graph with f,
-// leaving the code as it is: an ingest of that one file at the graph's
-// head, as its extractor. It says false when the branch has no graph yet:
-// its first build writes the file. A build that moves the head meanwhile
-// makes it fail with *ConflictError; that build wrote the file too.
-func (s *Service) WritePlanning(ctx context.Context, p access.Caller, repo, org uuid.UUID, name, ref string, f File) (bool, error) {
-	if f.Path != PlanningPath {
-		return false, invalidf("the planning file is %s", PlanningPath)
+// PlanningWrite is what WritePlanning did.
+type PlanningWrite struct {
+	// Written: the default branch has a graph, and its planning file is f.
+	Written bool
+	// Changed counts the nodes and edges written or removed, in every
+	// graph of the repo. Zero means nothing changed.
+	Changed int64
+}
+
+// WritePlanning brings the planning files of repo's graphs to f: the
+// default branch's graph (defaultRef) gets f, and every other branch's
+// graph loses any it has. A nil f removes them all, which is what a
+// rewrite that can't read the planning does, so nothing stale stays.
+//
+// It writes only what changed: the nodes whose content differs, the edges
+// that went or came. It is not an ingest: the graph's head, state version
+// and change log stay as they are, and nothing is embedded, so the
+// planning shows nowhere a graph's history is read. A full ingest leaves
+// the planning file be (ingest.go), so a build never undoes a rewrite.
+func (s *Service) WritePlanning(ctx context.Context, p access.Caller, repo, org uuid.UUID, name, defaultRef string, f *File) (PlanningWrite, error) {
+	var out PlanningWrite
+	if f != nil && f.Path != PlanningPath {
+		return out, invalidf("the planning file is %s", PlanningPath)
+	}
+	if err := requireWrite(p, repo); err != nil {
+		return out, err
 	}
 	gs, err := s.ListGraphs(ctx, p, repo)
 	if err != nil && !errors.Is(err, ErrNoGraph) && !errors.Is(err, access.ErrNotFound) {
-		return false, err
+		return out, err
 	}
-	i := slices.IndexFunc(gs, func(g Graph) bool { return g.Ref == ref && g.Dependency == "" })
-	if i < 0 || gs[i].HeadCommit == "" {
-		return false, nil
+	for _, g := range gs {
+		if g.Dependency != "" || g.HeadCommit == "" {
+			continue
+		}
+		write := f
+		if g.Ref != defaultRef {
+			write = nil
+		}
+		var n int64
+		err := postgres.WithActorTx(ctx, s.pool, p.Actor(), func(tx postgres.Tx) error {
+			var err error
+			n, err = writePlanning(ctx, tx, repo, org, name, g.Ref, write)
+			return err
+		})
+		if err != nil {
+			return out, fmt.Errorf("planning of %s: %w", g.Ref, err)
+		}
+		out.Changed += n
+		out.Written = out.Written || write != nil
 	}
-	g := gs[i]
-	_, err = s.Ingest(ctx, p, IngestInput{RepoID: repo, OrgID: org, Repo: name, Ref: ref, Commit: g.HeadCommit,
-		BaseCommit: g.HeadCommit, Extractor: g.Extractor, Files: []File{f}})
-	return err == nil, err
+	return out, nil
+}
+
+// writePlanning makes the planning file of repo's graph of ref f (none
+// when nil), under the graph's lock, and counts the rows it changed.
+func writePlanning(ctx context.Context, tx postgres.Tx, repo, org uuid.UUID, name, ref string, f *File) (int64, error) {
+	q := tx.Q
+	g, err := q.LockCodeGraph(ctx, db.LockCodeGraphParams{RepoID: repo, Ref: ref})
+	if err != nil {
+		return 0, access.MapDBError(err)
+	}
+	if f == nil {
+		tag, err := tx.Exec(ctx, `DELETE FROM code_nodes WHERE graph_id = $1 AND file_path = $2`, g.ID, PlanningPath)
+		return tag.RowsAffected(), err
+	}
+	head := deref(g.HeadCommit)
+	v, err := validate(IngestInput{RepoID: repo, OrgID: org, Repo: name, Ref: ref, Commit: head, BaseCommit: head,
+		Extractor: deref(g.Extractor), Files: []File{*f}})
+	if err != nil {
+		return 0, err
+	}
+	keep := make([]string, 0, len(f.Nodes))
+	for _, n := range f.Nodes {
+		if !planningKey(n.Key) {
+			return 0, invalidf("node %q isn't a planning node", n.Key)
+		}
+		keep = append(keep, n.Key)
+	}
+	changed, err := q.DeleteStaleCodeNodes(ctx, db.DeleteStaleCodeNodesParams{GraphID: g.ID, Paths: []string{PlanningPath}, Keep: keep})
+	if err != nil {
+		return 0, access.MapDBError(err)
+	}
+	// The upsert leaves a node whose content is the same untouched.
+	written, err := upsertNodesCounted(ctx, q, org, repo, g.ID, v, nil)
+	if err != nil {
+		return 0, err
+	}
+	changed += written
+	n, err := diffPlanningEdges(ctx, tx, org, repo, g.ID, *f)
+	return changed + n, err
+}
+
+type planningEdge struct {
+	src, dst   uuid.UUID
+	kind, prov string
+	conf       int16
+}
+
+// diffPlanningEdges brings the planning file's edges to f's: it deletes
+// those that went, updates those whose confidence or provenance changed,
+// and inserts those that came. An edge to a key the graph lacks is
+// dropped, as an ingest drops it.
+func diffPlanningEdges(ctx context.Context, tx postgres.Tx, org, repo, graph uuid.UUID, f File) (int64, error) {
+	q := tx.Q
+	want := map[string]bool{}
+	for _, e := range f.Edges {
+		want[e.Src], want[e.Dst] = true, true
+	}
+	ids := map[string]uuid.UUID{}
+	keys := make([]string, 0, len(want))
+	for k := range want {
+		keys = append(keys, k)
+	}
+	for len(keys) > 0 {
+		n := min(len(keys), batchSize)
+		rows, err := q.CodeNodeIDsByKey(ctx, db.CodeNodeIDsByKeyParams{GraphID: graph, Keys: keys[:n]})
+		if err != nil {
+			return 0, access.MapDBError(err)
+		}
+		for _, r := range rows {
+			ids[r.Key] = r.ID
+		}
+		keys = keys[n:]
+	}
+	type ident struct {
+		src, dst uuid.UUID
+		kind     string
+	}
+	desired := map[ident]planningEdge{}
+	for _, e := range f.Edges {
+		src, ok1 := ids[e.Src]
+		dst, ok2 := ids[e.Dst]
+		if !ok1 || !ok2 {
+			continue
+		}
+		desired[ident{src, dst, e.Kind}] = planningEdge{src, dst, e.Kind, e.Provenance, int16(e.Confidence)}
+	}
+	rows, err := tx.Query(ctx, `SELECT id, src, dst, kind, provenance, confidence FROM code_edges
+		WHERE graph_id = $1 AND origin_path = $2`, graph, PlanningPath)
+	if err != nil {
+		return 0, err
+	}
+	var gone []uuid.UUID
+	var upd []uuid.UUID
+	var updProv []string
+	var updConf []int16
+	for rows.Next() {
+		var id uuid.UUID
+		var e planningEdge
+		if err := rows.Scan(&id, &e.src, &e.dst, &e.kind, &e.prov, &e.conf); err != nil {
+			rows.Close()
+			return 0, err
+		}
+		k := ident{e.src, e.dst, e.kind}
+		d, ok := desired[k]
+		switch {
+		case !ok:
+			gone = append(gone, id)
+		case d.prov != e.prov || d.conf != e.conf:
+			upd, updProv, updConf = append(upd, id), append(updProv, d.prov), append(updConf, d.conf)
+			delete(desired, k)
+		default:
+			delete(desired, k)
+		}
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return 0, err
+	}
+	var changed int64
+	if len(gone) > 0 {
+		tag, err := tx.Exec(ctx, `DELETE FROM code_edges WHERE graph_id = $1 AND id = ANY($2::uuid[])`, graph, gone)
+		if err != nil {
+			return 0, err
+		}
+		changed += tag.RowsAffected()
+	}
+	if len(upd) > 0 {
+		tag, err := tx.Exec(ctx, `UPDATE code_edges e SET provenance = u.prov, confidence = u.conf
+			FROM (SELECT unnest($2::uuid[]) AS id, unnest($3::text[]) AS prov, unnest($4::smallint[]) AS conf) u
+			WHERE e.graph_id = $1 AND e.id = u.id`, graph, upd, updProv, updConf)
+		if err != nil {
+			return 0, err
+		}
+		changed += tag.RowsAffected()
+	}
+	add := make([]planningEdge, 0, len(desired))
+	for _, e := range desired {
+		add = append(add, e)
+	}
+	// In a stable order, so a rewrite's inserts are deterministic.
+	slices.SortFunc(add, func(a, b planningEdge) int {
+		if c := strings.Compare(a.src.String(), b.src.String()); c != 0 {
+			return c
+		}
+		if c := strings.Compare(a.dst.String(), b.dst.String()); c != 0 {
+			return c
+		}
+		return strings.Compare(a.kind, b.kind)
+	})
+	for len(add) > 0 {
+		n := min(len(add), batchSize)
+		b := db.InsertCodeEdgesParams{OrgID: org, RepoID: repo, GraphID: graph}
+		for _, e := range add[:n] {
+			b.Srcs, b.Dsts, b.Kinds = append(b.Srcs, e.src), append(b.Dsts, e.dst), append(b.Kinds, e.kind)
+			b.Provenances, b.Confidences = append(b.Provenances, e.prov), append(b.Confidences, e.conf)
+			b.OriginPaths, b.Lines = append(b.OriginPaths, PlanningPath), append(b.Lines, 0)
+		}
+		written, err := q.InsertCodeEdges(ctx, b)
+		if err != nil {
+			return 0, access.MapDBError(err)
+		}
+		changed += int64(len(written))
+		add = add[n:]
+	}
+	return changed, nil
 }
 
 // PlanningIssue is an issue node as the planning reads show it, to one

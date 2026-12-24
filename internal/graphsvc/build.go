@@ -113,13 +113,9 @@ func (s *Service) build(ctx context.Context, b server.GraphBuild) (server.GraphB
 		return server.GraphBuilt{}, fmt.Errorf("graph: extract: %w", err)
 	}
 	res.Files = s.fromHistory(ctx, b, opts, res.Files)
-	// The planning file is the builder's alone; on the default branch it
-	// is written with the code, placed in the declarations just extracted.
+	// The planning file is WritePlanning's alone: nothing extracted takes
+	// its place, and an ingest, full or not, leaves it be.
 	res.Files = codegraph.PlanningApart(res.Files)
-	if b.Planning != nil {
-		loc, have := filesLocator(res.Files)
-		res.Files = append(res.Files, planningFile(b.Planning, s.resolved(ctx, b.Repo.RepoKey, b.Planning), loc, have))
-	}
 	extracted := time.Now()
 	hashes := codegraph.FileHashes(res.Files)
 	full := codegraph.IngestInput{RepoID: repo, OrgID: org, Repo: b.Name, Ref: b.Branch, Commit: b.Commit,
@@ -184,14 +180,12 @@ func incremental(full codegraph.IngestInput, last, now map[string]string) codegr
 	in := full
 	in.Full, in.Files = false, nil
 	for _, f := range full.Files {
-		// The planning file is rewritten between builds, so the hash
-		// stored with the last build may not be what the graph holds.
-		if last[f.Path] != now[f.Path] || f.Path == codegraph.PlanningPath {
+		if last[f.Path] != now[f.Path] {
 			in.Files = append(in.Files, f)
 		}
 	}
 	for p := range last {
-		if _, ok := now[p]; !ok {
+		if _, ok := now[p]; !ok && p != codegraph.PlanningPath {
 			in.Removed = append(in.Removed, p)
 		}
 	}

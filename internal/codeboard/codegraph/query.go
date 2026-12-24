@@ -585,7 +585,8 @@ func (s *Service) Traverse(ctx context.Context, p access.Caller, ref GraphRef, s
 			return err
 		}
 		sg.Root = nodeView(n, true)
-		sg, err = subgraph(ctx, q, tx, g.ID, n, clamp(depth, DefaultDepth, MaxDepth), direction, kinds, clamp(limit, 50, MaxLimit))
+		sg, err = subgraph(ctx, q, tx, g.ID, n, clamp(depth, DefaultDepth, MaxDepth), direction, kinds, clamp(limit, 50, MaxLimit),
+			readsPlanning(p, ref))
 		return err
 	})
 	return g, sg, err
@@ -599,11 +600,21 @@ const traverseSQL = `
 SELECT node_id, depth, capped
 FROM cb_graph_traverse($1::uuid, $2::uuid, $3::integer, $4::text[], $5::text, $6::integer)`
 
-func subgraph(ctx context.Context, q *db.Queries, tx pgx.Tx, graph uuid.UUID, root db.CodeNode, depth int, direction string, kinds []string, limit int) (Subgraph, error) {
+// planning says the caller reads the graph's planning file; without it,
+// the traversal doesn't follow the planning file's edges, so its hidden
+// nodes take no part in the limits.
+func subgraph(ctx context.Context, q *db.Queries, tx pgx.Tx, graph uuid.UUID, root db.CodeNode, depth int, direction string, kinds []string, limit int,
+	planning bool) (Subgraph, error) {
 	sg := Subgraph{Root: nodeView(root, true)}
+	if !planning && len(kinds) > 0 {
+		kinds = slices.DeleteFunc(slices.Clone(kinds), isPlanningEdgeKind)
+		if len(kinds) == 0 {
+			kinds = []string{"-"} // nothing to follow
+		}
+	}
 	edgeTypes, none, err := presentKinds(ctx, q, graph, kinds)
 	if err == nil && !none && root.FilePath == PlanningPath {
-		edgeTypes, none, err = unprojected(ctx, tx, graph, kinds, edgeTypes)
+		edgeTypes, none, err = unprojected(ctx, q, graph, kinds, edgeTypes)
 	}
 	if err != nil || none {
 		d := 0
@@ -633,14 +644,26 @@ func subgraph(ctx context.Context, q *db.Queries, tx pgx.Tx, graph uuid.UUID, ro
 	if sg.Stale, err = graphStale(ctx, tx, graph); err != nil {
 		return sg, err
 	}
+	// The nodes the caller sees (the policies hide the rest), before the
+	// limit: a hidden node takes no place, and says nothing by its absence.
+	nodes, err := q.CodeNodesByID(ctx, order)
+	if err != nil {
+		return sg, err
+	}
+	seen := make(map[uuid.UUID]bool, len(nodes))
+	for _, n := range nodes {
+		seen[n.ID] = true
+	}
+	order = slices.DeleteFunc(order, func(id uuid.UUID) bool { return !seen[id] })
 	// Nearest first, so a limit keeps the closest nodes of either side.
 	slices.SortStableFunc(order, func(a, b uuid.UUID) int { return depths[a] - depths[b] })
 	if len(order) > limit {
 		order, sg.Capped = order[:limit], true
-	}
-	nodes, err := q.CodeNodesByID(ctx, order)
-	if err != nil {
-		return sg, err
+		kept := make(map[uuid.UUID]bool, len(order))
+		for _, id := range order {
+			kept[id] = true
+		}
+		nodes = slices.DeleteFunc(nodes, func(n db.CodeNode) bool { return !kept[n.ID] })
 	}
 	keys := map[uuid.UUID]string{}
 	for _, n := range nodes {
@@ -800,6 +823,10 @@ func (s *Service) ShortestPath(ctx context.Context, p access.Caller, ref GraphRe
 			for _, n := range nodes {
 				byID[n.ID] = n
 			}
+			// A node hidden from the caller cannot be on a path it sees.
+			if slices.ContainsFunc(ids, func(id uuid.UUID) bool { _, ok := byID[id]; return !ok }) {
+				continue
+			}
 			path = Path{Found: true, Direction: dir.name}
 			for i, id := range ids {
 				st := PathStep{Node: nodeView(byID[id], true)}
@@ -946,7 +973,7 @@ func (s *Service) Affected(ctx context.Context, p access.Caller, ref GraphRef, s
 		if n.Kind == DependencyNodeKind {
 			def = MaxDepth // through lockfile chains to the manifests and code
 		}
-		sg, err := subgraph(ctx, q, tx, g.ID, n, clamp(depth, def, MaxDepth), "in", DependencyKinds, clamp(limit, 100, MaxLimit))
+		sg, err := subgraph(ctx, q, tx, g.ID, n, clamp(depth, def, MaxDepth), "in", DependencyKinds, clamp(limit, 100, MaxLimit), false)
 		if err != nil {
 			return err
 		}
