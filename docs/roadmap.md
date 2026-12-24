@@ -23,8 +23,8 @@ What Hagane still lacks, and a proposed order for building it. It draws on three
 | 4 | First-hour gaps: repo templates, stars, Mermaid, maths and CSV, language stats, a `/metrics` endpoint, live logs | Every other forge has each of these, and each is small. Templates are half built: the API takes `template` and ignores it | M in all, S each | Missing |
 | **Next** | | | | |
 | 5 | Token policy per org, and rate limits per principal | Listed for v1. Agents make both matter sooner | M | Missing |
-| 6 | Agent tasks: issue, run, pull request, cost and budget as one resource | GitHub's cloud agent and agentic workflows, and GitLab's Duo flows, made this table stakes in 2026. Ours is the governed version | L | Missing |
-| 7 | Planning: dependencies, sub-issues, issue types, custom fields, boards | The largest daily-use gap. GitHub and GitLab both have it, and imports from them will bring the data | L | Missing |
+| 6 | Planning: dependencies, sub-issues, issue types, custom fields, boards | The largest daily-use gap. GitHub and GitLab both have it, and imports from them will bring the data. First, decided 2026-12-24 | L | Missing |
+| 7 | Agent tasks: issue, run, pull request, cost and budget as one resource | GitHub's cloud agent and agentic workflows, and GitLab's Duo flows, made this table stakes in 2026. Ours is the governed version | L | Missing |
 | 8 | Check runs with annotations; test and coverage reports | CI and agents need somewhere to report more than pass or fail. GitHub's tools post check runs | M | Missing (commit statuses only) |
 | 9 | Push rules: file size, paths, commit message pattern | GitLab and GitHub both have them. They fit the rules engine | S | Missing |
 | **Before a first enterprise customer** | | | | |
@@ -49,9 +49,9 @@ Who else has each one is in the [gap document](research/forge-gaps.md).
 | Repo templates (finish), stars, follows | S | Now (#4) |
 | Mermaid, maths, CSV and notebook rendering | S | Now (#4) |
 | Language stats, contributor and commit graphs | S | Now, stats only (#4); graphs later |
-| Issue dependencies and sub-issues | M | Next (#7) |
-| Issue types and custom fields | M | Next (#7) |
-| Project boards | M | Next (#7); agents could use them as work queues |
+| Issue dependencies and sub-issues | M | Next (#6) |
+| Issue types and custom fields | M | Next (#6) |
+| Project boards | M | Next (#6); agents could use them as work queues |
 | Pinned issues, org-wide labels, saved replies, bulk edit, issue transfer, body edit history | S each | Later |
 | Iterations, roadmaps, time tracking | M | Later |
 | Wiki | M | Later; a repo plus Markdown |
@@ -64,7 +64,7 @@ Who else has each one is in the [gap document](research/forge-gaps.md).
 | Translations | M | Later; the SPA has no i18n plumbing, though the architecture called for it from day one |
 | OAuth apps, for Woodpecker (T3) | M | When someone asks |
 | A CLI for users | M | Later; `tea` is not agreed (T4) |
-| GraphQL | L | To decide |
+| GraphQL | – | Never: REST and MCP are enough (decided 2026-12-24) |
 | Slack and chat notifications; Jira links | S each | Later |
 
 ### Pull requests and Actions
@@ -109,7 +109,7 @@ Who else has each one is in the [gap document](research/forge-gaps.md).
 | Licence compliance | M | Later |
 | A security overview across an org | M | Later |
 | Scanners of our own | L | Not planned; SARIF upload takes other tools' results |
-| Dependency-update pull requests | M | To decide; Renovate works through `/compat/gitea` |
+| Dependency-update pull requests | – | Never: Renovate, through `/compat/gitea` (decided 2026-12-24) |
 
 ### Enterprise and identity
 
@@ -136,7 +136,7 @@ Who else has each one is in the [gap document](research/forge-gaps.md).
 
 | Gap | Size | When |
 |---|---|---|
-| Agent tasks | L | Next (#6) |
+| Agent tasks | L | Next (#7) |
 | Concurrency and budget limits per agent and org | M | With agent tasks |
 | A built-in reviewer agent | M | With agent tasks; today agents review through the API and the MCP `review-branch` prompt |
 | Hiding chosen files from agents, in the API and MCP | M | Later |
@@ -170,10 +170,9 @@ Earlier closures are in the git history of this file.
 
 ## To decide
 
-1. **The first customer:** a prospect who needs a registry, planning or a particular import source changes this order.
-2. **Planning or agent tasks first** (#6 and #7)? Agent tasks set Hagane apart. Planning is what people moving from GitHub or GitLab notice is missing.
-3. **GraphQL:** build it, or keep to REST and MCP?
-4. **Dependency updates:** our own, or Renovate through `/compat/gitea`?
-5. **Workflow lockfiles:** GitHub's format, or pinning through the trusted-workflow policy?
+1. **The first customer:** a prospect who needs a registry or a particular import source changes this order.
+2. **Workflow lockfiles:** GitHub's format, or pinning through the trusted-workflow policy?
 
-Already decided: teams nest and orgs don't (2026-12-23), and LDAP stays with the IdP (inventory, 2026-12-20).
+Decided 2026-12-24: planning comes before agent tasks; the API stays REST and MCP, with no GraphQL; dependency updates are Renovate's job, through `/compat/gitea`.
+
+Decided earlier: teams nest and orgs don't (2026-12-23), and LDAP stays with the IdP (inventory, 2026-12-20).

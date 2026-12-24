@@ -244,10 +244,9 @@ Stop leading with the merge queue and stacked pull requests: they are expected n
 
 ## Open questions
 
-1. Should planning (relationships, types, fields, boards) come before agent tasks or after?
-2. GraphQL: build it, or keep to REST and MCP? GitHub's own tools call both.
-3. Dependency updates: build them, or keep pointing people at Renovate?
-4. Workflow lockfiles: copy GitHub's format, or pin actions through the trusted-workflow policy?
+1. Workflow lockfiles: copy GitHub's format, or pin actions through the trusted-workflow policy?
+
+Answered 2026-12-24: planning comes before agent tasks; REST and MCP, no GraphQL; Renovate for dependency updates.
 
 Earlier questions, and how they were answered:
 - Nested groups: teams nest, orgs don't (decided 2026-12-23). The cost is GitLab's subgroups.
