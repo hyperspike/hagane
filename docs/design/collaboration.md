@@ -1,6 +1,6 @@
 # Collaboration: references, mentions, notifications, templates, attachments, email
 
-*Design, 2026-12-23. C1 (00102, `internal/refs`, `internal/server/issue_refs.go`), C2 (00103, `internal/server/notifications.go`), C3 (00105, `internal/templates`, `internal/server/templates.go`), C4 (00106, `internal/server/attachments.go`) and C5 (00107, `internal/mail`, `internal/server/email.go`) are built. It fills the "Collaboration" row of the [gap document](../research/gitea-forgejo-gaps.md). Behaviour follows the [inventory](../research/inventory/issues.md) except where this says otherwise.*
+*Design, 2026-12-23. C1 (00102, `internal/refs`, `internal/server/issue_refs.go`), C2 (00103, `internal/server/notifications.go`), C3 (00105, `internal/templates`, `internal/server/templates.go`), C4 (00106, `internal/server/attachments.go`) and C5 (00107, `internal/mail`, `internal/server/email.go`) are built. It fills the "Collaboration" row of the [gap document](../research/forge-gaps.md). Behaviour follows the [inventory](../research/inventory/issues.md) except where this says otherwise.*
 
 ## 1. Decisions
 

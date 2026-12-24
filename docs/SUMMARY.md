@@ -31,7 +31,7 @@
 - [Forge ecosystem](research/forge-ecosystem.md)
 - [A new forge, Forgejo as template](research/forge-rewrite.md)
 - [Forgejo internals (superseded)](research/forgejo.md)
-- [Gitea and Forgejo: feature gaps](research/gitea-forgejo-gaps.md)
+- [Gitea, Forgejo, GitLab and GitHub: feature gaps](research/forge-gaps.md)
 - [Software factory](research/software-factory.md)
 - [UI security: CSRF and the SPA](research/ui-security.md)
 - [Enterprise gap analysis](research/enterprise.md)

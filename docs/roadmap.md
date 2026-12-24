@@ -1,10 +1,16 @@
-# Gaps and roadmap (2026-12-23)
+# Gaps and roadmap (2026-12-24)
 
-What Hagane still lacks, and a proposed order for building it. It covers what Gitea and Forgejo have ([gaps](research/gitea-forgejo-gaps.md)), what enterprises ask for ([gap analysis](research/enterprise.md)) and what our own designs left for later.
+What Hagane still lacks, and a proposed order for building it. It draws on three sources:
+- what Gitea, Forgejo, GitLab and GitHub have ([gaps](research/forge-gaps.md));
+- what enterprises ask for ([gap analysis](research/enterprise.md));
+- what our own designs left for later.
 
-**Method.** Each item was looked for in the spec, server, migrations and SPA of `main` at 8100ccec. "Missing" means nothing was found there. The code was read, not run. The order and sizes are proposals, not decisions.
+**Method.** Each item was looked for in the spec, migrations, server and SPA of `main` at 95a1a3ed (migrations up to 00127). "Missing" means nothing was found there. The code was read, not run. The order and sizes are proposals, not decisions.
 
-**Size** compares the items with work already done: **S** is one slice, like LFS over SSH; **M** is a few slices, like collaboration; **L** is a stage of its own, like Actions.
+**Size** compares the items with work already done:
+- **S** is one slice, like LFS over SSH;
+- **M** is a few slices, like collaboration;
+- **L** is a stage of its own, like Actions.
 
 ## In what order
 
@@ -12,87 +18,127 @@ What Hagane still lacks, and a proposed order for building it. It covers what Gi
 |---|---|---|---|---|
 | **Now** | | | | |
 | 1 | Try what only tests have covered ([below](#built-but-not-tried-for-real)) | Faults here would hit the first users, and it's cheap | S | Not started |
-| 2 | Importers M4: mapping people, whole orgs, syncing, LFS files | Nobody can move an org over without it | M | Built (00121) |
-| 3 | forge-operator driver for Hagane | Runners, the cache's settings and agents' sandboxes are set up by hand until then | M | Not found in forge-operator |
+| 2 | Importers M5: GitLab | The second source, agreed 2026-12-23. Internal notes need confidential comments (P3) | M | Started (00128, `import-gitlab`) |
+| 3 | forge-operator driver for Hagane | Until it exists, runners, the cache's settings and agents' sandboxes are set up by hand, and runners don't scale | M | Not found in forge-operator |
+| 4 | First-hour gaps: repo templates, stars, Mermaid, maths and CSV, language stats, a `/metrics` endpoint, live logs | Every other forge has each of these, and each is small. Templates are half built: the API takes `template` and ignores it | M in all, S each | Missing |
 | **Next** | | | | |
-| 4 | Importers M5: GitLab | The second source, agreed 2026-12-23. Internal notes need confidential comments (P3) | M | [Designed](design/importers.md) |
-| 5 | OCI registry R1 and R2 | Shows which agent, run and commit built an image | L | [R1](design/registry.md) built (00122): push and pull, permissions, quota, audit. R2 built (00126): pages, provenance, deletion, agents' pushes |
-| 6 | Protected environments and deployment approvals | Listed for v1. Change control for deployments, on the rules engine | M | On main (00125) |
-| 7 | Token policy per org, and rate limits per principal | Listed for v1. Agents make both matter sooner | M | Missing |
-| 8 | Agent tasks: issue, run, pull request, cost and budget as one resource | Nothing else on the list sets Hagane apart as much | L | Missing |
-| 9 | LFS direct transfers (L2) | Large files skip Hagane. Matters with size, not for a first customer | S | [Built](design/lfs.md) (00127) |
+| 5 | Token policy per org, and rate limits per principal | Listed for v1. Agents make both matter sooner | M | Missing |
+| 6 | Agent tasks: issue, run, pull request, cost and budget as one resource | GitHub's cloud agent and agentic workflows, and GitLab's Duo flows, made this table stakes in 2026. Ours is the governed version | L | Missing |
+| 7 | Planning: dependencies, sub-issues, issue types, custom fields, boards | The largest daily-use gap. GitHub and GitLab both have it, and imports from them will bring the data | L | Missing |
+| 8 | Check runs with annotations; test and coverage reports | CI and agents need somewhere to report more than pass or fail. GitHub's tools post check runs | M | Missing (commit statuses only) |
+| 9 | Push rules: file size, paths, commit message pattern | GitLab and GitHub both have them. They fit the rules engine | S | Missing |
 | **Before a first enterprise customer** | | | | |
-| 10 | Emergency override: reason, time limit, audit | Decided for v1. Without it, a stuck rule means editing the rule | S | Missing |
+| 10 | Emergency override: reason, time limit, audit | Decided for v1. Without it, a stuck rule means editing the rule | S | Missing (bypass actors only) |
 | 11 | Consistent backup and restore across Hagane, gitdb and S3 | A buyer's first question, and DORA evidence | M | Missing as one procedure |
-| 12 | Full export of an org | The way out, which DORA customers must have | M | Missing (the audit log exports) |
+| 12 | Full export of an org | The way out, which DORA customers must have | M | Missing (the audit log and code graph export) |
 | 13 | Clone and fetch auditing | Listed as a design-up-front item | M | Missing |
 | 14 | SBOM export | Dependencies and advisories are there already | S | Missing |
-| 15 | Licence, trademark search, support bundle, air-gapped install | Needed to ship at all | M | Open |
+| 15 | The rest of SAML, and SSH certificates | Encrypted assertions, IdP-initiated sign-in and single logout are what IdP admins try first | S | SP-initiated only (00120); certificates refused |
+| 16 | Licence, trademark search, support bundle, air-gapped install | Needed to ship at all | M | Open |
 | **Later, or when a customer asks** | | | | |
-| 16 | Everything else below | | | |
+| 17 | Everything else below | | | |
 
 ## All the gaps
 
+Who else has each one is in the [gap document](research/forge-gaps.md).
+
 ### Daily use
 
-| Gap | Gitea / Forgejo | Size | When |
-|---|---|---|---|
-| Issue dependencies | Both have it | S | Later |
-| Pinned issues, org-wide labels, body edit history | Both have them | S each | Later |
-| Project boards | Both have them | M | Later; agents could use them as work queues |
-| Wiki | Both have it | M | Later; a repo plus Markdown |
-| Mermaid and maths in Markdown | Both have them | S | Later |
-| Pull and push mirrors of repos | Both have them | M | Later; imports already fetch through gitdb |
-| A REST API that Gitea's tools can call | Gitea's is what they call | M | Built for Renovate, Argo CD, Flux and forgejo-release ([design](design/tool-compat.md)). Woodpecker, which needs OAuth apps, when someone asks |
-| API tokens as git passwords | Both have it | S | Built, with the above |
-| Release notifications, download counts | Counts, both | S | Later |
-| Confidential comments (P3) | Neither | S | With importers M5 |
-| Translations | Both have many | M | Later; no i18n plumbing found in the SPA, though the architecture called for it from day one |
-| Pages | Neither built in | M | Later |
+| Gap | Size | When |
+|---|---|---|
+| Repo templates (finish), stars, follows | S | Now (#4) |
+| Mermaid, maths, CSV and notebook rendering | S | Now (#4) |
+| Language stats, contributor and commit graphs | S | Now, stats only (#4); graphs later |
+| Issue dependencies and sub-issues | M | Next (#7) |
+| Issue types and custom fields | M | Next (#7) |
+| Project boards | M | Next (#7); agents could use them as work queues |
+| Pinned issues, org-wide labels, saved replies, bulk edit, issue transfer, body edit history | S each | Later |
+| Iterations, roadmaps, time tracking | M | Later |
+| Wiki | M | Later; a repo plus Markdown |
+| Pull and push mirrors | M | Later; imports already fetch through gitdb |
+| Push rules | S | Next (#9) |
+| AGit (`refs/for/`) | M | Later; needs gitdb |
+| Snippets, Pages, discussions, service desk | M each | When a customer asks |
+| Confidential comments (P3) | S | With importers M5 |
+| Release notifications, download counts | S | Later |
+| Translations | M | Later; the SPA has no i18n plumbing, though the architecture called for it from day one |
+| OAuth apps, for Woodpecker (T3) | M | When someone asks |
+| A CLI for users | M | Later; `tea` is not agreed (T4) |
+| GraphQL | L | To decide |
+| Slack and chat notifications; Jira links | S each | Later |
+
+### Pull requests and Actions
+
+| Gap | Size | When |
+|---|---|---|
+| Check runs with annotations, test and coverage reports | M | Next (#8) |
+| Named approval rules, each with its own approvers | M | Later; counts, CODEOWNERS and review tiers cover most of it |
+| Live log streaming | S | Now (#4) |
+| Pipeline graph; linting a workflow before the push | S each | Later |
+| A deployments API for outside tools | S | Later; deployments are read-only, and only jobs make them |
+| More triggers: create, delete, label, fork, checks | S | Later |
+| Workflow lockfiles | M | To decide; GitHub made them GA on 2026-10-28 |
+| Environments: wait timers, custom protection rules | S | Later (00125 has the rest) |
+| Runner autoscaling | M | With the forge-operator driver (#3) |
+| Review apps, feature flags | M | When a customer asks |
 
 ### Moving to Hagane
 
 | Gap | Size | When |
 |---|---|---|
-| M4: mapping, whole orgs, syncing, LFS | M | Built (00121) |
-| M5: GitLab | M | Next |
+| M5: GitLab | M | Now (#2) |
 | M6: Gitea and Forgejo | S | After M5 |
-| Releases and wikis in imports | S each | Later; releases now have somewhere to go (00110) |
+| Bitbucket | M | When a customer asks |
+| Releases and wikis in imports | S each | Later; wikis need the wiki first |
 
 ### Artifacts
 
 | Gap | Size | When |
 |---|---|---|
-| Registry R1: push and pull, permissions, quota, audit | M | Done (00122) |
-| Registry R2: pages, provenance, deletion, agents' pushes and promotion | M | Done (00126) |
 | Registry R3 and R4: retention, collecting while running | M | Later |
-| Signatures and attestations | M | After R2 |
+| Signed attestations | M | After R2, which is on main (00126) |
+| A dependency proxy | M | Later |
 | npm, PyPI, Maven and the rest | L | When a customer asks (decided 2026-12-23) |
-| LFS direct transfers (L2) | S | Done (00127) |
 
-### Enterprise and security
+### Security
 
 | Gap | Size | When |
 |---|---|---|
-| Protected environments and deployment approvals | M | On main (00125, 2026-12-23): required reviewers (people and teams), no self-review, deployment refs, environment secrets and variables, an environment OIDC subject; no wait timers or custom protection rules |
-| Org policy on API tokens: scopes, lifetime, approval | S | Next |
-| Rate limits per principal | S | Next |
-| Emergency override | S | Before a first customer |
-| Backup and restore, full export, clone auditing, SBOM export | M | Before a first customer |
+| SBOM export | S | Before a first customer (#14) |
+| Private vulnerability reports, repo advisories | M | Later; confidential issues cover part of it |
+| Licence compliance | M | Later |
+| A security overview across an org | M | Later |
+| Scanners of our own | L | Not planned; SARIF upload takes other tools' results |
+| Dependency-update pull requests | M | To decide; Renovate works through `/compat/gitea` |
+
+### Enterprise and identity
+
+| Gap | Size | When |
+|---|---|---|
+| Org policy on API tokens: scopes, lifetime, approval | S | Next (#5) |
+| Rate limits per principal | S | Next (#5) |
+| Emergency override | S | Before a first customer (#10) |
+| Backup and restore, full export, clone auditing | M | Before a first customer (#11–13) |
+| SAML's other parts; SSH certificates | S | Before a first customer (#15) |
 | Admin impersonation, audited | S | Later |
-| SAML | M | On main (00120, 2026-12-23): SP-initiated sign-in from the IdP's metadata; not encrypted assertions, artifacts, IdP-initiated sign-in or single logout |
+| User blocking, abuse reports | S | Later; needed for SaaS |
+| Storage quotas per org | S | Later; LFS, cache and packages have their own |
+| An admin health and stats page | S | Later |
 | Audit log as Iceberg tables | M | When a customer's SIEM pulls; streams already push |
 | Crypto-shred of a user's audit trail | S | Later |
 | Customers' own keys (AWS, GCP, Azure KMS) | M | Later; OpenBao works now |
 | FIPS builds, residency cells, usage metering | L | Later, for government, SaaS and billing |
-| Passwords with WebAuthn, for installs without an IdP | M | Later |
+| Local accounts with passkeys, for installs without an IdP | M | Later |
+| Read replicas in other regions | L | Later; gitdb replicates with a quorum |
+| LDAP | – | Never: the IdP does it |
 
 ### Agents
 
 | Gap | Size | When |
 |---|---|---|
-| Agent tasks | L | Next |
+| Agent tasks | L | Next (#6) |
 | Concurrency and budget limits per agent and org | M | With agent tasks |
+| A built-in reviewer agent | M | With agent tasks; today agents review through the API and the MCP `review-branch` prompt |
 | Hiding chosen files from agents, in the API and MCP | M | Later |
 | Allowlists of models and providers | S | Later |
 
@@ -102,27 +148,32 @@ What Hagane still lacks, and a proposed order for building it. It covers what Gi
 |---|---|
 | Reusable workflows and `lfs: true` checkouts on a real runner | Tests only |
 | The workflow run page | Tests only; not looked at in a browser |
-| LFS files on AWS S3, Garage, Ceph and other cloud stores, direct transfers included | MinIO and a directory only; a store that doesn't check uploads is found at startup |
+| LFS files on Garage, Ceph and the cloud stores, and direct S3 transfers (00127) on AWS | MinIO and a directory only |
 | The GitHub App flow and an import from a real GitHub org | A fake server only |
 | "Possible duplicates" with the real embedding model | 14 made-up issues |
 | gitdb's hardware soak, game day and benchmarks | Open, by the architecture's §2 |
 
-## Closed since 2026-12-22
+## Closed since 2026-12-23
 
 | Gap | Migration |
 |---|---|
-| `merge_group` workflows, users' API tokens, GitHub's and Gitea's webhook formats | 00089, 00097, 00098 |
-| Collaboration: references, notifications, templates, attachments, email | 00102, 00103, 00105–00107 |
-| Confidential issues | 00104 |
-| SSH keys and deploy keys | 00108 |
-| Reusable workflows, web editing, releases, more triggers, source archives | 00109, 00110, 00114 |
-| GitHub imports: git, issues, pull requests, whole orgs, people, LFS files | 00111, 00113, 00118, 00121 |
-| Git LFS, over HTTPS and SSH, and straight to S3 | 00115, 00119, 00127 |
-| Secret scanning, IP allowlists | 00116, 00117 |
-| Dependency graphs and advisories | – |
+| SAML sign-in, SP-initiated | 00120 |
+| GitHub imports: mapping people, whole orgs, syncing, LFS files (M4) | 00121 |
+| OCI registry: push and pull, permissions, quota, audit (R1) | 00122 |
+| The part of Gitea's API that Renovate, Argo CD, Flux and forgejo-release call; API tokens as git passwords | 00123 |
+| Your own settings in one place, and sessions you can sign out of | 00124 |
+| Protected environments and deployment approvals | 00125 |
+| Registry pages and API, provenance, deletion, agents' tags (R2) | 00126 |
+| LFS files straight to and from S3 (L2) | 00127 |
+
+Earlier closures are in the git history of this file.
 
 ## To decide
 
-1. **The first customer:** a prospect who needs GitLab imports or a registry changes this order.
+1. **The first customer:** a prospect who needs a registry, planning or a particular import source changes this order.
+2. **Planning or agent tasks first** (#6 and #7)? Agent tasks set Hagane apart. Planning is what people moving from GitHub or GitLab notice is missing.
+3. **GraphQL:** build it, or keep to REST and MCP?
+4. **Dependency updates:** our own, or Renovate through `/compat/gitea`?
+5. **Workflow lockfiles:** GitHub's format, or pinning through the trusted-workflow policy?
 
-Nested orgs won't be built: teams nest instead (decided 2026-12-23).
+Already decided: teams nest and orgs don't (2026-12-23), and LDAP stays with the IdP (inventory, 2026-12-20).

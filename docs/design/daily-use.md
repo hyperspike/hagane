@@ -1,6 +1,6 @@
 # Reusable workflows, web editing and releases
 
-*Design, 2026-12-23. The three gaps left in [daily use](../research/gitea-forgejo-gaps.md) once collaboration was built, each with its pages. They land in this order: D1 reusable workflows and step summaries, D2 web editing, D3 releases.*
+*Design, 2026-12-23. The three gaps left in [daily use](../research/forge-gaps.md) once collaboration was built, each with its pages. They land in this order: D1 reusable workflows and step summaries, D2 web editing, D3 releases.*
 
 ## 1. Reusable workflows (D1)
 
