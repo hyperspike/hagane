@@ -4,7 +4,7 @@ Roadmap item 5. Two parts that ship together:
 - **Token policy:** an org (and its enterprise) decides which API tokens may touch its resources: their scopes, their lifetime, and whether an owner must approve them first.
 - **Rate limits:** each principal gets a budget of requests, with separate budgets for bots and agents, exemptions, and a record of who was limited.
 
-Status: proposed. The questions at the end are open.
+Status: agreed 2026-12-24, with the answers under [Decided](#decided).
 
 ## What there is today
 
@@ -63,13 +63,14 @@ A token bucket per principal, refilled continuously:
 
 | Class | Who | Default budget |
 |---|---|---|
-| `user` | a person, through any credential | 5,000 an hour, bursts of 500 |
+| `user` | a person, through an API token (or git, LFS, the registry) | 5,000 an hour, bursts of 500 |
+| `session` | a person in the SPA, through their browser session | 10,000 an hour, bursts of 1,000 |
 | `bot` | a bot | 5,000 an hour, bursts of 500 |
 | `agent` | an agent | 1,000 an hour, bursts of 100 |
 | `anonymous` | no credential, by client address | 300 an hour, bursts of 60 |
 | `job` | an Actions job's token | exempt by default: its run is bounded already |
 
-An agent's requests count against the agent, not against its human: a runaway agent can't lock its person out.
+An agent's requests count against the agent, not against its human: a runaway agent can't lock its person out. In the same way a person's browser has a budget of its own, so a script on their token can't make the SPA unusable.
 
 Each request costs 1. Writes (`POST`, `PUT`, `PATCH`, `DELETE`) cost 5, as secondary limits do elsewhere, so a loop of writes is stopped long before a loop of reads.
 
@@ -84,9 +85,15 @@ One limiter, called right after a request's principal is known, on every path th
 
 The MCP gateway calls the API as the caller, so its requests count once, as theirs.
 
-### In memory, per process
+### Shared in Valkey
 
-Buckets live in each Hagane process, not in Postgres: a database write per request would cost more than the limit saves, and there's no other shared store. With several replicas behind a balancer, a principal gets up to its budget on each. `HAGANE_RATE_LIMIT_REPLICAS` divides the budgets by the replica count, for an even split. A shared store can come later if a customer needs exact limits.
+Buckets live in **Valkey** (`HAGANE_VALKEY_URL`), shared by every Hagane process, so a principal's budget is the same however many replicas serve it. This is also Hagane's first cache, so its client is a package of its own (`internal/cache`) that later uses can share.
+
+- **Standalone or cluster:** the client finds out which it's talking to. Several seed addresses can be given for a cluster.
+- **TLS:** `valkeys://` turns it on; `HAGANE_VALKEY_CA_FILE` trusts a private CA, and `HAGANE_VALKEY_CERT_FILE` and `_KEY_FILE` present a client certificate. The password comes from the URL or `HAGANE_VALKEY_PASSWORD_FILE`, re-read when it changes.
+- **One round trip a request:** a Lua script takes from the bucket and refills it in one step. Each bucket is one key (`hagane:rl:{class}:{id}`) that expires once it would be full again, so idle principals cost nothing.
+- **Without Valkey** (unset, as in development), each process keeps its own buckets in memory.
+- **When Valkey fails**, a request is counted in its process's own buckets instead, so limits still hold per process and nothing stops. `hagane_cache_errors_total` counts the failures, and an alert fires when they persist.
 
 ### What a client sees
 
@@ -100,16 +107,17 @@ Every API response carries GitHub's headers, which Renovate, Terraform providers
 
 ## Order of work
 
-1. The limiter, its headers, the metrics and `GET /rate_limit`, with defaults and no settings (no migration).
+1. `internal/cache` (Valkey: standalone, cluster, TLS), then the limiter on it, its headers, the metrics and `GET /rate_limit`, with defaults and no settings (no migration).
 2. Enterprise budgets and exemptions (migration).
 3. Token policy: lifetime and scopes, enforced at use and at creation (migration).
 4. Approvals and their notifications.
 
 Each lands on its own; 1 is useful alone.
 
-## Open questions
+## Decided
 
-1. **Per-process buckets.** Good enough for v1, with `HAGANE_RATE_LIMIT_REPLICAS`? The other way is one bucket per principal in Postgres, at a write per request.
-2. **The default budgets.** GitHub's 5,000 an hour for people and bots, and a fifth of that for agents?
-3. **Retroactive lifetime.** When an org sets a 30-day limit, should a 90-day token made last week stop working there at once (proposed), or only tokens made after the change?
-4. **The SPA.** Should a person's browser session spend from the same budget as their tokens (proposed), or have its own?
+Answered 2026-12-24:
+1. **Buckets are shared in Valkey**, standalone or cluster, with TLS. It's Hagane's first cache, wired in now. Without it, buckets are per process.
+2. **The default budgets** are as proposed: GitHub's 5,000 an hour for people and bots, 1,000 for agents, 300 for anonymous callers, writes costing 5, and job tokens exempt.
+3. **A lifetime limit is retroactive:** a longer-lived token stops working in the org as soon as the limit is set.
+4. **The SPA has its own budget** (`session`), apart from the person's tokens.
