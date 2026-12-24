@@ -1673,7 +1673,7 @@ type ImportStageParams struct {
 	Rows  []byte
 }
 
-// Planning: sub-issues and links, types and fields, projects (00153).
+// Planning: sub-issues and links, types and fields, projects (00157).
 func (q *Queries) ImportStage(ctx context.Context, arg ImportStageParams) (bool, error) {
 	row := q.db.QueryRow(ctx, importStage, arg.ID, arg.Lease, arg.Rows)
 	var held bool

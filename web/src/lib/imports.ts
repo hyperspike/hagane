@@ -76,3 +76,29 @@ export const expiresSoon = (at: string | undefined, now = Date.now()): boolean =
 
 /** Whether this host lets an App be registered from here (web.CSP). */
 export const canRegister = (host: string): boolean => /^https:\/\/github\.com\/?$/i.test(host.trim());
+
+const leftKinds: Record<NonNullable<ImportRepo["report"]["left_out"]>[number]["kind"], [string, string]> = {
+  sub_issue: ["sub-issue", "sub-issues"], issue_link: ["issue link", "issue links"], issue_type: ["issue type", "issue types"],
+  issue_field: ["issue field", "issue fields"], field_value: ["field value", "field values"], project: ["project", "projects"],
+  project_item: ["project item", "project items"], project_field: ["project field", "project fields"], project_view: ["project view", "project views"],
+  project_workflow: ["project workflow", "project workflows"], epic: ["epic", "epics"], board: ["board list", "board lists"],
+  iteration: ["iteration", "iterations"], weight: ["weight", "weights"], status: ["status", "statuses"], custom_field: ["custom field", "custom fields"],
+};
+
+/** What has no home here, a line each: how many of what, and why. */
+export function leftOutLines(r: ImportRepo["report"]): string[] {
+  return (r.left_out ?? []).map((l) => {
+    const [one, many] = leftKinds[l.kind] ?? [l.kind, l.kind];
+    const what = l.count > 0 ? `${l.count.toLocaleString("en")} ${l.count === 1 ? one : many}` : `Its ${many}`;
+    return `${what}: ${l.why}`;
+  });
+}
+
+/** What waits for another repository of the import, "" for nothing. */
+export function waitingText(r: ImportRepo["report"]): string {
+  const n = (r.sub_issues?.waiting ?? 0) + (r.issue_links?.waiting ?? 0);
+  if (!n) return "";
+  return n === 1
+    ? "1 sub-issue or link waits for another repository of the import, and comes when it does."
+    : `${n.toLocaleString("en")} sub-issues and links wait for other repositories of the import, and come when they do.`;
+}

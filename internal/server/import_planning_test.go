@@ -61,7 +61,7 @@ func TestImportPlanning(t *testing.T) {
 			{ID: "I4", Draft: "Write the docs", Body: "soon"},
 			{ID: "I5", Repo: "old-acme/outside", Number: 1},
 			{ID: "I6", Repo: "old-acme/hidden", Number: 1}}}
-	lone := &githubtest.Project{ID: 2, Owner: "old-acme", Number: 5, Title: "Lib only",
+	lone := &githubtest.Project{ID: 2, Owner: "zoe", User: true, Number: 5, Title: "Lib only",
 		Items: []*githubtest.Item{{ID: "J1", Repo: "old-acme/lib", Number: 1}}}
 	gh.With(func() {
 		gh.Fields = map[string][]*githubtest.Field{"old-acme": {prio, effort, notes}}
@@ -149,6 +149,10 @@ func TestImportPlanning(t *testing.T) {
 	}
 	if got := n(lr.FieldValues) + " " + n(lr.Projects) + " " + n(lr.ProjectItems); got != "2/2/0 2/2/0 2/2/0" {
 		t.Errorf("lib counts %s", got)
+	}
+	// zoe's own project came into acme, and the report says so.
+	if p := lr.PersonalProjects; p == nil || *p != 1 || kr.PersonalProjects != nil {
+		t.Errorf("personal projects %v %v", p, kr.PersonalProjects)
 	}
 	if got, want := strings.Join(left(kr), ", "), "issue_link 1, project_field 1, project_item 1, project_item 1, project_workflow 1, sub_issue 1"; got != want {
 		t.Errorf("kit left out %s, want %s", got, want)
@@ -304,4 +308,200 @@ func TestImportPlanningNoProjects(t *testing.T) {
 	if n := r.Report.Projects; n == nil || n.Source != 0 {
 		t.Errorf("projects %+v", n)
 	}
+}
+
+// TestImportPlanningConfidential: an issue the import's starter can't read
+// isn't linked, and nothing of it shows: not in the report, the project,
+// the events or a timeline. An issue made confidential here stays so
+// through its links and its project item, and a sync keeps it so.
+func TestImportPlanningConfidential(t *testing.T) {
+	h := newHarness(t)
+	alice, bob, dave := h.as(fixture.TokenAlice), h.as(fixture.TokenBob), h.as(fixture.TokenDave)
+	at := time.Date(2021, 5, 1, 12, 0, 0, 0, time.UTC)
+	super := h.srv.DB.Super
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := super.Exec(ctx, sql, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	count := func(sql string, args ...any) (n int) {
+		t.Helper()
+		if err := super.QueryRow(ctx, sql, args...).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	// dave may import, and reads the org's repos, but not their
+	// confidential issues, and not beta's private vault.
+	exec(`INSERT INTO roles (id, enterprise_id, level, name, repo_role_id) SELECT '99999999-9999-4999-8999-999999999999', $1, 'org', 'importer', r.id
+		FROM roles r WHERE r.enterprise_id IS NULL AND r.level = 'repo' AND r.name = 'read'`, fixture.EnterpriseAcme)
+	exec(`INSERT INTO role_permissions (role_id, permission) SELECT '99999999-9999-4999-8999-999999999999'::uuid, p.permission FROM role_permissions p
+		JOIN roles r ON r.id = p.role_id WHERE r.enterprise_id IS NULL AND r.level = 'org' AND r.name = 'member'
+		UNION SELECT '99999999-9999-4999-8999-999999999999'::uuid, x FROM unnest(ARRAY['org.imports.read', 'org.imports.write']) x`)
+	exec(`UPDATE org_members SET role_id = '99999999-9999-4999-8999-999999999999' WHERE org_id = $1 AND principal_id = $2`, fixture.OrgAcme, fixture.Dave)
+	exec(`INSERT INTO orgs (id, enterprise_id, login, name, gitdb_org) VALUES ('77777777-7777-4777-8777-777777777777', $1, 'beta', 'Beta', 'beta')`, fixture.EnterpriseAcme)
+	exec(`INSERT INTO repos (id, enterprise_id, org_id, name, visibility, default_branch, object_format, created_at, updated_at)
+		VALUES ('88888888-8888-4888-8888-888888888888', $1, '77777777-7777-4777-8777-777777777777', 'vault', 'private', 'main', 'sha1', now(), now())`, fixture.EnterpriseAcme)
+	exec(`INSERT INTO issues (id, repo_id, number, title, created_at, updated_at, imported_at)
+		VALUES ('aaaaaaaa-0000-4000-8000-000000000001', '88888888-8888-4888-8888-888888888888', 901, 'Secret plans', now(), now(), now())`)
+	exec(`INSERT INTO issues (id, repo_id, number, title, confidential, author_id, created_at, updated_at, imported_at)
+		VALUES ('aaaaaaaa-0000-4000-8000-000000000002', $1, 902, 'Hidden thing', true, $2, now(), now(), now())`, fixture.RepoSite, fixture.Alice)
+
+	zoe := githubtest.Account{ID: 502, Login: "zoe"}
+	issue := func(id, n int64, title string) *githubtest.Issue {
+		return &githubtest.Issue{ID: id, Number: n, Title: title, By: zoe, At: at, Updated: at}
+	}
+	k1, k2, k3 := issue(1, 1, "Top"), issue(2, 2, "Middle"), issue(3, 3, "Last")
+	k1.SubIssues = []githubtest.Ref{{Repo: "old-acme/widgets", Number: 901}, {Number: 2}}
+	k2.BlockedBy = []githubtest.Ref{{Repo: "old-acme/site", Number: 902}}
+	k3.BlockedBy = []githubtest.Ref{{Number: 2}}
+	kit := &githubtest.Repo{ID: 7, FullName: "old-acme/kit", Branches: []string{"main"}, Issues: []*githubtest.Issue{k1, k2, k3}}
+	widgets := &githubtest.Repo{ID: 8, FullName: "old-acme/widgets", Branches: []string{"main"}, Issues: []*githubtest.Issue{issue(11, 901, "Secret plans")}}
+	site := &githubtest.Repo{ID: 9, FullName: "old-acme/site", Branches: []string{"main"}, Issues: []*githubtest.Issue{issue(12, 902, "Hidden thing")}}
+	gh := h.github(kit, widgets, site)
+	board := &githubtest.Project{ID: 1, Owner: "old-acme", Number: 1, Title: "Board", Linked: []string{"old-acme/kit"},
+		Items: []*githubtest.Item{{ID: "I1", Repo: "old-acme/kit", Number: 1}, {ID: "I2", Repo: "old-acme/kit", Number: 2}, {ID: "I3", Repo: "old-acme/kit", Number: 3},
+			{ID: "I4", Repo: "old-acme/widgets", Number: 901}, {ID: "I5", Repo: "old-acme/site", Number: 902}}}
+	gh.With(func() { gh.Projects = []*githubtest.Project{board} })
+	h.srv.Git.Remotes = map[string]map[string]string{gh.URL + "/old-acme/kit.git": {"refs/heads/main": "# kit\n"}}
+	conn := h.connect(gh, "acme")
+	// old-acme/widgets came before, into beta's vault, and old-acme/site
+	// into acme's site, from the same host.
+	exec(`INSERT INTO imports (id, enterprise_id, org_id, kind, host, created_by, created_at) SELECT ('bbbbbbbb-0000-4000-8000-00000000000' || n)::uuid, $1, o, c.kind, c.host, $3, now()
+		FROM import_connections c, (VALUES (1, '77777777-7777-4777-8777-777777777777'::uuid), (2, $2::uuid)) v(n, o) WHERE c.id = $4`,
+		fixture.EnterpriseAcme, fixture.OrgAcme, fixture.Alice, conn)
+	exec(`INSERT INTO import_repos (import_id, position, source, name, visibility, state, phase, repo_id, not_before, updated_at)
+		VALUES ('bbbbbbbb-0000-4000-8000-000000000001', 0, 'old-acme/widgets', 'vault', 'private', 'finished', 'scan', '88888888-8888-4888-8888-888888888888', now(), now()),
+		       ('bbbbbbbb-0000-4000-8000-000000000002', 0, 'old-acme/site', 'site', 'public', 'finished', 'scan', $1, now(), now())`, fixture.RepoSite)
+	if d, _ := dave.GetIssueWithResponse(ctx, "beta", "vault", 901, nil); d.StatusCode() != 404 {
+		t.Fatalf("dave reads the vault: %d", d.StatusCode())
+	}
+	if d, _ := dave.GetIssueWithResponse(ctx, "acme", "site", 902, nil); d.StatusCode() != 404 {
+		t.Fatalf("dave reads the confidential issue: %d", d.StatusCode())
+	}
+
+	c, err := dave.CreateImportWithResponse(ctx, "acme", client.CreateImport{ConnectionId: conn, Repos: []client.CreateImportRepo{{Source: "old-acme/kit", Visibility: ptr(client.Public)}}})
+	want(t, "plan", c, err, 201)
+	id := c.JSON201.Id
+	h.work()
+	s, err := dave.StartImportWithResponse(ctx, "acme", id)
+	want(t, "start", s, err, 200)
+	h.work()
+	report := func() (client.ImportRepo, string) {
+		t.Helper()
+		g, err := alice.GetImportWithResponse(ctx, "acme", id)
+		want(t, "get", g, err, 200)
+		r := (*g.JSON200.Repos)[0]
+		if r.State != client.ImportRepoStateImported {
+			t.Fatalf("%s in %s: %s", r.State, r.Phase, r.Problem)
+		}
+		return r, string(g.Body)
+	}
+	r, body := report()
+	for _, secret := range []string{"Secret plans", "Hidden thing", "901", "902", "widgets", "vault", "beta", "site", "aaaaaaaa-0000-4000-8000-00000000000", "unreadable"} {
+		if strings.Contains(body, secret) {
+			t.Errorf("the import tells of %q", secret)
+		}
+	}
+	var left []string
+	for _, l := range *r.Report.LeftOut {
+		left = append(left, fmt.Sprintf("%s %d %s", l.Kind, l.Count, l.Why))
+	}
+	slices.Sort(left)
+	if want := []string{"issue_link 1 The other issue isn't here, or whoever started the import can't read it.",
+		"project_item 2 Its issue isn't here, or whoever started the import can't read it. Nothing of it is kept.",
+		"sub_issue 1 The other issue isn't here, or whoever started the import can't read it."}; !slices.Equal(left, want) {
+		t.Errorf("left out %q", left)
+	}
+	const targets = `('aaaaaaaa-0000-4000-8000-000000000001', 'aaaaaaaa-0000-4000-8000-000000000002')`
+	if n := count(`SELECT count(*) FROM issues WHERE parent_id IN ` + targets); n != 0 {
+		t.Errorf("%d under them", n)
+	}
+	if n := count(`SELECT count(*) FROM issue_links WHERE source_id IN ` + targets + ` OR target_id IN ` + targets); n != 0 {
+		t.Errorf("%d links to them", n)
+	}
+	if n := count(`SELECT count(*) FROM project_items WHERE issue_id IN ` + targets + ` OR draft_title IN ('Secret plans', 'Hidden thing')`); n != 0 {
+		t.Errorf("%d items of them", n)
+	}
+	if n := count(`SELECT count(*) FROM issue_events WHERE issue_id IN ` + targets + ` OR data::text LIKE '%aaaaaaaa-0000-4000-8000%'`); n != 0 {
+		t.Errorf("%d events of them", n)
+	}
+	if n := count(`SELECT count(*) FROM events WHERE payload::text LIKE '%Secret plans%' OR payload::text LIKE '%Hidden thing%'`); n != 0 {
+		t.Errorf("%d events tell of them", n)
+	}
+	for _, n := range []int64{1, 2} {
+		tl, err := alice.ListIssueTimelineWithResponse(ctx, "acme", "kit", n, nil)
+		want(t, "timeline", tl, err, 200)
+		if b := string(tl.Body); strings.Contains(b, "Secret") || strings.Contains(b, "Hidden") || strings.Contains(b, "aaaaaaaa-0000") {
+			t.Errorf("kit#%d's timeline tells of them: %s", n, b)
+		}
+	}
+	// What could be linked was.
+	if n := count(`SELECT count(*) FROM issues c JOIN issues p ON p.id = c.parent_id WHERE p.repo_id = c.repo_id AND p.number = 1 AND c.number = 2`); n != 1 {
+		t.Errorf("kit#2 under kit#1: %d", n)
+	}
+
+	var pid string
+	var number int64
+	hidden := func(when string) {
+		t.Helper()
+		if g, _ := bob.GetIssueWithResponse(ctx, "acme", "kit", 2, nil); g.StatusCode() != 404 {
+			t.Errorf("%s: bob reads kit#2: %d", when, g.StatusCode())
+		}
+		if g, _ := alice.GetIssueWithResponse(ctx, "acme", "kit", 2, nil); g.StatusCode() != 200 || !g.JSON200.Confidential {
+			t.Errorf("%s: kit#2 isn't confidential: %d", when, g.StatusCode())
+		}
+		sub, err := bob.ListSubIssuesWithResponse(ctx, "acme", "kit", 1)
+		want(t, "sub-issues", sub, err, 200)
+		if len(sub.JSON200.Items) != 0 {
+			t.Errorf("%s: bob sees kit#1's sub-issues %+v", when, sub.JSON200.Items)
+		}
+		by, err := bob.ListIssueBlockedByWithResponse(ctx, "acme", "kit", 3)
+		want(t, "blocked by", by, err, 200)
+		if len(by.JSON200.Items) != 0 {
+			t.Errorf("%s: bob sees what blocks kit#3 %+v", when, by.JSON200.Items)
+		}
+		if by, err := alice.ListIssueBlockedByWithResponse(ctx, "acme", "kit", 3); err != nil || len(by.JSON200.Items) != 1 {
+			t.Errorf("%s: alice doesn't see what blocks kit#3", when)
+		}
+		for _, q := range []*string{nil, ptr("is:open"), ptr("Middle")} {
+			items, err := bob.ListProjectItemsWithResponse(ctx, "acme", number, &client.ListProjectItemsParams{Q: q})
+			want(t, "items", items, err, 200)
+			var got []int64
+			for _, it := range items.JSON200.Items {
+				if it.Content != nil {
+					got = append(got, it.Content.Number)
+				}
+			}
+			if slices.Contains(got, 2) || items.JSON200.TotalCount != len(items.JSON200.Items) || strings.Contains(string(items.Body), "Middle") {
+				t.Errorf("%s: bob's items for %v: %v of %d", when, q, got, items.JSON200.TotalCount)
+			}
+		}
+		items, err := alice.ListProjectItemsWithResponse(ctx, "acme", number, nil)
+		want(t, "items", items, err, 200)
+		if items.JSON200.TotalCount != 3 {
+			t.Errorf("%s: alice sees %d items", when, items.JSON200.TotalCount)
+		}
+	}
+	// A sync, with kit#2 edited there, and the import is done: kit is
+	// read as its visibility says. (A sync makes an issue as confidential
+	// as the source has it, 00131, so it is marked here after.)
+	h.srv.Advance(time.Hour)
+	gh.With(func() { k2.Body, k2.Updated = "edited", at.Add(time.Hour) })
+	y, err := dave.SyncImportWithResponse(ctx, "acme", id)
+	want(t, "sync", y, err, 200)
+	h.work()
+	report()
+	f, err := dave.FinishImportWithResponse(ctx, "acme", id)
+	want(t, "finish", f, err, 200)
+	h.work()
+	// kit#2 is made confidential here. bob reads kit, and the
+	// project, but not it.
+	if err := super.QueryRow(ctx, `SELECT id::text, number FROM projects WHERE org_id = $1 AND title = 'Board'`, fixture.OrgAcme).Scan(&pid, &number); err != nil {
+		t.Fatal(err)
+	}
+	exec(`UPDATE issues i SET confidential = true FROM repos r WHERE r.id = i.repo_id AND r.name = 'kit' AND i.number = 2`)
+	exec(`INSERT INTO project_collaborators (project_id, principal_id, role, created_at) VALUES ($1, $2, 'read', now())`, pid, fixture.Bob)
+	hidden("once done")
 }

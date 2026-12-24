@@ -105,9 +105,9 @@ $$;
 -- The issue a reference names, as the import may link it: {repo, number,
 -- pull}, the repo "" for r's own. why is '' when it is here and the one
 -- who started the import may read it; 'waiting' when its repo is of the
--- same import and hasn't come yet; else why it can't be linked
--- (not_here, unreadable). Nothing of an issue that can't be linked is
--- given.
+-- same import and hasn't come yet; else not_here, for one that isn't
+-- here and for one the starter can't read alike. Nothing of an issue that
+-- can't be linked is given.
 CREATE FUNCTION hagane_import_find(r import_repos, ref jsonb) RETURNS TABLE (issue_id uuid, why text)
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
 DECLARE
@@ -145,7 +145,9 @@ BEGIN
   perms := CASE WHEN i.created_by IS NULL THEN '{}'::text[] ELSE hagane_effective_repo_perms(i.created_by, NULL, rid) END;
   IF NOT (CASE WHEN hit.kind = 'pull' THEN 'repo.pulls.read' ELSE 'repo.issues.read' END = ANY(perms))
      OR (hit.confidential AND NOT 'repo.issues.confidential.read' = ANY(perms)) THEN
-    RETURN QUERY SELECT NULL::uuid, 'unreadable'::text;
+    -- Said as one that isn't here: the report tells nothing of what the
+    -- import's starter can't read, not even that it is there.
+    RETURN QUERY SELECT NULL::uuid, 'not_here'::text;
     RETURN;
   END IF;
   RETURN QUERY SELECT hit.id, ''::text;

@@ -252,7 +252,7 @@ SELECT f.host::text AS host, f.source::text AS source, f.finished_at::timestampt
 -- name: ImportedNumbers :many
 SELECT n.iid::bigint AS iid, n.number::bigint AS number FROM hagane_imported_numbers(sqlc.arg(repo_id)::uuid, sqlc.arg(merge)::boolean, sqlc.arg(iids)::bigint[]) n;
 
--- Planning: sub-issues and links, types and fields, projects (00153).
+-- Planning: sub-issues and links, types and fields, projects (00157).
 
 -- name: ImportStage :one
 SELECT hagane_import_stage(sqlc.arg(id)::uuid, sqlc.arg(lease)::uuid, sqlc.arg(rows)::jsonb)::boolean AS held;

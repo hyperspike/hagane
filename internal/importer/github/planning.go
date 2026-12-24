@@ -288,7 +288,7 @@ const (
 	commonField  = `... on ProjectV2FieldCommon { id name dataType }`
 	fieldRef     = `{ ` + commonField + ` }`
 	spanFields   = `id title startDate duration`
-	projectQuery = `query($id: ID!) { node(id: $id) { ... on ProjectV2 { id number title shortDescription public closed createdAt updatedAt
+	projectQuery = `query($id: ID!) { node(id: $id) { ... on ProjectV2 { id number title shortDescription public closed createdAt updatedAt owner { __typename }
 		fields(first: 50) { totalCount nodes { __typename ` + commonField + `
 			... on ProjectV2SingleSelectField { options { id name color description } }
 			... on ProjectV2IterationField { configuration { duration startDay iterations { ` + spanFields + ` } completedIterations { ` + spanFields + ` } } } } }
@@ -323,15 +323,18 @@ type gqlSpan struct {
 }
 
 type gqlProject struct {
-	ID          string    `json:"id"`
-	Number      int64     `json:"number"`
-	Title       string    `json:"title"`
-	Description string    `json:"shortDescription"`
-	Public      bool      `json:"public"`
-	Closed      bool      `json:"closed"`
-	Created     time.Time `json:"createdAt"`
-	Updated     time.Time `json:"updatedAt"`
-	Fields      list[struct {
+	ID          string `json:"id"`
+	Number      int64  `json:"number"`
+	Title       string `json:"title"`
+	Description string `json:"shortDescription"`
+	Public      bool   `json:"public"`
+	Closed      bool   `json:"closed"`
+	Owner       struct {
+		Type string `json:"__typename"`
+	} `json:"owner"`
+	Created time.Time `json:"createdAt"`
+	Updated time.Time `json:"updatedAt"`
+	Fields  list[struct {
 		gqlFieldRef
 		Options []struct {
 			ID          string `json:"id"`
@@ -396,7 +399,7 @@ func (c *Client) Project(ctx context.Context, node string) (Project, error) {
 		return Project{}, &Error{Forge: "GitHub", Status: http.StatusNotFound, Message: "the project can't be read"}
 	}
 	p := Project{ID: g.ID, Number: g.Number, Title: g.Title, Description: g.Description, Public: g.Public, Closed: g.Closed, Created: g.Created, Updated: g.Updated,
-		LeftOut: map[string]int{}}
+		Personal: g.Owner.Type == "User", LeftOut: map[string]int{}}
 	// What a view may name: an own field by its ID, or an issue's column.
 	names := map[string]string{}
 	status := ProjectField{}

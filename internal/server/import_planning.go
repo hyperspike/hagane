@@ -20,7 +20,7 @@ import (
 // Planning (docs/design/planning.md §9, PL7): an issue's type and values,
 // its sub-issues and what blocks it, and the projects it is in. It is a
 // phase of its own, after refs, when all the repo's issues are here, and
-// 00153's functions write it. The cursor says how far it is: "" for the
+// 00157's functions write it. The cursor says how far it is: "" for the
 // owner's types and fields, "values:N", "relations:N", then "projects",
 // which starts again from the first project when it is taken over.
 
@@ -30,7 +30,7 @@ const (
 	importNoProjectAccess = "left.project.no_permission"
 )
 
-// The forms 00153 takes.
+// The forms 00157 takes.
 type (
 	importRef struct {
 		Repo   string `json:"repo"`
@@ -457,6 +457,9 @@ func (m *issueJob) project(ctx context.Context, src importForge, id string) erro
 		return err
 	}
 	counts := map[string]int{"projects.source": 1, "projects.arrived": 1}
+	if made.Made && p.Personal {
+		counts["projects.personal"] = 1
+	}
 	if made.Made {
 		for k, n := range made.LeftOut {
 			counts["left."+k] += n
@@ -521,35 +524,32 @@ func (m *issueJob) project(ctx context.Context, src importForge, id string) erro
 
 // leftOut says, a sentence each, why some of a kind have no home here.
 var leftOut = map[string]string{
-	"sub_issue.other_owner":   "The other issue is another owner's here, and sub-issues stay within one owner.",
-	"sub_issue.limit":         "It would break a limit: 100 sub-issues to a parent, 8 levels, and no cycle.",
-	"sub_issue.not_here":      "The other issue isn't here: its repo wasn't brought, or it is gone.",
-	"sub_issue.unreadable":    "Whoever started the import can't read the other issue here.",
-	"issue_link.other_owner":  "The other issue is another owner's here, and links stay within one owner.",
-	"issue_link.limit":        "It would break a limit: 50 links of a kind, and no cycle.",
-	"issue_link.not_here":     "The other issue isn't here: its repo wasn't brought, or it is gone.",
-	"issue_link.unreadable":   "Whoever started the import can't read the other issue here.",
-	"issue_type.room":         "The owner has 25 types already.",
-	"issue_field.room":        "The owner has 25 fields already.",
-	"issue_field.kind":        "The owner has a field of that name of another kind, or the source says two kinds.",
-	"issue_field.options":     "A select field has 50 options at most.",
-	"field_value.unnamed":     "The source didn't say which field it is of.",
-	"field_value.no_field":    "Its field didn't come.",
-	"field_value.kind":        "It isn't a value its field here takes.",
-	"field_value.option":      "Its option didn't come.",
-	"project.no_permission":   "The connection may not read projects. A GitHub App needs the organization projects permission (read).",
-	"project_item.hidden":     "The source wouldn't say what it is. Nothing of it is kept.",
-	"project_item.not_here":   "Its repo wasn't brought, or it is gone. Nothing of it is kept.",
-	"project_item.unreadable": "Whoever started the import can't read it here. Nothing of it is kept.",
-	"project_item.room":       "A project has at most 50,000 items.",
-	"project_field.no_kind":   "Hagane has no field of that kind (tracks, tracked by), or it has no iterations.",
-	"project_field.many":      "Only a project's first 50 fields are read.",
-	"project_field.room":      "A project has at most 50 fields.",
-	"project_field.taken":     "Another of its fields has the name, or the issue has a column of that name.",
-	"project_view.layout":     "Hagane has no view of that layout.",
-	"project_view.many":       "Only a project's first 50 views are read.",
-	"project_view.room":       "A project has at most 50 views.",
-	"project_workflow.none":   "Hagane has no such workflow, or the source doesn't give its filter (auto-add, auto-archive).",
+	"sub_issue.other_owner":  "The other issue is another owner's here, and sub-issues stay within one owner.",
+	"sub_issue.limit":        "It would break a limit: 100 sub-issues to a parent, 8 levels, and no cycle.",
+	"sub_issue.not_here":     "The other issue isn't here, or whoever started the import can't read it.",
+	"issue_link.other_owner": "The other issue is another owner's here, and links stay within one owner.",
+	"issue_link.limit":       "It would break a limit: 50 links of a kind, and no cycle.",
+	"issue_link.not_here":    "The other issue isn't here, or whoever started the import can't read it.",
+	"issue_type.room":        "The owner has 25 types already.",
+	"issue_field.room":       "The owner has 25 fields already.",
+	"issue_field.kind":       "The owner has a field of that name of another kind, or the source says two kinds.",
+	"issue_field.options":    "A select field has 50 options at most.",
+	"field_value.unnamed":    "The source didn't say which field it is of.",
+	"field_value.no_field":   "Its field didn't come.",
+	"field_value.kind":       "It isn't a value its field here takes.",
+	"field_value.option":     "Its option didn't come.",
+	"project.no_permission":  "The connection may not read projects. A GitHub App needs the organization projects permission (read).",
+	"project_item.hidden":    "The source wouldn't say what it is. Nothing of it is kept.",
+	"project_item.not_here":  "Its issue isn't here, or whoever started the import can't read it. Nothing of it is kept.",
+	"project_item.room":      "A project has at most 50,000 items.",
+	"project_field.no_kind":  "Hagane has no field of that kind (tracks, tracked by), or it has no iterations.",
+	"project_field.many":     "Only a project's first 50 fields are read.",
+	"project_field.room":     "A project has at most 50 fields.",
+	"project_field.taken":    "Another of its fields has the name, or the issue has a column of that name.",
+	"project_view.layout":    "Hagane has no view of that layout.",
+	"project_view.many":      "Only a project's first 50 views are read.",
+	"project_view.room":      "A project has at most 50 views.",
+	"project_workflow.none":  "Hagane has no such workflow, or the source doesn't give its filter (auto-add, auto-archive).",
 }
 
 // planningReport is the report of the planning phase, from its tally.
@@ -591,6 +591,9 @@ func planningReport(b []byte) (api.ImportReport, error) {
 	r := api.ImportReport{SubIssues: count("sub_issues"), IssueLinks: count("issue_links"), IssueTypes: count("issue_types"),
 		IssueFields: count("issue_fields"), FieldValues: count("field_values"), Projects: count("projects"), ProjectItems: count("project_items"),
 		LeftOut: []api.ImportLeftOut{}}
+	if n := sum["projects.personal"]; n > 0 {
+		r.PersonalProjects = &n
+	}
 	for k, n := range sum {
 		what, ok := strings.CutPrefix(k, "left.")
 		if !ok || (n <= 0 && !(k == importNoProjectAccess && zero[k])) {

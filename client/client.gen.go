@@ -8527,6 +8527,9 @@ type ImportReport struct {
 	LineComments *ImportCount `json:"line_comments,omitempty"`
 	Milestones   *ImportCount `json:"milestones,omitempty"`
 
+	// PersonalProjects How many of the projects were a user's there, not an org's. They come into the import's org, private, like the rest: who that user is here can't be told.
+	PersonalProjects *int `json:"personal_projects,omitempty"`
+
 	// ProjectItems Its own issues and pull requests in those projects; and, for the repo that made a project, its drafts and the items of repos outside the import.
 	ProjectItems *ImportCount `json:"project_items,omitempty"`
 

@@ -32243,6 +32243,10 @@ components:
             - $ref: '#/components/schemas/ImportCount'
           x-go-type-skip-optional-pointer: false
           description: Its own issues and pull requests in those projects; and, for the repo that made a project, its drafts and the items of repos outside the import.
+        personal_projects:
+          type: integer
+          x-go-type-skip-optional-pointer: false
+          description: 'How many of the projects were a user''s there, not an org''s. They come into the import''s org, private, like the rest: who that user is here can''t be told.'
         left_out:
           type: array
           items:

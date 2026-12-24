@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { asksLfs, blockers, broughtText, canRegister, expiresSoon, repoText, sizeText } from "./imports.ts";
+import { asksLfs, blockers, broughtText, canRegister, expiresSoon, leftOutLines, repoText, sizeText, waitingText } from "./imports.ts";
 
 test("what keeps an import from starting", () => {
   const lfs = { source: "old/a", state: "planned" as const, plan: [{ level: "warning" as const, code: "lfs_off", message: "LFS" }] };
@@ -42,4 +42,12 @@ test("what came over leaves out what there was none of", () => {
   assert.equal(broughtText({ issues: { source: 1200, arrived: 1200 }, comments: { source: 1, arrived: 1 }, labels: { source: 0, arrived: 0 } }), "1,200 issues, 1 comment");
   assert.equal(broughtText({ pulls: { source: 1, arrived: 1 }, reviews: { source: 2, arrived: 2 }, line_comments: { source: 1, arrived: 1 } }), "1 pull request, 2 reviews, 1 line comment");
   assert.equal(broughtText({}), "");
+});
+
+test("leftOutLines and waitingText", () => {
+  assert.deepEqual(leftOutLines({ left_out: [{ kind: "sub_issue", count: 2, why: "Not here." }, { kind: "project", count: 0, why: "No permission." }] }),
+    ["2 sub-issues: Not here.", "Its projects: No permission."]);
+  assert.deepEqual(leftOutLines({}), []);
+  assert.equal(waitingText({ sub_issues: { source: 3, arrived: 1, waiting: 1 } }), "1 sub-issue or link waits for another repository of the import, and comes when it does.");
+  assert.equal(waitingText({}), "");
 });

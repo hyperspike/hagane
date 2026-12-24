@@ -11,7 +11,7 @@ import Icon from "@/components/Icon.vue";
 import Loading from "@/components/Loading.vue";
 import RelTime from "@/components/RelTime.vue";
 import { plural } from "@/lib/format";
-import { asksLfs, blockers, broughtText, cantStart, repoText, stateText, working, type Import } from "@/lib/imports";
+import { asksLfs, blockers, broughtText, cantStart, leftOutLines, repoText, stateText, waitingText, working, type Import } from "@/lib/imports";
 import { param, repoLink } from "@/lib/links";
 import { call, useLoad } from "@/lib/load";
 import { failure } from "@/lib/mutate";
@@ -182,6 +182,16 @@ const noteClass = { error: "text-danger", warning: "text-attention", info: "seco
             <p v-if="r.report.pull_heads?.missing.length" class="small text-attention">
               The commits of {{ plural(r.report.pull_heads.source - r.report.pull_heads.arrived, "open pull request") }} aren't here ({{ r.report.pull_heads.missing.map((n) => `#${n}`).join(", ") }}).<template v-if="r.state === 'imported'"> Sync to try for them again.</template>
             </p>
+            <p v-if="waitingText(r.report)" class="small secondary">{{ waitingText(r.report) }}</p>
+            <p v-if="r.report.personal_projects" class="small secondary">
+              {{ plural(r.report.personal_projects, "project") }} {{ r.report.personal_projects === 1 ? "was a person's" : "were people's" }} there, not an org's. {{ r.report.personal_projects === 1 ? "It is" : "They are" }} in this org now, private, like the rest.
+            </p>
+            <details v-if="leftOutLines(r.report).length" class="small">
+              <summary class="text-attention">Some planning has no home here</summary>
+              <ul class="notes">
+                <li v-for="l in leftOutLines(r.report)" :key="l">{{ l }}</li>
+              </ul>
+            </details>
           </template>
         </li>
       </ul>

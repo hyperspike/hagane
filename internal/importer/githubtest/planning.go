@@ -55,6 +55,7 @@ type Project struct {
 	Title     string
 	Public    bool
 	Closed    bool
+	User      bool     // a user's, not an org's
 	Linked    []string // the repos it is linked to
 	Fields    []*ProjectField
 	Views     []*ProjectView
@@ -317,7 +318,7 @@ func (s *Server) projects(bearer, query string, ids []string, id, after, owner, 
 			flows = append(flows, map[string]any{"number": f.Number, "name": f.Name, "enabled": f.Enabled})
 		}
 		return map[string]any{"node": map[string]any{"id": p.Node(), "number": p.Number, "title": p.Title, "shortDescription": "About " + p.Title,
-			"public": p.Public, "closed": p.Closed, "createdAt": at, "updatedAt": at,
+			"public": p.Public, "closed": p.Closed, "createdAt": at, "updatedAt": at, "owner": map[string]any{"__typename": ownerType(p.User)},
 			"fields":    map[string]any{"totalCount": len(fields), "nodes": fields},
 			"views":     map[string]any{"totalCount": len(views), "nodes": views},
 			"workflows": map[string]any{"totalCount": len(flows), "nodes": flows}}}, nil, true
@@ -387,4 +388,11 @@ func firstOf(fs []*ProjectField, typ string) string {
 		return ""
 	}
 	return fs[i].ID
+}
+
+func ownerType(user bool) string {
+	if user {
+		return "User"
+	}
+	return "Organization"
 }

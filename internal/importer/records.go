@@ -225,11 +225,14 @@ type Project struct {
 	Description string
 	Public      bool
 	Closed      bool
-	Created     time.Time
-	Updated     time.Time
-	Fields      []ProjectField
-	Views       []ProjectView
-	Workflows   []Workflow
+	// Personal is a user's project there, not an org's. It comes into the
+	// import's org all the same: who that user is here can't be told.
+	Personal  bool
+	Created   time.Time
+	Updated   time.Time
+	Fields    []ProjectField
+	Views     []ProjectView
+	Workflows []Workflow
 	// LeftOut counts, by what they are, those of its fields, views and
 	// workflows that have no home here.
 	LeftOut map[string]int

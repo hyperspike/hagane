@@ -15901,6 +15901,8 @@ export interface components {
             projects?: components["schemas"]["ImportCount"];
             /** @description Its own issues and pull requests in those projects; and, for the repo that made a project, its drafts and the items of repos outside the import. */
             project_items?: components["schemas"]["ImportCount"];
+            /** @description How many of the projects were a user's there, not an org's. They come into the import's org, private, like the rest: who that user is here can't be told. */
+            personal_projects?: number;
             /** @description What has no home here, by kind and reason. */
             left_out?: components["schemas"]["ImportLeftOut"][];
         };
