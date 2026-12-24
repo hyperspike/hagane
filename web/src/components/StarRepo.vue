@@ -71,8 +71,7 @@ async function toggle() {
   gap: var(--space-1);
 }
 
-.star-fill,
 [aria-pressed="true"] :deep(svg) {
-  color: var(--color-attention-fg, #9a6700);
+  color: var(--color-attention-text);
 }
 </style>

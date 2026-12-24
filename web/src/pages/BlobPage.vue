@@ -22,6 +22,8 @@ import { useRepo } from "@/lib/repo";
 import { linesOf } from "@/lib/text";
 import { isMarkdown } from "@/lib/markdown";
 import RenderedFile from "@/components/RenderedFile.vue";
+import CsvTable from "@/components/CsvTable.vue";
+import { separatorOf } from "@/lib/csv";
 
 const route = useRoute();
 const { ref: repoRef, repo } = useRepo();
@@ -33,8 +35,10 @@ const blob = useLoad(
   () => call(api.GET("/repos/{owner}/{repo}/blob", { params: { path: repoRef.value, query: { ref: gitRef.value, path: path.value, highlight: true } } })),
 );
 const lines = computed(() => (blob.data && !blob.data.file.binary && blob.data.file.encoding === "utf-8" ? linesOf(blob.data.file.content) : []));
-// Markdown shows rendered unless ?display=source asks for the text.
-const renderable = computed(() => !!showable.value && isMarkdown(path.value) && !blob.data!.file.truncated);
+// Markdown shows rendered, and CSV and TSV as a table, unless
+// ?display=source asks for the text.
+const separator = computed(() => separatorOf(path.value));
+const renderable = computed(() => !!showable.value && (isMarkdown(path.value) || !!separator.value) && !blob.data!.file.truncated);
 const preview = computed(() => renderable.value && route.query.display !== "source");
 // Symbols, from the branch's code graph: offered when the ref is a branch
 // that has one. Whether the panel is open is remembered across files.
@@ -102,6 +106,7 @@ const editable = computed(() => mayEdit(repo.data, gitRef.value));
           <p v-else-if="blob.data.file.binary" class="box-empty">Binary file not shown. <a :href="rawHref" download>Download it</a>.</p>
           <p v-else-if="blob.data.file.encoding !== 'utf-8'" class="box-empty">This file isn't UTF-8 text, so it isn't shown.</p>
           <p v-else-if="lines.length === 0" class="box-empty">This file is empty.</p>
+          <CsvTable v-else-if="preview && separator" :text="blob.data.file.content" :separator="separator" />
           <RenderedFile v-else-if="preview" :repo="repoRef" :git-ref="gitRef" :path="path" :text="blob.data.file.content" class="rendered" />
           <template v-else>
             <CodeView :lines="lines" :tokens="blob.data.highlight" />
