@@ -127,6 +127,9 @@ func Start(ctx context.Context) (_ *Server, err error) {
 		return nil, err
 	}
 	err = store.SyncBuiltinRoles(ctx, tpool, specmeta.Roles)
+	if err == nil {
+		err = store.SyncScopes(ctx, tpool, specmeta.Scopes)
+	}
 	tpool.Close()
 	if err != nil {
 		return nil, err

@@ -648,6 +648,9 @@ func (s *Server) mintToken(ctx context.Context, h home, kind, login string, body
 	if err != nil {
 		return api.NewWorkloadToken{}, err
 	}
+	if err := meetsTokenPolicy(ctx, h, kind, life, perms); err != nil {
+		return api.NewWorkloadToken{}, err
+	}
 	secret, err := newTokenSecret(kind)
 	if err != nil {
 		return api.NewWorkloadToken{}, err

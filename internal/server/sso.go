@@ -462,6 +462,9 @@ func ssoRequired(slug string) *Problem {
 	if slug == "!ip" {
 		return problem(http.StatusForbidden, "ip_not_allowed", "Your address isn't on this organization's IP allowlist.")
 	}
+	if why, ok := strings.CutPrefix(slug, "!token:"); ok {
+		return tokenPolicyRefused(why)
+	}
 	p := problem(http.StatusForbidden, "sso_required",
 		"This org requires signing in with "+slug+": /login/"+slug+" (or, for a token, an identity there).")
 	p.SignIn = "/login/" + slug

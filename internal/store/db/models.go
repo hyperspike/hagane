@@ -331,6 +331,9 @@ type Enterprise struct {
 	IpAllowlist          bool
 	RateLimits           []byte
 	SignalsRetentionDays int32
+	TokenMaxLifetimeDays *int32
+	TokenAllowedScopes   []string
+	TokenPolicyWorkloads bool
 }
 
 type EnterpriseMember struct {
@@ -913,19 +916,22 @@ type NotificationCursor struct {
 }
 
 type Org struct {
-	ID                  uuid.UUID
-	EnterpriseID        uuid.UUID
-	Login               string
-	Name                string
-	CreatedAt           time.Time
-	DeletedAt           *time.Time
-	GitdbOrg            string
-	PurgedAt            *time.Time
-	SsoProviderID       *uuid.UUID
-	ActionsPolicyRepo   *uuid.UUID
-	PersonalPrincipalID *uuid.UUID
-	EmailContent        string
-	IpAllowlist         bool
+	ID                   uuid.UUID
+	EnterpriseID         uuid.UUID
+	Login                string
+	Name                 string
+	CreatedAt            time.Time
+	DeletedAt            *time.Time
+	GitdbOrg             string
+	PurgedAt             *time.Time
+	SsoProviderID        *uuid.UUID
+	ActionsPolicyRepo    *uuid.UUID
+	PersonalPrincipalID  *uuid.UUID
+	EmailContent         string
+	IpAllowlist          bool
+	TokenMaxLifetimeDays *int32
+	TokenAllowedScopes   []string
+	TokenPolicyWorkloads bool
 }
 
 type OrgMember struct {
@@ -1432,6 +1438,11 @@ type TeamRepoGrant struct {
 	TeamID uuid.UUID
 	RepoID uuid.UUID
 	RoleID uuid.UUID
+}
+
+type TokenScope struct {
+	Name        string
+	Permissions []string
 }
 
 type UserSshKey struct {

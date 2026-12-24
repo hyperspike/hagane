@@ -53,7 +53,16 @@ Agents' tokens need no approval: an agent is the org's, made by someone who may 
 
 ### Migration and API
 
-One migration: the four columns on `orgs` and `enterprises` (as 00117 did), `token_approvals`, `hagane_token_policy_ok`, and the redefined `hagane_sso_satisfied`. New operations: get and set the policy at both layers, and list, approve and deny approvals. About 8.
+Lifetime and scopes (00145, built): three columns on `orgs` and `enterprises` (`token_max_lifetime_days`, `token_allowed_scopes`, `token_policy_workloads`), `token_scopes` (the spec's scopes, synced at startup like the built-in roles, so SQL can expand a policy's), `hagane_token_policy_unmet`, and the redefined `hagane_sso_satisfied`, `hagane_sso_unmet` and `hagane_authorize_enterprise`. Four operations: `GET` and `PUT /orgs/{org}/token-policy` and `/enterprises/{enterprise}/token-policy` (`org.tokenpolicy.read` and `.write`, owners'; the same at the enterprise; scopes `org:security` and `enterprise:sso`). Members aren't given read: someone who may only grant what they hold would then be unable to make anyone a member with a custom role that lacks it.
+
+As built:
+- A token passes a lifetime limit when it was made to expire within that many days of its creation; one that never expires never passes. It passes a scope limit when its permissions all come from the allowed scopes; a full-access token never passes.
+- A refused token reaches what anyone could (a public repo), and is told why when it holds more: 403 `token_policy`, saying lifetime or scopes. The enterprise's own operations, with a token its policy refuses, are only what every member holds, as from outside its IP allowlist.
+- At creation, a bot's or agent's token is checked against its org's and enterprise's policies, an enterprise bot's against the enterprise's, and a person's against their enterprise's (an org's binds it only at use, since a person's token isn't one org's). A token that couldn't meet them is a 400 `token_policy`.
+- **Git tokens.** A git token from `createGitToken` reaches any repo its person can, and gitdb asks Hagane about the person, not the credential that asked for it. So a token that any org of the enterprise refuses gets no git token at all (403 `token_policy`, naming the orgs). Git over HTTPS with the API token itself as the password (00123) is checked like any other use. Sessions are exempt here too.
+- Users' own repos belong to no org, and no policy reaches them.
+
+Approvals (`token_approvals`, and listing, approving and denying them) come next, with their own migration and about four more operations.
 
 ## 2. Rate limits
 
@@ -109,7 +118,7 @@ Every API response carries GitHub's headers, which Renovate, Terraform providers
 
 1. `internal/cache` (Valkey: standalone, cluster, TLS), then the limiter on it, its headers, the metrics and `GET /rate_limit`, with defaults and no settings (no migration). Built.
 2. Enterprise budgets and exemptions, and the `rate_limit.exceeded` audit record (00137). Built.
-3. Token policy: lifetime and scopes, enforced at use and at creation (migration).
+3. Token policy: lifetime and scopes, enforced at use and at creation (00145). Built.
 4. Approvals and their notifications.
 
 Each lands on its own; 1 is useful alone.

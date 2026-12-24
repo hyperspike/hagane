@@ -274,3 +274,42 @@ SetRateLimits:
       description: Logins of the enterprise's users, bots and agents.
       maxItems: 1000
       items: {type: string}
+TokenPolicyLayer:
+  type: object
+  description: One layer's limits on API tokens.
+  required: [max_lifetime_days, restrict_scopes, allowed_scopes, bots_and_agents]
+  properties:
+    max_lifetime_days:
+      type: integer
+      minimum: 0
+      maximum: 366
+      description: The most days a token may have been made to live; 0 for no limit beyond Hagane's own. A token without an expiry breaks any limit.
+    restrict_scopes:
+      type: boolean
+      description: Whether only `allowed_scopes` may be carried. A token without scopes (full access) breaks it.
+    allowed_scopes:
+      type: array
+      items: {type: string}
+      description: The scopes a token may carry, when they're restricted.
+    bots_and_agents:
+      type: boolean
+      description: Whether bots' and agents' tokens are held to it too, not only people's.
+TokenPolicy:
+  description: An org's or enterprise's token policy.
+  allOf:
+    - $ref: '#/TokenPolicyLayer'
+    - type: object
+      properties:
+        enterprise:
+          description: For an org, its enterprise's policy, which holds too; the stricter wins.
+          allOf: [{$ref: '#/TokenPolicyLayer'}]
+SetTokenPolicy:
+  type: object
+  description: A token policy; a field left out is no limit.
+  properties:
+    max_lifetime_days: {type: integer, minimum: 0, maximum: 366, description: 0 for no limit.}
+    restrict_scopes: {type: boolean}
+    allowed_scopes:
+      type: array
+      items: {type: string}
+    bots_and_agents: {type: boolean, description: "Whether bots' and agents' tokens are held to it too; left out, only people's are."}

@@ -218,6 +218,12 @@ permissions:
   org.ipallowlist.read:
     resource: org
     description: See the org's IP allowlist.
+  org.tokenpolicy.read:
+    resource: org
+    description: See which API tokens may reach the org.
+  org.tokenpolicy.write:
+    resource: org
+    description: Limit which API tokens may reach the org, by lifetime and scopes. A policy change, for every token at once.
   org.ipallowlist.write:
     resource: org
     description: Change the org's IP allowlist, and turn it on or off.
@@ -287,6 +293,12 @@ permissions:
   enterprise.ipallowlist.write:
     resource: enterprise
     description: Change the enterprise's IP allowlist, and turn it on or off.
+  enterprise.tokenpolicy.read:
+    resource: enterprise
+    description: See which API tokens may reach the enterprise's orgs.
+  enterprise.tokenpolicy.write:
+    resource: enterprise
+    description: Limit which API tokens may reach every org of the enterprise, by lifetime and scopes.
   enterprise.ratelimits.read:
     resource: enterprise
     description: See the enterprise's rate limits and who is exempt from them.
@@ -449,9 +461,10 @@ scopes:
   enterprise:bots:
     permissions: [enterprise.bots.read, enterprise.bots.write]
   enterprise:sso:
-    permissions: [enterprise.idps.read, enterprise.idps.write, enterprise.ipallowlist.read, enterprise.ipallowlist.write]
+    permissions: [enterprise.idps.read, enterprise.idps.write, enterprise.ipallowlist.read, enterprise.ipallowlist.write,
+                  enterprise.tokenpolicy.read, enterprise.tokenpolicy.write]
   org:security:
-    permissions: [org.ipallowlist.read, org.ipallowlist.write]
+    permissions: [org.ipallowlist.read, org.ipallowlist.write, org.tokenpolicy.read, org.tokenpolicy.write]
   enterprise:imports:
     permissions: [enterprise.imports.read, enterprise.imports.write]
   enterprise:limits:
@@ -538,7 +551,8 @@ roles:
                     org.rulesets.read, org.rulesets.write, org.audit.read, org.bots.write, org.agents.write, org.delete,
                     org.profile.write, org.webhooks.read, org.webhooks.write, org.runners.write, org.secrets.write,
                     org.graph.settings.read, org.graph.settings.write, org.email.write, org.imports.read, org.imports.write,
-                    org.ipallowlist.read, org.ipallowlist.write, org.issues.types.write, org.issues.fields.write]
+                    org.ipallowlist.read, org.ipallowlist.write, org.issues.types.write, org.issues.fields.write,
+                    org.tokenpolicy.read, org.tokenpolicy.write]
   team:
     # A team's maintainers, and the org's owners (org.teams.write) on every
     # team in the org.
@@ -556,4 +570,4 @@ roles:
                     enterprise.holds.write, enterprise.retention.read, enterprise.retention.write, enterprise.orgs.restore,
                     enterprise.orgs.create, enterprise.properties.write, enterprise.bots.write, enterprise.idps.read, enterprise.idps.write,
                     enterprise.imports.read, enterprise.imports.write, enterprise.ipallowlist.read, enterprise.ipallowlist.write,
-                    enterprise.ratelimits.read, enterprise.ratelimits.write]
+                    enterprise.ratelimits.read, enterprise.ratelimits.write, enterprise.tokenpolicy.read, enterprise.tokenpolicy.write]

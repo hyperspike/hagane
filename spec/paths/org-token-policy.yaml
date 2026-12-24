@@ -1,0 +1,47 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/OrgParam'
+get:
+  operationId: getOrgTokenPolicy
+  summary: Get the org's token policy
+  description: |
+    Which API tokens may reach the org: how long a token may have been
+    made to live, and which scopes it may carry (docs/design/token-policy.md). For an org, its enterprise's policy, which holds too, is beside it.
+  tags: [users]
+  x-permission: org.tokenpolicy.read
+  x-surface: both
+  x-agent: allow
+  responses:
+    '200':
+      description: The policy.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/TokenPolicy'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+put:
+  operationId: setOrgTokenPolicy
+  summary: Replace the org's token policy
+  description: |
+    Holds at once for every token, made before or after: a token that
+    doesn't meet it reaches only what anyone could, and is told why
+    (403 `token_policy`). Sessions, Actions' job tokens and SVIDs aren't
+    API tokens, and aren't held to it.
+  tags: [users]
+  x-permission: org.tokenpolicy.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: org.tokenpolicy.updated}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/SetTokenPolicy'}
+  responses:
+    '200':
+      description: The policy.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/TokenPolicy'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

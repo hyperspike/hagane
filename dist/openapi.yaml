@@ -3869,6 +3869,65 @@ paths:
           $ref: '#/components/responses/NotFoundResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /enterprises/{enterprise}/token-policy:
+    parameters:
+      - $ref: '#/components/parameters/EnterpriseParam'
+    get:
+      operationId: getEnterpriseTokenPolicy
+      summary: Get the enterprise's token policy
+      description: |
+        Which API tokens may reach every org of the enterprise: how long a token may have been
+        made to live, and which scopes it may carry (docs/design/token-policy.md).
+      tags:
+        - users
+      x-permission: enterprise.tokenpolicy.read
+      x-surface: both
+      x-agent: allow
+      responses:
+        '200':
+          description: The policy.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenPolicy'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    put:
+      operationId: setEnterpriseTokenPolicy
+      summary: Replace the enterprise's token policy
+      description: |
+        Holds at once for every token, made before or after: a token that
+        doesn't meet it reaches only what anyone could, and is told why
+        (403 `token_policy`). Sessions, Actions' job tokens and SVIDs aren't
+        API tokens, and aren't held to it.
+      tags:
+        - users
+      x-permission: enterprise.tokenpolicy.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: enterprise.tokenpolicy.updated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetTokenPolicy'
+      responses:
+        '200':
+          description: The policy.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenPolicy'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /enterprises/{enterprise}/bots:
     parameters:
       - $ref: '#/components/parameters/EnterpriseParam'
@@ -4424,6 +4483,65 @@ paths:
           $ref: '#/components/responses/NotFoundResponse'
         '409':
           $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/token-policy:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+    get:
+      operationId: getOrgTokenPolicy
+      summary: Get the org's token policy
+      description: |
+        Which API tokens may reach the org: how long a token may have been
+        made to live, and which scopes it may carry (docs/design/token-policy.md). For an org, its enterprise's policy, which holds too, is beside it.
+      tags:
+        - users
+      x-permission: org.tokenpolicy.read
+      x-surface: both
+      x-agent: allow
+      responses:
+        '200':
+          description: The policy.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenPolicy'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    put:
+      operationId: setOrgTokenPolicy
+      summary: Replace the org's token policy
+      description: |
+        Holds at once for every token, made before or after: a token that
+        doesn't meet it reaches only what anyone could, and is told why
+        (403 `token_policy`). Sessions, Actions' job tokens and SVIDs aren't
+        API tokens, and aren't held to it.
+      tags:
+        - users
+      x-permission: org.tokenpolicy.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: org.tokenpolicy.updated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetTokenPolicy'
+      responses:
+        '200':
+          description: The policy.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenPolicy'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
   /orgs/{org}/actions/policy:
@@ -22394,6 +22512,59 @@ components:
           description: The principals whose requests aren't limited.
           items:
             $ref: '#/components/schemas/RateLimitExemption'
+    TokenPolicy:
+      description: An org's or enterprise's token policy.
+      allOf:
+        - $ref: '#/components/schemas/TokenPolicyLayer'
+        - type: object
+          properties:
+            enterprise:
+              description: For an org, its enterprise's policy, which holds too; the stricter wins.
+              allOf:
+                - $ref: '#/components/schemas/TokenPolicyLayer'
+    SetTokenPolicy:
+      type: object
+      description: A token policy; a field left out is no limit.
+      properties:
+        max_lifetime_days:
+          type: integer
+          minimum: 0
+          maximum: 366
+          description: 0 for no limit.
+        restrict_scopes:
+          type: boolean
+        allowed_scopes:
+          type: array
+          items:
+            type: string
+        bots_and_agents:
+          type: boolean
+          description: Whether bots' and agents' tokens are held to it too; left out, only people's are.
+    TokenPolicyLayer:
+      type: object
+      description: One layer's limits on API tokens.
+      required:
+        - max_lifetime_days
+        - restrict_scopes
+        - allowed_scopes
+        - bots_and_agents
+      properties:
+        max_lifetime_days:
+          type: integer
+          minimum: 0
+          maximum: 366
+          description: The most days a token may have been made to live; 0 for no limit beyond Hagane's own. A token without an expiry breaks any limit.
+        restrict_scopes:
+          type: boolean
+          description: Whether only `allowed_scopes` may be carried. A token without scopes (full access) breaks it.
+        allowed_scopes:
+          type: array
+          items:
+            type: string
+          description: The scopes a token may carry, when they're restricted.
+        bots_and_agents:
+          type: boolean
+          description: Whether bots' and agents' tokens are held to it too, not only people's.
     SetRateLimits:
       type: object
       required:

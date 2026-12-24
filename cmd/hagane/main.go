@@ -375,6 +375,9 @@ func migrate(ctx context.Context) error {
 	if err := store.SyncBuiltinRoles(ctx, pool, specmeta.Roles); err != nil {
 		return err
 	}
+	if err := store.SyncScopes(ctx, pool, specmeta.Scopes); err != nil {
+		return err
+	}
 	slog.Info("migrated", "version", v, "roles", len(specmeta.Roles))
 	if err := migrateSignals(ctx); err != nil {
 		return err

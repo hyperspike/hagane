@@ -9935,6 +9935,18 @@ type SetTeamRepository struct {
 	Role string `json:"role"`
 }
 
+// SetTokenPolicy A token policy; a field left out is no limit.
+type SetTokenPolicy struct {
+	AllowedScopes *[]string `json:"allowed_scopes,omitempty"`
+
+	// BotsAndAgents Whether bots' and agents' tokens are held to it too; left out, only people's are.
+	BotsAndAgents *bool `json:"bots_and_agents,omitempty"`
+
+	// MaxLifetimeDays 0 for no limit.
+	MaxLifetimeDays *int  `json:"max_lifetime_days,omitempty"`
+	RestrictScopes  *bool `json:"restrict_scopes,omitempty"`
+}
+
 // Signal defines model for Signal.
 type Signal struct {
 	// Actor The principal's login now; empty for an anonymous caller, or one since erased.
@@ -10447,6 +10459,39 @@ type TimelineItemKind string
 type TimelinePage struct {
 	Items      []TimelineItem `json:"items"`
 	NextCursor *string        `json:"next_cursor"`
+}
+
+// TokenPolicy An org's or enterprise's token policy.
+type TokenPolicy struct {
+	// AllowedScopes The scopes a token may carry, when they're restricted.
+	AllowedScopes []string `json:"allowed_scopes"`
+
+	// BotsAndAgents Whether bots' and agents' tokens are held to it too, not only people's.
+	BotsAndAgents bool `json:"bots_and_agents"`
+
+	// Enterprise For an org, its enterprise's policy, which holds too; the stricter wins.
+	Enterprise *TokenPolicyLayer `json:"enterprise,omitempty"`
+
+	// MaxLifetimeDays The most days a token may have been made to live; 0 for no limit beyond Hagane's own. A token without an expiry breaks any limit.
+	MaxLifetimeDays int `json:"max_lifetime_days"`
+
+	// RestrictScopes Whether only `allowed_scopes` may be carried. A token without scopes (full access) breaks it.
+	RestrictScopes bool `json:"restrict_scopes"`
+}
+
+// TokenPolicyLayer One layer's limits on API tokens.
+type TokenPolicyLayer struct {
+	// AllowedScopes The scopes a token may carry, when they're restricted.
+	AllowedScopes []string `json:"allowed_scopes"`
+
+	// BotsAndAgents Whether bots' and agents' tokens are held to it too, not only people's.
+	BotsAndAgents bool `json:"bots_and_agents"`
+
+	// MaxLifetimeDays The most days a token may have been made to live; 0 for no limit beyond Hagane's own. A token without an expiry breaks any limit.
+	MaxLifetimeDays int `json:"max_lifetime_days"`
+
+	// RestrictScopes Whether only `allowed_scopes` may be carried. A token without scopes (full access) breaks it.
+	RestrictScopes bool `json:"restrict_scopes"`
 }
 
 // Topics defines model for Topics.
@@ -13404,6 +13449,9 @@ type CreateEnterpriseRulesetJSONRequestBody = CreateRuleset
 // UpdateEnterpriseRulesetJSONRequestBody defines body for UpdateEnterpriseRuleset for application/json ContentType.
 type UpdateEnterpriseRulesetJSONRequestBody = UpdateRuleset
 
+// SetEnterpriseTokenPolicyJSONRequestBody defines body for SetEnterpriseTokenPolicy for application/json ContentType.
+type SetEnterpriseTokenPolicyJSONRequestBody = SetTokenPolicy
+
 // CreateTrustDomainJSONRequestBody defines body for CreateTrustDomain for application/json ContentType.
 type CreateTrustDomainJSONRequestBody = CreateTrustDomain
 
@@ -13505,6 +13553,9 @@ type AddTeamMemberJSONRequestBody = SetTeamMember
 
 // SetTeamRepositoryJSONRequestBody defines body for SetTeamRepository for application/json ContentType.
 type SetTeamRepositoryJSONRequestBody = SetTeamRepository
+
+// SetOrgTokenPolicyJSONRequestBody defines body for SetOrgTokenPolicy for application/json ContentType.
+type SetOrgTokenPolicyJSONRequestBody = SetTokenPolicy
 
 // AcceptRepositoryTransferJSONRequestBody defines body for AcceptRepositoryTransfer for application/json ContentType.
 type AcceptRepositoryTransferJSONRequestBody = AcceptTransfer
@@ -14859,6 +14910,38 @@ type ClientInterface interface {
 	// Corresponds with GET /enterprises/{enterprise}/signals/verify (the `VerifyEnterpriseSignals` operationId).
 	VerifyEnterpriseSignals(ctx context.Context, enterprise EnterpriseParam, params *VerifyEnterpriseSignalsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetEnterpriseTokenPolicy Get the enterprise's token policy
+	//
+	// Which API tokens may reach every org of the enterprise: how long a token may have been
+	// made to live, and which scopes it may carry (docs/design/token-policy.md).
+	//
+	// Corresponds with GET /enterprises/{enterprise}/token-policy (the `GetEnterpriseTokenPolicy` operationId).
+	GetEnterpriseTokenPolicy(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetEnterpriseTokenPolicyWithBody Replace the enterprise's token policy
+	//
+	// Holds at once for every token, made before or after: a token that
+	// doesn't meet it reaches only what anyone could, and is told why
+	// (403 `token_policy`). Sessions, Actions' job tokens and SVIDs aren't
+	// API tokens, and aren't held to it.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /enterprises/{enterprise}/token-policy (the `SetEnterpriseTokenPolicy` operationId).
+	SetEnterpriseTokenPolicyWithBody(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetEnterpriseTokenPolicy Replace the enterprise's token policy
+	//
+	// Holds at once for every token, made before or after: a token that
+	// doesn't meet it reaches only what anyone could, and is told why
+	// (403 `token_policy`). Sessions, Actions' job tokens and SVIDs aren't
+	// API tokens, and aren't held to it.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /enterprises/{enterprise}/token-policy (the `SetEnterpriseTokenPolicy` operationId).
+	SetEnterpriseTokenPolicy(ctx context.Context, enterprise EnterpriseParam, body SetEnterpriseTokenPolicyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListTrustDomains List the SPIFFE trust domains the enterprise trusts
 	//
 	// Corresponds with GET /enterprises/{enterprise}/trust-domains (the `ListTrustDomains` operationId).
@@ -15975,6 +16058,38 @@ type ClientInterface interface {
 	//
 	// Corresponds with PUT /orgs/{org}/teams/{team}/repos/{repo} (the `SetTeamRepository` operationId).
 	SetTeamRepository(ctx context.Context, org OrgParam, team TeamParam, repo RepoParam, body SetTeamRepositoryJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetOrgTokenPolicy Get the org's token policy
+	//
+	// Which API tokens may reach the org: how long a token may have been
+	// made to live, and which scopes it may carry (docs/design/token-policy.md). For an org, its enterprise's policy, which holds too, is beside it.
+	//
+	// Corresponds with GET /orgs/{org}/token-policy (the `GetOrgTokenPolicy` operationId).
+	GetOrgTokenPolicy(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetOrgTokenPolicyWithBody Replace the org's token policy
+	//
+	// Holds at once for every token, made before or after: a token that
+	// doesn't meet it reaches only what anyone could, and is told why
+	// (403 `token_policy`). Sessions, Actions' job tokens and SVIDs aren't
+	// API tokens, and aren't held to it.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /orgs/{org}/token-policy (the `SetOrgTokenPolicy` operationId).
+	SetOrgTokenPolicyWithBody(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetOrgTokenPolicy Replace the org's token policy
+	//
+	// Holds at once for every token, made before or after: a token that
+	// doesn't meet it reaches only what anyone could, and is told why
+	// (403 `token_policy`). Sessions, Actions' job tokens and SVIDs aren't
+	// API tokens, and aren't held to it.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /orgs/{org}/token-policy (the `SetOrgTokenPolicy` operationId).
+	SetOrgTokenPolicy(ctx context.Context, org OrgParam, body SetOrgTokenPolicyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListOrgTransfers List the repositories offered to an org
 	//
@@ -21320,6 +21435,68 @@ func (c *Client) VerifyEnterpriseSignals(ctx context.Context, enterprise Enterpr
 	return c.Client.Do(req)
 }
 
+// GetEnterpriseTokenPolicy Get the enterprise's token policy
+//
+// Which API tokens may reach every org of the enterprise: how long a token may have been
+// made to live, and which scopes it may carry (docs/design/token-policy.md).
+//
+// Corresponds with GET /enterprises/{enterprise}/token-policy (the `GetEnterpriseTokenPolicy` operationId).
+func (c *Client) GetEnterpriseTokenPolicy(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetEnterpriseTokenPolicyRequest(c.Server, enterprise)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetEnterpriseTokenPolicyWithBody Replace the enterprise's token policy
+//
+// Holds at once for every token, made before or after: a token that
+// doesn't meet it reaches only what anyone could, and is told why
+// (403 `token_policy`). Sessions, Actions' job tokens and SVIDs aren't
+// API tokens, and aren't held to it.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /enterprises/{enterprise}/token-policy (the `SetEnterpriseTokenPolicy` operationId).
+func (c *Client) SetEnterpriseTokenPolicyWithBody(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetEnterpriseTokenPolicyRequestWithBody(c.Server, enterprise, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetEnterpriseTokenPolicy Replace the enterprise's token policy
+//
+// Holds at once for every token, made before or after: a token that
+// doesn't meet it reaches only what anyone could, and is told why
+// (403 `token_policy`). Sessions, Actions' job tokens and SVIDs aren't
+// API tokens, and aren't held to it.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /enterprises/{enterprise}/token-policy (the `SetEnterpriseTokenPolicy` operationId).
+func (c *Client) SetEnterpriseTokenPolicy(ctx context.Context, enterprise EnterpriseParam, body SetEnterpriseTokenPolicyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetEnterpriseTokenPolicyRequest(c.Server, enterprise, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // ListTrustDomains List the SPIFFE trust domains the enterprise trusts
 //
 // Corresponds with GET /enterprises/{enterprise}/trust-domains (the `ListTrustDomains` operationId).
@@ -23787,6 +23964,68 @@ func (c *Client) SetTeamRepositoryWithBody(ctx context.Context, org OrgParam, te
 // Corresponds with PUT /orgs/{org}/teams/{team}/repos/{repo} (the `SetTeamRepository` operationId).
 func (c *Client) SetTeamRepository(ctx context.Context, org OrgParam, team TeamParam, repo RepoParam, body SetTeamRepositoryJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewSetTeamRepositoryRequest(c.Server, org, team, repo, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetOrgTokenPolicy Get the org's token policy
+//
+// Which API tokens may reach the org: how long a token may have been
+// made to live, and which scopes it may carry (docs/design/token-policy.md). For an org, its enterprise's policy, which holds too, is beside it.
+//
+// Corresponds with GET /orgs/{org}/token-policy (the `GetOrgTokenPolicy` operationId).
+func (c *Client) GetOrgTokenPolicy(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetOrgTokenPolicyRequest(c.Server, org)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetOrgTokenPolicyWithBody Replace the org's token policy
+//
+// Holds at once for every token, made before or after: a token that
+// doesn't meet it reaches only what anyone could, and is told why
+// (403 `token_policy`). Sessions, Actions' job tokens and SVIDs aren't
+// API tokens, and aren't held to it.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /orgs/{org}/token-policy (the `SetOrgTokenPolicy` operationId).
+func (c *Client) SetOrgTokenPolicyWithBody(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetOrgTokenPolicyRequestWithBody(c.Server, org, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetOrgTokenPolicy Replace the org's token policy
+//
+// Holds at once for every token, made before or after: a token that
+// doesn't meet it reaches only what anyone could, and is told why
+// (403 `token_policy`). Sessions, Actions' job tokens and SVIDs aren't
+// API tokens, and aren't held to it.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /orgs/{org}/token-policy (the `SetOrgTokenPolicy` operationId).
+func (c *Client) SetOrgTokenPolicy(ctx context.Context, org OrgParam, body SetOrgTokenPolicyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetOrgTokenPolicyRequest(c.Server, org, body)
 	if err != nil {
 		return nil, err
 	}
@@ -34801,6 +35040,87 @@ func NewVerifyEnterpriseSignalsRequest(server string, enterprise EnterpriseParam
 	return req, nil
 }
 
+// NewGetEnterpriseTokenPolicyRequest constructs an http.Request for the GetEnterpriseTokenPolicy method
+func NewGetEnterpriseTokenPolicyRequest(server string, enterprise EnterpriseParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/token-policy"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewSetEnterpriseTokenPolicyRequest calls the generic SetEnterpriseTokenPolicy builder with application/json body
+func NewSetEnterpriseTokenPolicyRequest(server string, enterprise EnterpriseParam, body SetEnterpriseTokenPolicyJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewSetEnterpriseTokenPolicyRequestWithBody(server, enterprise, "application/json", bodyReader)
+}
+
+// NewSetEnterpriseTokenPolicyRequestWithBody constructs an http.Request for the SetEnterpriseTokenPolicy method, with any body, and a specified content type
+func NewSetEnterpriseTokenPolicyRequestWithBody(server string, enterprise EnterpriseParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/token-policy"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewListTrustDomainsRequest constructs an http.Request for the ListTrustDomains method
 func NewListTrustDomainsRequest(server string, enterprise EnterpriseParam) (*http.Request, error) {
 	var err error
@@ -40208,6 +40528,87 @@ func NewSetTeamRepositoryRequestWithBody(server string, org OrgParam, team TeamP
 	}
 
 	operationPath := "/orgs/" + pathParam0 + "/teams/" + pathParam1 + "/repos/" + pathParam2
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewGetOrgTokenPolicyRequest constructs an http.Request for the GetOrgTokenPolicy method
+func NewGetOrgTokenPolicyRequest(server string, org OrgParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/token-policy"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewSetOrgTokenPolicyRequest calls the generic SetOrgTokenPolicy builder with application/json body
+func NewSetOrgTokenPolicyRequest(server string, org OrgParam, body SetOrgTokenPolicyJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewSetOrgTokenPolicyRequestWithBody(server, org, "application/json", bodyReader)
+}
+
+// NewSetOrgTokenPolicyRequestWithBody constructs an http.Request for the SetOrgTokenPolicy method, with any body, and a specified content type
+func NewSetOrgTokenPolicyRequestWithBody(server string, org OrgParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/token-policy"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -61121,6 +61522,40 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /enterprises/{enterprise}/signals/verify (the `VerifyEnterpriseSignals` operationId).
 	VerifyEnterpriseSignalsWithResponse(ctx context.Context, enterprise EnterpriseParam, params *VerifyEnterpriseSignalsParams, reqEditors ...RequestEditorFn) (*VerifyEnterpriseSignalsResponse, error)
 
+	// GetEnterpriseTokenPolicyWithResponse Get the enterprise's token policy
+	//
+	// Which API tokens may reach every org of the enterprise: how long a token may have been
+	// made to live, and which scopes it may carry (docs/design/token-policy.md).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /enterprises/{enterprise}/token-policy (the `GetEnterpriseTokenPolicy` operationId).
+	GetEnterpriseTokenPolicyWithResponse(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*GetEnterpriseTokenPolicyResponse, error)
+
+	// SetEnterpriseTokenPolicyWithBodyWithResponse Replace the enterprise's token policy
+	//
+	// Holds at once for every token, made before or after: a token that
+	// doesn't meet it reaches only what anyone could, and is told why
+	// (403 `token_policy`). Sessions, Actions' job tokens and SVIDs aren't
+	// API tokens, and aren't held to it.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /enterprises/{enterprise}/token-policy (the `SetEnterpriseTokenPolicy` operationId).
+	SetEnterpriseTokenPolicyWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetEnterpriseTokenPolicyResponse, error)
+
+	// SetEnterpriseTokenPolicyWithResponse Replace the enterprise's token policy
+	//
+	// Holds at once for every token, made before or after: a token that
+	// doesn't meet it reaches only what anyone could, and is told why
+	// (403 `token_policy`). Sessions, Actions' job tokens and SVIDs aren't
+	// API tokens, and aren't held to it.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /enterprises/{enterprise}/token-policy (the `SetEnterpriseTokenPolicy` operationId).
+	SetEnterpriseTokenPolicyWithResponse(ctx context.Context, enterprise EnterpriseParam, body SetEnterpriseTokenPolicyJSONRequestBody, reqEditors ...RequestEditorFn) (*SetEnterpriseTokenPolicyResponse, error)
+
 	// ListTrustDomainsWithResponse List the SPIFFE trust domains the enterprise trusts
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -62371,6 +62806,40 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with PUT /orgs/{org}/teams/{team}/repos/{repo} (the `SetTeamRepository` operationId).
 	SetTeamRepositoryWithResponse(ctx context.Context, org OrgParam, team TeamParam, repo RepoParam, body SetTeamRepositoryJSONRequestBody, reqEditors ...RequestEditorFn) (*SetTeamRepositoryResponse, error)
+
+	// GetOrgTokenPolicyWithResponse Get the org's token policy
+	//
+	// Which API tokens may reach the org: how long a token may have been
+	// made to live, and which scopes it may carry (docs/design/token-policy.md). For an org, its enterprise's policy, which holds too, is beside it.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /orgs/{org}/token-policy (the `GetOrgTokenPolicy` operationId).
+	GetOrgTokenPolicyWithResponse(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*GetOrgTokenPolicyResponse, error)
+
+	// SetOrgTokenPolicyWithBodyWithResponse Replace the org's token policy
+	//
+	// Holds at once for every token, made before or after: a token that
+	// doesn't meet it reaches only what anyone could, and is told why
+	// (403 `token_policy`). Sessions, Actions' job tokens and SVIDs aren't
+	// API tokens, and aren't held to it.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /orgs/{org}/token-policy (the `SetOrgTokenPolicy` operationId).
+	SetOrgTokenPolicyWithBodyWithResponse(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetOrgTokenPolicyResponse, error)
+
+	// SetOrgTokenPolicyWithResponse Replace the org's token policy
+	//
+	// Holds at once for every token, made before or after: a token that
+	// doesn't meet it reaches only what anyone could, and is told why
+	// (403 `token_policy`). Sessions, Actions' job tokens and SVIDs aren't
+	// API tokens, and aren't held to it.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /orgs/{org}/token-policy (the `SetOrgTokenPolicy` operationId).
+	SetOrgTokenPolicyWithResponse(ctx context.Context, org OrgParam, body SetOrgTokenPolicyJSONRequestBody, reqEditors ...RequestEditorFn) (*SetOrgTokenPolicyResponse, error)
 
 	// ListOrgTransfersWithResponse List the repositories offered to an org
 	//
@@ -70527,6 +70996,123 @@ func (r VerifyEnterpriseSignalsResponse) ContentType() string {
 	return ""
 }
 
+type GetEnterpriseTokenPolicyResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *TokenPolicy
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetEnterpriseTokenPolicyResponse) GetJSON200() *TokenPolicy {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetEnterpriseTokenPolicyResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetEnterpriseTokenPolicyResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetEnterpriseTokenPolicyResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetEnterpriseTokenPolicyResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetEnterpriseTokenPolicyResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetEnterpriseTokenPolicyResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type SetEnterpriseTokenPolicyResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *TokenPolicy
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SetEnterpriseTokenPolicyResponse) GetJSON200() *TokenPolicy {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r SetEnterpriseTokenPolicyResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r SetEnterpriseTokenPolicyResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r SetEnterpriseTokenPolicyResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r SetEnterpriseTokenPolicyResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SetEnterpriseTokenPolicyResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SetEnterpriseTokenPolicyResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SetEnterpriseTokenPolicyResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListTrustDomainsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -76510,6 +77096,123 @@ func (r SetTeamRepositoryResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r SetTeamRepositoryResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetOrgTokenPolicyResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *TokenPolicy
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetOrgTokenPolicyResponse) GetJSON200() *TokenPolicy {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetOrgTokenPolicyResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetOrgTokenPolicyResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetOrgTokenPolicyResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetOrgTokenPolicyResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetOrgTokenPolicyResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetOrgTokenPolicyResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type SetOrgTokenPolicyResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *TokenPolicy
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SetOrgTokenPolicyResponse) GetJSON200() *TokenPolicy {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r SetOrgTokenPolicyResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r SetOrgTokenPolicyResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r SetOrgTokenPolicyResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r SetOrgTokenPolicyResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SetOrgTokenPolicyResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SetOrgTokenPolicyResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SetOrgTokenPolicyResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -96698,6 +97401,58 @@ func (c *ClientWithResponses) VerifyEnterpriseSignalsWithResponse(ctx context.Co
 	return ParseVerifyEnterpriseSignalsResponse(rsp)
 }
 
+// GetEnterpriseTokenPolicyWithResponse Get the enterprise's token policy
+//
+// Which API tokens may reach every org of the enterprise: how long a token may have been
+// made to live, and which scopes it may carry (docs/design/token-policy.md).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /enterprises/{enterprise}/token-policy (the `GetEnterpriseTokenPolicy` operationId).
+func (c *ClientWithResponses) GetEnterpriseTokenPolicyWithResponse(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*GetEnterpriseTokenPolicyResponse, error) {
+	rsp, err := c.GetEnterpriseTokenPolicy(ctx, enterprise, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetEnterpriseTokenPolicyResponse(rsp)
+}
+
+// SetEnterpriseTokenPolicyWithBodyWithResponse Replace the enterprise's token policy
+//
+// Holds at once for every token, made before or after: a token that
+// doesn't meet it reaches only what anyone could, and is told why
+// (403 `token_policy`). Sessions, Actions' job tokens and SVIDs aren't
+// API tokens, and aren't held to it.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /enterprises/{enterprise}/token-policy (the `SetEnterpriseTokenPolicy` operationId).
+func (c *ClientWithResponses) SetEnterpriseTokenPolicyWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetEnterpriseTokenPolicyResponse, error) {
+	rsp, err := c.SetEnterpriseTokenPolicyWithBody(ctx, enterprise, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetEnterpriseTokenPolicyResponse(rsp)
+}
+
+// SetEnterpriseTokenPolicyWithResponse Replace the enterprise's token policy
+//
+// Holds at once for every token, made before or after: a token that
+// doesn't meet it reaches only what anyone could, and is told why
+// (403 `token_policy`). Sessions, Actions' job tokens and SVIDs aren't
+// API tokens, and aren't held to it.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /enterprises/{enterprise}/token-policy (the `SetEnterpriseTokenPolicy` operationId).
+func (c *ClientWithResponses) SetEnterpriseTokenPolicyWithResponse(ctx context.Context, enterprise EnterpriseParam, body SetEnterpriseTokenPolicyJSONRequestBody, reqEditors ...RequestEditorFn) (*SetEnterpriseTokenPolicyResponse, error) {
+	rsp, err := c.SetEnterpriseTokenPolicy(ctx, enterprise, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetEnterpriseTokenPolicyResponse(rsp)
+}
+
 // ListTrustDomainsWithResponse List the SPIFFE trust domains the enterprise trusts
 //
 // Returns a wrapper object for the known response body format(s).
@@ -98763,6 +99518,58 @@ func (c *ClientWithResponses) SetTeamRepositoryWithResponse(ctx context.Context,
 		return nil, err
 	}
 	return ParseSetTeamRepositoryResponse(rsp)
+}
+
+// GetOrgTokenPolicyWithResponse Get the org's token policy
+//
+// Which API tokens may reach the org: how long a token may have been
+// made to live, and which scopes it may carry (docs/design/token-policy.md). For an org, its enterprise's policy, which holds too, is beside it.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /orgs/{org}/token-policy (the `GetOrgTokenPolicy` operationId).
+func (c *ClientWithResponses) GetOrgTokenPolicyWithResponse(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*GetOrgTokenPolicyResponse, error) {
+	rsp, err := c.GetOrgTokenPolicy(ctx, org, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetOrgTokenPolicyResponse(rsp)
+}
+
+// SetOrgTokenPolicyWithBodyWithResponse Replace the org's token policy
+//
+// Holds at once for every token, made before or after: a token that
+// doesn't meet it reaches only what anyone could, and is told why
+// (403 `token_policy`). Sessions, Actions' job tokens and SVIDs aren't
+// API tokens, and aren't held to it.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /orgs/{org}/token-policy (the `SetOrgTokenPolicy` operationId).
+func (c *ClientWithResponses) SetOrgTokenPolicyWithBodyWithResponse(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetOrgTokenPolicyResponse, error) {
+	rsp, err := c.SetOrgTokenPolicyWithBody(ctx, org, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetOrgTokenPolicyResponse(rsp)
+}
+
+// SetOrgTokenPolicyWithResponse Replace the org's token policy
+//
+// Holds at once for every token, made before or after: a token that
+// doesn't meet it reaches only what anyone could, and is told why
+// (403 `token_policy`). Sessions, Actions' job tokens and SVIDs aren't
+// API tokens, and aren't held to it.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /orgs/{org}/token-policy (the `SetOrgTokenPolicy` operationId).
+func (c *ClientWithResponses) SetOrgTokenPolicyWithResponse(ctx context.Context, org OrgParam, body SetOrgTokenPolicyJSONRequestBody, reqEditors ...RequestEditorFn) (*SetOrgTokenPolicyResponse, error) {
+	rsp, err := c.SetOrgTokenPolicy(ctx, org, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetOrgTokenPolicyResponse(rsp)
 }
 
 // ListOrgTransfersWithResponse List the repositories offered to an org
@@ -108194,6 +109001,93 @@ func ParseVerifyEnterpriseSignalsResponse(rsp *http.Response) (*VerifyEnterprise
 	return response, nil
 }
 
+// ParseGetEnterpriseTokenPolicyResponse parses an HTTP response from a GetEnterpriseTokenPolicyWithResponse call
+func ParseGetEnterpriseTokenPolicyResponse(rsp *http.Response) (*GetEnterpriseTokenPolicyResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetEnterpriseTokenPolicyResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest TokenPolicy
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSetEnterpriseTokenPolicyResponse parses an HTTP response from a SetEnterpriseTokenPolicyWithResponse call
+func ParseSetEnterpriseTokenPolicyResponse(rsp *http.Response) (*SetEnterpriseTokenPolicyResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SetEnterpriseTokenPolicyResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest TokenPolicy
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseListTrustDomainsResponse parses an HTTP response from a ListTrustDomainsWithResponse call
 func ParseListTrustDomainsResponse(rsp *http.Response) (*ListTrustDomainsResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -112738,6 +113632,93 @@ func ParseSetTeamRepositoryResponse(rsp *http.Response) (*SetTeamRepositoryRespo
 			return nil, err
 		}
 		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetOrgTokenPolicyResponse parses an HTTP response from a GetOrgTokenPolicyWithResponse call
+func ParseGetOrgTokenPolicyResponse(rsp *http.Response) (*GetOrgTokenPolicyResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetOrgTokenPolicyResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest TokenPolicy
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSetOrgTokenPolicyResponse parses an HTTP response from a SetOrgTokenPolicyWithResponse call
+func ParseSetOrgTokenPolicyResponse(rsp *http.Response) (*SetOrgTokenPolicyResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SetOrgTokenPolicyResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest TokenPolicy
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundResponse

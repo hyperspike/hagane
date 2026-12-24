@@ -279,6 +279,8 @@ paths:
     $ref: paths/enterprise-ip-allowlist.yaml
   /enterprises/{enterprise}/rate-limits:
     $ref: paths/enterprise-rate-limits.yaml
+  /enterprises/{enterprise}/token-policy:
+    $ref: paths/enterprise-token-policy.yaml
   /enterprises/{enterprise}/bots:
     $ref: paths/enterprise-bots.yaml
   /enterprises/{enterprise}/bots/{login}:
@@ -299,6 +301,8 @@ paths:
     $ref: paths/enterprise-ruleset.yaml
   /orgs/{org}/ip-allowlist:
     $ref: paths/org-ip-allowlist.yaml
+  /orgs/{org}/token-policy:
+    $ref: paths/org-token-policy.yaml
   /orgs/{org}/actions/policy:
     $ref: paths/org-actions-policy.yaml
   /orgs/{org}/rulesets:
@@ -1872,6 +1876,12 @@ components:
       $ref: components/users.yaml#/RateLimit
     RateLimits:
       $ref: components/users.yaml#/RateLimits
+    TokenPolicy:
+      $ref: components/users.yaml#/TokenPolicy
+    SetTokenPolicy:
+      $ref: components/users.yaml#/SetTokenPolicy
+    TokenPolicyLayer:
+      $ref: components/users.yaml#/TokenPolicyLayer
     SetRateLimits:
       $ref: components/users.yaml#/SetRateLimits
     RateBudget:

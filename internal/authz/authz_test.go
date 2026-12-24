@@ -389,6 +389,17 @@ func TestGitTokens(t *testing.T) {
 	if _, err := st.g.PushAs(t, tok, "acme/gadgets", "main", map[string]string{"a": "1\n"}); err != nil {
 		t.Errorf("push with a git token: %v", err)
 	}
+	// A token an org's policy refuses gets no git token: gitdb couldn't
+	// tell which credential asked. alice's fixture token never expires.
+	if _, err := st.db.Super.Exec(ctx, `UPDATE orgs SET token_max_lifetime_days = 7 WHERE login = 'acme'`); err != nil {
+		t.Fatal(err)
+	}
+	if body, code := gitToken(fixture.TokenAlice, client.CreateGitTokenJSONRequestBody{TtlSeconds: &ten}); code != 403 || !strings.Contains(body, "token_policy") || !strings.Contains(body, "acme") {
+		t.Fatalf("a git token for a refused token: %d %s", code, body)
+	}
+	if _, err := st.db.Super.Exec(ctx, `UPDATE orgs SET token_max_lifetime_days = NULL WHERE login = 'acme'`); err != nil {
+		t.Fatal(err)
+	}
 	// Control: a token for alice from another key (another issuer at the
 	// same URL, as far as the claims go) is refused.
 	other := pgtest.Shared(t).NewDB(t)

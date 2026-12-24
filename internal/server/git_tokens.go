@@ -39,6 +39,20 @@ func (s *Server) CreateGitToken(ctx context.Context, req api.CreateGitTokenReque
 		return nil, problem(http.StatusConflict, "not_in_gitdb", "Your account isn't in gitdb yet. Ask an administrator to sync it.")
 	}
 
+	// A git token reaches any repo its person can, and gitdb doesn't know
+	// which credential asked; so a token an org's policy refuses gets none.
+	if cred != nil {
+		orgs, err := q.TokenPolicyRefusingOrgs(ctx)
+		if err != nil {
+			return nil, internalError(err)
+		}
+		if len(orgs) > 0 {
+			p := tokenPolicyRefused("")
+			p.Detail = "The token policy of " + strings.Join(orgs, ", ") + " refuses this token, so it gets no git token: " +
+				"make one that meets it (its owners can tell you what it allows), or sign in."
+			return nil, p
+		}
+	}
 	canWrite := cred == nil || cred.Perms == nil || slices.Contains(cred.Perms, "repo.branches.write")
 	access := string(body.Access)
 	switch {

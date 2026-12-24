@@ -70,6 +70,9 @@ func (s *Server) CreateUserToken(ctx context.Context, req api.CreateUserTokenReq
 	if err != nil {
 		return nil, err
 	}
+	if err := meetsTokenPolicy(ctx, h, "user", life, perms); err != nil {
+		return nil, err
+	}
 	secret, err := newTokenSecret("user")
 	if err != nil {
 		return nil, err

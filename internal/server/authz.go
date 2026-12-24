@@ -237,6 +237,9 @@ func (s *Server) authorize(f StrictHandlerFunc, operationID string) StrictHandle
 					if out, err := q(ctx).EnterpriseIPRefused(ctx); err == nil && out {
 						return nil, ssoRequired("!ip")
 					}
+					if why, err := q(ctx).EnterpriseTokenRefused(ctx); err == nil && why != "" {
+						return nil, tokenPolicyRefused(why)
+					}
 				}
 				return nil, denied(meta, slices.Contains(a.Held, meta.Permission))
 			}

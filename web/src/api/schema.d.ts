@@ -1856,6 +1856,37 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/enterprises/{enterprise}/token-policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Get the enterprise's token policy
+         * @description Which API tokens may reach every org of the enterprise: how long a token may have been
+         *     made to live, and which scopes it may carry (docs/design/token-policy.md).
+         */
+        get: operations["getEnterpriseTokenPolicy"];
+        /**
+         * Replace the enterprise's token policy
+         * @description Holds at once for every token, made before or after: a token that
+         *     doesn't meet it reaches only what anyone could, and is told why
+         *     (403 `token_policy`). Sessions, Actions' job tokens and SVIDs aren't
+         *     API tokens, and aren't held to it.
+         */
+        put: operations["setEnterpriseTokenPolicy"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/enterprises/{enterprise}/bots": {
         parameters: {
             query?: never;
@@ -2102,6 +2133,36 @@ export interface paths {
          *     owner who is shut out anyway.
          */
         put: operations["setOrgIPAllowlist"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/token-policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Get the org's token policy
+         * @description Which API tokens may reach the org: how long a token may have been
+         *     made to live, and which scopes it may carry (docs/design/token-policy.md). For an org, its enterprise's policy, which holds too, is beside it.
+         */
+        get: operations["getOrgTokenPolicy"];
+        /**
+         * Replace the org's token policy
+         * @description Holds at once for every token, made before or after: a token that
+         *     doesn't meet it reaches only what anyone could, and is told why
+         *     (403 `token_policy`). Sessions, Actions' job tokens and SVIDs aren't
+         *     API tokens, and aren't held to it.
+         */
+        put: operations["setOrgTokenPolicy"];
         post?: never;
         delete?: never;
         options?: never;
@@ -11318,6 +11379,31 @@ export interface components {
             /** @description The principals whose requests aren't limited. */
             exempt: components["schemas"]["RateLimitExemption"][];
         };
+        /** @description An org's or enterprise's token policy. */
+        TokenPolicy: components["schemas"]["TokenPolicyLayer"] & {
+            /** @description For an org, its enterprise's policy, which holds too; the stricter wins. */
+            enterprise?: components["schemas"]["TokenPolicyLayer"];
+        };
+        /** @description A token policy; a field left out is no limit. */
+        SetTokenPolicy: {
+            /** @description 0 for no limit. */
+            max_lifetime_days?: number;
+            restrict_scopes?: boolean;
+            allowed_scopes?: string[];
+            /** @description Whether bots' and agents' tokens are held to it too; left out, only people's are. */
+            bots_and_agents?: boolean;
+        };
+        /** @description One layer's limits on API tokens. */
+        TokenPolicyLayer: {
+            /** @description The most days a token may have been made to live; 0 for no limit beyond Hagane's own. A token without an expiry breaks any limit. */
+            max_lifetime_days: number;
+            /** @description Whether only `allowed_scopes` may be carried. A token without scopes (full access) breaks it. */
+            restrict_scopes: boolean;
+            /** @description The scopes a token may carry, when they're restricted. */
+            allowed_scopes: string[];
+            /** @description Whether bots' and agents' tokens are held to it too, not only people's. */
+            bots_and_agents: boolean;
+        };
         SetRateLimits: {
             budgets: components["schemas"]["RateBudgets"];
             /** @description Logins of the enterprise's users, bots and agents. */
@@ -18143,6 +18229,61 @@ export interface operations {
             default: components["responses"]["ErrorResponse"];
         };
     };
+    getEnterpriseTokenPolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The policy. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TokenPolicy"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    setEnterpriseTokenPolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetTokenPolicy"];
+            };
+        };
+        responses: {
+            /** @description The policy. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TokenPolicy"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
     listEnterpriseBots: {
         parameters: {
             query?: {
@@ -18732,6 +18873,59 @@ export interface operations {
             400: components["responses"]["BadRequestResponse"];
             404: components["responses"]["NotFoundResponse"];
             409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getOrgTokenPolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The policy. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TokenPolicy"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    setOrgTokenPolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetTokenPolicy"];
+            };
+        };
+        responses: {
+            /** @description The policy. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TokenPolicy"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
             default: components["responses"]["ErrorResponse"];
         };
     };

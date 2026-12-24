@@ -61,6 +61,24 @@ type Role struct {
 // the org. permissions.yaml has no field for it yet, so it is here.
 var orgRepoRoles = map[string]string{"owner": "admin"}
 
+// SyncScopes makes token_scopes the spec's scopes, keyed by name with
+// their permissions (specmeta.Scopes), so a token policy can expand them.
+// It runs as the migrator, after Migrate.
+func SyncScopes(ctx context.Context, pool *pgxpool.Pool, scopes map[string][]string) error {
+	return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		names := make([]string, 0, len(scopes))
+		for n, perms := range scopes {
+			names = append(names, n)
+			if _, err := tx.Exec(ctx, `INSERT INTO token_scopes (name, permissions) VALUES ($1, $2)
+				ON CONFLICT (name) DO UPDATE SET permissions = excluded.permissions`, n, perms); err != nil {
+				return err
+			}
+		}
+		_, err := tx.Exec(ctx, `DELETE FROM token_scopes WHERE NOT name = ANY($1)`, names)
+		return err
+	})
+}
+
 // SyncBuiltinRoles makes the built-in roles (enterprise_id NULL) match the
 // spec's, in one transaction: creating, updating and removing permissions.
 // It runs as the migrator, after Migrate. roles is keyed "level/name", as
