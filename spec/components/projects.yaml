@@ -129,6 +129,13 @@ UpdateProjectField:
       allOf: [{$ref: '#/ProjectIterationConfigInput'}]
       x-go-type-skip-optional-pointer: false
     position: {type: integer, x-go-type-skip-optional-pointer: false}
+ProjectValueCount:
+  type: object
+  required: [count]
+  properties:
+    id: {type: string, format: uuid, description: 'The option''s or iteration''s; none for the items without a value.'}
+    name: {type: string, description: 'Its name, or an iteration''s title.'}
+    count: {type: integer}
 ProjectItemValue:
   type: object
   description: 'An item''s value of one of the project''s fields: a string for text, date (YYYY-MM-DD), single_select (the option''s name) and iteration (its title), a number for number.'
@@ -168,6 +175,18 @@ ProjectItemContent:
     milestone: {type: string, description: The milestone's title.}
     type: {type: string, description: The issue type's name.}
     issue_field_values: {type: array, items: {$ref: 'planning.yaml#/IssueFieldValue'}}
+    parent:
+      allOf: [{$ref: 'issue-relations.yaml#/RelatedIssue'}]
+      description: 'Its parent issue, when it has one you can read.'
+    sub_issues_summary: {$ref: 'issue-relations.yaml#/SubIssuesSummary'}
+    linked_pull_requests:
+      type: array
+      items: {$ref: 'issues.yaml#/IssueLink'}
+      description: 'An issue''s: the open pull requests that close it when they merge, that you can read.'
+    reviewers:
+      type: array
+      items: {$ref: 'issues.yaml#/PrincipalRef'}
+      description: 'A pull request''s: who is asked to review it.'
     created_at: {type: string, format: date-time}
     updated_at: {type: string, format: date-time}
     closed_at: {type: string, format: date-time}
@@ -193,10 +212,14 @@ ProjectItem:
     updated_at: {type: string, format: date-time}
 ProjectItemPage:
   type: object
-  required: [items, total_count]
+  required: [items]
   properties:
     items: {type: array, items: {$ref: '#/ProjectItem'}}
-    total_count: {type: integer, description: 'How many match in all, of those you can read.'}
+    total_count: {type: integer, x-go-type-skip-optional-pointer: false, description: 'How many match in all, of those you can read: only when count is asked for.'}
+    counts:
+      type: array
+      items: {$ref: '#/ProjectValueCount'}
+      description: 'With counts_by: how many of those that match (all of them, not this page) have each of the field''s options or iterations, and how many have none.'
     next_cursor: {type: string, nullable: true}
 AddProjectItem:
   type: object
@@ -301,6 +324,8 @@ ProjectWorkflow:
     values: {type: array, items: {type: string}, description: 'status_closes''s options, by name.'}
     repository: {type: string, description: 'auto_add''s repo: owner/name.'}
     filter: {type: string}
+    skipped: {type: integer, description: 'auto_add''s: how many issues it passed over because the project was full. Shown to the project''s admins.'}
+    skipped_at: {type: string, format: date-time, description: 'When it last did.'}
 ProjectWorkflowList:
   type: object
   required: [items]

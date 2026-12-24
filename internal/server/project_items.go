@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"math"
 	"net/http"
 	"slices"
@@ -14,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/hyperspike/hagane/internal/api"
+	"github.com/hyperspike/hagane/internal/specmeta"
 	"github.com/hyperspike/hagane/internal/store"
 	"github.com/hyperspike/hagane/internal/store/db"
 )
@@ -92,11 +94,31 @@ func (s *Server) itemsAPI(ctx context.Context, fields []db.ProjectField, items [
 		if err != nil {
 			return nil, nil, err
 		}
+		// What getIssue shows of each one's relations, as the request reads
+		// them: its parent, its sub-issues, the pull requests that close it,
+		// and a pull request's reviewers.
+		wholes := make([]api.Issue, len(issues))
+		if err := relations(ctx, issues, wholes); err != nil {
+			return nil, nil, err
+		}
+		pulls := []uuid.UUID{}
+		for _, is := range issues {
+			if is.Kind == "pull" {
+				pulls = append(pulls, is.ID)
+			}
+		}
+		reviewers, err := q(ctx).ReviewRequests(ctx, pulls)
+		if err != nil {
+			return nil, nil, internalError(err)
+		}
+		for _, r := range reviewers {
+			who.add(&r.PrincipalID)
+		}
 		by, err := refs(ctx, who.list())
 		if err != nil {
 			return nil, nil, internalError(err)
 		}
-		for _, r := range rows {
+		for n, r := range rows {
 			is := r.Issue
 			c := api.ProjectItemContent{Id: is.ID, Repository: api.RepositoryName{Owner: r.OwnerLogin, Name: r.RepoName}, Number: is.Number,
 				PullRequest: is.Kind == "pull", Title: is.Title, State: api.IssueState(is.State), Draft: r.PullDraft, Merged: r.Merged,
@@ -125,9 +147,22 @@ func (s *Server) itemsAPI(ctx context.Context, fields []db.ProjectField, items [
 					c.Assignees = append(c.Assignees, refOf(by, &a.PrincipalID))
 				}
 			}
-			var whole api.Issue
-			pl.render(&whole, is)
+			whole := &wholes[n]
+			pl.render(whole, is)
 			c.IssueFieldValues = whole.IssueFieldValues
+			c.Parent, c.SubIssuesSummary = whole.Parent, whole.SubIssuesSummary
+			if is.Kind == "issue" {
+				if c.LinkedPullRequests, err = closingLinks(ctx, is.ID); err != nil {
+					return nil, nil, err
+				}
+			} else {
+				c.Reviewers = []api.PrincipalRef{}
+				for _, rv := range reviewers {
+					if rv.IssueID == is.ID {
+						c.Reviewers = append(c.Reviewers, refOf(by, &rv.PrincipalID))
+					}
+				}
+			}
 			contents[is.ID] = itemContent{api: c, meta: &itemIssue{id: is.ID, repo: is.RepoID, enterprise: r.RepoEnterprise, number: is.Number,
 				owner: r.OwnerLogin, name: r.RepoName, pull: is.Kind == "pull", secret: is.Confidential}}
 		}
@@ -228,8 +263,10 @@ func (s *Server) ListProjectItems(ctx context.Context, req api.ListProjectItemsR
 		return nil, problem(http.StatusBadRequest, "too_far", "A project has at most "+strconv.Itoa(maxProjectItems)+" items.")
 	}
 	lim := limitOr(req.Params.Limit)
+	// One more than the page, to know whether there is a next one without
+	// counting.
 	arg := db.ListProjectItemsParams{ProjectID: j.ID, Archived: req.Params.Archived, Today: pgtype.Date{Time: s.today(), Valid: true},
-		Off: int32(off), Lim: int32(lim)}
+		Off: int32(off), Lim: int32(lim + 1), Counted: req.Params.Count}
 	filters := []string{}
 	if req.Params.View != 0 {
 		v, err := viewOf(ctx, j, req.Params.View)
@@ -247,24 +284,69 @@ func (s *Server) ListProjectItems(ctx context.Context, req api.ListProjectItemsR
 		return nil, err
 	}
 	arg.Terms = termsJSON(ts)
+	var by *db.ProjectField
+	if req.Params.CountsBy != "" {
+		f, ok := (&filterContext{fields: fields}).field(req.Params.CountsBy)
+		if !ok || (f.Kind != string(api.ProjectFieldSingleSelect) && f.Kind != string(api.ProjectFieldIteration)) {
+			return nil, problem(http.StatusBadRequest, "invalid_request", "counts_by is a single_select or iteration field of the project.")
+		}
+		by = &f
+	}
 	rows, err := q(ctx).ListProjectItems(ctx, arg)
 	if err != nil {
 		return nil, internalError(err)
 	}
 	page := api.ProjectItemPage{Items: []api.ProjectItem{}}
-	items := make([]db.ProjectItem, len(rows))
-	for n, r := range rows {
-		items[n] = db.ProjectItem{ID: r.ID, ProjectID: r.ProjectID, IssueID: r.IssueID, RepoID: r.RepoID, DraftTitle: r.DraftTitle,
-			DraftBody: r.DraftBody, Rank: r.Rank, ArchivedAt: r.ArchivedAt, CreatorID: r.CreatorID, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt}
-		page.TotalCount = int(r.Total)
+	if by != nil {
+		if page.Counts, err = valueCounts(ctx, j, *by, arg); err != nil {
+			return nil, err
+		}
+	}
+	if req.Params.Count {
+		total := 0
+		page.TotalCount = &total
+	}
+	items := make([]db.ProjectItem, 0, len(rows))
+	for _, r := range rows {
+		if len(items) < lim {
+			items = append(items, r.ProjectItem)
+		}
+		if req.Params.Count && r.Total >= 0 {
+			*page.TotalCount = int(r.Total)
+		}
 	}
 	if page.Items, _, err = s.itemsAPI(ctx, fields, items); err != nil {
 		return nil, err
 	}
-	if len(rows) == lim && off+lim < page.TotalCount && off+lim < maxProjectItems {
+	if len(rows) > lim && off+lim < maxProjectItems {
 		page.NextCursor = encodeCursor(strconv.Itoa(off + lim))
 	}
 	return api.ListProjectItems200JSONResponse(page), nil
+}
+
+// valueCounts is how many of the items a list matches have each of
+// field f's options or iterations, in the field's order, and none.
+func valueCounts(ctx context.Context, j project, f db.ProjectField, arg db.ListProjectItemsParams) ([]api.ProjectValueCount, error) {
+	rows, err := q(ctx).ProjectItemCounts(ctx, db.ProjectItemCountsParams{ProjectID: j.ID, Archived: arg.Archived, Terms: arg.Terms,
+		Today: arg.Today, FieldID: f.ID})
+	if err != nil {
+		return nil, internalError(err)
+	}
+	n := map[uuid.UUID]int{}
+	for _, r := range rows {
+		n[r.ValueID] += int(r.N)
+	}
+	out := []api.ProjectValueCount{}
+	if f.Kind == string(api.ProjectFieldIteration) {
+		for _, it := range iterationsOf(f) {
+			out = append(out, api.ProjectValueCount{Id: it.ID, Name: it.Title, Count: n[it.ID]})
+		}
+	} else {
+		for _, o := range projectOptions(f) {
+			out = append(out, api.ProjectValueCount{Id: o.ID, Name: o.Name, Count: n[o.ID]})
+		}
+	}
+	return append(out, api.ProjectValueCount{Count: n[uuid.Nil]}), nil
 }
 
 func (s *Server) GetProjectItem(ctx context.Context, req api.GetProjectItemRequestObject) (api.GetProjectItemResponseObject, error) {
@@ -363,7 +445,7 @@ func (s *Server) AddProjectItem(ctx context.Context, req api.AddProjectItemReque
 	}
 	switch {
 	case store.IsConstraint(err, "project_items_limit"):
-		return nil, problem(http.StatusConflict, "too_many", "A project has at most "+strconv.Itoa(maxProjectItems)+" items.")
+		return nil, problem(http.StatusConflict, "too_many", "The project is full: it takes no more items.")
 	case store.IsCode(err, "23503"):
 		return nil, problem(http.StatusNotFound, "not_found", "No such issue that you can read.")
 	case store.IsCode(err, "42501"):
@@ -608,10 +690,23 @@ func (s *Server) UpdateProjectItem(ctx context.Context, req api.UpdateProjectIte
 		if view != nil {
 			rarg.ViewID = &view.ID
 		}
-		rank, err := q(ctx).ProjectRankAfter(ctx, rarg)
+		r, err := q(ctx).ProjectRankAfter(ctx, rarg)
 		if err != nil {
 			return nil, internalError(err)
 		}
+		if !r.Room {
+			// No room left between the two: space the ranks out, then ask again.
+			if err := q(ctx).RespaceProjectRanks(ctx, db.RespaceProjectRanksParams{ProjectID: j.ID, ViewID: rarg.ViewID}); err != nil {
+				return nil, internalError(err)
+			}
+			if r, err = q(ctx).ProjectRankAfter(ctx, rarg); err != nil {
+				return nil, internalError(err)
+			}
+			if !r.Room {
+				return nil, internalError(errors.New("projects: no room between ranks after respacing"))
+			}
+		}
+		rank := r.Rank
 		if !rank.Valid {
 			return nil, problem(http.StatusBadRequest, "unknown_item", "The project has no item "+b.Move.After.String()+" that you can read.")
 		}
@@ -705,9 +800,12 @@ func (s *Server) closingWorkflow(ctx context.Context, j project, it db.ProjectIt
 }
 
 // statusCloses closes issue i, as updateIssue would for the caller, when
-// they may: someone who triages its repo, or its author. Anyone else
-// moves the item and leaves the issue as it is, as does a pull request
-// (it closes only through updatePull) or an issue closed already.
+// they may, as a closing pull request does (hagane_close_issues): with
+// repo.issues.read and repo.issues.create (updateIssue's) on its repo, as
+// the credential narrows them, and then as someone who triages its repo,
+// or its author. Anyone else moves the item and leaves the issue as it
+// is, as does a pull request (it closes only through updatePull) or an
+// issue closed already.
 func (s *Server) statusCloses(ctx context.Context, i db.Issue) error {
 	if i.Kind != "issue" || i.State != "open" {
 		return nil
@@ -725,25 +823,37 @@ func (s *Server) statusCloses(ctx context.Context, i db.Issue) error {
 		return internalError(err)
 	}
 	sc := scope{repo: r, rid: i.RepoID, perms: perms, p: principalFrom(ctx)}
-	if r.Archived || r.Enterprise != sc.p.Enterprise || !(sc.triage() || sc.mine(i.AuthorID, i.OnBehalfOf)) {
+	if r.Archived || r.Enterprise != sc.p.Enterprise || !sc.has("repo.issues.read") || !sc.has("repo.issues.create") ||
+		!(sc.triage() || sc.mine(i.AuthorID, i.OnBehalfOf)) {
 		return nil
 	}
 	closed := api.Closed
-	return s.asRepo(ctx, r, perms, func(ctx context.Context) error {
+	return s.asRepo(ctx, r, perms, "updateIssue", func(ctx context.Context) error {
 		_, err := s.UpdateIssue(ctx, api.UpdateIssueRequestObject{Owner: r.Owner, Repo: r.Name, Number: i.Number,
 			Body: &api.UpdateIssueJSONRequestBody{State: &closed}})
 		return err
 	})
 }
 
-// asRepo runs f as a request about repo r with perms on it, keeping the
-// request's own audit record, and sending the events f queues about r.
-func (s *Server) asRepo(ctx context.Context, r *repoRow, perms []string, f func(context.Context) error) error {
+// asRepo runs f as a request about repo r with perms on it, as operation
+// op would: it writes op's audit record, of the repo's org, beside the
+// request's own (which it keeps), and sends the events f queues about r.
+func (s *Server) asRepo(ctx context.Context, r *repoRow, perms []string, op string, f func(context.Context) error) error {
 	st := stateFrom(ctx)
 	org, resource, detail := st.orgID, st.resource, st.detail
+	st.resource, st.detail = "", nil
 	n := len(st.events)
 	inner := context.WithValue(context.WithValue(ctx, repoKey, r), viewerKey, perms)
 	err := f(inner)
+	if err == nil {
+		rec := AuditRecord{Event: specmeta.Operations[op].AuditEvent, Operation: op, Resource: "repo:" + r.ID, Detail: st.detail}
+		if st.resource != "" {
+			rec.Resource = st.resource
+		}
+		if err = s.record(inner, rec, ""); err != nil {
+			err = internalError(err)
+		}
+	}
 	st.orgID, st.resource, st.detail = org, resource, detail
 	for k := n; k < len(st.events); k++ {
 		if st.events[k].in == nil && st.events[k].org == uuid.Nil && st.events[k].project == nil {
@@ -816,7 +926,7 @@ func (s *Server) ConvertProjectItem(ctx context.Context, req api.ConvertProjectI
 		return nil, problem(http.StatusForbidden, "forbidden", "A draft becomes an issue of a repository of your enterprise.")
 	}
 	var created api.Issue
-	err = s.asRepo(ctx, r, perms, func(ctx context.Context) error {
+	err = s.asRepo(ctx, r, perms, "createIssue", func(ctx context.Context) error {
 		res, err := s.CreateIssue(ctx, api.CreateIssueRequestObject{Owner: r.Owner, Repo: r.Name,
 			Body: &api.CreateIssueJSONRequestBody{Title: deref(it.DraftTitle), Body: deref(it.DraftBody)}})
 		if err != nil {

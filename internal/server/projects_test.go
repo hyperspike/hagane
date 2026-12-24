@@ -19,8 +19,15 @@ import (
 // told there are.
 func projectItems(t *testing.T, c *client.ClientWithResponses, n int64, p *client.ListProjectItemsParams) ([]string, int) {
 	t.Helper()
+	if p == nil {
+		p = &client.ListProjectItemsParams{}
+	}
+	p.Count = ptr(true)
 	r, err := c.ListProjectItemsWithResponse(ctx, "acme", n, p)
 	want(t, "list items", r, err, 200)
+	if r.JSON200.TotalCount == nil {
+		t.Fatal("list items: no total_count with count")
+	}
 	var out []string
 	for _, it := range r.JSON200.Items {
 		if it.ContentType == client.ItemDraftIssue {
@@ -29,7 +36,7 @@ func projectItems(t *testing.T, c *client.ClientWithResponses, n int64, p *clien
 			out = append(out, it.Content.Title)
 		}
 	}
-	return out, r.JSON200.TotalCount
+	return out, *r.JSON200.TotalCount
 }
 
 func statusOf(it client.ProjectItem) string {
@@ -400,8 +407,8 @@ func TestProjectAgent(t *testing.T) {
 	}
 	l, err := agent.ListProjectItemsWithResponse(ctx, "acme", 1, &client.ListProjectItemsParams{View: ptr(v.JSON201.Number)})
 	want(t, "the agent lists the view", l, err, 200)
-	if l.JSON200.TotalCount != 2 {
-		t.Fatalf("agent lists %d", l.JSON200.TotalCount)
+	if len(l.JSON200.Items) != 2 || l.JSON200.TotalCount != nil {
+		t.Fatalf("agent lists %d (total %v, not asked for)", len(l.JSON200.Items), l.JSON200.TotalCount)
 	}
 	take := l.JSON200.Items[0].Id
 	up, err := agent.UpdateProjectItemWithResponse(ctx, "acme", 1, take, client.UpdateProjectItem{Fields: &[]client.SetProjectItemValue{{Field: "Status", Value: "In progress"}}})
@@ -413,8 +420,8 @@ func TestProjectAgent(t *testing.T) {
 	up, err = agent.UpdateProjectItemWithResponse(ctx, "acme", 1, take, client.UpdateProjectItem{Fields: &[]client.SetProjectItemValue{{Field: "Status", Value: "In progress"}}})
 	want(t, "the agent takes one", up, err, 200)
 	l, _ = agent.ListProjectItemsWithResponse(ctx, "acme", 1, &client.ListProjectItemsParams{View: ptr(v.JSON201.Number)})
-	if l.JSON200.TotalCount != 1 {
-		t.Fatalf("ready now %d", l.JSON200.TotalCount)
+	if len(l.JSON200.Items) != 1 {
+		t.Fatalf("ready now %d", len(l.JSON200.Items))
 	}
 	if a := h.srv.Last(t); a.Event != "project.item.updated" || a.Actor != "agent-bob" || a.OnBehalfOf != "bob" {
 		t.Fatalf("audit %+v", a)
@@ -529,4 +536,3 @@ func TestProjectWebhooks(t *testing.T) {
 		t.Fatalf("gitea has no projects, and got %d", len(g))
 	}
 }
-

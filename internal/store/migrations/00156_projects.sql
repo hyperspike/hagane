@@ -38,6 +38,9 @@ CREATE TABLE projects (
   creator_id        uuid REFERENCES principals(id) ON DELETE SET NULL,
   created_at        timestamptz NOT NULL,
   updated_at        timestamptz NOT NULL,
+  -- At least how many items count to the limit (hagane_project_items_count):
+  -- added to as items are, and counted again only when it reaches it.
+  item_count        integer NOT NULL DEFAULT 0,
   UNIQUE (org_id, number)
 );
 
@@ -178,6 +181,10 @@ CREATE TABLE project_workflows (
   repo_id    uuid REFERENCES repos(id) ON DELETE SET NULL,
   filter     text NOT NULL DEFAULT '' CHECK (length(filter) <= 1024),
   terms      jsonb NOT NULL DEFAULT '[]' CHECK (jsonb_typeof(terms) = 'array'),
+  -- auto_add's issues passed over because the project was full, and when
+  -- the last was: its admins see them.
+  skipped    integer NOT NULL DEFAULT 0,
+  skipped_at timestamptz,
   updated_at timestamptz NOT NULL,
   PRIMARY KEY (project_id, kind)
 );
@@ -382,12 +389,34 @@ BEGIN
 END $$;
 -- +goose StatementEnd
 
--- The request's.
+-- What a memo of the request's is kept under: the statement (and the
+-- transaction's id once it has one), the principal and the credential. A
+-- policy asks for each row it checks; the memo answers the rest of the
+-- statement, which sees the same rows the first answer did.
+-- +goose StatementBegin
+CREATE FUNCTION hagane_request_memo_key() RETURNS text
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+  SELECT statement_timestamp()::text || '/' || coalesce(pg_current_xact_id_if_assigned()::text, '') || '/'
+    || coalesce(current_setting('hagane.principal_id', true), '') || '/' || coalesce(current_setting('hagane.credential_id', true), '')
+$$;
+-- +goose StatementEnd
+
+-- The request's, kept for the statement for the last project asked about:
+-- a policy over a project's items works it out once.
 -- +goose StatementBegin
 CREATE FUNCTION hagane_request_project_perms(pid uuid) RETURNS text[]
-LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
-  SELECT hagane_effective_project_perms(hagane_current_principal(), hagane_current_credential(), pid)
-$$;
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+DECLARE
+  k text := hagane_request_memo_key() || '/' || coalesce(pid::text, '');
+  perms text[];
+BEGIN
+  IF current_setting('hagane.project_perms_key', true) = k THEN
+    RETURN current_setting('hagane.project_perms')::text[];
+  END IF;
+  perms := coalesce(hagane_effective_project_perms(hagane_current_principal(), hagane_current_credential(), pid), '{}');
+  PERFORM set_config('hagane.project_perms', perms::text, true), set_config('hagane.project_perms_key', k, true);
+  RETURN perms;
+END $$;
 -- +goose StatementEnd
 
 -- +goose StatementBegin
@@ -414,6 +443,38 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
 $$;
 -- +goose StatementEnd
 
+-- Whether the request reads repo rid's issues (kind issue) or pull
+-- requests (pull): hagane_reads_kind, kept for the statement for up to 100
+-- repos, as rid=ip; entries. An item policy asks for each item, and a
+-- project's items are of a few repos.
+-- +goose StatementBegin
+CREATE FUNCTION hagane_project_reads_repo(rid uuid, kind_ text) RETURNS boolean
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+DECLARE
+  k text := hagane_request_memo_key();
+  m text := '';
+  at_ integer;
+  v text;
+  perms text[];
+BEGIN
+  IF current_setting('hagane.project_repos_key', true) = k THEN
+    m := current_setting('hagane.project_repos');
+    at_ := strpos(m, rid::text || '=');
+    IF at_ > 0 THEN
+      v := substr(m, at_ + 37, 2);
+      RETURN v = 'ip' OR (kind_ = 'issue' AND v = 'i-');
+    END IF;
+  END IF;
+  perms := hagane_request_repo_perms(rid);
+  v := CASE WHEN NOT coalesce('repo.issues.read' = ANY(perms), false) THEN '--'
+    WHEN 'repo.pulls.read' = ANY(perms) THEN 'ip' ELSE 'i-' END;
+  IF length(m) < 4000 THEN
+    PERFORM set_config('hagane.project_repos', m || rid::text || '=' || v || ';', true), set_config('hagane.project_repos_key', k, true);
+  END IF;
+  RETURN hagane_reads_kind(perms, kind_);
+END $$;
+-- +goose StatementEnd
+
 -- Whether the request reads issue iid as a project's item: a live issue of
 -- a live repo whose issues (or, for a pull request, pull requests) it
 -- reads, and seen when it is confidential.
@@ -421,7 +482,7 @@ $$;
 CREATE FUNCTION hagane_reads_project_issue(iid uuid) RETURNS boolean
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
   SELECT EXISTS (SELECT 1 FROM issues i JOIN repos r ON r.id = i.repo_id AND r.deleted_at IS NULL
-    WHERE i.id = iid AND i.deleted_at IS NULL AND hagane_reads_kind(hagane_request_repo_perms(i.repo_id), i.kind)
+    WHERE i.id = iid AND i.deleted_at IS NULL AND hagane_project_reads_repo(i.repo_id, i.kind)
       AND (NOT i.confidential OR hagane_request_sees_confidential(i.repo_id, i.id, i.author_id, i.on_behalf_of)))
 $$;
 -- +goose StatementEnd
@@ -577,10 +638,8 @@ CREATE TRIGGER project_fields_gone AFTER UPDATE OF options, iteration ON project
   WHEN (OLD.options IS DISTINCT FROM NEW.options OR OLD.iteration IS DISTINCT FROM NEW.iteration)
   EXECUTE FUNCTION hagane_project_field_gone();
 
--- A project has at most 50,000 items, as on GitHub; an item whose issue was
--- deleted isn't counted. The issue's row is held first, then the
--- project's; the issue must be live, and its repo_id is kept here. A new
--- item goes last.
+-- An item's issue must be live, and its repo_id is kept here; its row is
+-- held while the item is added. A new item goes last.
 -- +goose StatementBegin
 CREATE FUNCTION hagane_project_item_check() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
@@ -604,21 +663,44 @@ BEGIN
     END IF;
     NEW.repo_id := rid;
   END IF;
-  IF TG_OP = 'INSERT' THEN
-    PERFORM 1 FROM projects WHERE id = NEW.project_id FOR UPDATE;
-    IF (SELECT count(*) FROM project_items it LEFT JOIN issues i ON i.id = it.issue_id
-        WHERE it.project_id = NEW.project_id AND (it.issue_id IS NULL OR i.deleted_at IS NULL)) >= 50000 THEN
-      RAISE EXCEPTION 'a project has at most 50000 items' USING ERRCODE = 'check_violation', CONSTRAINT = 'project_items_limit';
-    END IF;
-    IF NEW.rank IS NULL THEN
-      NEW.rank := coalesce((SELECT max(rank) FROM project_items WHERE project_id = NEW.project_id), 0) + 1024;
-    END IF;
+  IF TG_OP = 'INSERT' AND NEW.rank IS NULL THEN
+    NEW.rank := coalesce((SELECT max(rank) FROM project_items WHERE project_id = NEW.project_id), 0) + 1024;
   END IF;
   RETURN NEW;
 END $$;
 -- +goose StatementEnd
 CREATE TRIGGER project_items_check BEFORE INSERT OR UPDATE ON project_items FOR EACH ROW
   EXECUTE FUNCTION hagane_project_item_check();
+
+-- A project has at most 50,000 items, as on GitHub: drafts and the items
+-- of issues that aren't deleted. projects.item_count is at least how many
+-- it has: a statement that adds items adds to it, under the project's row
+-- (held, FOR NO KEY UPDATE, from there to the commit, which nothing else
+-- here waits on). Only when that passes 50,000 are they counted, and the
+-- count kept. Taking an item away, or deleting an issue, doesn't lock the
+-- project to count down: the next count does. The refusal says nothing of
+-- how many there are, as some may be items the writer can't read.
+-- +goose StatementBegin
+CREATE FUNCTION hagane_project_items_count() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
+DECLARE r record; n integer;
+BEGIN
+  FOR r IN SELECT x.project_id, count(*)::integer AS added FROM new_items x GROUP BY x.project_id ORDER BY x.project_id LOOP
+    UPDATE projects SET item_count = item_count + r.added WHERE id = r.project_id RETURNING item_count INTO n;
+    IF n > 50000 THEN
+      SELECT count(*)::integer INTO n FROM project_items it LEFT JOIN issues i ON i.id = it.issue_id
+      WHERE it.project_id = r.project_id AND (it.issue_id IS NULL OR i.deleted_at IS NULL);
+      IF n > 50000 THEN
+        RAISE EXCEPTION 'the project is full' USING ERRCODE = 'check_violation', CONSTRAINT = 'project_items_limit';
+      END IF;
+      UPDATE projects SET item_count = n WHERE id = r.project_id;
+    END IF;
+  END LOOP;
+  RETURN NULL;
+END $$;
+-- +goose StatementEnd
+CREATE TRIGGER project_items_count AFTER INSERT ON project_items REFERENCING NEW TABLE AS new_items
+  FOR EACH STATEMENT EXECUTE FUNCTION hagane_project_items_count();
 
 -- A value is of a field of the item's project, in the column of its kind,
 -- and a select's or iteration's is one the field has. The field's row is
@@ -705,42 +787,58 @@ $$;
 -- +goose StatementEnd
 
 -- Whether issue iid holds term t, or the draft titled dt does when iid is
--- null.
+-- null. Dates are UTC's, as today is. Every term is of what a reader of
+-- the issue reads on it; one that names another issue (has:parent-issue)
+-- holds only of one the request reads too.
 -- +goose StatementBegin
 CREATE FUNCTION hagane_project_issue_term(iid uuid, dt text, t jsonb, today date) RETURNS boolean
-LANGUAGE sql STABLE SET search_path = public, pg_temp AS $$
-  WITH i AS (SELECT * FROM issues WHERE id = iid AND deleted_at IS NULL),
-  vs AS (SELECT x FROM jsonb_array_elements_text(coalesce(t->'v', '[]')) v(x))
-  SELECT coalesce(CASE t->>'k'
-    WHEN 'is' THEN EXISTS (SELECT 1 FROM vs WHERE CASE vs.x
-      WHEN 'draft' THEN iid IS NULL
-      WHEN 'issue' THEN EXISTS (SELECT 1 FROM i WHERE i.kind = 'issue')
-      WHEN 'pr' THEN EXISTS (SELECT 1 FROM i WHERE i.kind = 'pull')
-      WHEN 'open' THEN iid IS NULL OR EXISTS (SELECT 1 FROM i WHERE i.state = 'open')
-      WHEN 'closed' THEN EXISTS (SELECT 1 FROM i WHERE i.state = 'closed')
-      WHEN 'merged' THEN EXISTS (SELECT 1 FROM i JOIN pulls p ON p.issue_id = i.id WHERE p.merged_at IS NOT NULL)
-      ELSE false END)
-    WHEN 'repo' THEN EXISTS (SELECT 1 FROM i WHERE i.repo_id::text IN (SELECT x FROM vs))
-    WHEN 'author' THEN EXISTS (SELECT 1 FROM i WHERE i.author_id::text IN (SELECT x FROM vs))
-    WHEN 'assignee' THEN EXISTS (SELECT 1 FROM i JOIN issue_assignees a ON a.issue_id = i.id WHERE a.principal_id::text IN (SELECT x FROM vs))
-    WHEN 'label' THEN EXISTS (SELECT 1 FROM i JOIN issue_labels il ON il.issue_id = i.id JOIN labels l ON l.id = il.label_id
-      WHERE lower(l.name) IN (SELECT x FROM vs))
-    WHEN 'milestone' THEN EXISTS (SELECT 1 FROM i JOIN milestones m ON m.id = i.milestone_id WHERE lower(m.title) IN (SELECT x FROM vs))
-    WHEN 'type' THEN EXISTS (SELECT 1 FROM i JOIN issue_types y ON y.id = i.type_id WHERE lower(y.name) IN (SELECT x FROM vs))
-    WHEN 'parent' THEN EXISTS (SELECT 1 FROM i WHERE i.parent_id::text IN (SELECT x FROM vs))
-    WHEN 'text' THEN EXISTS (SELECT 1 FROM vs WHERE strpos(lower(coalesce((SELECT i.title FROM i), dt, '')), vs.x) > 0)
-    WHEN 'ifield' THEN EXISTS (SELECT 1 FROM i JOIN issue_field_values fv ON fv.issue_id = i.id
-      WHERE fv.field_id::text = t->>'f' AND hagane_project_value_in(fv.text_value, fv.number_value, fv.date_value, fv.option_id, NULL, t->'v', today))
-    WHEN 'updated' THEN EXISTS (SELECT 1 FROM i WHERE hagane_project_value_in(NULL, NULL, i.updated_at::date, NULL, NULL, t->'v', today))
-    WHEN 'created' THEN EXISTS (SELECT 1 FROM i WHERE hagane_project_value_in(NULL, NULL, i.created_at::date, NULL, NULL, t->'v', today))
+LANGUAGE plpgsql STABLE SET search_path = public, pg_temp AS $$
+-- Each term its own small query: one query of every term's would be set
+-- up whole on each call, which is most of the time on a big project.
+DECLARE
+  i issues;
+  live boolean := false;
+  vs text[] := ARRAY(SELECT jsonb_array_elements_text(coalesce(t->'v', '[]')));
+BEGIN
+  IF iid IS NOT NULL THEN
+    SELECT * INTO i FROM issues WHERE id = iid AND deleted_at IS NULL;
+    live := FOUND;
+  END IF;
+  IF t->>'k' = 'is' THEN
+    RETURN coalesce(('draft' = ANY(vs) AND iid IS NULL) OR ('issue' = ANY(vs) AND live AND i.kind = 'issue')
+      OR ('pr' = ANY(vs) AND live AND i.kind = 'pull') OR ('open' = ANY(vs) AND (iid IS NULL OR (live AND i.state = 'open')))
+      OR ('closed' = ANY(vs) AND live AND i.state = 'closed')
+      OR ('merged' = ANY(vs) AND live AND EXISTS (SELECT 1 FROM pulls p WHERE p.issue_id = iid AND p.merged_at IS NOT NULL)), false);
+  ELSIF t->>'k' = 'text' THEN
+    RETURN EXISTS (SELECT 1 FROM unnest(vs) x WHERE strpos(lower(coalesce(CASE WHEN live THEN i.title END, dt, '')), x) > 0);
+  ELSIF NOT live THEN
+    RETURN false;
+  END IF;
+  RETURN coalesce(CASE t->>'k'
+    WHEN 'repo' THEN i.repo_id::text = ANY(vs)
+    WHEN 'author' THEN i.author_id::text = ANY(vs)
+    WHEN 'assignee' THEN EXISTS (SELECT 1 FROM issue_assignees a WHERE a.issue_id = iid AND a.principal_id::text = ANY(vs))
+    WHEN 'label' THEN EXISTS (SELECT 1 FROM issue_labels il JOIN labels l ON l.id = il.label_id
+      WHERE il.issue_id = iid AND lower(l.name) = ANY(vs))
+    WHEN 'milestone' THEN EXISTS (SELECT 1 FROM milestones m WHERE m.id = i.milestone_id AND lower(m.title) = ANY(vs))
+    WHEN 'type' THEN EXISTS (SELECT 1 FROM issue_types y WHERE y.id = i.type_id AND lower(y.name) = ANY(vs))
+    WHEN 'parent' THEN i.parent_id::text = ANY(vs)
+    WHEN 'ifield' THEN EXISTS (SELECT 1 FROM issue_field_values fv WHERE fv.issue_id = iid AND fv.field_id::text = t->>'f'
+      AND hagane_project_value_in(fv.text_value, fv.number_value, fv.date_value, fv.option_id, NULL, t->'v', today))
+    WHEN 'updated' THEN hagane_project_value_in(NULL, NULL, (i.updated_at AT TIME ZONE 'UTC')::date, NULL, NULL, t->'v', today)
+    WHEN 'created' THEN hagane_project_value_in(NULL, NULL, (i.created_at AT TIME ZONE 'UTC')::date, NULL, NULL, t->'v', today)
     WHEN 'has' THEN CASE t->>'f'
-      WHEN 'assignee' THEN EXISTS (SELECT 1 FROM i JOIN issue_assignees a ON a.issue_id = i.id)
-      WHEN 'label' THEN EXISTS (SELECT 1 FROM i JOIN issue_labels il ON il.issue_id = i.id)
-      WHEN 'milestone' THEN EXISTS (SELECT 1 FROM i WHERE i.milestone_id IS NOT NULL)
-      WHEN 'type' THEN EXISTS (SELECT 1 FROM i WHERE i.type_id IS NOT NULL)
-      WHEN 'parent-issue' THEN EXISTS (SELECT 1 FROM i WHERE i.parent_id IS NOT NULL)
-      ELSE EXISTS (SELECT 1 FROM i JOIN issue_field_values fv ON fv.issue_id = i.id WHERE 'ifield:' || fv.field_id::text = t->>'f') END
-    ELSE false END, false)
+      WHEN 'assignee' THEN EXISTS (SELECT 1 FROM issue_assignees a WHERE a.issue_id = iid)
+      WHEN 'label' THEN EXISTS (SELECT 1 FROM issue_labels il WHERE il.issue_id = iid)
+      WHEN 'milestone' THEN i.milestone_id IS NOT NULL
+      WHEN 'type' THEN i.type_id IS NOT NULL
+      -- A parent the request doesn't read is none; a worker, which reads
+      -- nothing, goes by whether it is live.
+      WHEN 'parent-issue' THEN i.parent_id IS NOT NULL AND CASE WHEN hagane_current_principal() IS NULL
+        THEN EXISTS (SELECT 1 FROM issues x WHERE x.id = i.parent_id AND x.deleted_at IS NULL) ELSE hagane_reads_issue(i.parent_id) END
+      ELSE EXISTS (SELECT 1 FROM issue_field_values fv WHERE fv.issue_id = iid AND 'ifield:' || fv.field_id::text = t->>'f') END
+    ELSE false END, false);
+END
 $$;
 -- +goose StatementEnd
 
@@ -748,25 +846,43 @@ $$;
 -- the project yet.
 -- +goose StatementBegin
 CREATE FUNCTION hagane_project_issue_matches(iid uuid, terms jsonb, today date) RETURNS boolean
-LANGUAGE sql STABLE SET search_path = public, pg_temp AS $$
-  SELECT NOT EXISTS (SELECT 1 FROM jsonb_array_elements(terms) t
-    WHERE hagane_project_issue_term(iid, NULL, t, today) = coalesce((t->>'neg')::boolean, false))
+LANGUAGE plpgsql STABLE SET search_path = public, pg_temp AS $$
+BEGIN
+  RETURN (SELECT NOT EXISTS (SELECT 1 FROM jsonb_array_elements(terms) t
+    WHERE hagane_project_issue_term(iid, NULL, t, today) = coalesce((t->>'neg')::boolean, false)));
+END
 $$;
 -- +goose StatementEnd
 
 -- Whether item item holds every term, its project's fields among them.
 -- +goose StatementBegin
 CREATE FUNCTION hagane_project_item_matches(item uuid, terms jsonb, today date) RETURNS boolean
-LANGUAGE sql STABLE SET search_path = public, pg_temp AS $$
-  SELECT NOT EXISTS (SELECT 1 FROM project_items it CROSS JOIN jsonb_array_elements(terms) t
-    WHERE it.id = item AND coalesce((t->>'neg')::boolean, false) = CASE
-      WHEN t->>'k' = 'pfield' THEN EXISTS (SELECT 1 FROM project_item_values v WHERE v.item_id = it.id AND v.field_id::text = t->>'f'
-        AND hagane_project_value_in(v.text_value, v.number_value, v.date_value, v.option_id, v.iteration_id, t->'v', today))
-      WHEN t->>'k' = 'has' AND t->>'f' LIKE 'pfield:%' THEN EXISTS (SELECT 1 FROM project_item_values v
-        WHERE v.item_id = it.id AND 'pfield:' || v.field_id::text = t->>'f')
-      WHEN t->>'k' IN ('updated', 'created') AND it.issue_id IS NULL THEN hagane_project_value_in(NULL, NULL,
-        (CASE t->>'k' WHEN 'updated' THEN it.updated_at ELSE it.created_at END)::date, NULL, NULL, t->'v', today)
-      ELSE hagane_project_issue_term(it.issue_id, it.draft_title, t, today) END)
+LANGUAGE plpgsql STABLE SET search_path = public, pg_temp AS $$
+DECLARE it project_items; t jsonb; ok boolean;
+BEGIN
+  SELECT * INTO it FROM project_items WHERE id = item;
+  IF NOT FOUND THEN
+    RETURN true;
+  END IF;
+  FOR n IN 0 .. jsonb_array_length(terms) - 1 LOOP
+    t := terms->n;
+    IF t->>'k' = 'pfield' THEN
+      ok := EXISTS (SELECT 1 FROM project_item_values v WHERE v.item_id = item AND v.field_id::text = t->>'f'
+        AND hagane_project_value_in(v.text_value, v.number_value, v.date_value, v.option_id, v.iteration_id, t->'v', today));
+    ELSIF t->>'k' = 'has' AND t->>'f' LIKE 'pfield:%' THEN
+      ok := EXISTS (SELECT 1 FROM project_item_values v WHERE v.item_id = item AND 'pfield:' || v.field_id::text = t->>'f');
+    ELSIF t->>'k' IN ('updated', 'created') AND it.issue_id IS NULL THEN
+      ok := hagane_project_value_in(NULL, NULL,
+        (CASE t->>'k' WHEN 'updated' THEN it.updated_at ELSE it.created_at END AT TIME ZONE 'UTC')::date, NULL, NULL, t->'v', today);
+    ELSE
+      ok := hagane_project_issue_term(it.issue_id, it.draft_title, t, today);
+    END IF;
+    IF coalesce((t->>'neg')::boolean, false) = ok THEN
+      RETURN false;
+    END IF;
+  END LOOP;
+  RETURN true;
+END
 $$;
 -- +goose StatementEnd
 
@@ -900,9 +1016,10 @@ CREATE TRIGGER pulls_project_workflows AFTER UPDATE OF merged_at ON pulls FOR EA
   WHEN (OLD.merged_at IS NULL AND NEW.merged_at IS NOT NULL) EXECUTE FUNCTION hagane_project_issue_moved();
 
 -- An issue opened, or labelled, in a repo a project's auto_add watches,
--- that matches its filter, is added to it, and its timeline says so. The
--- repo must be the project's owner's. A project that is full, or has it
--- already, is passed over.
+-- that matches its filter, is added to it, and its timeline says so (an
+-- entry hagane_apply_issue_template lets be). The repo must be the
+-- project's owner's. A project that has it already is passed over, and
+-- one that is full too, which the workflow's skipped counts.
 -- +goose StatementBegin
 CREATE FUNCTION hagane_project_auto_add() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
@@ -911,6 +1028,7 @@ DECLARE
   iid uuid;
   i issues;
   me uuid := hagane_current_principal();
+  cn text;
 BEGIN
   IF TG_TABLE_NAME = 'issues' THEN
     iid := NEW.id;
@@ -929,7 +1047,7 @@ BEGIN
       AND NOT EXISTS (SELECT 1 FROM project_items it WHERE it.project_id = x.project_id AND it.issue_id = iid)
     ORDER BY x.project_id
   LOOP
-    IF hagane_project_issue_matches(iid, w.terms, i.updated_at::date) THEN
+    IF hagane_project_issue_matches(iid, w.terms, (i.updated_at AT TIME ZONE 'UTC')::date) THEN
       BEGIN
         INSERT INTO project_items (project_id, issue_id, creator_id, created_at, updated_at)
         VALUES (w.project_id, iid, NULL, i.updated_at, i.updated_at);
@@ -938,7 +1056,11 @@ BEGIN
           jsonb_build_object('project', jsonb_build_object('owner', w.login, 'number', w.number, 'title', w.title), 'workflow', true),
           i.updated_at, w.project_id);
       EXCEPTION WHEN check_violation OR unique_violation THEN
-        NULL;
+        GET STACKED DIAGNOSTICS cn = CONSTRAINT_NAME;
+        IF cn = 'project_items_limit' THEN
+          UPDATE project_workflows SET skipped = skipped + 1, skipped_at = i.updated_at
+          WHERE project_id = w.project_id AND kind = 'auto_add';
+        END IF;
       END;
     END IF;
   END LOOP;
@@ -948,26 +1070,167 @@ END $$;
 CREATE TRIGGER issues_project_auto_add AFTER INSERT ON issues FOR EACH ROW EXECUTE FUNCTION hagane_project_auto_add();
 CREATE TRIGGER issue_labels_project_auto_add AFTER INSERT ON issue_labels FOR EACH ROW EXECUTE FUNCTION hagane_project_auto_add();
 
--- auto_archive, as a worker runs it: archives up to lim items that match
--- their project's filter, and says how many.
+-- auto_archive, as a worker runs it: archives up to lim items after item
+-- after_ (in id order: from the start when null) that match their
+-- project's filter, and says how many and the last. The next batch starts
+-- after it, so a run asks of each item once. Today is UTC's.
 -- +goose StatementBegin
-CREATE FUNCTION hagane_projects_auto_archive(now_at timestamptz, lim integer) RETURNS integer
+CREATE FUNCTION hagane_projects_auto_archive(now_at timestamptz, after_ uuid, lim integer)
+RETURNS TABLE (archived integer, last_id uuid)
 LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public, pg_temp AS $$
-DECLARE n integer;
+#variable_conflict use_column
 BEGIN
   PERFORM hagane_worker_only();
+  RETURN QUERY
   WITH due AS (
-    SELECT it.id FROM project_workflows w
-    JOIN project_items it ON it.project_id = w.project_id AND it.archived_at IS NULL
-    WHERE w.kind = 'auto_archive' AND w.enabled AND jsonb_array_length(w.terms) > 0
-      AND hagane_project_item_matches(it.id, w.terms, now_at::date)
+    SELECT it.id FROM project_items it
+    JOIN project_workflows w ON w.project_id = it.project_id AND w.kind = 'auto_archive' AND w.enabled AND jsonb_array_length(w.terms) > 0
+    WHERE it.archived_at IS NULL AND (after_ IS NULL OR it.id > after_)
+      AND hagane_project_item_matches(it.id, w.terms, (now_at AT TIME ZONE 'UTC')::date)
+    ORDER BY it.id
     LIMIT lim
     FOR UPDATE OF it SKIP LOCKED
-  )
-  UPDATE project_items it SET archived_at = now_at, updated_at = now_at FROM due WHERE it.id = due.id;
-  GET DIAGNOSTICS n = ROW_COUNT;
-  RETURN n;
+  ),
+  done AS (UPDATE project_items it SET archived_at = now_at, updated_at = now_at FROM due WHERE it.id = due.id RETURNING it.id)
+  SELECT count(*)::integer, (array_agg(d.id ORDER BY d.id DESC))[1] FROM done d;
 END $$;
+-- +goose StatementEnd
+
+-- ---- lists ----
+
+-- The items of project pid that the request reads, archived or not, that
+-- hold every term: a list's rows, for the lot at once. project.read is
+-- asked once, and which of the items' repos the request reads in one go
+-- (hagane_request_repos_perms); only a confidential issue is asked about
+-- alone. The terms then run as the definer, on these items only, and read
+-- only what a reader of the item's issue does.
+-- +goose StatementBegin
+CREATE FUNCTION hagane_project_items_readable(pid uuid, archived_ boolean, terms jsonb, today date)
+RETURNS TABLE (id uuid, rank numeric)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+#variable_conflict use_column
+DECLARE iss uuid[]; pls uuid[];
+BEGIN
+  IF NOT coalesce('project.read' = ANY(hagane_request_project_perms(pid)), false) THEN
+    RETURN;
+  END IF;
+  SELECT coalesce(array_agg(rp.repo_id) FILTER (WHERE 'repo.issues.read' = ANY(rp.perms)), '{}'),
+    coalesce(array_agg(rp.repo_id) FILTER (WHERE 'repo.issues.read' = ANY(rp.perms) AND 'repo.pulls.read' = ANY(rp.perms)), '{}')
+  INTO iss, pls
+  FROM hagane_request_repos_perms(ARRAY(SELECT DISTINCT i.repo_id FROM project_items x JOIN issues i ON i.id = x.issue_id
+    WHERE x.project_id = pid)) rp
+  JOIN repos r ON r.id = rp.repo_id AND r.deleted_at IS NULL;
+  RETURN QUERY
+  SELECT it.id, it.rank FROM project_items it LEFT JOIN issues i ON i.id = it.issue_id
+  WHERE it.project_id = pid AND (it.archived_at IS NOT NULL) = archived_
+    AND (it.issue_id IS NULL OR (i.deleted_at IS NULL AND i.repo_id = ANY(CASE WHEN i.kind = 'issue' THEN iss ELSE pls END)
+      AND (NOT i.confidential OR hagane_request_sees_confidential(i.repo_id, i.id, i.author_id, i.on_behalf_of))))
+    AND (jsonb_array_length(terms) = 0 OR hagane_project_item_matches(it.id, terms, today));
+END $$;
+-- +goose StatementEnd
+
+-- A page of them, in the order asked for: by the sort key (a number
+-- first, then text: each worked out once an item), then the view's rank,
+-- or the project's. total is how many there are, when counted_.
+-- +goose StatementBegin
+CREATE FUNCTION hagane_project_items_page(pid uuid, archived_ boolean, terms jsonb, today date, view_ uuid, sort_key text,
+  descending_ boolean, off_ integer, lim_ integer, counted_ boolean)
+RETURNS TABLE (item_id uuid, ord bigint, total integer)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+#variable_conflict use_column
+BEGIN
+  RETURN QUERY
+  WITH r AS MATERIALIZED (SELECT * FROM hagane_project_items_readable(pid, archived_, terms, today)),
+  k AS (
+    SELECT r.id, coalesce(vr.rank, r.rank) AS rank,
+      CASE WHEN sort_key <> '' THEN hagane_project_item_num(r.id, sort_key) END AS nk,
+      CASE WHEN sort_key <> '' THEN hagane_project_item_text(r.id, sort_key) END AS tk
+    FROM r LEFT JOIN project_view_ranks vr ON vr.view_id = view_ AND vr.item_id = r.id
+  ),
+  o AS (
+    SELECT k.id, row_number() OVER (ORDER BY
+        CASE WHEN NOT descending_ THEN k.nk END ASC NULLS LAST, CASE WHEN descending_ THEN k.nk END DESC NULLS LAST,
+        CASE WHEN NOT descending_ THEN k.tk END ASC NULLS LAST, CASE WHEN descending_ THEN k.tk END DESC NULLS LAST,
+        k.rank, k.id) AS ord,
+      CASE WHEN counted_ THEN (count(*) OVER ())::integer END AS total
+    FROM k
+  )
+  SELECT o.id, o.ord, o.total FROM o WHERE o.ord > off_ ORDER BY o.ord LIMIT lim_;
+END $$;
+-- +goose StatementEnd
+
+-- How many of the same items have each value of field field_ (an
+-- option's or iteration's id), and how many none (null): a board's
+-- columns, in one go.
+-- +goose StatementBegin
+CREATE FUNCTION hagane_project_items_counts(pid uuid, archived_ boolean, terms jsonb, today date, field_ uuid)
+RETURNS TABLE (value_id uuid, n integer)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+  SELECT coalesce(v.option_id, v.iteration_id), count(*)::integer
+  FROM hagane_project_items_readable(pid, archived_, terms, today) r
+  LEFT JOIN project_item_values v ON v.item_id = r.id AND v.field_id = field_
+  GROUP BY 1
+$$;
+-- +goose StatementEnd
+
+-- Ranks that have run out of room between two items get room again: the
+-- project's (view_ null) or a view's, every item's, 1024 apart in the
+-- order they are in, the hidden ones' too. The project's row is shared
+-- first, then every item's taken in id order, so two of these, or this
+-- and a deletion of the project, wait for each other in turn.
+-- +goose StatementBegin
+CREATE FUNCTION hagane_project_respace(pid uuid, view_ uuid) RETURNS void
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+BEGIN
+  IF NOT coalesce('project.write' = ANY(hagane_request_project_perms(pid)), false) THEN
+    RAISE EXCEPTION 'project.write is needed' USING ERRCODE = 'insufficient_privilege';
+  END IF;
+  PERFORM 1 FROM projects WHERE id = pid FOR SHARE;
+  PERFORM 1 FROM project_items WHERE project_id = pid ORDER BY id FOR UPDATE;
+  IF view_ IS NULL THEN
+    UPDATE project_items it SET rank = x.n * 1024
+    FROM (SELECT y.id, row_number() OVER (ORDER BY y.rank, y.id) AS n FROM project_items y WHERE y.project_id = pid) x
+    WHERE it.id = x.id AND it.rank <> x.n * 1024;
+  ELSE
+    INSERT INTO project_view_ranks (view_id, item_id, project_id, rank)
+    SELECT view_, it.id, pid, 1024 * row_number() OVER (ORDER BY coalesce(vr.rank, it.rank), it.id)
+    FROM project_items it LEFT JOIN project_view_ranks vr ON vr.view_id = view_ AND vr.item_id = it.id
+    WHERE it.project_id = pid AND EXISTS (SELECT 1 FROM project_views v WHERE v.id = view_ AND v.project_id = pid)
+    ON CONFLICT (view_id, item_id) DO UPDATE SET rank = excluded.rank;
+  END IF;
+END $$;
+-- +goose StatementEnd
+
+-- ---- issue templates ----
+
+-- 00105's, letting be a project's entries on the timeline: auto_add writes
+-- one as the issue is opened, before its template is applied.
+-- +goose StatementBegin
+CREATE OR REPLACE FUNCTION hagane_apply_issue_template(iid uuid, label_ids uuid[], assignee_ids uuid[]) RETURNS uuid[]
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
+DECLARE rid uuid; secret boolean; assigned uuid[];
+BEGIN
+  SELECT i.repo_id, i.confidential INTO rid, secret FROM issues i
+   WHERE i.id = iid AND i.kind = 'issue' AND i.author_id = hagane_current_principal()
+     AND 'repo.issues.create' = ANY(hagane_request_repo_perms(i.repo_id))
+     AND NOT EXISTS (SELECT 1 FROM issue_events e WHERE e.issue_id = i.id AND e.project_id IS NULL);
+  IF rid IS NULL THEN
+    RAISE EXCEPTION 'not an issue the caller has just opened' USING ERRCODE = 'insufficient_privilege';
+  END IF;
+  INSERT INTO issue_labels (issue_id, label_id)
+  SELECT iid, l.id FROM labels l WHERE l.id = ANY(label_ids) AND l.repo_id = rid
+  ON CONFLICT DO NOTHING;
+  WITH added AS (INSERT INTO issue_assignees (issue_id, principal_id)
+  SELECT iid, p.id FROM principals p
+   WHERE p.id = ANY(assignee_ids) AND p.deleted_at IS NULL
+     AND p.enterprise_id = (SELECT r.enterprise_id FROM repos r WHERE r.id = rid)
+     AND ARRAY['repo.issues.read', CASE WHEN secret THEN 'repo.issues.confidential.read' ELSE 'repo.issues.read' END]
+         <@ hagane_effective_repo_perms(p.id, NULL, rid)
+  ON CONFLICT DO NOTHING RETURNING principal_id)
+  SELECT coalesce(array_agg(principal_id), '{}') INTO assigned FROM added;
+  RETURN assigned;
+END
+$$;
 -- +goose StatementEnd
 
 -- ---- policies ----
@@ -1352,19 +1615,25 @@ GRANT EXECUTE ON FUNCTION hagane_search_issues(text, text, text, boolean, boolea
 
 REVOKE ALL ON FUNCTION hagane_project_role_perms(text), hagane_own_project_perms(uuid, uuid), hagane_principal_project_perms(uuid, uuid),
   hagane_effective_project_perms(uuid, uuid, uuid), hagane_own_projects_perms(uuid, uuid[]), hagane_principal_projects_perms(uuid, uuid[]),
-  hagane_effective_projects_perms(uuid, uuid, uuid[]), hagane_request_project_perms(uuid), hagane_request_projects_perms(uuid[]),
-  hagane_authorize_project(text, bigint), hagane_reads_project_issue(uuid), hagane_project_number(), hagane_project_defaults(),
+  hagane_effective_projects_perms(uuid, uuid, uuid[]), hagane_request_memo_key(), hagane_request_project_perms(uuid),
+  hagane_request_projects_perms(uuid[]), hagane_authorize_project(text, bigint), hagane_project_reads_repo(uuid, text),
+  hagane_reads_project_issue(uuid), hagane_project_number(), hagane_project_defaults(), hagane_project_items_count(),
   hagane_project_grant_check(), hagane_project_reserved(text), hagane_project_field_check(), hagane_project_field_gone(),
   hagane_project_item_check(), hagane_project_value_check(), hagane_project_view_check(),
   hagane_project_value_in(text, float8, date, uuid, uuid, jsonb, date), hagane_project_issue_term(uuid, text, jsonb, date),
   hagane_project_issue_matches(uuid, jsonb, date), hagane_project_item_matches(uuid, jsonb, date),
   hagane_project_item_num(uuid, text), hagane_project_item_text(uuid, text),
   hagane_project_workflow_set(project_items, uuid, uuid, boolean, timestamptz), hagane_project_item_added(),
-  hagane_project_issue_moved(), hagane_project_auto_add(), hagane_projects_auto_archive(timestamptz, integer) FROM PUBLIC;
+  hagane_project_issue_moved(), hagane_project_auto_add(), hagane_projects_auto_archive(timestamptz, uuid, integer),
+  hagane_project_items_readable(uuid, boolean, jsonb, date),
+  hagane_project_items_page(uuid, boolean, jsonb, date, uuid, text, boolean, integer, integer, boolean),
+  hagane_project_items_counts(uuid, boolean, jsonb, date, uuid), hagane_project_respace(uuid, uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION hagane_request_project_perms(uuid), hagane_request_projects_perms(uuid[]), hagane_authorize_project(text, bigint),
   hagane_reads_project_issue(uuid), hagane_project_value_in(text, float8, date, uuid, uuid, jsonb, date),
   hagane_project_issue_term(uuid, text, jsonb, date), hagane_project_item_matches(uuid, jsonb, date),
-  hagane_project_item_num(uuid, text), hagane_project_item_text(uuid, text), hagane_projects_auto_archive(timestamptz, integer) TO hagane_app;
+  hagane_project_item_num(uuid, text), hagane_project_item_text(uuid, text), hagane_projects_auto_archive(timestamptz, uuid, integer),
+  hagane_project_items_page(uuid, boolean, jsonb, date, uuid, text, boolean, integer, integer, boolean),
+  hagane_project_items_counts(uuid, boolean, jsonb, date, uuid), hagane_project_respace(uuid, uuid) TO hagane_app;
 
 -- +goose Down
 DROP FUNCTION hagane_search_issues(text, text, text, boolean, boolean, text[], text[], uuid, uuid, text[], text, boolean, integer, integer, uuid[], boolean, uuid, boolean, boolean, boolean, text[], jsonb, uuid);
@@ -1620,6 +1889,33 @@ CREATE POLICY events_read ON events FOR SELECT TO hagane_app
 DROP POLICY issue_events_read ON issue_events;
 CREATE POLICY issue_events_read ON issue_events FOR SELECT TO hagane_app
   USING ('repo.issues.read' = ANY(hagane_request_repo_perms(repo_id)) AND hagane_sees_issue(issue_id));
+-- +goose StatementBegin
+CREATE OR REPLACE FUNCTION hagane_apply_issue_template(iid uuid, label_ids uuid[], assignee_ids uuid[]) RETURNS uuid[]
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
+DECLARE rid uuid; secret boolean; assigned uuid[];
+BEGIN
+  SELECT i.repo_id, i.confidential INTO rid, secret FROM issues i
+   WHERE i.id = iid AND i.kind = 'issue' AND i.author_id = hagane_current_principal()
+     AND 'repo.issues.create' = ANY(hagane_request_repo_perms(i.repo_id))
+     AND NOT EXISTS (SELECT 1 FROM issue_events e WHERE e.issue_id = i.id);
+  IF rid IS NULL THEN
+    RAISE EXCEPTION 'not an issue the caller has just opened' USING ERRCODE = 'insufficient_privilege';
+  END IF;
+  INSERT INTO issue_labels (issue_id, label_id)
+  SELECT iid, l.id FROM labels l WHERE l.id = ANY(label_ids) AND l.repo_id = rid
+  ON CONFLICT DO NOTHING;
+  WITH added AS (INSERT INTO issue_assignees (issue_id, principal_id)
+  SELECT iid, p.id FROM principals p
+   WHERE p.id = ANY(assignee_ids) AND p.deleted_at IS NULL
+     AND p.enterprise_id = (SELECT r.enterprise_id FROM repos r WHERE r.id = rid)
+     AND ARRAY['repo.issues.read', CASE WHEN secret THEN 'repo.issues.confidential.read' ELSE 'repo.issues.read' END]
+         <@ hagane_effective_repo_perms(p.id, NULL, rid)
+  ON CONFLICT DO NOTHING RETURNING principal_id)
+  SELECT coalesce(array_agg(principal_id), '{}') INTO assigned FROM added;
+  RETURN assigned;
+END
+$$;
+-- +goose StatementEnd
 DROP TRIGGER issue_labels_project_auto_add ON issue_labels;
 DROP TRIGGER issues_project_auto_add ON issues;
 DROP TRIGGER pulls_project_workflows ON pulls;
@@ -1641,7 +1937,12 @@ DROP TABLE project_teams;
 DROP TABLE project_collaborators;
 DROP TABLE project_numbers;
 DROP TABLE projects;
-DROP FUNCTION hagane_projects_auto_archive(timestamptz, integer);
+DROP FUNCTION hagane_project_respace(uuid, uuid);
+DROP FUNCTION hagane_project_items_counts(uuid, boolean, jsonb, date, uuid);
+DROP FUNCTION hagane_project_items_page(uuid, boolean, jsonb, date, uuid, text, boolean, integer, integer, boolean);
+DROP FUNCTION hagane_project_items_readable(uuid, boolean, jsonb, date);
+DROP FUNCTION hagane_projects_auto_archive(timestamptz, uuid, integer);
+DROP FUNCTION hagane_project_items_count();
 DROP FUNCTION hagane_project_auto_add();
 DROP FUNCTION hagane_project_issue_moved();
 DROP FUNCTION hagane_project_item_added();
@@ -1661,9 +1962,11 @@ DROP FUNCTION hagane_project_grant_check();
 DROP FUNCTION hagane_project_defaults();
 DROP FUNCTION hagane_project_number();
 DROP FUNCTION hagane_reads_project_issue(uuid);
+DROP FUNCTION hagane_project_reads_repo(uuid, text);
 DROP FUNCTION hagane_authorize_project(text, bigint);
 DROP FUNCTION hagane_request_projects_perms(uuid[]);
 DROP FUNCTION hagane_request_project_perms(uuid);
+DROP FUNCTION hagane_request_memo_key();
 DROP FUNCTION hagane_effective_projects_perms(uuid, uuid, uuid[]);
 DROP FUNCTION hagane_principal_projects_perms(uuid, uuid[]);
 DROP FUNCTION hagane_own_projects_perms(uuid, uuid[]);

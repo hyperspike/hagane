@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/google/uuid"
@@ -45,6 +46,8 @@ func (s *Server) workflowsAPI(ctx context.Context, j project, ws []db.ProjectWor
 			names[r.ID] = r.OwnerLogin + "/" + r.Name
 		}
 	}
+	// What auto_add passed over for want of room is its admins'.
+	admin := slices.Contains(viewerPermissions(ctx), "project.admin")
 	out := make([]api.ProjectWorkflow, 0, len(ws))
 	for _, w := range ws {
 		var f *db.ProjectField
@@ -66,6 +69,12 @@ func (s *Server) workflowsAPI(ctx context.Context, j project, ws []db.ProjectWor
 		if w.RepoID != nil {
 			// A repo the reader can't see isn't named.
 			a.Repository = names[*w.RepoID]
+		}
+		if admin {
+			a.Skipped = int(w.Skipped)
+			if w.SkippedAt != nil {
+				a.SkippedAt = *w.SkippedAt
+			}
 		}
 		out = append(out, a)
 	}

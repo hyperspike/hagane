@@ -265,7 +265,7 @@ func (db *DB) CheckRepoPermsSet(t testing.TB) {
 }
 
 // CheckProjectPermsSet is CheckRepoPermsSet for projects: the set form
-// hagane_effective_projects_perms (00147) against
+// hagane_effective_projects_perms (00156) against
 // hagane_effective_project_perms, for every caller and every project.
 func (db *DB) CheckProjectPermsSet(t testing.TB) {
 	t.Helper()

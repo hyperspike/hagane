@@ -5,6 +5,8 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/hyperspike/hagane/internal/metrics"
 	"github.com/hyperspike/hagane/internal/store"
 	"github.com/hyperspike/hagane/internal/store/db"
@@ -31,23 +33,30 @@ func (s *Server) RunProjectArchives(ctx context.Context, every time.Duration) {
 // batch at a time. Archiving sends no event, as GitHub's workflow does
 // none either; the items' updated_at says when.
 func (s *Server) ArchiveProjectItems(ctx context.Context) error {
+	// Each batch goes on after the last item the one before archived, so a
+	// run asks of each item once.
+	var after *uuid.UUID
+	now := s.now()
 	for {
-		n, err := s.archiveBatch(ctx)
-		if err != nil || n < 500 {
+		r, err := s.archiveBatch(ctx, now, after)
+		if err != nil || r.Archived < archiveBatch {
 			return err
 		}
+		after = &r.LastID
 	}
 }
 
-func (s *Server) archiveBatch(ctx context.Context) (int32, error) {
+const archiveBatch = 500
+
+func (s *Server) archiveBatch(ctx context.Context, now time.Time, after *uuid.UUID) (db.AutoArchiveProjectItemsRow, error) {
 	tx, qs, err := s.store.Tx(ctx, store.Caller{}, false)
 	if err != nil {
-		return 0, err
+		return db.AutoArchiveProjectItemsRow{}, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	n, err := qs.AutoArchiveProjectItems(ctx, db.AutoArchiveProjectItemsParams{Now: s.now(), Lim: 500})
+	r, err := qs.AutoArchiveProjectItems(ctx, db.AutoArchiveProjectItemsParams{Now: now, After: after, Lim: archiveBatch})
 	if err != nil {
-		return 0, err
+		return r, err
 	}
-	return n, tx.Commit(ctx)
+	return r, tx.Commit(ctx)
 }

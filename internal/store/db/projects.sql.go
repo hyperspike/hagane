@@ -74,7 +74,7 @@ type AuthorizeProjectRow struct {
 	Sso       string
 }
 
-// Projects (00147). Every read here is under the policies: a project needs
+// Projects (00156). Every read here is under the policies: a project needs
 // project.read, and an item also its issue's read (hagane_reads_project_issue).
 func (q *Queries) AuthorizeProject(ctx context.Context, arg AuthorizeProjectParams) (AuthorizeProjectRow, error) {
 	row := q.db.QueryRow(ctx, authorizeProject, arg.Owner, arg.Number)
@@ -90,19 +90,26 @@ func (q *Queries) AuthorizeProject(ctx context.Context, arg AuthorizeProjectPara
 }
 
 const autoArchiveProjectItems = `-- name: AutoArchiveProjectItems :one
-SELECT hagane_projects_auto_archive($1::timestamptz, $2::integer)::integer AS archived
+SELECT a.archived::integer AS archived, coalesce(a.last_id, '00000000-0000-0000-0000-000000000000')::uuid AS last_id
+FROM hagane_projects_auto_archive($1::timestamptz, $2::uuid, $3::integer) a
 `
 
 type AutoArchiveProjectItemsParams struct {
-	Now time.Time
-	Lim int32
+	Now   time.Time
+	After *uuid.UUID
+	Lim   int32
 }
 
-func (q *Queries) AutoArchiveProjectItems(ctx context.Context, arg AutoArchiveProjectItemsParams) (int32, error) {
-	row := q.db.QueryRow(ctx, autoArchiveProjectItems, arg.Now, arg.Lim)
-	var archived int32
-	err := row.Scan(&archived)
-	return archived, err
+type AutoArchiveProjectItemsRow struct {
+	Archived int32
+	LastID   uuid.UUID
+}
+
+func (q *Queries) AutoArchiveProjectItems(ctx context.Context, arg AutoArchiveProjectItemsParams) (AutoArchiveProjectItemsRow, error) {
+	row := q.db.QueryRow(ctx, autoArchiveProjectItems, arg.Now, arg.After, arg.Lim)
+	var i AutoArchiveProjectItemsRow
+	err := row.Scan(&i.Archived, &i.LastID)
+	return i, err
 }
 
 const clearProjectItemValue = `-- name: ClearProjectItemValue :execrows
@@ -377,7 +384,7 @@ func (q *Queries) ForgetProjectField(ctx context.Context, arg ForgetProjectField
 }
 
 const getProject = `-- name: GetProject :one
-SELECT j.id, j.org_id, j.number, j.title, j.short_description, j.public, j.base_role, j.closed_at, j.creator_id, j.created_at, j.updated_at, o.login AS owner_login, (o.personal_principal_id IS NOT NULL)::boolean AS personal, o.enterprise_id
+SELECT j.id, j.org_id, j.number, j.title, j.short_description, j.public, j.base_role, j.closed_at, j.creator_id, j.created_at, j.updated_at, j.item_count, o.login AS owner_login, (o.personal_principal_id IS NOT NULL)::boolean AS personal, o.enterprise_id
 FROM projects j JOIN orgs o ON o.id = j.org_id
 WHERE j.id = $1
 `
@@ -394,6 +401,7 @@ type GetProjectRow struct {
 	CreatorID        *uuid.UUID
 	CreatedAt        time.Time
 	UpdatedAt        time.Time
+	ItemCount        int32
 	OwnerLogin       string
 	Personal         bool
 	EnterpriseID     uuid.UUID
@@ -414,6 +422,7 @@ func (q *Queries) GetProject(ctx context.Context, id uuid.UUID) (GetProjectRow, 
 		&i.CreatorID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ItemCount,
 		&i.OwnerLogin,
 		&i.Personal,
 		&i.EnterpriseID,
@@ -508,7 +517,7 @@ func (q *Queries) GetProjectView(ctx context.Context, arg GetProjectViewParams) 
 }
 
 const getProjectWorkflow = `-- name: GetProjectWorkflow :one
-SELECT project_id, kind, enabled, field_id, option_id, option_ids, repo_id, filter, terms, updated_at FROM project_workflows WHERE project_id = $1 AND kind = $2
+SELECT project_id, kind, enabled, field_id, option_id, option_ids, repo_id, filter, terms, skipped, skipped_at, updated_at FROM project_workflows WHERE project_id = $1 AND kind = $2
 `
 
 type GetProjectWorkflowParams struct {
@@ -529,6 +538,8 @@ func (q *Queries) GetProjectWorkflow(ctx context.Context, arg GetProjectWorkflow
 		&i.RepoID,
 		&i.Filter,
 		&i.Terms,
+		&i.Skipped,
+		&i.SkippedAt,
 		&i.UpdatedAt,
 	)
 	return i, err
@@ -651,12 +662,17 @@ func (q *Queries) IssueByRepoNumber(ctx context.Context, arg IssueByRepoNumberPa
 }
 
 const issueItems = `-- name: IssueItems :many
-SELECT id, project_id, issue_id, repo_id, draft_title, draft_body, rank, archived_at, creator_id, created_at, updated_at FROM project_items WHERE issue_id = $1 ORDER BY created_at, id
+SELECT id, project_id, issue_id, repo_id, draft_title, draft_body, rank, archived_at, creator_id, created_at, updated_at FROM project_items WHERE issue_id = $1 ORDER BY created_at, id LIMIT $2
 `
 
-// An issue's items, in the projects the request reads.
-func (q *Queries) IssueItems(ctx context.Context, issueID *uuid.UUID) ([]ProjectItem, error) {
-	rows, err := q.db.Query(ctx, issueItems, issueID)
+type IssueItemsParams struct {
+	IssueID *uuid.UUID
+	Lim     int32
+}
+
+// An issue's items, in the projects the request reads: the first lim.
+func (q *Queries) IssueItems(ctx context.Context, arg IssueItemsParams) ([]ProjectItem, error) {
+	rows, err := q.db.Query(ctx, issueItems, arg.IssueID, arg.Lim)
 	if err != nil {
 		return nil, err
 	}
@@ -688,7 +704,7 @@ func (q *Queries) IssueItems(ctx context.Context, issueID *uuid.UUID) ([]Project
 }
 
 const listOwnerProjects = `-- name: ListOwnerProjects :many
-SELECT j.id, j.org_id, j.number, j.title, j.short_description, j.public, j.base_role, j.closed_at, j.creator_id, j.created_at, j.updated_at, o.login AS owner_login, (o.personal_principal_id IS NOT NULL)::boolean AS personal, o.enterprise_id
+SELECT j.id, j.org_id, j.number, j.title, j.short_description, j.public, j.base_role, j.closed_at, j.creator_id, j.created_at, j.updated_at, j.item_count, o.login AS owner_login, (o.personal_principal_id IS NOT NULL)::boolean AS personal, o.enterprise_id
 FROM projects j JOIN orgs o ON o.id = j.org_id
 WHERE j.org_id = $1
   AND ($2::text = 'all' OR (j.closed_at IS NULL) = ($2::text = 'open'))
@@ -716,6 +732,7 @@ type ListOwnerProjectsRow struct {
 	CreatorID        *uuid.UUID
 	CreatedAt        time.Time
 	UpdatedAt        time.Time
+	ItemCount        int32
 	OwnerLogin       string
 	Personal         bool
 	EnterpriseID     uuid.UUID
@@ -749,6 +766,7 @@ func (q *Queries) ListOwnerProjects(ctx context.Context, arg ListOwnerProjectsPa
 			&i.CreatorID,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.ItemCount,
 			&i.OwnerLogin,
 			&i.Personal,
 			&i.EnterpriseID,
@@ -832,62 +850,48 @@ func (q *Queries) ListProjectFields(ctx context.Context, projectID uuid.UUID) ([
 
 const listProjectItems = `-- name: ListProjectItems :many
 
-SELECT it.id, it.project_id, it.issue_id, it.repo_id, it.draft_title, it.draft_body, it.rank, it.archived_at, it.creator_id, it.created_at, it.updated_at, count(*) OVER ()::integer AS total
-FROM project_items it
-LEFT JOIN project_view_ranks vr ON vr.view_id = $1::uuid AND vr.item_id = it.id
-WHERE it.project_id = $2 AND (it.archived_at IS NOT NULL) = $3::boolean
-  AND hagane_project_item_matches(it.id, $4::jsonb, $5::date)
-ORDER BY
-  CASE WHEN $6::text <> '' AND NOT $7::boolean THEN hagane_project_item_num(it.id, $6::text) END ASC NULLS LAST,
-  CASE WHEN $6::text <> '' AND $7::boolean THEN hagane_project_item_num(it.id, $6::text) END DESC NULLS LAST,
-  CASE WHEN $6::text <> '' AND NOT $7::boolean THEN hagane_project_item_text(it.id, $6::text) END ASC NULLS LAST,
-  CASE WHEN $6::text <> '' AND $7::boolean THEN hagane_project_item_text(it.id, $6::text) END DESC NULLS LAST,
-  coalesce(vr.rank, it.rank), it.id
-OFFSET $8 LIMIT $9
+SELECT it.id, it.project_id, it.issue_id, it.repo_id, it.draft_title, it.draft_body, it.rank, it.archived_at, it.creator_id, it.created_at, it.updated_at, coalesce(p.total, -1)::integer AS total
+FROM hagane_project_items_page($1::uuid, $2::boolean, $3::jsonb, $4::date,
+  $5::uuid, $6::text, $7::boolean, $8::integer, $9::integer,
+  $10::boolean) p
+JOIN project_items it ON it.id = p.item_id
+ORDER BY p.ord::bigint
 `
 
 type ListProjectItemsParams struct {
-	ViewID     *uuid.UUID
 	ProjectID  uuid.UUID
 	Archived   bool
 	Terms      []byte
 	Today      pgtype.Date
+	ViewID     *uuid.UUID
 	SortKey    string
 	Descending bool
 	Off        int32
 	Lim        int32
+	Counted    bool
 }
 
 type ListProjectItemsRow struct {
-	ID         uuid.UUID
-	ProjectID  uuid.UUID
-	IssueID    *uuid.UUID
-	RepoID     *uuid.UUID
-	DraftTitle *string
-	DraftBody  *string
-	Rank       pgtype.Numeric
-	ArchivedAt *time.Time
-	CreatorID  *uuid.UUID
-	CreatedAt  time.Time
-	UpdatedAt  time.Time
-	Total      int32
+	ProjectItem ProjectItem
+	Total       int32
 }
 
 // ---- items ----
 // A page of the items the request reads that match every term, in the
-// order asked for: by the key (a number first, then text), then the
-// view's rank, or the project's. total is how many match in all.
+// order asked for (hagane_project_items_page), and how many match in all
+// when counted. The page's rows are read again under the policies.
 func (q *Queries) ListProjectItems(ctx context.Context, arg ListProjectItemsParams) ([]ListProjectItemsRow, error) {
 	rows, err := q.db.Query(ctx, listProjectItems,
-		arg.ViewID,
 		arg.ProjectID,
 		arg.Archived,
 		arg.Terms,
 		arg.Today,
+		arg.ViewID,
 		arg.SortKey,
 		arg.Descending,
 		arg.Off,
 		arg.Lim,
+		arg.Counted,
 	)
 	if err != nil {
 		return nil, err
@@ -897,17 +901,17 @@ func (q *Queries) ListProjectItems(ctx context.Context, arg ListProjectItemsPara
 	for rows.Next() {
 		var i ListProjectItemsRow
 		if err := rows.Scan(
-			&i.ID,
-			&i.ProjectID,
-			&i.IssueID,
-			&i.RepoID,
-			&i.DraftTitle,
-			&i.DraftBody,
-			&i.Rank,
-			&i.ArchivedAt,
-			&i.CreatorID,
-			&i.CreatedAt,
-			&i.UpdatedAt,
+			&i.ProjectItem.ID,
+			&i.ProjectItem.ProjectID,
+			&i.ProjectItem.IssueID,
+			&i.ProjectItem.RepoID,
+			&i.ProjectItem.DraftTitle,
+			&i.ProjectItem.DraftBody,
+			&i.ProjectItem.Rank,
+			&i.ProjectItem.ArchivedAt,
+			&i.ProjectItem.CreatorID,
+			&i.ProjectItem.CreatedAt,
+			&i.ProjectItem.UpdatedAt,
 			&i.Total,
 		); err != nil {
 			return nil, err
@@ -995,7 +999,7 @@ func (q *Queries) ListProjectViews(ctx context.Context, projectID uuid.UUID) ([]
 
 const listProjectWorkflows = `-- name: ListProjectWorkflows :many
 
-SELECT project_id, kind, enabled, field_id, option_id, option_ids, repo_id, filter, terms, updated_at FROM project_workflows WHERE project_id = $1
+SELECT project_id, kind, enabled, field_id, option_id, option_ids, repo_id, filter, terms, skipped, skipped_at, updated_at FROM project_workflows WHERE project_id = $1
 ORDER BY array_position(ARRAY['item_added', 'item_closed', 'pull_merged', 'item_reopened', 'auto_add', 'auto_archive', 'status_closes'], kind)
 `
 
@@ -1019,6 +1023,43 @@ func (q *Queries) ListProjectWorkflows(ctx context.Context, projectID uuid.UUID)
 			&i.RepoID,
 			&i.Filter,
 			&i.Terms,
+			&i.Skipped,
+			&i.SkippedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listProjectsFields = `-- name: ListProjectsFields :many
+SELECT id, project_id, name, kind, options, iteration, position, created_at, updated_at FROM project_fields WHERE project_id = ANY($1::uuid[]) ORDER BY project_id, position, lower(name)
+`
+
+// The fields of many projects.
+func (q *Queries) ListProjectsFields(ctx context.Context, projectIds []uuid.UUID) ([]ProjectField, error) {
+	rows, err := q.db.Query(ctx, listProjectsFields, projectIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ProjectField{}
+	for rows.Next() {
+		var i ProjectField
+		if err := rows.Scan(
+			&i.ID,
+			&i.ProjectID,
+			&i.Name,
+			&i.Kind,
+			&i.Options,
+			&i.Iteration,
+			&i.Position,
+			&i.CreatedAt,
 			&i.UpdatedAt,
 		); err != nil {
 			return nil, err
@@ -1174,6 +1215,52 @@ func (q *Queries) PrincipalOfEnterprise(ctx context.Context, arg PrincipalOfEnte
 	var id uuid.UUID
 	err := row.Scan(&id)
 	return id, err
+}
+
+const projectItemCounts = `-- name: ProjectItemCounts :many
+SELECT coalesce(c.value_id, '00000000-0000-0000-0000-000000000000')::uuid AS value_id, c.n::integer AS n
+FROM hagane_project_items_counts($1::uuid, $2::boolean, $3::jsonb, $4::date,
+  $5::uuid) c
+`
+
+type ProjectItemCountsParams struct {
+	ProjectID uuid.UUID
+	Archived  bool
+	Terms     []byte
+	Today     pgtype.Date
+	FieldID   uuid.UUID
+}
+
+type ProjectItemCountsRow struct {
+	ValueID uuid.UUID
+	N       int32
+}
+
+// How many of the items a list would have have each value of a field.
+func (q *Queries) ProjectItemCounts(ctx context.Context, arg ProjectItemCountsParams) ([]ProjectItemCountsRow, error) {
+	rows, err := q.db.Query(ctx, projectItemCounts,
+		arg.ProjectID,
+		arg.Archived,
+		arg.Terms,
+		arg.Today,
+		arg.FieldID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ProjectItemCountsRow{}
+	for rows.Next() {
+		var i ProjectItemCountsRow
+		if err := rows.Scan(&i.ValueID, &i.N); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const projectItemIssues = `-- name: ProjectItemIssues :many
@@ -1354,13 +1441,18 @@ WITH ranks AS (
   WHERE it.project_id = $3 AND it.id <> $4::uuid
 ),
 lo AS (SELECT rank FROM ranks WHERE id = $1::uuid),
-hi AS (SELECT min(r.rank) AS rank FROM ranks r WHERE r.rank > coalesce((SELECT rank FROM lo), '-Infinity'::numeric))
-SELECT (CASE
+hi AS (SELECT min(r.rank) AS rank FROM ranks r WHERE r.rank > coalesce((SELECT rank FROM lo), '-Infinity'::numeric)),
+mid AS (SELECT CASE
   WHEN $1::uuid IS NOT NULL AND NOT EXISTS (SELECT 1 FROM lo) THEN NULL
   WHEN (SELECT rank FROM lo) IS NULL AND (SELECT rank FROM hi) IS NULL THEN 1024
   WHEN (SELECT rank FROM lo) IS NULL THEN (SELECT rank FROM hi) - 1024
   WHEN (SELECT rank FROM hi) IS NULL THEN (SELECT rank FROM lo) + 1024
-  ELSE ((SELECT rank FROM lo) + (SELECT rank FROM hi)) / 2 END)::numeric AS rank
+  ELSE ((SELECT rank FROM lo) + (SELECT rank FROM hi)) / 2 END AS rank)
+SELECT mid.rank::numeric AS rank,
+  (mid.rank IS NULL OR ((SELECT rank FROM lo) IS NULL OR mid.rank > (SELECT rank FROM lo))
+    AND ((SELECT rank FROM hi) IS NULL OR mid.rank < (SELECT rank FROM hi))
+    AND NOT EXISTS (SELECT 1 FROM ranks r WHERE r.rank = (SELECT rank FROM lo) AND r.id <> $1::uuid))::boolean AS room
+FROM mid
 `
 
 type ProjectRankAfterParams struct {
@@ -1370,22 +1462,29 @@ type ProjectRankAfterParams struct {
 	Moving    uuid.UUID
 }
 
+type ProjectRankAfterRow struct {
+	Rank pgtype.Numeric
+	Room bool
+}
+
 // The rank between item after (or the start, when null) and the next one,
-// in the project's order (view null) or a view's, where it has its own.
-func (q *Queries) ProjectRankAfter(ctx context.Context, arg ProjectRankAfterParams) (pgtype.Numeric, error) {
+// in the project's order (view null) or a view's, where it has its own;
+// room is false when there is none between them, as after many moves into
+// one place (hagane_project_respace makes some).
+func (q *Queries) ProjectRankAfter(ctx context.Context, arg ProjectRankAfterParams) (ProjectRankAfterRow, error) {
 	row := q.db.QueryRow(ctx, projectRankAfter,
 		arg.After,
 		arg.ViewID,
 		arg.ProjectID,
 		arg.Moving,
 	)
-	var rank pgtype.Numeric
-	err := row.Scan(&rank)
-	return rank, err
+	var i ProjectRankAfterRow
+	err := row.Scan(&i.Rank, &i.Room)
+	return i, err
 }
 
 const projectsByID = `-- name: ProjectsByID :many
-SELECT j.id, j.org_id, j.number, j.title, j.short_description, j.public, j.base_role, j.closed_at, j.creator_id, j.created_at, j.updated_at, o.login AS owner_login, (o.personal_principal_id IS NOT NULL)::boolean AS personal, o.enterprise_id
+SELECT j.id, j.org_id, j.number, j.title, j.short_description, j.public, j.base_role, j.closed_at, j.creator_id, j.created_at, j.updated_at, j.item_count, o.login AS owner_login, (o.personal_principal_id IS NOT NULL)::boolean AS personal, o.enterprise_id
 FROM projects j JOIN orgs o ON o.id = j.org_id
 WHERE j.id = ANY($1::uuid[])
 `
@@ -1402,6 +1501,7 @@ type ProjectsByIDRow struct {
 	CreatorID        *uuid.UUID
 	CreatedAt        time.Time
 	UpdatedAt        time.Time
+	ItemCount        int32
 	OwnerLogin       string
 	Personal         bool
 	EnterpriseID     uuid.UUID
@@ -1428,6 +1528,7 @@ func (q *Queries) ProjectsByID(ctx context.Context, ids []uuid.UUID) ([]Projects
 			&i.CreatorID,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.ItemCount,
 			&i.OwnerLogin,
 			&i.Personal,
 			&i.EnterpriseID,
@@ -1504,6 +1605,20 @@ func (q *Queries) RepoNamesByID(ctx context.Context, ids []uuid.UUID) ([]RepoNam
 		return nil, err
 	}
 	return items, nil
+}
+
+const respaceProjectRanks = `-- name: RespaceProjectRanks :exec
+SELECT hagane_project_respace($1::uuid, $2::uuid)
+`
+
+type RespaceProjectRanksParams struct {
+	ProjectID uuid.UUID
+	ViewID    *uuid.UUID
+}
+
+func (q *Queries) RespaceProjectRanks(ctx context.Context, arg RespaceProjectRanksParams) error {
+	_, err := q.db.Exec(ctx, respaceProjectRanks, arg.ProjectID, arg.ViewID)
+	return err
 }
 
 const setProjectCollaborator = `-- name: SetProjectCollaborator :exec
@@ -1804,7 +1919,7 @@ const updateProjectWorkflow = `-- name: UpdateProjectWorkflow :one
 UPDATE project_workflows SET enabled = $1, field_id = $2, option_id = $3,
   option_ids = $4, repo_id = $5, filter = $6, terms = $7, updated_at = $8
 WHERE project_id = $9 AND kind = $10
-RETURNING project_id, kind, enabled, field_id, option_id, option_ids, repo_id, filter, terms, updated_at
+RETURNING project_id, kind, enabled, field_id, option_id, option_ids, repo_id, filter, terms, skipped, skipped_at, updated_at
 `
 
 type UpdateProjectWorkflowParams struct {
@@ -1844,6 +1959,8 @@ func (q *Queries) UpdateProjectWorkflow(ctx context.Context, arg UpdateProjectWo
 		&i.RepoID,
 		&i.Filter,
 		&i.Terms,
+		&i.Skipped,
+		&i.SkippedAt,
 		&i.UpdatedAt,
 	)
 	return i, err

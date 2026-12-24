@@ -1,4 +1,4 @@
--- Projects (00147). Every read here is under the policies: a project needs
+-- Projects (00156). Every read here is under the policies: a project needs
 -- project.read, and an item also its issue's read (hagane_reads_project_issue).
 
 -- name: AuthorizeProject :one
@@ -52,6 +52,10 @@ SELECT id FROM orgs WHERE lower(login) = lower(sqlc.arg(login)) AND deleted_at I
 -- name: ListProjectFields :many
 SELECT * FROM project_fields WHERE project_id = sqlc.arg(project_id) ORDER BY position, lower(name);
 
+-- name: ListProjectsFields :many
+-- The fields of many projects.
+SELECT * FROM project_fields WHERE project_id = ANY(sqlc.arg(project_ids)::uuid[]) ORDER BY project_id, position, lower(name);
+
 -- name: GetProjectField :one
 SELECT * FROM project_fields WHERE project_id = sqlc.arg(project_id) AND id = sqlc.arg(id);
 
@@ -84,20 +88,20 @@ SELECT coalesce(max(position) + 1, 0)::integer FROM project_fields WHERE project
 
 -- name: ListProjectItems :many
 -- A page of the items the request reads that match every term, in the
--- order asked for: by the key (a number first, then text), then the
--- view's rank, or the project's. total is how many match in all.
-SELECT it.*, count(*) OVER ()::integer AS total
-FROM project_items it
-LEFT JOIN project_view_ranks vr ON vr.view_id = sqlc.narg(view_id)::uuid AND vr.item_id = it.id
-WHERE it.project_id = sqlc.arg(project_id) AND (it.archived_at IS NOT NULL) = sqlc.arg(archived)::boolean
-  AND hagane_project_item_matches(it.id, sqlc.arg(terms)::jsonb, sqlc.arg(today)::date)
-ORDER BY
-  CASE WHEN sqlc.arg(sort_key)::text <> '' AND NOT sqlc.arg(descending)::boolean THEN hagane_project_item_num(it.id, sqlc.arg(sort_key)::text) END ASC NULLS LAST,
-  CASE WHEN sqlc.arg(sort_key)::text <> '' AND sqlc.arg(descending)::boolean THEN hagane_project_item_num(it.id, sqlc.arg(sort_key)::text) END DESC NULLS LAST,
-  CASE WHEN sqlc.arg(sort_key)::text <> '' AND NOT sqlc.arg(descending)::boolean THEN hagane_project_item_text(it.id, sqlc.arg(sort_key)::text) END ASC NULLS LAST,
-  CASE WHEN sqlc.arg(sort_key)::text <> '' AND sqlc.arg(descending)::boolean THEN hagane_project_item_text(it.id, sqlc.arg(sort_key)::text) END DESC NULLS LAST,
-  coalesce(vr.rank, it.rank), it.id
-OFFSET sqlc.arg(off) LIMIT sqlc.arg(lim);
+-- order asked for (hagane_project_items_page), and how many match in all
+-- when counted. The page's rows are read again under the policies.
+SELECT sqlc.embed(it), coalesce(p.total, -1)::integer AS total
+FROM hagane_project_items_page(sqlc.arg(project_id)::uuid, sqlc.arg(archived)::boolean, sqlc.arg(terms)::jsonb, sqlc.arg(today)::date,
+  sqlc.narg(view_id)::uuid, sqlc.arg(sort_key)::text, sqlc.arg(descending)::boolean, sqlc.arg(off)::integer, sqlc.arg(lim)::integer,
+  sqlc.arg(counted)::boolean) p
+JOIN project_items it ON it.id = p.item_id
+ORDER BY p.ord::bigint;
+
+-- name: ProjectItemCounts :many
+-- How many of the items a list would have have each value of a field.
+SELECT coalesce(c.value_id, '00000000-0000-0000-0000-000000000000')::uuid AS value_id, c.n::integer AS n
+FROM hagane_project_items_counts(sqlc.arg(project_id)::uuid, sqlc.arg(archived)::boolean, sqlc.arg(terms)::jsonb, sqlc.arg(today)::date,
+  sqlc.arg(field_id)::uuid) c;
 
 -- name: GetProjectItem :one
 SELECT * FROM project_items WHERE project_id = sqlc.arg(project_id) AND id = sqlc.arg(id);
@@ -127,20 +131,30 @@ DELETE FROM project_items WHERE project_id = sqlc.arg(project_id) AND id = sqlc.
 
 -- name: ProjectRankAfter :one
 -- The rank between item after (or the start, when null) and the next one,
--- in the project's order (view null) or a view's, where it has its own.
+-- in the project's order (view null) or a view's, where it has its own;
+-- room is false when there is none between them, as after many moves into
+-- one place (hagane_project_respace makes some).
 WITH ranks AS (
   SELECT it.id, coalesce(vr.rank, it.rank) AS rank FROM project_items it
   LEFT JOIN project_view_ranks vr ON vr.view_id = sqlc.narg(view_id)::uuid AND vr.item_id = it.id
   WHERE it.project_id = sqlc.arg(project_id) AND it.id <> sqlc.arg(moving)::uuid
 ),
 lo AS (SELECT rank FROM ranks WHERE id = sqlc.narg(after)::uuid),
-hi AS (SELECT min(r.rank) AS rank FROM ranks r WHERE r.rank > coalesce((SELECT rank FROM lo), '-Infinity'::numeric))
-SELECT (CASE
+hi AS (SELECT min(r.rank) AS rank FROM ranks r WHERE r.rank > coalesce((SELECT rank FROM lo), '-Infinity'::numeric)),
+mid AS (SELECT CASE
   WHEN sqlc.narg(after)::uuid IS NOT NULL AND NOT EXISTS (SELECT 1 FROM lo) THEN NULL
   WHEN (SELECT rank FROM lo) IS NULL AND (SELECT rank FROM hi) IS NULL THEN 1024
   WHEN (SELECT rank FROM lo) IS NULL THEN (SELECT rank FROM hi) - 1024
   WHEN (SELECT rank FROM hi) IS NULL THEN (SELECT rank FROM lo) + 1024
-  ELSE ((SELECT rank FROM lo) + (SELECT rank FROM hi)) / 2 END)::numeric AS rank;
+  ELSE ((SELECT rank FROM lo) + (SELECT rank FROM hi)) / 2 END AS rank)
+SELECT mid.rank::numeric AS rank,
+  (mid.rank IS NULL OR ((SELECT rank FROM lo) IS NULL OR mid.rank > (SELECT rank FROM lo))
+    AND ((SELECT rank FROM hi) IS NULL OR mid.rank < (SELECT rank FROM hi))
+    AND NOT EXISTS (SELECT 1 FROM ranks r WHERE r.rank = (SELECT rank FROM lo) AND r.id <> sqlc.narg(after)::uuid))::boolean AS room
+FROM mid;
+
+-- name: RespaceProjectRanks :exec
+SELECT hagane_project_respace(sqlc.arg(project_id)::uuid, sqlc.narg(view_id)::uuid);
 
 -- name: SetProjectViewRank :exec
 INSERT INTO project_view_ranks (view_id, item_id, project_id, rank) VALUES (sqlc.arg(view_id), sqlc.arg(item_id), sqlc.arg(project_id), sqlc.arg(rank))
@@ -185,8 +199,8 @@ WHERE lower(o.login) = lower(sqlc.arg(owner)) AND lower(r.name) = lower(sqlc.arg
 SELECT * FROM issues WHERE id = sqlc.arg(id) AND deleted_at IS NULL FOR UPDATE;
 
 -- name: IssueItems :many
--- An issue's items, in the projects the request reads.
-SELECT * FROM project_items WHERE issue_id = sqlc.arg(issue_id) ORDER BY created_at, id;
+-- An issue's items, in the projects the request reads: the first lim.
+SELECT * FROM project_items WHERE issue_id = sqlc.arg(issue_id) ORDER BY created_at, id LIMIT sqlc.arg(lim);
 
 -- ---- views ----
 
@@ -235,7 +249,8 @@ RETURNING *;
 SELECT r.id, o.login AS owner_login, r.name FROM repos r JOIN orgs o ON o.id = r.org_id WHERE r.id = ANY(sqlc.arg(ids)::uuid[]);
 
 -- name: AutoArchiveProjectItems :one
-SELECT hagane_projects_auto_archive(sqlc.arg(now)::timestamptz, sqlc.arg(lim)::integer)::integer AS archived;
+SELECT a.archived::integer AS archived, coalesce(a.last_id, '00000000-0000-0000-0000-000000000000')::uuid AS last_id
+FROM hagane_projects_auto_archive(sqlc.arg(now)::timestamptz, sqlc.narg(after)::uuid, sqlc.arg(lim)::integer) a;
 
 -- ---- roles ----
 

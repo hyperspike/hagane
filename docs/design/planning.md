@@ -1,6 +1,6 @@
 # Planning: dependencies, sub-issues, issue types, issue fields and projects
 
-*Design, 2026-12-24. PL1 (relationships, migration 00140), PL2 (issue types and fields, 00141) and PL3 (projects' backend and API, 00147) are built; §11 says how they differ from this design. Nothing else is built. Dan decided the same day that planning comes before agent tasks ([roadmap](../roadmap.md) #6), and answered every question (§10): GitHub's conventions with links kept to one owner, types and fields for users too, GitHub-style projects that also go into the code graph (private ones filtered per reader), offer to close a parent, `relates_to` now, iterations now.*
+*Design, 2026-12-24. PL1 (relationships, migration 00140), PL2 (issue types and fields, 00141) and PL3 (projects' backend and API, 00156) are built; §11 says how they differ from this design. Nothing else is built. Dan decided the same day that planning comes before agent tasks ([roadmap](../roadmap.md) #6), and answered every question (§10): GitHub's conventions with links kept to one owner, types and fields for users too, GitHub-style projects that also go into the code graph (private ones filtered per reader), offer to close a parent, `relates_to` now, iterations now.*
 
 Hagane has labels, milestones and issue templates, and nothing else for planning. GitHub has sub-issues, dependencies, issue types, issue fields and Projects. GitLab has work items with types, fields and statuses, and boards. Gitea and Forgejo have dependencies and boards ([gaps](../research/forge-gaps.md)). Anyone moving from those forges expects these, and the [importers](importers.md) will bring the data.
 
@@ -151,7 +151,7 @@ Nothing is open.
 
 ## 11. Build order
 
-Migration numbers are claimed when a slice starts. PL1 has 00140, PL2 00141 and PL3 00147.
+Migration numbers are claimed when a slice starts. PL1 has 00140, PL2 00141 and PL3 00156.
 
 | Slice | What | Exit | Needs |
 |---|---|---|---|
@@ -191,20 +191,23 @@ What it hasn't:
 - A timeline entry when a move to another owner drops a type, or drops a value for want of a same-named field or option.
 - Type and values in the issue a comment's webhook carries.
 
-**PL3 as built** (00147, 29 operations). Where it differs from §4 and §5:
+**PL3 as built** (00156, 29 operations). Where it differs from §4 and §5:
 - Paths: `/orgs/{org}/projects`, `/users/{login}/projects` and `/user/projects` to list and make; a project's own are under `/projects/{owner}/{project_number}` (items, fields, views, workflows, collaborators, teams), whose resource is the project. `GET /repos/{owner}/{repo}/issues/{number}/projects` gives an issue's projects and its status in each.
 - Permissions: `project.read`, `project.write` and `project.admin`, from the project roles read, write and admin. `org.projects.create` is the org member role's; `org.projects.admin` (admin of every project of the org) the owner role's. Scopes `projects:read`, `projects:write` and `projects:admin`. A job's token, and a token kept to some repos, read only public projects.
 - The base role (none, read or write) is the project's own, as on GitHub, and read by default. A user's project has none: only the user and those given a role.
 - An org's project's maker is its admin. Collaborators are of the project's enterprise; teams of its org.
-- Filters are read by the server into terms and matched in SQL (`hagane_project_item_matches`), under the policies: `status:`, any field by name, `is:`, `repo:`, `author:`, `assignee:` (`@me`), `label:`, `milestone:`, `type:`, `parent-issue:`, `has:`/`no:`, `updated:`/`created:` with `@today-2w`, an iteration's `@current`, `@next` and `@previous`, the owner's issue fields, and plain words for the title. A login, repo or issue the reader can't see matches nothing; an unknown field or option is 400.
-- An item's order is a numeric rank; a view may keep its own (`project_view_ranks`). Moving after an item the mover can't read is 400, as after one that doesn't exist.
-- Workflows are rows of their own, each switchable. One auto_add a project, of one repo of the owner's; its filter is of the issue alone. auto_archive runs hourly in a worker and needs a filter. Status sets closed closes an issue (never a pull request) only for someone who triages its repo or wrote it, and only through updateProjectItem; a value given when an item is added doesn't close.
+- Filters are read by the server into terms and matched in SQL (`hagane_project_item_matches`), under the policies: `status:`, any field by name, `is:`, `repo:`, `author:`, `assignee:` (`@me`), `label:`, `milestone:`, `type:`, `parent-issue:`, `has:`/`no:`, `updated:`/`created:` with `@today-2w`, an iteration's `@current`, `@next` and `@previous`, the owner's issue fields, and plain words for the title. A value in quotes may have a comma or colon (`status:"Blocked, waiting"`). A login, repo or issue the reader can't see matches nothing, and `has:parent-issue` holds only of a parent the reader reads; an unknown field or option is 400. Dates are UTC's, for views and workflows alike.
+- Lists: `listProjectItems` works out which items the reader reads once for the lot (`hagane_project_items_readable`: `project.read` once, the items' repos in one call to the set form, a confidential issue alone), as the definer, and then reads the page under the policies, whose per-row checks keep their answer for the statement (`hagane_request_project_perms`, `hagane_project_reads_repo`). `total_count` only with `count=true`; `counts_by=<field>` counts the matching items by a single_select's options or an iteration field's iterations, and none, for a board's columns in one call. An item's content has its parent, sub-issues summary, the pull requests that close it and a pull request's reviewers, as getIssue reads them; events don't carry them.
+- An item's order is a numeric rank; a view may keep its own (`project_view_ranks`). Moving after an item the mover can't read is 400, as after one that doesn't exist. When two ranks have no room left between them the project's (or view's) are spaced out again, every item's, hidden ones too; a view's then has a rank of its own for every item.
+- Workflows are rows of their own, each switchable. One auto_add a project, of one repo of the owner's; its filter is of the issue alone. auto_archive runs hourly in a worker and needs a filter. Status sets closed closes an issue (never a pull request) only as a closing pull request does (`hagane_close_issues`): with `repo.issues.read` and `repo.issues.create` on its repo, as the credential narrows them (a token of `projects:write` and `issues:read` doesn't close), and then for someone who triages it or wrote it; only through updateProjectItem, and a value given when an item is added doesn't close. The close is in the repo's audit log as updateIssue's, beside the item's; a draft converted likewise has createIssue's.
 - Workflow changes write the issue's timeline (`project_status_changed`, `added_to_project` with `workflow: true`) and send no events.
 - Events: `project.created`, `.edited`, `.closed`, `.reopened`; `project_item.created`, `.edited` (one per field), `.archived`, `.restored`, `.deleted`, `.converted`, `.reordered`. One about an issue's item is read with the issue's permission on its repo and `project.read`, so the project's other readers never learn of it; a draft's and the project's with `project.read`. `events.project_id` carries it. Only a public project's deletion is sent (as the org's, read with `org.read`); a private one's isn't. An item of an issue of another enterprise's public repo sends none.
 - Webhooks: GitHub's `projects_v2` and `projects_v2_item`, to org hooks whose creator reads the project (and the issue), checked again at sending. An item names its content by node id only, as GitHub's does. Gitea has no projects.
 - Search: `project:owner/N` in issue search, in Postgres.
 - Timeline: `added_to_project`, `removed_from_project`, `project_status_changed` and `converted_from_draft`, read only by the project's readers.
-- Limits: 50 fields, 50 views, 50,000 items (a deleted issue's not counted), 100 iterations a field.
+- Limits: 50 fields, 50 views, 50,000 items (a deleted issue's not counted), 100 iterations a field. `projects.item_count` is at least the items' count: adding adds to it under the project's row, and only when it passes the limit are they counted again. The refusal doesn't say how many there are. auto_add passes over a full project, and its workflow's `skipped` and `skipped_at`, shown to the project's admins, say so.
+- auto_archive's worker goes through the items in id order, a batch after the last, so it asks of each once a run.
+- An issue opened from a template in a repo auto_add watches gets the template's labels and assignees: `hagane_apply_issue_template` lets a project's timeline entries be.
 
 What it hasn't:
 - The SPA (PL4), and the issue page's projects box.
@@ -212,6 +215,7 @@ What it hasn't:
 - A project's `updated_at` doesn't move when its items do.
 - Roadmap dates: a roadmap view names its date fields through `fields`; nothing else is kept for it.
 - Status sets closed for pull requests, and when an item is added.
+- A list of a user's issue fields that anyone but the user can read: someone else's user-owned project can't name them in a filter.
 
 ## 12. Later
 

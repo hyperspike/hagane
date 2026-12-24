@@ -9679,19 +9679,31 @@ type ProjectItemContent struct {
 	IssueFieldValues []IssueFieldValue  `json:"issue_field_values"`
 	Labels           []Label            `json:"labels"`
 
+	// LinkedPullRequests An issue's: the open pull requests that close it when they merge, that you can read.
+	LinkedPullRequests *[]IssueLink `json:"linked_pull_requests,omitempty"`
+
 	// Merged A pull request's.
 	Merged *bool `json:"merged,omitempty"`
 
 	// Milestone The milestone's title.
-	Milestone   *string        `json:"milestone,omitempty"`
-	Number      int64          `json:"number"`
+	Milestone *string `json:"milestone,omitempty"`
+	Number    int64   `json:"number"`
+
+	// Parent Its parent issue, when it has one you can read.
+	Parent      *RelatedIssue  `json:"parent,omitempty"`
 	PullRequest bool           `json:"pull_request"`
 	Repository  RepositoryName `json:"repository"`
-	State       IssueState     `json:"state"`
+
+	// Reviewers A pull request's: who is asked to review it.
+	Reviewers *[]PrincipalRef `json:"reviewers,omitempty"`
+	State     IssueState      `json:"state"`
 
 	// StateReason Why the issue is in its state; reopened after a reopen.
 	StateReason *StateReason `json:"state_reason,omitempty"`
-	Title       string       `json:"title"`
+
+	// SubIssuesSummary The sub-issues you can read, and how many of them are closed. Those you can't read aren't counted.
+	SubIssuesSummary *SubIssuesSummary `json:"sub_issues_summary,omitempty"`
+	Title            string            `json:"title"`
 
 	// Type The issue type's name.
 	Type      *string   `json:"type,omitempty"`
@@ -9706,11 +9718,13 @@ type ProjectItemMove struct {
 
 // ProjectItemPage defines model for ProjectItemPage.
 type ProjectItemPage struct {
-	Items      []ProjectItem `json:"items"`
-	NextCursor *string       `json:"next_cursor"`
+	// Counts With counts_by: how many of those that match (all of them, not this page) have each of the field's options or iterations, and how many have none.
+	Counts     *[]ProjectValueCount `json:"counts,omitempty"`
+	Items      []ProjectItem        `json:"items"`
+	NextCursor *string              `json:"next_cursor"`
 
-	// TotalCount How many match in all, of those you can read.
-	TotalCount int `json:"total_count"`
+	// TotalCount How many match in all, of those you can read: only when count is asked for.
+	TotalCount *int `json:"total_count,omitempty"`
 }
 
 // ProjectItemValue An item's value of one of the project's fields: a string for text, date (YYYY-MM-DD), single_select (the option's name) and iteration (its title), a number for number.
@@ -9782,6 +9796,17 @@ type ProjectPage struct {
 // ProjectRole read sees the project and the items whose issues you can read; write also adds, changes and moves items, fields and views; admin also changes its settings, workflows and who has a role.
 type ProjectRole string
 
+// ProjectValueCount defines model for ProjectValueCount.
+type ProjectValueCount struct {
+	Count int `json:"count"`
+
+	// Id The option's or iteration's; none for the items without a value.
+	Id *openapi_types.UUID `json:"id,omitempty"`
+
+	// Name Its name, or an iteration's title.
+	Name *string `json:"name,omitempty"`
+}
+
 // ProjectView A saved view. filter is GitHub's project filter language (status:Done
 // -label:bug assignee:@me iteration:@current is:open). fields are the
 // columns shown, in order: a project field's id, issue_field:<id> for
@@ -9850,6 +9875,12 @@ type ProjectWorkflow struct {
 
 	// Repository auto_add's repo: owner/name.
 	Repository *string `json:"repository,omitempty"`
+
+	// Skipped auto_add's: how many issues it passed over because the project was full. Shown to the project's admins.
+	Skipped *int `json:"skipped,omitempty"`
+
+	// SkippedAt When it last did.
+	SkippedAt *time.Time `json:"skipped_at,omitempty"`
 
 	// Value The option it sets: its name.
 	Value *string `json:"value,omitempty"`
@@ -13444,6 +13475,12 @@ type ListProjectItemsParams struct {
 
 	// Archived The archived items instead.
 	Archived *bool `form:"archived,omitempty" json:"archived,omitempty"`
+
+	// CountsBy A single_select or iteration field (its id or name): count the items that match by its value, as a board's columns do.
+	CountsBy *string `form:"counts_by,omitempty" json:"counts_by,omitempty"`
+
+	// Count Count how many match in all (total_count), which costs a look at every item.
+	Count *bool `form:"count,omitempty" json:"count,omitempty"`
 
 	// Cursor Opaque cursor from a previous page's `next_cursor`.
 	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
@@ -45587,6 +45624,30 @@ func NewListProjectItemsRequest(server string, owner OwnerParam, projectNumber P
 		if params.Archived != nil {
 
 			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "archived", *params.Archived, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.CountsBy != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "counts_by", *params.CountsBy, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Count != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "count", *params.Count, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
 				return nil, err
 			} else {
 				for _, qp := range strings.Split(queryFrag, "&") {

@@ -1114,6 +1114,7 @@ type Project struct {
 	CreatorID        *uuid.UUID
 	CreatedAt        time.Time
 	UpdatedAt        time.Time
+	ItemCount        int32
 }
 
 type ProjectCollaborator struct {
@@ -1208,6 +1209,8 @@ type ProjectWorkflow struct {
 	RepoID    *uuid.UUID
 	Filter    string
 	Terms     []byte
+	Skipped   int32
+	SkippedAt *time.Time
 	UpdatedAt time.Time
 }
 

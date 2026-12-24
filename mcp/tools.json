@@ -12810,6 +12810,16 @@
           "description": "The archived items instead.",
           "type": "boolean"
         },
+        "count": {
+          "default": false,
+          "description": "Count how many match in all (total_count), which costs a look at every item.",
+          "type": "boolean"
+        },
+        "counts_by": {
+          "description": "A single_select or iteration field (its id or name): count the items that match by its value, as a board's columns do.",
+          "maxLength": 64,
+          "type": "string"
+        },
         "cursor": {
           "description": "Opaque cursor from a previous page's `next_cursor`.",
           "maxLength": 512,
@@ -12859,6 +12869,14 @@
         "archived": {
           "in": "query",
           "name": "archived"
+        },
+        "count": {
+          "in": "query",
+          "name": "count"
+        },
+        "counts_by": {
+          "in": "query",
+          "name": "counts_by"
         },
         "cursor": {
           "in": "query",

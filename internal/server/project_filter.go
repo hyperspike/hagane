@@ -61,8 +61,20 @@ func badFilter(msg string) error {
 	return problem(http.StatusBadRequest, "invalid_filter", msg)
 }
 
+// Inside quotes a comma or colon is part of a value: tokens keeps them
+// as these until the term is split into its key and values.
+const (
+	quotedComma = '\x00'
+	quotedColon = '\x01'
+)
+
+// unquoted is v with its quoted commas and colons back.
+func unquoted(v string) string {
+	return strings.NewReplacer(string(quotedComma), ",", string(quotedColon), ":").Replace(v)
+}
+
 // tokens splits a filter at spaces outside quotes, and takes the quotes
-// away.
+// away: status:"Blocked, waiting" is one value.
 func tokens(f string) []string {
 	var out []string
 	var b strings.Builder
@@ -71,6 +83,11 @@ func tokens(f string) []string {
 		switch {
 		case r == '"':
 			quoted = !quoted
+		case r == quotedComma || r == quotedColon:
+		case quoted && r == ',':
+			b.WriteRune(quotedComma)
+		case quoted && r == ':':
+			b.WriteRune(quotedColon)
 		case !quoted && (r == ' ' || r == '\t' || r == '\n'):
 			if b.Len() > 0 {
 				out = append(out, b.String())
@@ -102,12 +119,13 @@ func (fc *filterContext) parse(filter string) ([]term, error) {
 		}
 		key, val, ok := strings.Cut(tok, ":")
 		if !ok || key == "" || val == "" {
-			out = append(out, term{K: "text", Neg: neg, V: []any{strings.ToLower(tok)}})
+			out = append(out, term{K: "text", Neg: neg, V: []any{strings.ToLower(unquoted(tok))}})
 			continue
 		}
+		key = unquoted(key)
 		vals := []string{}
 		for _, v := range strings.Split(val, ",") {
-			if v = strings.TrimSpace(v); v != "" {
+			if v = strings.TrimSpace(unquoted(v)); v != "" {
 				vals = append(vals, v)
 			}
 		}

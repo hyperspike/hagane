@@ -10709,6 +10709,18 @@ paths:
           schema:
             type: boolean
             default: false
+        - name: counts_by
+          in: query
+          description: 'A single_select or iteration field (its id or name): count the items that match by its value, as a board''s columns do.'
+          schema:
+            type: string
+            maxLength: 64
+        - name: count
+          in: query
+          description: Count how many match in all (total_count), which costs a look at every item.
+          schema:
+            type: boolean
+            default: false
         - $ref: '#/components/parameters/CursorParam'
         - $ref: '#/components/parameters/LimitParam'
       responses:
@@ -22831,6 +22843,22 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/IssueFieldValue'
+        parent:
+          allOf:
+            - $ref: '#/components/schemas/RelatedIssue'
+          description: Its parent issue, when it has one you can read.
+        sub_issues_summary:
+          $ref: '#/components/schemas/SubIssuesSummary'
+        linked_pull_requests:
+          type: array
+          items:
+            $ref: '#/components/schemas/IssueLink'
+          description: 'An issue''s: the open pull requests that close it when they merge, that you can read.'
+        reviewers:
+          type: array
+          items:
+            $ref: '#/components/schemas/PrincipalRef'
+          description: 'A pull request''s: who is asked to review it.'
         created_at:
           type: string
           format: date-time
@@ -22900,7 +22928,6 @@ components:
       type: object
       required:
         - items
-        - total_count
       properties:
         items:
           type: array
@@ -22908,7 +22935,13 @@ components:
             $ref: '#/components/schemas/ProjectItem'
         total_count:
           type: integer
-          description: How many match in all, of those you can read.
+          x-go-type-skip-optional-pointer: false
+          description: 'How many match in all, of those you can read: only when count is asked for.'
+        counts:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProjectValueCount'
+          description: 'With counts_by: how many of those that match (all of them, not this page) have each of the field''s options or iterations, and how many have none.'
         next_cursor:
           type: string
           nullable: true
@@ -23167,6 +23200,13 @@ components:
           description: 'auto_add''s repo: owner/name.'
         filter:
           type: string
+        skipped:
+          type: integer
+          description: 'auto_add''s: how many issues it passed over because the project was full. Shown to the project''s admins.'
+        skipped_at:
+          type: string
+          format: date-time
+          description: When it last did.
     ProjectWorkflowList:
       type: object
       required:
@@ -32927,6 +32967,20 @@ components:
           type: string
         name:
           type: string
+    ProjectValueCount:
+      type: object
+      required:
+        - count
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: The option's or iteration's; none for the items without a value.
+        name:
+          type: string
+          description: Its name, or an iteration's title.
+        count:
+          type: integer
     SigningKeyChallengeToken:
       type: string
       maxLength: 128

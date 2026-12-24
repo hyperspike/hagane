@@ -11640,6 +11640,13 @@ export interface components {
             /** @description The issue type's name. */
             type?: string;
             issue_field_values: components["schemas"]["IssueFieldValue"][];
+            /** @description Its parent issue, when it has one you can read. */
+            parent?: components["schemas"]["RelatedIssue"];
+            sub_issues_summary?: components["schemas"]["SubIssuesSummary"];
+            /** @description An issue's: the open pull requests that close it when they merge, that you can read. */
+            linked_pull_requests?: components["schemas"]["IssueLink"][];
+            /** @description A pull request's: who is asked to review it. */
+            reviewers?: components["schemas"]["PrincipalRef"][];
             /** Format: date-time */
             created_at: string;
             /** Format: date-time */
@@ -11671,8 +11678,10 @@ export interface components {
         };
         ProjectItemPage: {
             items: components["schemas"]["ProjectItem"][];
-            /** @description How many match in all, of those you can read. */
-            total_count: number;
+            /** @description How many match in all, of those you can read: only when count is asked for. */
+            total_count?: number;
+            /** @description With counts_by: how many of those that match (all of them, not this page) have each of the field's options or iterations, and how many have none. */
+            counts?: components["schemas"]["ProjectValueCount"][];
             next_cursor?: string | null;
         };
         /** @description An issue or pull request (repository and number), from any repo you can read, or a draft (title and body). */
@@ -11775,6 +11784,13 @@ export interface components {
             /** @description auto_add's repo: owner/name. */
             repository?: string;
             filter: string;
+            /** @description auto_add's: how many issues it passed over because the project was full. Shown to the project's admins. */
+            skipped?: number;
+            /**
+             * Format: date-time
+             * @description When it last did.
+             */
+            skipped_at?: string;
         };
         ProjectWorkflowList: {
             items: components["schemas"]["ProjectWorkflow"][];
@@ -16192,6 +16208,16 @@ export interface components {
         ActivityTeam: {
             slug: string;
             name: string;
+        };
+        ProjectValueCount: {
+            /**
+             * Format: uuid
+             * @description The option's or iteration's; none for the items without a value.
+             */
+            id?: string;
+            /** @description Its name, or an iteration's title. */
+            name?: string;
+            count: number;
         };
         /** @description A challenge's token, from createSigningKeyChallenge. */
         SigningKeyChallengeToken: string;
@@ -26686,6 +26712,10 @@ export interface operations {
                 q?: string;
                 /** @description The archived items instead. */
                 archived?: boolean;
+                /** @description A single_select or iteration field (its id or name): count the items that match by its value, as a board's columns do. */
+                counts_by?: string;
+                /** @description Count how many match in all (total_count), which costs a look at every item. */
+                count?: boolean;
                 /** @description Opaque cursor from a previous page's `next_cursor`. */
                 cursor?: components["parameters"]["CursorParam"];
                 limit?: components["parameters"]["LimitParam"];

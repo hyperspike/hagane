@@ -444,6 +444,8 @@ var checkedFunctions = map[string]string{
 	"hagane_project_workflow_set":    "a trigger's: notes the project's own entry, which only the project's readers who read the issue see",
 	"hagane_project_issue_moved":     "a trigger: sets the issue's items' values, and notes it as hagane_project_workflow_set does",
 	"hagane_project_auto_add":        "a trigger: adds an issue of the project owner's own repo, and notes it only to those who read both",
+	"hagane_project_items_count":     "a trigger: counts a project's items when it may be full, and says nothing of them",
+	"hagane_project_items_readable":  "checks",
 }
 
 func TestConfidentialFunctions(t *testing.T) {

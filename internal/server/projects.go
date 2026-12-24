@@ -15,7 +15,7 @@ import (
 	"github.com/hyperspike/hagane/internal/store/db"
 )
 
-// Projects (00147, docs/design/planning.md §4): GitHub's Projects, an
+// Projects (00156, docs/design/planning.md §4): GitHub's Projects, an
 // org's or a user's. authorize finds the project of a /projects/{owner}/
 // {project_number} path, and what the request may do on it; the policies
 // decide the rest, an item needing its issue's read as well.
@@ -472,12 +472,9 @@ func (s *Server) ListIssueProjects(ctx context.Context, req api.ListIssueProject
 	if err != nil {
 		return nil, err
 	}
-	items, err := q(ctx).IssueItems(ctx, &i.ID)
+	items, err := q(ctx).IssueItems(ctx, db.IssueItemsParams{IssueID: &i.ID, Lim: 100})
 	if err != nil {
 		return nil, internalError(err)
-	}
-	if len(items) > 100 {
-		items = items[:100]
 	}
 	out := api.IssueProjectList{Items: []api.IssueProject{}}
 	if len(items) == 0 {
@@ -508,17 +505,17 @@ func (s *Server) ListIssueProjects(ctx context.Context, req api.ListIssueProject
 	if err != nil {
 		return nil, internalError(err)
 	}
+	fs, err := q(ctx).ListProjectsFields(ctx, pids.list())
+	if err != nil {
+		return nil, internalError(err)
+	}
 	fields := map[uuid.UUID][]db.ProjectField{}
+	for _, f := range fs {
+		fields[f.ProjectID] = append(fields[f.ProjectID], f)
+	}
 	for _, it := range items {
 		if _, ok := byID[it.ProjectID]; !ok {
 			continue
-		}
-		if _, ok := fields[it.ProjectID]; !ok {
-			fs, err := q(ctx).ListProjectFields(ctx, it.ProjectID)
-			if err != nil {
-				return nil, internalError(err)
-			}
-			fields[it.ProjectID] = fs
 		}
 		ip := api.IssueProject{Project: byID[it.ProjectID], ItemId: it.ID, Archived: it.ArchivedAt != nil, Fields: []api.ProjectItemValue{}}
 		for _, v := range vals {
