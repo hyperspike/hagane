@@ -1,0 +1,422 @@
+# Security signals, findings and freezes (design, 2026-12-24)
+
+This design maps what each person, bot and agent does, flags what departs from that, records it for investigation, and refuses or freezes when it's dangerous. It also builds clone auditing (roadmap #13), which is its first slice.
+
+Research and Dan's answers: [behaviour analytics](../research/behaviour-analytics.md), whose §10 this design follows.
+
+Status: proposed 2026-12-24. The questions under [Open](#open) are still to be answered.
+
+## What there is today
+
+The research (§1, §2) has the detail. In short:
+- The audit log records successful writes, chained and streamed. It doesn't record refusals, reads or anonymous callers.
+- Credentials keep a `last_used_at`, and sessions keep the address they signed in from. Nothing records where a token or key is used.
+- Refusals happen in four places, and none of them records anything:
+  - `authorize` and `agentPolicy` on the API;
+  - `bearerAuth` (401) and the rate limiter (429, on main since dc36d4f5);
+  - `hagane_sso_satisfied` (SSO and IP allowlists, everywhere);
+  - gitdb's router asking `AuthzProviderService.Check`, and the policy hook and secret scanning on push.
+- gitdb caches `Check` answers, so Hagane can't count fetches from them. gitdb is the only place that sees a clone.
+- Valkey (`internal/cache`) arrived with token-policy. Its client, its fallback to process memory, and its metrics are what the in-line counters below use.
+
+## 1. Decisions
+
+From the research's §10, plus what this design adds:
+- **Signals have a database of their own:** `hagane_signals`, on the same Postgres instance by default (§2.4).
+- **Findings, rules and freezes stay in Hagane's database.** They are few, they need row-level security, audit and joins to principals, and an owner acts on them.
+- **Every rule has a mode:** `off`, `notify` or `enforce`. Built-in rules whose response is a freeze ship as `enforce`.
+- **`frozen` is a new reversible state** of a principal or a credential, at enterprise or org scope (§5.2). It is separate from SCIM deactivation.
+- **ASN by default; city and country opt-in** per enterprise (§3.2).
+- **You see your own signals,** on a security page in your settings (§7.1). **Org owners see their org's people and agents,** limited to what they did in the org (§7.2). Findings are seen by membership.
+- **Rules are built-in and custom.** Custom rules are managed through the API, and so through MCP (§4.4).
+- **An agent run that crosses a trust boundary is refused in-line by default** (§6).
+
+## 2. Signals
+
+A signal is one observed thing: a fetch, a refusal, a sign-in, a credential's use. Signals are not audit records:
+- they are far more numerous;
+- they are written outside the request's transaction;
+- they aren't chained one by one (§2.5).
+
+An audit record says what changed. A signal says what was attempted or read.
+
+### 2.1 What is recorded
+
+| Class | Source | Fields beyond the common ones |
+|---|---|---|
+| `git.access` | gitdb router (§2.2) | repo, transport (https, ssh), service (upload-pack, receive-pack, archive, bundle), kind (clone, fetch, ls-refs, push), wants, haves, bytes out, outcome |
+| `lfs.download` | Hagane LFS handler | repo, objects, bytes |
+| `registry.pull` | Hagane registry | repository, digest, bytes (replaces the `package.pulled` log line) |
+| `archive.download` | Hagane archive and release-asset handlers | repo, ref, format |
+| `api.refused` | `authorize`, `agentPolicy`, `bearerAuth`, the rate limiter, the validator's 404s for unknown repos | operation, status, problem code (`forbidden`, `insufficient_scope`, `sso_required`, `ip_refused`, `token_policy`, `rate_limited`, `unauthenticated`, `trust_boundary`, `frozen`) |
+| `git.refused` | gitdb router (a denied `Check`), policy hook, secret scanning | repo, op, ref, reason |
+| `auth.signin` | `internal/login` | provider, outcome, failure reason, amr, acr. The audit log keeps its own records, and these sit alongside them |
+| `credential.use` | `authenticate` | credential kind, network (§3.1), ASN, user-agent family. Written only when a sighting is new or an hour has passed since it was last written (§3.1) |
+| `api.read` | the audit middleware, for operations marked `x-signal: read` | operation, repo. Only reads that matter for exfiltration: contents, archives, issue and pull lists, member and repo lists. Not every GET |
+| `agent.step` | `agentPolicy` | run, operation, repo, the run's taint after the step (§6) |
+
+The common columns follow the research's export columns, so the Iceberg export (siem-export.md) takes these rows as they are:
+- `id`, `at`, `enterprise_id`, `org_id`, `class`;
+- `principal_id`, `principal_kind`, `on_behalf_of`, `credential_id`, `run`;
+- `source_ip`, `asn`, `country` and `city` (only with geo on), `user_agent`, `request_id`;
+- `outcome` (allowed, refused), `detail` (jsonb).
+
+**Anonymous callers** are recorded by address, with no principal. They are the only signals about scrapers and credential stuffing.
+
+### 2.2 Clone auditing, in gitdb
+
+gitdb is the only component that sees a fetch, so it records them.
+
+- **A table `git_access`** in gitdb's database (migration 0044):
+  - id, at, org, repo;
+  - principal, credential, auth method, acting-for;
+  - client address, user agent (`GIT_PROTOCOL` and the HTTP `User-Agent` or SSH client version);
+  - transport, service, kind, wants, haves, bytes sent, outcome, reason (for refusals).
+  - Partitioned by day. Kept for `git_access_retention` (default 7 days), since Hagane keeps its own copy.
+- **Kind** comes from the request gitdb already parses for `UnreachableWant`:
+  - an upload-pack with wants and no haves is a `clone`;
+  - with haves it is a `fetch`;
+  - an advertisement alone is `ls-refs`.
+  - Shallow and partial clones carry a flag in `detail`.
+- **Written when the transfer ends,** in a batch with others (gitdb's writer flushes each second). A transfer cut short records the bytes actually sent.
+- **A denied `Check`** is recorded too, as `outcome = refused`. So are answers served from the cache: the router knows it refused even when the forge wasn't asked.
+- **`EventService.StreamGitAccess`** streams the table, with the same cursor, scope and at-least-once rules as `StreamRefUpdates`. Only the org's admins and site admins may stream it, since it names who read what.
+- **Standalone gitdb** gets clone auditing too: its admin API lists `git_access` (`ListGitAccess`), filtered by repo, principal and time.
+
+Hagane consumes the stream as it consumes the ref stream (`pushes.go`):
+- a worker resumes from a stored cursor;
+- it maps gitdb principals to Hagane's;
+- it adds ASN and geo (§3.2);
+- it writes `git.access` and `git.refused` signals.
+
+The stream also answers roadmap #13 by itself. Clone and fetch records go to the audit streams as their own class (below) and to the Iceberg export's `git_access` table.
+
+### 2.3 Refusals, in Hagane
+
+- **`audit` middleware.** Today it returns on error. It will hand the error to the signal writer instead, together with the operation, the principal (if any), the credential, and the problem's code. The audit record itself is unchanged: refusals don't enter `audit_log`, except as below.
+- **`bearerAuth`.** A 401 has no principal. The signal carries the address and a hash prefix of the presented token, the first 8 hex characters of its SHA-256. That is enough to group probes with one stolen token, and too little to reverse.
+- **`hagane_sso_satisfied`.** It is SQL and can't write a signal cheaply, so it says why it refused. A transaction setting, `hagane.refusal` (`sso`, `ip`, `token_policy`), is read by `authorize` when the permission check fails.
+- **The policy hook and secret scanning** tell gitdb why they refused, and gitdb records the refusal in `git_access`. A rejected push that contained a Hagane token also raises a finding at once (§4.3, `leaked-token-push`).
+- **In the audit log.** Three refusals also go to `audit_log`, at most one record per principal and rule per hour, as `rate_limit.exceeded` does: `security.refused.ip`, `security.refused.frozen` and `security.refused.trust_boundary`. Those are the refusals an auditor asks about.
+
+### 2.4 Storage: a database of its own
+
+The signals live in `hagane_signals`, a database on the same Postgres instance by default (`HAGANE_SIGNALS_DATABASE_URL`, defaulting to Hagane's URL with the database name changed).
+
+Why a separate database:
+- **Volume.** A busy enterprise produces millions of `git.access` and `credential.use` rows a day. Their vacuum, WAL and backups shouldn't share Hagane's.
+- **Retention is dropping partitions.** That's cheap in a database where nothing references the rows.
+- **It can move.** An operator can point the URL at another instance, or later at a column store, without touching Hagane's schema.
+- **Separate migrations** (`internal/signals/migrations`, numbered from 0001). They don't compete for Hagane's numbers, as Codeboard's don't.
+
+The schema:
+- **One table, `signals`,** partitioned by day on `at`, with `class` as a column. Indexes cover (enterprise, principal, at), (enterprise, credential, at), (enterprise, org, at) and (enterprise, class, at).
+- **Row-level security by `enterprise_id`,** as in Hagane's database. The app role only inserts and selects.
+- **Pseudonymous.** Rows hold principal ids, never logins or emails. Names come from Hagane's database at read time, so erasing a person (crypto-shred, legal hold permitting) leaves their signals unattributable without rewriting them.
+- **Retention.** Per enterprise, `signals_retention_days`, default 90, at least 30. A daily job drops whole partitions once every enterprise in them has passed its retention, and deletes the rest by enterprise. Legal hold stops both, as it stops audit pruning.
+
+**Writing.** Signals are batched: each process queues them and copies them in once a second or every 1,000 rows, whichever comes first.
+- A request never waits on the write.
+- If the queue fills (Postgres down), signals are dropped and counted (`hagane_signals_dropped_total{class}`), and an alert fires.
+- Detection doesn't depend on the write: in-line counters are in Valkey (§4.2).
+- The three refusals that are also audited (§2.3) are written in their own transaction, so they don't depend on the signal path.
+
+### 2.5 Integrity
+
+Signals aren't chained row by row, which is what makes the volume affordable. Each hour a job writes a `signals.anchored` audit record for each enterprise, giving:
+- the hour;
+- the row count per class;
+- a SHA-256 over the hour's rows in id order.
+
+The audit record is chained and anchored to S3 like any other, so tampering with an hour of signals shows up as a mismatch. Verification (`verifyEnterpriseSignals`) recomputes the hashes.
+
+### 2.6 Delivery
+
+- **Audit streams** gain a filter: `classes`, defaulting to `audit` only.
+  - An enterprise adds `git.access`, `refusals` and `findings` to send those as well, in the same HMAC-signed JSON lines or Splunk HEC.
+  - Signals are sent as OCSF-shaped JSON: API Activity 6003 for access and refusals, Authentication 3002 for sign-ins, Detection Finding 2004 for findings.
+- **The Iceberg export** (siem-export.md) reads `hagane_signals` with its own cursor. It needs no change to this design.
+
+## 3. Mapping
+
+### 3.1 Sightings
+
+A **sighting** is one place a credential is used from. Each one is identified by:
+- the credential;
+- the network: the address truncated to /24 for IPv4 or /48 for IPv6;
+- the ASN;
+- the user-agent family (`git/2.x`, `Go-http-client`, a browser family and its major version).
+
+The table `sightings` lives in the signals database, one row per (credential, network, ASN, UA family), with:
+- `first_seen`, `last_seen`, a count;
+- the last full address (kept for the signal retention, then cleared).
+
+A principal's profile is the union of its credentials' sightings. Profiles are kept in a view, not stored.
+
+- **Learning.** A credential is learning for its first 7 days or first 50 uses, whichever is later. While a credential is learning, no rule that keys on newness fires for it. A credential unused for 30 days goes back to learning, but the wake-up itself is a signal (§4.3, `dormant-credential`).
+- **In-line check.** `authenticate` already reads the credential. It looks the sighting up in Valkey (`hagane:sight:<cred>`, a set of network/ASN/UA keys with a 30-day TTL), with the database as the source of truth. The lookup is one round trip, and the token-policy limiter already makes one per request, so the two are pipelined.
+
+### 3.2 ASN and geolocation
+
+- **The data:** MaxMind-format (`.mmdb`) files the operator provides. `HAGANE_ASN_DB` is required for ASN rules; `HAGANE_GEO_DB` is optional.
+  - Hagane reopens a file when it changes. The forge operator can fetch updates for connected installs. Air-gapped installs copy the file in.
+  - Hagane ships no database: licences vary, and the operator chooses. The docs name DB-IP Lite (CC BY 4.0) and IPinfo Lite, both free in `.mmdb` format, and MaxMind GeoLite2 (licence key).
+- **ASN is always resolved** when a file is configured. The ASN's organisation name is shown, and some ASNs are tagged as hosting, VPN or Tor:
+  - hosting and VPN from a list the operator can supply (`HAGANE_ASN_TAGS`), with a small built-in default of the large clouds;
+  - Tor from the exit list, if supplied.
+- **Geo is per enterprise:** `geo: off | country | city`, default `off`. With it off, `country` and `city` are never stored, not just hidden. Turning it on applies from then on; it is not retroactive.
+- **Without an ASN file,** the rules that need ASN fall back to the network prefix, which is noisier, and the security pages say so.
+
+## 4. Detection
+
+### 4.1 Rules
+
+A rule is data, whether built in or custom:
+
+| Field | Meaning |
+|---|---|
+| `id`, `name`, `description` | `builtin/repo-fan-out`, or an enterprise's own id |
+| `kind` | `threshold` (count of matching signals), `distinct` (count of distinct values of a field), `first_seen` (a value not in the baseline), `sequence` (signals in order within the window) |
+| `match` | signal classes and field conditions (`class: git.access`, `kind in [clone, fetch]`, `outcome: allowed`) |
+| `group_by` | `principal`, `credential`, `source_ip`, `run`, or `org` |
+| `field` | for `distinct`: the field counted (`repo`); for `first_seen`: the baseline compared (`network`, `asn`, `country`, `ua_family`) |
+| `window`, `threshold` | such as 1 hour and 50 |
+| `steps` | for `sequence`: the ordered matches |
+| `severity` | low, medium, high, critical |
+| `response` | `notify`, `step_up`, `throttle`, `refuse`, `freeze_credential`, `freeze_principal` (§5) |
+| `mode` | `off`, `notify` (raise the finding, take no action), `enforce` |
+| `exclusions` | principals and credentials it never fires for (a mirror bot, a backup job) |
+
+The shape is a subset of Sigma's correlation rules:
+- `threshold` is `event_count`;
+- `distinct` is `value_count`;
+- `sequence` is `temporal_ordered`.
+
+So a rule can be exported as Sigma, and a Sigma correlation in that subset imported (§4.4).
+
+**Layers.** Rules exist at instance (built-in), enterprise and org level, and an enterprise's setting for a built-in rule is enforced, default or delegated, as with every policy:
+- an enterprise can tighten a built-in's threshold or mode, or delegate it to orgs;
+- an org's rules see only signals with its `org_id`;
+- the most restrictive mode wins.
+
+### 4.2 Where rules run
+
+A rule runs in one of two places, depending on its kind:
+- **In-line,** in the request, before the answer. This covers `threshold` and `distinct` grouped by principal, credential, address or run, and `first_seen` on a credential.
+  - Counters live in Valkey: an integer per window bucket for `threshold`, and a HyperLogLog per window bucket (`PFADD`/`PFCOUNT`) for `distinct`, so 10,000 repos cost 12 KB.
+  - The window slides over one-minute buckets.
+  - The check runs where the request is already authorized: `authorize` and `agentPolicy` for the API; the AuthzProvider's `Check` for git, which gitdb doesn't cache when a rule is in force for the caller (§4.5).
+  - An in-line rule can refuse the request that crosses the threshold, not only the next one.
+- **Streaming,** in a worker (`RunDetect`) over the signal writer's output. This covers `sequence` rules, `org` grouping, and anything that needs more than counters.
+  - The worker is fed by Valkey streams (`XADD` per batch, one consumer group). Without Valkey it reads the signals table by id.
+  - It can't refuse the request that matched, but it can freeze, which stops the next one.
+
+Without Valkey, in-line counters are per process. That makes thresholds looser by the number of replicas, so the security pages say so, and `hagane_cache_errors_total` already alerts.
+
+### 4.3 Built-in rules
+
+Defaults for every enterprise. Thresholds are starting points, to be tuned against our own instance before the first customer (§10).
+
+| Rule | Kind, group, window | Default threshold | Response, mode |
+|---|---|---|---|
+| `repo-fan-out` | distinct `repo` of `git.access` clone/fetch, `archive.download`, `lfs.download` per principal **and** per credential | 50 repos / 1 h; 200 / 24 h | freeze credential, enforce |
+| `bulk-publicise` | threshold of `repo.visibility` changes to public, repo transfers out of the org, per principal | 3 / 1 h | freeze principal, enforce |
+| `create-then-publicise` | sequence: `repo.created` then visibility public, same repo | 10 min | refuse in-line (the visibility change asks for step-up), enforce |
+| `workflow-first-write` | first_seen: a push touching the workflow directories (`actions.WorkflowDirs`: `.forgejo`, `.gitea` and `.github` workflows) by a principal that never has in this repo | | notify |
+| `workflow-spray` | distinct `repo` of pushes touching workflow files with the same blob, per principal | 5 repos / 1 h | freeze principal, enforce |
+| `release-tag-moved` | an update to an existing `refs/tags/*` to a commit no protected branch reaches; or 5 tags moved / 10 min | 1 | notify (rulesets block it when configured) |
+| `new-network` | first_seen `asn` (else `network`) for a credential past learning | | notify; step-up for sessions |
+| `hosting-asn` | first_seen `asn` tagged hosting, VPN or Tor, for a person's token or session | | notify |
+| `dormant-credential` | a credential used after 30 days unused | | notify |
+| `credential-after-risk` | sequence: a medium-or-higher finding, then a new token, SSH key, signing key or deploy key by the same principal | 6 h | freeze credential (the new one), enforce |
+| `refusal-burst` | threshold of `api.refused` and `git.refused` per credential; per address for anonymous | 100 / 10 min per credential; 300 / 10 min per address | throttle (credential: freeze), enforce |
+| `token-probe` | distinct token-hash prefixes in `api.refused unauthenticated` per address | 20 / 10 min | throttle the address, enforce |
+| `enumeration` | distinct orgs or repos listed (`api.read` list operations) per credential | 100 / 1 h | notify |
+| `leaked-token-push` | a push refused for carrying a live Hagane token | 1 | freeze that token, enforce (and the push stays refused) |
+| `agent-trust-boundary` | §6 | | refuse in-line, enforce |
+| `agent-fan-out` | distinct `repo` per run | 20 | refuse in-line, enforce |
+| `impossible-travel` | needs geo `city`; two sign-ins further apart than 1,000 km/h | | notify, off unless geo is on |
+
+A **freeze from a built-in rule** is the default response, as decided. Every freeze is reversible (§5.2), and an enterprise can set any rule to `notify` while it tunes. Exempt by default:
+- job tokens (bounded by their run);
+- Hagane's own workers;
+- importers' service principals, for `repo-fan-out` during an import.
+
+### 4.4 Custom rules
+
+- `GET`/`POST /enterprises/{enterprise}/security/rules`, `GET`/`PATCH`/`DELETE .../rules/{id}`, and the same under `/orgs/{org}`. A built-in rule appears in the list and can be patched (threshold, mode, exclusions), but not deleted.
+- `POST .../rules/{id}/test` runs a rule over the last 7 days of signals and reports what it would have raised, without raising anything. This is the tuning loop.
+- `GET .../rules/{id}/sigma` exports a rule as Sigma; `POST .../rules?format=sigma` imports one. Imports outside the subset are refused with what wasn't understood.
+- **MCP:** these are ordinary operations, so they are in `mcp/tools.json` like every other. Their `x-agent` setting:
+  - reading and testing rules is `allow`;
+  - creating, changing and deleting rules is `approve`: the agent's human approves each change, with the usual digest-bound approval;
+  - an agent can draft and tune detections, but only a person puts them in force.
+
+### 4.5 gitdb and in-line git rules
+
+gitdb caches `Check` answers per principal, repo, op and address, so Hagane sees only the first fetch of a repo in the TTL.
+- That's enough for `repo-fan-out`, whose `distinct` counter needs only one sighting per repo.
+- It isn't enough for `refusal-burst` over git. That rule is fed from gitdb's own refusals in the `git_access` stream, so it runs in streaming mode for git.
+- Freezing a principal or credential sends a `Watch` invalidation for that principal, so gitdb stops serving it at once. It doesn't wait for the cached answer to expire.
+
+## 5. Findings and responses
+
+### 5.1 Findings
+
+`security_findings`, in Hagane's database:
+
+| Column | Meaning |
+|---|---|
+| `id`, `enterprise_id`, `org_id` | `org_id` when the rule is an org's, or every signal is in one org |
+| `rule_id`, `severity` | |
+| `principal_id`, `credential_id`, `run`, `source_ip` | who, as far as known |
+| `first_at`, `last_at`, `count` | a finding is updated while the rule keeps matching, not raised again: one per (rule, group key) per window |
+| `evidence` | the signal ids, up to 100, and a summary (repos touched, networks) |
+| `response` | what was done: notified, refused, froze credential X |
+| `state` | `open`, `dismissed` (false positive), `confirmed` (a real incident), `resolved` |
+| `decided_by`, `decided_at`, `note` | |
+
+- Every change is audited: `security.finding.raised`, `.dismissed`, `.confirmed` and `.resolved`. The raise is written by the detector as actor `hagane`.
+- **Dismissing a `first_seen` finding** adds the value to the baseline (the network becomes known), so the same thing doesn't fire again.
+- **Notifications** go through the existing notification path: the enterprise's owners, the org's owners for org findings, and **the person concerned**, so a stolen token's owner hears about it. Agents' findings go to their human. Email follows each person's email settings, and high and critical findings also send email when settings are link-only.
+- Findings go to the audit streams when the enterprise adds the `findings` class.
+
+### 5.2 Responses
+
+| Response | Effect |
+|---|---|
+| `notify` | the finding and its notifications, nothing else |
+| `step_up` | a session must sign in again at the IdP (`prompt=login`, `max_age=0`), meeting the provider's minimum `acr`, before the operation; the SPA shows why. A token request is refused with `step_up_required`, and the person is notified |
+| `throttle` | the principal's or address's rate-limit bucket is cut to a tenth for the window, through the limiter on main |
+| `refuse` | this request fails: 403 `security_refused`, naming the finding |
+| `freeze_credential` | the credential stops working until unfrozen |
+| `freeze_principal` | the principal and all its credentials stop working until unfrozen, and so do its agents |
+
+**Freezing.** New columns record it:
+- `frozen_at`, `frozen_by` (a finding or a person) and `frozen_reason`, on `principals` and on `credentials`;
+- a table, `org_freezes` (org, principal or credential, by, reason), for freezes scoped to one org.
+
+How a freeze takes effect:
+- **Enterprise scope:** `hagane_authenticate` refuses a frozen credential or principal everywhere. The API answers 403 `frozen`, with a link to the security page (below), not a bare 401, so the person knows what happened and whom to ask.
+- **Org scope:** an org owner can only freeze within their org. `hagane_sso_satisfied` refuses the principal in that org's resources, as an IP allowlist does, and gives the reason in `hagane.refusal`.
+- **gitdb** gets a `Watch` invalidation at once.
+- **A frozen person can still sign in,** but only to their security page and the appeal (below). Every other operation is refused. That way a freeze is never a lockout with no explanation.
+- **Lifting a freeze:**
+  - Enterprise owners lift any freeze; org owners lift their org's.
+  - Lifting is audited (`security.unfrozen`), and the finding moves to `resolved` or `dismissed`.
+  - A credential frozen as stolen should be revoked, not lifted: the page offers both, and suggests revoking.
+- **SCIM deactivation and erasure** override a freeze, as they override everything.
+- **An appeal:** the frozen person can send one message to the owners from the security page (`POST /user/security/appeal`), which notifies them.
+
+**Owners managing members' credentials** (answered yes, research §9.3):
+- `GET /orgs/{org}/members/{login}/credentials` lists a member's sessions, tokens, SSH keys and signing keys. Org owners see those that reach the org. Enterprise owners see all of them.
+- `DELETE .../credentials/{id}` revokes one.
+- `POST .../freeze` and `.../unfreeze` handle the member, and `POST .../credentials/{id}/freeze` handles one credential.
+- All are audited, and `x-agent: deny`: agents never freeze, lift or revoke.
+
+## 6. Agents: the trust boundary
+
+The lethal trifecta is private data, untrusted content and a way out. Hagane mediates every call an agent makes, so it can remove the way out at the moment of use.
+
+**Taint, per run.** `agentPolicy` keeps a small state for each run (agents' credentials always carry `run`; one without is keyed by credential), in Valkey with a 24-hour TTL:
+- `untrusted`: set when the run reads content written by someone outside the agent's human's org, in a repo the agent's org doesn't own. That covers issues, pull requests, comments, reviews, discussions, release notes and files of such repos. Operations whose responses carry user-written text are marked `x-agent-taint: untrusted` in the spec, and specgen checks the marking.
+- `private`: the set of owners (orgs, users) whose non-public data the run has read. Any read of a private or internal repo, a confidential issue, or a secret-scanning finding adds the owner.
+
+**The rule.** When a run has both `untrusted` and a non-empty `private`, any write whose audience is wider than every owner in `private` is refused with 403 `trust_boundary`:
+- a write to a public repo, or to another owner's repo;
+- a comment, pull request or issue there;
+- a gist or a release;
+- a visibility change.
+
+The refusal names what tainted the run and what it read. It is also a finding (`agent-trust-boundary`), an `audit_log` record, and a notification to the agent's human.
+
+**Overriding it.** The human can approve the refused call through the existing approval flow: the 403 carries an `approval_id`, as `x-agent: approve` does, and the agent repeats the identical call. The approval is for that call only, not the run.
+
+**Scope fan-out.** `agent-fan-out` refuses a run's 21st distinct repo by default. A run that declares its repos when its token is minted (`repo_ids`, which agent tokens already take) is bounded by them anyway, so fan-out is for runs minted without a repo list.
+
+**What this doesn't cover.** Egress from runners and agents' own hosts. That is the forge operator's (egress policy for agent runs) and the MCP gateway's network. The research's Codecov and tj-actions signals belong there, not here. This design records what agents do through Hagane.
+
+## 7. Seeing it
+
+### 7.1 Your security page
+
+`/settings/security`, a new page in the settings area (`UserSettingsLayout`). It is the place a person goes to answer "is anyone else using my account?", and it should look like it was made for that, not like an audit table:
+- **Where you've been signed in from:** networks and providers, as cards with the ASN's organisation ("Deutsche Telekom", "Amazon AWS"), first and last seen, and which credentials. With geo on, a world map with a point per city. This extends the sessions page (00124), which stays the place to sign sessions out.
+- **Your credentials and where each is used:**
+  - tokens, SSH keys and signing keys, each with its sightings, last use and a sparkline of use over 30 days;
+  - a credential used from a network nothing else of yours uses is highlighted;
+  - revoke from the same row.
+- **Activity:** a timeline of sign-ins, refusals and clones by you, filterable. Fetches by CI on your token are grouped, so the timeline isn't a wall.
+- **Findings about you,** with what was done and by whom. While you're frozen, a banner at the top says why and offers the appeal.
+- **Your agents:** each agent's runs, repos touched and any trust-boundary refusals.
+
+API: `GET /user/security/sightings`, `/user/security/signals` (cursor, class, since), `/user/security/findings`, `/user/security/summary` (the page's header numbers). These are session-only (`/api/ui`) and `x-agent: deny`, so a token can't read where its owner signs in from.
+
+### 7.2 Org and enterprise pages
+
+`/organizations/:org/settings/security` and `/enterprises/:enterprise/settings/security`:
+- **Findings,** open first, with dismiss, confirm, resolve, freeze and lift.
+- **People and agents:** each member's and agent's sightings, credentials and signals. An **org owner sees only what happened in the org:** signals with the org's `org_id`, and sightings of credentials used on the org's resources. A member's personal repos, other orgs and sign-ins aren't the org's. **Enterprise owners see everything** in the enterprise, sign-ins included.
+- **Rules:** built-in and custom, their mode, threshold and exclusions, and the test runner (§4.4).
+- **Settings:** retention, geo (enterprise only), stream classes, and the works-council setting (below).
+
+**IP addresses** are shown to the person themselves, to enterprise owners, and to org owners for signals in their org. That last group is the decided "org owners see their org's data", and §10 asks about it.
+
+**Works-council mode** (`per_person_views: off`, enterprise setting):
+- People-and-agents views are hidden from owners. Owners see findings only, and a finding's evidence is shown when the owner opens it, which is audited (`security.evidence.viewed`).
+- People still see their own page.
+- With this mode the system's purpose is detecting compromise, not observing conduct, which is what a works-council agreement can be written around.
+
+## 8. API, spec and metrics
+
+New operations, about 30 by count:
+- enterprise and org:
+  - rules: list, get, create, patch, delete, test, Sigma export;
+  - findings: list, get, dismiss, confirm, resolve;
+  - members' credentials: list, revoke, freeze, unfreeze;
+  - security settings;
+  - signals: list, verify;
+- the user's security endpoints (§7.1) and the appeal.
+`TestEveryOperationHasMetadata` and the op count rise with them.
+
+Spec additions:
+- `x-signal: read` on operations whose reads are signals (§2.1);
+- `x-agent-taint: untrusted` on operations whose responses carry untrusted text (§6).
+
+specgen checks both, as it checks `x-audit`.
+
+Metrics (no principal is a label):
+- `hagane_signals_written_total{class}` and `hagane_signals_dropped_total{class}`;
+- `hagane_findings_raised_total{rule,severity}`;
+- `hagane_security_refused_total{reason}`;
+- `hagane_frozen_principals`;
+- `hagane_detect_lag_seconds`.
+
+Alerts: `HaganeSignalsDropped`, `HaganeDetectLagging`.
+
+## 9. Order of work
+
+Each slice lands on its own. Hagane migrations are claimed with the peers at the time; the signals database has its own numbering.
+
+1. **Clone auditing.**
+   - In gitdb: `git_access` (0044), the writer, `StreamGitAccess`, `ListGitAccess`.
+   - In Hagane: the signals database and writer, the git-access consumer, the `lfs.download`, `registry.pull` and `archive.download` signals, the hourly anchor and verify, and the stream classes.
+   - This closes roadmap #13 and the LFS and registry gaps.
+2. **Refusals and sightings.** `api.refused`, `git.refused`, `credential.use`, `hagane.refusal`, sightings, and ASN/geo files.
+3. **Findings, freezing, built-in rules.**
+   - The rule engine (in-line and streaming), findings, notifications, frozen state, and owners' credential management.
+   - Built-ins ship in `notify` for one release on our own instance, to tune thresholds, then switch to their default modes.
+4. **The pages.** Your security page, and the org and enterprise pages.
+5. **Agents.** Taint, `agent-trust-boundary`, `agent-fan-out`, and the approval override.
+6. **Custom rules.** CRUD over the API and MCP, the test runner, Sigma import and export.
+7. **Later:**
+   - step-up at the IdP;
+   - city geo and `impossible-travel`;
+   - OpenID SSF: receive CAEP session-revoked and RISC credential-compromise from the IdP, and transmit our findings;
+   - device-bound sessions (DBSC) for the SPA.
+
+## Open
+
+1. **Org owners and IP addresses.** As written, an org owner sees members' addresses for activity in the org. GitHub keeps that off by default (enterprise opt-in). Keep ours on, or make it an enterprise setting defaulting to on?
+2. **Freezing as the default for `repo-fan-out`:** 50 repos an hour freezes the credential, not the person. A large monorepo-less org with many small repos and a new laptop clone might hit it. Raise the default, or keep 50 and rely on the notify release (slice 3) to tune it?
+3. **Separate database by default,** or the same database with a `signals` schema by default and a separate one opt-in? A separate database by default means one more database for every install to create (the operator does it; compose does it). Recommended: separate, as written.
