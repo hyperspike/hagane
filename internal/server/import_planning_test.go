@@ -585,7 +585,7 @@ func TestImportPlanningConfidential(t *testing.T) {
 			t.Errorf("%s: alice doesn't see what blocks kit#3", when)
 		}
 		for _, q := range []*string{nil, ptr("is:open"), ptr("Middle")} {
-			items, err := bob.ListProjectItemsWithResponse(ctx, "acme", number, &client.ListProjectItemsParams{Q: q})
+			items, err := bob.ListProjectItemsWithResponse(ctx, "acme", number, &client.ListProjectItemsParams{Q: q, Count: ptr(true)})
 			want(t, "items", items, err, 200)
 			var got []int64
 			for _, it := range items.JSON200.Items {
@@ -593,14 +593,14 @@ func TestImportPlanningConfidential(t *testing.T) {
 					got = append(got, it.Content.Number)
 				}
 			}
-			if slices.Contains(got, 2) || items.JSON200.TotalCount != len(items.JSON200.Items) || strings.Contains(string(items.Body), "Middle") {
-				t.Errorf("%s: bob's items for %v: %v of %d", when, q, got, items.JSON200.TotalCount)
+			if slices.Contains(got, 2) || items.JSON200.TotalCount == nil || *items.JSON200.TotalCount != len(items.JSON200.Items) || strings.Contains(string(items.Body), "Middle") {
+				t.Errorf("%s: bob's items for %v: %v of %v", when, q, got, items.JSON200.TotalCount)
 			}
 		}
-		items, err := alice.ListProjectItemsWithResponse(ctx, "acme", number, nil)
+		items, err := alice.ListProjectItemsWithResponse(ctx, "acme", number, &client.ListProjectItemsParams{Count: ptr(true)})
 		want(t, "items", items, err, 200)
-		if items.JSON200.TotalCount != 3 {
-			t.Errorf("%s: alice sees %d items", when, items.JSON200.TotalCount)
+		if items.JSON200.TotalCount == nil || *items.JSON200.TotalCount != 3 {
+			t.Errorf("%s: alice sees %v items", when, items.JSON200.TotalCount)
 		}
 	}
 	// A sync, with kit#2 edited there, and the import is done: kit is
