@@ -157,9 +157,14 @@ func (p *Provider) Check(ctx context.Context, req *authzv1.CheckRequest) (*authz
 	// Agents write only through Hagane's API (they get no git tokens), and
 	// it checks their branches itself: over git, nobody writes an agent
 	// task's branch.
-	if !viaHagane {
+	if !viaHagane && strings.HasPrefix(req.GetRef(), rules.AgentBranches) {
 		if op, ok := p.ruleOp(req.GetOp()); ok {
-			if why := rules.AgentBranch(req.GetRef(), op, "", ""); why != "" {
+			task, err := p.q.GitdbIsAgentTaskBranch(ctx, db.GitdbIsAgentTaskBranchParams{Repo: req.GetRepositoryId(), Ref: req.GetRef()})
+			if err != nil {
+				slog.Error("authz: agent task branches", "err", err)
+				return nil, status.Error(codes.Unavailable, "authorization is unavailable")
+			}
+			if why := rules.AgentBranch(req.GetRef(), op, "", "", task); why != "" {
 				return &authzv1.CheckResponse{Allow: false, Reason: why, Ttl: durationpb.New(p.opt.TTL)}, nil
 			}
 		}

@@ -133,17 +133,28 @@ func TestAgentTasks(t *testing.T) {
 	}
 }
 
-// Only agent <login> writes agent/<login>/...: not its human, nor another.
+// Only agent <login> writes its task's agent/<login>/<n>: not its human,
+// nor another. A branch named so that no task has is anyone's.
 func TestAgentTaskBranches(t *testing.T) {
 	h := newHarness(t)
 	ctx := context.Background()
+	if r, _ := h.as(fixture.TokenBob).CreateBranchWithResponse(ctx, "acme", "widgets", client.CreateBranch{Name: "agent/agent-bob/9", From: "main"}); r.StatusCode() == 403 {
+		t.Fatalf("a branch no task has: %s", r.Body)
+	}
+	if cr, err := h.as(fixture.TokenBob).CreateRepoAgentTaskWithResponse(ctx, "acme", "widgets", client.CreateAgentTask{Agent: "agent-bob", Prompt: ptr("x")}); err != nil || cr.StatusCode() != 201 {
+		t.Fatalf("a task: %v %s", err, cr.Body)
+	}
+	if cr, err := h.as(fixture.TokenBob).CreateRepoAgentTaskWithResponse(ctx, "acme", "widgets", client.CreateAgentTask{Agent: "agent-bob", Prompt: ptr("y")}); err != nil || cr.StatusCode() != 201 {
+		t.Fatalf("a second task: %v %s", err, cr.Body)
+	}
 	r, err := h.as(fixture.TokenBob).CreateBranchWithResponse(ctx, "acme", "widgets", client.CreateBranch{Name: "agent/agent-bob/1", From: "main"})
 	if err != nil || r.StatusCode() != 403 || code(t, r.Body) != "ruleset_violation" {
 		t.Fatalf("bob writes agent-bob's branch: %v %d %s", err, r.StatusCode(), r.Body)
 	}
-	r, _ = h.as(fixture.TokenAgentBob).CreateBranchWithResponse(ctx, "acme", "widgets", client.CreateBranch{Name: "agent/other/1", From: "main"})
+	// alice, the org's owner and a repo admin, can't either.
+	r, _ = h.as(fixture.TokenAlice).CreateBranchWithResponse(ctx, "acme", "widgets", client.CreateBranch{Name: "agent/agent-bob/2", From: "main"})
 	if r.StatusCode() != 403 || code(t, r.Body) != "ruleset_violation" {
-		t.Fatalf("agent-bob writes another's: %d %s", r.StatusCode(), r.Body)
+		t.Fatalf("alice writes agent-bob's: %d %s", r.StatusCode(), r.Body)
 	}
 	r, _ = h.as(fixture.TokenAgentBob).CreateBranchWithResponse(ctx, "acme", "widgets", client.CreateBranch{Name: "agent/agent-bob/1", From: "main"})
 	if r.StatusCode() == 403 && code(t, r.Body) == "ruleset_violation" {

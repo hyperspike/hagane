@@ -195,8 +195,11 @@ func TestAgentBranch(t *testing.T) {
 		{"refs/heads/agents/a", Create, "user", "bob", false},
 		{"refs/heads/main", Create, "agent", "b", false},
 	} {
-		if got := AgentBranch(c.ref, c.op, c.kind, c.login) != ""; got != c.refused {
+		if got := AgentBranch(c.ref, c.op, c.kind, c.login, true) != ""; got != c.refused {
 			t.Errorf("%s %s by %s %s: refused %v", c.op, c.ref, c.kind, c.login, got)
 		}
+	}
+	if AgentBranch("refs/heads/agent/a/1", Create, "user", "bob", false) != "" {
+		t.Error("a branch named agent/... that no task has is refused")
 	}
 }

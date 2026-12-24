@@ -260,7 +260,15 @@ func TestGitdbAsksHagane(t *testing.T) {
 		t.Errorf("owner push: %v", err)
 	}
 	// An agent task's branch is the agent's alone, written through Hagane's
-	// API: over git, not even the org's owner pushes there.
+	// API: over git, not even the org's owner pushes there. A branch named
+	// so that no task has is anyone's.
+	if _, err := g.PushAs(t, tokens["alice"], "acme/gadgets", "agent/agent-bob/2", map[string]string{"a": "3\n"}); err != nil {
+		t.Errorf("alice pushes a branch no task has: %v", err)
+	}
+	if _, err := f.DB.Super.Exec(ctx, `INSERT INTO agent_tasks (enterprise_id, repo_id, number, agent_id, source, base, branch, max_cost, created_at)
+		SELECT r.enterprise_id, r.id, 1, $1, 'api', 'main', 'agent/agent-bob/1', 1, now() FROM repos r WHERE r.name = 'gadgets'`, fixture.AgentBob); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := g.PushAs(t, tokens["alice"], "acme/gadgets", "agent/agent-bob/1", map[string]string{"a": "2\n"}); err == nil {
 		t.Error("alice pushed to an agent task's branch")
 	}

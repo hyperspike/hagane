@@ -241,6 +241,38 @@ func (q *Queries) CreateAgentTask(ctx context.Context, arg CreateAgentTaskParams
 	return i, err
 }
 
+const gitdbIsAgentTaskBranch = `-- name: GitdbIsAgentTaskBranch :one
+SELECT hagane_gitdb_is_agent_task_branch($1::bigint, $2::text)::boolean AS task_branch
+`
+
+type GitdbIsAgentTaskBranchParams struct {
+	Repo int64
+	Ref  string
+}
+
+func (q *Queries) GitdbIsAgentTaskBranch(ctx context.Context, arg GitdbIsAgentTaskBranchParams) (bool, error) {
+	row := q.db.QueryRow(ctx, gitdbIsAgentTaskBranch, arg.Repo, arg.Ref)
+	var task_branch bool
+	err := row.Scan(&task_branch)
+	return task_branch, err
+}
+
+const isAgentTaskBranch = `-- name: IsAgentTaskBranch :one
+SELECT hagane_is_agent_task_branch($1::uuid, $2::text)::boolean AS task_branch
+`
+
+type IsAgentTaskBranchParams struct {
+	Repo uuid.UUID
+	Ref  string
+}
+
+func (q *Queries) IsAgentTaskBranch(ctx context.Context, arg IsAgentTaskBranchParams) (bool, error) {
+	row := q.db.QueryRow(ctx, isAgentTaskBranch, arg.Repo, arg.Ref)
+	var task_branch bool
+	err := row.Scan(&task_branch)
+	return task_branch, err
+}
+
 const reportAgentTaskUsage = `-- name: ReportAgentTaskUsage :one
 SELECT hagane_report_agent_task_usage($1::uuid, $2::bigint, $3::text,
   $4::bigint, $5::bigint, $6::bigint, $7::bigint,

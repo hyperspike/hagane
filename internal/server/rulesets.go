@@ -865,7 +865,13 @@ func (s *Server) checkRules(ctx context.Context, r *repoRow, ref string, op rule
 	if p != nil {
 		kind, login = p.Kind, p.Login
 	}
-	if why := rules.AgentBranch(ref, op, kind, login); why != "" {
+	task := false
+	if strings.HasPrefix(ref, rules.AgentBranches) {
+		if task, err = q(ctx).IsAgentTaskBranch(ctx, db.IsAgentTaskBranchParams{Repo: uuid.MustParse(r.ID), Ref: ref}); err != nil {
+			return internalError(err)
+		}
+	}
+	if why := rules.AgentBranch(ref, op, kind, login, task); why != "" {
 		return problem(http.StatusForbidden, "ruleset_violation", "Agent tasks' branches: "+why+".")
 	}
 	blocking, evaluated := rules.Check(repoRulesets(rows), rules.Repo{Name: r.Name, DefaultBranch: r.DefaultBranch}, ref, op, agent)

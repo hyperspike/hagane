@@ -35,3 +35,9 @@ SELECT hagane_complete_agent_task(sqlc.arg(repo)::uuid, sqlc.arg(number)::bigint
 
 -- name: AgentTasksExpire :one
 SELECT hagane_agent_tasks_expire(sqlc.arg(now)::timestamptz, sqlc.arg(lim)::int)::int AS expired;
+
+-- name: IsAgentTaskBranch :one
+SELECT hagane_is_agent_task_branch(sqlc.arg(repo)::uuid, sqlc.arg(ref)::text)::boolean AS task_branch;
+
+-- name: GitdbIsAgentTaskBranch :one
+SELECT hagane_gitdb_is_agent_task_branch(sqlc.arg(repo)::bigint, sqlc.arg(ref)::text)::boolean AS task_branch;

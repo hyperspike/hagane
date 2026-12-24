@@ -293,6 +293,17 @@ BEGIN
   RETURN '';
 END $$;
 
+-- Whether ref is an agent task's branch in repo (by Hagane's id, or by
+-- gitdb's): only that task's agent writes one.
+CREATE FUNCTION hagane_is_agent_task_branch(repo uuid, ref text) RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+  SELECT ref LIKE 'refs/heads/agent/%' AND EXISTS (SELECT 1 FROM agent_tasks t WHERE t.repo_id = repo AND 'refs/heads/' || t.branch = ref)
+$$;
+CREATE FUNCTION hagane_gitdb_is_agent_task_branch(grid bigint, ref text) RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+  SELECT coalesce((SELECT hagane_is_agent_task_branch(r.id, ref) FROM repos r WHERE r.gitdb_id = grid AND r.deleted_at IS NULL), false)
+$$;
+
 -- Housekeeping: tasks nobody claimed within a day fail (timeout), as do
 -- running ones whose token has expired. How many.
 CREATE FUNCTION hagane_agent_tasks_expire(now_at timestamptz, lim int) RETURNS int
@@ -316,16 +327,19 @@ REVOKE ALL ON FUNCTION hagane_agent_task_default_cost(), hagane_agent_task_sees_
   hagane_cancel_agent_task(uuid, bigint, timestamptz), hagane_claim_agent_task(uuid, bigint, bytea, timestamptz, timestamptz),
   hagane_my_agent_task(uuid, bigint),
   hagane_report_agent_task_usage(uuid, bigint, text, bigint, bigint, bigint, bigint, timestamptz),
-  hagane_complete_agent_task(uuid, bigint, boolean, text, timestamptz), hagane_agent_tasks_expire(timestamptz, int) FROM PUBLIC;
+  hagane_complete_agent_task(uuid, bigint, boolean, text, timestamptz), hagane_agent_tasks_expire(timestamptz, int),
+  hagane_is_agent_task_branch(uuid, text), hagane_gitdb_is_agent_task_branch(bigint, text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION hagane_agent_task_default_cost(),
   hagane_create_agent_task(uuid, text, bigint, text, text, bigint, text, timestamptz),
   hagane_agent_tasks(uuid, bigint, text, text, bigint, bigint, int),
   hagane_cancel_agent_task(uuid, bigint, timestamptz), hagane_claim_agent_task(uuid, bigint, bytea, timestamptz, timestamptz),
   hagane_report_agent_task_usage(uuid, bigint, text, bigint, bigint, bigint, bigint, timestamptz),
-  hagane_complete_agent_task(uuid, bigint, boolean, text, timestamptz), hagane_agent_tasks_expire(timestamptz, int)
-  TO hagane_app;
+  hagane_complete_agent_task(uuid, bigint, boolean, text, timestamptz), hagane_agent_tasks_expire(timestamptz, int),
+  hagane_is_agent_task_branch(uuid, text), hagane_gitdb_is_agent_task_branch(bigint, text) TO hagane_app;
 
 -- +goose Down
+DROP FUNCTION hagane_gitdb_is_agent_task_branch(bigint, text);
+DROP FUNCTION hagane_is_agent_task_branch(uuid, text);
 DROP FUNCTION hagane_agent_tasks_expire(timestamptz, int);
 DROP FUNCTION hagane_complete_agent_task(uuid, bigint, boolean, text, timestamptz);
 DROP FUNCTION hagane_report_agent_task_usage(uuid, bigint, text, bigint, bigint, bigint, bigint, timestamptz);
