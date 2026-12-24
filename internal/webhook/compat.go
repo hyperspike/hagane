@@ -759,7 +759,7 @@ func (t *translation) issueEvent(action string) ([]message, error) {
 }
 
 // linkedIssue is a link event's other issue: a parent, a sub-issue, or
-// one that blocks or is blocked (00135).
+// one that blocks or is blocked (00140).
 type linkedIssue struct {
 	Kind       string
 	Issue      api.Issue

@@ -43,7 +43,7 @@ const issueByID = `-- name: IssueByID :one
 SELECT id, repo_id, number, kind, title, body, state, state_reason, author_id, on_behalf_of, milestone_id, locked_at, lock_reason, comments, created_at, updated_at, closed_at, closed_by, deleted_at, deleted_by, confidential, import_author_id, import_closed_by, imported_at, parent_id, sub_issue_rank FROM issues WHERE id = $1 AND deleted_at IS NULL
 `
 
-// Sub-issues and links between issues (00135). Every read is under RLS: an
+// Sub-issues and links between issues (00140). Every read is under RLS: an
 // issue the request can't read is absent, and so is a link to one.
 func (q *Queries) IssueByID(ctx context.Context, id uuid.UUID) (Issue, error) {
 	row := q.db.QueryRow(ctx, issueByID, id)

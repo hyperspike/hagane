@@ -1,6 +1,6 @@
 package server
 
-// Sub-issues and links between issues (00135, docs/design/planning.md §1).
+// Sub-issues and links between issues (00140, docs/design/planning.md §1).
 // A sub-issue, or a link, joins two issues of one owner, in one repo or
 // two. Changing one takes repo.issues.triage on the repo of the issue being
 // changed (the sub-issue, or the blocked one) and sight of the other. One to
@@ -177,7 +177,7 @@ func notPull() error {
 	return problem(http.StatusBadRequest, "pull_request", "A pull request is never a parent, a sub-issue or linked: link it to an issue with a closing keyword (fixes #12).")
 }
 
-// relationError is a trigger's refusal (00135) as a problem.
+// relationError is a trigger's refusal (00140) as a problem.
 func relationError(err error) error {
 	switch {
 	case store.IsConstraint(err, "issues_parent_cycle"):

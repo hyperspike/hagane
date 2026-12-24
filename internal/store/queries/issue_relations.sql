@@ -1,4 +1,4 @@
--- Sub-issues and links between issues (00135). Every read is under RLS: an
+-- Sub-issues and links between issues (00140). Every read is under RLS: an
 -- issue the request can't read is absent, and so is a link to one.
 
 -- name: IssueByID :one

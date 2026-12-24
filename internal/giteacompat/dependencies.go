@@ -10,7 +10,7 @@ import (
 	"github.com/hyperspike/hagane/internal/webhook"
 )
 
-// Gitea's issue dependencies are Hagane's blocks (00135): an issue's
+// Gitea's issue dependencies are Hagane's blocks (00140): an issue's
 // dependencies are the issues that block it, and its blocks those it
 // blocks. Gitea has no sub-issues or related issues.
 
