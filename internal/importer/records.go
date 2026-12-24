@@ -290,13 +290,15 @@ type Workflow struct {
 // ProjectItem is one of a project's items: an issue, a pull request, or a
 // draft. Issue is nil for a draft, and for one the source wouldn't show.
 type ProjectItem struct {
-	ID               string
-	Issue            *IssueRef
-	Draft            bool
-	Title, Body      string // a draft's
-	Hidden           bool   // its content can't be read there
-	Archived         bool
-	Values           []ItemValue
+	ID          string
+	Issue       *IssueRef
+	Draft       bool
+	Title, Body string // a draft's
+	Hidden      bool   // its content can't be read there
+	Archived    bool
+	Values      []ItemValue
+	// ValuesUnknown: the source didn't say its values. Those here stay.
+	ValuesUnknown    bool
 	Created, Updated time.Time
 }
 

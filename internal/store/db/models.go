@@ -644,6 +644,7 @@ type ImportLink struct {
 	TargetID uuid.UUID
 	Kind     string
 	ImportID uuid.UUID
+	Removed  bool
 }
 
 type ImportNumber struct {
@@ -681,7 +682,7 @@ type ImportProject struct {
 type ImportProjectItem struct {
 	ProjectID uuid.UUID
 	SourceID  string
-	ItemID    uuid.UUID
+	ItemID    *uuid.UUID
 	SeenAt    time.Time
 }
 
@@ -733,6 +734,7 @@ type ImportSubIssue struct {
 	ChildID  uuid.UUID
 	ParentID uuid.UUID
 	ImportID uuid.UUID
+	Removed  bool
 }
 
 type IpAllowlistEntry struct {

@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/hyperspike/hagane/client"
 	"github.com/hyperspike/hagane/internal/fixture"
 	"github.com/hyperspike/hagane/internal/importer/githubtest"
@@ -282,13 +284,23 @@ func TestImportPlanning(t *testing.T) {
 	exec(`INSERT INTO project_items (project_id, issue_id, repo_id, created_at, updated_at, creator_id) SELECT $1, i.id, i.repo_id, now(), now(), $3
 		FROM issues i WHERE i.id = $2`, pid, kit3, fixture.Alice)
 	exec(`DELETE FROM project_views WHERE project_id = $1 AND name = 'Plan'`, pid)
+	// And takes away what the import made: the link kit#2 to kit#3, the
+	// board's Size field and its kit#1 item. lib#1 is taken from kit#1
+	// and given it again, which makes it theirs.
+	exec(`DELETE FROM issue_links WHERE source_id = $1 AND target_id = $2 AND kind = 'blocks'`, kit2, kit3)
+	exec(`DELETE FROM project_fields WHERE project_id = $1 AND name = 'Size'`, pid)
+	exec(`DELETE FROM project_items WHERE project_id = $1 AND issue_id = $2`, pid, kit1)
+	lib1 := issueID("lib", 1)
+	exec(`UPDATE issues SET parent_id = NULL WHERE id = $1`, lib1)
+	exec(`UPDATE issues SET parent_id = $1 WHERE id = $2`, kit1, lib1)
 	exec(`INSERT INTO project_views (project_id, name, layout, created_at, updated_at) VALUES ($1, 'Mine', 'table', now(), now())`, pid)
 	h.srv.Advance(time.Hour)
 	gh.With(func() {
 		k3.Updated = at.Add(time.Hour)
 		k2.Updated = at.Add(time.Hour)
 		board.Views[0].Name = "Board two"
-		k1.SubIssues = k1.SubIssues[1:]
+		// Neither kit#2 nor lib#1 is kit#1's there any more.
+		k1.SubIssues = k1.SubIssues[2:]
 		k1.Updated = at.Add(time.Hour)
 		board.Items = slices.DeleteFunc(board.Items, func(it *githubtest.Item) bool { return it.ID == "I2" })
 	})
@@ -299,8 +311,20 @@ func TestImportPlanning(t *testing.T) {
 	if got := count(`SELECT count(*) FROM issues c JOIN issues p ON p.id = c.parent_id WHERE p.number = 1 AND p.repo_id = c.repo_id AND c.number = 2`); got != 0 {
 		t.Errorf("kit#2 is still a sub-issue")
 	}
-	if got := count(`SELECT count(*) FROM project_items WHERE project_id = $1`, pid); got != 4 {
+	if got := count(`SELECT count(*) FROM project_items WHERE project_id = $1`, pid); got != 3 {
 		t.Errorf("%d items after the sync", got)
+	}
+	if got := count(`SELECT count(*) FROM project_items WHERE project_id = $1 AND issue_id = $2`, pid, kit1); got != 0 {
+		t.Errorf("the item deleted here came again")
+	}
+	if got := count(`SELECT count(*) FROM project_fields WHERE project_id = $1 AND name = 'Size'`, pid); got != 0 {
+		t.Errorf("the field deleted here came again")
+	}
+	if got := count(`SELECT count(*) FROM issue_links WHERE source_id = $1 AND target_id = $2`, kit2, kit3); got != 0 {
+		t.Errorf("the link taken away here came again")
+	}
+	if got := count(`SELECT count(*) FROM issues WHERE id = $1 AND parent_id = $2`, lib1, kit1); got != 1 {
+		t.Errorf("lib#1, given kit#1 again here, was taken from it")
 	}
 	if got := count(`SELECT count(*) FROM issues WHERE id = $1 AND parent_id = $2`, kit3, issueID("lib", 1)); got != 1 {
 		t.Errorf("kit#3's parent set here was replaced")
@@ -327,7 +351,7 @@ func TestImportPlanning(t *testing.T) {
 	}
 	kr = reports()["old-acme/kit"].Report
 	if !slices.ContainsFunc(*kr.LeftOut, func(l client.ImportLeftOut) bool {
-		return l.Kind == "sub_issue" && strings.Contains(l.Why, "another parent")
+		return l.Kind == "sub_issue" && strings.Contains(l.Why, "took it away")
 	}) {
 		t.Errorf("the report doesn't say kit#3 kept its parent: %v", *kr.LeftOut)
 	}
@@ -599,4 +623,178 @@ func TestImportPlanningConfidential(t *testing.T) {
 	exec(`UPDATE issues i SET confidential = true FROM repos r WHERE r.id = i.repo_id AND r.name = 'kit' AND i.number = 2`)
 	exec(`INSERT INTO project_collaborators (project_id, principal_id, role, created_at) VALUES ($1, $2, 'read', now())`, pid, fixture.Bob)
 	hidden("once done")
+}
+
+// planningRun imports repos from gh into acme as tok's holder, and gives
+// each repo's state as the import has it.
+func planningRun(t *testing.T, h *harness, tok string, conn uuid.UUID, sources ...string) (uuid.UUID, func() map[string]client.ImportRepo) {
+	t.Helper()
+	as := h.as(tok)
+	var repos []client.CreateImportRepo
+	for _, s := range sources {
+		repos = append(repos, client.CreateImportRepo{Source: s})
+	}
+	c, err := as.CreateImportWithResponse(ctx, "acme", client.CreateImport{ConnectionId: conn, Repos: repos})
+	want(t, "plan", c, err, 201)
+	id := c.JSON201.Id
+	h.work()
+	s, err := as.StartImportWithResponse(ctx, "acme", id)
+	want(t, "start", s, err, 200)
+	h.work()
+	return id, func() map[string]client.ImportRepo {
+		t.Helper()
+		g, err := h.as(fixture.TokenAlice).GetImportWithResponse(ctx, "acme", id)
+		want(t, "get", g, err, 200)
+		out := map[string]client.ImportRepo{}
+		for _, r := range *g.JSON200.Repos {
+			out[r.Source] = r
+		}
+		return out
+	}
+}
+
+// TestImportPlanningSiblings: what waits for a repo of the import that
+// fails isn't written when it is tried again, and a repo of the import
+// that is open is anyone's: changing its issues takes triage, and it
+// mustn't be archived.
+func TestImportPlanningSiblings(t *testing.T) {
+	h := newHarness(t)
+	alice := h.as(fixture.TokenAlice)
+	at := time.Date(2021, 5, 1, 12, 0, 0, 0, time.UTC)
+	super := h.srv.DB.Super
+	count := func(sql string, args ...any) (n int) {
+		t.Helper()
+		if err := super.QueryRow(ctx, sql, args...).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	k1 := &githubtest.Issue{ID: 1, Number: 1, Title: "Top", At: at, Updated: at, SubIssues: []githubtest.Ref{{Repo: "old-acme/lib", Number: 1}}}
+	k2 := &githubtest.Issue{ID: 2, Number: 2, Title: "Blocker", At: at, Updated: at}
+	l1 := &githubtest.Issue{ID: 3, Number: 1, Title: "Child", At: at, Updated: at, BlockedBy: []githubtest.Ref{{Repo: "old-acme/kit", Number: 2}}}
+	l2 := &githubtest.Issue{ID: 4, Number: 2, Title: "Skipped", At: at, Updated: at, Skipped: true}
+	kit := &githubtest.Repo{ID: 7, FullName: "old-acme/kit", Branches: []string{"main"}, Issues: []*githubtest.Issue{k1, k2}}
+	lib := &githubtest.Repo{ID: 8, FullName: "old-acme/lib", Branches: []string{"main"}, Issues: []*githubtest.Issue{l1, l2}}
+	gh := h.github(kit, lib)
+	h.srv.Git.Remotes = map[string]map[string]string{gh.URL + "/old-acme/kit.git": {"refs/heads/main": "# kit\n"},
+		gh.URL + "/old-acme/lib.git": {"refs/heads/main": "# lib\n"}}
+	conn := h.connect(gh, "acme")
+	id, repos := planningRun(t, h, fixture.TokenAlice, conn, "old-acme/kit", "old-acme/lib")
+	rs := repos()
+	if rs["old-acme/lib"].State != client.ImportRepoStateFailed || rs["old-acme/kit"].State != client.ImportRepoStateImported {
+		t.Fatalf("lib %s, kit %s", rs["old-acme/lib"].State, rs["old-acme/kit"].State)
+	}
+	if n := count(`SELECT count(*) FROM import_pending`); n != 0 {
+		t.Errorf("%d still wait for the failed repo", n)
+	}
+	if c := rs["old-acme/kit"].Report.SubIssues; c == nil || c.Arrived != 0 || (c.Waiting != nil && *c.Waiting != 0) {
+		t.Errorf("kit's sub-issues %+v", c)
+	}
+
+	// kit is opened, and archived; there, kit#1 has lib#1 no more.
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := super.Exec(ctx, sql, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec(`UPDATE repos SET importing = false, archived = true WHERE org_id = $1 AND name = 'kit'`, fixture.OrgAcme)
+	exec(`UPDATE import_repos SET state = 'finished' WHERE import_id = $1 AND source = 'old-acme/kit'`, id)
+	gh.With(func() {
+		k1.SubIssues = nil
+		l2.Skipped = false
+	})
+	s, err := alice.StartImportWithResponse(ctx, "acme", id)
+	want(t, "try again", s, err, 200)
+	h.work()
+	rs = repos()
+	if r := rs["old-acme/lib"]; r.State != client.ImportRepoStateImported {
+		t.Fatalf("lib %s in %s: %s", r.State, r.Phase, r.Problem)
+	}
+	if n := count(`SELECT count(*) FROM issues i JOIN repos r ON r.id = i.repo_id WHERE r.name = 'lib' AND i.parent_id IS NOT NULL`); n != 0 {
+		t.Errorf("lib#1 was given the parent that waited")
+	}
+	if n := count(`SELECT count(*) FROM issue_links`); n != 0 {
+		t.Errorf("%d links into the archived repo", n)
+	}
+	if c := rs["old-acme/lib"].Report.IssueLinks; c == nil || c.Source != 1 || c.Arrived != 0 {
+		t.Errorf("lib's links %+v", c)
+	}
+}
+
+// TestImportPlanningNoCreate: one who may import but not make projects
+// brings the rest, and the report says why the projects didn't come.
+func TestImportPlanningNoCreate(t *testing.T) {
+	h := newHarness(t)
+	at := time.Date(2021, 5, 1, 12, 0, 0, 0, time.UTC)
+	super := h.srv.DB.Super
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := super.Exec(ctx, sql, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec(`INSERT INTO roles (id, enterprise_id, level, name, repo_role_id) SELECT '99999999-9999-4999-8999-999999999999', $1, 'org', 'importer', r.id
+		FROM roles r WHERE r.enterprise_id IS NULL AND r.level = 'repo' AND r.name = 'read'`, fixture.EnterpriseAcme)
+	exec(`INSERT INTO role_permissions (role_id, permission) SELECT '99999999-9999-4999-8999-999999999999'::uuid, p.permission FROM role_permissions p
+		JOIN roles r ON r.id = p.role_id WHERE r.enterprise_id IS NULL AND r.level = 'org' AND r.name = 'member' AND p.permission <> 'org.projects.create'
+		UNION SELECT '99999999-9999-4999-8999-999999999999'::uuid, x FROM unnest(ARRAY['org.imports.read', 'org.imports.write']) x`)
+	exec(`UPDATE org_members SET role_id = '99999999-9999-4999-8999-999999999999' WHERE org_id = $1 AND principal_id = $2`, fixture.OrgAcme, fixture.Dave)
+	one := &githubtest.Issue{ID: 1, Number: 1, Title: "One", At: at, Updated: at}
+	kit := &githubtest.Repo{ID: 7, FullName: "old-acme/kit", Branches: []string{"main"}, Issues: []*githubtest.Issue{one}}
+	gh := h.github(kit)
+	gh.With(func() {
+		gh.Projects = []*githubtest.Project{{ID: 1, Owner: "old-acme", Number: 1, Title: "Board", Linked: []string{"old-acme/kit"},
+			Items: []*githubtest.Item{{ID: "I1", Repo: "old-acme/kit", Number: 1}}}}
+	})
+	h.srv.Git.Remotes = map[string]map[string]string{gh.URL + "/old-acme/kit.git": {"refs/heads/main": "# kit\n"}}
+	conn := h.connect(gh, "acme")
+	_, repos := planningRun(t, h, fixture.TokenDave, conn, "old-acme/kit")
+	r := repos()["old-acme/kit"]
+	if r.State != client.ImportRepoStateImported {
+		t.Fatalf("%s in %s: %s", r.State, r.Phase, r.Problem)
+	}
+	var n int
+	if err := super.QueryRow(ctx, `SELECT count(*) FROM projects WHERE title = 'Board'`).Scan(&n); err != nil || n != 0 {
+		t.Errorf("%d projects made, %v", n, err)
+	}
+	if r.Report.LeftOut == nil || !slices.ContainsFunc(*r.Report.LeftOut, func(l client.ImportLeftOut) bool {
+		return l.Kind == "project" && strings.Contains(l.Why, "may not make projects")
+	}) {
+		t.Errorf("left out %+v", r.Report.LeftOut)
+	}
+}
+
+// TestImportPlanningShared: a project a later import into the same owner
+// from the same host finds is the one the earlier import made.
+func TestImportPlanningShared(t *testing.T) {
+	h := newHarness(t)
+	alice := h.as(fixture.TokenAlice)
+	at := time.Date(2021, 5, 1, 12, 0, 0, 0, time.UTC)
+	super := h.srv.DB.Super
+	kit := &githubtest.Repo{ID: 7, FullName: "old-acme/kit", Branches: []string{"main"}, Issues: []*githubtest.Issue{{ID: 1, Number: 1, Title: "In kit", At: at, Updated: at}}}
+	lib := &githubtest.Repo{ID: 8, FullName: "old-acme/lib", Branches: []string{"main"}, Issues: []*githubtest.Issue{{ID: 2, Number: 1, Title: "In lib", At: at, Updated: at}}}
+	gh := h.github(kit, lib)
+	gh.With(func() {
+		gh.Projects = []*githubtest.Project{{ID: 1, Owner: "old-acme", Number: 1, Title: "Roadmap", Linked: []string{"old-acme/kit", "old-acme/lib"},
+			Items: []*githubtest.Item{{ID: "I1", Repo: "old-acme/kit", Number: 1}, {ID: "I2", Repo: "old-acme/lib", Number: 1}}}}
+	})
+	h.srv.Git.Remotes = map[string]map[string]string{gh.URL + "/old-acme/kit.git": {"refs/heads/main": "# kit\n"},
+		gh.URL + "/old-acme/lib.git": {"refs/heads/main": "# lib\n"}}
+	conn := h.connect(gh, "acme")
+	first, _ := planningRun(t, h, fixture.TokenAlice, conn, "old-acme/kit")
+	f, err := alice.FinishImportWithResponse(ctx, "acme", first)
+	want(t, "finish", f, err, 200)
+	_, repos := planningRun(t, h, fixture.TokenAlice, conn, "old-acme/lib")
+	if r := repos()["old-acme/lib"]; r.State != client.ImportRepoStateImported {
+		t.Fatalf("%s in %s: %s", r.State, r.Phase, r.Problem)
+	}
+	var projects, items int
+	if err := super.QueryRow(ctx, `SELECT count(DISTINCT p.id), count(it.id) FROM projects p LEFT JOIN project_items it ON it.project_id = p.id
+		WHERE p.org_id = $1 AND p.title = 'Roadmap'`, fixture.OrgAcme).Scan(&projects, &items); err != nil {
+		t.Fatal(err)
+	}
+	if projects != 1 || items != 2 {
+		t.Errorf("%d projects with %d items", projects, items)
+	}
 }

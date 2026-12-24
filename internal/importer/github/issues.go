@@ -235,9 +235,10 @@ func (c *Client) query(ctx context.Context, q string, vars map[string]any, out a
 		case "NOT_FOUND":
 			continue
 		case "FORBIDDEN":
-			// One part refused, as a project of an org the token can't
-			// read: it is null, as one gone is, and the rest stands.
-			if len(e.Path) > 0 && len(a.Data) > 0 && string(a.Data) != "null" {
+			// A project the token can't read, held by an issue: it is
+			// null, as one gone is, and the rest stands. Anything else
+			// refused stops the query.
+			if n := len(e.Path); n > 1 && e.Path[n-1] == "project" && len(a.Data) > 0 && string(a.Data) != "null" {
 				continue
 			}
 			return &Error{Forge: "GitHub", Status: http.StatusForbidden, Message: strings.ToValidUTF8(e.Message[:min(len(e.Message), 500)], "")}

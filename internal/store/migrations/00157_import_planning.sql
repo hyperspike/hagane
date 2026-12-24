@@ -22,8 +22,9 @@
 -- sub-issues and links it wrote (import_sub_issues, import_links), the
 -- types and values it set and no one has changed since
 -- (import_issue_marks), and the project items and views it made. A parent
--- set here is never replaced, and a project or view deleted here isn't
--- made again.
+-- set here, by a person or another import, is never replaced. What an
+-- import made and a person took away (a sub-issue, a link, a project, a
+-- field, a view, an item) isn't made again: the tables keep it, removed.
 
 ALTER TABLE import_repos DROP CONSTRAINT import_repos_phase_check, ADD CONSTRAINT import_repos_phase_check
   CHECK (phase IN ('repo', 'git', 'labels', 'issues', 'comments', 'pulls', 'events', 'reactions', 'refs', 'planning', 'lfs', 'scan')),
@@ -62,7 +63,9 @@ ALTER TABLE import_pending ENABLE ROW LEVEL SECURITY;
 -- What each project there became here, and which repo of the import made
 -- it: that repo's report counts what is the project's own.
 -- project_id is NULL once it is deleted here: it isn't made again.
--- fields are those of its fields the import made.
+-- fields are those of its fields the import made. A project is the same
+-- one for every import into the owner from the host: a later import finds
+-- it by its id there, and has a row of its own for it.
 CREATE TABLE import_projects (
   import_id  uuid NOT NULL REFERENCES imports ON DELETE CASCADE,
   source_id  text NOT NULL,
@@ -71,6 +74,7 @@ CREATE TABLE import_projects (
   fields     uuid[] NOT NULL DEFAULT '{}',
   PRIMARY KEY (import_id, source_id)
 );
+CREATE INDEX import_projects_source ON import_projects (source_id);
 CREATE INDEX import_projects_project ON import_projects (project_id);
 ALTER TABLE import_projects ENABLE ROW LEVEL SECURITY;
 
@@ -84,21 +88,28 @@ CREATE TABLE import_project_views (
 );
 ALTER TABLE import_project_views ENABLE ROW LEVEL SECURITY;
 
--- The sub-issues an import made: a sync undoes only these.
+-- The sub-issues an import made: a sync undoes only these. removed: a
+-- person took it away here (hagane_import_unlinked), and no import makes
+-- it again. At most one is live for a child: its parent.
 CREATE TABLE import_sub_issues (
-  child_id  uuid PRIMARY KEY REFERENCES issues ON DELETE CASCADE,
+  child_id  uuid NOT NULL REFERENCES issues ON DELETE CASCADE,
   parent_id uuid NOT NULL REFERENCES issues ON DELETE CASCADE,
-  import_id uuid NOT NULL REFERENCES imports ON DELETE CASCADE
+  import_id uuid NOT NULL REFERENCES imports ON DELETE CASCADE,
+  removed   boolean NOT NULL DEFAULT false,
+  PRIMARY KEY (child_id, parent_id)
 );
+CREATE UNIQUE INDEX import_sub_issues_live ON import_sub_issues (child_id) WHERE NOT removed;
 CREATE INDEX import_sub_issues_parent ON import_sub_issues (parent_id);
 ALTER TABLE import_sub_issues ENABLE ROW LEVEL SECURITY;
 
--- The links an import made: a sync undoes only these.
+-- The links an import made: a sync undoes only these. removed as for
+-- sub-issues.
 CREATE TABLE import_links (
   source_id uuid NOT NULL REFERENCES issues ON DELETE CASCADE,
   target_id uuid NOT NULL REFERENCES issues ON DELETE CASCADE,
   kind      text NOT NULL CHECK (kind IN ('blocks', 'relates_to')),
   import_id uuid NOT NULL REFERENCES imports ON DELETE CASCADE,
+  removed   boolean NOT NULL DEFAULT false,
   PRIMARY KEY (source_id, target_id, kind)
 );
 CREATE INDEX import_links_target ON import_links (target_id);
@@ -116,16 +127,40 @@ CREATE TABLE import_issue_marks (
 ALTER TABLE import_issue_marks ENABLE ROW LEVEL SECURITY;
 
 -- The items an import wrote, and when a listing last had each: one that
--- no listing has since goes.
+-- no listing has since goes. item_id is NULL once it is deleted here: it
+-- isn't made again.
 CREATE TABLE import_project_items (
   project_id uuid NOT NULL REFERENCES projects ON DELETE CASCADE,
   source_id  text NOT NULL,
-  item_id    uuid NOT NULL REFERENCES project_items ON DELETE CASCADE,
+  item_id    uuid REFERENCES project_items ON DELETE SET NULL,
   seen_at    timestamptz NOT NULL,
   PRIMARY KEY (project_id, source_id)
 );
 CREATE INDEX import_project_items_item ON import_project_items (item_id);
 ALTER TABLE import_project_items ENABLE ROW LEVEL SECURITY;
+
+-- +goose StatementBegin
+-- A sub-issue or link an import made that someone else takes away is
+-- theirs to take: it is kept as removed, and isn't made again. The
+-- import's own writes say so in hagane.import_relating.
+CREATE FUNCTION hagane_import_unlinked() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
+BEGIN
+  IF current_setting('hagane.import_relating', true) IS NOT DISTINCT FROM 'on' THEN
+    RETURN NULL;
+  END IF;
+  IF TG_TABLE_NAME = 'issues' THEN
+    UPDATE import_sub_issues SET removed = true WHERE child_id = OLD.id AND parent_id = OLD.parent_id AND NOT removed;
+  ELSE
+    UPDATE import_links SET removed = true WHERE source_id = OLD.source_id AND target_id = OLD.target_id AND kind = OLD.kind AND NOT removed;
+  END IF;
+  RETURN NULL;
+END $$;
+-- +goose StatementEnd
+CREATE TRIGGER issues_import_unlinked AFTER UPDATE OF parent_id ON issues
+  FOR EACH ROW WHEN (OLD.parent_id IS NOT NULL AND OLD.parent_id IS DISTINCT FROM NEW.parent_id) EXECUTE FUNCTION hagane_import_unlinked();
+CREATE TRIGGER issue_links_import_unlinked AFTER DELETE ON issue_links
+  FOR EACH ROW EXECUTE FUNCTION hagane_import_unlinked();
 
 -- +goose StatementBegin
 -- Adds delta's numbers to a tally's. A key not in delta stays as it is.
@@ -161,7 +196,9 @@ $$;
 
 -- Whether the import's starter may link issue iid: they read it (a
 -- confidential one too); and to change it (change), it is of one of the
--- import's repos, or they triage its repo, which isn't archived.
+-- import's repos not yet open (importing, or imported and not finished),
+-- which only the import writes, or they triage its repo, which isn't
+-- archived. A repo of the import that is open (finished) is anyone's.
 CREATE FUNCTION hagane_import_may(r import_repos, iid uuid, change boolean) RETURNS boolean
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
 DECLARE
@@ -177,7 +214,8 @@ BEGIN
      OR (hit.confidential AND NOT 'repo.issues.confidential.read' = ANY(perms)) THEN
     RETURN false;
   END IF;
-  RETURN NOT change OR EXISTS (SELECT 1 FROM import_repos y WHERE y.import_id = r.import_id AND y.repo_id = hit.repo_id)
+  RETURN NOT change OR EXISTS (SELECT 1 FROM import_repos y JOIN repos p ON p.id = y.repo_id AND p.importing AND p.deleted_at IS NULL
+      WHERE y.import_id = r.import_id AND y.repo_id = hit.repo_id AND y.state IN ('importing', 'imported'))
     OR ('repo.issues.triage' = ANY(perms) AND EXISTS (SELECT 1 FROM repos p WHERE p.id = hit.repo_id AND NOT p.archived AND p.deleted_at IS NULL));
 END $$;
 
@@ -241,9 +279,13 @@ END $$;
 
 -- Writes one relation between two issues that are here: kind as in
 -- import_pending, from a's side, for import imp, which keeps it as its
--- own. rank is a sub-issue's place. '' when it is written, or why not
--- (has_parent for a sub-issue whose parent someone set here, other_owner,
--- limit). The issues' repos are locked first, as the API does.
+-- own. rank is a sub-issue's place. '' when it is there, or why not:
+-- has_parent for a sub-issue whose parent was set here, by a person or
+-- another import; removed_here for one the import made and a person took
+-- away; other_owner, limit. One that is there already, and isn't the
+-- import's, stays whoever's it is. The caller holds the owner's relations
+-- lock (hagane_import_lock_relations); the issues' repos are locked as
+-- the API does.
 CREATE FUNCTION hagane_import_relate(imp uuid, kind_ text, a uuid, b uuid, rank_ int, now_at timestamptz) RETURNS text
 LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public, pg_temp AS $$
 DECLARE
@@ -251,33 +293,59 @@ DECLARE
   child  uuid := CASE kind_ WHEN 'parent' THEN b WHEN 'child' THEN a END;
   parent uuid := CASE kind_ WHEN 'parent' THEN a WHEN 'child' THEN b END;
   was    uuid;
-  src    uuid;
-  dst    uuid;
-  k      text;
+  src    uuid := CASE kind_ WHEN 'blocks' THEN b WHEN 'blocking' THEN a ELSE least(a, b) END;
+  dst    uuid := CASE kind_ WHEN 'blocks' THEN a WHEN 'blocking' THEN b ELSE greatest(a, b) END;
+  k      text := CASE WHEN kind_ IN ('blocks', 'blocking') THEN 'blocks' ELSE 'relates_to' END;
+  ours   boolean;
 BEGIN
   PERFORM hagane_lock_issue_pair(a, b);
   BEGIN
+    PERFORM set_config('hagane.import_relating', 'on', true);
     IF child IS NOT NULL THEN
       SELECT x.parent_id INTO was FROM issues x WHERE x.id = child FOR UPDATE;
-      IF was IS NOT NULL AND was <> parent AND NOT EXISTS (SELECT 1 FROM import_sub_issues s WHERE s.child_id = child AND s.parent_id = was) THEN
-        RETURN 'has_parent';
+      IF was = parent THEN
+        -- There already: the import's own keeps its place; anyone else's
+        -- stays theirs.
+        IF EXISTS (SELECT 1 FROM import_sub_issues s WHERE s.child_id = child AND s.parent_id = parent AND s.import_id = imp AND NOT s.removed)
+           AND kind_ = 'parent' AND rank_ > 0 THEN
+          UPDATE issues SET sub_issue_rank = rank_ WHERE id = child AND sub_issue_rank IS DISTINCT FROM rank_::float8;
+        END IF;
+        PERFORM set_config('hagane.import_relating', 'off', true);
+        RETURN '';
       END IF;
-      UPDATE issues SET parent_id = parent WHERE id = child AND parent_id IS DISTINCT FROM parent;
+      IF EXISTS (SELECT 1 FROM import_sub_issues s WHERE s.child_id = child AND s.parent_id = parent AND s.removed) THEN
+        PERFORM set_config('hagane.import_relating', 'off', true);
+        RETURN 'removed_here';
+      END IF;
+      IF was IS NOT NULL THEN
+        ours := EXISTS (SELECT 1 FROM import_sub_issues s WHERE s.child_id = child AND s.parent_id = was AND s.import_id = imp AND NOT s.removed);
+        IF NOT ours THEN
+          PERFORM set_config('hagane.import_relating', 'off', true);
+          RETURN 'has_parent';
+        END IF;
+        DELETE FROM import_sub_issues WHERE child_id = child AND parent_id = was;
+      END IF;
+      UPDATE issues SET parent_id = parent WHERE id = child;
       IF kind_ = 'parent' AND rank_ > 0 THEN
         UPDATE issues SET sub_issue_rank = rank_ WHERE id = child AND sub_issue_rank IS DISTINCT FROM rank_::float8;
       END IF;
       INSERT INTO import_sub_issues (child_id, parent_id, import_id) VALUES (child, parent, imp)
-      ON CONFLICT (child_id) DO UPDATE SET parent_id = excluded.parent_id, import_id = excluded.import_id;
+      ON CONFLICT (child_id, parent_id) DO UPDATE SET import_id = excluded.import_id, removed = false;
+      PERFORM set_config('hagane.import_relating', 'off', true);
       RETURN '';
     END IF;
-    src := CASE kind_ WHEN 'blocks' THEN b WHEN 'blocking' THEN a ELSE least(a, b) END;
-    dst := CASE kind_ WHEN 'blocks' THEN a WHEN 'blocking' THEN b ELSE greatest(a, b) END;
-    k := CASE WHEN kind_ IN ('blocks', 'blocking') THEN 'blocks' ELSE 'relates_to' END;
-    IF NOT EXISTS (SELECT 1 FROM issue_links l WHERE l.source_id = src AND l.target_id = dst AND l.kind = k) THEN
-      INSERT INTO issue_links (source_id, target_id, kind, created_at) VALUES (src, dst, k, now_at);
-      -- Only a link the import wrote is its own: one someone made stays theirs.
-      INSERT INTO import_links (source_id, target_id, kind, import_id) VALUES (src, dst, k, imp) ON CONFLICT DO NOTHING;
+    IF EXISTS (SELECT 1 FROM issue_links l WHERE l.source_id = src AND l.target_id = dst AND l.kind = k) THEN
+      PERFORM set_config('hagane.import_relating', 'off', true);
+      RETURN '';
     END IF;
+    IF EXISTS (SELECT 1 FROM import_links l WHERE l.source_id = src AND l.target_id = dst AND l.kind = k AND l.removed) THEN
+      PERFORM set_config('hagane.import_relating', 'off', true);
+      RETURN 'removed_here';
+    END IF;
+    INSERT INTO issue_links (source_id, target_id, kind, created_at) VALUES (src, dst, k, now_at);
+    INSERT INTO import_links (source_id, target_id, kind, import_id) VALUES (src, dst, k, imp)
+    ON CONFLICT (source_id, target_id, kind) DO UPDATE SET import_id = excluded.import_id, removed = false;
+    PERFORM set_config('hagane.import_relating', 'off', true);
   EXCEPTION WHEN check_violation THEN
     GET STACKED DIAGNOSTICS c = CONSTRAINT_NAME;
     RETURN CASE WHEN c IN ('issues_parent_owner', 'issue_links_owner') THEN 'other_owner' ELSE 'limit' END;
@@ -286,7 +354,8 @@ BEGIN
 END $$;
 
 -- Undoes a relation import imp made between a and b (kind as in
--- import_pending, from a's side), unless it isn't the import's.
+-- import_pending, from a's side), unless it isn't the import's, or isn't
+-- there any more.
 CREATE FUNCTION hagane_import_unrelate(imp uuid, kind_ text, a uuid, b uuid) RETURNS void
 LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public, pg_temp AS $$
 DECLARE
@@ -297,15 +366,57 @@ DECLARE
   k      text := CASE WHEN kind_ IN ('blocks', 'blocking') THEN 'blocks' ELSE 'relates_to' END;
 BEGIN
   PERFORM hagane_lock_issue_pair(a, b);
+  PERFORM set_config('hagane.import_relating', 'on', true);
   IF child IS NOT NULL THEN
-    IF EXISTS (SELECT 1 FROM import_sub_issues s WHERE s.child_id = child AND s.parent_id = parent AND s.import_id = imp) THEN
+    IF EXISTS (SELECT 1 FROM import_sub_issues s WHERE s.child_id = child AND s.parent_id = parent AND s.import_id = imp AND NOT s.removed) THEN
       UPDATE issues SET parent_id = NULL WHERE id = child AND parent_id = parent;
-      DELETE FROM import_sub_issues WHERE child_id = child;
+      DELETE FROM import_sub_issues WHERE child_id = child AND parent_id = parent;
     END IF;
-  ELSIF EXISTS (SELECT 1 FROM import_links l WHERE l.source_id = src AND l.target_id = dst AND l.kind = k AND l.import_id = imp) THEN
+  ELSIF EXISTS (SELECT 1 FROM import_links l WHERE l.source_id = src AND l.target_id = dst AND l.kind = k AND l.import_id = imp AND NOT l.removed) THEN
     DELETE FROM issue_links WHERE source_id = src AND target_id = dst AND kind = k;
     DELETE FROM import_links WHERE source_id = src AND target_id = dst AND kind = k;
   END IF;
+  PERFORM set_config('hagane.import_relating', 'off', true);
+END $$;
+
+-- Takes the owner's relations lock (00140's), as the API does before it
+-- touches an issue: a batch takes it once, first.
+CREATE FUNCTION hagane_import_lock_relations(r import_repos) RETURNS void
+LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+  SELECT hagane_lock_issue_relations(r.repo_id, r.repo_id)
+$$;
+
+-- Ends a relation that waited: counts it in the report of the repo it
+-- came from, as arrived or left out for why, and forgets it.
+CREATE FUNCTION hagane_import_unwait(p import_pending, why text) RETURNS void
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+DECLARE
+  kk text := CASE WHEN p.kind IN ('parent', 'child') THEN 'sub_issues' ELSE 'issue_links' END;
+  d  jsonb;
+BEGIN
+  d := CASE WHEN why = '' THEN jsonb_build_object(kk || '.arrived', 1, kk || '.waiting', -1)
+    ELSE jsonb_build_object(kk || '.waiting', -1, 'left.' || CASE WHEN kk = 'sub_issues' THEN 'sub_issue' ELSE 'issue_link' END || '.' || why, 1) END;
+  UPDATE import_repos SET tally = hagane_import_add(tally, d),
+    report = CASE WHEN report ? kk THEN jsonb_set(report, ARRAY[kk], (report->kk) || jsonb_build_object(
+      'arrived', coalesce((report#>>ARRAY[kk, 'arrived'])::int, 0) + CASE WHEN why = '' THEN 1 ELSE 0 END,
+      'waiting', greatest(coalesce((report#>>ARRAY[kk, 'waiting'])::int, 0) - 1, 0))) ELSE report END
+  WHERE id = p.from_repo;
+  DELETE FROM import_pending x WHERE x.import_id = p.import_id AND x.kind = p.kind AND x.issue_id = p.issue_id AND x.source = p.source
+    AND x.number = p.number AND x.iid = p.iid;
+END $$;
+
+-- A repo of an import that fails, or is cancelled, won't come: what waits
+-- for it isn't here, and what it waited for is forgotten.
+CREATE FUNCTION hagane_import_repo_stopped() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
+DECLARE p import_pending;
+BEGIN
+  PERFORM pg_advisory_xact_lock(hashtextextended('hagane_import_pending:' || NEW.import_id::text, 0));
+  FOR p IN SELECT * FROM import_pending x WHERE x.import_id = NEW.import_id AND x.source = lower(NEW.source) LOOP
+    PERFORM hagane_import_unwait(p, 'not_here');
+  END LOOP;
+  DELETE FROM import_pending WHERE from_repo = NEW.id;
+  RETURN NULL;
 END $$;
 
 -- A tally's key for a relation of kind.
@@ -356,6 +467,9 @@ BEGIN
   perms := coalesce(hagane_principal_org_perms((SELECT i.created_by FROM imports i WHERE i.id = r.import_id), org), '{}');
   types_ := 'org.issues.types.write' = ANY(perms);
   fields_w := 'org.issues.fields.write' = ANY(perms);
+  -- What waited from an earlier try is read again, or isn't there.
+  PERFORM pg_advisory_xact_lock(hashtextextended('hagane_import_pending:' || r.import_id::text, 0));
+  DELETE FROM import_pending WHERE from_repo = irid;
   -- One repo of the import at a time makes the owner's.
   PERFORM pg_advisory_xact_lock(hashtextextended('hagane_import_kinds:' || org::text, 0));
   FOR x IN SELECT DISTINCT ON (lower(btrim(p.plan#>>'{type,name}'))) hagane_import_line(p.plan#>>'{type,name}', 50) AS name,
@@ -587,8 +701,8 @@ BEGIN
   IF r.id IS NULL THEN RETURN; END IF;
   RETURN QUERY SELECT s.n, s.c, s.b FROM (
     SELECT p.number AS n,
-      coalesce((p.plan->>'sub_issues')::int, 0) > 0 OR EXISTS (SELECT 1 FROM import_sub_issues y WHERE y.parent_id = m.row_id AND y.import_id = r.import_id) AS c,
-      coalesce((p.plan->>'blocked_by')::int, 0) > 0 OR EXISTS (SELECT 1 FROM import_links l WHERE l.target_id = m.row_id AND l.kind = 'blocks' AND l.import_id = r.import_id) AS b
+      coalesce((p.plan->>'sub_issues')::int, 0) > 0 OR EXISTS (SELECT 1 FROM import_sub_issues y WHERE y.parent_id = m.row_id AND y.import_id = r.import_id AND NOT y.removed) AS c,
+      coalesce((p.plan->>'blocked_by')::int, 0) > 0 OR EXISTS (SELECT 1 FROM import_links l WHERE l.target_id = m.row_id AND l.kind = 'blocks' AND l.import_id = r.import_id AND NOT l.removed) AS b
     FROM import_plans p JOIN import_items m ON m.import_repo_id = irid AND m.kind = 'issue' AND m.number = p.number
     WHERE p.import_repo_id = irid AND p.number > after_) s
   WHERE s.c OR s.b
@@ -619,6 +733,7 @@ DECLARE
 BEGIN
   IF r.id IS NULL THEN RETURN false; END IF;
   PERFORM pg_advisory_xact_lock(hashtextextended('hagane_import_pending:' || r.import_id::text, 0));
+  PERFORM hagane_import_lock_relations(r);
   FOR x IN SELECT v FROM jsonb_array_elements(rows_) v LOOP
     SELECT s.issue_id INTO me FROM hagane_import_find(r, jsonb_build_object('number', x->'number'), true) s;
     CONTINUE WHEN me IS NULL;
@@ -652,12 +767,12 @@ BEGIN
       END LOOP;
       -- What this import made before and the source has no more.
       FOR other IN
-        SELECT s.child_id FROM import_sub_issues s WHERE kind_ = 'parent' AND s.parent_id = me AND s.import_id = r.import_id
-        UNION ALL SELECT s.parent_id FROM import_sub_issues s WHERE kind_ = 'child' AND s.child_id = me AND s.import_id = r.import_id
-        UNION ALL SELECT l.source_id FROM import_links l WHERE kind_ = 'blocks' AND l.target_id = me AND l.kind = 'blocks' AND l.import_id = r.import_id
-        UNION ALL SELECT l.target_id FROM import_links l WHERE kind_ = 'blocking' AND l.source_id = me AND l.kind = 'blocks' AND l.import_id = r.import_id
+        SELECT s.child_id FROM import_sub_issues s WHERE kind_ = 'parent' AND s.parent_id = me AND s.import_id = r.import_id AND NOT s.removed
+        UNION ALL SELECT s.parent_id FROM import_sub_issues s WHERE kind_ = 'child' AND s.child_id = me AND s.import_id = r.import_id AND NOT s.removed
+        UNION ALL SELECT l.source_id FROM import_links l WHERE kind_ = 'blocks' AND l.target_id = me AND l.kind = 'blocks' AND l.import_id = r.import_id AND NOT l.removed
+        UNION ALL SELECT l.target_id FROM import_links l WHERE kind_ = 'blocking' AND l.source_id = me AND l.kind = 'blocks' AND l.import_id = r.import_id AND NOT l.removed
         UNION ALL SELECT CASE WHEN l.source_id = me THEN l.target_id ELSE l.source_id END FROM import_links l
-          WHERE kind_ = 'relates' AND me IN (l.source_id, l.target_id) AND l.kind = 'relates_to' AND l.import_id = r.import_id
+          WHERE kind_ = 'relates' AND me IN (l.source_id, l.target_id) AND l.kind = 'relates_to' AND l.import_id = r.import_id AND NOT l.removed
       LOOP
         CONTINUE WHEN other = ANY(kept) OR NOT hagane_import_may(r, other, true);
         PERFORM hagane_import_unrelate(r.import_id, kind_, me, other);
@@ -677,12 +792,11 @@ DECLARE
   p     import_pending;
   other uuid;
   why   text;
-  kk    text;
   n     int := 0;
-  d     jsonb;
 BEGIN
   IF r.id IS NULL THEN RETURN -1; END IF;
   PERFORM pg_advisory_xact_lock(hashtextextended('hagane_import_pending:' || r.import_id::text, 0));
+  PERFORM hagane_import_lock_relations(r);
   FOR p IN SELECT * FROM import_pending x WHERE x.import_id = r.import_id AND x.source = lower(r.source) ORDER BY x.issue_id, x.kind, x.rank LOOP
     -- Both sides again, as they are now.
     SELECT s.issue_id, s.why INTO other, why FROM hagane_import_find(r, jsonb_build_object('number', p.number, 'iid', p.iid), true) s;
@@ -692,16 +806,7 @@ BEGIN
     IF why = '' THEN
       why := hagane_import_relate(r.import_id, p.kind, p.issue_id, other, p.rank, now_at);
     END IF;
-    kk := hagane_import_relation_key(p.kind);
-    d := CASE WHEN why = '' THEN jsonb_build_object(kk || '.arrived', 1, kk || '.waiting', -1)
-      ELSE jsonb_build_object(kk || '.waiting', -1, 'left.' || CASE WHEN kk = 'sub_issues' THEN 'sub_issue' ELSE 'issue_link' END || '.' || why, 1) END;
-    UPDATE import_repos SET tally = hagane_import_add(tally, d),
-      report = CASE WHEN report ? kk THEN jsonb_set(report, ARRAY[kk], (report->kk) || jsonb_build_object(
-        'arrived', coalesce((report#>>ARRAY[kk, 'arrived'])::int, 0) + CASE WHEN why = '' THEN 1 ELSE 0 END,
-        'waiting', greatest(coalesce((report#>>ARRAY[kk, 'waiting'])::int, 0) - 1, 0))) ELSE report END
-    WHERE id = p.from_repo;
-    DELETE FROM import_pending x WHERE x.import_id = p.import_id AND x.kind = p.kind AND x.issue_id = p.issue_id AND x.source = p.source
-      AND x.number = p.number AND x.iid = p.iid;
+    PERFORM hagane_import_unwait(p, why);
     n := n + 1;
   END LOOP;
   UPDATE import_repos SET cursor = 'projects', attempts = 1, last_error = '', updated_at = now_at WHERE id = irid;
@@ -717,8 +822,11 @@ END $$;
 -- duration}]}}], views: [{number, name, layout, filter, group_by, column,
 -- sort_by, sort_desc, fields}], workflows: [{kind, enabled, field, option,
 -- options}]}. Gives {id, made, left_out: {what: n}}, or {id: null, why}
--- for one deleted here (deleted_here), which isn't made again, and for one
--- past the import's 100 (many); NULL once the lease is lost. Its title,
+-- for one deleted here (deleted_here), which isn't made again, one past
+-- the owner's 100 from the host (many), and one the starter may not make
+-- (no_create: it takes org.projects.create, and being of the org); NULL
+-- once the lease is lost. A project an earlier import into the owner from
+-- the host made is the same one. Its title,
 -- description, closed state and workflows are the source's at each sync.
 CREATE FUNCTION hagane_import_project(irid uuid, held uuid, p jsonb, now_at timestamptz) RETURNS jsonb
 LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public, pg_temp AS $$
@@ -740,13 +848,29 @@ DECLARE
 BEGIN
   IF r.id IS NULL THEN RETURN NULL; END IF;
   SELECT * INTO i FROM imports WHERE id = r.import_id;
-  PERFORM pg_advisory_xact_lock(hashtextextended('hagane_import_project:' || i.id::text || '/' || (p->>'id'), 0));
+  PERFORM pg_advisory_xact_lock(hashtextextended('hagane_import_project:' || i.org_id::text || '/' || i.host || '/' || (p->>'id'), 0));
   SELECT * INTO m FROM import_projects y WHERE y.import_id = i.id AND y.source_id = p->>'id';
-  IF FOUND AND m.project_id IS NULL THEN
+  IF NOT FOUND THEN
+    -- An earlier import's, into the same owner from the same host.
+    SELECT y.* INTO m FROM import_projects y JOIN imports j ON j.id = y.import_id
+    WHERE j.org_id = i.org_id AND j.host = i.host AND y.source_id = p->>'id'
+    ORDER BY (y.project_id IS NULL), j.created_at DESC LIMIT 1;
+    IF FOUND THEN
+      INSERT INTO import_projects (import_id, source_id, project_id, made_by, fields) VALUES (i.id, p->>'id', m.project_id, irid, m.fields);
+      m.made_by := irid;
+    END IF;
+  END IF;
+  IF m.source_id IS NOT NULL AND m.project_id IS NULL THEN
     RETURN jsonb_build_object('id', NULL, 'why', 'deleted_here');
   END IF;
-  IF NOT FOUND AND (SELECT count(*) FROM import_projects y WHERE y.import_id = i.id) >= 100 THEN
-    RETURN jsonb_build_object('id', NULL, 'why', 'many');
+  IF m.source_id IS NULL THEN
+    IF (SELECT count(DISTINCT y.source_id) FROM import_projects y JOIN imports j ON j.id = y.import_id WHERE j.org_id = i.org_id AND j.host = i.host) >= 100 THEN
+      RETURN jsonb_build_object('id', NULL, 'why', 'many');
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM org_members o WHERE o.org_id = i.org_id AND o.principal_id = i.created_by)
+       OR NOT 'org.projects.create' = ANY(coalesce(hagane_principal_org_perms(i.created_by, i.org_id), '{}')) THEN
+      RETURN jsonb_build_object('id', NULL, 'why', 'no_create');
+    END IF;
   END IF;
   pid := m.project_id;
   name_ := coalesce(nullif(hagane_import_line(p->>'title', 256), ''), 'Imported project');
@@ -771,6 +895,8 @@ BEGIN
   FOR x IN SELECT e FROM jsonb_array_elements(coalesce(p->'fields', '[]')) e LOOP
     k := k + 1;
     fid := hagane_import_uuid(pid, 'field', x->>'id');
+    -- One the import made and someone deleted here stays deleted.
+    CONTINUE WHEN fid = ANY(coalesce(m.fields, '{}')) AND NOT EXISTS (SELECT 1 FROM project_fields y WHERE y.id = fid);
     IF x->>'kind' = 'single_select' AND jsonb_array_length(coalesce(x->'options', '[]')) > 50 THEN
       left_ := hagane_import_add(left_, jsonb_build_object('project_field.options', jsonb_array_length(x->'options') - 50));
     END IF;
@@ -790,7 +916,7 @@ BEGIN
       ON CONFLICT (id) DO UPDATE SET name = excluded.name, options = excluded.options, iteration = excluded.iteration, position = excluded.position,
         updated_at = excluded.updated_at
       WHERE (w.name, w.options, w.iteration, w.position) IS DISTINCT FROM (excluded.name, excluded.options, excluded.iteration, excluded.position);
-      UPDATE import_projects SET fields = fields || fid WHERE import_id = i.id AND source_id = p->>'id' AND NOT fid = ANY(fields);
+      UPDATE import_projects SET fields = fields || fid WHERE project_id = pid AND NOT fid = ANY(fields);
     EXCEPTION WHEN check_violation OR unique_violation OR invalid_text_representation THEN
       GET STACKED DIAGNOSTICS c = CONSTRAINT_NAME;
       left_ := hagane_import_add(left_, jsonb_build_object(CASE c WHEN 'project_fields_limit' THEN 'project_field.room'
@@ -879,7 +1005,7 @@ DECLARE
   mine   uuid[];
 BEGIN
   IF r.id IS NULL THEN RETURN NULL; END IF;
-  SELECT y.fields INTO mine FROM import_projects y WHERE y.import_id = r.import_id AND y.project_id = pid;
+  SELECT y.fields INTO mine FROM import_projects y WHERE y.import_id = r.import_id AND y.project_id = pid LIMIT 1;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'project % is no project of this import', pid USING ERRCODE = 'insufficient_privilege';
   END IF;
@@ -892,6 +1018,13 @@ BEGIN
     arch := CASE WHEN (x->>'archived')::boolean THEN (x->>'updated_at')::timestamptz END;
     IF x->>'kind' = 'hidden' THEN
       IF counts THEN t := hagane_import_add(t, '{"left.project_item.hidden": 1}'); END IF;
+      CONTINUE;
+    END IF;
+    -- One the import made and someone deleted here stays deleted, and is
+    -- still the source's, so it isn't made again.
+    IF EXISTS (SELECT 1 FROM import_project_items m WHERE m.project_id = pid AND m.source_id = x->>'id' AND m.item_id IS NULL) THEN
+      UPDATE import_project_items SET seen_at = now_at WHERE project_id = pid AND source_id = x->>'id';
+      IF counts THEN t := hagane_import_add(t, '{"left.project_item.deleted_here": 1}'); END IF;
       CONTINUE;
     END IF;
     BEGIN
@@ -951,8 +1084,11 @@ BEGIN
         NULL;
       END;
     END LOOP;
-    -- Of the import's own fields only: a value of a field made here stays.
-    DELETE FROM project_item_values WHERE item_id = item AND field_id = ANY(mine) AND NOT field_id = ANY(kept);
+    -- Of the import's own fields only: a value of a field made here stays,
+    -- and so do all when the source didn't say its values.
+    IF NOT coalesce((x->>'values_unknown')::boolean, false) THEN
+      DELETE FROM project_item_values WHERE item_id = item AND field_id = ANY(mine) AND NOT field_id = ANY(kept);
+    END IF;
   END LOOP;
   RETURN t;
 END $$;
@@ -968,8 +1104,8 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM import_projects y WHERE y.import_id = r.import_id AND y.project_id = pid) THEN
     RAISE EXCEPTION 'project % is no project of this import', pid USING ERRCODE = 'insufficient_privilege';
   END IF;
-  DELETE FROM project_items it USING import_project_items m WHERE m.project_id = pid AND m.item_id = it.id AND m.seen_at < since;
-  DELETE FROM import_project_items m WHERE m.project_id = pid AND m.seen_at < since;
+  WITH gone AS (DELETE FROM import_project_items m WHERE m.project_id = pid AND m.seen_at < since RETURNING m.item_id)
+  DELETE FROM project_items it USING gone WHERE it.id = gone.item_id;
   UPDATE import_repos SET tally = tally || jsonb_build_object('project:' || key_, counts), attempts = 1, last_error = '', updated_at = now_at WHERE id = irid;
   RETURN true;
 END $$;
@@ -994,9 +1130,13 @@ BEGIN
 END $$;
 -- +goose StatementEnd
 
+CREATE TRIGGER import_repos_stopped AFTER UPDATE OF state ON import_repos
+  FOR EACH ROW WHEN (NEW.state IN ('failed', 'cancelled') AND OLD.state IS DISTINCT FROM NEW.state) EXECUTE FUNCTION hagane_import_repo_stopped();
+
 REVOKE ALL ON FUNCTION hagane_import_add(jsonb, jsonb), hagane_import_uuid(uuid, text, text), hagane_import_line(text, int), hagane_import_view_ref(uuid, text),
   hagane_import_may(import_repos, uuid, boolean), hagane_import_find(import_repos, jsonb, boolean), hagane_import_mark(issue_field_values),
-  hagane_import_relate(uuid, text, uuid, uuid, int, timestamptz), hagane_import_unrelate(uuid, text, uuid, uuid), hagane_import_relation_key(text) FROM PUBLIC;
+  hagane_import_relate(uuid, text, uuid, uuid, int, timestamptz), hagane_import_unrelate(uuid, text, uuid, uuid), hagane_import_relation_key(text),
+  hagane_import_lock_relations(import_repos), hagane_import_unwait(import_pending, text), hagane_import_repo_stopped(), hagane_import_unlinked() FROM PUBLIC;
 REVOKE ALL ON FUNCTION hagane_import_stage(uuid, uuid, jsonb), hagane_import_kinds(uuid, uuid, jsonb, timestamptz),
   hagane_import_values(uuid, uuid, bigint, int, timestamptz), hagane_import_related(uuid, uuid, bigint, int),
   hagane_import_relations(uuid, uuid, jsonb, text, timestamptz), hagane_import_resolve(uuid, uuid, timestamptz),
@@ -1021,6 +1161,12 @@ DROP FUNCTION hagane_import_values(uuid, uuid, bigint, int, timestamptz);
 DROP FUNCTION hagane_import_kinds(uuid, uuid, jsonb, timestamptz);
 DROP FUNCTION hagane_import_stage(uuid, uuid, jsonb);
 DROP FUNCTION hagane_import_relation_key(text);
+DROP TRIGGER import_repos_stopped ON import_repos;
+DROP TRIGGER issue_links_import_unlinked ON issue_links;
+DROP TRIGGER issues_import_unlinked ON issues;
+DROP FUNCTION hagane_import_repo_stopped();
+DROP FUNCTION hagane_import_unwait(import_pending, text);
+DROP FUNCTION hagane_import_lock_relations(import_repos);
 DROP FUNCTION hagane_import_unrelate(uuid, text, uuid, uuid);
 DROP FUNCTION hagane_import_relate(uuid, text, uuid, uuid, int, timestamptz);
 DROP FUNCTION hagane_import_mark(issue_field_values);
@@ -1030,6 +1176,7 @@ DROP FUNCTION hagane_import_view_ref(uuid, text);
 DROP FUNCTION hagane_import_line(text, int);
 DROP FUNCTION hagane_import_uuid(uuid, text, text);
 DROP FUNCTION hagane_import_add(jsonb, jsonb);
+DROP FUNCTION hagane_import_unlinked();
 DROP TABLE import_issue_marks;
 DROP TABLE import_links;
 DROP TABLE import_sub_issues;

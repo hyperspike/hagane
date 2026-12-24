@@ -540,7 +540,8 @@ type gqlItem struct {
 			Name string `json:"nameWithOwner"`
 		} `json:"repository"`
 	} `json:"content"`
-	Values list[struct {
+	// Values is nil when GitHub gave none: unknown, not empty.
+	Values *list[struct {
 		Type      string       `json:"__typename"`
 		Text      string       `json:"text"`
 		Number    *float64     `json:"number"`
@@ -557,7 +558,7 @@ type gqlItem struct {
 func (c *Client) ProjectItems(ctx context.Context, node, next string) ([]ProjectItem, string, error) {
 	var a struct {
 		Node *struct {
-			Items list[gqlItem] `json:"items"`
+			Items *list[gqlItem] `json:"items"`
 		} `json:"node"`
 	}
 	vars := map[string]any{"id": node, "after": nil}
@@ -569,6 +570,10 @@ func (c *Client) ProjectItems(ctx context.Context, node, next string) ([]Project
 	}
 	if a.Node == nil {
 		return nil, "", &Error{Forge: "GitHub", Status: http.StatusNotFound, Message: "the project went while it was being read"}
+	}
+	if a.Node.Items == nil {
+		// Unknown, not empty: nothing here is taken away for it.
+		return nil, "", errors.New("GitHub gave no listing of a project's items")
 	}
 	out := []ProjectItem{}
 	for _, g := range a.Node.Items.Nodes {
@@ -582,6 +587,18 @@ func (c *Client) ProjectItems(ctx context.Context, node, next string) ([]Project
 			x.Issue = &IssueRef{Repo: g.Content.Repo.Name, Number: g.Content.Number, Pull: g.Content.Type == "PullRequest"}
 		default:
 			x.Hidden = true
+		}
+		if g.Values == nil {
+			x.ValuesUnknown = true
+			g.Values = &list[struct {
+				Type      string       `json:"__typename"`
+				Text      string       `json:"text"`
+				Number    *float64     `json:"number"`
+				Date      string       `json:"date"`
+				Option    string       `json:"optionId"`
+				Iteration string       `json:"iterationId"`
+				Field     *gqlFieldRef `json:"field"`
+			}]{}
 		}
 		for _, v := range g.Values.Nodes {
 			if v.Field == nil || v.Field.ID == "" {

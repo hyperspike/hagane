@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"slices"
@@ -11,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/hyperspike/hagane/internal/api"
 	"github.com/hyperspike/hagane/internal/importer"
@@ -139,6 +141,8 @@ type (
 		CreatedAt string            `json:"created_at"`
 		UpdatedAt string            `json:"updated_at"`
 		Values    []importItemValue `json:"values"`
+		// Unknown says the source didn't say its values: those here stay.
+		Unknown bool `json:"values_unknown,omitempty"`
 	}
 )
 
@@ -261,6 +265,9 @@ func (m *issueJob) planning(ctx context.Context) error {
 			return err
 		}
 		n, err := m.q.ImportResolve(ctx, db.ImportResolveParams{ID: m.c.ID, Lease: m.c.Lease, Now: m.s.now()})
+		for try := 0; deadlocked(err) && try < 2; try++ {
+			n, err = m.q.ImportResolve(ctx, db.ImportResolveParams{ID: m.c.ID, Lease: m.c.Lease, Now: m.s.now()})
+		}
 		if err := held(n >= 0, err); err != nil {
 			return err
 		}
@@ -321,11 +328,26 @@ func (m *issueJob) relations(ctx context.Context, src importForge, after int64) 
 		if err != nil {
 			return err
 		}
-		if err := held(m.q.ImportRelations(ctx, db.ImportRelationsParams{ID: m.c.ID, Lease: m.c.Lease, Rows: b,
-			Cursor: "relations:" + strconv.FormatInt(after, 10), Now: m.s.now()})); err != nil {
+		// The batch takes the owner's relations lock first, then each
+		// pair's repos, as the API does; a deadlock with someone changing
+		// a repo meanwhile is tried again, a few times.
+		for try := 0; ; try++ {
+			err = held(m.q.ImportRelations(ctx, db.ImportRelationsParams{ID: m.c.ID, Lease: m.c.Lease, Rows: b,
+				Cursor: "relations:" + strconv.FormatInt(after, 10), Now: m.s.now()}))
+			if !deadlocked(err) || try == 2 {
+				break
+			}
+		}
+		if err != nil {
 			return err
 		}
 	}
+}
+
+// deadlocked says whether Postgres broke a deadlock by ending this.
+func deadlocked(err error) bool {
+	var pg *pgconn.PgError
+	return errors.As(err, &pg) && pg.Code == "40P01"
 }
 
 // forbidden says whether the source refused to show projects.
@@ -511,7 +533,7 @@ func (m *issueJob) project(ctx context.Context, src importForge, id string) erro
 		}
 		rows := make([]importItem, len(items))
 		for i, it := range items {
-			y := importItem{ID: it.ID, Archived: it.Archived, CreatedAt: it.Created.UTC().Format(importTime), UpdatedAt: it.Updated.UTC().Format(importTime),
+			y := importItem{ID: it.ID, Archived: it.Archived, Unknown: it.ValuesUnknown, CreatedAt: it.Created.UTC().Format(importTime), UpdatedAt: it.Updated.UTC().Format(importTime),
 				Values: []importItemValue{}}
 			switch {
 			case it.Hidden:
@@ -563,7 +585,7 @@ var leftOut = map[string]string{
 	"issue_link.other_owner":         "The other issue is another owner's here, and links stay within one owner.",
 	"issue_link.limit":               "It would break a limit: 50 links of a kind, and no cycle.",
 	"issue_link.not_here":            "The other issue isn't here, or whoever started the import can't read it, or can't triage its repo.",
-	"sub_issue.has_parent":           "Someone gave the sub-issue another parent here, which stands.",
+	"sub_issue.has_parent":           "The sub-issue has another parent here, set by someone or another import, which stands.",
 	"issue_type.no_permission":       "Whoever started the import may not make the owner's issue types.",
 	"issue_type.changed_here":        "Someone changed the issue's type here, which stands.",
 	"issue_field.no_permission":      "Whoever started the import may not make the owner's issue fields.",
@@ -572,6 +594,10 @@ var leftOut = map[string]string{
 	"project.outside":                "Someone else's project there holds the repo's issues. Only the owner's and those linked to the repo come.",
 	"project.many":                   "An import brings at most 100 projects.",
 	"project.deleted_here":           "It was deleted here, and isn't made again.",
+	"project.no_create":              "Whoever started the import may not make projects in the org.",
+	"project_item.deleted_here":      "It was deleted here, and isn't made again.",
+	"sub_issue.removed_here":         "Someone took it away here, and it isn't made again.",
+	"issue_link.removed_here":        "Someone took it away here, and it isn't made again.",
 	"project.unreadable":             "The connection can't read it there, or it is gone.",
 	"project_field.options":          "A select field has 50 options at most.",
 	"issue_type.untyped":             "An issue's type didn't come, so it has none here.",
