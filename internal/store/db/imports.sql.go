@@ -1060,7 +1060,7 @@ type ImportNumberParams struct {
 	Done  bool
 }
 
-// GitLab's old numbers, and the ones here (00128).
+// GitLab's old numbers, and the ones here (00131).
 func (q *Queries) ImportNumber(ctx context.Context, arg ImportNumberParams) (bool, error) {
 	row := q.db.QueryRow(ctx, importNumber,
 		arg.ID,

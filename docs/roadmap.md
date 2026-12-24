@@ -18,7 +18,7 @@ What Hagane still lacks, and a proposed order for building it. It draws on three
 |---|---|---|---|---|
 | **Now** | | | | |
 | 1 | Try what only tests have covered ([below](#built-but-not-tried-for-real)) | Faults here would hit the first users, and it's cheap | S | Not started |
-| 2 | Importers M5: GitLab | The second source, agreed 2026-12-23. Internal notes need confidential comments (P3) | M | Started (00128, `import-gitlab`) |
+| 2 | Importers M5: GitLab | The second source, agreed 2026-12-23. Internal notes need confidential comments (P3) | M | On main (00131) |
 | 3 | forge-operator driver for Hagane | Until it exists, runners, the cache's settings and agents' sandboxes are set up by hand, and runners don't scale | M | Not found in forge-operator |
 | 4 | First-hour gaps: repo templates, stars, Mermaid, maths and CSV, language stats, a `/metrics` endpoint, live logs | Every other forge has each of these, and each is small. Templates are half built: the API takes `template` and ignores it | M in all, S each | Missing |
 | **Next** | | | | |
@@ -165,6 +165,7 @@ Who else has each one is in the [gap document](research/forge-gaps.md).
 | Protected environments and deployment approvals | 00125 |
 | Registry pages and API, provenance, deletion, agents' tags (R2) | 00126 |
 | LFS files straight to and from S3 (L2) | 00127 |
+| GitLab imports: numbers kept, merge requests, discussions, confidential issues (M5) | 00131 |
 
 Earlier closures are in the git history of this file.
 

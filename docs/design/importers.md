@@ -1,6 +1,6 @@
 # Importers: GitHub, GitLab, Gitea and Forgejo
 
-*Design, 2026-12-23. Slices G (gitdb's part) and M0 to M4 are built: a repo comes from GitHub with its branches, tags, issues and pull requests (§12). Dan has decided the main questions (§13). It fills the "Migration" row of the [gap document](../research/forge-gaps.md), and adds GitLab to it.*
+*Design, 2026-12-23. Slices G (gitdb's part) and M0 to M5 are built: a repo comes from GitHub or GitLab with its branches, tags, issues and pull requests (§12). Dan has decided the main questions (§13). It fills the "Migration" row of the [gap document](../research/forge-gaps.md), and adds GitLab to it.*
 
 An importer copies a repo and its history (issues, pull requests, reviews, comments) from another forge into Hagane, so that a team can move without losing its past. The numbers, dates and authors stay as they were wherever Hagane can hold them. Whatever can't be carried over is reported, never dropped silently.
 
