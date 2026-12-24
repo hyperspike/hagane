@@ -25,6 +25,7 @@
 - [Tools made for Gitea](design/tool-compat.md)
 - [Token policy and rate limits](design/token-policy.md)
 - [Agent tasks](design/agent-tasks.md)
+- [Caching, and state shared by replicas](design/caching.md)
 - [Security signals, findings and freezes](design/security-signals.md)
 - [Workload authorization grants (WAG)](design/wag.md)
 

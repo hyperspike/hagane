@@ -1,0 +1,205 @@
+# Caching in Valkey, and state shared by replicas (design, 2026-12-24)
+
+Where Hagane should keep results in Valkey, and where it has state that several replicas get wrong today. It came from reading `main` at 746c2056 and d1ca8083 (migrations up to 00150), and the signals parts again at 22d7c752 (00152). The code was read, not run, and nothing was measured: the order below is by how often each piece of work repeats, not by profiles.
+
+Status: agreed 2026-12-25, with the answers under [Decided](#decided). Nothing is built yet.
+
+## What there is today
+
+- `internal/cache` connects to Valkey (`HAGANE_VALKEY_URL`, standalone or a cluster, TLS and file-based secrets). Without a URL, `cache.Open` returns nil and there is no Valkey.
+- Its one user is `internal/ratelimit`. Buckets are `hagane:rl:<class>:<id>` hashes, taken by a Lua script that also sets `PEXPIRE`. When Valkey is unset or fails, each process keeps buckets of its own (`memoryStore`), and `hagane_cache_errors_total` counts the failures.
+- `cmd/hagane/main.go` opens the client inside `rateLimits` and hands it only to the limiter. `Server` and `gitdb.Git` never see it.
+- Several caches live in one process's memory. Each is a map behind a mutex, emptied all at once when it fills:
+
+| Cache | Where | Key | Holds |
+|---|---|---|---|
+| `fileLists` | `internal/gitdb/gitdb.go` | gitdb id, base, head | a compare's file list (1,024) |
+| `changeCache` | `internal/gitdb/gitdb.go` | commit | the paths a commit changed (100k) |
+| forge signing keys | `internal/gitdb/gitdb.go` | – | 5 minutes |
+| `listenCache` | `internal/server/actions_default.go` | repo, commit | the events a commit's workflows listen to (4,096) |
+| `policyCache` | `internal/server/actions.go` | repo, commit | the Actions policy file |
+| `rateSettings` | `internal/server/ratelimit.go` | – | every enterprise's rate-limit settings, one minute |
+| `QueryCache` | `internal/codeboard/embeddings/cache.go` | query | embeddings, an LRU with singleflight |
+
+- Responses are already cacheable by clients: `code.go` sends an ETag of the ref's generation and digest, and `immutable` for reads by SHA. That spares a client that has the response, not the server that has to make it.
+- Most coordination between replicas is already in Postgres, and it is right:
+  - claims with `SKIP LOCKED`: webhooks, auto-merge, restacks, attachments, package cleanup, purge, Actions jobs;
+  - advisory locks: the audit chain, the webhook fan-out, the SIEM streams;
+  - compare-and-swap cursors: notifications (`hagane_notify_advance`);
+  - `LISTEN`/`NOTIFY`: authz changes (`hagane_authz`) and job logs.
+- Every background worker starts on every replica (`cmd/hagane/main.go`, after the listeners). Nothing elects a leader.
+
+## Rules
+
+1. **Valkey stays optional.** A deployment without it must behave the same, only slower. So nothing that has to be correct may depend on Valkey: correctness between replicas is Postgres's job (advisory locks, claims, compare-and-swap), and Valkey only saves work.
+2. **A Valkey failure is a miss.** Every read through the cache falls back to computing, counts the error in `hagane_cache_errors_total` and carries on, as the rate limiter does.
+3. **Key by what fixes the answer.** The best keys are commit, blob and tree ids, which never change. Results that change get a version in the key (a generation or a counter), or a short TTL when nothing better exists.
+4. **Never share across viewers what row-level security decides.** Anything a viewer's permissions shape is either cached per principal or not at all. A result is shared only once the request has passed its own `authorize`, and only when it depends on nothing but the repo and the ids in its key.
+5. **No secrets in Valkey.** Actions secrets, log masks, tokens and keys stay out.
+6. **Everything expires.** Every key gets a TTL, so a key's lifetime and Valkey's memory are bounded even with no eviction policy.
+7. **State isn't cache.** Keys whose loss changes behaviour, such as rate-limit buckets and detection counters, go on `HAGANE_VALKEY_URL`. Only results that can be computed again go on the cache's URL, which may evict (see [Decided](#decided)). Each use of state has its own fallback without Valkey, as the rate limiter's buckets do.
+
+Key prefixes, one per use, so that a key's owner and its lifetime can be read from its name:
+
+| Prefix | Use | Where |
+|---|---|---|
+| `hagane:rl:` | rate-limit buckets | state, `HAGANE_VALKEY_URL` |
+| `hagane:sig:` | security signals' detection counters (signals slice 3) | state, `HAGANE_VALKEY_URL` |
+| `hagane:ver:` | version counters for settings and cached kinds | state, `HAGANE_VALKEY_URL` |
+| `hagane:wake:` | pub/sub wake-ups, if Valkey is switched on for them | `HAGANE_VALKEY_URL` |
+| `hagane:c:` | read-through cache, `hagane:c:<kind>:v<n>:<parts>` | cache, `HAGANE_VALKEY_CACHE_URL` or else `HAGANE_VALKEY_URL` |
+
+In a cluster, a multi-key script's keys share a hash tag (`{...}`) so they land in one slot.
+
+## 1. Bugs with more than one replica (fixed in Postgres)
+
+### Git access signals are written once per replica
+
+`ConsumeGitAccess` (`internal/server/signals.go`) runs on every replica:
+- each replica reads the same cursor (`hagane_push_cursor('git_access')`);
+- each streams gitdb's git access records from that cursor and writes them to the signals database;
+- each then sets the cursor with `hagane_push_set_cursor`, a plain upsert (00044).
+
+With N replicas each record is written N times. That inflates the counts in analytics, in the SIEM streams (00144) and in the hourly digests.
+
+**Fix:** hold a session advisory lock (`pg_try_advisory_lock(hashtextextended('hagane_git_access', 0))`) on a connection held for the whole stream. A replica that doesn't get the lock waits and tries again a little later, as the loop in `RunSignals` already does after an error. When the holder dies, its connection closes and the lock goes with it.
+
+### Hourly anchors can be written twice
+
+`AnchorSignals` runs every minute on every replica:
+- it reads the anchor cursor outside the transaction;
+- for each whole hour since, it writes `signals.anchored` audit records (`hagane_signals_anchor`, 00139, an unconditional insert), then moves the cursor.
+
+Two replicas that read the same cursor anchor the same hour twice. The audit log is hash-chained and append-only, so the duplicates can't be removed afterwards.
+
+**Fix:** in the same transaction as the inserts, take `pg_advisory_xact_lock(hashtextextended('hagane_signals_anchor', 0))`, then read the cursor again and skip any hour it has passed. That is a Go change, plus a query to read the cursor inside the transaction. It needs no migration.
+
+Signals slice 2 (00151) has landed, and both functions are unchanged by it.
+
+### Checked and found safe
+
+- **The merge queue.** Two replicas can build the same batch at once. gitdb's `SpeculativeMerge` creates each candidate ref only if it doesn't exist (Hagane sends no `ref_old_target`, and gitdb's `expect` then requires the ref to be absent). The loser gets `ErrRefConflict` and writes nothing. The cost is a wasted speculative merge.
+- **Event pollers** (`TriggerActions`, `Notifications`, `Pushes`) are kept correct by `workflow_runs_trigger`, `hagane_notify_advance` and `ref_events_seen`. Each replica still does the work and loses the race (see [§3](#3-wake-ups-and-invalidation)).
+
+## 2. A shared cache for results
+
+### The helper
+
+`internal/cache` gains a read-through helper, used through an interface so tests and deployments without Valkey get a cache that does nothing:
+
+```go
+// Get returns the value at key, or computes it, stores it for ttl and returns it.
+func Get[T any](ctx context.Context, c *Cache, key string, ttl time.Duration, compute func(context.Context) (T, error)) (T, error)
+```
+
+- A nil `*Cache` always computes.
+- Values are encoded with a version byte, then JSON or protobuf (protobuf for gitdb's types, which already are). A value that doesn't decode counts as a miss and is overwritten, so changing a type can never break a read.
+- Keys are `hagane:c:<kind>:v<n>:<parts>`. `<n>` is the kind's format version, raised when its encoding changes. Repo parts are the gitdb id, which never changes and never comes back.
+- Concurrent misses on one key in one process share one computation (`singleflight`). Misses on different replicas each compute. A cross-replica lock would cost more than it saves for anything here.
+- Values over a size limit aren't stored, and are counted. The limit is 5 MiB by default and can be set (`HAGANE_CACHE_MAX_VALUE`).
+- Metrics: `hagane_cache_requests_total{kind, result=hit|miss|error|skipped}`, and the encoded bytes stored per kind.
+
+The process caches above stay, in front of Valkey, as its first level for the hottest keys. Each one keeps its own size, gets an LRU in place of emptying when full, and reads through to Valkey when it misses.
+
+### What goes in, in this order
+
+1. **Compare views, by both SHAs.**
+   - Where: `CompareView` (`gitdb.go`, gitdb's `GetCompareView`) has about 14 callers.
+   - On a push, the webhook payload, Actions' changed paths, the review tier, closing keywords and Linear each ask for the same pair, from separate workers and often from separate replicas. A pull request's page asks again, and stacks and release notes ask too.
+   - Key: gitdb id, base, head, three-dot. Only when both sides are full SHAs, which every caller here passes. A compare by branch name is never cached.
+   - `mergeable` comes from a speculative merge, and is fixed by the same two SHAs. It is cached as its own key, so the far more frequent compares without it don't pay for it.
+   - The commits' signature results are checked after the call, by `verifyCommits`, and are not part of the cached value.
+   - TTL: a day. Eviction or expiry only costs a recompute.
+2. **Syntax highlighting, by blob.**
+   - `markup.Highlight` (file view), `HighlightPatch` (diffs) and `HighlightLines` (blame), in `code.go`, run Chroma over files of up to 512 KiB on every view.
+   - Key: the blob id and the lexer (chosen from the path and the language). For a patch, sha256 of the patch text and the path.
+   - TTL: a day.
+3. **The repo home page's git reads.**
+   - The tree with each path's last commit, its README and the commit count (`TreeView`), blame, and language stats (`Languages`).
+   - Key: the commit SHA. A read by branch resolves the branch first and keys on the commit it got. The ETag code already does that resolution.
+   - TTL: a day for SHA keys.
+4. **Per-commit results that each process keeps today.**
+   - `fileLists`, `changeCache`, `listenCache`, `policyCache`, the workflow files `readWorkflows` reads (a tree view and N blobs per commit), issue templates, and CODEOWNERS as parsed (`required.go`, up to three blob reads per call, run on every pull request view through `mergeBlockers`).
+   - Key: repo and commit.
+   - CODEOWNERS's team expansion (`ownerSet`) reads membership, which changes. It stays uncached, or is keyed with a membership version (§3).
+5. **Code graph reads.**
+   - Cycles, layout, communities and hubs (`internal/graphsvc`) are heavy SQL over the whole graph.
+   - Key: graph id, its `StateVersion`, and the parameters.
+   - Reads run under the actor's RLS, but the result depends only on the repo. So it is shared only after the request's own `authorize` on the repo (rule 4).
+6. **Rendered Markdown.**
+   - `markup.Render` builds a goldmark instance on every call, then runs TeX to MathML and bluemonday. It renders every comment of every issue, pull request and release view, READMEs and workflow summaries.
+   - README key: the blob id and the whole `Base` (owner, repo, ref, directory).
+   - Bodies are harder. Their output depends on `Base.Links`, from `refLinks`, which runs under the viewer's RLS and can name confidential issues only some viewers may see. So the key is sha256 of the body and the whole `Base` with its resolved links.
+   - Two viewers who see the same links share an entry. Nothing one of them may not see can reach the other, because what differs is part of the key.
+   - `refLinks`'s own result is never shared.
+7. **Commit signature checks.** These depend on the commit, the signer's keys and the forge's keys, and on the time (a key's expiry). Key on the commit and both keys' versions, with a TTL of minutes.
+
+### Not cached
+
+- **Issue, pull request and unread counts** (`CountIssues`, `CountPulls`, `CountUnread`). They depend on the viewer, through confidential issues and through each person's notifications. A per-principal key of a few seconds is possible, but nothing shows it is needed.
+- **The activity feed.** `hagane_activity` filters by what the viewer may read.
+- **Permissions** (`authorize`, `AuthorizeRepo`): see §4.
+- **Login state** (OIDC state and nonce, SAML replay, signing-key challenges). These are already single-use rows in Postgres, which is what they need to be.
+- **Actions log masks.** They hold secrets (rule 5).
+- **Star counts, avatars and the issuer's keys.** These are already cheap or already cached.
+
+## 3. Wake-ups and invalidation
+
+Two uses of Valkey that aren't a read-through cache, each with Postgres as its fallback.
+
+**Versions for settings held in a process.**
+- `rateSettings` is held per process for a minute. `setEnterpriseRateLimits` drops only the copy on the replica that served the write, so the others enforce old budgets and exemptions for up to a minute.
+- With Valkey, a write runs `INCR hagane:ver:ratelimits`, and each read compares the counter with the one its copy was made at. That is one round trip for a request that already makes one, to the bucket.
+- Without Valkey, the minute stays.
+- The same counter, one per kind, is how a cached result that depends on membership (CODEOWNERS teams) gets a version: the `hagane_authz` listener, which every replica runs, raises it.
+
+**Waking the pollers.**
+- Auto-merge, restacks, notifications, Actions triggers, push events and webhooks poll every 2 to 5 seconds on every replica. They are correct, but each idle tick is N queries, and each event is worked by every replica until one wins.
+- The writes that make work `NOTIFY hagane_wake, '<worker>'`, and one listener per process wakes its workers. Each worker waits for a wake-up or its tick, whichever comes first, and the tick grows to 30 seconds as a fallback. `NOTIFY` needs no Valkey and is already used for authz and job logs, so it is built first.
+- Valkey pub/sub (`PUBLISH hagane:wake:<worker>`) is a switch for later, for when Postgres's load from `NOTIFY` is measured to matter.
+- Either lowers the latency and the idle load. Neither stops replicas racing for an event: a Postgres advisory lock per poller would, and is worth it only for the triggers, which read workflows from gitdb for each event.
+
+**SIEM backoff.** `auditlog.Worker` keeps each stream's retry backoff in the process that last failed it. The advisory lock lets the next replica take the stream and retry at once, so a broken endpoint is retried at about the poll rate, not on the 10 seconds to 15 minutes backoff. The backoff belongs in the stream's row in Postgres (a `retry_after` column) rather than Valkey, by rule 1. It is listed here because the survey found it.
+
+## 4. Authentication and authorization (later)
+
+These are the largest cost per request, and the riskiest to cache.
+
+**`authenticate`** (`server.go`) runs `hagane_authenticate` on every API, UI, git and registry request.
+- Cached by sha256 of the secret, it would take one query off almost every request.
+- It needs a way to drop an entry when a credential is revoked. Today nothing signals one: none of the `*_authz` triggers is on `credentials`, sessions or token policy.
+- A cache with only a TTL would let a revoked token or a signed-out session keep working until the TTL ran out.
+- `TouchCredential` also drives sessions' idle expiry, so a hit must still record the use.
+
+**`authorize`** (`authz.go`) runs `AuthorizeRepo` and `GetRepo` per repo operation. `AuthorizeRepo` computes the principal's permissions twice, then checks SSO and the IP allowlist.
+- The key would have to include the credential, the repo or org, and the client address (allowlists).
+- `hagane_authz` notices could drop entries for most changes, but they carry gitdb ids and would need mapping, and credential changes aren't among them.
+- RLS still filters reads under a stale answer. Writes through `SECURITY DEFINER` functions may not check again.
+
+**Before either is built:**
+- a `hagane_authz` (or new) notice on credential, session and token-policy changes;
+- a TTL of 30 seconds at most, and never past the credential's `expires_at`.
+
+`GetRepo` alone, the repo's metadata by id, dropped on the `repos_authz` notice, is low risk and could come earlier.
+
+## Steps
+
+| Step | What | Needs |
+|---|---|---|
+| C1 | Advisory locks for git access signals and anchors | No migration |
+| C2 | The cache handed to `Server` and `gitdb.Git`; `cache.Get`, the do-nothing cache, metrics; `HAGANE_VALKEY_CACHE_URL` | – |
+| C3 | Compare views, highlighting | C2 |
+| C4 | Tree, blame, languages, and the per-commit process caches moved to an LRU over Valkey | C2 |
+| C5 | Rate-limit settings version; SIEM backoff in its row | C2 for the first; a migration for the second |
+| C6 | Code graph reads, rendered Markdown, signature checks | C2 |
+| C7 | Waking the pollers with `NOTIFY`; Valkey pub/sub as a switch later | – |
+| C8 | Credentials: the revoke notice, then `authenticate`; repo metadata | A migration, and its own review |
+
+## Decided
+
+Answered by Dan, 2026-12-25:
+
+1. **A second Valkey is optional.** The cache uses `HAGANE_VALKEY_CACHE_URL` when it is set, with the same `_CA_FILE`, `_CERT_FILE`, `_KEY_FILE` and `_PASSWORD_FILE` settings under `HAGANE_VALKEY_CACHE_`. Unset, it shares `HAGANE_VALKEY_URL` with the rate limits. A deployment that shares one should size it so that it doesn't evict, since evicting a bucket refills it.
+2. **Values up to 5 MiB are stored by default**, and `HAGANE_CACHE_MAX_VALUE` changes the limit.
+3. **Pollers are woken by Postgres `NOTIFY` first**, with Valkey pub/sub as an optional switch later.
+4. **Caching credentials and permissions (C8) goes on the roadmap now**, after the revoke notice it needs.
