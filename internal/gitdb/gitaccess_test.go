@@ -12,8 +12,9 @@ import (
 // TestGitAccessStream reads gitdb's git access stream as Hagane's signals
 // consumer does: a ref listing and a refusal arrive, with the
 // repo's and the caller's gitdb ids, and the cursor resumes after them.
-// (An anonymous request answered with a challenge isn't a refusal: git
-// sends one ahead of every authenticated session.)
+// (An anonymous request answered with a challenge is held for
+// git_access_challenge_hold, 30s, and recorded as reason anonymous only if
+// no authenticated retry follows; gitdb's own tests cover that.)
 func TestGitAccessStream(t *testing.T) {
 	g, a := start(t)
 	k := newRepo(t, a, "widgets", true)
