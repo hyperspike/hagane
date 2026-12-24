@@ -365,7 +365,7 @@ func (m *issueJob) projects(ctx context.Context, src importForge, may bool) erro
 			nodes[i] = r.Node
 		}
 		after = rows[len(rows)-1].Number
-		ids, err := src.ProjectsOf(ctx, nodes)
+		ids, err := projectsOf(ctx, src, nodes)
 		if forbidden(err) {
 			return none()
 		}
@@ -387,6 +387,21 @@ func (m *issueJob) projects(ctx context.Context, src importForge, may bool) erro
 		}
 	}
 	return nil
+}
+
+// projectsOf asks for the projects of nodes, in halves while GitHub runs
+// out of time on them.
+func projectsOf(ctx context.Context, src importForge, nodes []string) ([]string, error) {
+	ids, err := src.ProjectsOf(ctx, nodes)
+	if s := importer.Status(err); (s == http.StatusBadGateway || s == http.StatusGatewayTimeout) && len(nodes) > 1 {
+		a, err := projectsOf(ctx, src, nodes[:len(nodes)/2])
+		if err != nil {
+			return nil, err
+		}
+		b, err := projectsOf(ctx, src, nodes[len(nodes)/2:])
+		return append(a, b...), err
+	}
+	return ids, err
 }
 
 // project brings one project, its items a page at a time.
