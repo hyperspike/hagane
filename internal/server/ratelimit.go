@@ -2,13 +2,21 @@ package server
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
+	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
+	"time"
+
+	"github.com/google/uuid"
 
 	"github.com/hyperspike/hagane/internal/actions"
 	"github.com/hyperspike/hagane/internal/api"
 	"github.com/hyperspike/hagane/internal/ratelimit"
+	"github.com/hyperspike/hagane/internal/store/db"
 	"github.com/hyperspike/hagane/internal/tracing"
 )
 
@@ -42,7 +50,20 @@ func (s *Server) RateLimit(next http.Handler) http.Handler {
 		if auth != nil {
 			r = r.WithContext(context.WithValue(r.Context(), authKey, auth))
 		}
-		if id == "" {
+		var p *Principal
+		if auth != nil {
+			p = auth.p
+		}
+		b, limited := s.limiter.Budget(class)
+		if p != nil && id != "" {
+			ent := s.rateSettings.get(r.Context(), s)[p.Enterprise]
+			if ent.exempt[p.ID] {
+				id = "" // the enterprise's owners exempted it
+			} else if eb, ok := ent.budgets[class]; ok {
+				b, limited = eb, true
+			}
+		}
+		if id == "" || !limited {
 			r = r.WithContext(context.WithValue(r.Context(), rateKey, &rateInfo{class: class}))
 			next.ServeHTTP(w, r)
 			return
@@ -56,14 +77,17 @@ func (s *Server) RateLimit(next http.Handler) http.Handler {
 		if strings.HasSuffix(r.URL.Path, "/rate_limit") {
 			cost = 0 // asking costs nothing, as on GitHub
 		}
-		res := s.limiter.Take(r.Context(), class, id, cost)
-		r = r.WithContext(context.WithValue(r.Context(), rateKey, &rateInfo{class: class, res: res}))
+		res := s.limiter.TakeBudget(r.Context(), class, id, cost, b)
+		r = r.WithContext(context.WithValue(r.Context(), rateKey, &rateInfo{class: class, res: res, budget: b, limited: true}))
 		h := w.Header()
 		h.Set("X-RateLimit-Limit", strconv.Itoa(res.Limit))
 		h.Set("X-RateLimit-Remaining", strconv.Itoa(res.Remaining))
 		h.Set("X-RateLimit-Used", strconv.Itoa(res.Limit-res.Remaining))
 		h.Set("X-RateLimit-Reset", strconv.FormatInt(res.Reset.Unix(), 10))
 		if !res.Allowed {
+			if p != nil {
+				s.auditRefusal(r, class, id, auth)
+			}
 			h.Set("Retry-After", strconv.Itoa(int(res.RetryAfter.Seconds())+1))
 			writeProblem(w, r, problem(http.StatusTooManyRequests, "rate_limited",
 				"You've made too many requests: wait for Retry-After seconds. GET /api/v1/rate_limit shows your budget."))
@@ -75,8 +99,184 @@ func (s *Server) RateLimit(next http.Handler) http.Handler {
 
 // rateInfo is the request's take from its budget, for getRateLimit.
 type rateInfo struct {
-	class ratelimit.Class // "job" or "none" when it isn't limited
-	res   ratelimit.Result
+	class   ratelimit.Class // "job" or "none" when it isn't limited
+	res     ratelimit.Result
+	budget  ratelimit.Budget
+	limited bool // false: exempt, or a class without a budget
+}
+
+// auditRefusal puts a principal's first refusal in a window in its
+// enterprise's audit log, with how many there were in the window before.
+// It's written apart from the request, which is answered at once.
+func (s *Server) auditRefusal(r *http.Request, class ratelimit.Class, id string, auth *authResult) {
+	first, before := s.limiter.Refused(r.Context(), class, id)
+	if !first {
+		return
+	}
+	pid, err := uuid.Parse(auth.p.ID)
+	if err != nil {
+		return
+	}
+	arg := db.AuditRateLimitedParams{Principal: pid, Class: string(class), Refused: before, Ip: clientIP(r),
+		UserAgent: r.UserAgent(), At: s.now()}
+	if auth.c != nil {
+		if cid, err := uuid.Parse(auth.c.ID); err == nil {
+			arg.Credential = &cid
+		}
+	}
+	go func() {
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 10*time.Second)
+		defer cancel()
+		if err := s.store.Queries().AuditRateLimited(ctx, arg); err != nil {
+			slog.WarnContext(ctx, "rate limits: audit", "err", err)
+		}
+	}()
+}
+
+// rateSettings is every enterprise's rate limit settings, read at most
+// once a minute (setEnterpriseRateLimits drops this process's copy).
+type rateSettings struct {
+	mu   sync.Mutex
+	at   time.Time
+	byID map[string]entRateLimits
+}
+
+type entRateLimits struct {
+	budgets map[ratelimit.Class]ratelimit.Budget
+	exempt  map[string]bool
+}
+
+func (rs *rateSettings) get(ctx context.Context, s *Server) map[string]entRateLimits {
+	rs.mu.Lock()
+	defer rs.mu.Unlock()
+	if rs.byID != nil && time.Since(rs.at) < time.Minute {
+		return rs.byID
+	}
+	rows, err := s.store.Queries().RateLimitSettings(ctx)
+	if err != nil {
+		slog.WarnContext(ctx, "rate limits: settings", "err", err)
+		rs.at = time.Now().Add(-50 * time.Second) // try again in 10s, with what there was
+		return rs.byID
+	}
+	m := make(map[string]entRateLimits, len(rows))
+	for _, row := range rows {
+		e := entRateLimits{budgets: budgetsFrom(row.Budgets), exempt: map[string]bool{}}
+		for _, p := range row.Exempt {
+			e.exempt[p.String()] = true
+		}
+		m[row.EnterpriseID.String()] = e
+	}
+	rs.byID, rs.at = m, time.Now()
+	return m
+}
+
+func (rs *rateSettings) drop() {
+	rs.mu.Lock()
+	rs.byID = nil
+	rs.mu.Unlock()
+}
+
+// budgetsFrom is an enterprise's stored budgets.
+func budgetsFrom(raw []byte) map[ratelimit.Class]ratelimit.Budget {
+	var v api.RateBudgets
+	_ = json.Unmarshal(raw, &v)
+	out := map[ratelimit.Class]ratelimit.Budget{}
+	for c, b := range map[ratelimit.Class]api.RateBudget{ratelimit.User: v.User, ratelimit.Session: v.Session, ratelimit.Bot: v.Bot, ratelimit.Agent: v.Agent} {
+		if b.PerHour > 0 && b.Burst > 0 {
+			out[c] = ratelimit.Budget{PerHour: float64(b.PerHour), Burst: float64(b.Burst)}
+		}
+	}
+	return out
+}
+
+func toAPIBudget(b ratelimit.Budget) api.RateBudget {
+	return api.RateBudget{PerHour: int(b.PerHour), Burst: int(b.Burst)}
+}
+
+func (s *Server) rateLimits(ctx context.Context) (api.RateLimits, error) {
+	row, err := q(ctx).RateLimits(ctx)
+	if err != nil {
+		return api.RateLimits{}, internalError(err)
+	}
+	if !row.Found {
+		return api.RateLimits{}, notFound()
+	}
+	set := budgetsFrom(row.Budgets)
+	eff := func(c ratelimit.Class) api.RateBudget {
+		if b, ok := set[c]; ok {
+			return toAPIBudget(b)
+		}
+		return toAPIBudget(ratelimit.Defaults[c])
+	}
+	out := api.RateLimits{Exempt: make([]api.RateLimitExemption, len(row.Logins)),
+		Effective: api.RateBudgets{User: eff(ratelimit.User), Session: eff(ratelimit.Session), Bot: eff(ratelimit.Bot), Agent: eff(ratelimit.Agent)}}
+	_ = json.Unmarshal(row.Budgets, &out.Budgets)
+	for i, l := range row.Logins {
+		out.Exempt[i] = api.RateLimitExemption{Login: l, Kind: api.RateLimitExemptionKind(row.Kinds[i]), Since: row.Since[i]}
+	}
+	return out, nil
+}
+
+func (s *Server) GetEnterpriseRateLimits(ctx context.Context, _ api.GetEnterpriseRateLimitsRequestObject) (api.GetEnterpriseRateLimitsResponseObject, error) {
+	out, err := s.rateLimits(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return api.GetEnterpriseRateLimits200JSONResponse(out), nil
+}
+
+func (s *Server) SetEnterpriseRateLimits(ctx context.Context, req api.SetEnterpriseRateLimitsRequestObject) (api.SetEnterpriseRateLimitsResponseObject, error) {
+	body := req.Body
+	for name, b := range map[string]api.RateBudget{"user": body.Budgets.User, "session": body.Budgets.Session, "bot": body.Budgets.Bot, "agent": body.Budgets.Agent} {
+		if b == (api.RateBudget{}) {
+			continue
+		}
+		if b.PerHour < 1 || b.PerHour > 10_000_000 || b.Burst < 1 || b.Burst > 1_000_000 {
+			return nil, invalid("budgets", name+": per_hour is 1 to 10,000,000 and burst 1 to 1,000,000")
+		}
+	}
+	if len(body.Exempt) > 1000 {
+		return nil, invalid("exempt", "at most 1,000")
+	}
+	exempt := make([]string, 0, len(body.Exempt))
+	for _, l := range body.Exempt {
+		if l = strings.TrimSpace(l); l != "" {
+			exempt = append(exempt, l)
+		}
+	}
+	was, err := s.rateLimits(ctx)
+	if err != nil {
+		return nil, err
+	}
+	raw, err := json.Marshal(body.Budgets)
+	if err != nil {
+		return nil, internalError(err)
+	}
+	switch res, err := q(ctx).SetRateLimits(ctx, db.SetRateLimitsParams{Budgets: raw, Exempt: exempt}); {
+	case err != nil:
+		return nil, internalError(err)
+	case res == "forbidden":
+		return nil, notFound()
+	case strings.HasPrefix(res, "unknown:"):
+		return nil, invalid("exempt", strings.TrimPrefix(res, "unknown:")+" isn't a user, bot or agent of this enterprise")
+	case res != "":
+		return nil, internalError(errors.New(res))
+	}
+	s.rateSettings.drop()
+	out, err := s.rateLimits(ctx)
+	if err != nil {
+		return nil, err
+	}
+	logins := func(l api.RateLimits) []string {
+		o := make([]string, len(l.Exempt))
+		for i, e := range l.Exempt {
+			o[i] = e.Login
+		}
+		return o
+	}
+	stateFrom(ctx).detail = map[string]any{"budgets": out.Budgets, "was_budgets": was.Budgets,
+		"exempt": logins(out), "was_exempt": logins(was)}
+	return api.SetEnterpriseRateLimits200JSONResponse(out), nil
 }
 
 // GetRateLimit says how much of the caller's budget is left.
@@ -86,9 +286,9 @@ func (s *Server) GetRateLimit(ctx context.Context, _ api.GetRateLimitRequestObje
 		return api.GetRateLimit200JSONResponse{Class: api.RateLimitClassNone, Reset: s.now()}, nil
 	}
 	out := api.GetRateLimit200JSONResponse{Class: api.RateLimitClass(ri.class), Reset: s.now()}
-	if b, ok := s.limiter.Budget(ri.class); ok {
+	if ri.limited {
 		out.Limited = true
-		out.Limit, out.Remaining, out.Used, out.PerHour = ri.res.Limit, ri.res.Remaining, ri.res.Limit-ri.res.Remaining, int(b.PerHour)
+		out.Limit, out.Remaining, out.Used, out.PerHour = ri.res.Limit, ri.res.Remaining, ri.res.Limit-ri.res.Remaining, int(ri.budget.PerHour)
 		out.Reset = ri.res.Reset
 	}
 	return out, nil

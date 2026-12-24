@@ -3616,6 +3616,65 @@ paths:
           $ref: '#/components/responses/ConflictResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /enterprises/{enterprise}/rate-limits:
+    parameters:
+      - $ref: '#/components/parameters/EnterpriseParam'
+    get:
+      operationId: getEnterpriseRateLimits
+      summary: Get the enterprise's rate limits
+      description: |
+        The budgets its principals' requests spend (docs/design/token-policy.md),
+        with Hagane's own for each class, and who is exempt.
+      tags:
+        - users
+      x-permission: enterprise.ratelimits.read
+      x-surface: both
+      x-agent: allow
+      responses:
+        '200':
+          description: The settings.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RateLimits'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    put:
+      operationId: setEnterpriseRateLimits
+      summary: Replace the enterprise's rate limits
+      description: |
+        Sets every class's budget and the exemptions at once; a class left out
+        of `budgets` has Hagane's own. They hold within a minute. Callers
+        without a credential aren't any enterprise's, so their budget is
+        Hagane's own.
+      tags:
+        - users
+      x-permission: enterprise.ratelimits.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: enterprise.ratelimits.updated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetRateLimits'
+      responses:
+        '200':
+          description: The settings.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RateLimits'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /enterprises/{enterprise}/bots:
     parameters:
       - $ref: '#/components/parameters/EnterpriseParam'
@@ -14616,6 +14675,7 @@ components:
             enterprise:bots: See and manage the enterprise's own bots and their tokens.
             enterprise:sso: Manage the enterprise's identity providers, which one each org requires, and its IP allowlist.
             enterprise:imports: Manage the enterprise's connections to other forges.
+            enterprise:limits: Manage the enterprise's rate limits and who is exempt.
             org:imports: Import repositories into orgs from other forges, and see how it goes.
             org:agents: See an org's agents; create and manage your own, or every one as an owner.
             org:teams:read: See teams, their members and repositories.
@@ -20637,6 +20697,84 @@ components:
           type: string
           format: date-time
           description: When it is full again.
+    RateLimits:
+      type: object
+      description: An enterprise's rate limits.
+      required:
+        - budgets
+        - effective
+        - exempt
+      properties:
+        budgets:
+          $ref: '#/components/schemas/RateBudgets'
+        effective:
+          description: Every class's budget as it holds, the enterprise's or Hagane's own.
+          allOf:
+            - $ref: '#/components/schemas/RateBudgets'
+        exempt:
+          type: array
+          description: The principals whose requests aren't limited.
+          items:
+            $ref: '#/components/schemas/RateLimitExemption'
+    SetRateLimits:
+      type: object
+      required:
+        - budgets
+        - exempt
+      properties:
+        budgets:
+          $ref: '#/components/schemas/RateBudgets'
+        exempt:
+          type: array
+          description: Logins of the enterprise's users, bots and agents.
+          maxItems: 1000
+          items:
+            type: string
+    RateBudget:
+      type: object
+      description: A token bucket that holds `burst` requests and refills at `per_hour`.
+      required:
+        - per_hour
+        - burst
+      properties:
+        per_hour:
+          type: integer
+          minimum: 1
+          maximum: 10000000
+        burst:
+          type: integer
+          minimum: 1
+          maximum: 1000000
+    RateBudgets:
+      type: object
+      description: A budget per class; one left out is Hagane's own.
+      properties:
+        user:
+          $ref: '#/components/schemas/RateBudget'
+        session:
+          $ref: '#/components/schemas/RateBudget'
+        bot:
+          $ref: '#/components/schemas/RateBudget'
+        agent:
+          $ref: '#/components/schemas/RateBudget'
+    RateLimitExemption:
+      type: object
+      required:
+        - login
+        - kind
+        - since
+      properties:
+        login:
+          type: string
+        kind:
+          type: string
+          enum:
+            - user
+            - bot
+            - agent
+        since:
+          type: string
+          format: date-time
     AvatarRef:
       type: object
       required:

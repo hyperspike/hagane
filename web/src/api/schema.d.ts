@@ -1748,6 +1748,37 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/enterprises/{enterprise}/rate-limits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Get the enterprise's rate limits
+         * @description The budgets its principals' requests spend (docs/design/token-policy.md),
+         *     with Hagane's own for each class, and who is exempt.
+         */
+        get: operations["getEnterpriseRateLimits"];
+        /**
+         * Replace the enterprise's rate limits
+         * @description Sets every class's budget and the exemptions at once; a class left out
+         *     of `budgets` has Hagane's own. They hold within a minute. Callers
+         *     without a credential aren't any enterprise's, so their budget is
+         *     Hagane's own.
+         */
+        put: operations["setEnterpriseRateLimits"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/enterprises/{enterprise}/bots": {
         parameters: {
             query?: never;
@@ -10446,6 +10477,38 @@ export interface components {
              */
             reset: string;
         };
+        /** @description An enterprise's rate limits. */
+        RateLimits: {
+            budgets: components["schemas"]["RateBudgets"];
+            /** @description Every class's budget as it holds, the enterprise's or Hagane's own. */
+            effective: components["schemas"]["RateBudgets"];
+            /** @description The principals whose requests aren't limited. */
+            exempt: components["schemas"]["RateLimitExemption"][];
+        };
+        SetRateLimits: {
+            budgets: components["schemas"]["RateBudgets"];
+            /** @description Logins of the enterprise's users, bots and agents. */
+            exempt: string[];
+        };
+        /** @description A token bucket that holds `burst` requests and refills at `per_hour`. */
+        RateBudget: {
+            per_hour: number;
+            burst: number;
+        };
+        /** @description A budget per class; one left out is Hagane's own. */
+        RateBudgets: {
+            user?: components["schemas"]["RateBudget"];
+            session?: components["schemas"]["RateBudget"];
+            bot?: components["schemas"]["RateBudget"];
+            agent?: components["schemas"]["RateBudget"];
+        };
+        RateLimitExemption: {
+            login: string;
+            /** @enum {string} */
+            kind: "user" | "bot" | "agent";
+            /** Format: date-time */
+            since: string;
+        };
         AvatarRef: {
             /** @description The new avatar's URL, which carries its hash. */
             avatar_url: string;
@@ -16944,6 +17007,61 @@ export interface operations {
             400: components["responses"]["BadRequestResponse"];
             404: components["responses"]["NotFoundResponse"];
             409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getEnterpriseRateLimits: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The settings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RateLimits"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    setEnterpriseRateLimits: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetRateLimits"];
+            };
+        };
+        responses: {
+            /** @description The settings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RateLimits"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
             default: components["responses"]["ErrorResponse"];
         };
     };

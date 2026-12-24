@@ -78,7 +78,8 @@ type Server struct {
 	registry *registry
 
 	// limiter is the rate limits (RateLimit); nil for none.
-	limiter *ratelimit.Limiter
+	limiter      *ratelimit.Limiter
+	rateSettings rateSettings
 }
 
 // Options configure a Server.

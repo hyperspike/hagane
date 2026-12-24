@@ -255,3 +255,41 @@ func newCert(t *testing.T, dir, name string, ca *x509.Certificate, caKey *ecdsa.
 }
 
 func valkeyClient(opt valkey.ClientOption) (valkey.Client, error) { return valkey.NewClient(opt) }
+
+// A principal's refusals are counted in windows: the first begins one, and
+// says how many the window before had.
+func TestRefused(t *testing.T) {
+	now := time.Unix(1_700_000_000, 0)
+	l := New(nil)
+	l.now = func() time.Time { return now }
+	ctx := context.Background()
+	if first, before := l.Refused(ctx, User, "a"); !first || before != 0 {
+		t.Fatalf("the first: %v %d", first, before)
+	}
+	for range 4 {
+		if first, _ := l.Refused(ctx, User, "a"); first {
+			t.Fatal("a refusal in the window begins another")
+		}
+	}
+	now = now.Add(RefusalWindow)
+	if first, before := l.Refused(ctx, User, "a"); !first || before != 5 {
+		t.Fatalf("an hour later: %v %d, want a new window after 5", first, before)
+	}
+}
+
+func TestValkeyRefused(t *testing.T) {
+	addr := startValkey(t, nil, nil)
+	c, err := cache.Open(context.Background(), cache.Config{URL: "valkey://" + addr})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	a, b := New(c), New(c)
+	ctx := context.Background()
+	if first, _ := a.Refused(ctx, Bot, "x"); !first {
+		t.Fatal("the first isn't")
+	}
+	if first, _ := b.Refused(ctx, Bot, "x"); first {
+		t.Fatal("another process's refusal begins a window of its own")
+	}
+}

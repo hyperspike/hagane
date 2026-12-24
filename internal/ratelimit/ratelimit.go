@@ -100,6 +100,11 @@ func (l *Limiter) Take(ctx context.Context, class Class, id string, cost int) Re
 	if !ok {
 		return Result{Allowed: true}
 	}
+	return l.TakeBudget(ctx, class, id, cost, b)
+}
+
+// TakeBudget is Take with budget b in place of class's: an enterprise's.
+func (l *Limiter) TakeBudget(ctx context.Context, class Class, id string, cost int, b Budget) Result {
 	rate := b.PerHour / float64(time.Hour/time.Millisecond) // tokens a millisecond
 	key := "hagane:rl:" + string(class) + ":" + id
 	var tokens float64
@@ -170,9 +175,10 @@ func (s *valkeyStore) take(ctx context.Context, key string, rate, burst, cost fl
 
 // memoryStore is buckets in this process, swept of full ones.
 type memoryStore struct {
-	mu      sync.Mutex
-	buckets map[string]*bucket
-	swept   time.Time
+	mu       sync.Mutex
+	buckets  map[string]*bucket
+	refusals map[string]*window
+	swept    time.Time
 }
 
 type bucket struct {
@@ -181,7 +187,9 @@ type bucket struct {
 	full   time.Time // when it's full again: it can go
 }
 
-func newMemoryStore() *memoryStore { return &memoryStore{buckets: map[string]*bucket{}} }
+func newMemoryStore() *memoryStore {
+	return &memoryStore{buckets: map[string]*bucket{}, refusals: map[string]*window{}}
+}
 
 func (s *memoryStore) take(key string, rate, burst, cost float64, now time.Time) (float64, bool) {
 	s.mu.Lock()
@@ -190,6 +198,11 @@ func (s *memoryStore) take(key string, rate, burst, cost float64, now time.Time)
 		for k, b := range s.buckets {
 			if now.After(b.full) {
 				delete(s.buckets, k)
+			}
+		}
+		for k, w := range s.refusals {
+			if now.Sub(w.since) > 24*time.Hour {
+				delete(s.refusals, k)
 			}
 		}
 		s.swept = now
@@ -207,6 +220,66 @@ func (s *memoryStore) take(key string, rate, burst, cost float64, now time.Time)
 	}
 	b.full = now.Add(time.Duration(math.Ceil((burst-b.tokens)/rate)) * time.Millisecond)
 	return b.tokens, allowed
+}
+
+// RefusalWindow is how long after a principal's first refusal its next
+// ones count as the same: they're in the audit log once a window.
+const RefusalWindow = time.Hour
+
+// Refused counts a refusal of id's request in class. first is whether it
+// begins a window (RefusalWindow), and before how many there were in the
+// window before it (within a day), for the audit record.
+func (l *Limiter) Refused(ctx context.Context, class Class, id string) (first bool, before int64) {
+	key := "hagane:rl:refused:" + string(class) + ":" + id
+	if l.shared != nil {
+		ctx, cancel := context.WithTimeout(ctx, time.Second)
+		defer cancel()
+		arr, err := refusedScript.Exec(ctx, l.shared.c, []string{key},
+			[]string{strconv.FormatInt(RefusalWindow.Milliseconds(), 10)}).AsIntSlice()
+		if err == nil && len(arr) == 2 {
+			return arr[0] == 1, arr[1]
+		}
+		metrics.CacheError("ratelimit")
+		slog.WarnContext(ctx, "rate limits: valkey", "err", err)
+	}
+	return l.local.refused(key, l.now())
+}
+
+// A refusal, in one round trip: counted in its window, or beginning one.
+var refusedScript = valkey.NewLuaScript(`
+local window = tonumber(ARGV[1])
+local t = redis.call('TIME')
+local now = tonumber(t[1]) * 1000 + math.floor(tonumber(t[2]) / 1000)
+local v = redis.call('HMGET', KEYS[1], 'n', 'since')
+local n, since = tonumber(v[1]) or 0, tonumber(v[2])
+if since and now - since < window then
+  redis.call('HINCRBY', KEYS[1], 'n', 1)
+  return {0, 0}
+end
+redis.call('HSET', KEYS[1], 'n', 1, 'since', now)
+redis.call('PEXPIRE', KEYS[1], 86400000)
+return {1, n}
+`)
+
+func (s *memoryStore) refused(key string, now time.Time) (bool, int64) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	w, ok := s.refusals[key]
+	if ok && now.Sub(w.since) < RefusalWindow {
+		w.n++
+		return false, 0
+	}
+	var before int64
+	if ok && now.Sub(w.since) < 24*time.Hour {
+		before = w.n
+	}
+	s.refusals[key] = &window{n: 1, since: now}
+	return true, before
+}
+
+type window struct {
+	n     int64
+	since time.Time
 }
 
 // Buckets is how many buckets this process holds in memory.

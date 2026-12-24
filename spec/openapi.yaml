@@ -263,6 +263,8 @@ paths:
     $ref: paths/enterprise-org-sso.yaml
   /enterprises/{enterprise}/ip-allowlist:
     $ref: paths/enterprise-ip-allowlist.yaml
+  /enterprises/{enterprise}/rate-limits:
+    $ref: paths/enterprise-rate-limits.yaml
   /enterprises/{enterprise}/bots:
     $ref: paths/enterprise-bots.yaml
   /enterprises/{enterprise}/bots/{login}:
@@ -760,6 +762,7 @@ components:
             enterprise:bots: See and manage the enterprise's own bots and their tokens.
             enterprise:sso: Manage the enterprise's identity providers, which one each org requires, and its IP allowlist.
             enterprise:imports: Manage the enterprise's connections to other forges.
+            enterprise:limits: Manage the enterprise's rate limits and who is exempt.
             org:imports: Import repositories into orgs from other forges, and see how it goes.
             org:agents: See an org's agents; create and manage your own, or every one as an owner.
             org:teams:read: See teams, their members and repositories.
@@ -1731,6 +1734,16 @@ components:
       $ref: components/users.yaml#/AuthenticatedUser
     RateLimit:
       $ref: components/users.yaml#/RateLimit
+    RateLimits:
+      $ref: components/users.yaml#/RateLimits
+    SetRateLimits:
+      $ref: components/users.yaml#/SetRateLimits
+    RateBudget:
+      $ref: components/users.yaml#/RateBudget
+    RateBudgets:
+      $ref: components/users.yaml#/RateBudgets
+    RateLimitExemption:
+      $ref: components/users.yaml#/RateLimitExemption
     AvatarRef:
       $ref: components/users.yaml#/AvatarRef
     UserProfile:

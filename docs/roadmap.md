@@ -22,7 +22,7 @@ What Hagane still lacks, and a proposed order for building it. It draws on three
 | 3 | forge-operator driver for Hagane | Until it exists, runners, the cache's settings and agents' sandboxes are set up by hand, and runners don't scale | M | Not found in forge-operator |
 | 4 | First-hour gaps: repo templates, stars, Mermaid, maths and CSV, language stats, live logs | Every other forge has each of these, and each is small. Templates are half built: the API takes `template` and ignores it | M in all, S each | Done |
 | **Next** | | | | |
-| 5 | Token policy per org, and rate limits per principal | Listed for v1. Agents make both matter sooner | M | Missing |
+| 5 | Token policy per org, and rate limits per principal | Listed for v1. Agents make both matter sooner | M | Rate limits done (00137); token policy next ([design](design/token-policy.md)) |
 | 6 | Planning: dependencies, sub-issues, issue types, custom fields, boards | The largest daily-use gap. GitHub and GitLab both have it, and imports from them will bring the data. First, decided 2026-12-24 | L | Designed ([planning](design/planning.md)); all questions answered (2026-12-24) |
 | 7 | Agent tasks: issue, run, pull request, cost and budget as one resource | GitHub's cloud agent and agentic workflows, and GitLab's Duo flows, made this table stakes in 2026. Ours is the governed version | L | Missing |
 | 8 | Check runs with annotations; test and coverage reports | CI and agents need somewhere to report more than pass or fail. GitHub's tools post check runs | M | Missing (commit statuses only) |
@@ -116,7 +116,7 @@ Who else has each one is in the [gap document](research/forge-gaps.md).
 | Gap | Size | When |
 |---|---|---|
 | Org policy on API tokens: scopes, lifetime, approval | S | Next (#5) |
-| Rate limits per principal | S | Next (#5) |
+| Rate limits per principal | S | Done (00137) |
 | Emergency override | S | Before a first customer (#10) |
 | Backup and restore, full export, clone auditing | M | Before a first customer (#11–13) |
 | SAML's other parts; SSH certificates | S | Before a first customer (#15) |
@@ -170,6 +170,7 @@ Who else has each one is in the [gap document](research/forge-gaps.md).
 | Stars, stargazers and your own stars | 00134 |
 | CSV and TSV files as tables; a repo's languages; following a job's log as it's written | – |
 | Maths in Markdown as MathML from the server; Mermaid diagrams in a sandboxed frame | – |
+| Rate limits per principal, shared in Valkey; enterprise budgets, exemptions and audit | 00137 |
 
 Earlier closures are in the git history of this file.
 

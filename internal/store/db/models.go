@@ -326,6 +326,7 @@ type Enterprise struct {
 	DeletedRetentionDays int32
 	ActionsBot           *uuid.UUID
 	IpAllowlist          bool
+	RateLimits           []byte
 }
 
 type EnterpriseMember struct {
@@ -1077,6 +1078,12 @@ type PullReviewTeamRequest struct {
 	TeamID      uuid.UUID
 	RequestedBy *uuid.UUID
 	At          time.Time
+}
+
+type RateLimitExemption struct {
+	EnterpriseID uuid.UUID
+	PrincipalID  uuid.UUID
+	CreatedAt    time.Time
 }
 
 type Reaction struct {

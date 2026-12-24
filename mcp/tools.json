@@ -4704,6 +4704,42 @@
     }
   },
   {
+    "name": "get_enterprise_rate_limits",
+    "title": "Get the enterprise's rate limits",
+    "description": "Get the enterprise's rate limits. The budgets its principals' requests spend (docs/design/token-policy.md),\nwith Hagane's own for each class, and who is exempt.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "enterprise": {
+          "description": "The enterprise's slug.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "enterprise"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "enterprise": {
+          "in": "path",
+          "name": "enterprise"
+        }
+      },
+      "id": "getEnterpriseRateLimits",
+      "method": "GET",
+      "path": "/enterprises/{enterprise}/rate-limits"
+    }
+  },
+  {
     "name": "get_enterprise_ruleset",
     "title": "Get one of the enterprise's rulesets",
     "description": "Get one of the enterprise's rulesets.",

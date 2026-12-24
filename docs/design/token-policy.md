@@ -74,7 +74,7 @@ An agent's requests count against the agent, not against its human: a runaway ag
 
 Each request costs 1. Writes (`POST`, `PUT`, `PATCH`, `DELETE`) cost 5, as secondary limits do elsewhere, so a loop of writes is stopped long before a loop of reads.
 
-An enterprise can change its classes' budgets, and exempt principals (a mirror bot, an importer): `GET`/`PUT /enterprises/{enterprise}/rate-limits`. Changes apply within a minute.
+An enterprise can change its classes' budgets (`user`, `session`, `bot`, `agent`), and exempt principals of its own (a mirror bot, an importer): `GET`/`PUT /enterprises/{enterprise}/rate-limits` (`enterprise.ratelimits.read` and `.write`, owners; scope `enterprise:limits`). They're kept on `enterprises.rate_limits` and in `rate_limit_exemptions` (00137). Every Hagane reads them all at most once a minute, so a change holds within a minute; the process that took it, at once. Callers without a credential belong to no enterprise, so their budget is always Hagane's own.
 
 ### Where
 
@@ -101,14 +101,14 @@ Every API response carries GitHub's headers, which Renovate, Terraform providers
 
 ### Who was limited
 
-- Metrics: `hagane_rate_limited_total{class, resource}`, and `hagane_rate_limit_buckets` (how many principals have a bucket). No principal is a label.
-- An audit record, `rate_limit.exceeded`, the first time a principal is refused in an hour, with how many requests were refused since. An enterprise's owners see it in their audit log and streams, which is the record of who was limited.
+- Metrics: `hagane_rate_limited_total{class}`. No principal is a label.
+- An audit record, `rate_limit.exceeded`, the first time a principal is refused in an hour, with its class and how many requests the hour before that had refused (`refused_before`, within a day). The hours are counted in Valkey too, so several Hagane processes write one record. It's written apart from the 429, which isn't held up for it. An enterprise's owners see it in their audit log and streams, which is the record of who was limited.
 - An alert, `HaganeRateLimiting`, when refusals stay high.
 
 ## Order of work
 
 1. `internal/cache` (Valkey: standalone, cluster, TLS), then the limiter on it, its headers, the metrics and `GET /rate_limit`, with defaults and no settings (no migration). Built.
-2. Enterprise budgets and exemptions, and the `rate_limit.exceeded` audit record (migration).
+2. Enterprise budgets and exemptions, and the `rate_limit.exceeded` audit record (00137). Built.
 3. Token policy: lifetime and scopes, enforced at use and at creation (migration).
 4. Approvals and their notifications.
 

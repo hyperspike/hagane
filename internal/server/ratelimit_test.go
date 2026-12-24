@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/hyperspike/hagane/internal/fixture"
 	"github.com/hyperspike/hagane/internal/ratelimit"
@@ -19,15 +20,21 @@ import (
 // and refilling too slowly for a test to notice.
 func limited(t *testing.T) *httptest.Server {
 	t.Helper()
+	ts, _ := limitedFixture(t, 12)
+	return ts
+}
+
+func limitedFixture(t *testing.T, burst float64) (*httptest.Server, *servertest.Fixture) {
+	t.Helper()
 	f := servertest.New(t)
-	b := ratelimit.Budget{PerHour: 1, Burst: 12}
+	b := ratelimit.Budget{PerHour: 1, Burst: burst}
 	f.Server.SetLimiter(ratelimit.New(nil).WithBudgets(map[ratelimit.Class]ratelimit.Budget{
 		ratelimit.User: b, ratelimit.Session: b, ratelimit.Bot: b, ratelimit.Agent: b, ratelimit.Anonymous: b}))
 	mux := http.NewServeMux()
 	mux.Handle("/api/", server.New(f.Server))
 	ts := httptest.NewServer(f.Server.RateLimit(mux))
 	t.Cleanup(ts.Close)
-	return ts
+	return ts, f
 }
 
 type call struct {
@@ -159,5 +166,101 @@ func TestRateLimitsLeaveRunnersAlone(t *testing.T) {
 		if r.Header.Get("X-RateLimit-Limit") != "" || r.StatusCode == http.StatusTooManyRequests {
 			t.Fatalf("a runner's call was limited: %d", r.StatusCode)
 		}
+	}
+}
+
+// An enterprise's owners set its budgets and exempt its principals; other
+// enterprises keep Hagane's own. A refusal is in the audit log once an
+// hour.
+func TestEnterpriseRateLimits(t *testing.T) {
+	ts, f := limitedFixture(t, 40)
+	put := func(token, body string) (*http.Response, []byte) {
+		t.Helper()
+		req, _ := http.NewRequest("PUT", ts.URL+"/api/v1/enterprises/acme/rate-limits", strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Authorization", "Bearer "+token)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		b, _ := io.ReadAll(resp.Body)
+		return resp, b
+	}
+	if r, _ := put(fixture.TokenDave, `{"budgets":{},"exempt":[]}`); r.StatusCode == 200 {
+		t.Fatal("dave, not an owner, set the enterprise's rate limits")
+	}
+	if r, b := put(fixture.TokenAlice, `{"budgets":{"user":{"per_hour":3600,"burst":0}},"exempt":[]}`); r.StatusCode != 400 {
+		t.Fatalf("a burst of 0: %d %s", r.StatusCode, b)
+	}
+	if r, b := put(fixture.TokenAlice, `{"budgets":{},"exempt":["carol"]}`); r.StatusCode != 400 || !strings.Contains(string(b), "carol") {
+		t.Fatalf("exempting another enterprise's carol: %d %s", r.StatusCode, b)
+	}
+	r, b := put(fixture.TokenAlice, `{"budgets":{"user":{"per_hour":1,"burst":3}},"exempt":["bob"]}`)
+	if r.StatusCode != 200 {
+		t.Fatalf("set: %d %s", r.StatusCode, b)
+	}
+	var got struct {
+		Effective struct {
+			User, Agent struct{ PerHour, Burst int } `json:"-"`
+		}
+		Exempt []struct{ Login, Kind string }
+	}
+	_ = json.Unmarshal(b, &got)
+	if len(got.Exempt) != 1 || got.Exempt[0].Login != "bob" || got.Exempt[0].Kind != "user" {
+		t.Fatalf("exempt: %s", b)
+	}
+	if !strings.Contains(string(b), `"effective":{"agent":{"burst":100,"per_hour":1000}`) {
+		t.Errorf("agents keep Hagane's own budget: %s", b)
+	}
+
+	repo := call{"GET", "/api/v1/repos/acme/widgets", fixture.TokenAlice, ""}
+	if r, _ := repo.do(t, ts); r.Header.Get("X-RateLimit-Limit") != "3" {
+		t.Fatalf("alice's budget is acme's: limit %q", r.Header.Get("X-RateLimit-Limit"))
+	}
+	if r, _ := (call{"GET", "/api/v1/user", fixture.TokenCarol, ""}).do(t, ts); r.Header.Get("X-RateLimit-Limit") != "40" {
+		t.Fatalf("carol's enterprise keeps Hagane's: limit %q", r.Header.Get("X-RateLimit-Limit"))
+	}
+	for range 30 {
+		if r, _ := (call{"GET", "/api/v1/repos/acme/widgets", fixture.TokenBob, ""}).do(t, ts); r.StatusCode != 200 || r.Header.Get("X-RateLimit-Limit") != "" {
+			t.Fatalf("exempt bob: %d, limit %q", r.StatusCode, r.Header.Get("X-RateLimit-Limit"))
+		}
+	}
+	if _, b := (call{"GET", "/api/v1/rate_limit", fixture.TokenBob, ""}).do(t, ts); !strings.Contains(string(b), `"limited":false`) {
+		t.Fatalf("bob's rate_limit: %s", b)
+	}
+
+	// Refused three times, in the audit log once.
+	for range 5 {
+		repo.do(t, ts)
+	}
+	var found []server.AuditRecord
+	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(50 * time.Millisecond) {
+		found = found[:0]
+		for _, a := range f.Audit(t) {
+			if a.Event == "rate_limit.exceeded" {
+				found = append(found, a)
+			}
+		}
+		if len(found) > 0 {
+			break
+		}
+	}
+	time.Sleep(200 * time.Millisecond)
+	found = found[:0]
+	for _, a := range f.Audit(t) {
+		if a.Event == "rate_limit.exceeded" {
+			found = append(found, a)
+		}
+	}
+	if len(found) != 1 || found[0].Actor != "alice" || found[0].Detail["class"] != "user" {
+		t.Fatalf("rate_limit.exceeded records: %+v", found)
+	}
+	var updated bool
+	for _, a := range f.Audit(t) {
+		updated = updated || (a.Event == "enterprise.ratelimits.updated" && a.Actor == "alice")
+	}
+	if !updated {
+		t.Error("the change isn't audited")
 	}
 }

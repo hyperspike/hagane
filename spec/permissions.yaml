@@ -281,6 +281,12 @@ permissions:
   enterprise.ipallowlist.write:
     resource: enterprise
     description: Change the enterprise's IP allowlist, and turn it on or off.
+  enterprise.ratelimits.read:
+    resource: enterprise
+    description: See the enterprise's rate limits and who is exempt from them.
+  enterprise.ratelimits.write:
+    resource: enterprise
+    description: Change the enterprise's rate limits, and exempt its principals from them.
   enterprise.idps.read:
     resource: enterprise
     description: See the enterprise's identity providers (never their secrets) and which one each org requires.
@@ -440,6 +446,8 @@ scopes:
     permissions: [org.ipallowlist.read, org.ipallowlist.write]
   enterprise:imports:
     permissions: [enterprise.imports.read, enterprise.imports.write]
+  enterprise:limits:
+    permissions: [enterprise.ratelimits.read, enterprise.ratelimits.write]
   org:imports:
     permissions: [org.imports.read, org.imports.write]
   org:agents:
@@ -539,4 +547,5 @@ roles:
                     enterprise.audit.write, enterprise.spiffe.read, enterprise.spiffe.write, enterprise.holds.read,
                     enterprise.holds.write, enterprise.retention.read, enterprise.retention.write, enterprise.orgs.restore,
                     enterprise.orgs.create, enterprise.properties.write, enterprise.bots.write, enterprise.idps.read, enterprise.idps.write,
-                    enterprise.imports.read, enterprise.imports.write, enterprise.ipallowlist.read, enterprise.ipallowlist.write]
+                    enterprise.imports.read, enterprise.imports.write, enterprise.ipallowlist.read, enterprise.ipallowlist.write,
+                    enterprise.ratelimits.read, enterprise.ratelimits.write]

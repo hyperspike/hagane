@@ -1635,6 +1635,27 @@ func (e RateLimitClass) Valid() bool {
 	}
 }
 
+// Defines values for RateLimitExemptionKind.
+const (
+	RateLimitExemptionKindAgent RateLimitExemptionKind = "agent"
+	RateLimitExemptionKindBot   RateLimitExemptionKind = "bot"
+	RateLimitExemptionKindUser  RateLimitExemptionKind = "user"
+)
+
+// Valid indicates whether the value is a known member of the RateLimitExemptionKind enum.
+func (e RateLimitExemptionKind) Valid() bool {
+	switch e {
+	case RateLimitExemptionKindAgent:
+		return true
+	case RateLimitExemptionKindBot:
+		return true
+	case RateLimitExemptionKindUser:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ReactionContent.
 const (
 	ReactionConfused ReactionContent = "confused"
@@ -8683,6 +8704,27 @@ type PutEnvironment struct {
 	Reviewers         *[]EnvironmentReviewer `json:"reviewers,omitempty"`
 }
 
+// RateBudget A token bucket that holds `burst` requests and refills at `per_hour`.
+type RateBudget struct {
+	Burst   int `json:"burst"`
+	PerHour int `json:"per_hour"`
+}
+
+// RateBudgets A budget per class; one left out is Hagane's own.
+type RateBudgets struct {
+	// Agent A token bucket that holds `burst` requests and refills at `per_hour`.
+	Agent *RateBudget `json:"agent,omitempty"`
+
+	// Bot A token bucket that holds `burst` requests and refills at `per_hour`.
+	Bot *RateBudget `json:"bot,omitempty"`
+
+	// Session A token bucket that holds `burst` requests and refills at `per_hour`.
+	Session *RateBudget `json:"session,omitempty"`
+
+	// User A token bucket that holds `burst` requests and refills at `per_hour`.
+	User *RateBudget `json:"user,omitempty"`
+}
+
 // RateLimit A caller's budget of requests.
 type RateLimit struct {
 	// Class Whose budget it is. `job` and `none` (a gitdb token) aren't limited.
@@ -8709,6 +8751,28 @@ type RateLimit struct {
 
 // RateLimitClass Whose budget it is. `job` and `none` (a gitdb token) aren't limited.
 type RateLimitClass string
+
+// RateLimitExemption defines model for RateLimitExemption.
+type RateLimitExemption struct {
+	Kind  RateLimitExemptionKind `json:"kind"`
+	Login string                 `json:"login"`
+	Since time.Time              `json:"since"`
+}
+
+// RateLimitExemptionKind defines model for RateLimitExemption.Kind.
+type RateLimitExemptionKind string
+
+// RateLimits An enterprise's rate limits.
+type RateLimits struct {
+	// Budgets A budget per class; one left out is Hagane's own.
+	Budgets RateBudgets `json:"budgets"`
+
+	// Effective Every class's budget as it holds, the enterprise's or Hagane's own.
+	Effective RateBudgets `json:"effective"`
+
+	// Exempt The principals whose requests aren't limited.
+	Exempt []RateLimitExemption `json:"exempt"`
+}
 
 // ReactionContent defines model for ReactionContent.
 type ReactionContent string
@@ -9394,6 +9458,15 @@ type SetPackageSettings struct {
 type SetPackageTag struct {
 	// Digest A version the package has.
 	Digest string `json:"digest"`
+}
+
+// SetRateLimits defines model for SetRateLimits.
+type SetRateLimits struct {
+	// Budgets A budget per class; one left out is Hagane's own.
+	Budgets RateBudgets `json:"budgets"`
+
+	// Exempt Logins of the enterprise's users, bots and agents.
+	Exempt []string `json:"exempt"`
 }
 
 // SetTeamMember defines model for SetTeamMember.
@@ -12633,6 +12706,9 @@ type CreatePropertyDefinitionJSONRequestBody = CreatePropertyDefinition
 // UpdatePropertyDefinitionJSONRequestBody defines body for UpdatePropertyDefinition for application/json ContentType.
 type UpdatePropertyDefinitionJSONRequestBody = UpdatePropertyDefinition
 
+// SetEnterpriseRateLimitsJSONRequestBody defines body for SetEnterpriseRateLimits for application/json ContentType.
+type SetEnterpriseRateLimitsJSONRequestBody = SetRateLimits
+
 // SetEnterpriseRepoPropertiesJSONRequestBody defines body for SetEnterpriseRepoProperties for application/json ContentType.
 type SetEnterpriseRepoPropertiesJSONRequestBody = SetEnterpriseRepoProperties
 
@@ -13857,6 +13933,38 @@ type ClientInterface interface {
 	//
 	// Corresponds with PATCH /enterprises/{enterprise}/properties/{property} (the `UpdatePropertyDefinition` operationId).
 	UpdatePropertyDefinition(ctx context.Context, enterprise EnterpriseParam, property PropertyParam, body UpdatePropertyDefinitionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetEnterpriseRateLimits Get the enterprise's rate limits
+	//
+	// The budgets its principals' requests spend (docs/design/token-policy.md),
+	// with Hagane's own for each class, and who is exempt.
+	//
+	// Corresponds with GET /enterprises/{enterprise}/rate-limits (the `GetEnterpriseRateLimits` operationId).
+	GetEnterpriseRateLimits(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetEnterpriseRateLimitsWithBody Replace the enterprise's rate limits
+	//
+	// Sets every class's budget and the exemptions at once; a class left out
+	// of `budgets` has Hagane's own. They hold within a minute. Callers
+	// without a credential aren't any enterprise's, so their budget is
+	// Hagane's own.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /enterprises/{enterprise}/rate-limits (the `SetEnterpriseRateLimits` operationId).
+	SetEnterpriseRateLimitsWithBody(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetEnterpriseRateLimits Replace the enterprise's rate limits
+	//
+	// Sets every class's budget and the exemptions at once; a class left out
+	// of `budgets` has Hagane's own. They hold within a minute. Callers
+	// without a credential aren't any enterprise's, so their budget is
+	// Hagane's own.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /enterprises/{enterprise}/rate-limits (the `SetEnterpriseRateLimits` operationId).
+	SetEnterpriseRateLimits(ctx context.Context, enterprise EnterpriseParam, body SetEnterpriseRateLimitsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// SetEnterpriseRepoPropertiesWithBody Set repos' custom property values
 	//
@@ -19636,6 +19744,68 @@ func (c *Client) UpdatePropertyDefinitionWithBody(ctx context.Context, enterpris
 // Corresponds with PATCH /enterprises/{enterprise}/properties/{property} (the `UpdatePropertyDefinition` operationId).
 func (c *Client) UpdatePropertyDefinition(ctx context.Context, enterprise EnterpriseParam, property PropertyParam, body UpdatePropertyDefinitionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewUpdatePropertyDefinitionRequest(c.Server, enterprise, property, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetEnterpriseRateLimits Get the enterprise's rate limits
+//
+// The budgets its principals' requests spend (docs/design/token-policy.md),
+// with Hagane's own for each class, and who is exempt.
+//
+// Corresponds with GET /enterprises/{enterprise}/rate-limits (the `GetEnterpriseRateLimits` operationId).
+func (c *Client) GetEnterpriseRateLimits(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetEnterpriseRateLimitsRequest(c.Server, enterprise)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetEnterpriseRateLimitsWithBody Replace the enterprise's rate limits
+//
+// Sets every class's budget and the exemptions at once; a class left out
+// of `budgets` has Hagane's own. They hold within a minute. Callers
+// without a credential aren't any enterprise's, so their budget is
+// Hagane's own.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /enterprises/{enterprise}/rate-limits (the `SetEnterpriseRateLimits` operationId).
+func (c *Client) SetEnterpriseRateLimitsWithBody(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetEnterpriseRateLimitsRequestWithBody(c.Server, enterprise, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetEnterpriseRateLimits Replace the enterprise's rate limits
+//
+// Sets every class's budget and the exemptions at once; a class left out
+// of `budgets` has Hagane's own. They hold within a minute. Callers
+// without a credential aren't any enterprise's, so their budget is
+// Hagane's own.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /enterprises/{enterprise}/rate-limits (the `SetEnterpriseRateLimits` operationId).
+func (c *Client) SetEnterpriseRateLimits(ctx context.Context, enterprise EnterpriseParam, body SetEnterpriseRateLimitsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetEnterpriseRateLimitsRequest(c.Server, enterprise, body)
 	if err != nil {
 		return nil, err
 	}
@@ -31660,6 +31830,87 @@ func NewUpdatePropertyDefinitionRequestWithBody(server string, enterprise Enterp
 	}
 
 	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewGetEnterpriseRateLimitsRequest constructs an http.Request for the GetEnterpriseRateLimits method
+func NewGetEnterpriseRateLimitsRequest(server string, enterprise EnterpriseParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/rate-limits"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewSetEnterpriseRateLimitsRequest calls the generic SetEnterpriseRateLimits builder with application/json body
+func NewSetEnterpriseRateLimitsRequest(server string, enterprise EnterpriseParam, body SetEnterpriseRateLimitsJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewSetEnterpriseRateLimitsRequestWithBody(server, enterprise, "application/json", bodyReader)
+}
+
+// NewSetEnterpriseRateLimitsRequestWithBody constructs an http.Request for the SetEnterpriseRateLimits method, with any body, and a specified content type
+func NewSetEnterpriseRateLimitsRequestWithBody(server string, enterprise EnterpriseParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/rate-limits"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
 	if err != nil {
 		return nil, err
 	}
@@ -56867,6 +57118,40 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with PATCH /enterprises/{enterprise}/properties/{property} (the `UpdatePropertyDefinition` operationId).
 	UpdatePropertyDefinitionWithResponse(ctx context.Context, enterprise EnterpriseParam, property PropertyParam, body UpdatePropertyDefinitionJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdatePropertyDefinitionResponse, error)
 
+	// GetEnterpriseRateLimitsWithResponse Get the enterprise's rate limits
+	//
+	// The budgets its principals' requests spend (docs/design/token-policy.md),
+	// with Hagane's own for each class, and who is exempt.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /enterprises/{enterprise}/rate-limits (the `GetEnterpriseRateLimits` operationId).
+	GetEnterpriseRateLimitsWithResponse(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*GetEnterpriseRateLimitsResponse, error)
+
+	// SetEnterpriseRateLimitsWithBodyWithResponse Replace the enterprise's rate limits
+	//
+	// Sets every class's budget and the exemptions at once; a class left out
+	// of `budgets` has Hagane's own. They hold within a minute. Callers
+	// without a credential aren't any enterprise's, so their budget is
+	// Hagane's own.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /enterprises/{enterprise}/rate-limits (the `SetEnterpriseRateLimits` operationId).
+	SetEnterpriseRateLimitsWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetEnterpriseRateLimitsResponse, error)
+
+	// SetEnterpriseRateLimitsWithResponse Replace the enterprise's rate limits
+	//
+	// Sets every class's budget and the exemptions at once; a class left out
+	// of `budgets` has Hagane's own. They hold within a minute. Callers
+	// without a credential aren't any enterprise's, so their budget is
+	// Hagane's own.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /enterprises/{enterprise}/rate-limits (the `SetEnterpriseRateLimits` operationId).
+	SetEnterpriseRateLimitsWithResponse(ctx context.Context, enterprise EnterpriseParam, body SetEnterpriseRateLimitsJSONRequestBody, reqEditors ...RequestEditorFn) (*SetEnterpriseRateLimitsResponse, error)
+
 	// SetEnterpriseRepoPropertiesWithBodyWithResponse Set repos' custom property values
 	//
 	// The enterprise's owners set any property, on up to 30 repos at once,
@@ -65023,6 +65308,123 @@ func (r UpdatePropertyDefinitionResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r UpdatePropertyDefinitionResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetEnterpriseRateLimitsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *RateLimits
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetEnterpriseRateLimitsResponse) GetJSON200() *RateLimits {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetEnterpriseRateLimitsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetEnterpriseRateLimitsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetEnterpriseRateLimitsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetEnterpriseRateLimitsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetEnterpriseRateLimitsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetEnterpriseRateLimitsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type SetEnterpriseRateLimitsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *RateLimits
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SetEnterpriseRateLimitsResponse) GetJSON200() *RateLimits {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r SetEnterpriseRateLimitsResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r SetEnterpriseRateLimitsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r SetEnterpriseRateLimitsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r SetEnterpriseRateLimitsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SetEnterpriseRateLimitsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SetEnterpriseRateLimitsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SetEnterpriseRateLimitsResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -89704,6 +90106,58 @@ func (c *ClientWithResponses) UpdatePropertyDefinitionWithResponse(ctx context.C
 	return ParseUpdatePropertyDefinitionResponse(rsp)
 }
 
+// GetEnterpriseRateLimitsWithResponse Get the enterprise's rate limits
+//
+// The budgets its principals' requests spend (docs/design/token-policy.md),
+// with Hagane's own for each class, and who is exempt.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /enterprises/{enterprise}/rate-limits (the `GetEnterpriseRateLimits` operationId).
+func (c *ClientWithResponses) GetEnterpriseRateLimitsWithResponse(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*GetEnterpriseRateLimitsResponse, error) {
+	rsp, err := c.GetEnterpriseRateLimits(ctx, enterprise, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetEnterpriseRateLimitsResponse(rsp)
+}
+
+// SetEnterpriseRateLimitsWithBodyWithResponse Replace the enterprise's rate limits
+//
+// Sets every class's budget and the exemptions at once; a class left out
+// of `budgets` has Hagane's own. They hold within a minute. Callers
+// without a credential aren't any enterprise's, so their budget is
+// Hagane's own.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /enterprises/{enterprise}/rate-limits (the `SetEnterpriseRateLimits` operationId).
+func (c *ClientWithResponses) SetEnterpriseRateLimitsWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetEnterpriseRateLimitsResponse, error) {
+	rsp, err := c.SetEnterpriseRateLimitsWithBody(ctx, enterprise, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetEnterpriseRateLimitsResponse(rsp)
+}
+
+// SetEnterpriseRateLimitsWithResponse Replace the enterprise's rate limits
+//
+// Sets every class's budget and the exemptions at once; a class left out
+// of `budgets` has Hagane's own. They hold within a minute. Callers
+// without a credential aren't any enterprise's, so their budget is
+// Hagane's own.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /enterprises/{enterprise}/rate-limits (the `SetEnterpriseRateLimits` operationId).
+func (c *ClientWithResponses) SetEnterpriseRateLimitsWithResponse(ctx context.Context, enterprise EnterpriseParam, body SetEnterpriseRateLimitsJSONRequestBody, reqEditors ...RequestEditorFn) (*SetEnterpriseRateLimitsResponse, error) {
+	rsp, err := c.SetEnterpriseRateLimits(ctx, enterprise, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetEnterpriseRateLimitsResponse(rsp)
+}
+
 // SetEnterpriseRepoPropertiesWithBodyWithResponse Set repos' custom property values
 //
 // The enterprise's owners set any property, on up to 30 repos at once,
@@ -100039,6 +100493,93 @@ func ParseUpdatePropertyDefinitionResponse(rsp *http.Response) (*UpdatePropertyD
 			return nil, err
 		}
 		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetEnterpriseRateLimitsResponse parses an HTTP response from a GetEnterpriseRateLimitsWithResponse call
+func ParseGetEnterpriseRateLimitsResponse(rsp *http.Response) (*GetEnterpriseRateLimitsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetEnterpriseRateLimitsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest RateLimits
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSetEnterpriseRateLimitsResponse parses an HTTP response from a SetEnterpriseRateLimitsWithResponse call
+func ParseSetEnterpriseRateLimitsResponse(rsp *http.Response) (*SetEnterpriseRateLimitsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SetEnterpriseRateLimitsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest RateLimits
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest ErrorResponse

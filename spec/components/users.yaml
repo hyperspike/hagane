@@ -229,3 +229,48 @@ RateLimit:
       type: string
       format: date-time
       description: When it is full again.
+RateBudget:
+  type: object
+  description: A token bucket that holds `burst` requests and refills at `per_hour`.
+  required: [per_hour, burst]
+  properties:
+    per_hour: {type: integer, minimum: 1, maximum: 10000000}
+    burst: {type: integer, minimum: 1, maximum: 1000000}
+RateBudgets:
+  type: object
+  description: A budget per class; one left out is Hagane's own.
+  properties:
+    user: {$ref: '#/RateBudget'}
+    session: {$ref: '#/RateBudget'}
+    bot: {$ref: '#/RateBudget'}
+    agent: {$ref: '#/RateBudget'}
+RateLimitExemption:
+  type: object
+  required: [login, kind, since]
+  properties:
+    login: {type: string}
+    kind: {type: string, enum: [user, bot, agent]}
+    since: {type: string, format: date-time}
+RateLimits:
+  type: object
+  description: An enterprise's rate limits.
+  required: [budgets, effective, exempt]
+  properties:
+    budgets: {$ref: '#/RateBudgets'}
+    effective:
+      description: Every class's budget as it holds, the enterprise's or Hagane's own.
+      allOf: [{$ref: '#/RateBudgets'}]
+    exempt:
+      type: array
+      description: The principals whose requests aren't limited.
+      items: {$ref: '#/RateLimitExemption'}
+SetRateLimits:
+  type: object
+  required: [budgets, exempt]
+  properties:
+    budgets: {$ref: '#/RateBudgets'}
+    exempt:
+      type: array
+      description: Logins of the enterprise's users, bots and agents.
+      maxItems: 1000
+      items: {type: string}

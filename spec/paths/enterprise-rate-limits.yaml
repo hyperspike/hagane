@@ -1,0 +1,47 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/EnterpriseParam'
+get:
+  operationId: getEnterpriseRateLimits
+  summary: Get the enterprise's rate limits
+  description: |
+    The budgets its principals' requests spend (docs/design/token-policy.md),
+    with Hagane's own for each class, and who is exempt.
+  tags: [users]
+  x-permission: enterprise.ratelimits.read
+  x-surface: both
+  x-agent: allow
+  responses:
+    '200':
+      description: The settings.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/RateLimits'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+put:
+  operationId: setEnterpriseRateLimits
+  summary: Replace the enterprise's rate limits
+  description: |
+    Sets every class's budget and the exemptions at once; a class left out
+    of `budgets` has Hagane's own. They hold within a minute. Callers
+    without a credential aren't any enterprise's, so their budget is
+    Hagane's own.
+  tags: [users]
+  x-permission: enterprise.ratelimits.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: enterprise.ratelimits.updated}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/SetRateLimits'}
+  responses:
+    '200':
+      description: The settings.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/RateLimits'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
