@@ -1005,3 +1005,11 @@ func AgentBranch(ref string, op Op, kind, login string, task bool) string {
 	}
 	return "only the agent " + owner + " writes branches under agent/" + owner + "/"
 }
+
+// AgentOwnBranch says whether ref is under agent/<login>/, the only refs
+// an agent writes over git.
+func AgentOwnBranch(ref, login string) bool {
+	rest, ok := strings.CutPrefix(ref, AgentBranches)
+	owner, _, _ := strings.Cut(rest, "/")
+	return ok && login != "" && strings.EqualFold(owner, login)
+}

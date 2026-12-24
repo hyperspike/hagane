@@ -87,7 +87,7 @@ func TestAPITokensOverGit(t *testing.T) {
 		t.Errorf("cloned with no such token: %s", out)
 	}
 	if out, err := push("agent", fixture.TokenAgentBob, "gadgets", "agent"); err == nil || !strings.Contains(out, "403") && !strings.Contains(out, "Agents") {
-		t.Errorf("an agent: %v %s", err, out)
+		t.Errorf("an agent's own token: %v %s", err, out)
 	}
 
 	// Within the token: its repos, and what it may do.
@@ -113,6 +113,48 @@ func TestAPITokensOverGit(t *testing.T) {
 	}
 	if _, out, err := clone("alice", mine.JSON201.Token, "gadgets"); err == nil {
 		t.Errorf("another repo: %s", out)
+	}
+
+	// An agent task's token (00155): git on the task's repo, writing only
+	// under the agent's own agent/<login>/, while the task runs.
+	bob := st.client(t, fixture.TokenBob)
+	if _, err := st.db.Super.Exec(ctx, `INSERT INTO repo_grants (repo_id, principal_id, role_id)
+		SELECT $1, $2, r.id FROM roles r WHERE r.enterprise_id IS NULL AND r.level = 'repo' AND r.name = 'write'`,
+		ids["gadgets"], fixture.AgentBob); err != nil {
+		t.Fatal(err)
+	}
+	task, err := bob.CreateRepoAgentTaskWithResponse(ctx, "acme", "gadgets", client.CreateAgentTask{Agent: "agent-bob", Prompt: ptr("go")})
+	if err != nil || task.StatusCode() != 201 {
+		t.Fatalf("a task: %v %s", err, task.Body)
+	}
+	cl, err := st.client(t, fixture.TokenAgentBob).ClaimRepoAgentTaskWithResponse(ctx, "acme", "gadgets", 1, client.ClaimAgentTask{})
+	if err != nil || cl.StatusCode() != 200 {
+		t.Fatalf("claim: %v %s", err, cl.Body)
+	}
+	tt := cl.JSON200.Token
+	if out, err := push("agent-bob", tt, "gadgets", "agent/agent-bob/1"); err != nil {
+		t.Errorf("the task's branch: %v %s", err, out)
+	}
+	if out, err := push("agent-bob", tt, "gadgets", "feature"); err == nil {
+		t.Errorf("the agent pushed outside its prefix: %s", out)
+	}
+	if out, err := push("agent-bob", tt, "gadgets", "agent/someone/1"); err == nil {
+		t.Errorf("the agent pushed under another's prefix: %s", out)
+	}
+	if _, out, err := clone("agent-bob", tt, "gizmos"); err == nil {
+		t.Errorf("the task's token cloned another repo: %s", out)
+	}
+	if r, _ := bob.CreateRepoAgentTaskWithResponse(ctx, "acme", "gadgets", client.CreateAgentTask{Agent: "agent-bob", Prompt: ptr("two")}); r.StatusCode() != 201 {
+		t.Fatalf("task 2: %d %s", r.StatusCode(), r.Body)
+	}
+	if out, err := push("bob", fixture.TokenBob, "gadgets", "agent/agent-bob/2"); err == nil {
+		t.Errorf("bob pushed under the agent's prefix: %s", out)
+	}
+	if r, _ := st.client(t, tt).CompleteRepoAgentTaskWithResponse(ctx, "acme", "gadgets", 1, client.CompleteAgentTask{Success: true}); r.StatusCode() != 200 {
+		t.Fatalf("complete: %d %s", r.StatusCode(), r.Body)
+	}
+	if _, out, err := clone("agent-bob", tt, "gadgets"); err == nil {
+		t.Errorf("the ended task's token cloned: %s", out)
 	}
 
 	// Revoked, it stops at once.

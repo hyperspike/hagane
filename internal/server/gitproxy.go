@@ -12,6 +12,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/hyperspike/hagane/internal/actions"
 	"github.com/hyperspike/hagane/internal/issuer"
 	"github.com/hyperspike/hagane/internal/spiffe"
@@ -148,11 +150,29 @@ func (s *Server) exchangeAPIToken(r *http.Request, secret, owner, name string, p
 	if p == nil || c.Kind != "token" {
 		return "", nil
 	}
-	if p.Kind == "agent" {
-		return "", problem(http.StatusForbidden, "forbidden", "Agents can't use git over HTTPS with an API token.")
-	}
 	if s.issuer == nil {
 		return "", problem(http.StatusServiceUnavailable, "not_configured", "Hagane doesn't issue git tokens here.")
+	}
+	// An agent uses git only with a running task's token (00155), on the
+	// task's repo; it writes only under its own agent/<login>/.
+	var taskRepo uuid.UUID
+	if p.Kind == "agent" {
+		cid, err := uuid.Parse(c.ID)
+		if err != nil {
+			return "", err
+		}
+		rows, err := s.store.Queries().AgentTaskGit(ctx, cid)
+		if err != nil {
+			return "", err
+		}
+		if len(rows) == 0 {
+			return "", problem(http.StatusForbidden, "forbidden", "Agents use git over HTTPS only with a running task's token.")
+		}
+		if err := s.agentInGitdb(ctx, rows[0]); err != nil {
+			slog.ErrorContext(ctx, "git proxy: an agent in gitdb", "err", err)
+			return "", problem(http.StatusServiceUnavailable, "unavailable", "Hagane can't reach gitdb for the agent's account.")
+		}
+		taskRepo = rows[0].RepoID
 	}
 	tx, qs, err := s.store.Tx(ctx, store.Caller{PrincipalID: p.ID, CredentialID: c.ID, ClientIP: clientIP(r)}, true)
 	if err != nil {
@@ -187,6 +207,9 @@ func (s *Server) exchangeAPIToken(r *http.Request, secret, owner, name string, p
 			return "", hidden
 		}
 		return "", problem(http.StatusForbidden, "forbidden", "This token can't push to this repository.")
+	}
+	if taskRepo != uuid.Nil && a.RepoID != taskRepo {
+		return "", hidden
 	}
 	repo, err := qs.GetRepo(ctx, a.RepoID)
 	if err != nil {
@@ -272,3 +295,27 @@ func (s *Server) actionsBotInGitdb(ctx context.Context, row db.ActionsGitRow) er
 }
 
 var errNoGitUsers = errors.New("this gitdb can't make users")
+
+// agentInGitdb makes and links the agent's gitdb account, if it hasn't
+// one for this issuer, as the Actions bot's is.
+func (s *Server) agentInGitdb(ctx context.Context, row db.AgentTaskGitRow) error {
+	iss := s.issuer.URL()
+	if row.AgentGitdb != 0 && row.AgentIssuer == iss {
+		return nil
+	}
+	gu, ok := s.git.(gitUsers)
+	if !ok {
+		return errNoGitUsers
+	}
+	name, gid := strings.ToLower(row.AgentLogin), row.AgentGitdb
+	if gid == 0 {
+		var err error
+		if gid, name, err = gu.ProvisionUser(ctx, row.AgentLogin); err != nil {
+			return err
+		}
+	}
+	if err := gu.LinkIdentity(ctx, name, iss, row.AgentID.String()); err != nil {
+		return err
+	}
+	return s.store.Queries().AgentGitdb(ctx, db.AgentGitdbParams{Agent: row.AgentID, GitdbID: gid, Issuer: iss})
+}

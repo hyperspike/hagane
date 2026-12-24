@@ -54,3 +54,14 @@ SELECT hagane_agent_task_run_started(sqlc.arg(task)::uuid, sqlc.arg(run)::bigint
 -- name: AgentTaskJobToken :one
 SELECT coalesce(hagane_agent_task_job_token(sqlc.arg(run)::bigint, sqlc.arg(secret_hash)::bytea, sqlc.arg(expires_at)::timestamptz,
   sqlc.arg(at)::timestamptz), '00000000-0000-0000-0000-000000000000')::uuid AS credential;
+
+-- name: AgentTaskGit :many
+SELECT repo_id::uuid AS repo_id, branch::text AS branch, agent_id::uuid AS agent_id, agent_login::text AS agent_login,
+  agent_gitdb::bigint AS agent_gitdb, agent_issuer::text AS agent_issuer
+FROM hagane_agent_task_git(sqlc.arg(credential)::uuid);
+
+-- name: AgentGitdb :exec
+SELECT hagane_agent_gitdb(sqlc.arg(agent)::uuid, sqlc.arg(gitdb_id)::bigint, sqlc.arg(issuer)::text);
+
+-- name: GitdbAgentLogin :one
+SELECT hagane_gitdb_agent_login(sqlc.arg(principal)::bigint)::text AS login;

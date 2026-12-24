@@ -12,6 +12,21 @@ import (
 	"github.com/google/uuid"
 )
 
+const agentGitdb = `-- name: AgentGitdb :exec
+SELECT hagane_agent_gitdb($1::uuid, $2::bigint, $3::text)
+`
+
+type AgentGitdbParams struct {
+	Agent   uuid.UUID
+	GitdbID int64
+	Issuer  string
+}
+
+func (q *Queries) AgentGitdb(ctx context.Context, arg AgentGitdbParams) error {
+	_, err := q.db.Exec(ctx, agentGitdb, arg.Agent, arg.GitdbID, arg.Issuer)
+	return err
+}
+
 const agentTaskForRun = `-- name: AgentTaskForRun :many
 SELECT repo_id::uuid AS repo_id, number::bigint AS number, agent_id::uuid AS agent_id, agent_login::text AS agent_login,
   coalesce(issue_number, 0)::bigint AS issue_number, prompt::text AS prompt, base::text AS base, branch::text AS branch,
@@ -50,6 +65,48 @@ func (q *Queries) AgentTaskForRun(ctx context.Context, task uuid.UUID) ([]AgentT
 			&i.Base,
 			&i.Branch,
 			&i.RequestedBy,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const agentTaskGit = `-- name: AgentTaskGit :many
+SELECT repo_id::uuid AS repo_id, branch::text AS branch, agent_id::uuid AS agent_id, agent_login::text AS agent_login,
+  agent_gitdb::bigint AS agent_gitdb, agent_issuer::text AS agent_issuer
+FROM hagane_agent_task_git($1::uuid)
+`
+
+type AgentTaskGitRow struct {
+	RepoID      uuid.UUID
+	Branch      string
+	AgentID     uuid.UUID
+	AgentLogin  string
+	AgentGitdb  int64
+	AgentIssuer string
+}
+
+func (q *Queries) AgentTaskGit(ctx context.Context, credential uuid.UUID) ([]AgentTaskGitRow, error) {
+	rows, err := q.db.Query(ctx, agentTaskGit, credential)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AgentTaskGitRow{}
+	for rows.Next() {
+		var i AgentTaskGitRow
+		if err := rows.Scan(
+			&i.RepoID,
+			&i.Branch,
+			&i.AgentID,
+			&i.AgentLogin,
+			&i.AgentGitdb,
+			&i.AgentIssuer,
 		); err != nil {
 			return nil, err
 		}
@@ -329,6 +386,17 @@ func (q *Queries) CreateAgentTask(ctx context.Context, arg CreateAgentTaskParams
 	var i CreateAgentTaskRow
 	err := row.Scan(&i.Problem, &i.ID, &i.Number)
 	return i, err
+}
+
+const gitdbAgentLogin = `-- name: GitdbAgentLogin :one
+SELECT hagane_gitdb_agent_login($1::bigint)::text AS login
+`
+
+func (q *Queries) GitdbAgentLogin(ctx context.Context, principal int64) (string, error) {
+	row := q.db.QueryRow(ctx, gitdbAgentLogin, principal)
+	var login string
+	err := row.Scan(&login)
+	return login, err
 }
 
 const gitdbIsAgentTaskBranch = `-- name: GitdbIsAgentTaskBranch :one

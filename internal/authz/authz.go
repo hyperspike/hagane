@@ -154,25 +154,37 @@ func (p *Provider) Check(ctx context.Context, req *authzv1.CheckRequest) (*authz
 		}
 		who, ip, viaHagane = req.GetActingForPrincipalId(), "", true
 	}
-	// Agents write only through Hagane's API (they get no git tokens), and
-	// it checks their branches itself: over git, nobody writes an agent
-	// task's branch.
-	if !viaHagane && strings.HasPrefix(req.GetRef(), rules.AgentBranches) {
-		if op, ok := p.ruleOp(req.GetOp()); ok {
+	from, err := p.q.GitdbCheckFrom(ctx, db.GitdbCheckFromParams{Principal: who, Repo: req.GetRepositoryId(), Ip: clientIP(ip)})
+	if err != nil {
+		slog.Error("authz: check", "err", err)
+		return nil, status.Error(codes.Unavailable, "authorization is unavailable")
+	}
+	// Agent tasks' branches (agent/<login>/...). Through Hagane's API,
+	// Hagane has checked them. Over git, an agent (with a task's git
+	// token, 00155) writes only under its own, and nobody else writes a
+	// task's.
+	if op, ok := p.ruleOp(req.GetOp()); ok && !viaHagane && req.GetRef() != "" {
+		why := ""
+		if from.Kind == "agent" {
+			login, err := p.q.GitdbAgentLogin(ctx, who)
+			if err != nil {
+				slog.Error("authz: an agent's login", "err", err)
+				return nil, status.Error(codes.Unavailable, "authorization is unavailable")
+			}
+			if !rules.AgentOwnBranch(req.GetRef(), login) {
+				why = "over git, an agent writes only under agent/" + login + "/"
+			}
+		} else if strings.HasPrefix(req.GetRef(), rules.AgentBranches) {
 			task, err := p.q.GitdbIsAgentTaskBranch(ctx, db.GitdbIsAgentTaskBranchParams{Repo: req.GetRepositoryId(), Ref: req.GetRef()})
 			if err != nil {
 				slog.Error("authz: agent task branches", "err", err)
 				return nil, status.Error(codes.Unavailable, "authorization is unavailable")
 			}
-			if why := rules.AgentBranch(req.GetRef(), op, "", "", task); why != "" {
-				return &authzv1.CheckResponse{Allow: false, Reason: why, Ttl: durationpb.New(p.opt.TTL)}, nil
-			}
+			why = rules.AgentBranch(req.GetRef(), op, "", "", task)
 		}
-	}
-	from, err := p.q.GitdbCheckFrom(ctx, db.GitdbCheckFromParams{Principal: who, Repo: req.GetRepositoryId(), Ip: clientIP(ip)})
-	if err != nil {
-		slog.Error("authz: check", "err", err)
-		return nil, status.Error(codes.Unavailable, "authorization is unavailable")
+		if why != "" {
+			return &authzv1.CheckResponse{Allow: false, Reason: why, Ttl: durationpb.New(p.opt.TTL)}, nil
+		}
 	}
 	row := db.GitdbCheckRow{Known: from.Known, Kind: from.Kind, DefaultBranch: from.DefaultBranch, RepoFound: from.RepoFound, Perms: from.Perms}
 	allow, reason := Decide(req.GetOp(), req.GetRef(), row)

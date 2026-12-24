@@ -8,7 +8,7 @@ Roadmap item 7. An **agent task** is one resource for a piece of agent work:
 
 GitHub's cloud agent and GitLab's Duo flows both have such a thing. Ours is the governed version: every step goes through the policy Hagane already enforces on agents, and budgets are enforced, not only shown.
 
-Status: the four questions below were answered on 2026-12-24 (see [Decided](#decided)). T1 is built (00152), and T2's Actions dispatch (00155); git push for a task's agent, the rest of T2, is next. T3–T5 aren't built.
+Status: the four questions below were answered on 2026-12-24 (see [Decided](#decided)). T1 (00152) and T2 (00155) are built; T3–T5 aren't.
 
 ## What there is today
 
@@ -209,7 +209,7 @@ Eleven operations. The agent's own calls (`claim`, `usage`, `complete`) are `x-a
 - The first of the run's jobs that a runner takes gets `HAGANE_AGENT_TOKEN`: the task's token (run `task:<id>`, narrowed to the repo, the agent's own permissions as capped by its human, for 6 hours, the longest a job runs). Only one job gets it, so a workflow for agent tasks should run the agent in one job.
 - The run's end ends the task, if the agent hasn't: `succeeded` when the run did, otherwise `failed` with `run <status>`. The token is revoked either way.
 - A task no workflow takes stays `queued`, for its agent to claim. `require_actions` isn't built: with no workflow, a task waits for a claim and times out in a day.
-- Not yet: git push with the task's token (agents still write only through the API).
+- **Git push** (decided 2026-12-24): a running task's token works as git's password at Hagane's URL, as people's API tokens do. It's exchanged for a five-minute git token of the agent, for the task's repo alone; the agent's gitdb account is made and linked on first use, as the Actions bot's is. Over git an agent writes only under its own `agent/<login>/`, deletes included, and nobody else writes a task's branch there. Any of its tasks' branches, not only this task's: over git, gitdb's check doesn't know which token asked. An agent's own token, without a task, still gets no git.
 
 ## Slices
 
