@@ -13,10 +13,10 @@ import (
 )
 
 const addCommitKey = `-- name: AddCommitKey :one
-INSERT INTO commit_signing_keys (enterprise_id, principal_id, kind, title, public_key, fingerprint, key_ids, emails, created_at)
+INSERT INTO commit_signing_keys (enterprise_id, principal_id, kind, title, public_key, fingerprint, key_ids, emails, created_at, confirmed_at)
 VALUES (hagane_current_enterprise(), hagane_current_principal(), $1, $2, $3,
-  $4, $5::text[], $6::text[], $7)
-RETURNING id, kind, title, public_key, fingerprint, emails, created_at
+  $4, $5::text[], $6::text[], $7, $7)
+RETURNING id, kind, title, public_key, fingerprint, emails, created_at, confirmed_at
 `
 
 type AddCommitKeyParams struct {
@@ -37,8 +37,10 @@ type AddCommitKeyRow struct {
 	Fingerprint string
 	Emails      []string
 	CreatedAt   time.Time
+	ConfirmedAt *time.Time
 }
 
+// A key whose proof has just checked out, so confirmed as it is added.
 func (q *Queries) AddCommitKey(ctx context.Context, arg AddCommitKeyParams) (AddCommitKeyRow, error) {
 	row := q.db.QueryRow(ctx, addCommitKey,
 		arg.Kind,
@@ -58,13 +60,14 @@ func (q *Queries) AddCommitKey(ctx context.Context, arg AddCommitKeyParams) (Add
 		&i.Fingerprint,
 		&i.Emails,
 		&i.CreatedAt,
+		&i.ConfirmedAt,
 	)
 	return i, err
 }
 
 const commitKeysFor = `-- name: CommitKeysFor :many
 SELECT key_id::uuid AS key_id, kind::text AS kind, public_key::text AS public_key, fingerprint::text AS fingerprint,
-  login::text AS login, emails::text[] AS emails
+  login::text AS login, emails::text[] AS emails, confirmed::boolean AS confirmed
 FROM hagane_commit_keys_for($1::uuid, $2::text[])
 `
 
@@ -80,6 +83,7 @@ type CommitKeysForRow struct {
 	Fingerprint string
 	Login       string
 	Emails      []string
+	Confirmed   bool
 }
 
 // The repo's enterprise's live keys that a signature may name.
@@ -99,6 +103,7 @@ func (q *Queries) CommitKeysFor(ctx context.Context, arg CommitKeysForParams) ([
 			&i.Fingerprint,
 			&i.Login,
 			&i.Emails,
+			&i.Confirmed,
 		); err != nil {
 			return nil, err
 		}
@@ -121,9 +126,97 @@ func (q *Queries) CommitKeysVersion(ctx context.Context, repo uuid.UUID) (string
 	return version, err
 }
 
+const confirmCommitKey = `-- name: ConfirmCommitKey :execrows
+UPDATE commit_signing_keys SET confirmed_at = $1
+WHERE id = $2 AND principal_id = hagane_current_principal() AND deleted_at IS NULL AND confirmed_at IS NULL
+`
+
+type ConfirmCommitKeyParams struct {
+	At *time.Time
+	ID uuid.UUID
+}
+
+func (q *Queries) ConfirmCommitKey(ctx context.Context, arg ConfirmCommitKeyParams) (int64, error) {
+	result, err := q.db.Exec(ctx, confirmCommitKey, arg.At, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const countMyLiveKeyChallenges = `-- name: CountMyLiveKeyChallenges :one
+SELECT count(*)::int AS n FROM signing_key_challenges
+WHERE principal_id = hagane_current_principal() AND used_at IS NULL AND expires_at > $1
+`
+
+func (q *Queries) CountMyLiveKeyChallenges(ctx context.Context, at time.Time) (int32, error) {
+	row := q.db.QueryRow(ctx, countMyLiveKeyChallenges, at)
+	var n int32
+	err := row.Scan(&n)
+	return n, err
+}
+
+const createKeyChallenge = `-- name: CreateKeyChallenge :exec
+INSERT INTO signing_key_challenges (principal_id, token, created_at, expires_at)
+VALUES (hagane_current_principal(), $1, $2, $3)
+`
+
+type CreateKeyChallengeParams struct {
+	Token     string
+	At        time.Time
+	ExpiresAt time.Time
+}
+
+func (q *Queries) CreateKeyChallenge(ctx context.Context, arg CreateKeyChallengeParams) error {
+	_, err := q.db.Exec(ctx, createKeyChallenge, arg.Token, arg.At, arg.ExpiresAt)
+	return err
+}
+
+const dropMyStaleKeyChallenges = `-- name: DropMyStaleKeyChallenges :exec
+DELETE FROM signing_key_challenges
+WHERE principal_id = hagane_current_principal() AND (used_at IS NOT NULL OR expires_at <= $1)
+`
+
+func (q *Queries) DropMyStaleKeyChallenges(ctx context.Context, at time.Time) error {
+	_, err := q.db.Exec(ctx, dropMyStaleKeyChallenges, at)
+	return err
+}
+
+const getMyCommitKey = `-- name: GetMyCommitKey :one
+SELECT id, kind, title, public_key, fingerprint, emails, created_at, confirmed_at FROM commit_signing_keys
+WHERE id = $1 AND principal_id = hagane_current_principal() AND deleted_at IS NULL
+`
+
+type GetMyCommitKeyRow struct {
+	ID          uuid.UUID
+	Kind        string
+	Title       string
+	PublicKey   string
+	Fingerprint string
+	Emails      []string
+	CreatedAt   time.Time
+	ConfirmedAt *time.Time
+}
+
+func (q *Queries) GetMyCommitKey(ctx context.Context, id uuid.UUID) (GetMyCommitKeyRow, error) {
+	row := q.db.QueryRow(ctx, getMyCommitKey, id)
+	var i GetMyCommitKeyRow
+	err := row.Scan(
+		&i.ID,
+		&i.Kind,
+		&i.Title,
+		&i.PublicKey,
+		&i.Fingerprint,
+		&i.Emails,
+		&i.CreatedAt,
+		&i.ConfirmedAt,
+	)
+	return i, err
+}
+
 const gitdbCommitKeysFor = `-- name: GitdbCommitKeysFor :many
 SELECT key_id::uuid AS key_id, kind::text AS kind, public_key::text AS public_key, fingerprint::text AS fingerprint,
-  login::text AS login, emails::text[] AS emails
+  login::text AS login, emails::text[] AS emails, confirmed::boolean AS confirmed
 FROM hagane_gitdb_commit_keys_for($1::bigint, $2::text[])
 `
 
@@ -139,6 +232,7 @@ type GitdbCommitKeysForRow struct {
 	Fingerprint string
 	Login       string
 	Emails      []string
+	Confirmed   bool
 }
 
 // The same by gitdb's repo id, for the policy hook.
@@ -158,6 +252,7 @@ func (q *Queries) GitdbCommitKeysFor(ctx context.Context, arg GitdbCommitKeysFor
 			&i.Fingerprint,
 			&i.Login,
 			&i.Emails,
+			&i.Confirmed,
 		); err != nil {
 			return nil, err
 		}
@@ -170,7 +265,7 @@ func (q *Queries) GitdbCommitKeysFor(ctx context.Context, arg GitdbCommitKeysFor
 }
 
 const listMyCommitKeys = `-- name: ListMyCommitKeys :many
-SELECT id, kind, title, public_key, fingerprint, emails, created_at FROM commit_signing_keys
+SELECT id, kind, title, public_key, fingerprint, emails, created_at, confirmed_at FROM commit_signing_keys
 WHERE principal_id = hagane_current_principal() AND deleted_at IS NULL
 ORDER BY created_at, id
 `
@@ -183,6 +278,7 @@ type ListMyCommitKeysRow struct {
 	Fingerprint string
 	Emails      []string
 	CreatedAt   time.Time
+	ConfirmedAt *time.Time
 }
 
 func (q *Queries) ListMyCommitKeys(ctx context.Context) ([]ListMyCommitKeysRow, error) {
@@ -202,6 +298,7 @@ func (q *Queries) ListMyCommitKeys(ctx context.Context) ([]ListMyCommitKeysRow, 
 			&i.Fingerprint,
 			&i.Emails,
 			&i.CreatedAt,
+			&i.ConfirmedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -225,6 +322,24 @@ func (q *Queries) MyCommitEmails(ctx context.Context) ([]string, error) {
 	return emails, err
 }
 
+const releaseUnconfirmedCommitKey = `-- name: ReleaseUnconfirmedCommitKey :one
+SELECT coalesce(hagane_release_unconfirmed_commit_key($1::text, $2::timestamptz)::text, '')::text AS released
+`
+
+type ReleaseUnconfirmedCommitKeyParams struct {
+	Fingerprint string
+	At          time.Time
+}
+
+// Removes whoever's unconfirmed key has this fingerprint in the caller's
+// enterprise; the id it had, or ” when there was none.
+func (q *Queries) ReleaseUnconfirmedCommitKey(ctx context.Context, arg ReleaseUnconfirmedCommitKeyParams) (string, error) {
+	row := q.db.QueryRow(ctx, releaseUnconfirmedCommitKey, arg.Fingerprint, arg.At)
+	var released string
+	err := row.Scan(&released)
+	return released, err
+}
+
 const removeCommitKey = `-- name: RemoveCommitKey :execrows
 UPDATE commit_signing_keys SET deleted_at = $1
 WHERE id = $2 AND principal_id = hagane_current_principal() AND deleted_at IS NULL
@@ -237,6 +352,25 @@ type RemoveCommitKeyParams struct {
 
 func (q *Queries) RemoveCommitKey(ctx context.Context, arg RemoveCommitKeyParams) (int64, error) {
 	result, err := q.db.Exec(ctx, removeCommitKey, arg.At, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const useKeyChallenge = `-- name: UseKeyChallenge :execrows
+UPDATE signing_key_challenges SET used_at = $1
+WHERE token = $2 AND principal_id = hagane_current_principal() AND used_at IS NULL AND expires_at > $1
+`
+
+type UseKeyChallengeParams struct {
+	At    *time.Time
+	Token string
+}
+
+// Spends one of the caller's live challenges; 0 when it isn't one.
+func (q *Queries) UseKeyChallenge(ctx context.Context, arg UseKeyChallengeParams) (int64, error) {
+	result, err := q.db.Exec(ctx, useKeyChallenge, arg.At, arg.Token)
 	if err != nil {
 		return 0, err
 	}

@@ -4873,8 +4873,13 @@ export interface paths {
          *     user.signingkey with gpg.format=ssh) or an armored OpenPGP public key.
          *     A commit then shows as verified when its signature checks out with
          *     the key and its committer email is one of yours (from your identity
-         *     provider). Only users have signing keys. A key someone in your
-         *     enterprise has already added is refused (409 key_taken).
+         *     provider). Only users have signing keys.
+         *
+         *     The key must sign a challenge from createSigningKeyChallenge, to show
+         *     it is yours; a signature that doesn't check out is refused (400). A
+         *     key someone in your enterprise has already added and confirmed is
+         *     refused (409 key_taken); one added before Hagane asked for proof,
+         *     and never confirmed, is theirs no longer: it becomes yours.
          */
         post: operations["addSigningKey"];
         delete?: never;
@@ -4900,6 +4905,53 @@ export interface paths {
          * @description Commits signed with it no longer show as verified.
          */
         delete: operations["deleteSigningKey"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/user/signing-keys/challenge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Get a challenge to sign with a signing key
+         * @description A token to sign with the key you add (addSigningKey) or confirm
+         *     (confirmSigningKey), which proves the key is yours. It is yours alone,
+         *     works once, and expires after ten minutes.
+         */
+        post: operations["createSigningKeyChallenge"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/user/signing-keys/{key_id}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key_id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm a signing key is yours
+         * @description Proves a key added before Hagane asked for proof is yours, by its
+         *     signature over a challenge from createSigningKeyChallenge. The commits
+         *     it signs then verify again. A key that is confirmed already is
+         *     refused (409 already_confirmed).
+         */
+        post: operations["confirmSigningKey"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -10282,6 +10334,15 @@ export interface components {
              * @description When it was added.
              */
             created_at: string;
+            /**
+             * Format: date-time
+             * @description When you proved the key is yours, by signing a challenge with it.
+             *     Absent for a key added before Hagane asked for proof: until you
+             *     confirm it (confirmSigningKey), the commits it signs show as
+             *     Unverified (unconfirmed_key), and pushes that must be signed are
+             *     refused.
+             */
+            confirmed_at?: string;
         };
         SigningSubkey: {
             /** @description The subkey's long id (16 hex digits). */
@@ -10310,6 +10371,18 @@ export interface components {
             title?: string;
             /** @description An SSH public key or an armored OpenPGP public key. */
             key: string;
+            challenge: components["schemas"]["SigningKeyChallengeToken"];
+            signature: components["schemas"]["SigningKeyProof"];
+        };
+        ConfirmSigningKey: {
+            challenge: components["schemas"]["SigningKeyChallengeToken"];
+            signature: components["schemas"]["SigningKeyProof"];
+        };
+        SigningKeyChallenge: {
+            /** @description What to sign. Each is yours alone, works once, and expires after ten minutes. */
+            token: string;
+            /** Format: date-time */
+            expires_at: string;
         };
         SSHKey: {
             /** Format: uuid */
@@ -10424,14 +10497,16 @@ export interface components {
             /**
              * @description valid: signed with a key of the signer, whose emails include the
              *     committer's (or by Hagane itself, for what it wrote). unknown_key:
-             *     no one in the enterprise has added the key. expired_key and
+             *     no one in the enterprise has added the key. unconfirmed_key: the
+             *     signature checks out with a key its owner added before Hagane
+             *     asked for proof, and hasn't confirmed since. expired_key and
              *     revoked_key: the signature checks out, but its OpenPGP key has
              *     since expired or been revoked (a key is checked as of now, not as
              *     of the commit). unverified_email: the key's owner doesn't have the
              *     committer's email. unsupported: an X.509 signature.
              * @enum {string}
              */
-            reason: "valid" | "unsigned" | "unknown_key" | "bad_signature" | "expired_key" | "revoked_key" | "unverified_email" | "unsupported" | "malformed";
+            reason: "valid" | "unsigned" | "unknown_key" | "unconfirmed_key" | "bad_signature" | "expired_key" | "revoked_key" | "unverified_email" | "unsupported" | "malformed";
             /** @enum {string} */
             kind?: "ssh" | "gpg";
             /** @description The key's owner's login, or "hagane" for what Hagane wrote. */
@@ -13138,6 +13213,15 @@ export interface components {
             slug: string;
             name: string;
         };
+        /** @description A challenge's token, from createSigningKeyChallenge. */
+        SigningKeyChallengeToken: string;
+        /**
+         * @description The key's detached, armored signature over the challenge's token (with
+         *     or without a trailing newline). For an SSH key, in the namespace
+         *     "hagane": `printf %s TOKEN | ssh-keygen -Y sign -n hagane -f KEY`. For
+         *     an OpenPGP key: `printf %s TOKEN | gpg --armor --detach-sign --local-user KEYID`.
+         */
+        SigningKeyProof: string;
     };
     responses: {
         /** @description The request is invalid. */
@@ -21903,6 +21987,57 @@ export interface operations {
                 content?: never;
             };
             404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    createSigningKeyChallenge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The challenge. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SigningKeyChallenge"];
+                };
+            };
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    confirmSigningKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfirmSigningKey"];
+            };
+        };
+        responses: {
+            /** @description The key, confirmed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SigningKey"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
             default: components["responses"]["ErrorResponse"];
         };
     };

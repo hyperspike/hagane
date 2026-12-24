@@ -503,6 +503,10 @@ paths:
     $ref: paths/user-signing-keys.yaml
   /user/signing-keys/{key_id}:
     $ref: paths/user-signing-key.yaml
+  /user/signing-keys/challenge:
+    $ref: paths/user-signing-key-challenge.yaml
+  /user/signing-keys/{key_id}/confirm:
+    $ref: paths/user-signing-key-confirm.yaml
   /user/ssh-keys:
     $ref: paths/user-ssh-keys.yaml
   /user/ssh-keys/{key_id}:
@@ -1729,6 +1733,10 @@ components:
       $ref: components/users.yaml#/SigningKeyList
     AddSigningKey:
       $ref: components/users.yaml#/AddSigningKey
+    ConfirmSigningKey:
+      $ref: components/users.yaml#/ConfirmSigningKey
+    SigningKeyChallenge:
+      $ref: components/users.yaml#/SigningKeyChallenge
     SSHKey:
       $ref: components/users.yaml#/SSHKey
     SSHKeyList:

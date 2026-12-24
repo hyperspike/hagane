@@ -285,7 +285,7 @@ func (c commitCheck) walk(ctx context.Context, u *hookv1.RefUpdate, need []strin
 		out := make([]signing.Owned, len(rows))
 		for i, r := range rows {
 			out[i] = signing.Owned{Key: signing.Key{Kind: r.Kind, Fingerprint: r.Fingerprint, KeyIDs: ids, Public: r.PublicKey},
-				Login: r.Login, Emails: r.Emails}
+				Login: r.Login, Emails: r.Emails, Confirmed: r.Confirmed}
 		}
 		return out, nil
 	}
@@ -327,6 +327,9 @@ func (c commitCheck) walk(ctx context.Context, u *hookv1.RefUpdate, need []strin
 			}
 			if !res.Verified {
 				whys[rules.RequiredSignatures] = short + " isn't verified: " + strings.ReplaceAll(res.Reason, "_", " ")
+				if res.Reason == "unconfirmed_key" {
+					whys[rules.RequiredSignatures] += " (" + res.Signer + " must confirm it under Settings, SSH and GPG keys)"
+				}
 			}
 		}
 		todo = append(todo, ps...)

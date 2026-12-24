@@ -22,8 +22,13 @@ post:
     user.signingkey with gpg.format=ssh) or an armored OpenPGP public key.
     A commit then shows as verified when its signature checks out with
     the key and its committer email is one of yours (from your identity
-    provider). Only users have signing keys. A key someone in your
-    enterprise has already added is refused (409 key_taken).
+    provider). Only users have signing keys.
+
+    The key must sign a challenge from createSigningKeyChallenge, to show
+    it is yours; a signature that doesn't check out is refused (400). A
+    key someone in your enterprise has already added and confirmed is
+    refused (409 key_taken); one added before Hagane asked for proof,
+    and never confirmed, is theirs no longer: it becomes yours.
   tags: [users]
   x-permission: user.keys.write
   x-surface: both

@@ -24,13 +24,16 @@ import (
 const payload = "tree 4b825dc642cb6eb9a060e54bf8d69288fbee4904\nauthor A <a@x> 1700000000 +0000\ncommitter A <ada@example.com> 1700000000 +0000\n\nmsg\n"
 
 // sshSign makes an SSHSIG signature, as ssh-keygen -Y sign -n git does.
-func sshSign(t *testing.T, s ssh.Signer, msg []byte) []byte {
+func sshSign(t *testing.T, s ssh.Signer, msg []byte) []byte { return sshSignIn(t, s, msg, "git") }
+
+// sshSignIn signs in a namespace, as ssh-keygen -Y sign -n ns does.
+func sshSignIn(t *testing.T, s ssh.Signer, msg []byte, ns string) []byte {
 	t.Helper()
 	h := sha512.Sum512(msg)
 	signed := append([]byte("SSHSIG"), ssh.Marshal(struct {
 		Namespace, Reserved, Hash string
 		Digest                    []byte
-	}{"git", "", "sha512", h[:]})...)
+	}{ns, "", "sha512", h[:]})...)
 	sig, err := s.Sign(rand.Reader, signed)
 	if err != nil {
 		t.Fatal(err)
@@ -42,7 +45,7 @@ func sshSign(t *testing.T, s ssh.Signer, msg []byte) []byte {
 		Reserved  string
 		Hash      string
 		Signature []byte
-	}{1, s.PublicKey().Marshal(), "git", "", "sha512", ssh.Marshal(sig)})...)
+	}{1, s.PublicKey().Marshal(), ns, "", "sha512", ssh.Marshal(sig)})...)
 	b64 := base64.StdEncoding.EncodeToString(blob)
 	var out strings.Builder
 	out.WriteString("-----BEGIN SSH SIGNATURE-----\n")
@@ -218,5 +221,79 @@ func TestForgeKey(t *testing.T) {
 	}
 	if err := s.Verify([]byte(payload+"x"), keys[1], time.Now()); !errors.Is(err, ErrBadSignature) {
 		t.Fatalf("a changed payload: %v", err)
+	}
+}
+
+// TestVerifyProof: a key's proof is its signature over the challenge, with
+// or without echo's newline; an SSH one is in Hagane's namespace, never
+// git's, and an OpenPGP one needs a key that can sign now.
+func TestVerifyProof(t *testing.T) {
+	const challenge = "hagane-key-proof-abc"
+	_, priv, _ := ed25519.GenerateKey(rand.Reader)
+	s, _ := ssh.NewSignerFromKey(priv)
+	k, _ := ParseKey(strings.TrimSpace(string(ssh.MarshalAuthorizedKey(s.PublicKey()))))
+	now := time.Now()
+	for _, msg := range []string{challenge, challenge + "\n"} {
+		if err := VerifyProof(k, challenge, sshSignIn(t, s, []byte(msg), ProofNamespace), now); err != nil {
+			t.Fatalf("%q: %v", msg, err)
+		}
+	}
+	if err := VerifyProof(k, challenge, sshSign(t, s, []byte(challenge)), now); !errors.Is(err, ErrNamespace) {
+		t.Fatalf("a signature in git's namespace: %v", err)
+	}
+	if err := VerifyProof(k, challenge, sshSignIn(t, s, []byte("another"), ProofNamespace), now); !errors.Is(err, ErrBadSignature) {
+		t.Fatalf("another challenge: %v", err)
+	}
+	_, other, _ := ed25519.GenerateKey(rand.Reader)
+	os, _ := ssh.NewSignerFromKey(other)
+	if err := VerifyProof(k, challenge, sshSignIn(t, os, []byte(challenge), ProofNamespace), now); !errors.Is(err, ErrBadSignature) {
+		t.Fatalf("another key: %v", err)
+	}
+	// A proof in Hagane's namespace is no commit signature either.
+	if err := (Signature{}).Verify(nil, k, now); err == nil {
+		t.Fatal("an empty signature verified")
+	}
+	ps, _ := ParseSignature(sshSignIn(t, s, []byte(payload), ProofNamespace))
+	if err := ps.Verify([]byte(payload), k, now); !errors.Is(err, ErrNamespace) {
+		t.Fatalf("a proof as a commit's signature: %v", err)
+	}
+
+	gpgKey := func(cfg *packet.Config) (*openpgp.Entity, Key) {
+		e, err := openpgp.NewEntity("Ada", "", "ada@example.com", cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var pub bytes.Buffer
+		w, _ := armor.Encode(&pub, openpgp.PublicKeyType, nil)
+		_ = e.Serialize(w)
+		_ = w.Close()
+		k, err := ParseKey(pub.String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return e, k
+	}
+	gpgSign := func(e *openpgp.Entity, msg string, cfg *packet.Config) []byte {
+		var b bytes.Buffer
+		if err := openpgp.ArmoredDetachSign(&b, e, strings.NewReader(msg), cfg); err != nil {
+			t.Fatal(err)
+		}
+		return b.Bytes()
+	}
+	e, gk := gpgKey(nil)
+	if err := VerifyProof(gk, challenge, gpgSign(e, challenge+"\n", nil), now); err != nil {
+		t.Fatal(err)
+	}
+	if err := VerifyProof(gk, challenge, gpgSign(e, "another", nil), now); !errors.Is(err, ErrBadSignature) {
+		t.Fatalf("another challenge: %v", err)
+	}
+	if err := VerifyProof(k, challenge, gpgSign(e, challenge, nil), now); !errors.Is(err, ErrBadSignature) {
+		t.Fatalf("an OpenPGP signature for an SSH key: %v", err)
+	}
+	made := now.Add(-2 * time.Hour)
+	old := &packet.Config{Time: func() time.Time { return made }, KeyLifetimeSecs: 3600}
+	oe, ok := gpgKey(old)
+	if err := VerifyProof(ok, challenge, gpgSign(oe, challenge, old), now); !errors.Is(err, ErrKeyExpired) {
+		t.Fatalf("an expired key: %v", err)
 	}
 }

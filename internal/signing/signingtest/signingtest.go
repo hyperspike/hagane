@@ -39,11 +39,23 @@ func NewKey(t testing.TB) Key {
 // git does for gpg.format=ssh.
 func (k Key) Sign(t testing.TB, msg []byte) []byte {
 	t.Helper()
+	return k.SignIn(t, msg, "git")
+}
+
+// SignProof signs a key's challenge, as ssh-keygen -Y sign -n hagane does.
+func (k Key) SignProof(t testing.TB, challenge string) []byte {
+	t.Helper()
+	return k.SignIn(t, []byte(challenge), "hagane")
+}
+
+// SignIn signs msg in namespace ns, as ssh-keygen -Y sign -n ns does.
+func (k Key) SignIn(t testing.TB, msg []byte, ns string) []byte {
+	t.Helper()
 	h := sha512.Sum512(msg)
 	signed := append([]byte("SSHSIG"), ssh.Marshal(struct {
 		Namespace, Reserved, Hash string
 		Digest                    []byte
-	}{"git", "", "sha512", h[:]})...)
+	}{ns, "", "sha512", h[:]})...)
 	sig, err := k.Signer.Sign(rand.Reader, signed)
 	if err != nil {
 		t.Fatal(err)
@@ -55,7 +67,7 @@ func (k Key) Sign(t testing.TB, msg []byte) []byte {
 		Reserved  string
 		Hash      string
 		Signature []byte
-	}{1, k.Signer.PublicKey().Marshal(), "git", "", "sha512", ssh.Marshal(sig)})...)
+	}{1, k.Signer.PublicKey().Marshal(), ns, "", "sha512", ssh.Marshal(sig)})...)
 	b64 := base64.StdEncoding.EncodeToString(blob)
 	var out strings.Builder
 	out.WriteString("-----BEGIN SSH SIGNATURE-----\n")

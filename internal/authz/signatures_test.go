@@ -52,9 +52,6 @@ func TestSignaturesOverGit(t *testing.T) {
 		t.Fatalf("dave writes: %d %s", r.StatusCode(), r.Body)
 	}
 	k := signingtest.NewKey(t)
-	if r, _ := dv.AddSigningKeyWithResponse(ctx, client.AddSigningKey{Key: k.Public}); r.StatusCode() != 201 {
-		t.Fatalf("dave's key: %d %s", r.StatusCode(), r.Body)
-	}
 	keyFile := filepath.Join(t.TempDir(), "id")
 	block, err := ssh.MarshalPrivateKey(k.Ed25519, "")
 	if err != nil {
@@ -62,6 +59,22 @@ func TestSignaturesOverGit(t *testing.T) {
 	}
 	if err := os.WriteFile(keyFile, pem.EncodeToMemory(block), 0o600); err != nil {
 		t.Fatal(err)
+	}
+	// Dave proves the key is his as the keys page tells him to, with
+	// ssh-keygen in Hagane's namespace.
+	ch, _ := dv.CreateSigningKeyChallengeWithResponse(ctx)
+	if ch.StatusCode() != 201 {
+		t.Fatalf("a challenge: %d %s", ch.StatusCode(), ch.Body)
+	}
+	sign := exec.Command("ssh-keygen", "-Y", "sign", "-n", "hagane", "-f", keyFile)
+	sign.Stdin = strings.NewReader(ch.JSON201.Token)
+	proof, err := sign.Output()
+	if err != nil {
+		t.Fatalf("ssh-keygen -Y sign: %v", err)
+	}
+	if r, _ := dv.AddSigningKeyWithResponse(ctx, client.AddSigningKey{Key: k.Public, Challenge: ch.JSON201.Token,
+		Signature: string(proof)}); r.StatusCode() != 201 {
+		t.Fatalf("dave's key: %d %s", r.StatusCode(), r.Body)
 	}
 
 	waitFor(t, "a watcher", func() bool { return st.prov.Watchers() > 0 })
@@ -118,6 +131,17 @@ func TestSignaturesOverGit(t *testing.T) {
 		*cm.JSON200.Commit.Verification.Signer != "dave" {
 		t.Fatalf("the signed commit: %d %s", cm.StatusCode(), cm.Body)
 	}
+
+	// A key added before proof was asked for, and never confirmed, signs
+	// nothing a protected branch takes.
+	if _, err := su.Exec(ctx, `UPDATE commit_signing_keys SET confirmed_at = NULL WHERE principal_id = $1`, fixture.Dave); err != nil {
+		t.Fatal(err)
+	}
+	must("commit", "-q", "-S", "--allow-empty", "-m", "signed, unconfirmed")
+	if out, err := git("push", "origin", "HEAD:"+main); err == nil || !strings.Contains(out, "unconfirmed key") {
+		t.Fatalf("a push signed with an unconfirmed key: %v\n%s", err, out)
+	}
+	must("reset", "-q", "--hard", "HEAD^1")
 
 	// A squash merge of unsigned work: gitdb signs the commit it writes.
 	must("push", "-q", "origin", "refs/remotes/origin/dev:refs/heads/feature")

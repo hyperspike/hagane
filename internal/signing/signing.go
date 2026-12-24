@@ -237,7 +237,7 @@ func (s Signature) Verify(payload []byte, k Key, now time.Time) error {
 		if err != nil {
 			return ErrKey
 		}
-		return s.ssh.verify(payload, pub)
+		return s.ssh.verify(payload, pub, gitNamespace)
 	case s.pgp != nil && k.pgpKey != nil:
 		if s.pgp.IssuerKeyId != nil && *s.pgp.IssuerKeyId != k.pgpKey.KeyId {
 			return ErrBadSignature
@@ -273,6 +273,52 @@ func (s Signature) Verify(payload []byte, k Key, now time.Time) error {
 		return nil
 	}
 	return ErrMalformed
+}
+
+// ErrNamespace is an SSH signature made for another purpose: a commit's
+// is in git's namespace, a key's proof in ProofNamespace.
+var ErrNamespace = errors.New("signing: the SSH signature is in the wrong namespace")
+
+// ProofNamespace is the SSHSIG namespace of a key's proof, so that a
+// proof is never a commit's signature or the other way round:
+// ssh-keygen -Y sign -n hagane.
+const ProofNamespace = "hagane"
+
+// VerifyProof checks that sig is k's detached signature over challenge,
+// as given or with the newline echo adds: an SSHSIG in ProofNamespace,
+// or an armored OpenPGP signature by k or one of its subkeys, which must
+// be able to sign at now.
+func VerifyProof(k Key, challenge string, sig []byte, now time.Time) error {
+	s, err := ParseSignature(sig)
+	if err != nil {
+		return err
+	}
+	if s.Kind != k.Kind {
+		return fmt.Errorf("%w: an %s signature, for an %s key", ErrBadSignature, kindName(s.Kind), kindName(k.Kind))
+	}
+	var last error
+	for _, msg := range []string{challenge, challenge + "\n"} {
+		if s.ssh != nil {
+			pub, _, _, _, perr := ssh.ParseAuthorizedKey([]byte(k.Public))
+			if perr != nil {
+				return ErrKey
+			}
+			last = s.ssh.verify([]byte(msg), pub, ProofNamespace)
+		} else {
+			last = s.Verify([]byte(msg), k, now)
+		}
+		if last == nil || errors.Is(last, ErrNamespace) || errors.Is(last, ErrKeyExpired) || errors.Is(last, ErrKeyRevoked) {
+			return last
+		}
+	}
+	return last
+}
+
+func kindName(kind string) string {
+	if kind == GPG {
+		return "OpenPGP"
+	}
+	return "SSH"
 }
 
 // ForgeKey is one of gitdb's signing keys, as ListSigningKeys gives it.
@@ -378,9 +424,15 @@ func parseSSHSig(armored []byte) (*sshsig, error) {
 	return &sshsig{pub: pub, namespace: w.Namespace, hash: w.Hash, sig: &sig}, nil
 }
 
-func (s *sshsig) verify(msg []byte, want ssh.PublicKey) error {
-	if !bytes.Equal(s.pub.Marshal(), want.Marshal()) || s.namespace != "git" {
+// gitNamespace is the SSHSIG namespace git signs commits in.
+const gitNamespace = "git"
+
+func (s *sshsig) verify(msg []byte, want ssh.PublicKey, namespace string) error {
+	if !bytes.Equal(s.pub.Marshal(), want.Marshal()) {
 		return ErrBadSignature
+	}
+	if s.namespace != namespace {
+		return fmt.Errorf("%w: %w (it is %q, not %q)", ErrBadSignature, ErrNamespace, s.namespace, namespace)
 	}
 	var h hash.Hash
 	switch s.hash {
@@ -403,17 +455,21 @@ func (s *sshsig) verify(msg []byte, want ssh.PublicKey) error {
 }
 
 // Owned is a user's registered key, with what verification needs of its
-// owner: their login and their emails (lower case).
+// owner: their login and their emails (lower case), and whether they have
+// proven the key is theirs.
 type Owned struct {
 	Key
-	Login  string
-	Emails []string
+	Login     string
+	Emails    []string
+	Confirmed bool
 }
 
 // Result is a commit's verification. Reason is valid, unsigned,
-// unknown_key, bad_signature, expired_key, revoked_key, unverified_email,
-// unsupported or malformed. expired_key and revoked_key are a signature
-// that checks out with a key that has since expired or been revoked.
+// unknown_key, unconfirmed_key, bad_signature, expired_key, revoked_key,
+// unverified_email, unsupported or malformed. expired_key and revoked_key
+// are a signature that checks out with a key that has since expired or
+// been revoked; unconfirmed_key one that checks out with a key its owner
+// hasn't proven is theirs.
 type Result struct {
 	Verified                  bool
 	Reason, Kind, Signer, Key string
@@ -471,6 +527,10 @@ func Check(sig, payload []byte, forge []Key, lookup func(ids []string) ([]Owned,
 			default:
 				out = Result{Reason: "bad_signature", Kind: s.Kind, Key: k.Fingerprint}
 			}
+			continue
+		}
+		if !k.Confirmed {
+			out = Result{Reason: "unconfirmed_key", Kind: s.Kind, Signer: k.Login, Key: k.Fingerprint}
 			continue
 		}
 		for _, e := range k.Emails {

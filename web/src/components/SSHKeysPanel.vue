@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Your SSH keys: what you clone and push with over SSH, as you. "Also use
-// it to sign commits" adds the same key as a signing key too, as git's
-// gpg.format=ssh uses it.
+// it to sign commits" hands the same key to the signing keys, as git's
+// gpg.format=ssh uses it, where it signs a challenge to show it's yours.
 import { ref } from "vue";
 import { api } from "@/api/client";
 import ErrorState from "@/components/ErrorState.vue";
@@ -12,7 +12,7 @@ import { call, useLoad } from "@/lib/load";
 import { done, failure } from "@/lib/mutate";
 import { session } from "@/lib/session";
 
-const emit = defineEmits<{ signing: [] }>();
+const emit = defineEmits<{ sign: [key: string, title: string] }>();
 const round = ref(0);
 const keys = useLoad(() => `${session.user?.login}#ssh#${round.value}`, () => call(api.GET("/user/ssh-keys")));
 const adding = ref(false);
@@ -30,14 +30,7 @@ async function add() {
   try {
     await call(api.POST("/user/ssh-keys", { body }));
     round.value++;
-    if (signs.value) {
-      try {
-        await call(api.POST("/user/signing-keys", { body }));
-        emit("signing");
-      } catch (e) {
-        error.value = `Added for SSH, but not as a signing key: ${failure(e)}`;
-      }
-    }
+    if (signs.value) emit("sign", body.key, body.title ?? "");
     title.value = "";
     key.value = "";
     signs.value = false;

@@ -47,7 +47,7 @@ func TestDescribePGP(t *testing.T) {
 	check := func(k Key, sig []byte) Result {
 		t.Helper()
 		res, err := Check(sig, []byte(payload), nil, func([]string) ([]Owned, error) {
-			return []Owned{{Key: k, Login: "ada", Emails: []string{"ada@example.com"}}}, nil
+			return []Owned{{Key: k, Login: "ada", Emails: []string{"ada@example.com"}, Confirmed: true}}, nil
 		}, now)
 		if err != nil {
 			t.Fatal(err)

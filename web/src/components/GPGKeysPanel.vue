@@ -2,11 +2,14 @@
 // Your GPG keys: the OpenPGP keys your commits' signatures verify with.
 // Each shows what gpg and git call it (its long key id and fingerprint),
 // when it expires, its subkeys, and which of its emails a commit can
-// verify by: a commit verifies by your own emails, not the key's.
+// verify by: a commit verifies by your own emails, not the key's. Adding
+// a key, or confirming one added before Hagane asked for proof, takes its
+// signature over a challenge (KeyProof).
 import { computed, ref } from "vue";
 import { api } from "@/api/client";
 import type { SigningKey } from "@/api/types";
 import Icon from "@/components/Icon.vue";
+import KeyProof from "@/components/KeyProof.vue";
 import RelTime from "@/components/RelTime.vue";
 import { absoluteTime } from "@/lib/format";
 import { groupFingerprint, keyEmails, keyKind, stateHelp, stateTag } from "@/lib/gpg";
@@ -22,6 +25,12 @@ const busy = ref(false);
 const error = ref("");
 const removing = ref("");
 const open = ref("");
+const proving = ref(false);
+const confirming = ref("");
+function cancel() {
+  adding.value = false;
+  proving.value = false;
+}
 const kind = computed(() => keyKind(key.value));
 const refusal = computed(
   () =>
@@ -33,14 +42,31 @@ const refusal = computed(
 );
 const expiry = (k: { expires_at?: string; state: string }) =>
   !k.expires_at ? "Never expires" : `${k.state === "expired" ? "Expired" : "Expires"} ${absoluteTime(k.expires_at)}`;
-async function add() {
+async function add(challenge: string, signature: string) {
   busy.value = true;
   error.value = "";
   try {
-    await call(api.POST("/user/signing-keys", { body: { key: key.value.trim(), ...(title.value.trim() ? { title: title.value.trim() } : {}) } }));
+    await call(
+      api.POST("/user/signing-keys", {
+        body: { key: key.value.trim(), challenge, signature, ...(title.value.trim() ? { title: title.value.trim() } : {}) },
+      }),
+    );
     title.value = "";
     key.value = "";
-    adding.value = false;
+    cancel();
+    emit("changed");
+  } catch (e) {
+    error.value = failure(e);
+  } finally {
+    busy.value = false;
+  }
+}
+async function confirm(id: string, challenge: string, signature: string) {
+  busy.value = true;
+  error.value = "";
+  try {
+    await call(api.POST("/user/signing-keys/{key_id}/confirm", { params: { path: { key_id: id } }, body: { challenge, signature } }));
+    confirming.value = "";
     emit("changed");
   } catch (e) {
     error.value = failure(e);
@@ -70,10 +96,10 @@ const shown = computed(() => props.keys.map((k) => ({ k, emails: keyEmails(k, pr
       <h2 id="gpg-h" class="h">GPG keys</h2>
       <button v-if="!adding" type="button" class="btn btn-small btn-primary" @click="adding = true">Add a GPG key</button>
     </header>
-    <form v-if="adding" class="pad stack-sm note" aria-label="Add a GPG key" @submit.prevent="add">
+    <form v-if="adding" class="pad stack-sm note" aria-label="Add a GPG key" @submit.prevent="proving = true">
       <div class="field">
         <label for="gpg-title">Title <span class="muted">(optional)</span></label>
-        <input id="gpg-title" v-model="title" class="input" maxlength="255" placeholder="Work laptop" />
+        <input id="gpg-title" v-model="title" class="input" maxlength="255" placeholder="Work laptop" :readonly="proving" />
       </div>
       <div class="field">
         <label for="gpg-key">Public key</label>
@@ -86,6 +112,7 @@ const shown = computed(() => props.keys.map((k) => ({ k, emails: keyEmails(k, pr
           spellcheck="false"
           autocomplete="off"
           placeholder="-----BEGIN PGP PUBLIC KEY BLOCK-----"
+          :readonly="proving"
           :aria-invalid="refusal ? 'true' : undefined"
           aria-describedby="gpg-key-help"
         />
@@ -93,9 +120,10 @@ const shown = computed(() => props.keys.map((k) => ({ k, emails: keyEmails(k, pr
           {{ refusal || "The armored public key, from gpg --armor --export <key id>. Never the private key." }}
         </p>
       </div>
-      <div class="form-actions">
-        <button type="submit" class="btn btn-primary" :disabled="busy || !key.trim() || !!refusal">Add key</button>
-        <button type="button" class="btn" @click="adding = false">Cancel</button>
+      <KeyProof v-if="proving" kind="gpg" :busy="busy" action="Add key" id-prefix="gpg" @proof="add" @cancel="cancel" />
+      <div v-else class="form-actions">
+        <button type="submit" class="btn btn-primary" :disabled="busy || !key.trim() || !!refusal">Next</button>
+        <button type="button" class="btn" @click="cancel">Cancel</button>
       </div>
     </form>
     <p v-if="error" class="text-danger pad err" role="alert">{{ error }}</p>
@@ -113,6 +141,7 @@ git config --global commit.gpgsign true</pre>
         <div class="grow stack-xs">
           <p class="titles">
             <strong>{{ k.title || k.emails[0] || "GPG key" }}</strong>
+            <span v-if="!k.confirmed_at" class="tag tag-outline text-attention">Unconfirmed</span>
             <span v-if="stateTag[k.state]" class="tag tag-outline" :class="k.state === 'cannot_sign' ? 'text-attention' : 'text-danger'">{{ stateTag[k.state] }}</span>
           </p>
           <dl class="facts small">
@@ -150,7 +179,20 @@ git config --global commit.gpgsign true</pre>
             </li>
           </ul>
           <p v-if="help" class="small help-state" :class="k.state === 'cannot_sign' ? 'text-attention' : 'text-danger'">{{ help }}</p>
+          <KeyProof
+            v-if="confirming === k.id"
+            kind="gpg"
+            :key-id="k.key_id"
+            :busy="busy"
+            action="Confirm key"
+            :id-prefix="`gpg-${k.id}`"
+            @proof="(c, s) => confirm(k.id, c, s)"
+            @cancel="confirming = ''"
+          />
         </div>
+        <button v-if="!k.confirmed_at && confirming !== k.id" type="button" class="btn btn-small" :aria-label="`Confirm ${k.title || k.key_id}`" @click="confirming = k.id">
+          Confirm
+        </button>
         <button v-if="removing !== k.id" type="button" class="btn btn-small" :aria-label="`Delete ${k.title || k.key_id}`" @click="removing = k.id">Delete</button>
         <span v-else class="field-row">
           <button type="button" class="btn btn-small btn-danger" :disabled="busy" @click="remove(k.id)">Delete key</button>

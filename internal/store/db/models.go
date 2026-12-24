@@ -205,6 +205,7 @@ type CommitSigningKey struct {
 	Emails       []string
 	CreatedAt    time.Time
 	DeletedAt    *time.Time
+	ConfirmedAt  *time.Time
 }
 
 type CommitStatus struct {
@@ -1299,6 +1300,15 @@ type SigningKey struct {
 	RetiredAt  *time.Time
 	PublicKey  []byte
 	Purpose    string
+}
+
+type SigningKeyChallenge struct {
+	ID          uuid.UUID
+	PrincipalID uuid.UUID
+	Token       string
+	CreatedAt   time.Time
+	ExpiresAt   time.Time
+	UsedAt      *time.Time
 }
 
 type SpiffeTrustDomain struct {

@@ -76,6 +76,15 @@ SigningKey:
       items: {$ref: '#/SigningSubkey'}
       description: An OpenPGP key's subkeys, as the key states them; absent for SSH keys.
     created_at: {type: string, format: date-time, description: When it was added.}
+    confirmed_at:
+      type: string
+      format: date-time
+      description: |
+        When you proved the key is yours, by signing a challenge with it.
+        Absent for a key added before Hagane asked for proof: until you
+        confirm it (confirmSigningKey), the commits it signs show as
+        Unverified (unconfirmed_key), and pushes that must be signed are
+        refused.
 SigningSubkey:
   type: object
   required: [key_id, created_at, can_sign, state]
@@ -96,10 +105,36 @@ SigningKeyList:
       description: Your emails, from your identity provider, in lower case. A commit signed with one of your keys verifies when its committer email is one of these.
 AddSigningKey:
   type: object
-  required: [key]
+  required: [key, challenge, signature]
   properties:
     title: {type: string, maxLength: 255, x-go-type-skip-optional-pointer: false}
     key: {type: string, maxLength: 65536, description: An SSH public key or an armored OpenPGP public key.}
+    challenge: {$ref: '#/SigningKeyChallengeToken'}
+    signature: {$ref: '#/SigningKeyProof'}
+ConfirmSigningKey:
+  type: object
+  required: [challenge, signature]
+  properties:
+    challenge: {$ref: '#/SigningKeyChallengeToken'}
+    signature: {$ref: '#/SigningKeyProof'}
+SigningKeyChallengeToken:
+  type: string
+  maxLength: 128
+  description: A challenge's token, from createSigningKeyChallenge.
+SigningKeyProof:
+  type: string
+  maxLength: 16384
+  description: |
+    The key's detached, armored signature over the challenge's token (with
+    or without a trailing newline). For an SSH key, in the namespace
+    "hagane": `printf %s TOKEN | ssh-keygen -Y sign -n hagane -f KEY`. For
+    an OpenPGP key: `printf %s TOKEN | gpg --armor --detach-sign --local-user KEYID`.
+SigningKeyChallenge:
+  type: object
+  required: [token, expires_at]
+  properties:
+    token: {type: string, description: 'What to sign. Each is yours alone, works once, and expires after ten minutes.'}
+    expires_at: {type: string, format: date-time}
 SSHKey:
   type: object
   required: [id, title, public_key, fingerprint, created_at]

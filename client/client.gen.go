@@ -345,6 +345,7 @@ const (
 	VerifyExpiredKey      CommitVerificationReason = "expired_key"
 	VerifyMalformed       CommitVerificationReason = "malformed"
 	VerifyRevokedKey      CommitVerificationReason = "revoked_key"
+	VerifyUnconfirmedKey  CommitVerificationReason = "unconfirmed_key"
 	VerifyUnknownKey      CommitVerificationReason = "unknown_key"
 	VerifyUnsigned        CommitVerificationReason = "unsigned"
 	VerifyUnsupported     CommitVerificationReason = "unsupported"
@@ -362,6 +363,8 @@ func (e CommitVerificationReason) Valid() bool {
 	case VerifyMalformed:
 		return true
 	case VerifyRevokedKey:
+		return true
+	case VerifyUnconfirmedKey:
 		return true
 	case VerifyUnknownKey:
 		return true
@@ -4008,9 +4011,18 @@ type AddSSHKey struct {
 
 // AddSigningKey defines model for AddSigningKey.
 type AddSigningKey struct {
+	// Challenge A challenge's token, from createSigningKeyChallenge.
+	Challenge SigningKeyChallengeToken `json:"challenge"`
+
 	// Key An SSH public key or an armored OpenPGP public key.
-	Key   string  `json:"key"`
-	Title *string `json:"title,omitempty"`
+	Key string `json:"key"`
+
+	// Signature The key's detached, armored signature over the challenge's token (with
+	// or without a trailing newline). For an SSH key, in the namespace
+	// "hagane": `printf %s TOKEN | ssh-keygen -Y sign -n hagane -f KEY`. For
+	// an OpenPGP key: `printf %s TOKEN | gpg --armor --detach-sign --local-user KEYID`.
+	Signature SigningKeyProof `json:"signature"`
+	Title     *string         `json:"title,omitempty"`
 }
 
 // Agent defines model for Agent.
@@ -4595,7 +4607,9 @@ type CommitVerification struct {
 
 	// Reason valid: signed with a key of the signer, whose emails include the
 	// committer's (or by Hagane itself, for what it wrote). unknown_key:
-	// no one in the enterprise has added the key. expired_key and
+	// no one in the enterprise has added the key. unconfirmed_key: the
+	// signature checks out with a key its owner added before Hagane
+	// asked for proof, and hasn't confirmed since. expired_key and
 	// revoked_key: the signature checks out, but its OpenPGP key has
 	// since expired or been revoked (a key is checked as of now, not as
 	// of the commit). unverified_email: the key's owner doesn't have the
@@ -4612,7 +4626,9 @@ type CommitVerificationKind string
 
 // CommitVerificationReason valid: signed with a key of the signer, whose emails include the
 // committer's (or by Hagane itself, for what it wrote). unknown_key:
-// no one in the enterprise has added the key. expired_key and
+// no one in the enterprise has added the key. unconfirmed_key: the
+// signature checks out with a key its owner added before Hagane
+// asked for proof, and hasn't confirmed since. expired_key and
 // revoked_key: the signature checks out, but its OpenPGP key has
 // since expired or been revoked (a key is checked as of now, not as
 // of the commit). unverified_email: the key's owner doesn't have the
@@ -4655,6 +4671,18 @@ type CompareView struct {
 	// MergeBaseId Absent for unrelated histories (two-dot only).
 	MergeBaseId *string      `json:"merge_base_id,omitempty"`
 	Mergeable   *MergeStatus `json:"mergeable,omitempty"`
+}
+
+// ConfirmSigningKey defines model for ConfirmSigningKey.
+type ConfirmSigningKey struct {
+	// Challenge A challenge's token, from createSigningKeyChallenge.
+	Challenge SigningKeyChallengeToken `json:"challenge"`
+
+	// Signature The key's detached, armored signature over the challenge's token (with
+	// or without a trailing newline). For an SSH key, in the namespace
+	// "hagane": `printf %s TOKEN | ssh-keygen -Y sign -n hagane -f KEY`. For
+	// an OpenPGP key: `printf %s TOKEN | gpg --armor --detach-sign --local-user KEYID`.
+	Signature SigningKeyProof `json:"signature"`
 }
 
 // ConflictResolution defines model for ConflictResolution.
@@ -9299,6 +9327,13 @@ type Signature struct {
 
 // SigningKey defines model for SigningKey.
 type SigningKey struct {
+	// ConfirmedAt When you proved the key is yours, by signing a challenge with it.
+	// Absent for a key added before Hagane asked for proof: until you
+	// confirm it (confirmSigningKey), the commits it signs show as
+	// Unverified (unconfirmed_key), and pushes that must be signed are
+	// refused.
+	ConfirmedAt *time.Time `json:"confirmed_at,omitempty"`
+
 	// CreatedAt When it was added.
 	CreatedAt time.Time `json:"created_at"`
 
@@ -9338,12 +9373,29 @@ type SigningKeyKind string
 // commit. An SSH key is always valid.
 type SigningKeyState string
 
+// SigningKeyChallenge defines model for SigningKeyChallenge.
+type SigningKeyChallenge struct {
+	ExpiresAt time.Time `json:"expires_at"`
+
+	// Token What to sign. Each is yours alone, works once, and expires after ten minutes.
+	Token string `json:"token"`
+}
+
+// SigningKeyChallengeToken A challenge's token, from createSigningKeyChallenge.
+type SigningKeyChallengeToken = string
+
 // SigningKeyList defines model for SigningKeyList.
 type SigningKeyList struct {
 	// CommitEmails Your emails, from your identity provider, in lower case. A commit signed with one of your keys verifies when its committer email is one of these.
 	CommitEmails []string     `json:"commit_emails"`
 	Items        []SigningKey `json:"items"`
 }
+
+// SigningKeyProof The key's detached, armored signature over the challenge's token (with
+// or without a trailing newline). For an SSH key, in the namespace
+// "hagane": `printf %s TOKEN | ssh-keygen -Y sign -n hagane -f KEY`. For
+// an OpenPGP key: `printf %s TOKEN | gpg --armor --detach-sign --local-user KEYID`.
+type SigningKeyProof = string
 
 // SigningSubkey defines model for SigningSubkey.
 type SigningSubkey struct {
@@ -12766,6 +12818,9 @@ type CreateUserRepositoryJSONRequestBody = CreateRepository
 
 // AddSigningKeyJSONRequestBody defines body for AddSigningKey for application/json ContentType.
 type AddSigningKeyJSONRequestBody = AddSigningKey
+
+// ConfirmSigningKeyJSONRequestBody defines body for ConfirmSigningKey for application/json ContentType.
+type ConfirmSigningKeyJSONRequestBody = ConfirmSigningKey
 
 // AddSSHKeyJSONRequestBody defines body for AddSSHKey for application/json ContentType.
 type AddSSHKeyJSONRequestBody = AddSSHKey
@@ -17783,8 +17838,13 @@ type ClientInterface interface {
 	// user.signingkey with gpg.format=ssh) or an armored OpenPGP public key.
 	// A commit then shows as verified when its signature checks out with
 	// the key and its committer email is one of yours (from your identity
-	// provider). Only users have signing keys. A key someone in your
-	// enterprise has already added is refused (409 key_taken).
+	// provider). Only users have signing keys.
+	//
+	// The key must sign a challenge from createSigningKeyChallenge, to show
+	// it is yours; a signature that doesn't check out is refused (400). A
+	// key someone in your enterprise has already added and confirmed is
+	// refused (409 key_taken); one added before Hagane asked for proof,
+	// and never confirmed, is theirs no longer: it becomes yours.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -17797,13 +17857,27 @@ type ClientInterface interface {
 	// user.signingkey with gpg.format=ssh) or an armored OpenPGP public key.
 	// A commit then shows as verified when its signature checks out with
 	// the key and its committer email is one of yours (from your identity
-	// provider). Only users have signing keys. A key someone in your
-	// enterprise has already added is refused (409 key_taken).
+	// provider). Only users have signing keys.
+	//
+	// The key must sign a challenge from createSigningKeyChallenge, to show
+	// it is yours; a signature that doesn't check out is refused (400). A
+	// key someone in your enterprise has already added and confirmed is
+	// refused (409 key_taken); one added before Hagane asked for proof,
+	// and never confirmed, is theirs no longer: it becomes yours.
 	//
 	// Takes a body of the `application/json` content type.
 	//
 	// Corresponds with POST /user/signing-keys (the `AddSigningKey` operationId).
 	AddSigningKey(ctx context.Context, body AddSigningKeyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateSigningKeyChallenge Get a challenge to sign with a signing key
+	//
+	// A token to sign with the key you add (addSigningKey) or confirm
+	// (confirmSigningKey), which proves the key is yours. It is yours alone,
+	// works once, and expires after ten minutes.
+	//
+	// Corresponds with POST /user/signing-keys/challenge (the `CreateSigningKeyChallenge` operationId).
+	CreateSigningKeyChallenge(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// DeleteSigningKey Remove a signing key
 	//
@@ -17811,6 +17885,30 @@ type ClientInterface interface {
 	//
 	// Corresponds with DELETE /user/signing-keys/{key_id} (the `DeleteSigningKey` operationId).
 	DeleteSigningKey(ctx context.Context, keyId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ConfirmSigningKeyWithBody Confirm a signing key is yours
+	//
+	// Proves a key added before Hagane asked for proof is yours, by its
+	// signature over a challenge from createSigningKeyChallenge. The commits
+	// it signs then verify again. A key that is confirmed already is
+	// refused (409 already_confirmed).
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /user/signing-keys/{key_id}/confirm (the `ConfirmSigningKey` operationId).
+	ConfirmSigningKeyWithBody(ctx context.Context, keyId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ConfirmSigningKey Confirm a signing key is yours
+	//
+	// Proves a key added before Hagane asked for proof is yours, by its
+	// signature over a challenge from createSigningKeyChallenge. The commits
+	// it signs then verify again. A key that is confirmed already is
+	// refused (409 already_confirmed).
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /user/signing-keys/{key_id}/confirm (the `ConfirmSigningKey` operationId).
+	ConfirmSigningKey(ctx context.Context, keyId openapi_types.UUID, body ConfirmSigningKeyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListSSHKeys List your SSH keys
 	//
@@ -28134,8 +28232,13 @@ func (c *Client) ListSigningKeys(ctx context.Context, reqEditors ...RequestEdito
 // user.signingkey with gpg.format=ssh) or an armored OpenPGP public key.
 // A commit then shows as verified when its signature checks out with
 // the key and its committer email is one of yours (from your identity
-// provider). Only users have signing keys. A key someone in your
-// enterprise has already added is refused (409 key_taken).
+// provider). Only users have signing keys.
+//
+// The key must sign a challenge from createSigningKeyChallenge, to show
+// it is yours; a signature that doesn't check out is refused (400). A
+// key someone in your enterprise has already added and confirmed is
+// refused (409 key_taken); one added before Hagane asked for proof,
+// and never confirmed, is theirs no longer: it becomes yours.
 //
 // Takes any type of body and a specified content type.
 //
@@ -28158,14 +28261,38 @@ func (c *Client) AddSigningKeyWithBody(ctx context.Context, contentType string, 
 // user.signingkey with gpg.format=ssh) or an armored OpenPGP public key.
 // A commit then shows as verified when its signature checks out with
 // the key and its committer email is one of yours (from your identity
-// provider). Only users have signing keys. A key someone in your
-// enterprise has already added is refused (409 key_taken).
+// provider). Only users have signing keys.
+//
+// The key must sign a challenge from createSigningKeyChallenge, to show
+// it is yours; a signature that doesn't check out is refused (400). A
+// key someone in your enterprise has already added and confirmed is
+// refused (409 key_taken); one added before Hagane asked for proof,
+// and never confirmed, is theirs no longer: it becomes yours.
 //
 // Takes a body of the `application/json` content type.
 //
 // Corresponds with POST /user/signing-keys (the `AddSigningKey` operationId).
 func (c *Client) AddSigningKey(ctx context.Context, body AddSigningKeyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewAddSigningKeyRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateSigningKeyChallenge Get a challenge to sign with a signing key
+//
+// A token to sign with the key you add (addSigningKey) or confirm
+// (confirmSigningKey), which proves the key is yours. It is yours alone,
+// works once, and expires after ten minutes.
+//
+// Corresponds with POST /user/signing-keys/challenge (the `CreateSigningKeyChallenge` operationId).
+func (c *Client) CreateSigningKeyChallenge(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateSigningKeyChallengeRequest(c.Server)
 	if err != nil {
 		return nil, err
 	}
@@ -28183,6 +28310,50 @@ func (c *Client) AddSigningKey(ctx context.Context, body AddSigningKeyJSONReques
 // Corresponds with DELETE /user/signing-keys/{key_id} (the `DeleteSigningKey` operationId).
 func (c *Client) DeleteSigningKey(ctx context.Context, keyId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewDeleteSigningKeyRequest(c.Server, keyId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ConfirmSigningKeyWithBody Confirm a signing key is yours
+//
+// Proves a key added before Hagane asked for proof is yours, by its
+// signature over a challenge from createSigningKeyChallenge. The commits
+// it signs then verify again. A key that is confirmed already is
+// refused (409 already_confirmed).
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /user/signing-keys/{key_id}/confirm (the `ConfirmSigningKey` operationId).
+func (c *Client) ConfirmSigningKeyWithBody(ctx context.Context, keyId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewConfirmSigningKeyRequestWithBody(c.Server, keyId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ConfirmSigningKey Confirm a signing key is yours
+//
+// Proves a key added before Hagane asked for proof is yours, by its
+// signature over a challenge from createSigningKeyChallenge. The commits
+// it signs then verify again. A key that is confirmed already is
+// refused (409 already_confirmed).
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /user/signing-keys/{key_id}/confirm (the `ConfirmSigningKey` operationId).
+func (c *Client) ConfirmSigningKey(ctx context.Context, keyId openapi_types.UUID, body ConfirmSigningKeyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewConfirmSigningKeyRequest(c.Server, keyId, body)
 	if err != nil {
 		return nil, err
 	}
@@ -54514,6 +54685,33 @@ func NewAddSigningKeyRequestWithBody(server string, contentType string, body io.
 	return req, nil
 }
 
+// NewCreateSigningKeyChallengeRequest constructs an http.Request for the CreateSigningKeyChallenge method
+func NewCreateSigningKeyChallengeRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/user/signing-keys/challenge"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewDeleteSigningKeyRequest constructs an http.Request for the DeleteSigningKey method
 func NewDeleteSigningKeyRequest(server string, keyId openapi_types.UUID) (*http.Request, error) {
 	var err error
@@ -54544,6 +54742,53 @@ func NewDeleteSigningKeyRequest(server string, keyId openapi_types.UUID) (*http.
 	if err != nil {
 		return nil, err
 	}
+
+	return req, nil
+}
+
+// NewConfirmSigningKeyRequest calls the generic ConfirmSigningKey builder with application/json body
+func NewConfirmSigningKeyRequest(server string, keyId openapi_types.UUID, body ConfirmSigningKeyJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewConfirmSigningKeyRequestWithBody(server, keyId, "application/json", bodyReader)
+}
+
+// NewConfirmSigningKeyRequestWithBody constructs an http.Request for the ConfirmSigningKey method, with any body, and a specified content type
+func NewConfirmSigningKeyRequestWithBody(server string, keyId openapi_types.UUID, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "key_id", keyId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/user/signing-keys/" + pathParam0 + "/confirm"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -60430,8 +60675,13 @@ type ClientWithResponsesInterface interface {
 	// user.signingkey with gpg.format=ssh) or an armored OpenPGP public key.
 	// A commit then shows as verified when its signature checks out with
 	// the key and its committer email is one of yours (from your identity
-	// provider). Only users have signing keys. A key someone in your
-	// enterprise has already added is refused (409 key_taken).
+	// provider). Only users have signing keys.
+	//
+	// The key must sign a challenge from createSigningKeyChallenge, to show
+	// it is yours; a signature that doesn't check out is refused (400). A
+	// key someone in your enterprise has already added and confirmed is
+	// refused (409 key_taken); one added before Hagane asked for proof,
+	// and never confirmed, is theirs no longer: it becomes yours.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -60444,13 +60694,29 @@ type ClientWithResponsesInterface interface {
 	// user.signingkey with gpg.format=ssh) or an armored OpenPGP public key.
 	// A commit then shows as verified when its signature checks out with
 	// the key and its committer email is one of yours (from your identity
-	// provider). Only users have signing keys. A key someone in your
-	// enterprise has already added is refused (409 key_taken).
+	// provider). Only users have signing keys.
+	//
+	// The key must sign a challenge from createSigningKeyChallenge, to show
+	// it is yours; a signature that doesn't check out is refused (400). A
+	// key someone in your enterprise has already added and confirmed is
+	// refused (409 key_taken); one added before Hagane asked for proof,
+	// and never confirmed, is theirs no longer: it becomes yours.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /user/signing-keys (the `AddSigningKey` operationId).
 	AddSigningKeyWithResponse(ctx context.Context, body AddSigningKeyJSONRequestBody, reqEditors ...RequestEditorFn) (*AddSigningKeyResponse, error)
+
+	// CreateSigningKeyChallengeWithResponse Get a challenge to sign with a signing key
+	//
+	// A token to sign with the key you add (addSigningKey) or confirm
+	// (confirmSigningKey), which proves the key is yours. It is yours alone,
+	// works once, and expires after ten minutes.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /user/signing-keys/challenge (the `CreateSigningKeyChallenge` operationId).
+	CreateSigningKeyChallengeWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*CreateSigningKeyChallengeResponse, error)
 
 	// DeleteSigningKeyWithResponse Remove a signing key
 	//
@@ -60460,6 +60726,30 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with DELETE /user/signing-keys/{key_id} (the `DeleteSigningKey` operationId).
 	DeleteSigningKeyWithResponse(ctx context.Context, keyId openapi_types.UUID, reqEditors ...RequestEditorFn) (*DeleteSigningKeyResponse, error)
+
+	// ConfirmSigningKeyWithBodyWithResponse Confirm a signing key is yours
+	//
+	// Proves a key added before Hagane asked for proof is yours, by its
+	// signature over a challenge from createSigningKeyChallenge. The commits
+	// it signs then verify again. A key that is confirmed already is
+	// refused (409 already_confirmed).
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /user/signing-keys/{key_id}/confirm (the `ConfirmSigningKey` operationId).
+	ConfirmSigningKeyWithBodyWithResponse(ctx context.Context, keyId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ConfirmSigningKeyResponse, error)
+
+	// ConfirmSigningKeyWithResponse Confirm a signing key is yours
+	//
+	// Proves a key added before Hagane asked for proof is yours, by its
+	// signature over a challenge from createSigningKeyChallenge. The commits
+	// it signs then verify again. A key that is confirmed already is
+	// refused (409 already_confirmed).
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /user/signing-keys/{key_id}/confirm (the `ConfirmSigningKey` operationId).
+	ConfirmSigningKeyWithResponse(ctx context.Context, keyId openapi_types.UUID, body ConfirmSigningKeyJSONRequestBody, reqEditors ...RequestEditorFn) (*ConfirmSigningKeyResponse, error)
 
 	// ListSSHKeysWithResponse List your SSH keys
 	//
@@ -86135,6 +86425,54 @@ func (r AddSigningKeyResponse) ContentType() string {
 	return ""
 }
 
+type CreateSigningKeyChallengeResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *SigningKeyChallenge
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateSigningKeyChallengeResponse) GetJSON201() *SigningKeyChallenge {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CreateSigningKeyChallengeResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateSigningKeyChallengeResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateSigningKeyChallengeResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateSigningKeyChallengeResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateSigningKeyChallengeResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type DeleteSigningKeyResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -86177,6 +86515,75 @@ func (r DeleteSigningKeyResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r DeleteSigningKeyResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ConfirmSigningKeyResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SigningKey
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ConfirmSigningKeyResponse) GetJSON200() *SigningKey {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ConfirmSigningKeyResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ConfirmSigningKeyResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r ConfirmSigningKeyResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ConfirmSigningKeyResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ConfirmSigningKeyResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ConfirmSigningKeyResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ConfirmSigningKeyResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ConfirmSigningKeyResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -95358,8 +95765,13 @@ func (c *ClientWithResponses) ListSigningKeysWithResponse(ctx context.Context, r
 // user.signingkey with gpg.format=ssh) or an armored OpenPGP public key.
 // A commit then shows as verified when its signature checks out with
 // the key and its committer email is one of yours (from your identity
-// provider). Only users have signing keys. A key someone in your
-// enterprise has already added is refused (409 key_taken).
+// provider). Only users have signing keys.
+//
+// The key must sign a challenge from createSigningKeyChallenge, to show
+// it is yours; a signature that doesn't check out is refused (400). A
+// key someone in your enterprise has already added and confirmed is
+// refused (409 key_taken); one added before Hagane asked for proof,
+// and never confirmed, is theirs no longer: it becomes yours.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -95378,8 +95790,13 @@ func (c *ClientWithResponses) AddSigningKeyWithBodyWithResponse(ctx context.Cont
 // user.signingkey with gpg.format=ssh) or an armored OpenPGP public key.
 // A commit then shows as verified when its signature checks out with
 // the key and its committer email is one of yours (from your identity
-// provider). Only users have signing keys. A key someone in your
-// enterprise has already added is refused (409 key_taken).
+// provider). Only users have signing keys.
+//
+// The key must sign a challenge from createSigningKeyChallenge, to show
+// it is yours; a signature that doesn't check out is refused (400). A
+// key someone in your enterprise has already added and confirmed is
+// refused (409 key_taken); one added before Hagane asked for proof,
+// and never confirmed, is theirs no longer: it becomes yours.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -95390,6 +95807,23 @@ func (c *ClientWithResponses) AddSigningKeyWithResponse(ctx context.Context, bod
 		return nil, err
 	}
 	return ParseAddSigningKeyResponse(rsp)
+}
+
+// CreateSigningKeyChallengeWithResponse Get a challenge to sign with a signing key
+//
+// A token to sign with the key you add (addSigningKey) or confirm
+// (confirmSigningKey), which proves the key is yours. It is yours alone,
+// works once, and expires after ten minutes.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /user/signing-keys/challenge (the `CreateSigningKeyChallenge` operationId).
+func (c *ClientWithResponses) CreateSigningKeyChallengeWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*CreateSigningKeyChallengeResponse, error) {
+	rsp, err := c.CreateSigningKeyChallenge(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateSigningKeyChallengeResponse(rsp)
 }
 
 // DeleteSigningKeyWithResponse Remove a signing key
@@ -95405,6 +95839,42 @@ func (c *ClientWithResponses) DeleteSigningKeyWithResponse(ctx context.Context, 
 		return nil, err
 	}
 	return ParseDeleteSigningKeyResponse(rsp)
+}
+
+// ConfirmSigningKeyWithBodyWithResponse Confirm a signing key is yours
+//
+// Proves a key added before Hagane asked for proof is yours, by its
+// signature over a challenge from createSigningKeyChallenge. The commits
+// it signs then verify again. A key that is confirmed already is
+// refused (409 already_confirmed).
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /user/signing-keys/{key_id}/confirm (the `ConfirmSigningKey` operationId).
+func (c *ClientWithResponses) ConfirmSigningKeyWithBodyWithResponse(ctx context.Context, keyId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ConfirmSigningKeyResponse, error) {
+	rsp, err := c.ConfirmSigningKeyWithBody(ctx, keyId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseConfirmSigningKeyResponse(rsp)
+}
+
+// ConfirmSigningKeyWithResponse Confirm a signing key is yours
+//
+// Proves a key added before Hagane asked for proof is yours, by its
+// signature over a challenge from createSigningKeyChallenge. The commits
+// it signs then verify again. A key that is confirmed already is
+// refused (409 already_confirmed).
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /user/signing-keys/{key_id}/confirm (the `ConfirmSigningKey` operationId).
+func (c *ClientWithResponses) ConfirmSigningKeyWithResponse(ctx context.Context, keyId openapi_types.UUID, body ConfirmSigningKeyJSONRequestBody, reqEditors ...RequestEditorFn) (*ConfirmSigningKeyResponse, error) {
+	rsp, err := c.ConfirmSigningKey(ctx, keyId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseConfirmSigningKeyResponse(rsp)
 }
 
 // ListSSHKeysWithResponse List your SSH keys
@@ -115983,6 +116453,39 @@ func ParseAddSigningKeyResponse(rsp *http.Response) (*AddSigningKeyResponse, err
 	return response, nil
 }
 
+// ParseCreateSigningKeyChallengeResponse parses an HTTP response from a CreateSigningKeyChallengeWithResponse call
+func ParseCreateSigningKeyChallengeResponse(rsp *http.Response) (*CreateSigningKeyChallengeResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateSigningKeyChallengeResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest SigningKeyChallenge
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseDeleteSigningKeyResponse parses an HTTP response from a DeleteSigningKeyWithResponse call
 func ParseDeleteSigningKeyResponse(rsp *http.Response) (*DeleteSigningKeyResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -116006,6 +116509,60 @@ func ParseDeleteSigningKeyResponse(rsp *http.Response) (*DeleteSigningKeyRespons
 			return nil, err
 		}
 		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseConfirmSigningKeyResponse parses an HTTP response from a ConfirmSigningKeyWithResponse call
+func ParseConfirmSigningKeyResponse(rsp *http.Response) (*ConfirmSigningKeyResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ConfirmSigningKeyResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SigningKey
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest ErrorResponse

@@ -38,12 +38,14 @@ CommitVerification:
     verified: {type: boolean}
     reason:
       type: string
-      enum: [valid, unsigned, unknown_key, bad_signature, expired_key, revoked_key, unverified_email, unsupported, malformed]
-      x-enum-varnames: [VerifyValid, VerifyUnsigned, VerifyUnknownKey, VerifyBadSignature, VerifyExpiredKey, VerifyRevokedKey, VerifyUnverifiedEmail, VerifyUnsupported, VerifyMalformed]
+      enum: [valid, unsigned, unknown_key, unconfirmed_key, bad_signature, expired_key, revoked_key, unverified_email, unsupported, malformed]
+      x-enum-varnames: [VerifyValid, VerifyUnsigned, VerifyUnknownKey, VerifyUnconfirmedKey, VerifyBadSignature, VerifyExpiredKey, VerifyRevokedKey, VerifyUnverifiedEmail, VerifyUnsupported, VerifyMalformed]
       description: |
         valid: signed with a key of the signer, whose emails include the
         committer's (or by Hagane itself, for what it wrote). unknown_key:
-        no one in the enterprise has added the key. expired_key and
+        no one in the enterprise has added the key. unconfirmed_key: the
+        signature checks out with a key its owner added before Hagane
+        asked for proof, and hasn't confirmed since. expired_key and
         revoked_key: the signature checks out, but its OpenPGP key has
         since expired or been revoked (a key is checked as of now, not as
         of the commit). unverified_email: the key's owner doesn't have the

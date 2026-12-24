@@ -41,7 +41,7 @@ func commitKeys(ctx context.Context, repo uuid.UUID) func(ids []string) ([]signi
 		out := make([]signing.Owned, len(rows))
 		for i, r := range rows {
 			out[i] = signing.Owned{Key: signing.Key{Kind: r.Kind, Fingerprint: r.Fingerprint, KeyIDs: ids, Public: r.PublicKey},
-				Login: r.Login, Emails: r.Emails}
+				Login: r.Login, Emails: r.Emails, Confirmed: r.Confirmed}
 		}
 		return out, nil
 	}

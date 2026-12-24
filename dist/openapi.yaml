@@ -8762,8 +8762,13 @@ paths:
         user.signingkey with gpg.format=ssh) or an armored OpenPGP public key.
         A commit then shows as verified when its signature checks out with
         the key and its committer email is one of yours (from your identity
-        provider). Only users have signing keys. A key someone in your
-        enterprise has already added is refused (409 key_taken).
+        provider). Only users have signing keys.
+
+        The key must sign a challenge from createSigningKeyChallenge, to show
+        it is yours; a signature that doesn't check out is refused (400). A
+        key someone in your enterprise has already added and confirmed is
+        refused (409 key_taken); one added before Hagane asked for proof,
+        and never confirmed, is theirs no longer: it becomes yours.
       tags:
         - users
       x-permission: user.keys.write
@@ -8814,6 +8819,74 @@ paths:
           description: Removed.
         '404':
           $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /user/signing-keys/challenge:
+    post:
+      operationId: createSigningKeyChallenge
+      summary: Get a challenge to sign with a signing key
+      description: |
+        A token to sign with the key you add (addSigningKey) or confirm
+        (confirmSigningKey), which proves the key is yours. It is yours alone,
+        works once, and expires after ten minutes.
+      tags:
+        - users
+      x-permission: user.keys.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: user.key.challenged
+      responses:
+        '201':
+          description: The challenge.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SigningKeyChallenge'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /user/signing-keys/{key_id}/confirm:
+    parameters:
+      - name: key_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: confirmSigningKey
+      summary: Confirm a signing key is yours
+      description: |
+        Proves a key added before Hagane asked for proof is yours, by its
+        signature over a challenge from createSigningKeyChallenge. The commits
+        it signs then verify again. A key that is confirmed already is
+        refused (409 already_confirmed).
+      tags:
+        - users
+      x-permission: user.keys.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: user.key.confirmed
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConfirmSigningKey'
+      responses:
+        '200':
+          description: The key, confirmed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SigningKey'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
   /user/ssh-keys:
@@ -20439,6 +20512,15 @@ components:
           type: string
           format: date-time
           description: When it was added.
+        confirmed_at:
+          type: string
+          format: date-time
+          description: |
+            When you proved the key is yours, by signing a challenge with it.
+            Absent for a key added before Hagane asked for proof: until you
+            confirm it (confirmSigningKey), the commits it signs show as
+            Unverified (unconfirmed_key), and pushes that must be signed are
+            refused.
     SigningSubkey:
       type: object
       required:
@@ -20490,6 +20572,8 @@ components:
       type: object
       required:
         - key
+        - challenge
+        - signature
       properties:
         title:
           type: string
@@ -20499,6 +20583,32 @@ components:
           type: string
           maxLength: 65536
           description: An SSH public key or an armored OpenPGP public key.
+        challenge:
+          $ref: '#/components/schemas/SigningKeyChallengeToken'
+        signature:
+          $ref: '#/components/schemas/SigningKeyProof'
+    ConfirmSigningKey:
+      type: object
+      required:
+        - challenge
+        - signature
+      properties:
+        challenge:
+          $ref: '#/components/schemas/SigningKeyChallengeToken'
+        signature:
+          $ref: '#/components/schemas/SigningKeyProof'
+    SigningKeyChallenge:
+      type: object
+      required:
+        - token
+        - expires_at
+      properties:
+        token:
+          type: string
+          description: What to sign. Each is yours alone, works once, and expires after ten minutes.
+        expires_at:
+          type: string
+          format: date-time
     SSHKey:
       type: object
       required:
@@ -20762,6 +20872,7 @@ components:
             - valid
             - unsigned
             - unknown_key
+            - unconfirmed_key
             - bad_signature
             - expired_key
             - revoked_key
@@ -20772,6 +20883,7 @@ components:
             - VerifyValid
             - VerifyUnsigned
             - VerifyUnknownKey
+            - VerifyUnconfirmedKey
             - VerifyBadSignature
             - VerifyExpiredKey
             - VerifyRevokedKey
@@ -20781,7 +20893,9 @@ components:
           description: |
             valid: signed with a key of the signer, whose emails include the
             committer's (or by Hagane itself, for what it wrote). unknown_key:
-            no one in the enterprise has added the key. expired_key and
+            no one in the enterprise has added the key. unconfirmed_key: the
+            signature checks out with a key its owner added before Hagane
+            asked for proof, and hasn't confirmed since. expired_key and
             revoked_key: the signature checks out, but its OpenPGP key has
             since expired or been revoked (a key is checked as of now, not as
             of the commit). unverified_email: the key's owner doesn't have the
@@ -26960,3 +27074,15 @@ components:
           type: string
         name:
           type: string
+    SigningKeyChallengeToken:
+      type: string
+      maxLength: 128
+      description: A challenge's token, from createSigningKeyChallenge.
+    SigningKeyProof:
+      type: string
+      maxLength: 16384
+      description: |
+        The key's detached, armored signature over the challenge's token (with
+        or without a trailing newline). For an SSH key, in the namespace
+        "hagane": `printf %s TOKEN | ssh-keygen -Y sign -n hagane -f KEY`. For
+        an OpenPGP key: `printf %s TOKEN | gpg --armor --detach-sign --local-user KEYID`.

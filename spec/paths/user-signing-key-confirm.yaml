@@ -1,0 +1,33 @@
+parameters:
+  - name: key_id
+    in: path
+    required: true
+    schema: {type: string, format: uuid}
+post:
+  operationId: confirmSigningKey
+  summary: Confirm a signing key is yours
+  description: |
+    Proves a key added before Hagane asked for proof is yours, by its
+    signature over a challenge from createSigningKeyChallenge. The commits
+    it signs then verify again. A key that is confirmed already is
+    refused (409 already_confirmed).
+  tags: [users]
+  x-permission: user.keys.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: user.key.confirmed}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/ConfirmSigningKey'}
+  responses:
+    '200':
+      description: The key, confirmed.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/SigningKey'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

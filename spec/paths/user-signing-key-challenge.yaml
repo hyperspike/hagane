@@ -1,0 +1,19 @@
+post:
+  operationId: createSigningKeyChallenge
+  summary: Get a challenge to sign with a signing key
+  description: |
+    A token to sign with the key you add (addSigningKey) or confirm
+    (confirmSigningKey), which proves the key is yours. It is yours alone,
+    works once, and expires after ten minutes.
+  tags: [users]
+  x-permission: user.keys.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: user.key.challenged}
+  responses:
+    '201':
+      description: The challenge.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/SigningKeyChallenge'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
