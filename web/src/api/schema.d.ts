@@ -17628,6 +17628,7 @@ export interface operations {
                     "application/json": components["schemas"]["SightingList"];
                 };
             };
+            401: components["responses"]["ErrorResponse"];
             503: components["responses"]["ErrorResponse"];
             default: components["responses"]["ErrorResponse"];
         };

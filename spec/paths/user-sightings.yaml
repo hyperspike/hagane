@@ -17,5 +17,6 @@ get:
       content:
         application/json:
           schema: {$ref: '../openapi.yaml#/components/schemas/SightingList'}
+    '401': {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
     '503': {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
     default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

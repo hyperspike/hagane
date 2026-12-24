@@ -2626,6 +2626,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/SightingList'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
         '503':
           $ref: '#/components/responses/ErrorResponse'
         default:
