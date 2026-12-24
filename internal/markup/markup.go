@@ -63,7 +63,7 @@ func IsMarkdown(p string) bool {
 // Render turns Markdown into sanitized HTML.
 func Render(src []byte, b Base) (string, error) {
 	md := goldmark.New(
-		goldmark.WithExtensions(extension.GFM),
+		goldmark.WithExtensions(extension.GFM, &math{}),
 		goldmark.WithParserOptions(parser.WithAutoHeadingID(),
 			parser.WithASTTransformers(util.Prioritized(rewriter{b}, 100), util.Prioritized(linker(b.Links), 200))),
 	)
@@ -83,6 +83,11 @@ var policy = func() *bluemonday.Policy {
 	p.AllowAttrs("checked", "disabled").OnElements("input")
 	// An issue's title, on a link to it: any text, which is escaped.
 	p.AllowAttrs("title").OnElements("a")
+	// Maths (math.go): MathML's presentation elements, and their layout
+	// attributes with plain values. No href, and no style.
+	p.AllowNoAttrs().OnElements(mathElements...)
+	p.AllowAttrs(mathAttrs...).Matching(mathValue).OnElements(mathElements...)
+	p.AllowAttrs("encoding").Matching(regexp.MustCompile(`^application/x-tex$`)).OnElements("annotation")
 	p.AllowURLSchemes("http", "https", "mailto")
 	p.RequireNoFollowOnLinks(true)
 	p.AddTargetBlankToFullyQualifiedLinks(true)
