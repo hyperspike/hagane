@@ -84,6 +84,12 @@ tags:
       git rule evaluation, in the same transaction as what it records. Each
       enterprise's records form a hash chain, so a change after the fact
       shows.
+  - name: signals
+    description: |
+      Security signals: what was attempted or read, as opposed to what
+      changed. Clones and fetches, refusals, and downloads, kept in a
+      database of their own for the enterprise's signal retention. An hour
+      of them is anchored in the audit chain once it has passed.
   - name: compliance
     description: |
       Retention and legal hold. A deleted repo or branch stays restorable
@@ -207,6 +213,12 @@ paths:
     $ref: paths/org-audit-log.yaml
   /orgs/{org}/audit-log/export:
     $ref: paths/org-audit-export.yaml
+  /orgs/{org}/signals:
+    $ref: paths/org-signals.yaml
+  /enterprises/{enterprise}/signals:
+    $ref: paths/enterprise-signals.yaml
+  /enterprises/{enterprise}/signals/verify:
+    $ref: paths/enterprise-signals-verify.yaml
   /enterprises/{enterprise}/trust-domains:
     $ref: paths/enterprise-trust-domains.yaml
   /enterprises/{enterprise}/trust-domains/{trust_domain}:
@@ -2104,6 +2116,14 @@ components:
       $ref: components/rulesets.yaml#/AppliedRule
     RefRules:
       $ref: components/rulesets.yaml#/RefRules
+    Signal:
+      $ref: components/signals.yaml#/Signal
+    SignalPage:
+      $ref: components/signals.yaml#/SignalPage
+    SignalHour:
+      $ref: components/signals.yaml#/SignalHour
+    SignalVerification:
+      $ref: components/signals.yaml#/SignalVerification
     AuditEvent:
       $ref: components/audit.yaml#/AuditEvent
     AuditEventPage:

@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/hyperspike/hagane/internal/api"
+	"github.com/hyperspike/hagane/internal/signals"
 )
 
 // ArchiveFormat is a kind of source archive.
@@ -68,6 +69,7 @@ func (s *Server) GetArchive(ctx context.Context, req api.GetArchiveRequestObject
 	if err != nil {
 		return nil, gitError(err)
 	}
+	s.signal(ctx, nil, signals.ArchiveDownload, r, map[string]any{"kind": "source", "ref": ref, "commit": commit, "format": string(format)})
 	return archiveBody{ctx: ctx, body: body, etag: etag, name: name + "." + string(format)}, nil
 }
 

@@ -21,6 +21,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/hyperspike/hagane/internal/api"
+	"github.com/hyperspike/hagane/internal/signals"
 	"github.com/hyperspike/hagane/internal/store"
 	"github.com/hyperspike/hagane/internal/store/db"
 )
@@ -459,6 +460,19 @@ func (s *Server) lfsBatch(w http.ResponseWriter, r *http.Request, c lfsCaller, o
 				out[i].Actions = map[string]lfsAction{"upload": s.lfsAction(c, href+o.OID,
 					map[string]string{"Content-Type": "application/octet-stream"})}
 			}
+		}
+		if perm == lfsRead {
+			var n, bytes int64
+			for _, o := range out {
+				if o.Error == nil {
+					n, bytes = n+1, bytes+o.Size
+				}
+			}
+			detail := map[string]any{"objects": n, "bytes": bytes, "direct": direct.downloads}
+			if c.deploy {
+				detail["deploy_key"] = c.key
+			}
+			s.signal(ctx, r, signals.LFSDownload, repo, detail)
 		}
 		return direct.start(ctx, repo)
 	})

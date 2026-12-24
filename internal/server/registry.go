@@ -26,6 +26,7 @@ import (
 
 	"github.com/hyperspike/hagane/internal/issuer"
 	"github.com/hyperspike/hagane/internal/metrics"
+	"github.com/hyperspike/hagane/internal/signals"
 	"github.com/hyperspike/hagane/internal/store"
 	"github.com/hyperspike/hagane/internal/store/db"
 )
@@ -482,13 +483,8 @@ func (q *registryRequest) getManifest() error {
 		}
 		if q.r.Method == http.MethodGet {
 			// Too many for the audit log, whose records are chained one by
-			// one: a log line, as for requests to git.
-			who, cred := "", ""
-			if p := principalFrom(ctx); p != nil {
-				who, cred = p.ID, credentialFrom(ctx).ID
-			}
-			slog.InfoContext(ctx, "package.pulled", "repo", repo.ID, "image", q.n.image, "digest", digest, "principal", who, "credential", cred,
-				"ip", sourceIP(q.r))
+			// one: a security signal (security-signals.md §2.1).
+			q.s.signal(ctx, q.r, signals.RegistryPull, repo, map[string]any{"image": q.n.image, "ref": q.ref, "digest": digest})
 		}
 		return nil
 	})

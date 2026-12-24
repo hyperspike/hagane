@@ -249,6 +249,7 @@ var Operations = map[string]Operation{
 	"listEnterpriseBots":               {ID: "listEnterpriseBots", Method: "GET", Path: "/enterprises/{enterprise}/bots", Permission: "enterprise.bots.read", Resource: "enterprise", Surface: "both", AuditEvent: "", Agent: "allow", Scopes: []string{"enterprise:admin", "enterprise:bots", "enterprise:read"}},
 	"listEnterpriseIdentityProviders":  {ID: "listEnterpriseIdentityProviders", Method: "GET", Path: "/enterprises/{enterprise}/identity-providers", Permission: "enterprise.idps.read", Resource: "enterprise", Surface: "both", AuditEvent: "", Agent: "deny", Scopes: []string{"enterprise:admin", "enterprise:read", "enterprise:sso"}},
 	"listEnterpriseRulesets":           {ID: "listEnterpriseRulesets", Method: "GET", Path: "/enterprises/{enterprise}/rulesets", Permission: "enterprise.rulesets.read", Resource: "enterprise", Surface: "both", AuditEvent: "", Agent: "allow", Scopes: []string{"enterprise:admin", "enterprise:read"}},
+	"listEnterpriseSignals":            {ID: "listEnterpriseSignals", Method: "GET", Path: "/enterprises/{enterprise}/signals", Permission: "enterprise.audit.read", Resource: "enterprise", Surface: "both", AuditEvent: "", Agent: "deny", Scopes: []string{"audit:admin", "audit:read"}},
 	"listForks":                        {ID: "listForks", Method: "GET", Path: "/repos/{owner}/{repo}/forks", Permission: "repo.metadata.read", Resource: "repo", Surface: "both", AuditEvent: "", Agent: "allow", Scopes: []string{"actions:read", "actions:write", "issues:confidential", "issues:read", "issues:write", "packages:delete", "packages:read", "packages:write", "pulls:read", "pulls:write", "repo:admin", "repo:findings", "repo:read", "repo:status", "repo:write"}},
 	"listGraphAdvisories":              {ID: "listGraphAdvisories", Method: "GET", Path: "/repos/{owner}/{repo}/graph/advisories", Permission: "repo.findings.read", Resource: "repo", Surface: "both", AuditEvent: "graph.dependency.requested", Agent: "allow", Scopes: []string{"repo:findings"}},
 	"listGraphBranches":                {ID: "listGraphBranches", Method: "GET", Path: "/repos/{owner}/{repo}/graph/branches", Permission: "repo.contents.read", Resource: "repo", Surface: "both", AuditEvent: "", Agent: "allow", Scopes: []string{"repo:admin", "repo:findings", "repo:read", "repo:status", "repo:write"}},
@@ -284,6 +285,7 @@ var Operations = map[string]Operation{
 	"listOrgRulesets":                  {ID: "listOrgRulesets", Method: "GET", Path: "/orgs/{org}/rulesets", Permission: "org.rulesets.read", Resource: "org", Surface: "both", AuditEvent: "", Agent: "allow", Scopes: []string{"org:rulesets"}},
 	"listOrgRunners":                   {ID: "listOrgRunners", Method: "GET", Path: "/orgs/{org}/actions/runners", Permission: "org.runners.write", Resource: "org", Surface: "both", AuditEvent: "", Agent: "deny", Scopes: []string{"org:runners"}},
 	"listOrgSecrets":                   {ID: "listOrgSecrets", Method: "GET", Path: "/orgs/{org}/actions/secrets", Permission: "org.secrets.write", Resource: "org", Surface: "both", AuditEvent: "", Agent: "deny", Scopes: []string{"org:secrets"}},
+	"listOrgSignals":                   {ID: "listOrgSignals", Method: "GET", Path: "/orgs/{org}/signals", Permission: "org.audit.read", Resource: "org", Surface: "both", AuditEvent: "", Agent: "deny", Scopes: []string{"audit:admin", "audit:read"}},
 	"listOrgTransfers":                 {ID: "listOrgTransfers", Method: "GET", Path: "/orgs/{org}/transfers", Permission: "org.transfers.respond", Resource: "org", Surface: "both", AuditEvent: "", Agent: "allow", Scopes: []string{"org:repos"}},
 	"listOrgVariables":                 {ID: "listOrgVariables", Method: "GET", Path: "/orgs/{org}/actions/variables", Permission: "org.secrets.write", Resource: "org", Surface: "both", AuditEvent: "", Agent: "deny", Scopes: []string{"org:secrets"}},
 	"listOrgWebhookDeliveries":         {ID: "listOrgWebhookDeliveries", Method: "GET", Path: "/orgs/{org}/hooks/{hook_id}/deliveries", Permission: "org.webhooks.read", Resource: "org", Surface: "both", AuditEvent: "", Agent: "allow", Scopes: []string{"org:webhooks"}},
@@ -455,6 +457,7 @@ var Operations = map[string]Operation{
 	"updateTrustDomain":                {ID: "updateTrustDomain", Method: "PATCH", Path: "/enterprises/{enterprise}/trust-domains/{trust_domain}", Permission: "enterprise.spiffe.write", Resource: "enterprise", Surface: "both", AuditEvent: "spiffe.domain.updated", Agent: "deny", Scopes: []string{"enterprise:admin"}},
 	"uploadGraphFindings":              {ID: "uploadGraphFindings", Method: "POST", Path: "/repos/{owner}/{repo}/graph/findings", Permission: "repo.findings.write", Resource: "repo", Surface: "both", AuditEvent: "graph.findings.uploaded", Agent: "deny", Scopes: []string{"repo:findings"}},
 	"verifyEnterpriseAuditLog":         {ID: "verifyEnterpriseAuditLog", Method: "GET", Path: "/enterprises/{enterprise}/audit-log/verify", Permission: "enterprise.audit.read", Resource: "enterprise", Surface: "both", AuditEvent: "", Agent: "deny", Scopes: []string{"audit:admin", "audit:read"}},
+	"verifyEnterpriseSignals":          {ID: "verifyEnterpriseSignals", Method: "GET", Path: "/enterprises/{enterprise}/signals/verify", Permission: "enterprise.audit.read", Resource: "enterprise", Surface: "both", AuditEvent: "", Agent: "deny", Scopes: []string{"audit:admin", "audit:read"}},
 }
 
 // ByHandler maps the name oapi-codegen passes to strict middleware (the
@@ -692,6 +695,7 @@ var ByHandler = map[string]Operation{
 	"ListEnterpriseBots":               Operations["listEnterpriseBots"],
 	"ListEnterpriseIdentityProviders":  Operations["listEnterpriseIdentityProviders"],
 	"ListEnterpriseRulesets":           Operations["listEnterpriseRulesets"],
+	"ListEnterpriseSignals":            Operations["listEnterpriseSignals"],
 	"ListForks":                        Operations["listForks"],
 	"ListGraphAdvisories":              Operations["listGraphAdvisories"],
 	"ListGraphBranches":                Operations["listGraphBranches"],
@@ -727,6 +731,7 @@ var ByHandler = map[string]Operation{
 	"ListOrgRulesets":                  Operations["listOrgRulesets"],
 	"ListOrgRunners":                   Operations["listOrgRunners"],
 	"ListOrgSecrets":                   Operations["listOrgSecrets"],
+	"ListOrgSignals":                   Operations["listOrgSignals"],
 	"ListOrgTransfers":                 Operations["listOrgTransfers"],
 	"ListOrgVariables":                 Operations["listOrgVariables"],
 	"ListOrgWebhookDeliveries":         Operations["listOrgWebhookDeliveries"],
@@ -898,6 +903,7 @@ var ByHandler = map[string]Operation{
 	"UpdateTrustDomain":                Operations["updateTrustDomain"],
 	"UploadGraphFindings":              Operations["uploadGraphFindings"],
 	"VerifyEnterpriseAuditLog":         Operations["verifyEnterpriseAuditLog"],
+	"VerifyEnterpriseSignals":          Operations["verifyEnterpriseSignals"],
 }
 
 // Permissions in the catalogue, with the resource kind each applies to.

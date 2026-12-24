@@ -12,6 +12,35 @@ import (
 	"github.com/google/uuid"
 )
 
+const signalOrgs = `-- name: SignalOrgs :many
+SELECT o.id, o.login FROM orgs o WHERE o.id = ANY($1::uuid[])
+`
+
+type SignalOrgsRow struct {
+	ID    uuid.UUID
+	Login string
+}
+
+func (q *Queries) SignalOrgs(ctx context.Context, ids []uuid.UUID) ([]SignalOrgsRow, error) {
+	rows, err := q.db.Query(ctx, signalOrgs, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SignalOrgsRow{}
+	for rows.Next() {
+		var i SignalOrgsRow
+		if err := rows.Scan(&i.ID, &i.Login); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const signalPrincipal = `-- name: SignalPrincipal :many
 SELECT p.id::uuid AS id, p.kind::text AS kind, p.on_behalf_of::uuid AS on_behalf_of, p.enterprise_id::uuid AS enterprise_id
 FROM hagane_signal_principal($1::bigint, $2::bigint) AS p
@@ -47,6 +76,38 @@ func (q *Queries) SignalPrincipal(ctx context.Context, arg SignalPrincipalParams
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const signalPrincipalByLogin = `-- name: SignalPrincipalByLogin :many
+SELECT p.id FROM principals p
+WHERE p.enterprise_id = $1::uuid AND lower(p.login) = lower($2::text) AND p.deleted_at IS NULL
+`
+
+type SignalPrincipalByLoginParams struct {
+	EnterpriseID uuid.UUID
+	Login        string
+}
+
+// The principal with a login in an enterprise, for a filter; a user is
+// enterprise-wide, a bot or agent within its org.
+func (q *Queries) SignalPrincipalByLogin(ctx context.Context, arg SignalPrincipalByLoginParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, signalPrincipalByLogin, arg.EnterpriseID, arg.Login)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

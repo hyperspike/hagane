@@ -1,0 +1,35 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/EnterpriseParam'
+get:
+  operationId: verifyEnterpriseSignals
+  summary: Verify the security signals against their anchors
+  description: |
+    Signals aren't chained one by one. Instead, once each hour has passed,
+    a signals.anchored record in the audit log (which is chained) gives
+    that hour's row count per class and a SHA-256 over its rows: each
+    row's own SHA-256 over its columns, length-prefixed, in id order.
+    This recomputes every hour from since to until and compares it with
+    its anchor. A row changed, removed or added after its hour shows as a
+    mismatch.
+  tags: [signals]
+  x-permission: enterprise.audit.read
+  x-surface: both
+  x-agent: deny
+  parameters:
+    - name: since
+      in: query
+      description: The first hour to check; 24 hours ago by default.
+      schema: {type: string, format: date-time}
+    - name: until
+      in: query
+      description: Check the hours before this; now by default. At most 31 days after since.
+      schema: {type: string, format: date-time}
+  responses:
+    '200':
+      description: The result.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/SignalVerification'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '503': {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

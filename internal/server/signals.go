@@ -1,0 +1,353 @@
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"net/http"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/hyperspike/hagane/internal/signals"
+	"github.com/hyperspike/hagane/internal/store/db"
+)
+
+// Security signals, slice 1 (docs/design/security-signals.md §2): clones
+// and fetches from gitdb's git access stream, refusals at gitdb's door,
+// and downloads Hagane serves itself (LFS, the registry, archives and
+// release files). Signals go to their own database (internal/signals);
+// an hour of them is anchored in the audit chain once it has passed.
+
+// GitAccessRecord is one record of gitdb's git access stream
+// (EventService.StreamGitAccess): an upload-pack exchange, or a refusal.
+type GitAccessRecord struct {
+	ID                   int64
+	At                   time.Time
+	Repo                 int64 // gitdb's id; 0 when the path named none
+	RepoPath             string
+	Principal, ActingFor int64 // gitdb's ids; 0 for anonymous, none
+	AuthMethod           string
+	Transport, Service   string
+	Kind                 string // clone, fetch, ls-refs, advertise, push, auth
+	Wants, Haves         int32
+	Shallow, Filter      bool
+	BytesIn, BytesOut    int64
+	Duration             time.Duration
+	Outcome              string // ok, refused, unavailable, error
+	Reason, Detail, Ref  string
+	ClientIP, UserAgent  string
+	GitProtocol          string
+}
+
+// GitAccessStream is the part of gitdb that streams git access. A Git
+// without it records no clones or fetches.
+type GitAccessStream interface {
+	// StreamGitAccess sends fn every git access record committed after
+	// cursor (none: from now on), in batches with the cursor to resume
+	// after them, as the service account. It returns when ctx ends, fn
+	// fails, or the stream does. ErrCursorLost: start again from now.
+	StreamGitAccess(ctx context.Context, cursor string, fn func([]GitAccessRecord, string) error) error
+}
+
+const (
+	gitAccessStream = "git_access"
+	anchorCursor    = "signals.anchor"
+	// anchorGrace is how long after an hour ends before it is anchored:
+	// a batch begun in the hour commits within it.
+	anchorGrace = time.Minute
+)
+
+// RunSignals runs the signal workers until ctx ends: the writer, the git
+// access consumer, and once a minute the anchors and, once a day,
+// partitions and retention. Without a signals database it returns at once.
+func (s *Server) RunSignals(ctx context.Context) {
+	if s.sigStore == nil {
+		return
+	}
+	go s.signals.Run(ctx)
+	if gs, ok := s.git.(GitAccessStream); ok {
+		go func() {
+			for ctx.Err() == nil {
+				if err := s.ConsumeGitAccess(ctx, gs); err != nil && !errors.Is(err, context.Canceled) {
+					slog.Warn("signals: the git access stream stopped", "err", err)
+				}
+				select {
+				case <-ctx.Done():
+				case <-time.After(time.Second):
+				}
+			}
+		}()
+	}
+	var maintained time.Time
+	t := time.NewTicker(time.Minute)
+	defer t.Stop()
+	for {
+		if now := s.now(); now.Sub(maintained) >= 24*time.Hour || now.YearDay() != maintained.YearDay() {
+			if err := s.MaintainSignals(ctx); err != nil {
+				slog.Warn("signals: maintenance", "err", err)
+			} else {
+				maintained = now
+			}
+		}
+		if err := s.AnchorSignals(ctx); err != nil && ctx.Err() == nil {
+			slog.Warn("signals: anchoring", "err", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
+}
+
+// MaintainSignals makes the coming days' partitions and applies each
+// enterprise's retention, which a legal hold suspends.
+func (s *Server) MaintainSignals(ctx context.Context) error {
+	rows, err := s.store.Queries().SignalsRetention(ctx)
+	if err != nil {
+		return err
+	}
+	ret, held := map[uuid.UUID]int{}, map[uuid.UUID]bool{}
+	for _, r := range rows {
+		ret[r.EnterpriseID] = int(r.Days)
+		if r.Held {
+			held[r.EnterpriseID] = true
+		}
+	}
+	return s.sigStore.Maintain(ctx, s.now(), ret, held)
+}
+
+// AnchorSignals anchors every whole hour not yet anchored, oldest first:
+// for each enterprise with signals recorded in it, a signals.anchored
+// audit record with the hour's digest. The first run starts with the hour
+// it is in.
+func (s *Server) AnchorSignals(ctx context.Context) error {
+	qs := s.store.Queries()
+	cur, err := qs.PushCursor(ctx, anchorCursor)
+	if err != nil {
+		return err
+	}
+	now := s.now().UTC()
+	next := now.Truncate(time.Hour)
+	if cur != "" {
+		if next, err = time.Parse(time.RFC3339, cur); err != nil {
+			return err
+		}
+	} else if err := qs.PushSetCursor(ctx, db.PushSetCursorParams{Name: anchorCursor, Cursor: next.Format(time.RFC3339), At: now}); err != nil {
+		return err
+	}
+	for !next.Add(time.Hour + anchorGrace).After(now) {
+		end := next.Add(time.Hour)
+		ds, err := s.sigStore.Digests(ctx, next, end)
+		if err != nil {
+			return err
+		}
+		tx, err := s.store.Pool.Begin(ctx)
+		if err != nil {
+			return err
+		}
+		q := db.New(tx)
+		for _, d := range ds {
+			detail, err := json.Marshal(map[string]any{"from": next.Format(time.RFC3339), "to": end.Format(time.RFC3339),
+				"rows": d.Rows, "classes": d.Classes, "sha256": d.SHA256})
+			if err == nil {
+				err = q.SignalsAnchor(ctx, db.SignalsAnchorParams{EnterpriseID: d.EnterpriseID, Detail: detail, At: now})
+			}
+			if err != nil {
+				_ = tx.Rollback(ctx)
+				return err
+			}
+		}
+		if err := q.PushSetCursor(ctx, db.PushSetCursorParams{Name: anchorCursor, Cursor: end.Format(time.RFC3339), At: now}); err != nil {
+			_ = tx.Rollback(ctx)
+			return err
+		}
+		if err := tx.Commit(ctx); err != nil {
+			return err
+		}
+		next = end
+	}
+	return nil
+}
+
+// ConsumeGitAccess handles gitdb's git access stream from the stored
+// cursor until it ends. Each batch is written to the signals database
+// before the cursor moves, so a record is lost only if gitdb's retention
+// passes it; a crash between the two writes a batch twice.
+func (s *Server) ConsumeGitAccess(ctx context.Context, gs GitAccessStream) error {
+	qs := s.store.Queries()
+	cur, err := qs.PushCursor(ctx, gitAccessStream)
+	if err != nil {
+		return err
+	}
+	err = gs.StreamGitAccess(AsService(ctx), cur, func(recs []GitAccessRecord, next string) error {
+		batch := make([]signals.Signal, 0, len(recs))
+		m := signalMapper{qs: qs, repos: map[int64]*db.SignalRepoRow{}, principals: map[[2]int64]*db.SignalPrincipalRow{}}
+		for _, rec := range recs {
+			g, ok, err := m.gitAccess(ctx, rec)
+			if err != nil {
+				return err
+			}
+			if ok {
+				batch = append(batch, g)
+			}
+		}
+		if err := s.sigStore.Insert(ctx, batch); err != nil {
+			return err
+		}
+		return qs.PushSetCursor(ctx, db.PushSetCursorParams{Name: gitAccessStream, Cursor: next, At: s.now()})
+	})
+	if errors.Is(err, ErrCursorLost) {
+		slog.Warn("signals: the git access cursor is lost; starting again from now")
+		return qs.PushSetCursor(ctx, db.PushSetCursorParams{Name: gitAccessStream, Cursor: "", At: s.now()})
+	}
+	return err
+}
+
+// signalMapper turns gitdb's ids into Hagane's, once per batch.
+type signalMapper struct {
+	qs         *db.Queries
+	repos      map[int64]*db.SignalRepoRow
+	principals map[[2]int64]*db.SignalPrincipalRow
+}
+
+func (m *signalMapper) repo(ctx context.Context, gid int64) (*db.SignalRepoRow, error) {
+	if r, ok := m.repos[gid]; ok || gid == 0 {
+		return r, nil
+	}
+	rows, err := m.qs.SignalRepo(ctx, gid)
+	if err != nil {
+		return nil, err
+	}
+	var r *db.SignalRepoRow
+	if len(rows) > 0 {
+		r = &rows[0]
+	}
+	m.repos[gid] = r
+	return r, nil
+}
+
+func (m *signalMapper) principal(ctx context.Context, gid, acting int64) (*db.SignalPrincipalRow, error) {
+	k := [2]int64{gid, acting}
+	if p, ok := m.principals[k]; ok || (gid == 0 && acting == 0) {
+		return p, nil
+	}
+	rows, err := m.qs.SignalPrincipal(ctx, db.SignalPrincipalParams{Principal: gid, ActingFor: acting})
+	if err != nil {
+		return nil, err
+	}
+	var p *db.SignalPrincipalRow
+	if len(rows) > 0 {
+		p = &rows[0]
+	}
+	m.principals[k] = p
+	return p, nil
+}
+
+// gitAccess maps one record. A record with neither a Hagane repo nor a
+// Hagane principal belongs to no enterprise (an anonymous probe of a path
+// that names nothing), and is dropped.
+func (m *signalMapper) gitAccess(ctx context.Context, rec GitAccessRecord) (signals.Signal, bool, error) {
+	repo, err := m.repo(ctx, rec.Repo)
+	if err != nil {
+		return signals.Signal{}, false, err
+	}
+	p, err := m.principal(ctx, rec.Principal, rec.ActingFor)
+	if err != nil {
+		return signals.Signal{}, false, err
+	}
+	g := signals.Signal{At: rec.At, Class: signals.GitAccess, Outcome: signals.Allowed, SourceIP: rec.ClientIP, UserAgent: rec.UserAgent,
+		Detail: map[string]any{"gitdb_id": rec.ID, "transport": rec.Transport, "service": rec.Service, "kind": rec.Kind,
+			"bytes_in": rec.BytesIn, "bytes_out": rec.BytesOut, "duration_ms": rec.Duration.Milliseconds(), "auth_method": rec.AuthMethod}}
+	switch {
+	case repo != nil:
+		g.EnterpriseID, g.OrgID, g.RepoID = repo.EnterpriseID, &repo.OrgID, &repo.ID
+	case p != nil:
+		g.EnterpriseID = p.EnterpriseID
+	default:
+		return g, false, nil
+	}
+	if p != nil {
+		g.PrincipalID, g.PrincipalKind = &p.ID, p.Kind
+		if p.OnBehalfOf != uuid.Nil {
+			g.OnBehalfOf = &p.OnBehalfOf
+		}
+	}
+	switch rec.Outcome {
+	case "refused":
+		g.Class, g.Outcome = signals.GitRefused, signals.Refused
+		g.Detail["reason"] = rec.Reason
+		if rec.Detail != "" {
+			g.Detail["message"] = rec.Detail
+		}
+		if rec.Ref != "" {
+			g.Detail["ref"] = rec.Ref
+		}
+	case "ok":
+	default:
+		g.Outcome = signals.Error
+		g.Detail["error"] = rec.Outcome
+	}
+	if rec.Wants > 0 || rec.Haves > 0 {
+		g.Detail["wants"], g.Detail["haves"] = rec.Wants, rec.Haves
+	}
+	if rec.Shallow {
+		g.Detail["shallow"] = true
+	}
+	if rec.Filter {
+		g.Detail["filter"] = true
+	}
+	if rec.GitProtocol != "" {
+		g.Detail["git_protocol"] = rec.GitProtocol
+	}
+	if repo == nil && rec.RepoPath != "" {
+		g.Detail["path"] = rec.RepoPath
+	}
+	return g, true, nil
+}
+
+// signal records a signal about the request's caller: who, with which
+// credential, from where. repo names what it was about, if anything; the
+// enterprise is the repo's, else the caller's. An anonymous signal about
+// no repo belongs to no enterprise, and isn't recorded.
+func (s *Server) signal(ctx context.Context, r *http.Request, class string, repo *repoRow, detail map[string]any) {
+	if s.signals == nil {
+		return
+	}
+	g := signals.Signal{At: s.now(), Class: class, Outcome: signals.Allowed, Detail: detail}
+	if r != nil {
+		g.SourceIP, g.UserAgent = sourceIP(r), r.UserAgent()
+	} else if st := stateFrom(ctx); st != nil {
+		g.SourceIP, g.UserAgent = st.sourceIP, st.userAgent
+	}
+	if repo != nil {
+		g.EnterpriseID = uuid.MustParse(repo.Enterprise)
+		org, rid := uuid.MustParse(repo.OrgID), uuid.MustParse(repo.ID)
+		g.OrgID, g.RepoID = &org, &rid
+	}
+	if p := principalFrom(ctx); p != nil {
+		id := uuid.MustParse(p.ID)
+		g.PrincipalID, g.PrincipalKind = &id, p.Kind
+		if repo == nil {
+			g.EnterpriseID = uuid.MustParse(p.Enterprise)
+		}
+		if p.OnBehalfOf != "" {
+			b := uuid.MustParse(p.OnBehalfOf)
+			g.OnBehalfOf = &b
+		}
+		if c := credentialFrom(ctx); c != nil {
+			cid := uuid.MustParse(c.ID)
+			g.CredentialID = &cid
+		}
+	}
+	if g.EnterpriseID == uuid.Nil {
+		return
+	}
+	s.signals.Record(g)
+}
+
+// FlushSignals writes the signals recorded so far, for tests (RunSignals
+// writes them in the background).
+func (s *Server) FlushSignals(ctx context.Context) error { return s.signals.Drain(ctx) }

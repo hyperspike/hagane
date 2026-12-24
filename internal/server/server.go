@@ -30,6 +30,7 @@ import (
 	"github.com/hyperspike/hagane/internal/ratelimit"
 	"github.com/hyperspike/hagane/internal/search"
 	"github.com/hyperspike/hagane/internal/secrets"
+	"github.com/hyperspike/hagane/internal/signals"
 	"github.com/hyperspike/hagane/internal/specmeta"
 	"github.com/hyperspike/hagane/internal/spiffe"
 	"github.com/hyperspike/hagane/internal/store"
@@ -80,6 +81,10 @@ type Server struct {
 	// limiter is the rate limits (RateLimit); nil for none.
 	limiter      *ratelimit.Limiter
 	rateSettings rateSettings
+	// sigStore is the signals database, and signals its writer; nil for
+	// none, when nothing is recorded (security-signals.md §2).
+	sigStore *signals.Store
+	signals  *signals.Writer
 }
 
 // Options configure a Server.
@@ -135,6 +140,9 @@ type Options struct {
 	Registry RegistryOptions
 	// Limiter is the rate limits RateLimit applies; without one, none.
 	Limiter *ratelimit.Limiter
+	// Signals is the security signals database; without it, no signals are
+	// recorded. RunSignals runs its workers.
+	Signals *signals.Store
 }
 
 // NewServer returns a server on a store (connected as hagane_app) and gitdb.
@@ -156,6 +164,9 @@ func NewServer(st *store.Store, git Git, opts Options) *Server {
 	}
 	s.lfsDirect = opts.LFSDirect
 	s.limiter = opts.Limiter
+	if opts.Signals != nil {
+		s.sigStore, s.signals = opts.Signals, signals.NewWriter(opts.Signals, 10000)
+	}
 	if opts.Registry.Storage != nil {
 		s.registry = newRegistry(s, opts.Registry)
 	}

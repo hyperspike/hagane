@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/hyperspike/hagane/internal/blobstore"
 	"github.com/hyperspike/hagane/internal/egress"
 	"github.com/hyperspike/hagane/internal/fixture"
@@ -16,6 +18,8 @@ import (
 	"github.com/hyperspike/hagane/internal/search"
 	"github.com/hyperspike/hagane/internal/secrets"
 	"github.com/hyperspike/hagane/internal/server"
+	"github.com/hyperspike/hagane/internal/signals"
+	"github.com/hyperspike/hagane/internal/signals/signalstest"
 	"github.com/hyperspike/hagane/internal/specmeta"
 	"github.com/hyperspike/hagane/internal/spiffe"
 	"github.com/hyperspike/hagane/internal/store"
@@ -51,6 +55,10 @@ type Fixture struct {
 	// Handoff is where it lends gitdb credentials to import with, a
 	// directory of the test's own. It may import from this machine.
 	Handoff secrets.FileHandoff
+	// Signals is its signals database (NewWithSignals); nil for none.
+	Signals *signals.Store
+	// SignalsSuper is the signals database as its owner, to tamper with.
+	SignalsSuper *pgxpool.Pool
 }
 
 // New seeds a fresh database and returns a server on it and the fake
@@ -67,7 +75,17 @@ func New(t testing.TB) *Fixture {
 // The fixture's own repos exist only in the fake.
 func NewWith(t testing.TB, git server.Git, now func() time.Time) *Fixture {
 	t.Helper()
-	return newWith(t, git, now, nil, nil)
+	return newWith(t, git, now, nil, nil, nil)
+}
+
+// NewWithSignals is New with a signals database of its own, f.Signals.
+func NewWithSignals(t testing.TB) *Fixture {
+	t.Helper()
+	git := server.NewFakeGit(fixture.Now, fixture.Branches, fixture.RepoWidgets, fixture.RepoSite, fixture.RepoHandbook)
+	sig, super := signalstest.New(t)
+	f := newWith(t, git, func() time.Time { return fixture.Now }, nil, nil, sig)
+	f.Git, f.Signals, f.SignalsSuper = git, sig, super
+	return f
 }
 
 // NewWithIssueIndex is New with mk's index answering issue searches, made
@@ -75,7 +93,7 @@ func NewWith(t testing.TB, git server.Git, now func() time.Time) *Fixture {
 func NewWithIssueIndex(t testing.TB, mk func(*pgtest.DB) search.IssueIndex) *Fixture {
 	t.Helper()
 	git := server.NewFakeGit(fixture.Now, fixture.Branches, fixture.RepoWidgets, fixture.RepoSite, fixture.RepoHandbook)
-	f := newWith(t, git, func() time.Time { return fixture.Now }, nil, nil, mk)
+	f := newWith(t, git, func() time.Time { return fixture.Now }, nil, nil, nil, mk)
 	f.Git = git
 	return f
 }
@@ -84,7 +102,7 @@ func NewWithIssueIndex(t testing.TB, mk func(*pgtest.DB) search.IssueIndex) *Fix
 func NewWithIssueSemantic(t testing.TB, sem server.IssueSemantic) *Fixture {
 	t.Helper()
 	git := server.NewFakeGit(fixture.Now, fixture.Branches, fixture.RepoWidgets, fixture.RepoSite, fixture.RepoHandbook)
-	f := newWith(t, git, func() time.Time { return fixture.Now }, nil, sem)
+	f := newWith(t, git, func() time.Time { return fixture.Now }, nil, sem, nil)
 	f.Git = git
 	return f
 }
@@ -94,12 +112,12 @@ func NewWithIssueSemantic(t testing.TB, sem server.IssueSemantic) *Fixture {
 func NewWithGraph(t testing.TB, mk func(server.Git) server.Graph) *Fixture {
 	t.Helper()
 	git := server.NewFakeGit(fixture.Now, fixture.Branches, fixture.RepoWidgets, fixture.RepoSite, fixture.RepoHandbook)
-	f := newWith(t, git, func() time.Time { return fixture.Now }, mk(git), nil)
+	f := newWith(t, git, func() time.Time { return fixture.Now }, mk(git), nil, nil)
 	f.Git = git
 	return f
 }
 
-func newWith(t testing.TB, git server.Git, now func() time.Time, graph server.Graph, sem server.IssueSemantic,
+func newWith(t testing.TB, git server.Git, now func() time.Time, graph server.Graph, sem server.IssueSemantic, sig *signals.Store,
 	index ...func(*pgtest.DB) search.IssueIndex) *Fixture {
 	t.Helper()
 	d := pgtest.Shared(t).NewDB(t)
@@ -126,7 +144,7 @@ func newWith(t testing.TB, git server.Git, now func() time.Time, graph server.Gr
 	ho := secrets.FileHandoff{Dir: t.TempDir(), Prefix: "mirrors"}
 	imports := server.ImportOptions{HTTP: egress.Client(true, 10*time.Second), Handoff: ho, Insecure: true}
 	s := server.NewServer(&store.Store{Pool: d.App}, git, server.Options{Import: imports, Now: now, BaseURL: BaseURL, SPIFFE: v, Secrets: sk, Blobs: bs, Graph: graph, Mail: mb,
-		IssueSemantic: sem, IssueIndex: ix})
+		IssueSemantic: sem, IssueIndex: ix, Signals: sig})
 	return &Fixture{Server: s, DB: d, SPIFFEClient: hc, SPIFFE: v, Secrets: sk, Blobs: bs, Graph: fake, Mail: mb, Handoff: ho}
 }
 

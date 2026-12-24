@@ -22,6 +22,7 @@ func TestMain(m *testing.M) {
 }
 
 var ctx = context.Background()
+
 // fresh is a migrated signals database, migrated a second time to show a
 // second migrator finds nothing to do.
 func fresh(t *testing.T) (*signals.Store, *pgxpool.Pool) {

@@ -43,6 +43,14 @@
 //
 //	HAGANE_DATABASE_URL          the server's DSN, as hagane_app
 //	HAGANE_MIGRATE_DATABASE_URL  the schema owner's DSN, for migrate and -fixture
+//	HAGANE_SIGNALS_DATABASE_URL  the security signals' database, as hagane_app
+//	                             (docs/design/security-signals.md); default
+//	                             hagane_signals beside HAGANE_DATABASE_URL's
+//	HAGANE_SIGNALS_MIGRATE_DATABASE_URL
+//	                             the signals database as its owner, for
+//	                             migrate; default hagane_signals beside
+//	                             HAGANE_MIGRATE_DATABASE_URL's, made if missing
+//	HAGANE_SIGNALS               off records no signals
 //	HAGANE_GRAPH_DATABASE_URL    the code graph's database, as codeboard_app
 //	                             (docs/design/s5-graph.md); unset serves no
 //	                             graphs, except the fake gitdb's sample
@@ -367,6 +375,9 @@ func migrate(ctx context.Context) error {
 		return err
 	}
 	slog.Info("migrated", "version", v, "roles", len(specmeta.Roles))
+	if err := migrateSignals(ctx); err != nil {
+		return err
+	}
 	return migrateGraph(ctx)
 }
 
@@ -932,9 +943,14 @@ func serve(ctx context.Context, args []string) error {
 		return err
 	}
 	defer stopCache()
+	sigs, closeSignals, err := openSignals(ctx, dsn)
+	if err != nil {
+		return err
+	}
+	defer closeSignals()
 	srv := server.NewServer(&store.Store{Pool: pool}, git, server.Options{Import: imports, Issuer: is, SPIFFE: sv, Secrets: seal, GitURL: gitURL, GitSSHURL: sshURL, BaseURL: base,
 		Blobs: blobs, AttachmentQuota: attachmentQuota, ReleaseQuota: releaseQuota, LFSQuota: lfsQuota, LFSMaxObject: lfsMaxObject, LFSDirect: lfsDirect, Mail: mailer, Graph: graph, IssueSemantic: issueSem, IssueIndex: issueIndex, Registry: registry,
-		Limiter: limiter})
+		Limiter: limiter, Signals: sigs})
 	if lfsDirect {
 		go srv.CheckLFSUploads(ctx, time.Minute)
 	}
@@ -1022,6 +1038,9 @@ func serve(ctx context.Context, args []string) error {
 	go srv.RunPushes(ctx)
 	// Job logs: runners' writes wake the streams following them.
 	go srv.RunJobLogFeed(ctx)
+	// Security signals: gitdb's git access stream, the writer, anchors and
+	// retention.
+	go srv.RunSignals(ctx)
 	// The code graph: every pushed branch's graph built from gitdb.
 	builders := 1
 	if v := os.Getenv("HAGANE_GRAPH_BUILDERS"); v != "" {

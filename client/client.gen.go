@@ -2166,6 +2166,27 @@ func (e SecretScanningProtectionLevel) Valid() bool {
 	}
 }
 
+// Defines values for SignalOutcome.
+const (
+	SignalOutcomeAllowed SignalOutcome = "allowed"
+	SignalOutcomeError   SignalOutcome = "error"
+	SignalOutcomeRefused SignalOutcome = "refused"
+)
+
+// Valid indicates whether the value is a known member of the SignalOutcome enum.
+func (e SignalOutcome) Valid() bool {
+	switch e {
+	case SignalOutcomeAllowed:
+		return true
+	case SignalOutcomeError:
+		return true
+	case SignalOutcomeRefused:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for SigningKeyKind.
 const (
 	SigningKeyGPG SigningKeyKind = "gpg"
@@ -3057,6 +3078,27 @@ func (e ListLegalHoldsParamsState) Valid() bool {
 	}
 }
 
+// Defines values for ListEnterpriseSignalsParamsOutcome.
+const (
+	ListEnterpriseSignalsParamsOutcomeAllowed ListEnterpriseSignalsParamsOutcome = "allowed"
+	ListEnterpriseSignalsParamsOutcomeError   ListEnterpriseSignalsParamsOutcome = "error"
+	ListEnterpriseSignalsParamsOutcomeRefused ListEnterpriseSignalsParamsOutcome = "refused"
+)
+
+// Valid indicates whether the value is a known member of the ListEnterpriseSignalsParamsOutcome enum.
+func (e ListEnterpriseSignalsParamsOutcome) Valid() bool {
+	switch e {
+	case ListEnterpriseSignalsParamsOutcomeAllowed:
+		return true
+	case ListEnterpriseSignalsParamsOutcomeError:
+		return true
+	case ListEnterpriseSignalsParamsOutcomeRefused:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ExportOrgAuditLogParamsFormat.
 const (
 	ExportOrgAuditLogParamsFormatCsv   ExportOrgAuditLogParamsFormat = "csv"
@@ -3087,6 +3129,27 @@ func (e ListOrgRepositoriesParamsState) Valid() bool {
 	case ListOrgRepositoriesParamsStateActive:
 		return true
 	case ListOrgRepositoriesParamsStateDeleted:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ListOrgSignalsParamsOutcome.
+const (
+	ListOrgSignalsParamsOutcomeAllowed ListOrgSignalsParamsOutcome = "allowed"
+	ListOrgSignalsParamsOutcomeError   ListOrgSignalsParamsOutcome = "error"
+	ListOrgSignalsParamsOutcomeRefused ListOrgSignalsParamsOutcome = "refused"
+)
+
+// Valid indicates whether the value is a known member of the ListOrgSignalsParamsOutcome enum.
+func (e ListOrgSignalsParamsOutcome) Valid() bool {
+	switch e {
+	case ListOrgSignalsParamsOutcomeAllowed:
+		return true
+	case ListOrgSignalsParamsOutcomeError:
+		return true
+	case ListOrgSignalsParamsOutcomeRefused:
 		return true
 	default:
 		return false
@@ -9480,6 +9543,92 @@ type SetTeamRepository struct {
 	Role string `json:"role"`
 }
 
+// Signal defines model for Signal.
+type Signal struct {
+	// Actor The principal's login now; empty for an anonymous caller, or one since erased.
+	Actor   string              `json:"actor"`
+	ActorId *openapi_types.UUID `json:"actor_id"`
+
+	// ActorKind user, bot or agent; empty for anonymous.
+	ActorKind string `json:"actor_kind"`
+
+	// Asn The address's network, when the forge has an ASN database; 0 when not.
+	Asn *int64 `json:"asn,omitempty"`
+
+	// At When it happened.
+	At time.Time `json:"at"`
+
+	// Class What was seen: git.access (a clone, fetch or ref advertisement),
+	// git.refused (refused at gitdb's door, or a pushed ref refused),
+	// lfs.download, registry.pull, archive.download (a source archive or
+	// release file).
+	Class        string              `json:"class"`
+	CredentialId *openapi_types.UUID `json:"credential_id"`
+
+	// Detail By class. git.access and git.refused: transport, service, kind
+	// (clone, fetch, ls-refs, advertise, push, auth), wants, haves,
+	// bytes_in, bytes_out, duration_ms, auth_method, and for a refusal
+	// reason, message and ref. lfs.download: objects, bytes.
+	// registry.pull: image, ref, digest. archive.download: kind (source
+	// or release_asset), ref or tag and name.
+	Detail map[string]any `json:"detail"`
+	Id     int64          `json:"id"`
+
+	// OnBehalfOf For an agent, the human it acted for.
+	OnBehalfOf string `json:"on_behalf_of"`
+
+	// Org The org it was about, if any.
+	Org     string        `json:"org"`
+	Outcome SignalOutcome `json:"outcome"`
+
+	// Repo The repo it was about, as owner/name, if any and visible to you.
+	Repo      string  `json:"repo"`
+	Run       *string `json:"run,omitempty"`
+	SourceIp  string  `json:"source_ip"`
+	UserAgent string  `json:"user_agent"`
+}
+
+// SignalOutcome defines model for Signal.Outcome.
+type SignalOutcome string
+
+// SignalHour defines model for SignalHour.
+type SignalHour struct {
+	// AnchoredRows Rows the anchor counted; 0 when there is no anchor.
+	AnchoredRows int64 `json:"anchored_rows"`
+
+	// AnchoredSha256 The anchor's digest; empty when there is no anchor.
+	AnchoredSha256 string `json:"anchored_sha256"`
+
+	// From The hour's start: rows recorded from then, for an hour.
+	From time.Time `json:"from"`
+
+	// Rows Rows recorded in the hour now.
+	Rows int64 `json:"rows"`
+
+	// Sha256 The digest of the rows now, hex.
+	Sha256 string `json:"sha256"`
+}
+
+// SignalPage defines model for SignalPage.
+type SignalPage struct {
+	Items      []Signal `json:"items"`
+	NextCursor *string  `json:"next_cursor"`
+}
+
+// SignalVerification defines model for SignalVerification.
+type SignalVerification struct {
+	// AnchoredThrough Hours before this are anchored; later ones aren't yet, and aren't checked.
+	AnchoredThrough *time.Time `json:"anchored_through"`
+	HoursChecked    int64      `json:"hours_checked"`
+
+	// Mismatches The hours that don't match their anchor, or have rows and none.
+	Mismatches  []SignalHour `json:"mismatches"`
+	RowsChecked int64        `json:"rows_checked"`
+
+	// Verified Every hour checked hashes to its anchor (an hour with no rows needs none).
+	Verified bool `json:"verified"`
+}
+
 // Signature defines model for Signature.
 type Signature struct {
 	// Date With the signer's own UTC offset.
@@ -10954,6 +11103,42 @@ type ListEnterpriseRulesetsParams struct {
 	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
+// ListEnterpriseSignalsParams defines parameters for ListEnterpriseSignals.
+type ListEnterpriseSignalsParams struct {
+	// Actor The principal's login.
+	Actor *string `form:"actor,omitempty" json:"actor,omitempty"`
+
+	// Org Only signals about this org.
+	Org *string `form:"org,omitempty" json:"org,omitempty"`
+
+	// Repo Only signals about this repo, as owner/name.
+	Repo *string `form:"repo,omitempty" json:"repo,omitempty"`
+
+	// Class Classes, comma-separated (git.access,git.refused).
+	Class   *string                             `form:"class,omitempty" json:"class,omitempty"`
+	Outcome *ListEnterpriseSignalsParamsOutcome `form:"outcome,omitempty" json:"outcome,omitempty"`
+	Since   *time.Time                          `form:"since,omitempty" json:"since,omitempty"`
+
+	// Until Signals before this time.
+	Until *time.Time `form:"until,omitempty" json:"until,omitempty"`
+
+	// Cursor Opaque cursor from a previous page's `next_cursor`.
+	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// ListEnterpriseSignalsParamsOutcome defines parameters for ListEnterpriseSignals.
+type ListEnterpriseSignalsParamsOutcome string
+
+// VerifyEnterpriseSignalsParams defines parameters for VerifyEnterpriseSignals.
+type VerifyEnterpriseSignalsParams struct {
+	// Since The first hour to check; 24 hours ago by default.
+	Since *time.Time `form:"since,omitempty" json:"since,omitempty"`
+
+	// Until Check the hours before this; now by default. At most 31 days after since.
+	Until *time.Time `form:"until,omitempty" json:"until,omitempty"`
+}
+
 // ListOrgRunnersParams defines parameters for ListOrgRunners.
 type ListOrgRunnersParams struct {
 	// Cursor Opaque cursor from a previous page's `next_cursor`.
@@ -11121,6 +11306,30 @@ type ListOrgRulesetsParams struct {
 	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
 	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
 }
+
+// ListOrgSignalsParams defines parameters for ListOrgSignals.
+type ListOrgSignalsParams struct {
+	// Actor The principal's login.
+	Actor *string `form:"actor,omitempty" json:"actor,omitempty"`
+
+	// Repo Only signals about this repo of the org, by name.
+	Repo *string `form:"repo,omitempty" json:"repo,omitempty"`
+
+	// Class Classes, comma-separated (git.access,git.refused).
+	Class   *string                      `form:"class,omitempty" json:"class,omitempty"`
+	Outcome *ListOrgSignalsParamsOutcome `form:"outcome,omitempty" json:"outcome,omitempty"`
+	Since   *time.Time                   `form:"since,omitempty" json:"since,omitempty"`
+
+	// Until Signals before this time.
+	Until *time.Time `form:"until,omitempty" json:"until,omitempty"`
+
+	// Cursor Opaque cursor from a previous page's `next_cursor`.
+	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// ListOrgSignalsParamsOutcome defines parameters for ListOrgSignals.
+type ListOrgSignalsParamsOutcome string
 
 // ListTeamsParams defines parameters for ListTeams.
 type ListTeamsParams struct {
@@ -14121,6 +14330,28 @@ type ClientInterface interface {
 	// Corresponds with PATCH /enterprises/{enterprise}/rulesets/{ruleset_id} (the `UpdateEnterpriseRuleset` operationId).
 	UpdateEnterpriseRuleset(ctx context.Context, enterprise EnterpriseParam, rulesetId RulesetIDParam, body UpdateEnterpriseRulesetJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ListEnterpriseSignals Read the enterprise's security signals
+	//
+	// What was attempted or read in the enterprise: clones and fetches,
+	// refusals at gitdb's door, LFS, registry and archive downloads. Newest
+	// first. Kept for the enterprise's signal retention (90 days by default).
+	//
+	// Corresponds with GET /enterprises/{enterprise}/signals (the `ListEnterpriseSignals` operationId).
+	ListEnterpriseSignals(ctx context.Context, enterprise EnterpriseParam, params *ListEnterpriseSignalsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// VerifyEnterpriseSignals Verify the security signals against their anchors
+	//
+	// Signals aren't chained one by one. Instead, once each hour has passed,
+	// a signals.anchored record in the audit log (which is chained) gives
+	// that hour's row count per class and a SHA-256 over its rows: each
+	// row's own SHA-256 over its columns, length-prefixed, in id order.
+	// This recomputes every hour from since to until and compares it with
+	// its anchor. A row changed, removed or added after its hour shows as a
+	// mismatch.
+	//
+	// Corresponds with GET /enterprises/{enterprise}/signals/verify (the `VerifyEnterpriseSignals` operationId).
+	VerifyEnterpriseSignals(ctx context.Context, enterprise EnterpriseParam, params *VerifyEnterpriseSignalsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListTrustDomains List the SPIFFE trust domains the enterprise trusts
 	//
 	// Corresponds with GET /enterprises/{enterprise}/trust-domains (the `ListTrustDomains` operationId).
@@ -14983,6 +15214,14 @@ type ClientInterface interface {
 	//
 	// Corresponds with PATCH /orgs/{org}/rulesets/{ruleset_id} (the `UpdateOrgRuleset` operationId).
 	UpdateOrgRuleset(ctx context.Context, org OrgParam, rulesetId RulesetIDParam, body UpdateOrgRulesetJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListOrgSignals Read an org's security signals
+	//
+	// The signals about the org's repos: clones, fetches and refusals of
+	// them, and their LFS, registry and archive downloads. Newest first.
+	//
+	// Corresponds with GET /orgs/{org}/signals (the `ListOrgSignals` operationId).
+	ListOrgSignals(ctx context.Context, org OrgParam, params *ListOrgSignalsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListTeams List an org's teams
 	//
@@ -20161,6 +20400,48 @@ func (c *Client) UpdateEnterpriseRuleset(ctx context.Context, enterprise Enterpr
 	return c.Client.Do(req)
 }
 
+// ListEnterpriseSignals Read the enterprise's security signals
+//
+// What was attempted or read in the enterprise: clones and fetches,
+// refusals at gitdb's door, LFS, registry and archive downloads. Newest
+// first. Kept for the enterprise's signal retention (90 days by default).
+//
+// Corresponds with GET /enterprises/{enterprise}/signals (the `ListEnterpriseSignals` operationId).
+func (c *Client) ListEnterpriseSignals(ctx context.Context, enterprise EnterpriseParam, params *ListEnterpriseSignalsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListEnterpriseSignalsRequest(c.Server, enterprise, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// VerifyEnterpriseSignals Verify the security signals against their anchors
+//
+// Signals aren't chained one by one. Instead, once each hour has passed,
+// a signals.anchored record in the audit log (which is chained) gives
+// that hour's row count per class and a SHA-256 over its rows: each
+// row's own SHA-256 over its columns, length-prefixed, in id order.
+// This recomputes every hour from since to until and compares it with
+// its anchor. A row changed, removed or added after its hour shows as a
+// mismatch.
+//
+// Corresponds with GET /enterprises/{enterprise}/signals/verify (the `VerifyEnterpriseSignals` operationId).
+func (c *Client) VerifyEnterpriseSignals(ctx context.Context, enterprise EnterpriseParam, params *VerifyEnterpriseSignalsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewVerifyEnterpriseSignalsRequest(c.Server, enterprise, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // ListTrustDomains List the SPIFFE trust domains the enterprise trusts
 //
 // Corresponds with GET /enterprises/{enterprise}/trust-domains (the `ListTrustDomains` operationId).
@@ -22064,6 +22345,24 @@ func (c *Client) UpdateOrgRulesetWithBody(ctx context.Context, org OrgParam, rul
 // Corresponds with PATCH /orgs/{org}/rulesets/{ruleset_id} (the `UpdateOrgRuleset` operationId).
 func (c *Client) UpdateOrgRuleset(ctx context.Context, org OrgParam, rulesetId RulesetIDParam, body UpdateOrgRulesetJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewUpdateOrgRulesetRequest(c.Server, org, rulesetId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListOrgSignals Read an org's security signals
+//
+// The signals about the org's repos: clones, fetches and refusals of
+// them, and their LFS, registry and archive downloads. Newest first.
+//
+// Corresponds with GET /orgs/{org}/signals (the `ListOrgSignals` operationId).
+func (c *Client) ListOrgSignals(ctx context.Context, org OrgParam, params *ListOrgSignalsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListOrgSignalsRequest(c.Server, org, params)
 	if err != nil {
 		return nil, err
 	}
@@ -32593,6 +32892,236 @@ func NewUpdateEnterpriseRulesetRequestWithBody(server string, enterprise Enterpr
 	return req, nil
 }
 
+// NewListEnterpriseSignalsRequest constructs an http.Request for the ListEnterpriseSignals method
+func NewListEnterpriseSignalsRequest(server string, enterprise EnterpriseParam, params *ListEnterpriseSignalsParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/signals"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Actor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "actor", *params.Actor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Org != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "org", *params.Org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Repo != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "repo", *params.Repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Class != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "class", *params.Class, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Outcome != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "outcome", *params.Outcome, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Since != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "since", *params.Since, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: "date-time"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Until != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "until", *params.Until, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: "date-time"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewVerifyEnterpriseSignalsRequest constructs an http.Request for the VerifyEnterpriseSignals method
+func NewVerifyEnterpriseSignalsRequest(server string, enterprise EnterpriseParam, params *VerifyEnterpriseSignalsParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/signals/verify"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Since != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "since", *params.Since, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: "date-time"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Until != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "until", *params.Until, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: "date-time"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewListTrustDomainsRequest constructs an http.Request for the ListTrustDomains method
 func NewListTrustDomainsRequest(server string, enterprise EnterpriseParam) (*http.Request, error) {
 	var err error
@@ -36789,6 +37318,151 @@ func NewUpdateOrgRulesetRequestWithBody(server string, org OrgParam, rulesetId R
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewListOrgSignalsRequest constructs an http.Request for the ListOrgSignals method
+func NewListOrgSignalsRequest(server string, org OrgParam, params *ListOrgSignalsParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/signals"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Actor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "actor", *params.Actor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Repo != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "repo", *params.Repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Class != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "class", *params.Class, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Outcome != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "outcome", *params.Outcome, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Since != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "since", *params.Since, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: "date-time"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Until != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "until", *params.Until, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: "date-time"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
 
 	return req, nil
 }
@@ -57321,6 +57995,32 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with PATCH /enterprises/{enterprise}/rulesets/{ruleset_id} (the `UpdateEnterpriseRuleset` operationId).
 	UpdateEnterpriseRulesetWithResponse(ctx context.Context, enterprise EnterpriseParam, rulesetId RulesetIDParam, body UpdateEnterpriseRulesetJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateEnterpriseRulesetResponse, error)
 
+	// ListEnterpriseSignalsWithResponse Read the enterprise's security signals
+	//
+	// What was attempted or read in the enterprise: clones and fetches,
+	// refusals at gitdb's door, LFS, registry and archive downloads. Newest
+	// first. Kept for the enterprise's signal retention (90 days by default).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /enterprises/{enterprise}/signals (the `ListEnterpriseSignals` operationId).
+	ListEnterpriseSignalsWithResponse(ctx context.Context, enterprise EnterpriseParam, params *ListEnterpriseSignalsParams, reqEditors ...RequestEditorFn) (*ListEnterpriseSignalsResponse, error)
+
+	// VerifyEnterpriseSignalsWithResponse Verify the security signals against their anchors
+	//
+	// Signals aren't chained one by one. Instead, once each hour has passed,
+	// a signals.anchored record in the audit log (which is chained) gives
+	// that hour's row count per class and a SHA-256 over its rows: each
+	// row's own SHA-256 over its columns, length-prefixed, in id order.
+	// This recomputes every hour from since to until and compares it with
+	// its anchor. A row changed, removed or added after its hour shows as a
+	// mismatch.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /enterprises/{enterprise}/signals/verify (the `VerifyEnterpriseSignals` operationId).
+	VerifyEnterpriseSignalsWithResponse(ctx context.Context, enterprise EnterpriseParam, params *VerifyEnterpriseSignalsParams, reqEditors ...RequestEditorFn) (*VerifyEnterpriseSignalsResponse, error)
+
 	// ListTrustDomainsWithResponse List the SPIFFE trust domains the enterprise trusts
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -58291,6 +58991,16 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with PATCH /orgs/{org}/rulesets/{ruleset_id} (the `UpdateOrgRuleset` operationId).
 	UpdateOrgRulesetWithResponse(ctx context.Context, org OrgParam, rulesetId RulesetIDParam, body UpdateOrgRulesetJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateOrgRulesetResponse, error)
+
+	// ListOrgSignalsWithResponse Read an org's security signals
+	//
+	// The signals about the org's repos: clones, fetches and refusals of
+	// them, and their LFS, registry and archive downloads. Newest first.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /orgs/{org}/signals (the `ListOrgSignals` operationId).
+	ListOrgSignalsWithResponse(ctx context.Context, org OrgParam, params *ListOrgSignalsParams, reqEditors ...RequestEditorFn) (*ListOrgSignalsResponse, error)
 
 	// ListTeamsWithResponse List an org's teams
 	//
@@ -66188,6 +66898,130 @@ func (r UpdateEnterpriseRulesetResponse) ContentType() string {
 	return ""
 }
 
+type ListEnterpriseSignalsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SignalPage
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ErrorResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListEnterpriseSignalsResponse) GetJSON200() *SignalPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListEnterpriseSignalsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r ListEnterpriseSignalsResponse) GetApplicationproblemJSON503() *ErrorResponse {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListEnterpriseSignalsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListEnterpriseSignalsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListEnterpriseSignalsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListEnterpriseSignalsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListEnterpriseSignalsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type VerifyEnterpriseSignalsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SignalVerification
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ErrorResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r VerifyEnterpriseSignalsResponse) GetJSON200() *SignalVerification {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r VerifyEnterpriseSignalsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r VerifyEnterpriseSignalsResponse) GetApplicationproblemJSON503() *ErrorResponse {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r VerifyEnterpriseSignalsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r VerifyEnterpriseSignalsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r VerifyEnterpriseSignalsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r VerifyEnterpriseSignalsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r VerifyEnterpriseSignalsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListTrustDomainsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -70898,6 +71732,68 @@ func (r UpdateOrgRulesetResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r UpdateOrgRulesetResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListOrgSignalsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SignalPage
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ErrorResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListOrgSignalsResponse) GetJSON200() *SignalPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListOrgSignalsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r ListOrgSignalsResponse) GetApplicationproblemJSON503() *ErrorResponse {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListOrgSignalsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListOrgSignalsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListOrgSignalsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListOrgSignalsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListOrgSignalsResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -90441,6 +91337,44 @@ func (c *ClientWithResponses) UpdateEnterpriseRulesetWithResponse(ctx context.Co
 	return ParseUpdateEnterpriseRulesetResponse(rsp)
 }
 
+// ListEnterpriseSignalsWithResponse Read the enterprise's security signals
+//
+// What was attempted or read in the enterprise: clones and fetches,
+// refusals at gitdb's door, LFS, registry and archive downloads. Newest
+// first. Kept for the enterprise's signal retention (90 days by default).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /enterprises/{enterprise}/signals (the `ListEnterpriseSignals` operationId).
+func (c *ClientWithResponses) ListEnterpriseSignalsWithResponse(ctx context.Context, enterprise EnterpriseParam, params *ListEnterpriseSignalsParams, reqEditors ...RequestEditorFn) (*ListEnterpriseSignalsResponse, error) {
+	rsp, err := c.ListEnterpriseSignals(ctx, enterprise, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListEnterpriseSignalsResponse(rsp)
+}
+
+// VerifyEnterpriseSignalsWithResponse Verify the security signals against their anchors
+//
+// Signals aren't chained one by one. Instead, once each hour has passed,
+// a signals.anchored record in the audit log (which is chained) gives
+// that hour's row count per class and a SHA-256 over its rows: each
+// row's own SHA-256 over its columns, length-prefixed, in id order.
+// This recomputes every hour from since to until and compares it with
+// its anchor. A row changed, removed or added after its hour shows as a
+// mismatch.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /enterprises/{enterprise}/signals/verify (the `VerifyEnterpriseSignals` operationId).
+func (c *ClientWithResponses) VerifyEnterpriseSignalsWithResponse(ctx context.Context, enterprise EnterpriseParam, params *VerifyEnterpriseSignalsParams, reqEditors ...RequestEditorFn) (*VerifyEnterpriseSignalsResponse, error) {
+	rsp, err := c.VerifyEnterpriseSignals(ctx, enterprise, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseVerifyEnterpriseSignalsResponse(rsp)
+}
+
 // ListTrustDomainsWithResponse List the SPIFFE trust domains the enterprise trusts
 //
 // Returns a wrapper object for the known response body format(s).
@@ -92040,6 +92974,22 @@ func (c *ClientWithResponses) UpdateOrgRulesetWithResponse(ctx context.Context, 
 		return nil, err
 	}
 	return ParseUpdateOrgRulesetResponse(rsp)
+}
+
+// ListOrgSignalsWithResponse Read an org's security signals
+//
+// The signals about the org's repos: clones, fetches and refusals of
+// them, and their LFS, registry and archive downloads. Newest first.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /orgs/{org}/signals (the `ListOrgSignals` operationId).
+func (c *ClientWithResponses) ListOrgSignalsWithResponse(ctx context.Context, org OrgParam, params *ListOrgSignalsParams, reqEditors ...RequestEditorFn) (*ListOrgSignalsResponse, error) {
+	rsp, err := c.ListOrgSignals(ctx, org, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListOrgSignalsResponse(rsp)
 }
 
 // ListTeamsWithResponse List an org's teams
@@ -101164,6 +102114,100 @@ func ParseUpdateEnterpriseRulesetResponse(rsp *http.Response) (*UpdateEnterprise
 	return response, nil
 }
 
+// ParseListEnterpriseSignalsResponse parses an HTTP response from a ListEnterpriseSignalsWithResponse call
+func ParseListEnterpriseSignalsResponse(rsp *http.Response) (*ListEnterpriseSignalsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListEnterpriseSignalsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SignalPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseVerifyEnterpriseSignalsResponse parses an HTTP response from a VerifyEnterpriseSignalsWithResponse call
+func ParseVerifyEnterpriseSignalsResponse(rsp *http.Response) (*VerifyEnterpriseSignalsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &VerifyEnterpriseSignalsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SignalVerification
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseListTrustDomainsResponse parses an HTTP response from a ListTrustDomainsWithResponse call
 func ParseListTrustDomainsResponse(rsp *http.Response) (*ListTrustDomainsResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -104754,6 +105798,53 @@ func ParseUpdateOrgRulesetResponse(rsp *http.Response) (*UpdateOrgRulesetRespons
 			return nil, err
 		}
 		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListOrgSignalsResponse parses an HTTP response from a ListOrgSignalsWithResponse call
+func ParseListOrgSignalsResponse(rsp *http.Response) (*ListOrgSignalsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListOrgSignalsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SignalPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest ErrorResponse

@@ -54,6 +54,8 @@ type FakeGit struct {
 	// that SeedWorkflows's pushes, made before anything streams, are kept.
 	epoch  string
 	seeded int
+	// access is the git access log StreamGitAccess serves (AddGitAccess).
+	access []GitAccessRecord
 	// Orgs are those CreateOrg made.
 	Orgs []string
 	// Forge are gitdb's signing keys, for ForgeKeys.
@@ -289,6 +291,46 @@ func (g *FakeGit) StreamRefUpdates(ctx context.Context, cursor string, fn func([
 		return err
 	}
 	return fn(evs, g.epoch+"."+strconv.Itoa(end))
+}
+
+// AddGitAccess appends records to the git access log, as gitdb's router
+// would on clones, fetches and refusals. A record's ID is set if zero.
+func (g *FakeGit) AddGitAccess(recs ...GitAccessRecord) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	for _, r := range recs {
+		if r.ID == 0 {
+			r.ID = int64(len(g.access) + 1)
+		}
+		if r.At.IsZero() {
+			r.At = g.clock()
+		}
+		g.access = append(g.access, r)
+	}
+}
+
+// StreamGitAccess serves the git access log from cursor, as StreamRefUpdates
+// serves the ref log: an empty cursor starts at the log's end, and a cursor
+// from another FakeGit is lost.
+func (g *FakeGit) StreamGitAccess(ctx context.Context, cursor string, fn func([]GitAccessRecord, string) error) error {
+	g.mu.Lock()
+	n := len(g.access)
+	if cursor != "" {
+		e, v, ok := strings.Cut(cursor, ".")
+		i, err := strconv.Atoi(v)
+		if !ok || e != g.epoch || err != nil || i > len(g.access) {
+			g.mu.Unlock()
+			return ErrCursorLost
+		}
+		n = i
+	}
+	recs := slices.Clone(g.access[n:])
+	end := len(g.access)
+	g.mu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return fn(recs, g.epoch+"."+strconv.Itoa(end))
 }
 
 // Tip is a branch's commit, for tests.

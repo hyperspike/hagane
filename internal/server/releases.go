@@ -22,6 +22,7 @@ import (
 	"github.com/hyperspike/hagane/internal/api"
 	"github.com/hyperspike/hagane/internal/blobstore"
 	"github.com/hyperspike/hagane/internal/rules"
+	"github.com/hyperspike/hagane/internal/signals"
 	"github.com/hyperspike/hagane/internal/store"
 	"github.com/hyperspike/hagane/internal/store/db"
 )
@@ -566,6 +567,8 @@ func (s *Server) DownloadReleaseAsset(ctx context.Context, req api.DownloadRelea
 	if err != nil {
 		return nil, internalError(err)
 	}
+	s.signal(ctx, nil, signals.ArchiveDownload, s.repoFrom(ctx), map[string]any{"kind": "release_asset", "tag": req.Tag, "name": req.Name,
+		"bytes": a.Size, "sha256": a.Sha256})
 	return releaseBody{api.DownloadReleaseAsset200ApplicationoctetStreamResponse{Body: body, ContentLength: a.Size}, a}, nil
 }
 

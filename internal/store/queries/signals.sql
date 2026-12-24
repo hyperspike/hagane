@@ -35,3 +35,12 @@ SELECT p.id, p.login, p.kind FROM principals p WHERE p.id = ANY(sqlc.arg(ids)::u
 SELECT r.id, (o.login || '/' || r.name)::text AS full_name
 FROM repos r JOIN orgs o ON o.id = r.org_id
 WHERE r.id = ANY(sqlc.arg(ids)::uuid[]);
+
+-- name: SignalOrgs :many
+SELECT o.id, o.login FROM orgs o WHERE o.id = ANY(sqlc.arg(ids)::uuid[]);
+
+-- name: SignalPrincipalByLogin :many
+-- The principal with a login in an enterprise, for a filter; a user is
+-- enterprise-wide, a bot or agent within its org.
+SELECT p.id FROM principals p
+WHERE p.enterprise_id = sqlc.arg(enterprise_id)::uuid AND lower(p.login) = lower(sqlc.arg(login)::text) AND p.deleted_at IS NULL;

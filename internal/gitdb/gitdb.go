@@ -1044,6 +1044,34 @@ func (g *Git) StreamRefUpdates(ctx context.Context, cursor string, fn func([]ser
 	}
 }
 
+// StreamGitAccess streams every org's git access records: clones, fetches
+// and refusals (EventService.StreamGitAccess, M5.E2).
+func (g *Git) StreamGitAccess(ctx context.Context, cursor string, fn func([]server.GitAccessRecord, string) error) error {
+	st, err := g.c.Event.StreamGitAccess(ctx, &gitv1.StreamGitAccessRequest{Cursor: cursor, StartAtNow: cursor == ""})
+	if err != nil {
+		return streamError(err)
+	}
+	for {
+		r, err := st.Recv()
+		if err != nil {
+			return streamError(err)
+		}
+		recs := make([]server.GitAccessRecord, 0, len(r.GetRecords()))
+		for _, a := range r.GetRecords() {
+			recs = append(recs, server.GitAccessRecord{ID: a.GetId(), At: a.GetAt().AsTime(), Repo: a.GetRepositoryId(),
+				RepoPath: a.GetRepositoryPath(), Principal: a.GetPrincipalId(), ActingFor: a.GetActingForPrincipalId(),
+				AuthMethod: a.GetAuthMethod(), Transport: a.GetTransport(), Service: a.GetService(), Kind: a.GetKind(),
+				Wants: a.GetWants(), Haves: a.GetHaves(), Shallow: a.GetShallow(), Filter: a.GetFilter(),
+				BytesIn: a.GetBytesIn(), BytesOut: a.GetBytesOut(), Duration: a.GetDuration().AsDuration(),
+				Outcome: a.GetOutcome(), Reason: a.GetReason(), Detail: a.GetDetail(), Ref: a.GetRef(),
+				ClientIP: a.GetClientIp(), UserAgent: a.GetUserAgent(), GitProtocol: a.GetGitProtocol()})
+		}
+		if err := fn(recs, r.GetCursor()); err != nil {
+			return err
+		}
+	}
+}
+
 func streamError(err error) error {
 	switch status.Code(err) {
 	case codes.OutOfRange:

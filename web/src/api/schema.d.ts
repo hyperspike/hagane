@@ -1030,6 +1030,83 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/orgs/{org}/signals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Read an org's security signals
+         * @description The signals about the org's repos: clones, fetches and refusals of
+         *     them, and their LFS, registry and archive downloads. Newest first.
+         */
+        get: operations["listOrgSignals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/enterprises/{enterprise}/signals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Read the enterprise's security signals
+         * @description What was attempted or read in the enterprise: clones and fetches,
+         *     refusals at gitdb's door, LFS, registry and archive downloads. Newest
+         *     first. Kept for the enterprise's signal retention (90 days by default).
+         */
+        get: operations["listEnterpriseSignals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/enterprises/{enterprise}/signals/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Verify the security signals against their anchors
+         * @description Signals aren't chained one by one. Instead, once each hour has passed,
+         *     a signals.anchored record in the audit log (which is chained) gives
+         *     that hour's row count per class and a SHA-256 over its rows: each
+         *     row's own SHA-256 over its columns, length-prefixed, in id order.
+         *     This recomputes every hour from since to until and compares it with
+         *     its anchor. A row changed, removed or added after its hour shows as a
+         *     mismatch.
+         */
+        get: operations["verifyEnterpriseSignals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/enterprises/{enterprise}/trust-domains": {
         parameters: {
             query?: never;
@@ -12536,6 +12613,97 @@ export interface components {
             ref: string;
             rules: components["schemas"]["AppliedRule"][];
         };
+        Signal: {
+            /** Format: int64 */
+            id: number;
+            /**
+             * Format: date-time
+             * @description When it happened.
+             */
+            at: string;
+            /**
+             * @description What was seen: git.access (a clone, fetch or ref advertisement),
+             *     git.refused (refused at gitdb's door, or a pushed ref refused),
+             *     lfs.download, registry.pull, archive.download (a source archive or
+             *     release file).
+             */
+            class: string;
+            /** @enum {string} */
+            outcome: "allowed" | "refused" | "error";
+            /** @description The principal's login now; empty for an anonymous caller, or one since erased. */
+            actor: string;
+            /** Format: uuid */
+            actor_id?: string | null;
+            /** @description user, bot or agent; empty for anonymous. */
+            actor_kind: string;
+            /** @description For an agent, the human it acted for. */
+            on_behalf_of: string;
+            /** Format: uuid */
+            credential_id?: string | null;
+            run?: string;
+            /** @description The org it was about, if any. */
+            org: string;
+            /** @description The repo it was about, as owner/name, if any and visible to you. */
+            repo: string;
+            source_ip: string;
+            user_agent: string;
+            /**
+             * Format: int64
+             * @description The address's network, when the forge has an ASN database; 0 when not.
+             */
+            asn?: number;
+            /**
+             * @description By class. git.access and git.refused: transport, service, kind
+             *     (clone, fetch, ls-refs, advertise, push, auth), wants, haves,
+             *     bytes_in, bytes_out, duration_ms, auth_method, and for a refusal
+             *     reason, message and ref. lfs.download: objects, bytes.
+             *     registry.pull: image, ref, digest. archive.download: kind (source
+             *     or release_asset), ref or tag and name.
+             */
+            detail: {
+                [key: string]: unknown;
+            };
+        };
+        SignalPage: {
+            items: components["schemas"]["Signal"][];
+            next_cursor?: string | null;
+        };
+        SignalHour: {
+            /**
+             * Format: date-time
+             * @description The hour's start: rows recorded from then, for an hour.
+             */
+            from: string;
+            /**
+             * Format: int64
+             * @description Rows recorded in the hour now.
+             */
+            rows: number;
+            /**
+             * Format: int64
+             * @description Rows the anchor counted; 0 when there is no anchor.
+             */
+            anchored_rows: number;
+            /** @description The digest of the rows now, hex. */
+            sha256: string;
+            /** @description The anchor's digest; empty when there is no anchor. */
+            anchored_sha256: string;
+        };
+        SignalVerification: {
+            /** @description Every hour checked hashes to its anchor (an hour with no rows needs none). */
+            verified: boolean;
+            /** Format: int64 */
+            hours_checked: number;
+            /** Format: int64 */
+            rows_checked: number;
+            /**
+             * Format: date-time
+             * @description Hours before this are anchored; later ones aren't yet, and aren't checked.
+             */
+            anchored_through?: string | null;
+            /** @description The hours that don't match their anchor, or have rows and none. */
+            mismatches: components["schemas"]["SignalHour"][];
+        };
         AuditEvent: {
             /**
              * Format: int64
@@ -15794,6 +15962,118 @@ export interface operations {
             429: components["responses"]["ErrorResponse"];
             500: components["responses"]["ErrorResponse"];
             503: components["responses"]["ErrorResponse"];
+        };
+    };
+    listOrgSignals: {
+        parameters: {
+            query?: {
+                /** @description The principal's login. */
+                actor?: string;
+                /** @description Only signals about this repo of the org, by name. */
+                repo?: string;
+                /** @description Classes, comma-separated (git.access,git.refused). */
+                class?: string;
+                outcome?: "allowed" | "refused" | "error";
+                since?: string;
+                /** @description Signals before this time. */
+                until?: string;
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["CursorParam"];
+                limit?: components["parameters"]["LimitParam"];
+            };
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of signals, newest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignalPage"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            503: components["responses"]["ErrorResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listEnterpriseSignals: {
+        parameters: {
+            query?: {
+                /** @description The principal's login. */
+                actor?: string;
+                /** @description Only signals about this org. */
+                org?: string;
+                /** @description Only signals about this repo, as owner/name. */
+                repo?: string;
+                /** @description Classes, comma-separated (git.access,git.refused). */
+                class?: string;
+                outcome?: "allowed" | "refused" | "error";
+                since?: string;
+                /** @description Signals before this time. */
+                until?: string;
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["CursorParam"];
+                limit?: components["parameters"]["LimitParam"];
+            };
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of signals, newest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignalPage"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            503: components["responses"]["ErrorResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    verifyEnterpriseSignals: {
+        parameters: {
+            query?: {
+                /** @description The first hour to check; 24 hours ago by default. */
+                since?: string;
+                /** @description Check the hours before this; now by default. At most 31 days after since. */
+                until?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The result. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignalVerification"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            503: components["responses"]["ErrorResponse"];
+            default: components["responses"]["ErrorResponse"];
         };
     };
     listTrustDomains: {

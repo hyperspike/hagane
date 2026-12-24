@@ -1,0 +1,46 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/OrgParam'
+get:
+  operationId: listOrgSignals
+  summary: Read an org's security signals
+  description: |
+    The signals about the org's repos: clones, fetches and refusals of
+    them, and their LFS, registry and archive downloads. Newest first.
+  tags: [signals]
+  x-permission: org.audit.read
+  x-surface: both
+  x-agent: deny
+  parameters:
+    - name: actor
+      in: query
+      description: The principal's login.
+      schema: {type: string, maxLength: 100}
+    - name: repo
+      in: query
+      description: Only signals about this repo of the org, by name.
+      schema: {type: string, maxLength: 100}
+    - name: class
+      in: query
+      description: Classes, comma-separated (git.access,git.refused).
+      schema: {type: string, maxLength: 200}
+    - name: outcome
+      in: query
+      schema: {type: string, enum: [allowed, refused, error]}
+    - name: since
+      in: query
+      schema: {type: string, format: date-time}
+    - name: until
+      in: query
+      description: Signals before this time.
+      schema: {type: string, format: date-time}
+    - $ref: '../openapi.yaml#/components/parameters/CursorParam'
+    - $ref: '../openapi.yaml#/components/parameters/LimitParam'
+  responses:
+    '200':
+      description: A page of signals, newest first.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/SignalPage'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '503': {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

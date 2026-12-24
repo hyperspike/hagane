@@ -1,0 +1,51 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/EnterpriseParam'
+get:
+  operationId: listEnterpriseSignals
+  summary: Read the enterprise's security signals
+  description: |
+    What was attempted or read in the enterprise: clones and fetches,
+    refusals at gitdb's door, LFS, registry and archive downloads. Newest
+    first. Kept for the enterprise's signal retention (90 days by default).
+  tags: [signals]
+  x-permission: enterprise.audit.read
+  x-surface: both
+  x-agent: deny
+  parameters:
+    - name: actor
+      in: query
+      description: The principal's login.
+      schema: {type: string, maxLength: 100}
+    - name: org
+      in: query
+      description: Only signals about this org.
+      schema: {type: string, maxLength: 100}
+    - name: repo
+      in: query
+      description: Only signals about this repo, as owner/name.
+      schema: {type: string, maxLength: 201}
+    - name: class
+      in: query
+      description: Classes, comma-separated (git.access,git.refused).
+      schema: {type: string, maxLength: 200}
+    - name: outcome
+      in: query
+      schema: {type: string, enum: [allowed, refused, error]}
+    - name: since
+      in: query
+      schema: {type: string, format: date-time}
+    - name: until
+      in: query
+      description: Signals before this time.
+      schema: {type: string, format: date-time}
+    - $ref: '../openapi.yaml#/components/parameters/CursorParam'
+    - $ref: '../openapi.yaml#/components/parameters/LimitParam'
+  responses:
+    '200':
+      description: A page of signals, newest first.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/SignalPage'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '503': {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
