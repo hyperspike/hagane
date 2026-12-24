@@ -280,7 +280,10 @@ func (s *Server) refusedUnauthenticated(r *http.Request, tok string, p *Problem)
 	if s.signals == nil {
 		return
 	}
-	ctx := context.WithValue(r.Context(), presentedKey, tokenPrefix(tok))
+	ctx := r.Context()
+	if tok != "" {
+		ctx = context.WithValue(ctx, presentedKey, tokenPrefix(tok))
+	}
 	s.refused(ctx, r, "", p)
 }
 
@@ -372,7 +375,8 @@ func (s *Server) sight(r *http.Request, p *Principal, c *Credential) {
 	}
 	eid := uuid.MustParse(p.Enterprise)
 	ua := geoip.UAFamily(r.UserAgent())
-	info := s.geo.Lookup(ip, s.sigSettings.get(r.Context(), s, eid).geo)
+	// The key needs the network's ASN, never the place: no settings read.
+	info := s.geo.Lookup(ip, geoip.GeoOff)
 	key := c.ID + "|" + network + "|" + ua
 	if info.ASN != 0 {
 		key += "|" + itoa64(info.ASN)
