@@ -449,6 +449,8 @@ paths:
     $ref: paths/repo-actions-trusted-user.yaml
   /repos/{owner}/{repo}/actions/jobs/{job_id}/logs:
     $ref: paths/repo-job-logs.yaml
+  /repos/{owner}/{repo}/actions/jobs/{job_id}/logs/stream:
+    $ref: paths/repo-job-logs-stream.yaml
   /repos/{owner}/{repo}/actions/secrets:
     $ref: paths/repo-secrets.yaml
   /repos/{owner}/{repo}/actions/secrets/{name}:

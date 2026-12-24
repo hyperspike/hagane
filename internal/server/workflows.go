@@ -171,40 +171,55 @@ const (
 )
 
 func (s *Server) GetJobLogs(ctx context.Context, req api.GetJobLogsRequestObject) (api.GetJobLogsResponseObject, error) {
-	rid := uuid.MustParse(s.repoFrom(ctx).ID)
-	c, err := cursorOr(req.Params.Cursor)
+	from, err := logCursor(req.Params.Cursor)
 	if err != nil {
 		return nil, err
-	}
-	var from int64
-	if c != "" {
-		if from, err = strconv.ParseInt(c, 10, 64); err != nil || from < 0 {
-			return nil, invalid("cursor", "not a cursor this log gave")
-		}
 	}
 	n := req.Params.Limit
 	if n == 0 {
 		n = logLimit
 	}
-	n = min(n, logMaxLimit)
-	t, err := q(ctx).JobTaskFor(ctx, db.JobTaskForParams{Job: req.JobId, Repo: rid, Attempt: int32(req.Params.Attempt)})
+	out, _, err := jobLog(ctx, q(ctx), uuid.MustParse(s.repoFrom(ctx).ID), req.JobId, req.Params.Attempt, from, min(n, logMaxLimit))
+	if err != nil {
+		return nil, err
+	}
+	return api.GetJobLogs200JSONResponse(out), nil
+}
+
+// logCursor is where a log's cursor says to read from.
+func logCursor(cursor string) (int64, error) {
+	c, err := cursorOr(cursor)
+	if err != nil || c == "" {
+		return 0, err
+	}
+	from, err := strconv.ParseInt(c, 10, 64)
+	if err != nil || from < 0 {
+		return 0, invalid("cursor", "not a cursor this log gave")
+	}
+	return from, nil
+}
+
+// jobLog is up to n lines of a job's attempt (0 for the latest) from line
+// from, read with qs, which runs as the caller.
+func jobLog(ctx context.Context, qs *db.Queries, rid uuid.UUID, job int64, attempt int, from int64, n int) (api.JobLog, int64, error) {
+	t, err := qs.JobTaskFor(ctx, db.JobTaskForParams{Job: job, Repo: rid, Attempt: int32(attempt)})
 	if store.NotFound(err) {
 		// A job that hasn't run has an empty log; one that isn't there is 404.
-		ok, err := q(ctx).JobExists(ctx, db.JobExistsParams{Job: req.JobId, Repo: rid})
+		ok, err := qs.JobExists(ctx, db.JobExistsParams{Job: job, Repo: rid})
 		if err != nil {
-			return nil, internalError(err)
+			return api.JobLog{}, 0, internalError(err)
 		}
-		if !ok || req.Params.Attempt != 0 {
-			return nil, notFound()
+		if !ok || attempt != 0 {
+			return api.JobLog{}, 0, notFound()
 		}
-		return api.GetJobLogs200JSONResponse(api.JobLog{Lines: []api.JobLogLine{}, NextCursor: encodeCursor("0")}), nil
+		return api.JobLog{Lines: []api.JobLogLine{}, NextCursor: encodeCursor(strconv.FormatInt(from, 10))}, 0, nil
 	}
 	if err != nil {
-		return nil, internalError(err)
+		return api.JobLog{}, 0, internalError(err)
 	}
-	rows, err := q(ctx).JobLogLines(ctx, db.JobLogLinesParams{Task: t.ID, FromIdx: from, Lim: int32(n)})
+	rows, err := qs.JobLogLines(ctx, db.JobLogLinesParams{Task: t.ID, FromIdx: from, Lim: int32(n)})
 	if err != nil {
-		return nil, internalError(err)
+		return api.JobLog{}, 0, internalError(err)
 	}
 	out := api.JobLog{Lines: []api.JobLogLine{}}
 	next := from
@@ -214,7 +229,7 @@ func (s *Server) GetJobLogs(ctx context.Context, req api.GetJobLogsRequestObject
 	}
 	out.NextCursor = encodeCursor(strconv.FormatInt(next, 10))
 	out.Complete = t.LogSealed && len(rows) < n
-	return api.GetJobLogs200JSONResponse(out), nil
+	return out, t.ID, nil
 }
 
 // runChange is cancel's or rerun's answer: the run as it is now, or why

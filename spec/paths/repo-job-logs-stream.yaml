@@ -1,0 +1,31 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/JobIDParam'}
+get:
+  operationId: streamJobLogs
+  summary: Follow a job's log as it's written
+  description: |
+    getJobLogs, held open: newline-delimited JobLog objects, the first at
+    once and each next as the runner sends lines, until one is complete.
+    One with no lines comes every 15 seconds to keep the connection open.
+    The stream ends after 10 minutes, or when the caller may no longer
+    read the job; follow it again from the last next_cursor.
+  tags: [actions]
+  x-permission: repo.actions.read
+  x-surface: both
+  x-agent: allow
+  parameters:
+    - {$ref: '../openapi.yaml#/components/parameters/CursorParam'}
+    - name: attempt
+      in: query
+      schema: {type: integer, minimum: 1}
+  responses:
+    '200':
+      description: JobLog objects, one per line.
+      content:
+        application/x-ndjson:
+          schema: {type: string}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

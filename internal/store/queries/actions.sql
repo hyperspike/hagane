@@ -440,3 +440,7 @@ SELECT coalesce(hagane_actions_issue(sqlc.arg(enterprise)::uuid, sqlc.arg(seq)::
 
 -- name: ActionsRepoPath :one
 SELECT coalesce(hagane_actions_repo_path(sqlc.arg(repo)::uuid), '')::text;
+
+-- name: NotifyJobLog :exec
+-- Tells the servers following task's log that it has more, at commit.
+SELECT pg_notify('hagane_job_log', sqlc.arg(task)::bigint::text);

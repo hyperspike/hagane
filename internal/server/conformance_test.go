@@ -66,6 +66,11 @@ func newConformance(t *testing.T) *conformance {
 
 func (c *conformance) wrap(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// A followed log streams for as long as it's followed: unrecorded.
+		if strings.HasSuffix(r.URL.Path, "/logs/stream") {
+			next.ServeHTTP(w, r)
+			return
+		}
 		rec := httptest.NewRecorder()
 		next.ServeHTTP(rec, r)
 		for k, v := range rec.Header() {

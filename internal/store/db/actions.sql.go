@@ -2642,6 +2642,16 @@ func (q *Queries) ListWorkflowRuns(ctx context.Context, arg ListWorkflowRunsPara
 	return items, nil
 }
 
+const notifyJobLog = `-- name: NotifyJobLog :exec
+SELECT pg_notify('hagane_job_log', $1::bigint::text)
+`
+
+// Tells the servers following task's log that it has more, at commit.
+func (q *Queries) NotifyJobLog(ctx context.Context, task int64) error {
+	_, err := q.db.Exec(ctx, notifyJobLog, task)
+	return err
+}
+
 const orgPolicyRepo = `-- name: OrgPolicyRepo :one
 SELECT coalesce(o.actions_policy_repo, '00000000-0000-0000-0000-000000000000')::uuid AS repo_id FROM orgs o WHERE o.id = $1::uuid
 `

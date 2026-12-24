@@ -459,6 +459,7 @@ func (s *Service) UpdateTask(ctx context.Context, req *connect.Request[runnerv1.
 	case err != nil:
 		return nil, internal(ctx, "updating a task", err)
 	}
+	s.notifyLog(ctx, st.GetId())
 	return connect.NewResponse(&runnerv1.UpdateTaskResponse{State: &runnerv1.TaskState{Id: st.GetId(), Result: resultOf(status)},
 		SentOutputs: sent}), nil
 }
@@ -497,7 +498,16 @@ func (s *Service) UpdateLog(ctx context.Context, req *connect.Request[runnerv1.U
 	if m.GetNoMore() {
 		s.dropMasks(m.GetTaskId())
 	}
+	s.notifyLog(ctx, m.GetTaskId())
 	return connect.NewResponse(&runnerv1.UpdateLogResponse{AckIndex: ack}), nil
+}
+
+// notifyLog tells whoever follows task's log (streamJobLogs) to read it
+// again: it has lines, or its task changed. Missing one only delays them.
+func (s *Service) notifyLog(ctx context.Context, task int64) {
+	if err := s.q().NotifyJobLog(ctx, task); err != nil {
+		slog.WarnContext(ctx, "actions: notifying a log's followers", "task", task, "err", err)
+	}
 }
 
 func (s *Service) UpdateStepSummary(ctx context.Context, req *connect.Request[runnerv1.UpdateStepSummaryRequest]) (*connect.Response[runnerv1.UpdateStepSummaryResponse], error) {

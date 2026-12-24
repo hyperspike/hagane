@@ -43,7 +43,9 @@ type (
 
 // Server holds the store and gitdb.
 type Server struct {
-	store  *store.Store
+	store *store.Store
+	// logs wakes the streams following job logs (streamJobLogs).
+	logs   logFeed
 	git    Git
 	clock  func() time.Time
 	skew   atomic.Int64 // Advance, for expiry tests
@@ -329,6 +331,8 @@ func (s *Server) sessionAuth(next http.Handler) http.Handler {
 type reqTx struct {
 	tx pgx.Tx
 	q  *db.Queries
+	// caller is who the tx runs as, for work that outlives it (a stream).
+	caller store.Caller
 }
 
 func txFrom(ctx context.Context) *reqTx {
@@ -390,7 +394,7 @@ func (s *Server) txMiddleware(f StrictHandlerFunc, operationID string) StrictHan
 		}
 		// The tx outlives nothing: a streamed body (RawBlob) reads from gitdb.
 		defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
-		resp, err := f(context.WithValue(ctx, txKey, &reqTx{tx: tx, q: qs}), w, r, req)
+		resp, err := f(context.WithValue(ctx, txKey, &reqTx{tx: tx, q: qs, caller: c}), w, r, req)
 		var pending *approvalPending
 		if err == nil || errors.As(err, &pending) {
 			if cerr := tx.Commit(ctx); cerr != nil {

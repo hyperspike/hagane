@@ -1468,7 +1468,6 @@
             },
             "template": {
               "description": "`owner/name` of a template repo you can read. The new repo's first\ncommit holds the files of the template's default branch, on the new\nrepo's default_branch: not the template's history, other branches,\nsymlinks or Git LFS objects. At most 5000 files and 100 MiB.\nNot with auto_init.\n",
-              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,99}/[A-Za-z0-9][A-Za-z0-9._-]{0,99}$",
               "type": "string"
             },
             "visibility": {
@@ -15137,6 +15136,78 @@
       "id": "setPackageTag",
       "method": "PUT",
       "path": "/repos/{owner}/{repo}/packages/tags/{tag}"
+    }
+  },
+  {
+    "name": "stream_job_logs",
+    "title": "Follow a job's log as it's written",
+    "description": "Follow a job's log as it's written. getJobLogs, held open: newline-delimited JobLog objects, the first at\nonce and each next as the runner sends lines, until one is complete.\nOne with no lines comes every 15 seconds to keep the connection open.\nThe stream ends after 10 minutes, or when the caller may no longer\nread the job; follow it again from the last next_cursor.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "attempt": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "cursor": {
+          "description": "Opaque cursor from a previous page's `next_cursor`.",
+          "maxLength": 512,
+          "type": "string"
+        },
+        "job_id": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "job_id",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "attempt": {
+          "in": "query",
+          "name": "attempt"
+        },
+        "cursor": {
+          "in": "query",
+          "name": "cursor"
+        },
+        "job_id": {
+          "in": "path",
+          "name": "job_id"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "streamJobLogs",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/actions/jobs/{job_id}/logs/stream"
     }
   },
   {

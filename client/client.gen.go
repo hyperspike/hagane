@@ -11116,6 +11116,13 @@ type GetJobLogsParams struct {
 	Attempt *int `form:"attempt,omitempty" json:"attempt,omitempty"`
 }
 
+// StreamJobLogsParams defines parameters for StreamJobLogs.
+type StreamJobLogsParams struct {
+	// Cursor Opaque cursor from a previous page's `next_cursor`.
+	Cursor  *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Attempt *int         `form:"attempt,omitempty" json:"attempt,omitempty"`
+}
+
 // ListRepoRunnersParams defines parameters for ListRepoRunners.
 type ListRepoRunnersParams struct {
 	// Cursor Opaque cursor from a previous page's `next_cursor`.
@@ -15124,6 +15131,17 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /repos/{owner}/{repo}/actions/jobs/{job_id}/logs (the `GetJobLogs` operationId).
 	GetJobLogs(ctx context.Context, owner OwnerParam, repo RepoParam, jobId JobIDParam, params *GetJobLogsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// StreamJobLogs Follow a job's log as it's written
+	//
+	// getJobLogs, held open: newline-delimited JobLog objects, the first at
+	// once and each next as the runner sends lines, until one is complete.
+	// One with no lines comes every 15 seconds to keep the connection open.
+	// The stream ends after 10 minutes, or when the caller may no longer
+	// read the job; follow it again from the last next_cursor.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/actions/jobs/{job_id}/logs/stream (the `StreamJobLogs` operationId).
+	StreamJobLogs(ctx context.Context, owner OwnerParam, repo RepoParam, jobId JobIDParam, params *StreamJobLogsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListRepoRunners List the repo's Actions runners
 	//
@@ -22462,6 +22480,27 @@ func (c *Client) DeleteActionsCache(ctx context.Context, owner OwnerParam, repo 
 // Corresponds with GET /repos/{owner}/{repo}/actions/jobs/{job_id}/logs (the `GetJobLogs` operationId).
 func (c *Client) GetJobLogs(ctx context.Context, owner OwnerParam, repo RepoParam, jobId JobIDParam, params *GetJobLogsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetJobLogsRequest(c.Server, owner, repo, jobId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// StreamJobLogs Follow a job's log as it's written
+//
+// getJobLogs, held open: newline-delimited JobLog objects, the first at
+// once and each next as the runner sends lines, until one is complete.
+// One with no lines comes every 15 seconds to keep the connection open.
+// The stream ends after 10 minutes, or when the caller may no longer
+// read the job; follow it again from the last next_cursor.
+//
+// Corresponds with GET /repos/{owner}/{repo}/actions/jobs/{job_id}/logs/stream (the `StreamJobLogs` operationId).
+func (c *Client) StreamJobLogs(ctx context.Context, owner OwnerParam, repo RepoParam, jobId JobIDParam, params *StreamJobLogsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewStreamJobLogsRequest(c.Server, owner, repo, jobId, params)
 	if err != nil {
 		return nil, err
 	}
@@ -37977,6 +38016,93 @@ func NewGetJobLogsRequest(server string, owner OwnerParam, repo RepoParam, jobId
 		if params.Limit != nil {
 
 			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Attempt != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "attempt", *params.Attempt, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewStreamJobLogsRequest constructs an http.Request for the StreamJobLogs method
+func NewStreamJobLogsRequest(server string, owner OwnerParam, repo RepoParam, jobId JobIDParam, params *StreamJobLogsParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "job_id", jobId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/actions/jobs/" + pathParam2 + "/logs/stream"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
 				return nil, err
 			} else {
 				for _, qp := range strings.Split(queryFrag, "&") {
@@ -58175,6 +58301,19 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /repos/{owner}/{repo}/actions/jobs/{job_id}/logs (the `GetJobLogs` operationId).
 	GetJobLogsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, jobId JobIDParam, params *GetJobLogsParams, reqEditors ...RequestEditorFn) (*GetJobLogsResponse, error)
 
+	// StreamJobLogsWithResponse Follow a job's log as it's written
+	//
+	// getJobLogs, held open: newline-delimited JobLog objects, the first at
+	// once and each next as the runner sends lines, until one is complete.
+	// One with no lines comes every 15 seconds to keep the connection open.
+	// The stream ends after 10 minutes, or when the caller may no longer
+	// read the job; follow it again from the last next_cursor.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/actions/jobs/{job_id}/logs/stream (the `StreamJobLogs` operationId).
+	StreamJobLogsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, jobId JobIDParam, params *StreamJobLogsParams, reqEditors ...RequestEditorFn) (*StreamJobLogsResponse, error)
+
 	// ListRepoRunnersWithResponse List the repo's Actions runners
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -71822,6 +71961,61 @@ func (r GetJobLogsResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r GetJobLogsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type StreamJobLogsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r StreamJobLogsResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r StreamJobLogsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r StreamJobLogsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r StreamJobLogsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r StreamJobLogsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r StreamJobLogsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r StreamJobLogsResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -91886,6 +92080,25 @@ func (c *ClientWithResponses) GetJobLogsWithResponse(ctx context.Context, owner 
 	return ParseGetJobLogsResponse(rsp)
 }
 
+// StreamJobLogsWithResponse Follow a job's log as it's written
+//
+// getJobLogs, held open: newline-delimited JobLog objects, the first at
+// once and each next as the runner sends lines, until one is complete.
+// One with no lines comes every 15 seconds to keep the connection open.
+// The stream ends after 10 minutes, or when the caller may no longer
+// read the job; follow it again from the last next_cursor.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/actions/jobs/{job_id}/logs/stream (the `StreamJobLogs` operationId).
+func (c *ClientWithResponses) StreamJobLogsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, jobId JobIDParam, params *StreamJobLogsParams, reqEditors ...RequestEditorFn) (*StreamJobLogsResponse, error) {
+	rsp, err := c.StreamJobLogs(ctx, owner, repo, jobId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseStreamJobLogsResponse(rsp)
+}
+
 // ListRepoRunnersWithResponse List the repo's Actions runners
 //
 // Returns a wrapper object for the known response body format(s).
@@ -105107,6 +105320,46 @@ func ParseGetJobLogsResponse(rsp *http.Response) (*GetJobLogsResponse, error) {
 			return nil, err
 		}
 		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseStreamJobLogsResponse parses an HTTP response from a StreamJobLogsWithResponse call
+func ParseStreamJobLogsResponse(rsp *http.Response) (*StreamJobLogsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &StreamJobLogsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundResponse

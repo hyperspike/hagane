@@ -81,7 +81,6 @@ CreateRepository:
     object_format: {type: string, enum: [sha1, sha256], default: sha1, description: 'sha256 is refused until gitdb stores SHA-256 repos.'}
     template:
       type: string
-      pattern: '^[A-Za-z0-9][A-Za-z0-9._-]{0,99}/[A-Za-z0-9][A-Za-z0-9._-]{0,99}$'
       description: |
         `owner/name` of a template repo you can read. The new repo's first
         commit holds the files of the template's default branch, on the new

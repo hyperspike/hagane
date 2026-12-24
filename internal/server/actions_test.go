@@ -1,6 +1,9 @@
 package server_test
 
 import (
+	"context"
+	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -536,6 +539,47 @@ jobs:
 	want(t, "the rest of the log", more, err, 200)
 	if len(more.JSON200.Lines) != 0 {
 		t.Fatalf("more %s", more.Body)
+	}
+	// Following the log: what's there at once, then what the runner sends
+	// next, until the log is complete; dave can't follow it.
+	feed, stop := context.WithCancel(ctx)
+	defer stop()
+	go h.srv.RunJobLogFeed(feed)
+	if r, err := dave.StreamJobLogs(ctx, "acme", "widgets", jobA, nil); err != nil || r.StatusCode != 404 {
+		t.Fatalf("dave follows: %v %v", r, err)
+	} else {
+		r.Body.Close()
+	}
+	sr, err := bob.StreamJobLogs(ctx, "acme", "widgets", jobA, &client.StreamJobLogsParams{Cursor: &lr.JSON200.NextCursor})
+	if err != nil || sr.StatusCode != 200 || sr.Header.Get("Content-Type") != "application/x-ndjson" {
+		t.Fatalf("follow: %v %v", sr, err)
+	}
+	defer sr.Body.Close()
+	dec := json.NewDecoder(sr.Body)
+	var chunk client.JobLog
+	if err := dec.Decode(&chunk); err != nil || len(chunk.Lines) != 0 || chunk.Complete {
+		t.Fatalf("the first chunk: %+v %v", chunk, err)
+	}
+	lg = connect.NewRequest(&runnerv1.UpdateLogRequest{TaskId: task.Id, Index: 2, Rows: []*runnerv1.LogRow{{Content: "done"}}, NoMore: true})
+	auth(lg)
+	if _, err := rc.UpdateLog(ctx, lg); err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for !chunk.Complete {
+		chunk = client.JobLog{}
+		if err := dec.Decode(&chunk); err != nil {
+			t.Fatalf("following: %v (got %q)", err, got)
+		}
+		for _, l := range chunk.Lines {
+			got = append(got, l.Content)
+		}
+	}
+	if len(got) != 1 || got[0] != "done" {
+		t.Fatalf("followed: %q", got)
+	}
+	if err := dec.Decode(&chunk); err != io.EOF {
+		t.Fatalf("the stream goes on after the log is complete: %v", err)
 	}
 	var outputs string
 	if err := h.srv.DB.Super.QueryRow(ctx, `SELECT outputs::text FROM workflow_jobs WHERE id = $1`, jobA).Scan(&outputs); err != nil ||

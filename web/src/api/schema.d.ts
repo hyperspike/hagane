@@ -4226,6 +4226,35 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/repos/{owner}/{repo}/actions/jobs/{job_id}/logs/stream": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                job_id: components["parameters"]["JobIDParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Follow a job's log as it's written
+         * @description getJobLogs, held open: newline-delimited JobLog objects, the first at
+         *     once and each next as the runner sends lines, until one is complete.
+         *     One with no lines comes every 15 seconds to keep the connection open.
+         *     The stream ends after 10 minutes, or when the caller may no longer
+         *     read the job; follow it again from the last next_cursor.
+         */
+        get: operations["streamJobLogs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/repos/{owner}/{repo}/actions/secrets": {
         parameters: {
             query?: never;
@@ -21048,6 +21077,38 @@ export interface operations {
                     "application/json": components["schemas"]["JobLog"];
                 };
             };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    streamJobLogs: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["CursorParam"];
+                attempt?: number;
+            };
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                job_id: components["parameters"]["JobIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description JobLog objects, one per line. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/x-ndjson": string;
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
             404: components["responses"]["NotFoundResponse"];
             default: components["responses"]["ErrorResponse"];
         };

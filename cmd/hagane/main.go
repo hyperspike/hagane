@@ -1020,6 +1020,8 @@ func serve(ctx context.Context, args []string) error {
 	go pw.Run(ctx, time.Hour)
 	// Push events: gitdb's ref stream into the outbox and open pull requests.
 	go srv.RunPushes(ctx)
+	// Job logs: runners' writes wake the streams following them.
+	go srv.RunJobLogFeed(ctx)
 	// The code graph: every pushed branch's graph built from gitdb.
 	builders := 1
 	if v := os.Getenv("HAGANE_GRAPH_BUILDERS"); v != "" {

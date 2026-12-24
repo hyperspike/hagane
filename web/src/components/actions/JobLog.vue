@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // One job's log, by step: each step folds open (a failed or running one
 // starts open), with the runner's groups folding inside it. While the
-// job runs, new lines are fetched from where the last ones ended.
+// job runs, its log is followed (streamJobLogs) from where the last lines
+// ended, and polled instead if following fails.
 import { computed, onBeforeUnmount, reactive, ref, watch } from "vue";
 import { api } from "@/api/client";
 import type { WorkflowJob } from "@/api/types";
@@ -12,6 +13,7 @@ import { duration, finished, statusClass, statusIcon, type JobStatus } from "@/l
 import { groups } from "@/lib/joblog";
 import type { RepoRef } from "@/lib/links";
 import { ApiError, call } from "@/lib/load";
+import { readLines } from "@/lib/ndjson";
 
 const props = defineProps<{ repo: RepoRef; job: WorkflowJob; attempt: number }>();
 type Raw = { index: number; at: string; content: string };
@@ -22,6 +24,7 @@ const error = ref<ApiError | null>(null);
 const asApiError = (e: unknown) => (e instanceof ApiError ? e : new ApiError(0, { title: "Error", detail: e instanceof Error ? e.message : String(e) }));
 let cursor: string | undefined;
 let timer: ReturnType<typeof setTimeout> | undefined;
+let following: AbortController | undefined;
 let gen = 0;
 // The attempt being read, fixed when reading starts: the prop can change under a poll.
 let att = 0;
@@ -46,11 +49,48 @@ async function fetchMore(g: number) {
   } catch (e) {
     if (g === gen) error.value = asApiError(e);
   }
-  if (g === gen && !complete.value && !finishedJob.value) timer = setTimeout(() => void fetchMore(g), 2000);
+  if (g === gen && !complete.value && !finishedJob.value) {
+    if (error.value) timer = setTimeout(() => void fetchMore(g), 2000);
+    else void follow(g);
+  }
+}
+
+// follow reads the log as the runner writes it, following again when a
+// stream ends (each lasts 10 minutes) until the log is complete; when it
+// can't, it goes back to polling.
+async function follow(g: number) {
+  const ac = new AbortController();
+  following = ac;
+  try {
+    const res = await api.GET("/repos/{owner}/{repo}/actions/jobs/{job_id}/logs/stream", {
+      params: { path: { ...props.repo, job_id: props.job.id }, query: { attempt: att, ...(cursor ? { cursor } : {}) } },
+      parseAs: "stream",
+      signal: ac.signal,
+    });
+    if (!res.response.ok || !res.data) throw new ApiError(res.response.status, undefined);
+    for await (const page of readLines<{ lines: Raw[]; next_cursor: string; complete: boolean }>(res.data)) {
+      if (g !== gen) return;
+      lines.value.push(...page.lines);
+      cursor = page.next_cursor || cursor;
+      complete.value = page.complete;
+    }
+  } catch {
+    if (g !== gen || ac.signal.aborted) return;
+    timer = setTimeout(() => void fetchMore(g), 2000);
+    return;
+  } finally {
+    if (following === ac) following = undefined;
+  }
+  if (g === gen && !complete.value && !finishedJob.value) timer = setTimeout(() => void follow(g), 1000);
+}
+function stopFollowing() {
+  clearTimeout(timer);
+  following?.abort();
+  following = undefined;
 }
 const finishedJob = computed(() => finished(props.job.status));
 function restart() {
-  clearTimeout(timer);
+  stopFollowing();
   gen++;
   lines.value = [];
   cursor = undefined;
@@ -65,12 +105,12 @@ watch(() => `${props.job.id}#${props.attempt}`, restart, { immediate: true });
 // A job that finishes while we wait: read what's left once more.
 watch(finishedJob, (f) => {
   if (f && !complete.value) {
-    clearTimeout(timer);
+    stopFollowing();
     void fetchMore(gen);
   }
 });
 onBeforeUnmount(() => {
-  clearTimeout(timer);
+  stopFollowing();
   gen++;
 });
 
