@@ -24,6 +24,7 @@ type Label struct {
 	ID, Name    string
 	Color       string // six hex digits, without a #
 	Description string
+	Exclusive   bool // of others with the same start, up to the last "/"
 }
 
 // Milestone is one a repo's issues can be in. Due is a date.

@@ -56,8 +56,8 @@ func TestIssues(t *testing.T) {
 	if asked[base+"/labels"] != 1 {
 		t.Errorf("labels were read %d times", asked[base+"/labels"])
 	}
-	if n, known, err := r.Count(t.Context(), false); n != 42 || !known || err != nil {
-		t.Error(n, known, err)
+	if n, err := r.Count(t.Context(), false); n != 42 || err != nil {
+		t.Error(n, err)
 	}
 	if _, err := r.Issue(t.Context(), Key{IID: 99}); importer.Status(err) != 404 {
 		t.Error(err)

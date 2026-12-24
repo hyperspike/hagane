@@ -24,7 +24,8 @@ type Target struct {
 	Key
 }
 
-func (p Place) url(t Target) string {
+// URL is the page of a target there.
+func (p Place) URL(t Target) string {
 	kind := "issues"
 	if t.Merge {
 		kind = "merge_requests"
@@ -171,7 +172,7 @@ func Rewrite(body string, at Place, here Here) string {
 		case f.Project != at.Project && !strings.Contains(strings.TrimLeft(was, "["), "/"):
 			// "C#12" is most often no project, and names nothing here.
 		default:
-			put(f.start, f.end, fmt.Sprintf("[%s](%s)", strings.Trim(was, "[]"), at.url(f.Target)))
+			put(f.start, f.end, fmt.Sprintf("[%s](%s)", strings.Trim(was, "[]"), at.URL(f.Target)))
 		}
 	}
 	put(len(body), len(body), "")

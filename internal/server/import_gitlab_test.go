@@ -108,10 +108,35 @@ func TestImportRows(t *testing.T) {
 	write(`"pull":false,"confidential":false`, `"pull":false,"confidential":true`)
 	check("changed", false, true, true, false)
 
-	exec(`SELECT hagane_import_number($1, $2, '[{"merge":false,"iid":1,"number":1},{"merge":true,"iid":1,"number":2}]')`, row, lease)
-	exec(`SELECT hagane_import_number($1, $2, '[{"merge":false,"iid":1,"number":3},{"merge":true,"iid":2,"number":4}]')`, row, lease)
-	var got string
-	if err := h.srv.DB.Super.QueryRow(ctx, `SELECT string_agg(merge || ' ' || iid || ' ' || number, ', ' ORDER BY number) FROM import_numbers`).Scan(&got); err != nil || got != "false 1 1, true 1 2, true 2 4" {
-		t.Errorf("%s, %v", got, err)
+	// Numbers go on after the highest, in the order given, once each.
+	number := func(rows string, done bool) {
+		t.Helper()
+		exec(`SELECT hagane_import_number($1, $2, $3::jsonb, $4)`, row, lease, rows, done)
 	}
+	str := func(what, want, sql string, args ...any) {
+		t.Helper()
+		var got string
+		if err := h.srv.DB.Super.QueryRow(ctx, sql, args...).Scan(&got); err != nil || got != want {
+			t.Errorf("%s: %q, want %q (%v)", what, got, want, err)
+		}
+	}
+	number(`[{"merge":false,"iid":1},{"merge":true,"iid":1},{"merge":false,"iid":1}]`, false)
+	number(`[{"merge":true,"iid":2},{"merge":false,"iid":1},{"merge":false,"iid":2}]`, true)
+	str("numbers", "false 1 1, true 1 2, true 2 3, false 2 4",
+		`SELECT string_agg(merge || ' ' || iid || ' ' || number, ', ' ORDER BY number) FROM import_numbers`)
+
+	// Another repo of the import is waited for until it is numbered, and
+	// then names from it are known; one of another import never is.
+	const row2 = "00000000-0000-0000-0000-0000000000a4"
+	exec(`INSERT INTO import_repos (id, import_id, position, source, name, visibility, state, not_before, updated_at)
+		VALUES ($1, '00000000-0000-0000-0000-0000000000a1', 2, 'g/Sub/Tools', 'sub-tools', 'private', 'importing', now(), now())`, row2)
+	waits := `SELECT hagane_import_unnumbered($1, $2)::text`
+	str("not numbered yet", "true", waits, row, lease)
+	exec(`INSERT INTO import_numbers VALUES ($1, true, 1, 77)`, row2)
+	exec(`UPDATE import_repos SET numbered = true WHERE id = $1`, row2)
+	str("numbered", "false", waits, row, lease)
+	str("lookup", "2 true 4, 3 false acme/sub-tools 77", `SELECT string_agg(ord || ' ' || own || CASE WHEN own THEN '' ELSE ' ' || name END || ' ' || number, ', ' ORDER BY ord)
+		FROM hagane_import_lookup($1, $2, '{g/nowhere,G/widgets,g/sub/tools,g/widgets}', '{false,false,true,true}', '{1,2,1,9}')`, row, lease)
+	str("was", "true 2", `SELECT merge || ' ' || iid FROM hagane_import_was($1, $2, 3)`, row, lease)
+	str("another's lease", "0", `SELECT count(*)::text FROM hagane_import_lookup($1, gen_random_uuid(), '{g/widgets}', '{false}', '{1}')`, row)
 }

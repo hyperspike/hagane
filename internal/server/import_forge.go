@@ -26,17 +26,26 @@ type importForge interface {
 	// CommentsPage lists those of the whole repo. listed is false from a
 	// forge that lists them only by issue.
 	CommentsPage(ctx context.Context, next string) (cs []importer.Comment, after string, listed bool, err error)
-	Comments(ctx context.Context, number int64) ([]importer.Comment, error)
+	// Comments are one issue's own. withheld counts those that not all who
+	// see the issue there can read, which are left out.
+	Comments(ctx context.Context, number int64) (cs []importer.Comment, withheld int, err error)
 	// These take up to Most at once, and answer in the same order. A pull
 	// request that is gone is nil.
 	Pulls(ctx context.Context, nodes []string) ([]*importer.Pull, error)
 	Timelines(ctx context.Context, nodes []string) ([][]importer.Event, error)
-	Reactions(ctx context.Context, nodes []string) ([][]importer.Reaction, error)
+	Reactions(ctx context.Context, nodes []string) ([]importReactions, error)
 	Most() (pulls, timelines, reactions int)
 	// Text is a body with what it names said as it is here.
 	Text(ctx context.Context, body string) (string, error)
 	// URL is the page of an issue there, by its number here.
 	URL(ctx context.Context, number int64) (string, error)
+}
+
+// importReactions are those on one thing. count is how many it has there,
+// where only asking tells; else -1.
+type importReactions struct {
+	list  []importer.Reaction
+	count int
 }
 
 // githubRepo is a repo on GitHub, whose numbers are kept.
@@ -80,8 +89,9 @@ func (g *githubRepo) CommentsPage(ctx context.Context, next string) ([]importer.
 	return cs, after, true, err
 }
 
-func (g *githubRepo) Comments(ctx context.Context, number int64) ([]importer.Comment, error) {
-	return g.c.IssueComments(ctx, g.owner, g.name, number)
+func (g *githubRepo) Comments(ctx context.Context, number int64) ([]importer.Comment, int, error) {
+	cs, err := g.c.IssueComments(ctx, g.owner, g.name, number)
+	return cs, 0, err
 }
 
 func (g *githubRepo) Pulls(ctx context.Context, nodes []string) ([]*importer.Pull, error) {
@@ -92,14 +102,14 @@ func (g *githubRepo) Timelines(ctx context.Context, nodes []string) ([][]importe
 	return g.c.Timelines(ctx, g.repo(), nodes)
 }
 
-func (g *githubRepo) Reactions(ctx context.Context, nodes []string) ([][]importer.Reaction, error) {
+func (g *githubRepo) Reactions(ctx context.Context, nodes []string) ([]importReactions, error) {
 	found, err := g.c.Reactions(ctx, nodes)
 	if err != nil {
 		return nil, err
 	}
-	out := make([][]importer.Reaction, len(nodes))
+	out := make([]importReactions, len(nodes))
 	for i, n := range nodes {
-		out[i] = found[n]
+		out[i] = importReactions{found[n], -1}
 	}
 	return out, nil
 }

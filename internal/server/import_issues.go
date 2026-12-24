@@ -41,6 +41,7 @@ type (
 		Name        string `json:"name"`
 		Color       string `json:"color"`
 		Description string `json:"description"`
+		Exclusive   bool   `json:"exclusive"`
 	}
 	importMilestone struct {
 		ID          string     `json:"id"`
@@ -93,6 +94,7 @@ type (
 	importReacted struct {
 		Key       string           `json:"key"`
 		Reactions []importReaction `json:"reactions"`
+		Count     *int             `json:"count,omitempty"`
 	}
 	importText struct {
 		Key     string  `json:"key"`
@@ -236,7 +238,7 @@ func (m *issueJob) labels(ctx context.Context) error {
 		if !importColor.MatchString(color) {
 			color = "ededed"
 		}
-		labels[i] = importLabel{ID: l.ID, Name: line(l.Name, 50, "label"), Color: "#" + color, Description: line(l.Description, 200, "")}
+		labels[i] = importLabel{ID: l.ID, Name: line(l.Name, 50, "label"), Color: "#" + color, Description: line(l.Description, 200, ""), Exclusive: l.Exclusive}
 	}
 	ms, err := m.src.Milestones(ctx)
 	if err != nil && importer.Status(err) != http.StatusGone {
@@ -489,11 +491,14 @@ func (m *issueJob) comments(ctx context.Context) error {
 // commentsOf brings the comments of one issue, and removes the others it
 // has here.
 func (m *issueJob) commentsOf(ctx context.Context, n int64, cursor string) error {
-	cs, err := m.src.Comments(ctx, n)
+	cs, withheld, err := m.src.Comments(ctx, n)
 	if s := importer.Status(err); s == http.StatusNotFound || s == http.StatusGone { // deleted just now
 		cs, err = nil, nil
 	}
 	if err != nil {
+		return err
+	}
+	if _, err := m.q.ImportWithheld(ctx, db.ImportWithheldParams{ID: m.c.ID, Lease: m.c.Lease, Number: n, N: int32(withheld)}); err != nil {
 		return err
 	}
 	ids, err := m.writeComments(ctx, cs, n, cursor)
@@ -543,7 +548,10 @@ func (m *issueJob) reactions(ctx context.Context) error {
 		out := make([]importReacted, len(rows))
 		for i, r := range rows {
 			out[i] = importReacted{Key: r.Key, Reactions: []importReaction{}}
-			for _, x := range found[i] {
+			if found[i].count >= 0 {
+				out[i].Count = &found[i].count
+			}
+			for _, x := range found[i].list {
 				out[i].Reactions = append(out[i].Reactions, importReaction{Content: x.Content, At: x.At, By: importWhoOf(x.By)})
 			}
 		}

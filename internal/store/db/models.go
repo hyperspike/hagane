@@ -540,6 +540,7 @@ type ImportItem struct {
 	Linked       bool
 	Reviews      int32
 	Lines        int32
+	Withheld     int32
 }
 
 type ImportNumber struct {
@@ -578,6 +579,7 @@ type ImportRepo struct {
 	Cursor        string
 	LastNumber    int64
 	FinishedAt    *time.Time
+	Numbered      bool
 }
 
 type ImportReviewer struct {

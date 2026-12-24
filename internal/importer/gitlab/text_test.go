@@ -115,17 +115,17 @@ func TestCloses(t *testing.T) {
 	}
 }
 
-func TestNumber(t *testing.T) {
+func TestOrder(t *testing.T) {
 	day := func(d int) time.Time { return time.Date(2026, 1, d, 0, 0, 0, 0, time.UTC) }
 	i, m := func(n int64, d int) Item { return Item{Key{false, n}, day(d)} }, func(n int64, d int) Item { return Item{Key{true, n}, day(d)} }
-	first, last := Number(nil, 0, []Item{m(1, 2), i(2, 3), i(1, 1), m(2, 3), i(1, 1)})
-	if want := "map[{false 1}:1 {false 2}:3 {true 1}:2 {true 2}:4]"; fmt.Sprint(first) != want || last != 4 {
-		t.Fatalf("%v, %d", first, last)
+	is := []Item{m(1, 2), i(2, 3), i(1, 1), m(2, 3), i(3, 3)}
+	Order(is)
+	got := ""
+	for _, x := range is {
+		got += fmt.Sprint(x.Key)
 	}
-	// A sync: one more, dated before the rest, as an import there can be.
-	more, last := Number(first, 4, []Item{i(1, 1), i(3, 1), m(1, 2)})
-	if fmt.Sprint(more) != "map[{false 3}:5]" || last != 5 {
-		t.Fatalf("%v, %d", more, last)
+	if got != "{false 1}{true 1}{false 2}{false 3}{true 2}" {
+		t.Error(got)
 	}
 }
 

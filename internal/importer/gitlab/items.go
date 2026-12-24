@@ -203,19 +203,28 @@ func (r *Reader) IssuesPage(ctx context.Context, merge bool, next string) ([]imp
 	return out, next, nil
 }
 
-// Count is how many issues or merge requests there are. known is false
-// where GitLab won't say, as past 10,000.
-func (r *Reader) Count(ctx context.Context, merge bool) (n int, known bool, err error) {
+// Count is how many issues or merge requests there are. GitLab stops
+// saying past 10,000, and then they are listed.
+func (r *Reader) Count(ctx context.Context, merge bool) (int, error) {
 	kind := "/issues"
 	if merge {
 		kind = "/merge_requests"
 	}
 	h, err := r.send(ctx, http.MethodGet, r.Host.web+"/api/v4"+project(r.Project)+kind+"?scope=all&state=all&per_page=1", nil, nil)
 	if err != nil {
-		return 0, false, err
+		return 0, err
 	}
-	n, err = strconv.Atoi(h.Get("X-Total"))
-	return n, err == nil, nil
+	if n, err := strconv.Atoi(h.Get("X-Total")); err == nil {
+		return n, nil
+	}
+	n := 0
+	for next := ""; ; {
+		is, after, err := r.IssuesPage(ctx, merge, next)
+		if n += len(is); err != nil || after == "" {
+			return n, err
+		}
+		next = after
+	}
 }
 
 // Issue reads one. One deleted since is an *importer.Error of status 404.

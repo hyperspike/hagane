@@ -108,7 +108,7 @@ SELECT c.id::uuid AS id, c.lease::uuid AS lease, c.import_id::uuid AS import_id,
   c.source::text AS source, c.name::text AS name, c.visibility::text AS visibility, c.state::text AS state, c.phase::text AS phase,
   c.description::text AS description, c.default_branch::text AS default_branch, c.topics::text[] AS topics,
   c.accept_missing_lfs::boolean AS accept_missing_lfs, coalesce(c.repo_id, '00000000-0000-0000-0000-000000000000')::uuid AS repo_id,
-  c.gitdb_id::bigint AS gitdb_id, c.generation::bigint AS generation, c.attempts::int AS attempts, c.credential::text AS credential
+  c.gitdb_id::bigint AS gitdb_id, c.generation::bigint AS generation, c.attempts::int AS attempts, c.credential::text AS credential, c.kind::text AS kind
 FROM hagane_import_claim(sqlc.arg(now)::timestamptz, sqlc.arg(lasts)::interval) AS c;
 
 -- name: ImportRenew :one
@@ -224,7 +224,27 @@ SELECT hagane_import_open_pulls(sqlc.arg(id)::uuid, sqlc.arg(lease)::uuid)::bigi
 -- GitLab's old numbers, and the ones here (00128).
 
 -- name: ImportNumber :one
-SELECT hagane_import_number(sqlc.arg(id)::uuid, sqlc.arg(lease)::uuid, sqlc.arg(rows)::jsonb)::boolean AS held;
+SELECT hagane_import_number(sqlc.arg(id)::uuid, sqlc.arg(lease)::uuid, sqlc.arg(rows)::jsonb, sqlc.arg(done)::boolean)::boolean AS held;
+
+-- name: ImportUnnumbered :one
+SELECT hagane_import_unnumbered(sqlc.arg(id)::uuid, sqlc.arg(lease)::uuid)::boolean AS waits;
+
+-- name: ImportLookup :many
+SELECT l.ord::bigint AS ord, l.own::boolean AS own, l.name::text AS name, l.number::bigint AS number
+FROM hagane_import_lookup(sqlc.arg(id)::uuid, sqlc.arg(lease)::uuid, sqlc.arg(sources)::text[], sqlc.arg(merges)::boolean[], sqlc.arg(iids)::bigint[]) l;
+
+-- name: ImportWas :many
+SELECT w.merge::boolean AS merge, w.iid::bigint AS iid FROM hagane_import_was(sqlc.arg(id)::uuid, sqlc.arg(lease)::uuid, sqlc.arg(number)::bigint) w;
+
+-- name: ImportByID :many
+SELECT b.source_id::text AS source_id, b.number::bigint AS number FROM hagane_import_by_id(sqlc.arg(id)::uuid, sqlc.arg(lease)::uuid, sqlc.arg(ids)::text[]) b;
+
+-- name: ImportMerges :many
+SELECT m.iid::bigint AS iid, m.number::bigint AS number
+FROM hagane_import_merges(sqlc.arg(id)::uuid, sqlc.arg(lease)::uuid, sqlc.arg(after)::bigint, sqlc.arg(lim)::int) m;
+
+-- name: ImportWithheld :one
+SELECT hagane_import_withheld(sqlc.arg(id)::uuid, sqlc.arg(lease)::uuid, sqlc.arg(number)::bigint, sqlc.arg(n)::int)::bigint AS total;
 
 -- name: ImportedFrom :many
 SELECT f.host::text AS host, f.source::text AS source, f.finished_at::timestamptz AS finished_at FROM hagane_imported_from(sqlc.arg(repo_id)::uuid) f;
