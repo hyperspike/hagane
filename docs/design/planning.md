@@ -1,6 +1,6 @@
 # Planning: dependencies, sub-issues, issue types, issue fields and projects
 
-*Design, 2026-12-24. PL1 (relationships, migration 00140), PL2 (issue types and fields, 00141), PL3 (projects' backend and API, 00156), PL7 (importers, 00157) and PL5 (issues and projects in the code graph, 00158 and the code graph's 00069) are built; §11 says how they differ from this design. Nothing else is built. Dan decided the same day that planning comes before agent tasks ([roadmap](../roadmap.md) #6), and answered every question (§10): GitHub's conventions with links kept to one owner, types and fields for users too, GitHub-style projects that also go into the code graph (private ones filtered per reader), offer to close a parent, `relates_to` now, iterations now.*
+*Design, 2026-12-24. PL1 (relationships, migration 00140), PL2 (issue types and fields, 00141), PL3 (projects' backend and API, 00156), PL4 (the projects SPA), PL7 (importers, 00157) and PL5 (issues and projects in the code graph, 00158 and the code graph's 00069) are built; §11 says how they differ from this design. Nothing else is built. Dan decided the same day that planning comes before agent tasks ([roadmap](../roadmap.md) #6), and answered every question (§10): GitHub's conventions with links kept to one owner, types and fields for users too, GitHub-style projects that also go into the code graph (private ones filtered per reader), offer to close a parent, `relates_to` now, iterations now.*
 
 Hagane has labels, milestones and issue templates, and nothing else for planning. GitHub has sub-issues, dependencies, issue types, issue fields and Projects. GitLab has work items with types, fields and statuses, and boards. Gitea and Forgejo have dependencies and boards ([gaps](../research/forge-gaps.md)). Anyone moving from those forges expects these, and the [importers](importers.md) will bring the data.
 
@@ -158,7 +158,7 @@ Migration numbers are claimed when a slice starts. PL1 has 00140, PL2 00141 and 
 | **PL1** (built) | Relationships: sub-issues, `blocks` and `relates_to`, triggers, policies, API, `/compat`, events, webhooks, search, offer to close, and the issue page's part | A child in another repo of the owner shows on its parent with progress. A cycle, and a link to another owner, are refused. The word test finds nothing with a confidential parent | – |
 | **PL2** | Issue types and issue fields for orgs and users: defaults, permissions, templates, filters, settings pages | A type is set from a template, and a number field filters and sorts through its index | – |
 | **PL3** (built) | Projects: items and drafts, fields and iterations, views, workflows, permissions, API, events, webhooks | An agent takes an item from Ready through MCP, and *closed sets Done* fires | PL2 |
-| **PL4** | The projects SPA: table, board and roadmap | Two people see the same board with different items. A drag is one write | PL3 |
+| **PL4** (built) | The projects SPA: table, board and roadmap | Two people see the same board with different items. A drag is one write | PL3 |
 | **PL5** | The code graph: `.hagane/planning`, updates from the change log, `resolved_by`, queries and tools | `issues_touching` finds the issue whose pull request changed a function, and never a confidential one. A repo reader without access to a private project sees none of it | PL1, PL3 |
 | **PL6** | GitHub-compatible projects in `/compat` | Only if a tool asks for it. GitHub's Projects API is GraphQL, which Hagane won't serve (decided 2026-12-24) | – |
 | **PL7** | Importers: records, GitHub, then GitLab, and the report's counts | A GitHub project arrives with its views and iterations, and a GitLab epic as a parent issue | PL3, importers M5 |
@@ -259,6 +259,23 @@ What it hasn't:
 - Renaming a project field, an option or an iteration, and what workflows do, send no events, so the graph shows the old names until the next event of the repo or the next build.
 - The graph's free-text query language is unchanged; the three operations are the planning queries.
 - The SPA shows none of it.
+
+**PL4 as built** (2026-12-24, the SPA only, no API change). Where it differs from §8:
+- Pages: `/{owner}/-/projects` (open and closed, and New project for an org's members or the user on their own), `/{owner}/-/projects/{n}/views/{v}`, and `/{owner}/-/projects/{n}/settings` with general, fields, workflows and access. The org page has a Projects tab, and a user's profile a link.
+- Each board column, and each table group by a select or iteration field, is its own `listProjectItems` with the column's term (`<field id>:<option id>`, or `no:<field id>`) beside the view, so its count is the API's `total_count` and it pages on its own. A table grouped by anything else groups the rows loaded, and counts a group only once every row is loaded.
+- A move is one `updateProjectItem`: the column's value, and `move` with the view and `after` the item above where it lands (none for the top). A sorted view, or a filter not yet saved, moves between columns but keeps its order.
+- Dragging is the browser's own drag and drop for rows and cards, and pointer events for roadmap bars. With a keyboard, Space or Enter picks up, the arrow keys move, Space or Enter drops, and Escape puts it back; a live region says where it is.
+- The filter applies as typed, without the view (so in the project's order) until saved. The view's other settings are saved as they are chosen, by those who write; readers only filter.
+- A roadmap's dates are the first two date fields among the view's `fields` (a project's, or an issue field's, which is written to the issue), else its iteration field. Without dates an item gets a "Set" button.
+- Iteration settings send the whole list, the completed ones too, and warn of any left out. A break is a gap before an iteration; adding or taking one out moves the iterations after it.
+- The issue page's sidebar lists its projects with their Status (`listIssueProjects`), changes the Status, and adds it to an open project of the repo's owner, or the viewer's own, that they may write to.
+- Not tried in a browser: the PL4 session had none. Its API calls were tried with curl against `make serve`.
+
+What it hasn't:
+- Linked pull requests, parent, sub-issue progress and reviewers as columns: `ProjectItemContent` doesn't carry them, so they aren't offered (a view naming one shows a dash).
+- Editing an issue's title, assignees, labels or milestone in a cell: those link to the issue. Issue fields are edited in a cell when the owner's are readable (an org's, or your own).
+- Counts on slices, and on table groups other than by a select or iteration field.
+- Grouping a roadmap or a board's swimlanes.
 
 ## 12. Later
 
