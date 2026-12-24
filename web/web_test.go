@@ -58,6 +58,34 @@ func TestHandler(t *testing.T) {
 	}
 }
 
+// TestSandbox: the Mermaid page runs at an opaque origin, framed only by
+// the SPA, and the build's assets load from there.
+func TestSandbox(t *testing.T) {
+	h := handler(fstest.MapFS{
+		"index.html":           {Data: []byte("<!doctype html>")},
+		"sandbox/mermaid.html": {Data: []byte("<!doctype html><title>Diagram</title>")},
+		"assets/mermaid-a.js":  {Data: []byte("x")},
+	})
+	rec := get(t, h, http.MethodGet, "/sandbox/mermaid.html")
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "Diagram") {
+		t.Fatalf("sandbox: %d %q", rec.Code, rec.Body.String())
+	}
+	csp := rec.Header().Get("Content-Security-Policy")
+	if !strings.HasPrefix(csp, "sandbox allow-scripts;") || strings.Contains(csp, "allow-same-origin") || !strings.Contains(csp, "frame-ancestors 'self'") {
+		t.Errorf("sandbox CSP: %s", csp)
+	}
+	if rec.Header().Get("X-Frame-Options") != "SAMEORIGIN" {
+		t.Errorf("sandbox X-Frame-Options: %q", rec.Header().Get("X-Frame-Options"))
+	}
+	if got := get(t, h, http.MethodGet, "/assets/mermaid-a.js").Header().Get("Access-Control-Allow-Origin"); got != "*" {
+		t.Errorf("assets ACAO: %q", got)
+	}
+	// The SPA may frame its own pages, and no one may frame the SPA.
+	if !strings.Contains(CSP, "frame-src 'self'") || get(t, h, http.MethodGet, "/").Header().Get("X-Frame-Options") != "DENY" {
+		t.Error("the SPA's framing")
+	}
+}
+
 func TestHandlerUnbuilt(t *testing.T) {
 	rec := get(t, handler(fstest.MapFS{".keep": {}}), http.MethodGet, "/acme")
 	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "make web") {

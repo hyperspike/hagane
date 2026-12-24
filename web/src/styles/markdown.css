@@ -148,3 +148,11 @@
   background: var(--color-border-default);
   border: 0;
 }
+
+/* A Mermaid diagram, drawn in its sandbox (lib/diagrams.ts). */
+.markdown .mermaid-frame {
+  display: block;
+  width: 100%;
+  margin-bottom: var(--space-4);
+  border: 0;
+}

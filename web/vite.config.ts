@@ -36,6 +36,14 @@ export default defineConfig({
     assetsInlineLimit: 0,
     sourcemap: false,
     target: "es2022",
+    // Two pages: the SPA, and the sandbox Mermaid draws in, which web.go
+    // serves at an opaque origin (web/sandbox/mermaid.ts).
+    rolldownOptions: {
+      input: {
+        main: fileURLToPath(new URL("./index.html", import.meta.url)),
+        mermaid: fileURLToPath(new URL("./sandbox/mermaid.html", import.meta.url)),
+      },
+    },
   },
   server: {
     host: "127.0.0.1",

@@ -43,8 +43,7 @@ What is left to build, and in what order, is in the [roadmap](../roadmap.md).
    - Hagane has push protection, OSV advisories with reachability, and SARIF upload.
    - It has no scanners of its own, no SBOM export, no licence compliance and no private vulnerability reports.
 5. **Several cheap gaps are noticed in a first hour of use:**
-   - Markdown renders no Mermaid or maths.
-   - Templates (00133), stars (00134), CSV tables and language statistics were added since.
+   - Templates (00133), stars (00134), CSV tables, language statistics, maths and Mermaid were added since.
    - The Hagane server had no metrics endpoint (added since, 00132).
 
 ## What they lack
@@ -76,7 +75,7 @@ What is left to build, and in what order, is in the [roadmap](../roadmap.md).
 |---|---|---|---|---|---|
 | Repo templates | ✓ | ✓ | ✓ | ✓ | ✓ files of the default branch, no history (00133) |
 | Stars, follows | ✓ | ✓ | ✓ | ✓ | ◐ stars (00134); no follows |
-| Mermaid and maths in Markdown | ✓ | ✓ | ✓ | ✓ | – (goldmark with GFM only) |
+| Mermaid and maths in Markdown | ✓ | ✓ | ✓ | ✓ | ✓ maths as MathML from the server; Mermaid in a sandboxed frame |
 | CSV and notebook rendering | ✓ | ✓ | ✓ | ✓ | ◐ CSV and TSV; no notebooks |
 | Language stats, contributor and commit graphs | ✓ | ✓ | ✓ | ✓ | ◐ language stats; no graphs |
 | Pull mirrors | ✓ | ✓ | ✓ (P) | – | – (imports fetch through gitdb) |

@@ -20,7 +20,7 @@ What Hagane still lacks, and a proposed order for building it. It draws on three
 | 1 | Try what only tests have covered ([below](#built-but-not-tried-for-real)) | Faults here would hit the first users, and it's cheap | S | Not started |
 | 2 | Importers M5: GitLab | The second source, agreed 2026-12-23. Internal notes need confidential comments (P3) | M | Part 1 on main (00131): client, numbers, text; not wired into the worker yet |
 | 3 | forge-operator driver for Hagane | Until it exists, runners, the cache's settings and agents' sandboxes are set up by hand, and runners don't scale | M | Not found in forge-operator |
-| 4 | First-hour gaps: repo templates, stars, Mermaid, maths and CSV, language stats, live logs | Every other forge has each of these, and each is small. Templates are half built: the API takes `template` and ignores it | M in all, S each | Templates (00133), stars (00134), CSV, language stats and live logs done; Mermaid and maths left, since each needs a dependency |
+| 4 | First-hour gaps: repo templates, stars, Mermaid, maths and CSV, language stats, live logs | Every other forge has each of these, and each is small. Templates are half built: the API takes `template` and ignores it | M in all, S each | Done |
 | **Next** | | | | |
 | 5 | Token policy per org, and rate limits per principal | Listed for v1. Agents make both matter sooner | M | Missing |
 | 6 | Planning: dependencies, sub-issues, issue types, custom fields, boards | The largest daily-use gap. GitHub and GitLab both have it, and imports from them will bring the data. First, decided 2026-12-24 | L | Designed ([planning](design/planning.md)); all questions answered (2026-12-24) |
@@ -169,6 +169,7 @@ Who else has each one is in the [gap document](research/forge-gaps.md).
 | Repo templates: a new repo from a template's files | 00133 |
 | Stars, stargazers and your own stars | 00134 |
 | CSV and TSV files as tables; a repo's languages; following a job's log as it's written | – |
+| Maths in Markdown as MathML from the server; Mermaid diagrams in a sandboxed frame | – |
 
 Earlier closures are in the git history of this file.
 

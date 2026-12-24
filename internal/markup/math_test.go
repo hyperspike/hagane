@@ -6,7 +6,10 @@ import (
 )
 
 func TestMath(t *testing.T) {
-	for _, c := range []struct{ name, src string; want, not []string }{
+	for _, c := range []struct {
+		name, src string
+		want, not []string
+	}{
 		{"inline", "Euler: $e^{i\\pi}+1=0$.", []string{`<math`, `display="inline"`, `<mi>π</mi>`, "Euler: "}, nil},
 		{"inline with backticks", "Area $`\\pi r^2`$ here", []string{`<math`, `<msup>`}, nil},
 		{"money isn't maths", "costs $5 and $10 today", []string{"costs $5 and $10 today"}, []string{"<math"}},

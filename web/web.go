@@ -6,6 +6,10 @@
 // Responses carry the strict CSP from docs/research/ui-security.md §2.3:
 // only same-origin scripts and styles, no inline anything, and Trusted
 // Types, with Vue's own policy ("vue") the only one allowed so far.
+//
+// The one other page, sandbox/mermaid.html, is where Mermaid draws
+// diagrams: it is served with SandboxCSP, at an opaque origin, and only
+// the SPA may frame it.
 package web
 
 import (
@@ -21,8 +25,18 @@ var dist embed.FS
 
 // CSP is the Content-Security-Policy on every SPA response.
 const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; " +
-	"connect-src 'self'; font-src 'self'; manifest-src 'self'; frame-ancestors 'none'; " +
+	"connect-src 'self'; font-src 'self'; manifest-src 'self'; frame-src 'self'; frame-ancestors 'none'; " +
 	"base-uri 'none'; form-action 'self' https://github.com; require-trusted-types-for 'script'; trusted-types vue hagane-html dompurify"
+
+// SandboxCSP is the Mermaid page's: `sandbox allow-scripts` gives it an
+// opaque origin, so its scripts can't reach the SPA, its cookies or its
+// storage; it fetches nothing but its own files, and only the SPA frames
+// it. Mermaid styles its SVG inline, which is allowed in here alone.
+const SandboxCSP = "sandbox allow-scripts; default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; " +
+	"img-src data:; font-src 'self'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'"
+
+// sandboxPage is the Mermaid page's path in the build.
+const sandboxPage = "sandbox/mermaid.html"
 
 // Handler serves the embedded build.
 func Handler() http.Handler {
@@ -49,6 +63,13 @@ func handler(files fs.FS) http.Handler {
 			return
 		}
 		name := strings.TrimPrefix(path.Clean(r.URL.Path), "/")
+		if name == sandboxPage && isFile(files, name) {
+			h.Set("Content-Security-Policy", SandboxCSP)
+			h.Set("X-Frame-Options", "SAMEORIGIN")
+			h.Set("Cache-Control", "no-cache")
+			static.ServeHTTP(w, r)
+			return
+		}
 		// Hashed build output: cached for good, and never the SPA fallback,
 		// so a stale tab asking for an old chunk gets a 404, not HTML.
 		if name == "assets" || strings.HasPrefix(name, "assets/") {
@@ -57,6 +78,10 @@ func handler(files fs.FS) http.Handler {
 				return
 			}
 			h.Set("Cache-Control", "public, max-age=31536000, immutable")
+			// The sandbox's origin is opaque, so its module scripts are
+			// cross-origin requests. The build is public, and no cookie is
+			// sent or read for it.
+			h.Set("Access-Control-Allow-Origin", "*")
 			static.ServeHTTP(w, r)
 			return
 		}

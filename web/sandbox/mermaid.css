@@ -1,0 +1,27 @@
+/* The sandbox's page: the diagram alone, centred, on the parent's background. */
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  overflow: hidden;
+}
+
+#diagram {
+  display: flex;
+  justify-content: center;
+  padding: 8px 0;
+}
+
+#diagram svg {
+  max-width: 100%;
+  height: auto;
+}
+
+.error {
+  margin: 0;
+  padding: 8px;
+  font: 13px ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: #cf222e;
+  white-space: pre-wrap;
+}

@@ -5,18 +5,23 @@
 // `make web-check` refuses v-html and innerHTML anywhere else.
 //
 // Links into the SPA (a path on this origin) navigate in the router, not
-// with a full page load.
+// with a full page load. Mermaid blocks are drawn in sandboxed frames
+// (lib/diagrams.ts).
 import DOMPurify from "dompurify";
-import { onMounted, ref, watch } from "vue";
+import { onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { mountDiagrams } from "@/lib/diagrams";
 import { useRouter } from "vue-router";
 
 const props = defineProps<{ html: string }>();
 const el = ref<HTMLElement>();
 const router = useRouter();
 
+let unmountDiagrams = () => {};
 function render() {
   if (!el.value) return;
+  unmountDiagrams();
   el.value.innerHTML = toHTML(props.html) as string;
+  unmountDiagrams = mountDiagrams(el.value);
 }
 
 function onClick(e: MouseEvent) {
@@ -32,6 +37,7 @@ function onClick(e: MouseEvent) {
 
 onMounted(render);
 watch(() => props.html, render);
+onBeforeUnmount(() => unmountDiagrams());
 </script>
 
 <script lang="ts">

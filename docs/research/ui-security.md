@@ -73,7 +73,7 @@ A forge renders mostly untrusted content: Markdown, issue and PR bodies, comment
   1. The server renders and sanitizes, as Forgejo does with its markup renderer and bluemonday, and returns sanitized HTML plus the generation it was rendered at, so it can be cached.
   2. The client inserts it only through one audited `SafeHtml` component, which runs DOMPurify again under Trusted Types.
   3. A lint rule (`vue/no-v-html`) blocks every other use.
-- **Mermaid, math and notebooks:** render them in a sandboxed iframe, or server-side to sanitized SVG. Never run their JS on the main origin.
+- **Mermaid, math and notebooks:** render them in a sandboxed iframe, or server-side to sanitized SVG. Never run their JS on the main origin. Maths is rendered on the server to MathML (`internal/markup/math.go`). Mermaid draws in `/sandbox/mermaid.html`, served with `sandbox allow-scripts` so it runs at an opaque origin, and sends back only a height (`web/sandbox/mermaid.ts`, `web/src/lib/diagrams.ts`).
 - **User-hosted content gets a separate origin.** Raw files, HTML previews, attachments, release assets, SVG, PDFs and Pages-style sites go on a different registrable domain, as `githubusercontent.com` does. Forgejo sets `sandbox` CSP on raw responses (`modules/httplib/serve.go:134`), but on the same origin. With a SPA holding a live session, same-origin user content is not acceptable. This is a new operator and ingress requirement.
 - **URLs:** one helper builds every link from data. It allows only `https:`, `http:`, `mailto:` and relative URLs, and is used wherever `:href` or `:src` is bound.
 
