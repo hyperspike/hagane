@@ -1,0 +1,217 @@
+# Agent tasks (design, 2026-12-24)
+
+Roadmap item 7. An **agent task** is one resource for a piece of agent work:
+- what was asked (an issue, a comment or a prompt) and who asked;
+- which agent took it, and the run that did it;
+- the branch it pushed and the pull request it opened;
+- its state, what it cost and what it may still spend.
+
+GitHub's cloud agent and GitLab's Duo flows both have such a thing. Ours is the governed version: every step goes through the policy Hagane already enforces on agents, and budgets are enforced, not only shown.
+
+Status: the four questions below were answered on 2026-12-24 (see [Decided](#decided)). Nothing is built.
+
+## What there is today
+
+- **Agents are principals** (00019). An agent belongs to an org, acts for the member who made it, and can do only what both it and that human may. Its human gives it repo roles. Its tokens expire in at most 7 days.
+- **Per-run tokens** (00028). A token may be minted for one run (`run`), and every audit record made with it names that run. "What did run X do" is one filter.
+- **Agent runners and the trusted-workflow policy** (S4 A5, A8):
+  - A bot's or agent's run reads workflows only from the default branch, so an agent can't run its own edit of a workflow.
+  - It runs only on `agent`-class runners, which can't be instance-wide.
+  - It gets no secrets unless a ruleset grants them. Its job token writes only what the org's policy repo allows (`agent_token_permissions`).
+  - `agent_approval` can hold its runs for a person's approval.
+- **Agents can't approve.** Bots and agents can't approve pull requests or bypass rules. The `agents` rule can stop them changing chosen refs.
+- **Issues and pull requests are ready to carry it:** assignees, labels, mentions, a timeline of events, and the inbox for whoever takes part in an issue.
+
+What's missing is the link between these. Today an agent's work is a token, some audit records, maybe a branch and maybe a pull request. Nobody can see that these belong together, what the work cost, or stop it when it costs too much.
+
+## Decided
+
+Dan's answers, 2026-12-24:
+
+1. **Execution: both, Actions first.**
+   - Hagane queues a task and dispatches it as a job on an `agent`-class runner, with a token that ends with the task.
+   - An agent outside Hagane can claim a queued task through the same API: a laptop, or a WAG workload later.
+2. **Triggers: all four.** A task starts when:
+   - an issue is assigned to an agent;
+   - someone calls the API or MCP;
+   - someone `@mention`s an agent in a comment;
+   - a repo's chosen label is added.
+3. **Pushes: a branch prefix in the repo, not forks.**
+   - An agent works on `refs/heads/agent/<login>/<n>`, which only that agent may write.
+   - This replaces the architecture's "forks by default". The trusted-workflow policy already does what the fork was for: an agent's workflow edits don't run.
+   - Reviews stay in one repo, and there is no fork to keep in sync.
+4. **Budgets: reported and enforced.**
+   - The run reports the model tokens it used and their cost.
+   - Hagane enforces monthly budgets per org and per agent, a cap per task, and limits on how many tasks run at once.
+   - When a budget runs out, no new task starts, and a running task's token is revoked.
+   - There is no model gateway, so usage is what the run says it is (see [Limits](#limits)).
+
+## The resource
+
+`agent_tasks`, one row per task, numbered per repo (`#n` within the repo's tasks, apart from issue numbers):
+
+| Field | What it is |
+|---|---|
+| `number` | Per repo, from 1 |
+| `agent` | The agent that does it |
+| `requested_by` | The person who started it: the assigner, the commenter, the labeller or the API caller |
+| `source` | `assignment`, `mention`, `label` or `api` |
+| `issue`, `comment` | What it's about, when it came from one |
+| `prompt` | The text it was given: the comment's, or the API's. An issue's task carries its title and body at the time |
+| `parent` | The task it follows up, for a mention on a task's pull request (see [Follow-ups](#follow-ups)) |
+| `base`, `branch` | The branch it starts from (default: the repo's default branch), and `agent/<login>/<n>` |
+| `pull_request` | The pull request it opened from `branch`, once it has |
+| `runner` | `actions` (a run of the repo) or `external` (claimed by a credential) |
+| `run_id`, `credential_id` | The Actions run, and the task's own token |
+| `state` | See below |
+| `reason` | Why it ended as it did: the agent's summary, or `budget`, `cancelled` or `timeout` |
+| `usage` | Input, output and cached model tokens, and cost in millionths of a dollar, per model |
+| `max_cost` | Its cap: the agent's default, which a task can only lower |
+| `created_at`, `started_at`, `finished_at` | When it was made, began running and ended |
+
+**States:** `queued` → `running` → `succeeded` or `failed`, and also `cancelled`. `held` means queued but not allowed to start: over a budget, over a concurrency limit, or waiting for `agent_approval`. A held task starts by itself when that changes, for example when the month turns or a limit is raised.
+
+**Who the agent acts for.** Nothing changes here: an agent still acts for its own human, and can do only what both of them may. The requester is recorded on the task and in its audit records, but gives the agent nothing. Starting a task needs `repo.agenttasks.write` (repo writers by default) and an agent that holds a role on the repo. So a reader can't make an agent write for them.
+
+**Agents don't start tasks.** An agent can't assign, mention or label its way into another agent's task, nor its own: an agent's comment that mentions an agent starts nothing. This stops loops, and keeps a person at the start of every task.
+
+## Running a task
+
+### On Actions
+
+- A repo's workflow opts in with `on: agent_task`, optionally narrowed by `agents: [login, ...]`. It's read from the default branch, as every agent run's workflow is. GitHub's equivalent is `copilot-setup-steps.yml`.
+- When a task can start, Hagane enqueues a run of that workflow:
+  - trust `agent`, on `agent`-class runners;
+  - the task in `github.event.agent_task`: number, prompt, issue, base, branch;
+  - the agent's per-run token for the task in `HAGANE_AGENT_TOKEN`, run `task:<id>`, narrowed to the repo. It expires with the job's `timeout-minutes`.
+- The job's own token stays the ordinary Actions token, with the agent run's limits. The agent pushes and opens its pull request with the agent token, so the push is its own and the branch rule applies.
+- When the run ends, the task ends: `succeeded` if the run did and the agent didn't say otherwise, `failed` if not.
+- **Several matching workflows:** the first by path runs; the rest are skipped and noted on the task.
+- **None:** the task waits for an external claim (below). A repo where no outside agent is expected can say `agent_tasks.require_actions`, and then the task fails at once instead.
+
+### Outside Hagane
+
+`POST /repos/{owner}/{repo}/agent-tasks/{number}/claim`, with the task's agent's own token:
+- moves a `queued` task to `running`;
+- mints the task's token (run `task:<id>`, narrowed to the repo, at most 8 hours) and returns it.
+
+A second claim is a 409. A task nobody claims within a day fails with `timeout`.
+
+### Reporting
+
+Both kinds of run report with the task's token:
+- `POST .../agent-tasks/{number}/usage` adds model tokens and cost, per model. Each report is audited. One that takes the task over a budget ends it (see [Budgets](#budgets)).
+- `POST .../agent-tasks/{number}/complete` ends the task with `succeeded` or `failed` and a summary (at most 4,000 characters), and revokes its token.
+- A pull request the agent opens from its task's branch is linked to the task, and closes the task's issue when merged if the agent wrote `Fixes #n`.
+
+## Branches
+
+`refs/heads/agent/<login>/<n>` is written only by agent `<login>`, with the token of task `n`. This is a built-in rule, enforced:
+- over git, through the AuthzProvider;
+- over the API, in branch writes;
+- by gitdb's policy hook.
+
+Other people and agents can't push there. Repo admins can delete such a branch, and it's deleted when its pull request merges, as other branches can be.
+
+Agents still push only where they could before. Confining an agent to its prefix is the existing `agents` rule on the repo's other branches.
+
+## Triggers
+
+Triggers are read from the event outbox by a task worker, as Actions' trigger worker does. So an assignment made through the API, the SPA or an import is all one path. Events from imports start no tasks.
+
+- **Assignment.** Adding an agent as an issue's assignee makes a task with the issue. Removing it cancels the task if it hasn't ended. The assigner needs `repo.agenttasks.write` as well as the right to assign.
+- **Mention.** `@login` of an agent with a role on the repo, in an issue comment or a pull request comment, makes a task with the comment as its prompt.
+  - Only the first agent mentioned in a comment is started, and only by someone with `repo.agenttasks.write`.
+  - A mention in a quote or a code block isn't one, as with notifications.
+- **Label.** A repo can set `agent_tasks.label` and `agent_tasks.default_agent`. Adding that label to an issue makes a task for that agent, and removing it cancels the task as unassigning does.
+- **API and MCP.** `POST /repos/{owner}/{repo}/agent-tasks` with `agent`, plus `issue` or `prompt` (or both), and optionally `base` and `max_cost`. MCP gets it as a tool, as it gets every operation.
+
+Each start is idempotent per source: a second assignment of the same agent to the same issue, while a task for it is open, starts nothing.
+
+### Follow-ups
+
+A mention of the agent on its own task's pull request makes a follow-up task:
+- `parent` is the first task;
+- it works on the same branch and pull request;
+- the comment, or the review it's in, is its prompt.
+
+That's how a reviewer asks for changes: comment `@agent fix the null check`, and the agent pushes again.
+
+### On the issue
+
+The task shows on its issue's timeline:
+- `agent_task_started`, `agent_task_held` and `agent_task_finished`, each naming the task;
+- the pull request, when it's linked.
+
+So whoever takes part in the issue hears of it through the inbox and email they already have. A task without an issue shows only in the repo's task list and to its requester.
+
+## Budgets
+
+Set by an org's owners (`PUT /orgs/{org}/agent-budgets`). Agents' own budgets are set on the agent (`PATCH /orgs/{org}/agents/{login}`) by whoever manages it.
+
+| Budget | Where | Default |
+|---|---|---|
+| Monthly cost, per org | Org | None (unlimited) |
+| Monthly cost, per agent | Agent | None |
+| Cost per task (`max_cost`) | Agent default, lowered per task | $20 |
+| Tasks running at once, per org | Org | 20 |
+| Tasks running at once, per agent | Agent | 3 |
+
+Months are calendar months in UTC, as GitHub's billing has them.
+
+**Enforcement:**
+- A task over a concurrency limit is `held` until a running task ends.
+- A task that would start over a monthly budget is `held` with reason `budget` until the month turns or the budget is raised.
+- A usage report that takes a task over its cap, or its agent or org over a monthly budget, ends that task:
+  - its token is revoked at once;
+  - its Actions run is cancelled;
+  - it becomes `failed` with reason `budget`.
+  Other running tasks run on: each ends on its own next report, so one agent's overspend doesn't end another's.
+- Every refusal and ending for budget is audited (`agent_task.budget`), and counted in a metric with an alert.
+
+**Who sees what:**
+- Cost per task: the requester, the agent's human, and the org's owners.
+- Totals per org and per agent: the org's owners, and an agent's human for that agent.
+- Readers of the repo see a task's state and links, not its cost.
+
+## API
+
+| Operation | Permission | Who |
+|---|---|---|
+| `GET /repos/{o}/{r}/agent-tasks` (state, agent, issue filters) | `repo.agenttasks.read` | Repo readers |
+| `POST /repos/{o}/{r}/agent-tasks` | `repo.agenttasks.write` | Repo writers; not agents |
+| `GET /repos/{o}/{r}/agent-tasks/{n}` | `repo.agenttasks.read` | Repo readers |
+| `POST .../{n}/cancel` | `repo.agenttasks.write` | The requester, the agent's human, repo admins |
+| `POST .../{n}/claim` | the task's agent | Its own token |
+| `POST .../{n}/usage` | the task's agent | The task's token |
+| `POST .../{n}/complete` | the task's agent | The task's token |
+| `GET /orgs/{org}/agent-tasks` | `org.agenttasks.read` | Org owners: every repo's tasks, with cost |
+| `GET`/`PUT /orgs/{org}/agent-budgets` | `org.agentbudgets.read`/`.write` | Org owners |
+| `GET /orgs/{org}/agent-usage` (month, by agent) | `org.agentbudgets.read` | Org owners |
+
+Eleven operations. The agent's own calls (`claim`, `usage`, `complete`) are `x-agent: allow`. Every other write is `x-agent: deny`. Every write is audited, and the task's own records carry run `task:<id>`, so the audit log answers "what did this task do".
+
+## Slices
+
+Each slice is one migration (numbers claimed with the other sessions when building starts):
+
+| Slice | What |
+|---|---|
+| **T1** | The resource and API: create, list, get, cancel, claim, usage, complete. The branch rule. The task's token. External agents can use it end to end. |
+| **T2** | Actions: `on: agent_task`, the token in the job, the run's end ending the task, and `require_actions`. |
+| **T3** | Triggers: assignment, mention, label, follow-ups; timeline events; linking the pull request. |
+| **T4** | Budgets and concurrency: held tasks, ending on overspend, the org's usage, the metric and alert. |
+| **T5** | The SPA: the repo's tasks, a task's page, the task on its issue, the org's usage. |
+
+T1 and T2 are the core. T3 makes it daily use, and T4 is what makes it safe to turn on for an org. T5 can follow any of them.
+
+## Limits
+
+- **Usage is self-reported.** A run that lies about its tokens spends past its budget. What bounds it:
+  - the job's timeout;
+  - concurrency limits;
+  - the token's lifetime;
+  - the audit of every report.
+  Exact metering needs a model gateway in Hagane, which was decided against for now. It stays possible later, with the same `usage` records.
+- **One agent per task.** Several agents on one issue are several tasks.
+- **Not here:** content exclusion for agents, model and provider allowlists, and a built-in reviewer agent. Each is its own roadmap row.

@@ -339,7 +339,7 @@ The client book is **enterprise**. Auditing, security controls, SCIM/OIDC and fi
   - "Last pusher can't approve" applies to them.
   - Their PRs go through review tiers.
   - The trusted-workflow policy applies to their pushes.
-- **Agent tasks** (issue → run → PR) are a Hagane resource with status, cost and budget fields. Agents work **from forks** by default, which is where the field is going. AGit (`refs/for/…`) is a later option.
+- **Agent tasks** (issue → run → PR) are a Hagane resource with status, cost and budget fields. Agents work on their own branch prefix in the repo, `agent/<login>/<n>`, which only they may write (decided 2026-12-24 in [agent tasks](design/agent-tasks.md); forks were the earlier plan). AGit (`refs/for/…`) is a later option.
 - **Per-run tokens** scoped to one repo and expiring with the run. Concurrency and budget limits are per agent and per org.
 - **Management API:** bots and agents are created and managed through the API (and the operator's `ForgeAgent`). Their whole activity is filterable in the audit log.
 
@@ -446,7 +446,7 @@ gitdb and Codeboard (Apache-2.0) are separate programs either way.
 - **Enterprise is the target client book.** Audit, security controls, **SCIM + OIDC**, and first-class bot and agent support are v1 (§4.9).
 - **CODEOWNERS uses anchored regexes** (Forgejo semantics).
 - **Collaborators don't bypass private owner visibility;** org membership is required (§4.4).
-- **Agents work from forks by default.** AGit is a later option (§4.9).
+- **Agents work on an `agent/<login>/<n>` branch prefix that only they may write**, not from forks (decided 2026-12-24, [agent tasks](design/agent-tasks.md)). AGit is a later option (§4.9).
 - **Instance-admin bypasses become an audited, time-boxed emergency override** (§4.9).
 - **The enterprise design-upfront list is accepted** (§4.9, research/enterprise.md):
   - **the enterprise is the tenant above orgs and the RLS tenant key**, with enforced, default or delegated policy inheritance;
