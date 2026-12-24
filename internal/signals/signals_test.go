@@ -271,3 +271,60 @@ func TestWriterRun(t *testing.T) {
 		t.Fatalf("after Run ended: %d (%v)", len(got), err)
 	}
 }
+
+// TestSightings: credential.use signals keep the credential's sightings,
+// one per (network, ASN, user-agent family), each enterprise's its own;
+// retention clears the full address and keeps the network.
+func TestSightings(t *testing.T) {
+	st, _ := fresh(t)
+	now := time.Now().UTC().Truncate(time.Microsecond)
+	e1, e2, who, cred := uuid.New(), uuid.New(), uuid.New(), uuid.New()
+	use := func(at time.Time, eid uuid.UUID, ip, network string, asn int64, ua string) signals.Signal {
+		return signals.Signal{At: at, EnterpriseID: eid, Class: signals.CredentialUse, PrincipalID: ptr(who), PrincipalKind: "user",
+			CredentialID: ptr(cred), SourceIP: ip, ASN: asn, Country: "NL", UserAgent: ua,
+			Detail: map[string]any{"network": network, "ua_family": "git/2"}}
+	}
+	if err := st.Insert(ctx, []signals.Signal{
+		use(now.Add(-3*time.Hour), e1, "203.0.113.7", "203.0.113.0/24", 64500, "git/2.47"),
+		use(now.Add(-2*time.Hour), e1, "203.0.113.8", "203.0.113.0/24", 64500, "git/2.48"),
+		use(now.Add(-time.Hour), e1, "198.51.100.1", "198.51.100.0/24", 64501, "git/2.47"),
+		use(now, e2, "203.0.113.7", "203.0.113.0/24", 64500, "git/2.47"),
+		{At: now, EnterpriseID: e1, Class: signals.GitAccess, CredentialID: ptr(cred), Detail: map[string]any{"network": "x"}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// Again, in a later batch: the same sighting, seen once more.
+	if err := st.Insert(ctx, []signals.Signal{use(now, e1, "203.0.113.9", "203.0.113.0/24", 64500, "git/2.49")}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := st.Sightings(ctx, signals.SightingQuery{EnterpriseID: e1, PrincipalID: ptr(who)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 {
+		t.Fatalf("sightings %+v", got)
+	}
+	home, away := got[0], got[1]
+	if home.Network != "203.0.113.0/24" || home.Seen != 3 || home.LastIP != "203.0.113.9" || !home.FirstSeen.Equal(now.Add(-3*time.Hour)) ||
+		!home.LastSeen.Equal(now) || home.ASN != 64500 || home.UAFamily != "git/2" || home.Country != "NL" {
+		t.Fatalf("home %+v", home)
+	}
+	if away.Network != "198.51.100.0/24" || away.Seen != 1 {
+		t.Fatalf("away %+v", away)
+	}
+	if other, _ := st.Sightings(ctx, signals.SightingQuery{EnterpriseID: e2}); len(other) != 1 {
+		t.Fatalf("e2 %+v", other)
+	}
+
+	// Past retention the address goes; under a legal hold it stays.
+	if err := st.Maintain(ctx, now.AddDate(0, 0, 31), map[uuid.UUID]int{e1: 30, e2: 30}, map[uuid.UUID]bool{e2: true}); err != nil {
+		t.Fatal(err)
+	}
+	got, _ = st.Sightings(ctx, signals.SightingQuery{EnterpriseID: e1, CredentialID: ptr(cred)})
+	if len(got) != 2 || got[0].LastIP != "" || got[0].Network != "203.0.113.0/24" {
+		t.Fatalf("after retention %+v", got)
+	}
+	if other, _ := st.Sightings(ctx, signals.SightingQuery{EnterpriseID: e2}); len(other) != 1 || other[0].LastIP != "203.0.113.7" {
+		t.Fatalf("held %+v", other)
+	}
+}

@@ -40,6 +40,8 @@ const (
 	LFSDownload     = "lfs.download"     // Git LFS objects downloaded
 	RegistryPull    = "registry.pull"    // an OCI manifest or blob pulled
 	ArchiveDownload = "archive.download" // a source archive or release asset downloaded
+	APIRefused      = "api.refused"      // an API request refused: 401, 403, 429, or a hidden repo's 404
+	CredentialUse   = "credential.use"   // a credential used from a new place, or again an hour later (§3.1)
 )
 
 // Outcomes.
@@ -418,7 +420,14 @@ func (s *Store) Maintain(ctx context.Context, now time.Time, retention map[uuid.
 		}
 	}
 	for eid, d := range retention {
-		if held[eid] || d >= longest && !anyHeld {
+		if held[eid] {
+			continue
+		}
+		// A sighting outlives its signals; its full address doesn't.
+		if _, err := s.Pool.Exec(ctx, `SELECT signals_clear_sightings($1, $2)`, eid, day.AddDate(0, 0, -d)); err != nil {
+			return fmt.Errorf("signals: sightings: %w", err)
+		}
+		if d >= longest && !anyHeld {
 			continue
 		}
 		if _, err := s.Pool.Exec(ctx, `SELECT signals_delete_before($1, $2)`, eid, day.AddDate(0, 0, -d)); err != nil {
@@ -426,6 +435,61 @@ func (s *Store) Maintain(ctx context.Context, now time.Time, retention map[uuid.
 		}
 	}
 	return nil
+}
+
+// Sighting is one place a credential was used from (§3.1).
+type Sighting struct {
+	CredentialID uuid.UUID
+	PrincipalID  *uuid.UUID
+	Network      string
+	ASN          int64
+	UAFamily     string
+	FirstSeen    time.Time
+	LastSeen     time.Time
+	// Seen counts the hours it was seen in, not every use.
+	Seen    int64
+	LastIP  string // "" once the signal retention has passed
+	Country string
+}
+
+// SightingQuery picks an enterprise's sightings: a principal's, or one
+// credential's, or all of them; newest first.
+type SightingQuery struct {
+	EnterpriseID uuid.UUID
+	PrincipalID  *uuid.UUID
+	CredentialID *uuid.UUID
+	Limit        int
+}
+
+// Sightings reads sightings as q names them.
+func (s *Store) Sightings(ctx context.Context, q SightingQuery) ([]Sighting, error) {
+	if s == nil {
+		return nil, nil
+	}
+	if q.Limit <= 0 {
+		q.Limit = 100
+	}
+	var out []Sighting
+	err := pgx.BeginTxFunc(ctx, s.Pool, pgx.TxOptions{AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `SELECT set_config('hagane.enterprise_id', $1, true)`, q.EnterpriseID.String()); err != nil {
+			return err
+		}
+		rows, err := tx.Query(ctx, `SELECT credential_id, principal_id, network, asn, ua_family, first_seen, last_seen, seen,
+			coalesce(last_ip, ''), country
+			FROM sightings WHERE enterprise_id = $1 AND ($2::uuid IS NULL OR principal_id = $2) AND ($3::uuid IS NULL OR credential_id = $3)
+			ORDER BY last_seen DESC LIMIT $4`, q.EnterpriseID, q.PrincipalID, q.CredentialID, q.Limit)
+		if err != nil {
+			return err
+		}
+		out, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (Sighting, error) {
+			var g Sighting
+			err := r.Scan(&g.CredentialID, &g.PrincipalID, &g.Network, &g.ASN, &g.UAFamily, &g.FirstSeen, &g.LastSeen, &g.Seen,
+				&g.LastIP, &g.Country)
+			return g, err
+		})
+		return err
+	})
+	return out, err
 }
 
 // Writer queues signals and writes them in batches. Record never blocks.
