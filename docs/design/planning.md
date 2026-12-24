@@ -132,7 +132,7 @@ What each forge has, and where it goes:
 | GitLab | Iterations | An iteration field in a project for the group |
 | GitLab | Issue boards (columns by label) | A project with a board view. Its label lists become *Status* options |
 
-Whatever has no home is **counted in the report.** That isn't true now: `importers.md` says GitLab's epics and boards are counted, but `ImportReport` has no such fields. GitHub's sub-issues, types and projects are dropped without a word. PL7 fixes both and adds the records to `internal/importer/records.go`.
+Whatever has no home is **counted in the report**, in `left_out` (PL7, §11).
 
 ## 10. Questions
 
@@ -216,6 +216,21 @@ What it hasn't:
 - Roadmap dates: a roadmap view names its date fields through `fields`; nothing else is kept for it.
 - Status sets closed for pull requests, and when an item is added.
 - A list of a user's issue fields that anyone but the user can read: someone else's user-owned project can't name them in a filter.
+
+**PL7 as built** (branch `planning-pl7`, migration 00153):
+
+- A worker phase of its own, `planning`, after `refs` and before `lfs`. Its functions run under the worker's lease and are listed in `confidential_test.go`.
+- **GitHub, wired and tested end to end** (`TestImportPlanning`, `TestImportPlanningNoProjects`, against `githubtest`):
+  - Sub-issues in their order, and *blocked by*, over REST (`sub_issues`, `dependencies/blocked_by`). They are read only for an issue whose summary says it has some, or that has imported ones here to clear.
+  - Issue types and issue fields over REST, matched to the owner's by name (and kind). Missing ones are made while the owner has room (25 each), and a select field gets the options it lacks, up to 50. A value whose field has no name is named from the org's field list.
+  - Projects v2 over GraphQL, with paging. A project is found from its items' issues and pull requests (by node), and from the repo's linked projects. It is made once for the whole import, **private, with base role none**, and its maker is whoever started the import. Its fields (iterations too), views and workflows come as they are. Its items come with their values; none is set here that isn't there.
+  - An issue in another repo is linked when it is here (same import, or an earlier import from the same host) and the import's starter may read it, confidential ones included. When the other repo of the same import hasn't come yet, the ref waits (`import_pending`) and is written when that repo's planning runs. An issue that can't be linked is counted, and nothing of it is kept: not its title, and not a draft in its place. An item GitHub redacts is counted as hidden.
+  - The same-owner rule holds through the 00140 triggers. A refused relation is counted, not written.
+  - A sync rewrites only what changed. Relations and items the source no longer has go. Fields and views taken off a project there stay here.
+  - The App asks for `organization_projects: read`. An App installed without it, or a token that can't read projects, imports everything else, and the report counts "project, no permission".
+- **The report** gains `sub_issues`, `issue_links`, `issue_types`, `issue_fields`, `field_values`, `projects` and `project_items`, each an `ImportCount` that may say `waiting`. It also gains `left_out`: what has no home, by kind and reason. GitHub's workflows other than the four built-in ones, fields of kinds Hagane hasn't (tracks, tracked by), and layouts it hasn't are counted there.
+- **GitLab: records and mapping only, unit tested, not wired** (`internal/importer/gitlab/planning.go`, `internal/server/import_gitlab_planning.go`). GraphQL work-item widgets give the hierarchy, linked items, weight, iteration, status and custom fields. REST gives group epics and their issues, and boards. Tasks and child items become sub-issues. Linked items become links. Weight becomes *Effort*. Custom fields become issue fields, and a multi-select is counted. Statuses and the main iteration cadence become one project (Status sets closed on for done and canceled). A board becomes a project with a board view, its label lists the Status options between Open and Closed. `Epics` maps epics to issues of type *Epic* with their children, but nothing picks a repo or numbers for them yet. `gitlabRepo` implements the planning methods, and GitLab's import (M5) isn't wired into the worker, so none of this runs.
+- Not done: the SPA shows the counts in its "brought" line, but not `left_out`. A user's (not an org's) projects come into the import's org. Project views' ranks and roadmap dates aren't brought. No events or timeline entries are written.
 
 ## 12. Later
 

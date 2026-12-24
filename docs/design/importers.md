@@ -40,7 +40,7 @@ An importer copies a repo and its history (issues, pull requests, reviews, comme
 
 **Never imported:** secrets, tokens, deploy keys, webhooks, runners and CI history. Secrets can't be read back from any of these forges, and the rest would point at the old one. People, teams, permissions and branch protection are not imported in v1; the report lists the protection rules it found, so an admin can write rulesets for them.
 
-**GitLab has more that has no home here:** epics, iterations, weights, time tracking, issue boards and snippets. The report counts them. `.gitlab-ci.yml` comes over as a file, and nothing runs it.
+**Planning** (sub-issues, links, issue types and fields, projects) comes in its own phase, `planning` ([planning](planning.md) §9 and §11, PL7). From GitHub it is wired. From GitLab, epics, iterations, weights, statuses, custom fields and boards are mapped to the same records, but nothing runs them until GitLab's import is wired into the worker. What has no home is counted in the report's `left_out`, by kind and reason. Until PL7, this page said GitLab's epics and boards were counted; they weren't. Time tracking and snippets have no home and aren't counted yet. `.gitlab-ci.yml` comes over as a file, and nothing runs it.
 
 ## 3. How an import runs
 
@@ -380,7 +380,7 @@ GitHub first, then GitLab (decided 2026-12-23), with Gitea and Forgejo after the
 | **M6** | Gitea and Forgejo | A Forgejo repo arrives with its reviews | M3 |
 | **Later** | Attachments (C4), releases, wiki; protection rules into rulesets; Bitbucket | | Each needs the feature itself first |
 
-**M5 so far:** GitLab's client, its issues and merge requests read into records in no forge's shape, its numbers kept and its texts rewritten, and `gitlabRepo` (00131) behind the worker's interface. Still to do: `kind: gitlab` connections, fetching merge request heads, wiring `gitlabRepo` into the worker, a fake GitLab and whole-import tests. None of it has met a real GitLab.
+**M5 so far:** GitLab's client, its issues and merge requests read into records in no forge's shape, its numbers kept and its texts rewritten, and `gitlabRepo` (00131) behind the worker's interface. PL7 adds `gitlabRepo`'s planning methods and their mapping, which are unit tested. Still to do: `kind: gitlab` connections, fetching merge request heads, wiring `gitlabRepo` into the worker, epics' repo and numbers, a fake GitLab and whole-import tests. None of it has met a real GitLab.
 
 **G comes before everything,** and M0 before importers ship. Only M5 uses M0 in code, because GitHub has no confidential issues, so M1 to M4 can be built beside it.
 
