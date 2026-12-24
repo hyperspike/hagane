@@ -146,6 +146,7 @@ export const router = createRouter({
         { path: "actions/trusted", name: "actions-trusted", component: () => import("@/pages/ActionsTrustedPage.vue") },
         { path: "actions/caches", name: "actions-caches", component: () => import("@/pages/ActionsCachesPage.vue") },
         { path: "actions/runs/:number(\\d+)", name: "run", component: () => import("@/pages/RunPage.vue") },
+        { path: "checks/:id", name: "check-run", component: () => import("@/pages/CheckRunPage.vue") },
         { path: "queue", name: "merge-queue", component: () => import("@/pages/QueuePage.vue") },
         {
           path: "settings",

@@ -1,0 +1,50 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/CheckRunIDParam'}
+get:
+  operationId: getCheckRun
+  summary: Get a check run
+  description: A check run, with its annotations counted by level. render=html adds summary_html and text_html.
+  tags: [code]
+  x-permission: repo.contents.read
+  x-surface: both
+  x-agent: allow
+  parameters:
+    - {$ref: '../openapi.yaml#/components/parameters/RenderParam'}
+  responses:
+    '200':
+      description: The check run.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/CheckRun'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+patch:
+  operationId: updateCheckRun
+  summary: Update a check run
+  description: |
+    Moves a check run on: its status, conclusion, output and links, and
+    more annotations. Only its creator may; an Actions job's follows its
+    job. Each update writes its commit status again. 403 for another's;
+    409 past 1000 annotations, or for one completed that would go back.
+  tags: [code]
+  x-permission: repo.statuses.write
+  x-surface: both
+  x-agent: allow
+  x-audit: {event: check.updated}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/UpdateCheckRun'}
+  responses:
+    '200':
+      description: Updated.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/CheckRun'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

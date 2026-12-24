@@ -1197,6 +1197,179 @@
     }
   },
   {
+    "name": "create_check_run",
+    "title": "Create a check run",
+    "description": "Create a check run. What a check says of a commit, as GitHub's check runs do: a status, a\nconclusion once completed, an output (a title, a Markdown summary and\ntext) and annotations on lines of files. It is also a commit status of\nits name, so required status checks, the merge queue and auto-merge\nread it. Writes `status.created` to the outbox. 404 for a commit the\nrepo doesn't have; 409 past 1000 statuses or annotations.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "properties": {
+            "completed_at": {
+              "description": "Now, for one completed, when not given.",
+              "format": "date-time",
+              "type": "string"
+            },
+            "conclusion": {
+              "description": "Required when status is completed."
+            },
+            "details_url": {
+              "description": "An http or https URL with more.",
+              "maxLength": 2048,
+              "type": "string"
+            },
+            "external_id": {
+              "description": "The caller's own id for it.",
+              "maxLength": 255,
+              "type": "string"
+            },
+            "head_sha": {
+              "description": "The commit it checks: a full id the repo has.",
+              "type": "string"
+            },
+            "name": {
+              "description": "Also its commit status's context.",
+              "maxLength": 255,
+              "minLength": 1,
+              "type": "string"
+            },
+            "output": {
+              "properties": {
+                "annotations": {
+                  "description": "Added to the run's; a run has at most 1000.",
+                  "items": {
+                    "properties": {
+                      "annotation_level": {
+                        "enum": [
+                          "notice",
+                          "warning",
+                          "failure"
+                        ],
+                        "type": "string"
+                      },
+                      "end_column": {
+                        "minimum": 1,
+                        "type": "integer"
+                      },
+                      "end_line": {
+                        "description": "At least start_line.",
+                        "minimum": 1,
+                        "type": "integer"
+                      },
+                      "message": {
+                        "maxLength": 65535,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "path": {
+                        "description": "A file's path in the repo, without a leading /.",
+                        "maxLength": 1024,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "raw_details": {
+                        "maxLength": 65535,
+                        "type": "string"
+                      },
+                      "start_column": {
+                        "description": "Only when start_line and end_line are one line.",
+                        "minimum": 1,
+                        "type": "integer"
+                      },
+                      "start_line": {
+                        "minimum": 1,
+                        "type": "integer"
+                      },
+                      "title": {
+                        "maxLength": 255,
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "path",
+                      "start_line",
+                      "end_line",
+                      "annotation_level",
+                      "message"
+                    ],
+                    "type": "object"
+                  },
+                  "maxItems": 50,
+                  "type": "array"
+                },
+                "summary": {
+                  "description": "Markdown.",
+                  "maxLength": 65535,
+                  "type": "string"
+                },
+                "text": {
+                  "description": "Markdown: the details below the summary.",
+                  "maxLength": 65535,
+                  "type": "string"
+                },
+                "title": {
+                  "description": "One line; the commit status's description.",
+                  "maxLength": 255,
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "started_at": {
+              "description": "Now, for one in progress, when not given.",
+              "format": "date-time",
+              "type": "string"
+            },
+            "status": {
+              "description": "queued when not given, completed when a conclusion is."
+            }
+          },
+          "required": [
+            "name",
+            "head_sha"
+          ],
+          "type": "object"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "body",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "createCheckRun",
+      "method": "POST",
+      "path": "/repos/{owner}/{repo}/check-runs"
+    }
+  },
+  {
     "name": "create_commit_status",
     "title": "Set a commit's status in a context",
     "description": "Set a commit's status in a context. What CI says of a commit: pending, success, failure or error, in a\ncontext (default `default`). The latest in each context is the commit's\nstatus there; a required_status_checks rule blocks merging a pull\nrequest until its head's required contexts succeed. Writes\n`status.created` to the outbox. 404 for a commit the repo doesn't have;\n409 past 1000 statuses on one commit.",
@@ -4944,6 +5117,71 @@
       "id": "getBranch",
       "method": "GET",
       "path": "/repos/{owner}/{repo}/branches/{branch}"
+    }
+  },
+  {
+    "name": "get_check_run",
+    "title": "Get a check run",
+    "description": "Get a check run. A check run, with its annotations counted by level. render=html adds summary_html and text_html.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "check_run_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "render": {
+          "description": "html adds `body_html` to the issues, comments and reviews in the answer: the\nMarkdown body as sanitized HTML, as getRenderedFile renders a README\nat the default branch. Insert it only through a sanitizer again\n(ui-security.md §2.2).\n",
+          "enum": [
+            "html"
+          ],
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "check_run_id",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "check_run_id": {
+          "in": "path",
+          "name": "check_run_id"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "render": {
+          "in": "query",
+          "name": "render"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "getCheckRun",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/check-runs/{check_run_id}"
     }
   },
   {
@@ -8723,6 +8961,79 @@
     }
   },
   {
+    "name": "list_check_run_annotations",
+    "title": "List a check run's annotations",
+    "description": "List a check run's annotations. In the order they were made.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "check_run_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "cursor": {
+          "description": "Opaque cursor from a previous page's `next_cursor`.",
+          "maxLength": 512,
+          "type": "string"
+        },
+        "limit": {
+          "default": 30,
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "check_run_id",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "check_run_id": {
+          "in": "path",
+          "name": "check_run_id"
+        },
+        "cursor": {
+          "in": "query",
+          "name": "cursor"
+        },
+        "limit": {
+          "in": "query",
+          "name": "limit"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "listCheckRunAnnotations",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/check-runs/{check_run_id}/annotations"
+    }
+  },
+  {
     "name": "list_collaborators",
     "title": "List a repository's collaborators",
     "description": "List a repository's collaborators. Everyone with a role on the repository of their own (not through a team or their org role).",
@@ -8784,6 +9095,61 @@
       "id": "listCollaborators",
       "method": "GET",
       "path": "/repos/{owner}/{repo}/collaborators"
+    }
+  },
+  {
+    "name": "list_commit_check_runs",
+    "title": "List a commit's check runs",
+    "description": "List a commit's check runs. The latest check run of each name on the commit, by name, Actions jobs' included.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        },
+        "sha": {
+          "description": "A full commit id.",
+          "pattern": "^[0-9a-f]{40}([0-9a-f]{24})?$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "owner",
+        "repo",
+        "sha"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        },
+        "sha": {
+          "in": "path",
+          "name": "sha"
+        }
+      },
+      "id": "listCommitCheckRuns",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/commits/{sha}/check-runs"
     }
   },
   {
@@ -17027,6 +17393,88 @@
       "id": "unresolvePullReviewThread",
       "method": "DELETE",
       "path": "/repos/{owner}/{repo}/pulls/{number}/comments/{comment_id}/resolution"
+    }
+  },
+  {
+    "name": "update_check_run",
+    "title": "Update a check run",
+    "description": "Update a check run. Moves a check run on: its status, conclusion, output and links, and\nmore annotations. Only its creator may; an Actions job's follows its\njob. Each update writes its commit status again. 403 for another's;\n409 past 1000 annotations, or for one completed that would go back.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "description": "What is given changes; output's annotations are added to the run's.",
+          "properties": {
+            "completed_at": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "conclusion": {
+              "description": "Completes the run."
+            },
+            "details_url": {
+              "maxLength": 2048,
+              "type": "string"
+            },
+            "external_id": {
+              "maxLength": 255,
+              "type": "string"
+            },
+            "output": {},
+            "started_at": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "status": {}
+          },
+          "type": "object"
+        },
+        "check_run_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "body",
+        "check_run_id",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "check_run_id": {
+          "in": "path",
+          "name": "check_run_id"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "updateCheckRun",
+      "method": "PATCH",
+      "path": "/repos/{owner}/{repo}/check-runs/{check_run_id}"
     }
   },
   {

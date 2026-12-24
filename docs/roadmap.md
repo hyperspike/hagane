@@ -25,7 +25,7 @@ What Hagane still lacks, and a proposed order for building it. It draws on three
 | 5 | Token policy per org, and rate limits per principal | Listed for v1. Agents make both matter sooner | M | Done: rate limits (00137), token policy (00145) and token approvals (00146); notifying a token's owner of a decision waits for an inbox that holds more than issues ([design](design/token-policy.md)) |
 | 6 | Planning: dependencies, sub-issues, issue types, custom fields, boards | The largest daily-use gap. GitHub and GitLab both have it, and imports from them will bring the data. First, decided 2026-12-24 | L | Designed ([planning](design/planning.md)); all questions answered. PL1 (sub-issues, blocks, related) built (2026-12-24) |
 | 7 | Agent tasks: issue, run, pull request, cost and budget as one resource | GitHub's cloud agent and agentic workflows, and GitLab's Duo flows, made this table stakes in 2026. Ours is the governed version | L | Designed ([agent tasks](design/agent-tasks.md)), decided 2026-12-24: Actions first with a claim API, four triggers, `agent/<login>/<n>` branches, enforced budgets. T1–T5 not started |
-| 8 | Check runs with annotations; test and coverage reports | CI and agents need somewhere to report more than pass or fail. GitHub's tools post check runs | M | Missing (commit statuses only) |
+| 8 | Check runs with annotations; test and coverage reports | CI and agents need somewhere to report more than pass or fail. GitHub's tools post check runs | M | Check runs, annotations and Actions jobs as check runs done (00150, [design](design/check-runs.md)); annotations in the diff and test and coverage reports next |
 | 9 | Push rules: file size, paths, commit message pattern | GitLab and GitHub both have them. They fit the rules engine | S | Done: size, paths, extensions, path length, message and email patterns |
 | **Before a first enterprise customer** | | | | |
 | 10 | Emergency override: reason, time limit, audit | Decided for v1. Without it, a stuck rule means editing the rule | S | Missing (bypass actors only) |
@@ -71,7 +71,7 @@ Who else has each one is in the [gap document](research/forge-gaps.md).
 
 | Gap | Size | When |
 |---|---|---|
-| Check runs with annotations, test and coverage reports | M | Next (#8) |
+| Check runs with annotations, test and coverage reports | M | Check runs done (00150); the rest next (#8) |
 | Named approval rules, each with its own approvers | M | Later; counts, CODEOWNERS and review tiers cover most of it |
 | Pipeline graph; linting a workflow before the push | S each | Later |
 | A deployments API for outside tools | S | Later; deployments are read-only, and only jobs make them |
@@ -178,6 +178,7 @@ Who else has each one is in the [gap document](research/forge-gaps.md).
 | Token policy per org and enterprise: lifetime and scopes, enforced at each use | 00145 |
 | Push rules: file size, restricted paths and extensions, path length, commit message and email patterns | – |
 | Token approvals: an org's owners approve people's tokens for it | 00146 |
+| Check runs: an output and annotations, mirrored as commit statuses; Actions jobs as check runs, annotated by their workflow commands | 00150 |
 
 Earlier closures are in the git history of this file.
 

@@ -66,7 +66,7 @@ const totals = computed(() => {
           <Icon :name="stateIcon[checks.data.state]" :class="stateClass[checks.data.state]" />
           Checks <span class="secondary small">{{ summary(checks.data) }}</span>
         </h2>
-        <div class="checks-body"><ChecksList :statuses="checks.data.statuses" /></div>
+        <div class="checks-body"><ChecksList :statuses="checks.data.statuses" :repo="repoRef" /></div>
       </section>
       <p class="summary">
         <Icon name="file" class="secondary" />

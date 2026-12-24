@@ -560,7 +560,8 @@ jobs:
 	if err := dec.Decode(&chunk); err != nil || len(chunk.Lines) != 0 || chunk.Complete {
 		t.Fatalf("the first chunk: %+v %v", chunk, err)
 	}
-	lg = connect.NewRequest(&runnerv1.UpdateLogRequest{TaskId: task.Id, Index: 2, Rows: []*runnerv1.LogRow{{Content: "done"}}, NoMore: true})
+	lg = connect.NewRequest(&runnerv1.UpdateLogRequest{TaskId: task.Id, Index: 2, Rows: []*runnerv1.LogRow{{Content: "done"},
+		{Content: "::warning file=./src/a.go,line=3,endLine=4,title=Vet::bad%0Athing"}}, NoMore: true})
 	auth(lg)
 	if _, err := rc.UpdateLog(ctx, lg); err != nil {
 		t.Fatal(err)
@@ -575,11 +576,43 @@ jobs:
 			got = append(got, l.Content)
 		}
 	}
-	if len(got) != 1 || got[0] != "done" {
+	if len(got) != 2 || got[0] != "done" {
 		t.Fatalf("followed: %q", got)
 	}
 	if err := dec.Decode(&chunk); err != io.EOF {
 		t.Fatalf("the stream goes on after the log is complete: %v", err)
+	}
+	// The job is a check run of the commit, which its workflow command
+	// annotated; its commit status names it.
+	crs, err := bob.ListCommitCheckRunsWithResponse(ctx, "acme", "widgets", head)
+	want(t, "the commit's check runs", crs, err, 200)
+	var jobRun *client.CheckRun
+	for i, c := range crs.JSON200.CheckRuns {
+		if c.WorkflowJob != nil && c.WorkflowJob.JobId == jobA {
+			jobRun = &crs.JSON200.CheckRuns[i]
+		}
+	}
+	if jobRun == nil || jobRun.Status != client.CheckInProgress || jobRun.Annotations.Warning != 1 || jobRun.Creator != nil {
+		t.Fatalf("the job's check run: %s", crs.Body)
+	}
+	an, err := bob.ListCheckRunAnnotationsWithResponse(ctx, "acme", "widgets", jobRun.Id, nil)
+	want(t, "its annotations", an, err, 200)
+	if a := an.JSON200.Items; len(a) != 1 || a[0].Path != "src/a.go" || a[0].StartLine != 3 || a[0].EndLine != 4 || a[0].Title != "Vet" ||
+		a[0].Message != "bad\nthing" || a[0].AnnotationLevel != client.AnnotationWarning {
+		t.Fatalf("annotations %s", an.Body)
+	}
+	cst, err := bob.GetCombinedStatusWithResponse(ctx, "acme", "widgets", head)
+	want(t, "the combined status", cst, err, 200)
+	named := false
+	for _, x := range cst.JSON200.Statuses {
+		named = named || (x.CheckRunId != nil && *x.CheckRunId == jobRun.Id && x.Context == jobRun.Name)
+	}
+	if !named {
+		t.Fatalf("no status names the job's run: %s", cst.Body)
+	}
+	if ur, err := bob.UpdateCheckRunWithResponse(ctx, "acme", "widgets", jobRun.Id, client.UpdateCheckRun{
+		Conclusion: ptr(client.ConclusionSuccess)}); err != nil || ur.StatusCode() != 403 {
+		t.Fatalf("bob updates the job's run: %v %d %s", err, ur.StatusCode(), ur.Body)
 	}
 	var outputs string
 	if err := h.srv.DB.Super.QueryRow(ctx, `SELECT outputs::text FROM workflow_jobs WHERE id = $1`, jobA).Scan(&outputs); err != nil ||

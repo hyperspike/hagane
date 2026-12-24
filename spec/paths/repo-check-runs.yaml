@@ -1,0 +1,33 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+post:
+  operationId: createCheckRun
+  summary: Create a check run
+  description: |
+    What a check says of a commit, as GitHub's check runs do: a status, a
+    conclusion once completed, an output (a title, a Markdown summary and
+    text) and annotations on lines of files. It is also a commit status of
+    its name, so required status checks, the merge queue and auto-merge
+    read it. Writes `status.created` to the outbox. 404 for a commit the
+    repo doesn't have; 409 past 1000 statuses or annotations.
+  tags: [code]
+  x-permission: repo.statuses.write
+  x-surface: both
+  x-agent: allow
+  x-audit: {event: check.created}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/CreateCheckRun'}
+  responses:
+    '201':
+      description: Created.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/CheckRun'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

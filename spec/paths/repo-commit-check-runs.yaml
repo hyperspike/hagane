@@ -1,0 +1,20 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/CommitIDParam'}
+get:
+  operationId: listCommitCheckRuns
+  summary: List a commit's check runs
+  description: The latest check run of each name on the commit, by name, Actions jobs' included.
+  tags: [code]
+  x-permission: repo.contents.read
+  x-surface: both
+  x-agent: allow
+  responses:
+    '200':
+      description: The commit's check runs.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/CheckRunList'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

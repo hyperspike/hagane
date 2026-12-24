@@ -717,6 +717,14 @@ paths:
     $ref: paths/repo-commit-status.yaml
   /repos/{owner}/{repo}/statuses/{sha}:
     $ref: paths/repo-commit-statuses.yaml
+  /repos/{owner}/{repo}/commits/{sha}/check-runs:
+    $ref: paths/repo-commit-check-runs.yaml
+  /repos/{owner}/{repo}/check-runs:
+    $ref: paths/repo-check-runs.yaml
+  /repos/{owner}/{repo}/check-runs/{check_run_id}:
+    $ref: paths/repo-check-run.yaml
+  /repos/{owner}/{repo}/check-runs/{check_run_id}/annotations:
+    $ref: paths/repo-check-run-annotations.yaml
   /repos/{owner}/{repo}/merge-queue:
     $ref: paths/repo-merge-queue.yaml
   /repos/{owner}/{repo}/compare:
@@ -984,6 +992,11 @@ components:
       required: true
       description: Branch name. A name containing `/` is sent with each `/` escaped as `%2F`.
       schema: {type: string, minLength: 1, maxLength: 255}
+    CheckRunIDParam:
+      name: check_run_id
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
     CursorParam:
       name: cursor
       in: query
@@ -1414,6 +1427,32 @@ components:
       $ref: components/statuses.yaml#/CommitStatus
     CombinedStatus:
       $ref: components/statuses.yaml#/CombinedStatus
+    CheckRunStatus:
+      $ref: components/checks.yaml#/CheckRunStatus
+    CheckConclusion:
+      $ref: components/checks.yaml#/CheckConclusion
+    AnnotationLevel:
+      $ref: components/checks.yaml#/AnnotationLevel
+    CheckOutput:
+      $ref: components/checks.yaml#/CheckOutput
+    NewCheckAnnotation:
+      $ref: components/checks.yaml#/NewCheckAnnotation
+    CheckAnnotation:
+      $ref: components/checks.yaml#/CheckAnnotation
+    CheckAnnotationPage:
+      $ref: components/checks.yaml#/CheckAnnotationPage
+    CheckAnnotationCounts:
+      $ref: components/checks.yaml#/CheckAnnotationCounts
+    CheckRun:
+      $ref: components/checks.yaml#/CheckRun
+    CheckRunJob:
+      $ref: components/checks.yaml#/CheckRunJob
+    CheckRunList:
+      $ref: components/checks.yaml#/CheckRunList
+    CreateCheckRun:
+      $ref: components/checks.yaml#/CreateCheckRun
+    UpdateCheckRun:
+      $ref: components/checks.yaml#/UpdateCheckRun
     MergeBlocker:
       $ref: components/pulls.yaml#/MergeBlocker
     ReviewTier:

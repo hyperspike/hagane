@@ -495,11 +495,35 @@ func (s *Service) UpdateLog(ctx context.Context, req *connect.Request[runnerv1.U
 	case ack < 0:
 		return nil, connect.NewError(connect.CodeAlreadyExists, errors.New("the log is complete"))
 	}
+	if as := annotationsIn(m.GetIndex(), lines); len(as) > 0 {
+		if err := s.annotate(ctx, r.ID, m.GetTaskId(), as); err != nil {
+			return nil, internal(ctx, "a task's annotations", err)
+		}
+	}
 	if m.GetNoMore() {
 		s.dropMasks(m.GetTaskId())
 	}
 	s.notifyLog(ctx, m.GetTaskId())
 	return connect.NewResponse(&runnerv1.UpdateLogResponse{AckIndex: ack}), nil
+}
+
+// annotate adds the workflow commands in a task's log to its job's check
+// run; a line already added (a batch sent again) is skipped.
+func (s *Service) annotate(ctx context.Context, runner, task int64, as []annotation) error {
+	p := db.RunnerAnnotateParams{Runner: runner, Task: task}
+	for _, a := range as {
+		p.Lines = append(p.Lines, a.line)
+		p.Levels = append(p.Levels, a.level)
+		p.Paths = append(p.Paths, a.path)
+		p.StartLines = append(p.StartLines, int32(a.start))
+		p.EndLines = append(p.EndLines, int32(a.end))
+		p.StartCols = append(p.StartCols, int32(a.startCol))
+		p.EndCols = append(p.EndCols, int32(a.endCol))
+		p.Titles = append(p.Titles, a.title)
+		p.Messages = append(p.Messages, a.message)
+	}
+	_, err := s.q().RunnerAnnotate(ctx, p)
+	return err
 }
 
 // notifyLog tells whoever follows task's log (streamJobLogs) to read it

@@ -1,5 +1,5 @@
 // What a commit's checks say, in words, icons and colours.
-import type { CombinedStatus, StatusState } from "../api/types";
+import type { CheckRun, CombinedStatus, StatusState } from "../api/types";
 
 export const stateWords: Record<StatusState, string> = {
   success: "Passed",
@@ -26,3 +26,25 @@ export function summary(c: CombinedStatus): string {
 
 /** A status's details link, only if it is a web address. */
 export const safeTarget = (url: string) => (/^https?:\/\//i.test(url) ? url : "");
+
+/** A check run in words: its conclusion once completed, else its status. */
+export function runWords(r: CheckRun): string {
+  if (r.status !== "completed") return r.status === "queued" ? "Queued" : "In progress";
+  const c = r.conclusion ?? "neutral";
+  return { success: "Passed", failure: "Failed", neutral: "Neutral", cancelled: "Cancelled", skipped: "Skipped", timed_out: "Timed out",
+    action_required: "Action required" }[c];
+}
+
+/** A check run as its commit status shows it. */
+export function runState(r: CheckRun): StatusState {
+  if (r.status !== "completed") return "pending";
+  switch (r.conclusion) {
+    case "success": case "neutral": case "skipped": return "success";
+    case "cancelled": return "error";
+    default: return "failure";
+  }
+}
+
+export const levelIcon = { failure: "x-circle-fill", warning: "alert", notice: "info" } as const;
+export const levelClass = { failure: "text-danger", warning: "text-attention", notice: "secondary" } as const;
+export const levelWords = { failure: "Failure", warning: "Warning", notice: "Notice" } as const;

@@ -196,6 +196,45 @@ type CacheChunk struct {
 	BlobKey string
 }
 
+type CheckRun struct {
+	ID          uuid.UUID
+	Seq         int64
+	RepoID      uuid.UUID
+	HeadSha     string
+	Name        string
+	Status      string
+	Conclusion  string
+	Title       string
+	Summary     string
+	Text        string
+	DetailsUrl  string
+	ExternalID  string
+	StartedAt   *time.Time
+	CompletedAt *time.Time
+	CreatorID   *uuid.UUID
+	OnBehalfOf  *uuid.UUID
+	JobID       *int64
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+}
+
+type CheckRunAnnotation struct {
+	ID          int64
+	CheckRunID  uuid.UUID
+	RepoID      uuid.UUID
+	Path        string
+	StartLine   int32
+	EndLine     int32
+	StartColumn int32
+	EndColumn   int32
+	Level       string
+	Title       string
+	Message     string
+	RawDetails  string
+	TaskID      *int64
+	LogLine     *int64
+}
+
 type CommitSigningKey struct {
 	ID           uuid.UUID
 	EnterpriseID uuid.UUID
@@ -223,6 +262,7 @@ type CommitStatus struct {
 	CreatorID   *uuid.UUID
 	OnBehalfOf  *uuid.UUID
 	CreatedAt   time.Time
+	CheckRunID  *uuid.UUID
 }
 
 type Credential struct {

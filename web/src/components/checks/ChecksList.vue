@@ -6,7 +6,7 @@ import Icon from "@/components/Icon.vue";
 import RelTime from "@/components/RelTime.vue";
 import { safeTarget, stateClass, stateIcon, stateWords } from "@/lib/statuses";
 
-const props = defineProps<{ statuses: CommitStatus[] }>();
+const props = defineProps<{ statuses: CommitStatus[]; repo?: { owner: string; repo: string } }>();
 const order: Record<StatusState, number> = { failure: 0, error: 1, pending: 2, success: 3 };
 const sorted = computed(() => [...props.statuses].sort((a, b) => order[a.state] - order[b.state] || a.context.localeCompare(b.context)));
 </script>
@@ -18,7 +18,10 @@ const sorted = computed(() => [...props.statuses].sort((a, b) => order[a.state] 
       <span class="context strong">{{ s.context }}</span>
       <span class="desc secondary ellipsis" :title="s.description">{{ s.description || stateWords[s.state] }}</span>
       <RelTime :at="s.created_at" class="muted small when" />
-      <a v-if="safeTarget(s.target_url)" :href="safeTarget(s.target_url)" class="small details" target="_blank" rel="noopener noreferrer">
+      <RouterLink v-if="s.check_run_id && repo" :to="{ name: 'check-run', params: { owner: repo.owner, repo: repo.repo, id: s.check_run_id } }" class="small details">
+        Details<span class="sr-only"> of {{ s.context }}</span>
+      </RouterLink>
+      <a v-else-if="safeTarget(s.target_url)" :href="safeTarget(s.target_url)" class="small details" target="_blank" rel="noopener noreferrer">
         Details<span class="sr-only"> of {{ s.context }} (opens in a new tab)</span>
       </a>
     </li>

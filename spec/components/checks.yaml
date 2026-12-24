@@ -1,0 +1,153 @@
+# Check runs (docs/design/check-runs.md): what CI, linters, agents and
+# reviewers say of a commit, with an output and annotations. Each is also
+# a commit status of its name.
+CheckRunStatus:
+  type: string
+  enum: [queued, in_progress, completed]
+  x-enum-varnames: [CheckQueued, CheckInProgress, CheckCompleted]
+CheckConclusion:
+  type: string
+  enum: [success, failure, neutral, cancelled, skipped, timed_out, action_required]
+  x-enum-varnames: [ConclusionSuccess, ConclusionFailure, ConclusionNeutral, ConclusionCancelled, ConclusionSkipped,
+                    ConclusionTimedOut, ConclusionActionRequired]
+  description: >-
+    A completed run's. As a commit status: success, neutral and skipped
+    succeed; cancelled is an error; failure, timed_out and action_required
+    fail.
+AnnotationLevel:
+  type: string
+  enum: [notice, warning, failure]
+  x-enum-varnames: [AnnotationNotice, AnnotationWarning, AnnotationFailure]
+CheckOutput:
+  type: object
+  properties:
+    title: {type: string, maxLength: 255, description: 'One line; the commit status''s description.'}
+    summary: {type: string, maxLength: 65535, description: Markdown.}
+    text: {type: string, maxLength: 65535, description: 'Markdown: the details below the summary.'}
+    annotations:
+      type: array
+      maxItems: 50
+      items: {$ref: '#/NewCheckAnnotation'}
+      description: Added to the run's; a run has at most 1000.
+NewCheckAnnotation:
+  type: object
+  required: [path, start_line, end_line, annotation_level, message]
+  properties:
+    path: {type: string, minLength: 1, maxLength: 1024, description: 'A file''s path in the repo, without a leading /.'}
+    start_line: {type: integer, minimum: 1}
+    end_line: {type: integer, minimum: 1, description: At least start_line.}
+    start_column: {type: integer, minimum: 1, description: Only when start_line and end_line are one line.}
+    end_column: {type: integer, minimum: 1}
+    annotation_level: {$ref: '#/AnnotationLevel'}
+    title: {type: string, maxLength: 255}
+    message: {type: string, minLength: 1, maxLength: 65535}
+    raw_details: {type: string, maxLength: 65535}
+CheckAnnotation:
+  type: object
+  required: [id, path, start_line, end_line, annotation_level, title, message, raw_details]
+  properties:
+    id: {type: integer, format: int64}
+    path: {type: string, description: 'Empty for an annotation of the run as a whole, which only Actions makes.'}
+    start_line: {type: integer, description: 0 when it has none.}
+    end_line: {type: integer}
+    start_column: {type: integer}
+    end_column: {type: integer}
+    annotation_level: {$ref: '#/AnnotationLevel'}
+    title: {type: string}
+    message: {type: string}
+    raw_details: {type: string}
+CheckAnnotationPage:
+  type: object
+  required: [items]
+  properties:
+    items: {type: array, items: {$ref: '#/CheckAnnotation'}}
+    next_cursor: {type: string, nullable: true}
+CheckAnnotationCounts:
+  type: object
+  required: [notice, warning, failure]
+  properties:
+    notice: {type: integer}
+    warning: {type: integer}
+    failure: {type: integer}
+CheckRun:
+  type: object
+  required: [id, name, head_sha, status, title, summary, text, details_url, external_id, annotations, created_at, updated_at]
+  properties:
+    id: {type: string, format: uuid}
+    name: {type: string}
+    head_sha: {type: string}
+    status: {$ref: '#/CheckRunStatus'}
+    conclusion:
+      allOf: [{$ref: '#/CheckConclusion'}]
+      x-go-type-skip-optional-pointer: false
+      description: Once completed.
+    title: {type: string}
+    summary: {type: string}
+    text: {type: string}
+    summary_html: {type: string, description: 'The summary as sanitized HTML; only with render=html.'}
+    text_html: {type: string, description: 'The text as sanitized HTML; only with render=html.'}
+    details_url: {type: string}
+    external_id: {type: string}
+    started_at: {type: string, format: date-time}
+    completed_at: {type: string, format: date-time}
+    annotations: {$ref: '#/CheckAnnotationCounts'}
+    creator:
+      allOf: [{$ref: 'issues.yaml#/PrincipalRef'}]
+      description: Who created it; none for an Actions job's, which only its job updates.
+    workflow_job:
+      $ref: '#/CheckRunJob'
+    created_at: {type: string, format: date-time}
+    updated_at: {type: string, format: date-time}
+CheckRunJob:
+  type: object
+  required: [run_number, job_id]
+  description: The Actions job an Actions job's run follows.
+  properties:
+    run_number: {type: integer, format: int64}
+    job_id: {type: integer, format: int64}
+CheckRunList:
+  type: object
+  required: [sha, check_runs]
+  properties:
+    sha: {type: string}
+    check_runs:
+      type: array
+      items: {$ref: '#/CheckRun'}
+      description: The latest of each name, by name.
+CreateCheckRun:
+  type: object
+  required: [name, head_sha]
+  properties:
+    name: {type: string, minLength: 1, maxLength: 255, description: 'Also its commit status''s context.'}
+    head_sha: {type: string, description: 'The commit it checks: a full id the repo has.'}
+    status:
+      allOf: [{$ref: '#/CheckRunStatus'}]
+      x-go-type-skip-optional-pointer: false
+      description: queued when not given, completed when a conclusion is.
+    conclusion:
+      allOf: [{$ref: '#/CheckConclusion'}]
+      x-go-type-skip-optional-pointer: false
+      description: Required when status is completed.
+    started_at: {type: string, format: date-time, description: 'Now, for one in progress, when not given.'}
+    completed_at: {type: string, format: date-time, description: 'Now, for one completed, when not given.'}
+    details_url: {type: string, maxLength: 2048, description: 'An http or https URL with more.'}
+    external_id: {type: string, maxLength: 255, description: The caller's own id for it.}
+    output: {$ref: '#/CheckOutput'}
+UpdateCheckRun:
+  type: object
+  description: What is given changes; output's annotations are added to the run's.
+  properties:
+    status:
+      allOf: [{$ref: '#/CheckRunStatus'}]
+      x-go-type-skip-optional-pointer: false
+    conclusion:
+      allOf: [{$ref: '#/CheckConclusion'}]
+      x-go-type-skip-optional-pointer: false
+      description: Completes the run.
+    started_at: {type: string, format: date-time, x-go-type-skip-optional-pointer: false}
+    completed_at: {type: string, format: date-time, x-go-type-skip-optional-pointer: false}
+    details_url: {type: string, maxLength: 2048, x-go-type-skip-optional-pointer: false}
+    external_id: {type: string, maxLength: 255, x-go-type-skip-optional-pointer: false}
+    output:
+      allOf: [{$ref: '#/CheckOutput'}]
+      x-go-type-skip-optional-pointer: false

@@ -111,6 +111,27 @@ func (e ActivitySubjectRefKind) Valid() bool {
 	}
 }
 
+// Defines values for AnnotationLevel.
+const (
+	AnnotationFailure AnnotationLevel = "failure"
+	AnnotationNotice  AnnotationLevel = "notice"
+	AnnotationWarning AnnotationLevel = "warning"
+)
+
+// Valid indicates whether the value is a known member of the AnnotationLevel enum.
+func (e AnnotationLevel) Valid() bool {
+	switch e {
+	case AnnotationFailure:
+		return true
+	case AnnotationNotice:
+		return true
+	case AnnotationWarning:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AppliedRuleEnforcement.
 const (
 	AppliedRuleEnforcementActive   AppliedRuleEnforcement = "active"
@@ -282,6 +303,60 @@ func (e BypassActorKind) Valid() bool {
 	case BypassActorKindTeam:
 		return true
 	case BypassActorKindUser:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CheckConclusion.
+const (
+	ConclusionActionRequired CheckConclusion = "action_required"
+	ConclusionCancelled      CheckConclusion = "cancelled"
+	ConclusionFailure        CheckConclusion = "failure"
+	ConclusionNeutral        CheckConclusion = "neutral"
+	ConclusionSkipped        CheckConclusion = "skipped"
+	ConclusionSuccess        CheckConclusion = "success"
+	ConclusionTimedOut       CheckConclusion = "timed_out"
+)
+
+// Valid indicates whether the value is a known member of the CheckConclusion enum.
+func (e CheckConclusion) Valid() bool {
+	switch e {
+	case ConclusionActionRequired:
+		return true
+	case ConclusionCancelled:
+		return true
+	case ConclusionFailure:
+		return true
+	case ConclusionNeutral:
+		return true
+	case ConclusionSkipped:
+		return true
+	case ConclusionSuccess:
+		return true
+	case ConclusionTimedOut:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CheckRunStatus.
+const (
+	CheckCompleted  CheckRunStatus = "completed"
+	CheckInProgress CheckRunStatus = "in_progress"
+	CheckQueued     CheckRunStatus = "queued"
+)
+
+// Valid indicates whether the value is a known member of the CheckRunStatus enum.
+func (e CheckRunStatus) Valid() bool {
+	switch e {
+	case CheckCompleted:
+		return true
+	case CheckInProgress:
+		return true
+	case CheckQueued:
 		return true
 	default:
 		return false
@@ -3441,6 +3516,21 @@ func (e ListBranchesParamsState) Valid() bool {
 	}
 }
 
+// Defines values for GetCheckRunParamsRender.
+const (
+	GetCheckRunParamsRenderRenderHTML GetCheckRunParamsRender = "html"
+)
+
+// Valid indicates whether the value is a known member of the GetCheckRunParamsRender enum.
+func (e GetCheckRunParamsRender) Valid() bool {
+	switch e {
+	case GetCheckRunParamsRenderRenderHTML:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ListGraphAdvisoriesParamsMinLevel.
 const (
 	Imported  ListGraphAdvisoriesParamsMinLevel = "imported"
@@ -4436,6 +4526,9 @@ type AgentRepository struct {
 	Role string `json:"role"`
 }
 
+// AnnotationLevel defines model for AnnotationLevel.
+type AnnotationLevel string
+
 // AppliedRule defines model for AppliedRule.
 type AppliedRule struct {
 	// Bypassed You are one of its bypass actors.
@@ -4862,6 +4955,104 @@ type BypassApproval struct {
 	PushOption string `json:"push_option"`
 }
 
+// CheckAnnotation defines model for CheckAnnotation.
+type CheckAnnotation struct {
+	AnnotationLevel AnnotationLevel `json:"annotation_level"`
+	EndColumn       *int            `json:"end_column,omitempty"`
+	EndLine         int             `json:"end_line"`
+	Id              int64           `json:"id"`
+	Message         string          `json:"message"`
+
+	// Path Empty for an annotation of the run as a whole, which only Actions makes.
+	Path        string `json:"path"`
+	RawDetails  string `json:"raw_details"`
+	StartColumn *int   `json:"start_column,omitempty"`
+
+	// StartLine 0 when it has none.
+	StartLine int    `json:"start_line"`
+	Title     string `json:"title"`
+}
+
+// CheckAnnotationCounts defines model for CheckAnnotationCounts.
+type CheckAnnotationCounts struct {
+	Failure int `json:"failure"`
+	Notice  int `json:"notice"`
+	Warning int `json:"warning"`
+}
+
+// CheckAnnotationPage defines model for CheckAnnotationPage.
+type CheckAnnotationPage struct {
+	Items      []CheckAnnotation `json:"items"`
+	NextCursor *string           `json:"next_cursor"`
+}
+
+// CheckConclusion A completed run's. As a commit status: success, neutral and skipped succeed; cancelled is an error; failure, timed_out and action_required fail.
+type CheckConclusion string
+
+// CheckOutput defines model for CheckOutput.
+type CheckOutput struct {
+	// Annotations Added to the run's; a run has at most 1000.
+	Annotations *[]NewCheckAnnotation `json:"annotations,omitempty"`
+
+	// Summary Markdown.
+	Summary *string `json:"summary,omitempty"`
+
+	// Text Markdown: the details below the summary.
+	Text *string `json:"text,omitempty"`
+
+	// Title One line; the commit status's description.
+	Title *string `json:"title,omitempty"`
+}
+
+// CheckRun defines model for CheckRun.
+type CheckRun struct {
+	Annotations CheckAnnotationCounts `json:"annotations"`
+	CompletedAt *time.Time            `json:"completed_at,omitempty"`
+
+	// Conclusion Once completed.
+	Conclusion *CheckConclusion `json:"conclusion,omitempty"`
+	CreatedAt  time.Time        `json:"created_at"`
+
+	// Creator Who created it; none for an Actions job's, which only its job updates.
+	Creator    *PrincipalRef      `json:"creator,omitempty"`
+	DetailsUrl string             `json:"details_url"`
+	ExternalId string             `json:"external_id"`
+	HeadSha    string             `json:"head_sha"`
+	Id         openapi_types.UUID `json:"id"`
+	Name       string             `json:"name"`
+	StartedAt  *time.Time         `json:"started_at,omitempty"`
+	Status     CheckRunStatus     `json:"status"`
+	Summary    string             `json:"summary"`
+
+	// SummaryHtml The summary as sanitized HTML; only with render=html.
+	SummaryHtml *string `json:"summary_html,omitempty"`
+	Text        string  `json:"text"`
+
+	// TextHtml The text as sanitized HTML; only with render=html.
+	TextHtml  *string   `json:"text_html,omitempty"`
+	Title     string    `json:"title"`
+	UpdatedAt time.Time `json:"updated_at"`
+
+	// WorkflowJob The Actions job an Actions job's run follows.
+	WorkflowJob *CheckRunJob `json:"workflow_job,omitempty"`
+}
+
+// CheckRunJob The Actions job an Actions job's run follows.
+type CheckRunJob struct {
+	JobId     int64 `json:"job_id"`
+	RunNumber int64 `json:"run_number"`
+}
+
+// CheckRunList defines model for CheckRunList.
+type CheckRunList struct {
+	// CheckRuns The latest of each name, by name.
+	CheckRuns []CheckRun `json:"check_runs"`
+	Sha       string     `json:"sha"`
+}
+
+// CheckRunStatus defines model for CheckRunStatus.
+type CheckRunStatus string
+
 // CodeSearchMatch defines model for CodeSearchMatch.
 type CodeSearchMatch struct {
 	// CommitId The commit its graph reflects.
@@ -4985,8 +5176,10 @@ type CommitPage struct {
 
 // CommitStatus defines model for CommitStatus.
 type CommitStatus struct {
-	Context   string    `json:"context"`
-	CreatedAt time.Time `json:"created_at"`
+	// CheckRunId The check run this is the status of (getCheckRun), when it is one's.
+	CheckRunId *openapi_types.UUID `json:"check_run_id,omitempty"`
+	Context    string              `json:"context"`
+	CreatedAt  time.Time           `json:"created_at"`
 
 	// Creator Who did something. Absent fields are empty, as for a principal that was purged (login "ghost").
 	Creator     *PrincipalRef      `json:"creator,omitempty"`
@@ -5154,6 +5347,34 @@ type CreateBypassApproval struct {
 
 	// Note Why.
 	Note *string `json:"note,omitempty"`
+}
+
+// CreateCheckRun defines model for CreateCheckRun.
+type CreateCheckRun struct {
+	// CompletedAt Now, for one completed, when not given.
+	CompletedAt *time.Time `json:"completed_at,omitempty"`
+
+	// Conclusion Required when status is completed.
+	Conclusion *CheckConclusion `json:"conclusion,omitempty"`
+
+	// DetailsUrl An http or https URL with more.
+	DetailsUrl *string `json:"details_url,omitempty"`
+
+	// ExternalId The caller's own id for it.
+	ExternalId *string `json:"external_id,omitempty"`
+
+	// HeadSha The commit it checks: a full id the repo has.
+	HeadSha string `json:"head_sha"`
+
+	// Name Also its commit status's context.
+	Name   string       `json:"name"`
+	Output *CheckOutput `json:"output,omitempty"`
+
+	// StartedAt Now, for one in progress, when not given.
+	StartedAt *time.Time `json:"started_at,omitempty"`
+
+	// Status queued when not given, completed when a conclusion is.
+	Status *CheckRunStatus `json:"status,omitempty"`
 }
 
 // CreateCommit defines model for CreateCommit.
@@ -8363,6 +8584,25 @@ type MilestonePage struct {
 	NextCursor *string     `json:"next_cursor"`
 }
 
+// NewCheckAnnotation defines model for NewCheckAnnotation.
+type NewCheckAnnotation struct {
+	AnnotationLevel AnnotationLevel `json:"annotation_level"`
+	EndColumn       *int            `json:"end_column,omitempty"`
+
+	// EndLine At least start_line.
+	EndLine int    `json:"end_line"`
+	Message string `json:"message"`
+
+	// Path A file's path in the repo, without a leading /.
+	Path       string  `json:"path"`
+	RawDetails *string `json:"raw_details,omitempty"`
+
+	// StartColumn Only when start_line and end_line are one line.
+	StartColumn *int    `json:"start_column,omitempty"`
+	StartLine   int     `json:"start_line"`
+	Title       *string `json:"title,omitempty"`
+}
+
 // NewWorkloadToken defines model for NewWorkloadToken.
 type NewWorkloadToken struct {
 	ExpiresAt    time.Time          `json:"expires_at"`
@@ -10880,6 +11120,19 @@ type UpdateBot struct {
 	SpiffeId *string `json:"spiffe_id,omitempty"`
 }
 
+// UpdateCheckRun What is given changes; output's annotations are added to the run's.
+type UpdateCheckRun struct {
+	CompletedAt *time.Time `json:"completed_at,omitempty"`
+
+	// Conclusion Completes the run.
+	Conclusion *CheckConclusion `json:"conclusion,omitempty"`
+	DetailsUrl *string          `json:"details_url,omitempty"`
+	ExternalId *string          `json:"external_id,omitempty"`
+	Output     *CheckOutput     `json:"output,omitempty"`
+	StartedAt  *time.Time       `json:"started_at,omitempty"`
+	Status     *CheckRunStatus  `json:"status,omitempty"`
+}
+
 // UpdateEnterpriseIdentityProvider Its kind, issuer and subject claim can't change: the identities linked to it are subjects at that issuer.
 type UpdateEnterpriseIdentityProvider struct {
 	AutoProvision *bool   `json:"auto_provision,omitempty"`
@@ -11467,6 +11720,9 @@ type ArtifactIDParam = int64
 
 // BranchParam defines model for BranchParam.
 type BranchParam = string
+
+// CheckRunIDParam defines model for CheckRunIDParam.
+type CheckRunIDParam = openapi_types.UUID
 
 // CommitIDParam defines model for CommitIDParam.
 type CommitIDParam = string
@@ -12269,6 +12525,25 @@ type DeleteBranchParams struct {
 type RenameBranchParams struct {
 	// ApprovalId For agents, the approved Approval that unlocks this call.
 	ApprovalId *ApprovalHeaderParam `json:"Approval-Id,omitempty"`
+}
+
+// GetCheckRunParams defines parameters for GetCheckRun.
+type GetCheckRunParams struct {
+	// Render html adds `body_html` to the issues, comments and reviews in the answer: the
+	// Markdown body as sanitized HTML, as getRenderedFile renders a README
+	// at the default branch. Insert it only through a sanitizer again
+	// (ui-security.md §2.2).
+	Render *GetCheckRunParamsRender `form:"render,omitempty" json:"render,omitempty"`
+}
+
+// GetCheckRunParamsRender defines parameters for GetCheckRun.
+type GetCheckRunParamsRender string
+
+// ListCheckRunAnnotationsParams defines parameters for ListCheckRunAnnotations.
+type ListCheckRunAnnotationsParams struct {
+	// Cursor Opaque cursor from a previous page's `next_cursor`.
+	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
 // ListCollaboratorsParams defines parameters for ListCollaborators.
@@ -13830,6 +14105,12 @@ type CreateBranchJSONRequestBody = CreateBranch
 
 // RenameBranchJSONRequestBody defines body for RenameBranch for application/json ContentType.
 type RenameBranchJSONRequestBody = RenameBranch
+
+// CreateCheckRunJSONRequestBody defines body for CreateCheckRun for application/json ContentType.
+type CreateCheckRunJSONRequestBody = CreateCheckRun
+
+// UpdateCheckRunJSONRequestBody defines body for UpdateCheckRun for application/json ContentType.
+type UpdateCheckRunJSONRequestBody = UpdateCheckRun
 
 // SetCollaboratorJSONRequestBody defines body for SetCollaborator for application/json ContentType.
 type SetCollaboratorJSONRequestBody = SetCollaborator
@@ -16880,6 +17161,72 @@ type ClientInterface interface {
 	// Corresponds with POST /repos/{owner}/{repo}/branches/{branch}/sync (the `SyncForkBranch` operationId).
 	SyncForkBranch(ctx context.Context, owner OwnerParam, repo RepoParam, branch BranchParam, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// CreateCheckRunWithBody Create a check run
+	//
+	// What a check says of a commit, as GitHub's check runs do: a status, a
+	// conclusion once completed, an output (a title, a Markdown summary and
+	// text) and annotations on lines of files. It is also a commit status of
+	// its name, so required status checks, the merge queue and auto-merge
+	// read it. Writes `status.created` to the outbox. 404 for a commit the
+	// repo doesn't have; 409 past 1000 statuses or annotations.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/check-runs (the `CreateCheckRun` operationId).
+	CreateCheckRunWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateCheckRun Create a check run
+	//
+	// What a check says of a commit, as GitHub's check runs do: a status, a
+	// conclusion once completed, an output (a title, a Markdown summary and
+	// text) and annotations on lines of files. It is also a commit status of
+	// its name, so required status checks, the merge queue and auto-merge
+	// read it. Writes `status.created` to the outbox. 404 for a commit the
+	// repo doesn't have; 409 past 1000 statuses or annotations.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/check-runs (the `CreateCheckRun` operationId).
+	CreateCheckRun(ctx context.Context, owner OwnerParam, repo RepoParam, body CreateCheckRunJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetCheckRun Get a check run
+	//
+	// A check run, with its annotations counted by level. render=html adds summary_html and text_html.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/check-runs/{check_run_id} (the `GetCheckRun` operationId).
+	GetCheckRun(ctx context.Context, owner OwnerParam, repo RepoParam, checkRunId CheckRunIDParam, params *GetCheckRunParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateCheckRunWithBody Update a check run
+	//
+	// Moves a check run on: its status, conclusion, output and links, and
+	// more annotations. Only its creator may; an Actions job's follows its
+	// job. Each update writes its commit status again. 403 for another's;
+	// 409 past 1000 annotations, or for one completed that would go back.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PATCH /repos/{owner}/{repo}/check-runs/{check_run_id} (the `UpdateCheckRun` operationId).
+	UpdateCheckRunWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, checkRunId CheckRunIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateCheckRun Update a check run
+	//
+	// Moves a check run on: its status, conclusion, output and links, and
+	// more annotations. Only its creator may; an Actions job's follows its
+	// job. Each update writes its commit status again. 403 for another's;
+	// 409 past 1000 annotations, or for one completed that would go back.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PATCH /repos/{owner}/{repo}/check-runs/{check_run_id} (the `UpdateCheckRun` operationId).
+	UpdateCheckRun(ctx context.Context, owner OwnerParam, repo RepoParam, checkRunId CheckRunIDParam, body UpdateCheckRunJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListCheckRunAnnotations List a check run's annotations
+	//
+	// In the order they were made.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/check-runs/{check_run_id}/annotations (the `ListCheckRunAnnotations` operationId).
+	ListCheckRunAnnotations(ctx context.Context, owner OwnerParam, repo RepoParam, checkRunId CheckRunIDParam, params *ListCheckRunAnnotationsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListCollaborators List a repository's collaborators
 	//
 	// Everyone with a role on the repository of their own (not through a team or their org role).
@@ -16957,6 +17304,13 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /repos/{owner}/{repo}/commits/{sha} (the `GetCommit` operationId).
 	GetCommit(ctx context.Context, owner OwnerParam, repo RepoParam, sha CommitIDParam, params *GetCommitParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListCommitCheckRuns List a commit's check runs
+	//
+	// The latest check run of each name on the commit, by name, Actions jobs' included.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/commits/{sha}/check-runs (the `ListCommitCheckRuns` operationId).
+	ListCommitCheckRuns(ctx context.Context, owner OwnerParam, repo RepoParam, sha CommitIDParam, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetCombinedStatus Get a commit's combined status
 	//
@@ -25579,6 +25933,132 @@ func (c *Client) SyncForkBranch(ctx context.Context, owner OwnerParam, repo Repo
 	return c.Client.Do(req)
 }
 
+// CreateCheckRunWithBody Create a check run
+//
+// What a check says of a commit, as GitHub's check runs do: a status, a
+// conclusion once completed, an output (a title, a Markdown summary and
+// text) and annotations on lines of files. It is also a commit status of
+// its name, so required status checks, the merge queue and auto-merge
+// read it. Writes `status.created` to the outbox. 404 for a commit the
+// repo doesn't have; 409 past 1000 statuses or annotations.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /repos/{owner}/{repo}/check-runs (the `CreateCheckRun` operationId).
+func (c *Client) CreateCheckRunWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateCheckRunRequestWithBody(c.Server, owner, repo, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateCheckRun Create a check run
+//
+// What a check says of a commit, as GitHub's check runs do: a status, a
+// conclusion once completed, an output (a title, a Markdown summary and
+// text) and annotations on lines of files. It is also a commit status of
+// its name, so required status checks, the merge queue and auto-merge
+// read it. Writes `status.created` to the outbox. 404 for a commit the
+// repo doesn't have; 409 past 1000 statuses or annotations.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /repos/{owner}/{repo}/check-runs (the `CreateCheckRun` operationId).
+func (c *Client) CreateCheckRun(ctx context.Context, owner OwnerParam, repo RepoParam, body CreateCheckRunJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateCheckRunRequest(c.Server, owner, repo, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetCheckRun Get a check run
+//
+// A check run, with its annotations counted by level. render=html adds summary_html and text_html.
+//
+// Corresponds with GET /repos/{owner}/{repo}/check-runs/{check_run_id} (the `GetCheckRun` operationId).
+func (c *Client) GetCheckRun(ctx context.Context, owner OwnerParam, repo RepoParam, checkRunId CheckRunIDParam, params *GetCheckRunParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetCheckRunRequest(c.Server, owner, repo, checkRunId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateCheckRunWithBody Update a check run
+//
+// Moves a check run on: its status, conclusion, output and links, and
+// more annotations. Only its creator may; an Actions job's follows its
+// job. Each update writes its commit status again. 403 for another's;
+// 409 past 1000 annotations, or for one completed that would go back.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PATCH /repos/{owner}/{repo}/check-runs/{check_run_id} (the `UpdateCheckRun` operationId).
+func (c *Client) UpdateCheckRunWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, checkRunId CheckRunIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateCheckRunRequestWithBody(c.Server, owner, repo, checkRunId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateCheckRun Update a check run
+//
+// Moves a check run on: its status, conclusion, output and links, and
+// more annotations. Only its creator may; an Actions job's follows its
+// job. Each update writes its commit status again. 403 for another's;
+// 409 past 1000 annotations, or for one completed that would go back.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PATCH /repos/{owner}/{repo}/check-runs/{check_run_id} (the `UpdateCheckRun` operationId).
+func (c *Client) UpdateCheckRun(ctx context.Context, owner OwnerParam, repo RepoParam, checkRunId CheckRunIDParam, body UpdateCheckRunJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateCheckRunRequest(c.Server, owner, repo, checkRunId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListCheckRunAnnotations List a check run's annotations
+//
+// In the order they were made.
+//
+// Corresponds with GET /repos/{owner}/{repo}/check-runs/{check_run_id}/annotations (the `ListCheckRunAnnotations` operationId).
+func (c *Client) ListCheckRunAnnotations(ctx context.Context, owner OwnerParam, repo RepoParam, checkRunId CheckRunIDParam, params *ListCheckRunAnnotationsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListCheckRunAnnotationsRequest(c.Server, owner, repo, checkRunId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // ListCollaborators List a repository's collaborators
 //
 // Everyone with a role on the repository of their own (not through a team or their org role).
@@ -25727,6 +26207,23 @@ func (c *Client) CommitFiles(ctx context.Context, owner OwnerParam, repo RepoPar
 // Corresponds with GET /repos/{owner}/{repo}/commits/{sha} (the `GetCommit` operationId).
 func (c *Client) GetCommit(ctx context.Context, owner OwnerParam, repo RepoParam, sha CommitIDParam, params *GetCommitParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetCommitRequest(c.Server, owner, repo, sha, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListCommitCheckRuns List a commit's check runs
+//
+// The latest check run of each name on the commit, by name, Actions jobs' included.
+//
+// Corresponds with GET /repos/{owner}/{repo}/commits/{sha}/check-runs (the `ListCommitCheckRuns` operationId).
+func (c *Client) ListCommitCheckRuns(ctx context.Context, owner OwnerParam, repo RepoParam, sha CommitIDParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListCommitCheckRunsRequest(c.Server, owner, repo, sha)
 	if err != nil {
 		return nil, err
 	}
@@ -44551,6 +45048,283 @@ func NewSyncForkBranchRequest(server string, owner OwnerParam, repo RepoParam, b
 	return req, nil
 }
 
+// NewCreateCheckRunRequest calls the generic CreateCheckRun builder with application/json body
+func NewCreateCheckRunRequest(server string, owner OwnerParam, repo RepoParam, body CreateCheckRunJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateCheckRunRequestWithBody(server, owner, repo, "application/json", bodyReader)
+}
+
+// NewCreateCheckRunRequestWithBody constructs an http.Request for the CreateCheckRun method, with any body, and a specified content type
+func NewCreateCheckRunRequestWithBody(server string, owner OwnerParam, repo RepoParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/check-runs"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewGetCheckRunRequest constructs an http.Request for the GetCheckRun method
+func NewGetCheckRunRequest(server string, owner OwnerParam, repo RepoParam, checkRunId CheckRunIDParam, params *GetCheckRunParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "check_run_id", checkRunId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/check-runs/" + pathParam2
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Render != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "render", *params.Render, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUpdateCheckRunRequest calls the generic UpdateCheckRun builder with application/json body
+func NewUpdateCheckRunRequest(server string, owner OwnerParam, repo RepoParam, checkRunId CheckRunIDParam, body UpdateCheckRunJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateCheckRunRequestWithBody(server, owner, repo, checkRunId, "application/json", bodyReader)
+}
+
+// NewUpdateCheckRunRequestWithBody constructs an http.Request for the UpdateCheckRun method, with any body, and a specified content type
+func NewUpdateCheckRunRequestWithBody(server string, owner OwnerParam, repo RepoParam, checkRunId CheckRunIDParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "check_run_id", checkRunId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/check-runs/" + pathParam2
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewListCheckRunAnnotationsRequest constructs an http.Request for the ListCheckRunAnnotations method
+func NewListCheckRunAnnotationsRequest(server string, owner OwnerParam, repo RepoParam, checkRunId CheckRunIDParam, params *ListCheckRunAnnotationsParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "check_run_id", checkRunId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/check-runs/" + pathParam2 + "/annotations"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewListCollaboratorsRequest constructs an http.Request for the ListCollaborators method
 func NewListCollaboratorsRequest(server string, owner OwnerParam, repo RepoParam, params *ListCollaboratorsParams) (*http.Request, error) {
 	var err error
@@ -44998,6 +45772,54 @@ func NewGetCommitRequest(server string, owner OwnerParam, repo RepoParam, sha Co
 			req.Header.Set("If-None-Match", headerParam0)
 		}
 
+	}
+
+	return req, nil
+}
+
+// NewListCommitCheckRunsRequest constructs an http.Request for the ListCommitCheckRuns method
+func NewListCommitCheckRunsRequest(server string, owner OwnerParam, repo RepoParam, sha CommitIDParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "sha", sha, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/commits/" + pathParam2 + "/check-runs"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
 	}
 
 	return req, nil
@@ -64139,6 +64961,76 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /repos/{owner}/{repo}/branches/{branch}/sync (the `SyncForkBranch` operationId).
 	SyncForkBranchWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, branch BranchParam, reqEditors ...RequestEditorFn) (*SyncForkBranchResponse, error)
 
+	// CreateCheckRunWithBodyWithResponse Create a check run
+	//
+	// What a check says of a commit, as GitHub's check runs do: a status, a
+	// conclusion once completed, an output (a title, a Markdown summary and
+	// text) and annotations on lines of files. It is also a commit status of
+	// its name, so required status checks, the merge queue and auto-merge
+	// read it. Writes `status.created` to the outbox. 404 for a commit the
+	// repo doesn't have; 409 past 1000 statuses or annotations.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/check-runs (the `CreateCheckRun` operationId).
+	CreateCheckRunWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateCheckRunResponse, error)
+
+	// CreateCheckRunWithResponse Create a check run
+	//
+	// What a check says of a commit, as GitHub's check runs do: a status, a
+	// conclusion once completed, an output (a title, a Markdown summary and
+	// text) and annotations on lines of files. It is also a commit status of
+	// its name, so required status checks, the merge queue and auto-merge
+	// read it. Writes `status.created` to the outbox. 404 for a commit the
+	// repo doesn't have; 409 past 1000 statuses or annotations.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/check-runs (the `CreateCheckRun` operationId).
+	CreateCheckRunWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, body CreateCheckRunJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateCheckRunResponse, error)
+
+	// GetCheckRunWithResponse Get a check run
+	//
+	// A check run, with its annotations counted by level. render=html adds summary_html and text_html.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/check-runs/{check_run_id} (the `GetCheckRun` operationId).
+	GetCheckRunWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, checkRunId CheckRunIDParam, params *GetCheckRunParams, reqEditors ...RequestEditorFn) (*GetCheckRunResponse, error)
+
+	// UpdateCheckRunWithBodyWithResponse Update a check run
+	//
+	// Moves a check run on: its status, conclusion, output and links, and
+	// more annotations. Only its creator may; an Actions job's follows its
+	// job. Each update writes its commit status again. 403 for another's;
+	// 409 past 1000 annotations, or for one completed that would go back.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /repos/{owner}/{repo}/check-runs/{check_run_id} (the `UpdateCheckRun` operationId).
+	UpdateCheckRunWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, checkRunId CheckRunIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateCheckRunResponse, error)
+
+	// UpdateCheckRunWithResponse Update a check run
+	//
+	// Moves a check run on: its status, conclusion, output and links, and
+	// more annotations. Only its creator may; an Actions job's follows its
+	// job. Each update writes its commit status again. 403 for another's;
+	// 409 past 1000 annotations, or for one completed that would go back.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /repos/{owner}/{repo}/check-runs/{check_run_id} (the `UpdateCheckRun` operationId).
+	UpdateCheckRunWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, checkRunId CheckRunIDParam, body UpdateCheckRunJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateCheckRunResponse, error)
+
+	// ListCheckRunAnnotationsWithResponse List a check run's annotations
+	//
+	// In the order they were made.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/check-runs/{check_run_id}/annotations (the `ListCheckRunAnnotations` operationId).
+	ListCheckRunAnnotationsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, checkRunId CheckRunIDParam, params *ListCheckRunAnnotationsParams, reqEditors ...RequestEditorFn) (*ListCheckRunAnnotationsResponse, error)
+
 	// ListCollaboratorsWithResponse List a repository's collaborators
 	//
 	// Everyone with a role on the repository of their own (not through a team or their org role).
@@ -64224,6 +65116,15 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /repos/{owner}/{repo}/commits/{sha} (the `GetCommit` operationId).
 	GetCommitWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, sha CommitIDParam, params *GetCommitParams, reqEditors ...RequestEditorFn) (*GetCommitResponse, error)
+
+	// ListCommitCheckRunsWithResponse List a commit's check runs
+	//
+	// The latest check run of each name on the commit, by name, Actions jobs' included.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/commits/{sha}/check-runs (the `ListCommitCheckRuns` operationId).
+	ListCommitCheckRunsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, sha CommitIDParam, reqEditors ...RequestEditorFn) (*ListCommitCheckRunsResponse, error)
 
 	// GetCombinedStatusWithResponse Get a commit's combined status
 	//
@@ -81315,6 +82216,254 @@ func (r SyncForkBranchResponse) ContentType() string {
 	return ""
 }
 
+type CreateCheckRunResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *CheckRun
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateCheckRunResponse) GetJSON201() *CheckRun {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r CreateCheckRunResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r CreateCheckRunResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r CreateCheckRunResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CreateCheckRunResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateCheckRunResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateCheckRunResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateCheckRunResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateCheckRunResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetCheckRunResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *CheckRun
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetCheckRunResponse) GetJSON200() *CheckRun {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetCheckRunResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetCheckRunResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetCheckRunResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetCheckRunResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetCheckRunResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetCheckRunResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UpdateCheckRunResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *CheckRun
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r UpdateCheckRunResponse) GetJSON200() *CheckRun {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r UpdateCheckRunResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r UpdateCheckRunResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r UpdateCheckRunResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r UpdateCheckRunResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r UpdateCheckRunResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdateCheckRunResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdateCheckRunResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UpdateCheckRunResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListCheckRunAnnotationsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *CheckAnnotationPage
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListCheckRunAnnotationsResponse) GetJSON200() *CheckAnnotationPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListCheckRunAnnotationsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListCheckRunAnnotationsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListCheckRunAnnotationsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListCheckRunAnnotationsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListCheckRunAnnotationsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListCheckRunAnnotationsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListCollaboratorsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -81697,6 +82846,61 @@ func (r GetCommitResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r GetCommitResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListCommitCheckRunsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *CheckRunList
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListCommitCheckRunsResponse) GetJSON200() *CheckRunList {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListCommitCheckRunsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListCommitCheckRunsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListCommitCheckRunsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListCommitCheckRunsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListCommitCheckRunsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListCommitCheckRunsResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -101591,6 +102795,112 @@ func (c *ClientWithResponses) SyncForkBranchWithResponse(ctx context.Context, ow
 	return ParseSyncForkBranchResponse(rsp)
 }
 
+// CreateCheckRunWithBodyWithResponse Create a check run
+//
+// What a check says of a commit, as GitHub's check runs do: a status, a
+// conclusion once completed, an output (a title, a Markdown summary and
+// text) and annotations on lines of files. It is also a commit status of
+// its name, so required status checks, the merge queue and auto-merge
+// read it. Writes `status.created` to the outbox. 404 for a commit the
+// repo doesn't have; 409 past 1000 statuses or annotations.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/check-runs (the `CreateCheckRun` operationId).
+func (c *ClientWithResponses) CreateCheckRunWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateCheckRunResponse, error) {
+	rsp, err := c.CreateCheckRunWithBody(ctx, owner, repo, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateCheckRunResponse(rsp)
+}
+
+// CreateCheckRunWithResponse Create a check run
+//
+// What a check says of a commit, as GitHub's check runs do: a status, a
+// conclusion once completed, an output (a title, a Markdown summary and
+// text) and annotations on lines of files. It is also a commit status of
+// its name, so required status checks, the merge queue and auto-merge
+// read it. Writes `status.created` to the outbox. 404 for a commit the
+// repo doesn't have; 409 past 1000 statuses or annotations.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/check-runs (the `CreateCheckRun` operationId).
+func (c *ClientWithResponses) CreateCheckRunWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, body CreateCheckRunJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateCheckRunResponse, error) {
+	rsp, err := c.CreateCheckRun(ctx, owner, repo, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateCheckRunResponse(rsp)
+}
+
+// GetCheckRunWithResponse Get a check run
+//
+// A check run, with its annotations counted by level. render=html adds summary_html and text_html.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/check-runs/{check_run_id} (the `GetCheckRun` operationId).
+func (c *ClientWithResponses) GetCheckRunWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, checkRunId CheckRunIDParam, params *GetCheckRunParams, reqEditors ...RequestEditorFn) (*GetCheckRunResponse, error) {
+	rsp, err := c.GetCheckRun(ctx, owner, repo, checkRunId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetCheckRunResponse(rsp)
+}
+
+// UpdateCheckRunWithBodyWithResponse Update a check run
+//
+// Moves a check run on: its status, conclusion, output and links, and
+// more annotations. Only its creator may; an Actions job's follows its
+// job. Each update writes its commit status again. 403 for another's;
+// 409 past 1000 annotations, or for one completed that would go back.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /repos/{owner}/{repo}/check-runs/{check_run_id} (the `UpdateCheckRun` operationId).
+func (c *ClientWithResponses) UpdateCheckRunWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, checkRunId CheckRunIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateCheckRunResponse, error) {
+	rsp, err := c.UpdateCheckRunWithBody(ctx, owner, repo, checkRunId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateCheckRunResponse(rsp)
+}
+
+// UpdateCheckRunWithResponse Update a check run
+//
+// Moves a check run on: its status, conclusion, output and links, and
+// more annotations. Only its creator may; an Actions job's follows its
+// job. Each update writes its commit status again. 403 for another's;
+// 409 past 1000 annotations, or for one completed that would go back.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /repos/{owner}/{repo}/check-runs/{check_run_id} (the `UpdateCheckRun` operationId).
+func (c *ClientWithResponses) UpdateCheckRunWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, checkRunId CheckRunIDParam, body UpdateCheckRunJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateCheckRunResponse, error) {
+	rsp, err := c.UpdateCheckRun(ctx, owner, repo, checkRunId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateCheckRunResponse(rsp)
+}
+
+// ListCheckRunAnnotationsWithResponse List a check run's annotations
+//
+// In the order they were made.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/check-runs/{check_run_id}/annotations (the `ListCheckRunAnnotations` operationId).
+func (c *ClientWithResponses) ListCheckRunAnnotationsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, checkRunId CheckRunIDParam, params *ListCheckRunAnnotationsParams, reqEditors ...RequestEditorFn) (*ListCheckRunAnnotationsResponse, error) {
+	rsp, err := c.ListCheckRunAnnotations(ctx, owner, repo, checkRunId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListCheckRunAnnotationsResponse(rsp)
+}
+
 // ListCollaboratorsWithResponse List a repository's collaborators
 //
 // Everyone with a role on the repository of their own (not through a team or their org role).
@@ -101723,6 +103033,21 @@ func (c *ClientWithResponses) GetCommitWithResponse(ctx context.Context, owner O
 		return nil, err
 	}
 	return ParseGetCommitResponse(rsp)
+}
+
+// ListCommitCheckRunsWithResponse List a commit's check runs
+//
+// The latest check run of each name on the commit, by name, Actions jobs' included.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/commits/{sha}/check-runs (the `ListCommitCheckRuns` operationId).
+func (c *ClientWithResponses) ListCommitCheckRunsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, sha CommitIDParam, reqEditors ...RequestEditorFn) (*ListCommitCheckRunsResponse, error) {
+	rsp, err := c.ListCommitCheckRuns(ctx, owner, repo, sha, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListCommitCheckRunsResponse(rsp)
 }
 
 // GetCombinedStatusWithResponse Get a commit's combined status
@@ -117479,6 +118804,194 @@ func ParseSyncForkBranchResponse(rsp *http.Response) (*SyncForkBranchResponse, e
 	return response, nil
 }
 
+// ParseCreateCheckRunResponse parses an HTTP response from a CreateCheckRunWithResponse call
+func ParseCreateCheckRunResponse(rsp *http.Response) (*CreateCheckRunResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateCheckRunResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest CheckRun
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetCheckRunResponse parses an HTTP response from a GetCheckRunWithResponse call
+func ParseGetCheckRunResponse(rsp *http.Response) (*GetCheckRunResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetCheckRunResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest CheckRun
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUpdateCheckRunResponse parses an HTTP response from a UpdateCheckRunWithResponse call
+func ParseUpdateCheckRunResponse(rsp *http.Response) (*UpdateCheckRunResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdateCheckRunResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest CheckRun
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListCheckRunAnnotationsResponse parses an HTTP response from a ListCheckRunAnnotationsWithResponse call
+func ParseListCheckRunAnnotationsResponse(rsp *http.Response) (*ListCheckRunAnnotationsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListCheckRunAnnotationsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest CheckAnnotationPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseListCollaboratorsResponse parses an HTTP response from a ListCollaboratorsWithResponse call
 func ParseListCollaboratorsResponse(rsp *http.Response) (*ListCollaboratorsResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -117811,6 +119324,46 @@ func ParseGetCommitResponse(rsp *http.Response) (*GetCommitResponse, error) {
 			headers.ETag = &value
 		}
 		response.Headers304 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseListCommitCheckRunsResponse parses an HTTP response from a ListCommitCheckRunsWithResponse call
+func ParseListCommitCheckRunsResponse(rsp *http.Response) (*ListCommitCheckRunsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListCommitCheckRunsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest CheckRunList
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
 	}
 
 	return response, nil

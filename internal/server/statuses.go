@@ -134,6 +134,9 @@ func statusAPI(r db.CommitStatus, by map[uuid.UUID]api.PrincipalRef) api.CommitS
 		c := refOf(by, r.CreatorID)
 		out.Creator = c
 	}
+	if r.CheckRunID != nil {
+		out.CheckRunId = *r.CheckRunID
+	}
 	return out
 }
 

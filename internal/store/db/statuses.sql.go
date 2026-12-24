@@ -33,7 +33,7 @@ const createCommitStatus = `-- name: CreateCommitStatus :one
 INSERT INTO commit_statuses (repo_id, sha, context, state, description, target_url, creator_id, on_behalf_of, created_at)
 VALUES ($1, $2, $3, $4, $5, $6,
   $7, $8, $9)
-RETURNING id, seq, repo_id, sha, context, state, description, target_url, creator_id, on_behalf_of, created_at
+RETURNING id, seq, repo_id, sha, context, state, description, target_url, creator_id, on_behalf_of, created_at, check_run_id
 `
 
 type CreateCommitStatusParams struct {
@@ -73,12 +73,13 @@ func (q *Queries) CreateCommitStatus(ctx context.Context, arg CreateCommitStatus
 		&i.CreatorID,
 		&i.OnBehalfOf,
 		&i.CreatedAt,
+		&i.CheckRunID,
 	)
 	return i, err
 }
 
 const latestCommitStatuses = `-- name: LatestCommitStatuses :many
-SELECT DISTINCT ON (context) id, seq, repo_id, sha, context, state, description, target_url, creator_id, on_behalf_of, created_at FROM commit_statuses
+SELECT DISTINCT ON (context) id, seq, repo_id, sha, context, state, description, target_url, creator_id, on_behalf_of, created_at, check_run_id FROM commit_statuses
 WHERE repo_id = $1 AND sha = $2
 ORDER BY context, seq DESC
 `
@@ -110,6 +111,7 @@ func (q *Queries) LatestCommitStatuses(ctx context.Context, arg LatestCommitStat
 			&i.CreatorID,
 			&i.OnBehalfOf,
 			&i.CreatedAt,
+			&i.CheckRunID,
 		); err != nil {
 			return nil, err
 		}

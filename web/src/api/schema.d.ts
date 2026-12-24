@@ -7581,6 +7581,118 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/repos/{owner}/{repo}/commits/{sha}/check-runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                /** @description A full commit id. */
+                sha: components["parameters"]["CommitIDParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List a commit's check runs
+         * @description The latest check run of each name on the commit, by name, Actions jobs' included.
+         */
+        get: operations["listCommitCheckRuns"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/check-runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create a check run
+         * @description What a check says of a commit, as GitHub's check runs do: a status, a
+         *     conclusion once completed, an output (a title, a Markdown summary and
+         *     text) and annotations on lines of files. It is also a commit status of
+         *     its name, so required status checks, the merge queue and auto-merge
+         *     read it. Writes `status.created` to the outbox. 404 for a commit the
+         *     repo doesn't have; 409 past 1000 statuses or annotations.
+         */
+        post: operations["createCheckRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/check-runs/{check_run_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                check_run_id: components["parameters"]["CheckRunIDParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Get a check run
+         * @description A check run, with its annotations counted by level. render=html adds summary_html and text_html.
+         */
+        get: operations["getCheckRun"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update a check run
+         * @description Moves a check run on: its status, conclusion, output and links, and
+         *     more annotations. Only its creator may; an Actions job's follows its
+         *     job. Each update writes its commit status again. 403 for another's;
+         *     409 past 1000 annotations, or for one completed that would go back.
+         */
+        patch: operations["updateCheckRun"];
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/check-runs/{check_run_id}/annotations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                check_run_id: components["parameters"]["CheckRunIDParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List a check run's annotations
+         * @description In the order they were made.
+         */
+        get: operations["listCheckRunAnnotations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/repos/{owner}/{repo}/merge-queue": {
         parameters: {
             query?: never;
@@ -8923,6 +9035,11 @@ export interface components {
             description: string;
             target_url: string;
             creator?: components["schemas"]["PrincipalRef"];
+            /**
+             * Format: uuid
+             * @description The check run this is the status of (getCheckRun), when it is one's.
+             */
+            check_run_id?: string;
             /** Format: date-time */
             created_at: string;
         };
@@ -8931,6 +9048,143 @@ export interface components {
             state: components["schemas"]["StatusState"];
             /** @description The latest in each context, by context. */
             statuses: components["schemas"]["CommitStatus"][];
+        };
+        /** @enum {string} */
+        CheckRunStatus: "queued" | "in_progress" | "completed";
+        /**
+         * @description A completed run's. As a commit status: success, neutral and skipped succeed; cancelled is an error; failure, timed_out and action_required fail.
+         * @enum {string}
+         */
+        CheckConclusion: "success" | "failure" | "neutral" | "cancelled" | "skipped" | "timed_out" | "action_required";
+        /** @enum {string} */
+        AnnotationLevel: "notice" | "warning" | "failure";
+        CheckOutput: {
+            /** @description One line; the commit status's description. */
+            title?: string;
+            /** @description Markdown. */
+            summary?: string;
+            /** @description Markdown: the details below the summary. */
+            text?: string;
+            /** @description Added to the run's; a run has at most 1000. */
+            annotations?: components["schemas"]["NewCheckAnnotation"][];
+        };
+        NewCheckAnnotation: {
+            /** @description A file's path in the repo, without a leading /. */
+            path: string;
+            start_line: number;
+            /** @description At least start_line. */
+            end_line: number;
+            /** @description Only when start_line and end_line are one line. */
+            start_column?: number;
+            end_column?: number;
+            annotation_level: components["schemas"]["AnnotationLevel"];
+            title?: string;
+            message: string;
+            raw_details?: string;
+        };
+        CheckAnnotation: {
+            /** Format: int64 */
+            id: number;
+            /** @description Empty for an annotation of the run as a whole, which only Actions makes. */
+            path: string;
+            /** @description 0 when it has none. */
+            start_line: number;
+            end_line: number;
+            start_column?: number;
+            end_column?: number;
+            annotation_level: components["schemas"]["AnnotationLevel"];
+            title: string;
+            message: string;
+            raw_details: string;
+        };
+        CheckAnnotationPage: {
+            items: components["schemas"]["CheckAnnotation"][];
+            next_cursor?: string | null;
+        };
+        CheckAnnotationCounts: {
+            notice: number;
+            warning: number;
+            failure: number;
+        };
+        CheckRun: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            head_sha: string;
+            status: components["schemas"]["CheckRunStatus"];
+            /** @description Once completed. */
+            conclusion?: components["schemas"]["CheckConclusion"];
+            title: string;
+            summary: string;
+            text: string;
+            /** @description The summary as sanitized HTML; only with render=html. */
+            summary_html?: string;
+            /** @description The text as sanitized HTML; only with render=html. */
+            text_html?: string;
+            details_url: string;
+            external_id: string;
+            /** Format: date-time */
+            started_at?: string;
+            /** Format: date-time */
+            completed_at?: string;
+            annotations: components["schemas"]["CheckAnnotationCounts"];
+            /** @description Who created it; none for an Actions job's, which only its job updates. */
+            creator?: components["schemas"]["PrincipalRef"];
+            workflow_job?: components["schemas"]["CheckRunJob"];
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        /** @description The Actions job an Actions job's run follows. */
+        CheckRunJob: {
+            /** Format: int64 */
+            run_number: number;
+            /** Format: int64 */
+            job_id: number;
+        };
+        CheckRunList: {
+            sha: string;
+            /** @description The latest of each name, by name. */
+            check_runs: components["schemas"]["CheckRun"][];
+        };
+        CreateCheckRun: {
+            /** @description Also its commit status's context. */
+            name: string;
+            /** @description The commit it checks: a full id the repo has. */
+            head_sha: string;
+            /** @description queued when not given, completed when a conclusion is. */
+            status?: components["schemas"]["CheckRunStatus"];
+            /** @description Required when status is completed. */
+            conclusion?: components["schemas"]["CheckConclusion"];
+            /**
+             * Format: date-time
+             * @description Now, for one in progress, when not given.
+             */
+            started_at?: string;
+            /**
+             * Format: date-time
+             * @description Now, for one completed, when not given.
+             */
+            completed_at?: string;
+            /** @description An http or https URL with more. */
+            details_url?: string;
+            /** @description The caller's own id for it. */
+            external_id?: string;
+            output?: components["schemas"]["CheckOutput"];
+        };
+        /** @description What is given changes; output's annotations are added to the run's. */
+        UpdateCheckRun: {
+            status?: components["schemas"]["CheckRunStatus"];
+            /** @description Completes the run. */
+            conclusion?: components["schemas"]["CheckConclusion"];
+            /** Format: date-time */
+            started_at?: string;
+            /** Format: date-time */
+            completed_at?: string;
+            details_url?: string;
+            external_id?: string;
+            output?: components["schemas"]["CheckOutput"];
         };
         MergeBlocker: {
             /**
@@ -14816,6 +15070,7 @@ export interface components {
         RepoIDParam: string;
         /** @description Branch name. A name containing `/` is sent with each `/` escaped as `%2F`. */
         BranchParam: string;
+        CheckRunIDParam: string;
         /** @description Opaque cursor from a previous page's `next_cursor`. */
         CursorParam: string;
         LimitParam: number;
@@ -27803,6 +28058,165 @@ export interface operations {
             400: components["responses"]["BadRequestResponse"];
             404: components["responses"]["NotFoundResponse"];
             409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listCommitCheckRuns: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                /** @description A full commit id. */
+                sha: components["parameters"]["CommitIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The commit's check runs. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CheckRunList"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    createCheckRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateCheckRun"];
+            };
+        };
+        responses: {
+            /** @description Created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CheckRun"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getCheckRun: {
+        parameters: {
+            query?: {
+                /**
+                 * @description html adds `body_html` to the issues, comments and reviews in the answer: the
+                 *     Markdown body as sanitized HTML, as getRenderedFile renders a README
+                 *     at the default branch. Insert it only through a sanitizer again
+                 *     (ui-security.md §2.2).
+                 */
+                render?: components["parameters"]["RenderParam"];
+            };
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                check_run_id: components["parameters"]["CheckRunIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The check run. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CheckRun"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    updateCheckRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                check_run_id: components["parameters"]["CheckRunIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateCheckRun"];
+            };
+        };
+        responses: {
+            /** @description Updated. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CheckRun"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listCheckRunAnnotations: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["CursorParam"];
+                limit?: components["parameters"]["LimitParam"];
+            };
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                check_run_id: components["parameters"]["CheckRunIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of annotations. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CheckAnnotationPage"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
             default: components["responses"]["ErrorResponse"];
         };
     };

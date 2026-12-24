@@ -132,7 +132,7 @@ function merge() {
             {{ checksOpen ? "Hide checks" : "Show checks" }}
           </button>
         </div>
-        <div v-show="checksOpen" id="mb-checks" class="checks-list"><ChecksList :statuses="checks.data.statuses" /></div>
+        <div v-show="checksOpen" id="mb-checks" class="checks-list"><ChecksList :statuses="checks.data.statuses" :repo="repo" /></div>
       </div>
       <ul v-if="p.merge_blockers?.length" class="blockers" aria-label="What the rules still need">
         <li v-for="b in p.merge_blockers" :key="`${b.ruleset_id}:${b.kind}`" class="row">

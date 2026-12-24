@@ -21,6 +21,7 @@ CommitStatus:
     description: {type: string}
     target_url: {type: string}
     creator: {$ref: 'issues.yaml#/PrincipalRef'}
+    check_run_id: {type: string, format: uuid, description: 'The check run this is the status of (getCheckRun), when it is one''s.'}
     created_at: {type: string, format: date-time}
 CombinedStatus:
   type: object
