@@ -27,6 +27,10 @@ func TestParseIssues(t *testing.T) {
 		{"parent-issue:acme/site#12 is:blocked", Issues{Kind: "issue", Parent: &IssueName{RepoName{"acme", "site"}, 12}, Blocked: true,
 			Sort: "created", Desc: true}},
 		{"has:sub-issues is:blocking e-mail:x", Issues{Text: "e-mail:x", Kind: "issue", SubIssues: true, Blocking: true, Sort: "best-match", Desc: true}},
+		// Issue types and fields (planning, PL2).
+		{`type:Bug type:"Big task" field.effort:>3 field."Start date":2026-01-01..2026-02-01`, Issues{Kind: "issue",
+			Types: []string{"Bug", "Big task"}, Fields: []FieldTerm{{"effort", ">3"}, {"Start date", "2026-01-01..2026-02-01"}},
+			Sort: "created", Desc: true}},
 	} {
 		got, err := ParseIssues(c.q)
 		if err != nil {
@@ -59,6 +63,9 @@ func TestParseIssuesErrors(t *testing.T) {
 		"parent-issue:acme/site": "owner/name#number",
 		"has:parents":            "has: takes",
 		"is:pr is:blocked":       "not both",
+		"type:pr type:Bug":       "not both",
+		"field.x:":               "needs a name and a value",
+		"-field.x:1":             "isn't supported yet",
 	} {
 		_, err := ParseIssues(q)
 		var e *Error

@@ -215,6 +215,17 @@ func TestWebhookFormats(t *testing.T) {
 	ui, err := bob.UpdateIssueWithResponse(ctx, "acme", "widgets", in, client.UpdateIssue{Title: ptr("It broke")})
 	want(t, "edit it", ui, err, 200)
 	expect("edited", both([]string{"issues", "action=edited", "issue.title=It broke", "changes.title.from=It breaks"}))
+	// A type is GitHub's only; values go in its issue.
+	ty, err := bob.UpdateIssueWithResponse(ctx, "acme", "widgets", in, client.UpdateIssue{Type: ptr("Bug"),
+		IssueFieldValues: &[]client.SetIssueFieldValue{{Field: "Priority", Value: "High"}}})
+	want(t, "type it", ty, err, 200)
+	expect("typed", map[string][][]string{
+		"github": {{"issues", "action=typed", "type.name=Bug", "type.color=red", "issue.type.name=Bug",
+			"issue.issue_field_values.0.single_select_option.name=High", "issue.issue_field_values.0.data_type=single_select"}},
+	})
+	ty, err = bob.UpdateIssueWithResponse(ctx, "acme", "widgets", in, client.UpdateIssue{ClearType: ptr(true)})
+	want(t, "untype it", ty, err, 200)
+	expect("untyped", map[string][][]string{"github": {{"issues", "action=untyped", "type.name=Bug", "issue.type=<nil>"}}})
 
 	tag := git.Tip(W, "main")
 	git.Tag(W, "v1/a", tag)
