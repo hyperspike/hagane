@@ -622,6 +622,18 @@ func (g *Git) Generation(ctx context.Context, k server.RepoKey) (int64, error) {
 	return r.GetHeader().GetGeneration(), nil
 }
 
+func (g *Git) Languages(ctx context.Context, k server.RepoKey, revision string) ([]server.Language, error) {
+	r, err := g.c.Repository.Languages(as(ctx), &gitv1.LanguagesRequest{Header: read(k), Revision: revision})
+	if err != nil {
+		return nil, statusError(err)
+	}
+	out := make([]server.Language, 0, len(r.GetLanguages()))
+	for _, l := range r.GetLanguages() {
+		out = append(out, server.Language{Name: l.GetName(), Bytes: l.GetBytes(), Share: l.GetShare()})
+	}
+	return out, nil
+}
+
 // --- refs ---
 
 const (

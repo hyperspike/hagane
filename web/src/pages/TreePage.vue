@@ -13,6 +13,7 @@ import Icon from "@/components/Icon.vue";
 import LoadMore from "@/components/LoadMore.vue";
 import Loading from "@/components/Loading.vue";
 import ReadmeBox from "@/components/ReadmeBox.vue";
+import LanguageBar from "@/components/LanguageBar.vue";
 import RefSelector from "@/components/RefSelector.vue";
 import RelTime from "@/components/RelTime.vue";
 import type { IconName } from "@/icons.gen";
@@ -115,6 +116,7 @@ const editable = computed(() => mayEdit(repo.data, gitRef.value));
           <a :href="archiveURL(repoRef, gitRef, 'tar.gz')" download :aria-label="`Download ${gitRef} as a tar.gz`">tar.gz</a>
         </span>
       </div>
+      <LanguageBar v-if="tree.data" :repo="repoRef" :git-ref="gitRef" />
     </template>
 
     <div class="toolbar">

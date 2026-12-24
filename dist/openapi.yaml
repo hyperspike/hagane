@@ -11597,6 +11597,45 @@ paths:
           $ref: '#/components/responses/NotFoundResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/languages:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+    get:
+      operationId: getLanguages
+      summary: Get a revision's languages, by bytes
+      description: |
+        Largest first, from file extensions; vendored, generated and binary
+        files, and prose such as Markdown, are left out (gitdb
+        `RepositoryService.Languages`). An empty repository has none.
+      tags:
+        - code
+      x-permission: repo.contents.read
+      x-surface: both
+      x-agent: allow
+      parameters:
+        - $ref: '#/components/parameters/RefParam'
+        - $ref: '#/components/parameters/IfNoneMatchParam'
+      responses:
+        '200':
+          description: The languages.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Languages'
+        '304':
+          $ref: '#/components/responses/NotModifiedResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /repos/{owner}/{repo}/blob:
     parameters:
       - $ref: '#/components/parameters/OwnerParam'
@@ -18026,6 +18065,31 @@ components:
         next_cursor:
           type: string
           nullable: true
+    Languages:
+      type: object
+      required:
+        - languages
+      properties:
+        languages:
+          type: array
+          items:
+            $ref: '#/components/schemas/Language'
+    Language:
+      type: object
+      required:
+        - name
+        - bytes
+        - share
+      properties:
+        name:
+          type: string
+        bytes:
+          type: integer
+          format: int64
+        share:
+          type: number
+          format: double
+          description: Of all the bytes counted, 0 to 1.
     RepoStar:
       type: object
       required:

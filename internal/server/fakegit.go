@@ -4,6 +4,7 @@ import (
 	"archive/tar"
 	"archive/zip"
 	"bytes"
+	"cmp"
 	"compress/gzip"
 	"context"
 	"crypto/sha1" //nolint:gosec // fake commit ids, as git's
@@ -804,6 +805,38 @@ func (g *FakeGit) archive(key RepoKey, revision, prefix string) (io.ReadCloser, 
 		return nil, "", err
 	}
 	return io.NopCloser(&b), c.id, nil
+}
+
+// Languages counts the bytes of files whose extension names a programming
+// language: prose (Markdown) is left out, as linguist leaves it out.
+func (g *FakeGit) Languages(_ context.Context, key RepoKey, revision string) ([]Language, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	r, err := g.open(key.ID)
+	if err != nil {
+		return nil, err
+	}
+	if revision == "" {
+		revision = r.head
+	}
+	c, err := r.resolve(revision)
+	if err != nil {
+		return nil, err
+	}
+	by := map[string]int64{}
+	var total int64
+	for p, data := range c.files {
+		if l := fakeLanguages[path.Ext(p)]; l != "" && l != "Markdown" {
+			by[l] += int64(len(data))
+			total += int64(len(data))
+		}
+	}
+	out := []Language{}
+	for _, l := range slices.Sorted(maps.Keys(by)) {
+		out = append(out, Language{Name: l, Bytes: by[l], Share: float64(by[l]) / float64(total)})
+	}
+	slices.SortStableFunc(out, func(a, b Language) int { return cmp.Compare(b.Bytes, a.Bytes) })
+	return out, nil
 }
 
 // SourceArchive is Archive, gzipped or as a zip.

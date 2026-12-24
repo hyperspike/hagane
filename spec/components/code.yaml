@@ -341,3 +341,15 @@ LfsLock:
     path: {type: string}
     owner: {type: string, description: The login of whoever locked it.}
     locked_at: {type: string, format: date-time}
+Languages:
+  type: object
+  required: [languages]
+  properties:
+    languages: {type: array, items: {$ref: '#/Language'}}
+Language:
+  type: object
+  required: [name, bytes, share]
+  properties:
+    name: {type: string}
+    bytes: {type: integer, format: int64}
+    share: {type: number, format: double, description: 'Of all the bytes counted, 0 to 1.'}

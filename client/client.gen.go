@@ -7575,6 +7575,20 @@ type LabelPage struct {
 	NextCursor *string `json:"next_cursor"`
 }
 
+// Language defines model for Language.
+type Language struct {
+	Bytes int64  `json:"bytes"`
+	Name  string `json:"name"`
+
+	// Share Of all the bytes counted, 0 to 1.
+	Share float64 `json:"share"`
+}
+
+// Languages defines model for Languages.
+type Languages struct {
+	Languages []Language `json:"languages"`
+}
+
 // LegalHold defines model for LegalHold.
 type LegalHold struct {
 	CreatedAt time.Time `json:"created_at"`
@@ -12004,6 +12018,15 @@ type ListLabelsParams struct {
 	// Cursor Opaque cursor from a previous page's `next_cursor`.
 	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
 	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// GetLanguagesParams defines parameters for GetLanguages.
+type GetLanguagesParams struct {
+	// Ref A branch or tag name, a full ref name or a full commit id; empty is the default branch.
+	Ref *RefParam `form:"ref,omitempty" json:"ref,omitempty"`
+
+	// IfNoneMatch An `ETag` from an earlier read; 304 when it still holds.
+	IfNoneMatch *IfNoneMatchParam `json:"If-None-Match,omitempty"`
 }
 
 // GetLfsObjectParams defines parameters for GetLfsObject.
@@ -16610,6 +16633,15 @@ type ClientInterface interface {
 	//
 	// Corresponds with PATCH /repos/{owner}/{repo}/labels/{label_id} (the `UpdateLabel` operationId).
 	UpdateLabel(ctx context.Context, owner OwnerParam, repo RepoParam, labelId LabelIDParam, body UpdateLabelJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetLanguages Get a revision's languages, by bytes
+	//
+	// Largest first, from file extensions; vendored, generated and binary
+	// files, and prose such as Markdown, are left out (gitdb
+	// `RepositoryService.Languages`). An empty repository has none.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/languages (the `GetLanguages` operationId).
+	GetLanguages(ctx context.Context, owner OwnerParam, repo RepoParam, params *GetLanguagesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetLfsObject Get a Git LFS file's size, and who has it locked
 	//
@@ -25589,6 +25621,25 @@ func (c *Client) UpdateLabelWithBody(ctx context.Context, owner OwnerParam, repo
 // Corresponds with PATCH /repos/{owner}/{repo}/labels/{label_id} (the `UpdateLabel` operationId).
 func (c *Client) UpdateLabel(ctx context.Context, owner OwnerParam, repo RepoParam, labelId LabelIDParam, body UpdateLabelJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewUpdateLabelRequest(c.Server, owner, repo, labelId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetLanguages Get a revision's languages, by bytes
+//
+// Largest first, from file extensions; vendored, generated and binary
+// files, and prose such as Markdown, are left out (gitdb
+// `RepositoryService.Languages`). An empty repository has none.
+//
+// Corresponds with GET /repos/{owner}/{repo}/languages (the `GetLanguages` operationId).
+func (c *Client) GetLanguages(ctx context.Context, owner OwnerParam, repo RepoParam, params *GetLanguagesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetLanguagesRequest(c.Server, owner, repo, params)
 	if err != nil {
 		return nil, err
 	}
@@ -47965,6 +48016,89 @@ func NewUpdateLabelRequestWithBody(server string, owner OwnerParam, repo RepoPar
 	return req, nil
 }
 
+// NewGetLanguagesRequest constructs an http.Request for the GetLanguages method
+func NewGetLanguagesRequest(server string, owner OwnerParam, repo RepoParam, params *GetLanguagesParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/languages"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Ref != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "ref", *params.Ref, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.IfNoneMatch != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "If-None-Match", *params.IfNoneMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("If-None-Match", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
 // NewGetLfsObjectRequest constructs an http.Request for the GetLfsObject method
 func NewGetLfsObjectRequest(server string, owner OwnerParam, repo RepoParam, oid LfsOidParam, params *GetLfsObjectParams) (*http.Request, error) {
 	var err error
@@ -59745,6 +59879,17 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with PATCH /repos/{owner}/{repo}/labels/{label_id} (the `UpdateLabel` operationId).
 	UpdateLabelWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, labelId LabelIDParam, body UpdateLabelJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateLabelResponse, error)
+
+	// GetLanguagesWithResponse Get a revision's languages, by bytes
+	//
+	// Largest first, from file extensions; vendored, generated and binary
+	// files, and prose such as Markdown, are left out (gitdb
+	// `RepositoryService.Languages`). An empty repository has none.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/languages (the `GetLanguages` operationId).
+	GetLanguagesWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *GetLanguagesParams, reqEditors ...RequestEditorFn) (*GetLanguagesResponse, error)
 
 	// GetLfsObjectWithResponse Get a Git LFS file's size, and who has it locked
 	//
@@ -80088,6 +80233,83 @@ func (r UpdateLabelResponse) ContentType() string {
 	return ""
 }
 
+// GetLanguagesResponse200Headers the declared response headers of an HTTP 200 response for GetLanguages
+type GetLanguagesResponse200Headers struct {
+	CacheControl *string
+	ETag         *string
+}
+
+// GetLanguagesResponse304Headers the declared response headers of an HTTP 304 response for GetLanguages
+type GetLanguagesResponse304Headers struct {
+	ETag *string
+}
+
+type GetLanguagesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Languages
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *GetLanguagesResponse200Headers
+	// Headers304 the parsed response headers for an HTTP 304 response
+	Headers304 *GetLanguagesResponse304Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetLanguagesResponse) GetJSON200() *Languages {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r GetLanguagesResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetLanguagesResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetLanguagesResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetLanguagesResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetLanguagesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetLanguagesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetLanguagesResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type GetLfsObjectResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -94357,6 +94579,23 @@ func (c *ClientWithResponses) UpdateLabelWithResponse(ctx context.Context, owner
 		return nil, err
 	}
 	return ParseUpdateLabelResponse(rsp)
+}
+
+// GetLanguagesWithResponse Get a revision's languages, by bytes
+//
+// Largest first, from file extensions; vendored, generated and binary
+// files, and prose such as Markdown, are left out (gitdb
+// `RepositoryService.Languages`). An empty repository has none.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/languages (the `GetLanguages` operationId).
+func (c *ClientWithResponses) GetLanguagesWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *GetLanguagesParams, reqEditors ...RequestEditorFn) (*GetLanguagesResponse, error) {
+	rsp, err := c.GetLanguages(ctx, owner, repo, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetLanguagesResponse(rsp)
 }
 
 // GetLfsObjectWithResponse Get a Git LFS file's size, and who has it locked
@@ -111995,6 +112234,86 @@ func ParseUpdateLabelResponse(rsp *http.Response) (*UpdateLabelResponse, error) 
 		}
 		response.ApplicationproblemJSONDefault = &dest
 
+	}
+
+	return response, nil
+}
+
+// ParseGetLanguagesResponse parses an HTTP response from a GetLanguagesWithResponse call
+func ParseGetLanguagesResponse(rsp *http.Response) (*GetLanguagesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetLanguagesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Languages
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case rsp.StatusCode == 304:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers GetLanguagesResponse200Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 304:
+		var headers GetLanguagesResponse304Headers
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		response.Headers304 = &headers
 	}
 
 	return response, nil

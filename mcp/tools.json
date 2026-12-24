@@ -5623,6 +5623,68 @@
     }
   },
   {
+    "name": "get_languages",
+    "title": "Get a revision's languages, by bytes",
+    "description": "Get a revision's languages, by bytes. Largest first, from file extensions; vendored, generated and binary\nfiles, and prose such as Markdown, are left out (gitdb\n`RepositoryService.Languages`). An empty repository has none.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "if_none_match": {
+          "description": "An `ETag` from an earlier read; 304 when it still holds.",
+          "type": "string"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "ref": {
+          "description": "A branch or tag name, a full ref name or a full commit id; empty is the default branch.",
+          "maxLength": 255,
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "if_none_match": {
+          "in": "header",
+          "name": "If-None-Match"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "ref": {
+          "in": "query",
+          "name": "ref"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "getLanguages",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/languages"
+    }
+  },
+  {
     "name": "get_latest_release",
     "title": "Get the latest release",
     "description": "Get the latest release. The newest published one that isn't a prerelease or kept from being the latest. 404 when there is none.",

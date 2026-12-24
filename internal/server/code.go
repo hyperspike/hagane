@@ -66,6 +66,10 @@ type Git interface {
 	Archive(ctx context.Context, repo RepoKey, revision string) (r io.ReadCloser, commit string, err error)
 	// SourceArchive streams revision's files in format, each path after prefix.
 	SourceArchive(ctx context.Context, repo RepoKey, revision string, format ArchiveFormat, prefix string) (io.ReadCloser, error)
+	// Languages are revision's languages by bytes, largest first, vendored,
+	// generated and binary files left out (RepositoryService.Languages);
+	// "" is the default branch.
+	Languages(ctx context.Context, repo RepoKey, revision string) ([]Language, error)
 
 	// Repos and refs:
 	//
@@ -619,6 +623,13 @@ func (s *Server) ListCommits(ctx context.Context, req api.ListCommitsRequestObje
 	return api.ListCommits200JSONResponse{Body: page, Headers: api.ListCommits200ResponseHeaders{ETag: etag, CacheControl: cache}}, nil
 }
 
+// Language is one of Languages: its bytes, and their share of all, 0 to 1.
+type Language struct {
+	Name  string
+	Bytes int64
+	Share float64
+}
+
 // Tag is one tag of ListTags.
 type Tag struct {
 	Name, Target string
@@ -743,4 +754,38 @@ type HistoryCommit struct {
 type PathChange struct {
 	Path, From string
 	Added      bool
+}
+
+// GetLanguages: an empty repo's default branch doesn't exist yet, and it
+// has no languages rather than no revision.
+func (s *Server) GetLanguages(ctx context.Context, req api.GetLanguagesRequestObject) (api.GetLanguagesResponseObject, error) {
+	r, p := s.repoFrom(ctx), req.Params
+	fixed := immutable(p.Ref)
+	if etag, ok, err := s.notModified(ctx, r.key(), p.IfNoneMatch, fixed, "languages", p.Ref); err != nil || ok {
+		return api.GetLanguages304Response{Headers: api.NotModifiedResponseResponseHeaders{ETag: etag}}, err
+	}
+	gen, err := s.git.Generation(ctx, r.key())
+	if err != nil {
+		return nil, gitError(err)
+	}
+	out := api.Languages{Languages: []api.Language{}}
+	empty := false
+	if p.Ref == "" {
+		_, ok, err := s.git.Branch(ctx, r.key(), r.DefaultBranch)
+		if err != nil {
+			return nil, gitError(err)
+		}
+		empty = !ok
+	}
+	if !empty {
+		langs, err := s.git.Languages(ctx, r.key(), p.Ref)
+		if err != nil {
+			return nil, gitError(err)
+		}
+		for _, l := range langs {
+			out.Languages = append(out.Languages, api.Language{Name: l.Name, Bytes: l.Bytes, Share: l.Share})
+		}
+	}
+	etag, cache := etagFor(gen, fixed, "languages", p.Ref)
+	return api.GetLanguages200JSONResponse{Body: out, Headers: api.GetLanguages200ResponseHeaders{ETag: etag, CacheControl: cache}}, nil
 }

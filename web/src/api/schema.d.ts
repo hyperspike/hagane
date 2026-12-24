@@ -6479,6 +6479,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/repos/{owner}/{repo}/languages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Get a revision's languages, by bytes
+         * @description Largest first, from file extensions; vendored, generated and binary
+         *     files, and prose such as Markdown, are left out (gitdb
+         *     `RepositoryService.Languages`). An empty repository has none.
+         */
+        get: operations["getLanguages"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/repos/{owner}/{repo}/blob": {
         parameters: {
             query?: never;
@@ -9172,6 +9198,19 @@ export interface components {
         WebhookDeliveryPage: {
             items: components["schemas"]["WebhookDelivery"][];
             next_cursor?: string | null;
+        };
+        Languages: {
+            languages: components["schemas"]["Language"][];
+        };
+        Language: {
+            name: string;
+            /** Format: int64 */
+            bytes: number;
+            /**
+             * Format: double
+             * @description Of all the bytes counted, 0 to 1.
+             */
+            share: number;
         };
         RepoStar: {
             /** @description Whether you have starred it. */
@@ -24753,6 +24792,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TreeView"];
+                };
+            };
+            304: components["responses"]["NotModifiedResponse"];
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getLanguages: {
+        parameters: {
+            query?: {
+                /** @description A branch or tag name, a full ref name or a full commit id; empty is the default branch. */
+                ref?: components["parameters"]["RefParam"];
+            };
+            header?: {
+                /** @description An `ETag` from an earlier read; 304 when it still holds. */
+                "If-None-Match"?: components["parameters"]["IfNoneMatchParam"];
+            };
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The languages. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Languages"];
                 };
             };
             304: components["responses"]["NotModifiedResponse"];

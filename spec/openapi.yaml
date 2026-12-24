@@ -627,6 +627,8 @@ paths:
     $ref: paths/repo-tag-release-asset.yaml
   /repos/{owner}/{repo}/tree:
     $ref: paths/code-tree.yaml
+  /repos/{owner}/{repo}/languages:
+    $ref: paths/code-languages.yaml
   /repos/{owner}/{repo}/blob:
     $ref: paths/code-blob.yaml
   /repos/{owner}/{repo}/rendered:
@@ -1507,6 +1509,10 @@ components:
       $ref: components/webhooks.yaml#/WebhookDelivery
     WebhookDeliveryPage:
       $ref: components/webhooks.yaml#/WebhookDeliveryPage
+    Languages:
+      $ref: components/code.yaml#/Languages
+    Language:
+      $ref: components/code.yaml#/Language
     RepoStar:
       $ref: components/repos.yaml#/RepoStar
     StargazerPage:
