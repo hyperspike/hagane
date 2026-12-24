@@ -111,6 +111,78 @@ func (e ActivitySubjectRefKind) Valid() bool {
 	}
 }
 
+// Defines values for AgentTaskRunner.
+const (
+	Actions  AgentTaskRunner = "actions"
+	External AgentTaskRunner = "external"
+)
+
+// Valid indicates whether the value is a known member of the AgentTaskRunner enum.
+func (e AgentTaskRunner) Valid() bool {
+	switch e {
+	case Actions:
+		return true
+	case External:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AgentTaskSource.
+const (
+	AgentTaskSourceApi        AgentTaskSource = "api"
+	AgentTaskSourceAssignment AgentTaskSource = "assignment"
+	AgentTaskSourceLabel      AgentTaskSource = "label"
+	AgentTaskSourceMention    AgentTaskSource = "mention"
+)
+
+// Valid indicates whether the value is a known member of the AgentTaskSource enum.
+func (e AgentTaskSource) Valid() bool {
+	switch e {
+	case AgentTaskSourceApi:
+		return true
+	case AgentTaskSourceAssignment:
+		return true
+	case AgentTaskSourceLabel:
+		return true
+	case AgentTaskSourceMention:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AgentTaskState.
+const (
+	AgentTaskStateCancelled AgentTaskState = "cancelled"
+	AgentTaskStateFailed    AgentTaskState = "failed"
+	AgentTaskStateHeld      AgentTaskState = "held"
+	AgentTaskStateQueued    AgentTaskState = "queued"
+	AgentTaskStateRunning   AgentTaskState = "running"
+	AgentTaskStateSucceeded AgentTaskState = "succeeded"
+)
+
+// Valid indicates whether the value is a known member of the AgentTaskState enum.
+func (e AgentTaskState) Valid() bool {
+	switch e {
+	case AgentTaskStateCancelled:
+		return true
+	case AgentTaskStateFailed:
+		return true
+	case AgentTaskStateHeld:
+		return true
+	case AgentTaskStateQueued:
+		return true
+	case AgentTaskStateRunning:
+		return true
+	case AgentTaskStateSucceeded:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AnnotationLevel.
 const (
 	AnnotationFailure AnnotationLevel = "failure"
@@ -3522,6 +3594,36 @@ func (e ListOrgTokenApprovalsParamsState) Valid() bool {
 	}
 }
 
+// Defines values for ListRepoAgentTasksParamsState.
+const (
+	ListRepoAgentTasksParamsStateCancelled ListRepoAgentTasksParamsState = "cancelled"
+	ListRepoAgentTasksParamsStateFailed    ListRepoAgentTasksParamsState = "failed"
+	ListRepoAgentTasksParamsStateHeld      ListRepoAgentTasksParamsState = "held"
+	ListRepoAgentTasksParamsStateQueued    ListRepoAgentTasksParamsState = "queued"
+	ListRepoAgentTasksParamsStateRunning   ListRepoAgentTasksParamsState = "running"
+	ListRepoAgentTasksParamsStateSucceeded ListRepoAgentTasksParamsState = "succeeded"
+)
+
+// Valid indicates whether the value is a known member of the ListRepoAgentTasksParamsState enum.
+func (e ListRepoAgentTasksParamsState) Valid() bool {
+	switch e {
+	case ListRepoAgentTasksParamsStateCancelled:
+		return true
+	case ListRepoAgentTasksParamsStateFailed:
+		return true
+	case ListRepoAgentTasksParamsStateHeld:
+		return true
+	case ListRepoAgentTasksParamsStateQueued:
+		return true
+	case ListRepoAgentTasksParamsStateRunning:
+		return true
+	case ListRepoAgentTasksParamsStateSucceeded:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for GetArchiveParamsFormat.
 const (
 	TarGz GetArchiveParamsFormat = "tar.gz"
@@ -4568,6 +4670,90 @@ type AgentRepository struct {
 	Role string `json:"role"`
 }
 
+// AgentTask defines model for AgentTask.
+type AgentTask struct {
+	// Agent The agent's login.
+	Agent string `json:"agent"`
+
+	// Base The branch it starts from.
+	Base string `json:"base"`
+
+	// Branch agent/<login>/<number>: only the agent writes it.
+	Branch string `json:"branch"`
+
+	// Cost What it has cost so far, as its reports say: likewise.
+	Cost       *int64             `json:"cost,omitempty"`
+	CreatedAt  time.Time          `json:"created_at"`
+	FinishedAt *time.Time         `json:"finished_at,omitempty"`
+	Id         openapi_types.UUID `json:"id"`
+
+	// Issue The issue it's about, by number.
+	Issue *int64 `json:"issue,omitempty"`
+
+	// MaxCost The most it may cost, in millionths of a dollar. Only for whoever asked, the agent, its human and the org's owners.
+	MaxCost *int64 `json:"max_cost,omitempty"`
+
+	// Number Per repo, from 1; apart from issues' numbers.
+	Number int64 `json:"number"`
+
+	// Parent The task it follows up, by number.
+	Parent *int64 `json:"parent,omitempty"`
+	Prompt string `json:"prompt"`
+
+	// PullRequest The pull request it opened from its branch, by number.
+	PullRequest *int64 `json:"pull_request,omitempty"`
+
+	// Reason The agent's summary, or why Hagane ended it: budget, cancelled or timeout.
+	Reason *string `json:"reason,omitempty"`
+
+	// RequestedBy Who asked, by login.
+	RequestedBy string `json:"requested_by"`
+
+	// Runner What ran it, once it started.
+	Runner    *AgentTaskRunner `json:"runner,omitempty"`
+	Source    AgentTaskSource  `json:"source"`
+	StartedAt *time.Time       `json:"started_at,omitempty"`
+	State     AgentTaskState   `json:"state"`
+
+	// Usage Per model: likewise.
+	Usage *[]AgentTaskUsage `json:"usage,omitempty"`
+}
+
+// AgentTaskRunner What ran it, once it started.
+type AgentTaskRunner string
+
+// AgentTaskSource defines model for AgentTask.Source.
+type AgentTaskSource string
+
+// AgentTaskState defines model for AgentTask.State.
+type AgentTaskState string
+
+// AgentTaskPage defines model for AgentTaskPage.
+type AgentTaskPage struct {
+	Items      []AgentTask `json:"items"`
+	NextCursor *string     `json:"next_cursor,omitempty"`
+}
+
+// AgentTaskUsage defines model for AgentTaskUsage.
+type AgentTaskUsage struct {
+	CachedTokens int64  `json:"cached_tokens"`
+	Cost         int64  `json:"cost"`
+	InputTokens  int64  `json:"input_tokens"`
+	Model        string `json:"model"`
+	OutputTokens int64  `json:"output_tokens"`
+}
+
+// AgentTaskUsageReport defines model for AgentTaskUsageReport.
+type AgentTaskUsageReport struct {
+	CachedTokens *int64 `json:"cached_tokens,omitempty"`
+
+	// Cost In millionths of a dollar.
+	Cost         *int64 `json:"cost,omitempty"`
+	InputTokens  *int64 `json:"input_tokens,omitempty"`
+	Model        string `json:"model"`
+	OutputTokens *int64 `json:"output_tokens,omitempty"`
+}
+
 // AnnotationLevel defines model for AnnotationLevel.
 type AnnotationLevel string
 
@@ -5095,6 +5281,21 @@ type CheckRunList struct {
 // CheckRunStatus defines model for CheckRunStatus.
 type CheckRunStatus string
 
+// ClaimAgentTask defines model for ClaimAgentTask.
+type ClaimAgentTask struct {
+	// ExpiresIn Seconds the task's token lives: at most, and by default, 8 hours, and never past the claiming token.
+	ExpiresIn *int `json:"expires_in,omitempty"`
+}
+
+// ClaimedAgentTask defines model for ClaimedAgentTask.
+type ClaimedAgentTask struct {
+	ExpiresAt time.Time `json:"expires_at"`
+	Task      AgentTask `json:"task"`
+
+	// Token The task's token, shown once.
+	Token string `json:"token"`
+}
+
 // CodeSearchMatch defines model for CodeSearchMatch.
 type CodeSearchMatch struct {
 	// CommitId The commit its graph reflects.
@@ -5305,6 +5506,14 @@ type CompareView struct {
 	Mergeable   *MergeStatus `json:"mergeable,omitempty"`
 }
 
+// CompleteAgentTask defines model for CompleteAgentTask.
+type CompleteAgentTask struct {
+	Success bool `json:"success"`
+
+	// Summary What it did, or why it failed.
+	Summary *string `json:"summary,omitempty"`
+}
+
 // ConfirmSigningKey defines model for ConfirmSigningKey.
 type ConfirmSigningKey struct {
 	// Challenge A challenge's token, from createSigningKeyChallenge.
@@ -5342,6 +5551,24 @@ type CreateAgent struct {
 	DisplayName  *string            `json:"display_name,omitempty"`
 	Login        string             `json:"login"`
 	Repositories *[]AgentRepository `json:"repositories,omitempty"`
+}
+
+// CreateAgentTask defines model for CreateAgentTask.
+type CreateAgentTask struct {
+	// Agent One of the org's agents, by login, that may push to the repo.
+	Agent string `json:"agent"`
+
+	// Base The branch to start from: the repo's default branch if left out.
+	Base *string `json:"base,omitempty"`
+
+	// Issue An issue of the repo, by number.
+	Issue *int64 `json:"issue,omitempty"`
+
+	// MaxCost The most it may cost, in millionths of a dollar: at most, and by default, 20000000 ($20).
+	MaxCost *int64 `json:"max_cost,omitempty"`
+
+	// Prompt What to do: with an issue, more on it; without one, all of it.
+	Prompt *string `json:"prompt,omitempty"`
 }
 
 // CreateAuditStream defines model for CreateAuditStream.
@@ -11829,6 +12056,9 @@ type ActivityBeforeParam = string
 // ActivityTypesParam defines model for ActivityTypesParam.
 type ActivityTypesParam = string
 
+// AgentTaskNumberParam defines model for AgentTaskNumberParam.
+type AgentTaskNumberParam = int64
+
 // ApprovalHeaderParam defines model for ApprovalHeaderParam.
 type ApprovalHeaderParam = openapi_types.UUID
 
@@ -12568,6 +12798,23 @@ type ListRepoActivityParams struct {
 	// Types Categories, comma-separated: push, issues, pulls, reviews, comments, repos, members, releases. All when absent.
 	Types *ActivityTypesParam `form:"types,omitempty" json:"types,omitempty"`
 }
+
+// ListRepoAgentTasksParams defines parameters for ListRepoAgentTasks.
+type ListRepoAgentTasksParams struct {
+	// Cursor Opaque cursor from a previous page's `next_cursor`.
+	Cursor *CursorParam                   `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *LimitParam                    `form:"limit,omitempty" json:"limit,omitempty"`
+	State  *ListRepoAgentTasksParamsState `form:"state,omitempty" json:"state,omitempty"`
+
+	// Agent One agent's, by login.
+	Agent *string `form:"agent,omitempty" json:"agent,omitempty"`
+
+	// Issue One issue's, by number.
+	Issue *int64 `form:"issue,omitempty" json:"issue,omitempty"`
+}
+
+// ListRepoAgentTasksParamsState defines parameters for ListRepoAgentTasks.
+type ListRepoAgentTasksParamsState string
 
 // GetArchiveParams defines parameters for GetArchive.
 type GetArchiveParams struct {
@@ -14234,6 +14481,18 @@ type PutRepoVariableJSONRequestBody = PutActionsVariable
 
 // DispatchWorkflowJSONRequestBody defines body for DispatchWorkflow for application/json ContentType.
 type DispatchWorkflowJSONRequestBody = DispatchWorkflow
+
+// CreateRepoAgentTaskJSONRequestBody defines body for CreateRepoAgentTask for application/json ContentType.
+type CreateRepoAgentTaskJSONRequestBody = CreateAgentTask
+
+// ClaimRepoAgentTaskJSONRequestBody defines body for ClaimRepoAgentTask for application/json ContentType.
+type ClaimRepoAgentTaskJSONRequestBody = ClaimAgentTask
+
+// CompleteRepoAgentTaskJSONRequestBody defines body for CompleteRepoAgentTask for application/json ContentType.
+type CompleteRepoAgentTaskJSONRequestBody = CompleteAgentTask
+
+// ReportRepoAgentTaskUsageJSONRequestBody defines body for ReportRepoAgentTaskUsage for application/json ContentType.
+type ReportRepoAgentTaskUsageJSONRequestBody = AgentTaskUsageReport
 
 // CreateBranchJSONRequestBody defines body for CreateBranch for application/json ContentType.
 type CreateBranchJSONRequestBody = CreateBranch
@@ -17219,6 +17478,97 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /repos/{owner}/{repo}/activity (the `ListRepoActivity` operationId).
 	ListRepoActivity(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListRepoActivityParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListRepoAgentTasks List the repo's agent tasks
+	//
+	// Newest first. A task is a piece of work asked of one of the org's agents: its issue or prompt, who asked, its branch (agent/<login>/<number>), its state and, for whoever asked, the agent's human and the org's owners, what it cost.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/agent-tasks (the `ListRepoAgentTasks` operationId).
+	ListRepoAgentTasks(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListRepoAgentTasksParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateRepoAgentTaskWithBody Ask an agent to do something
+	//
+	// Queues a task for one of the org's agents that may push to the repo, about an issue, a prompt, or both. Only people start tasks: not bots or agents. The agent claims it (claimRepoAgentTask), or a workflow runs it. 403 for someone who may not ask; 400 naming the field for an agent, issue or cost the task can't have.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/agent-tasks (the `CreateRepoAgentTask` operationId).
+	CreateRepoAgentTaskWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateRepoAgentTask Ask an agent to do something
+	//
+	// Queues a task for one of the org's agents that may push to the repo, about an issue, a prompt, or both. Only people start tasks: not bots or agents. The agent claims it (claimRepoAgentTask), or a workflow runs it. 403 for someone who may not ask; 400 naming the field for an agent, issue or cost the task can't have.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/agent-tasks (the `CreateRepoAgentTask` operationId).
+	CreateRepoAgentTask(ctx context.Context, owner OwnerParam, repo RepoParam, body CreateRepoAgentTaskJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetRepoAgentTask Get an agent task
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/agent-tasks/{task_number} (the `GetRepoAgentTask` operationId).
+	GetRepoAgentTask(ctx context.Context, owner OwnerParam, repo RepoParam, taskNumber AgentTaskNumberParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CancelRepoAgentTask Cancel an agent task
+	//
+	// For whoever asked for it, the agent's human and the repo's maintainers: a task that hasn't ended is cancelled, and its token revoked. 409 when it has ended.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/agent-tasks/{task_number}/cancel (the `CancelRepoAgentTask` operationId).
+	CancelRepoAgentTask(ctx context.Context, owner OwnerParam, repo RepoParam, taskNumber AgentTaskNumberParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ClaimRepoAgentTaskWithBody Claim a queued agent task
+	//
+	// For the task's agent, with its own token: the task runs, and gets a token of its own (run task:<id>), narrowed to the repo and to what the claiming token may do, for at most 8 hours. Report usage and complete the task with it. 403 for any other caller; 409 when it isn't queued.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/agent-tasks/{task_number}/claim (the `ClaimRepoAgentTask` operationId).
+	ClaimRepoAgentTaskWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, taskNumber AgentTaskNumberParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ClaimRepoAgentTask Claim a queued agent task
+	//
+	// For the task's agent, with its own token: the task runs, and gets a token of its own (run task:<id>), narrowed to the repo and to what the claiming token may do, for at most 8 hours. Report usage and complete the task with it. 403 for any other caller; 409 when it isn't queued.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/agent-tasks/{task_number}/claim (the `ClaimRepoAgentTask` operationId).
+	ClaimRepoAgentTask(ctx context.Context, owner OwnerParam, repo RepoParam, taskNumber AgentTaskNumberParam, body ClaimRepoAgentTaskJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CompleteRepoAgentTaskWithBody End an agent task
+	//
+	// With the task's token: the task succeeds or fails, with the agent's summary, and its token is revoked. 403 for any other token; 409 when it isn't running.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/agent-tasks/{task_number}/complete (the `CompleteRepoAgentTask` operationId).
+	CompleteRepoAgentTaskWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, taskNumber AgentTaskNumberParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CompleteRepoAgentTask End an agent task
+	//
+	// With the task's token: the task succeeds or fails, with the agent's summary, and its token is revoked. 403 for any other token; 409 when it isn't running.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/agent-tasks/{task_number}/complete (the `CompleteRepoAgentTask` operationId).
+	CompleteRepoAgentTask(ctx context.Context, owner OwnerParam, repo RepoParam, taskNumber AgentTaskNumberParam, body CompleteRepoAgentTaskJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ReportRepoAgentTaskUsageWithBody Report what an agent task spent
+	//
+	// With the task's token: adds model tokens and cost (in millionths of a dollar) for one model. A report that takes the task over its max_cost ends it (failed, budget) and revokes its token; the task returned says so. 403 for any other token; 409 when it isn't running.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/agent-tasks/{task_number}/usage (the `ReportRepoAgentTaskUsage` operationId).
+	ReportRepoAgentTaskUsageWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, taskNumber AgentTaskNumberParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ReportRepoAgentTaskUsage Report what an agent task spent
+	//
+	// With the task's token: adds model tokens and cost (in millionths of a dollar) for one model. A report that takes the task over its max_cost ends it (failed, budget) and revokes its token; the task returned says so. 403 for any other token; 409 when it isn't running.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/agent-tasks/{task_number}/usage (the `ReportRepoAgentTaskUsage` operationId).
+	ReportRepoAgentTaskUsage(ctx context.Context, owner OwnerParam, repo RepoParam, taskNumber AgentTaskNumberParam, body ReportRepoAgentTaskUsageJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetArchive Download the source at a ref
 	//
@@ -25916,6 +26266,207 @@ func (c *Client) EnableWorkflow(ctx context.Context, owner OwnerParam, repo Repo
 // Corresponds with GET /repos/{owner}/{repo}/activity (the `ListRepoActivity` operationId).
 func (c *Client) ListRepoActivity(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListRepoActivityParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewListRepoActivityRequest(c.Server, owner, repo, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListRepoAgentTasks List the repo's agent tasks
+//
+// Newest first. A task is a piece of work asked of one of the org's agents: its issue or prompt, who asked, its branch (agent/<login>/<number>), its state and, for whoever asked, the agent's human and the org's owners, what it cost.
+//
+// Corresponds with GET /repos/{owner}/{repo}/agent-tasks (the `ListRepoAgentTasks` operationId).
+func (c *Client) ListRepoAgentTasks(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListRepoAgentTasksParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListRepoAgentTasksRequest(c.Server, owner, repo, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateRepoAgentTaskWithBody Ask an agent to do something
+//
+// Queues a task for one of the org's agents that may push to the repo, about an issue, a prompt, or both. Only people start tasks: not bots or agents. The agent claims it (claimRepoAgentTask), or a workflow runs it. 403 for someone who may not ask; 400 naming the field for an agent, issue or cost the task can't have.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /repos/{owner}/{repo}/agent-tasks (the `CreateRepoAgentTask` operationId).
+func (c *Client) CreateRepoAgentTaskWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateRepoAgentTaskRequestWithBody(c.Server, owner, repo, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateRepoAgentTask Ask an agent to do something
+//
+// Queues a task for one of the org's agents that may push to the repo, about an issue, a prompt, or both. Only people start tasks: not bots or agents. The agent claims it (claimRepoAgentTask), or a workflow runs it. 403 for someone who may not ask; 400 naming the field for an agent, issue or cost the task can't have.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /repos/{owner}/{repo}/agent-tasks (the `CreateRepoAgentTask` operationId).
+func (c *Client) CreateRepoAgentTask(ctx context.Context, owner OwnerParam, repo RepoParam, body CreateRepoAgentTaskJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateRepoAgentTaskRequest(c.Server, owner, repo, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetRepoAgentTask Get an agent task
+//
+// Corresponds with GET /repos/{owner}/{repo}/agent-tasks/{task_number} (the `GetRepoAgentTask` operationId).
+func (c *Client) GetRepoAgentTask(ctx context.Context, owner OwnerParam, repo RepoParam, taskNumber AgentTaskNumberParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetRepoAgentTaskRequest(c.Server, owner, repo, taskNumber)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CancelRepoAgentTask Cancel an agent task
+//
+// For whoever asked for it, the agent's human and the repo's maintainers: a task that hasn't ended is cancelled, and its token revoked. 409 when it has ended.
+//
+// Corresponds with POST /repos/{owner}/{repo}/agent-tasks/{task_number}/cancel (the `CancelRepoAgentTask` operationId).
+func (c *Client) CancelRepoAgentTask(ctx context.Context, owner OwnerParam, repo RepoParam, taskNumber AgentTaskNumberParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCancelRepoAgentTaskRequest(c.Server, owner, repo, taskNumber)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ClaimRepoAgentTaskWithBody Claim a queued agent task
+//
+// For the task's agent, with its own token: the task runs, and gets a token of its own (run task:<id>), narrowed to the repo and to what the claiming token may do, for at most 8 hours. Report usage and complete the task with it. 403 for any other caller; 409 when it isn't queued.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /repos/{owner}/{repo}/agent-tasks/{task_number}/claim (the `ClaimRepoAgentTask` operationId).
+func (c *Client) ClaimRepoAgentTaskWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, taskNumber AgentTaskNumberParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewClaimRepoAgentTaskRequestWithBody(c.Server, owner, repo, taskNumber, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ClaimRepoAgentTask Claim a queued agent task
+//
+// For the task's agent, with its own token: the task runs, and gets a token of its own (run task:<id>), narrowed to the repo and to what the claiming token may do, for at most 8 hours. Report usage and complete the task with it. 403 for any other caller; 409 when it isn't queued.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /repos/{owner}/{repo}/agent-tasks/{task_number}/claim (the `ClaimRepoAgentTask` operationId).
+func (c *Client) ClaimRepoAgentTask(ctx context.Context, owner OwnerParam, repo RepoParam, taskNumber AgentTaskNumberParam, body ClaimRepoAgentTaskJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewClaimRepoAgentTaskRequest(c.Server, owner, repo, taskNumber, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CompleteRepoAgentTaskWithBody End an agent task
+//
+// With the task's token: the task succeeds or fails, with the agent's summary, and its token is revoked. 403 for any other token; 409 when it isn't running.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /repos/{owner}/{repo}/agent-tasks/{task_number}/complete (the `CompleteRepoAgentTask` operationId).
+func (c *Client) CompleteRepoAgentTaskWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, taskNumber AgentTaskNumberParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCompleteRepoAgentTaskRequestWithBody(c.Server, owner, repo, taskNumber, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CompleteRepoAgentTask End an agent task
+//
+// With the task's token: the task succeeds or fails, with the agent's summary, and its token is revoked. 403 for any other token; 409 when it isn't running.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /repos/{owner}/{repo}/agent-tasks/{task_number}/complete (the `CompleteRepoAgentTask` operationId).
+func (c *Client) CompleteRepoAgentTask(ctx context.Context, owner OwnerParam, repo RepoParam, taskNumber AgentTaskNumberParam, body CompleteRepoAgentTaskJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCompleteRepoAgentTaskRequest(c.Server, owner, repo, taskNumber, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ReportRepoAgentTaskUsageWithBody Report what an agent task spent
+//
+// With the task's token: adds model tokens and cost (in millionths of a dollar) for one model. A report that takes the task over its max_cost ends it (failed, budget) and revokes its token; the task returned says so. 403 for any other token; 409 when it isn't running.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /repos/{owner}/{repo}/agent-tasks/{task_number}/usage (the `ReportRepoAgentTaskUsage` operationId).
+func (c *Client) ReportRepoAgentTaskUsageWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, taskNumber AgentTaskNumberParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewReportRepoAgentTaskUsageRequestWithBody(c.Server, owner, repo, taskNumber, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ReportRepoAgentTaskUsage Report what an agent task spent
+//
+// With the task's token: adds model tokens and cost (in millionths of a dollar) for one model. A report that takes the task over its max_cost ends it (failed, budget) and revokes its token; the task returned says so. 403 for any other token; 409 when it isn't running.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /repos/{owner}/{repo}/agent-tasks/{task_number}/usage (the `ReportRepoAgentTaskUsage` operationId).
+func (c *Client) ReportRepoAgentTaskUsage(ctx context.Context, owner OwnerParam, repo RepoParam, taskNumber AgentTaskNumberParam, body ReportRepoAgentTaskUsageJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewReportRepoAgentTaskUsageRequest(c.Server, owner, repo, taskNumber, body)
 	if err != nil {
 		return nil, err
 	}
@@ -44547,6 +45098,455 @@ func NewListRepoActivityRequest(server string, owner OwnerParam, repo RepoParam,
 	if err != nil {
 		return nil, err
 	}
+
+	return req, nil
+}
+
+// NewListRepoAgentTasksRequest constructs an http.Request for the ListRepoAgentTasks method
+func NewListRepoAgentTasksRequest(server string, owner OwnerParam, repo RepoParam, params *ListRepoAgentTasksParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/agent-tasks"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.State != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "state", *params.State, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Agent != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "agent", *params.Agent, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Issue != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "issue", *params.Issue, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateRepoAgentTaskRequest calls the generic CreateRepoAgentTask builder with application/json body
+func NewCreateRepoAgentTaskRequest(server string, owner OwnerParam, repo RepoParam, body CreateRepoAgentTaskJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateRepoAgentTaskRequestWithBody(server, owner, repo, "application/json", bodyReader)
+}
+
+// NewCreateRepoAgentTaskRequestWithBody constructs an http.Request for the CreateRepoAgentTask method, with any body, and a specified content type
+func NewCreateRepoAgentTaskRequestWithBody(server string, owner OwnerParam, repo RepoParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/agent-tasks"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewGetRepoAgentTaskRequest constructs an http.Request for the GetRepoAgentTask method
+func NewGetRepoAgentTaskRequest(server string, owner OwnerParam, repo RepoParam, taskNumber AgentTaskNumberParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "task_number", taskNumber, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/agent-tasks/" + pathParam2
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCancelRepoAgentTaskRequest constructs an http.Request for the CancelRepoAgentTask method
+func NewCancelRepoAgentTaskRequest(server string, owner OwnerParam, repo RepoParam, taskNumber AgentTaskNumberParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "task_number", taskNumber, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/agent-tasks/" + pathParam2 + "/cancel"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewClaimRepoAgentTaskRequest calls the generic ClaimRepoAgentTask builder with application/json body
+func NewClaimRepoAgentTaskRequest(server string, owner OwnerParam, repo RepoParam, taskNumber AgentTaskNumberParam, body ClaimRepoAgentTaskJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewClaimRepoAgentTaskRequestWithBody(server, owner, repo, taskNumber, "application/json", bodyReader)
+}
+
+// NewClaimRepoAgentTaskRequestWithBody constructs an http.Request for the ClaimRepoAgentTask method, with any body, and a specified content type
+func NewClaimRepoAgentTaskRequestWithBody(server string, owner OwnerParam, repo RepoParam, taskNumber AgentTaskNumberParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "task_number", taskNumber, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/agent-tasks/" + pathParam2 + "/claim"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewCompleteRepoAgentTaskRequest calls the generic CompleteRepoAgentTask builder with application/json body
+func NewCompleteRepoAgentTaskRequest(server string, owner OwnerParam, repo RepoParam, taskNumber AgentTaskNumberParam, body CompleteRepoAgentTaskJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCompleteRepoAgentTaskRequestWithBody(server, owner, repo, taskNumber, "application/json", bodyReader)
+}
+
+// NewCompleteRepoAgentTaskRequestWithBody constructs an http.Request for the CompleteRepoAgentTask method, with any body, and a specified content type
+func NewCompleteRepoAgentTaskRequestWithBody(server string, owner OwnerParam, repo RepoParam, taskNumber AgentTaskNumberParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "task_number", taskNumber, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/agent-tasks/" + pathParam2 + "/complete"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewReportRepoAgentTaskUsageRequest calls the generic ReportRepoAgentTaskUsage builder with application/json body
+func NewReportRepoAgentTaskUsageRequest(server string, owner OwnerParam, repo RepoParam, taskNumber AgentTaskNumberParam, body ReportRepoAgentTaskUsageJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewReportRepoAgentTaskUsageRequestWithBody(server, owner, repo, taskNumber, "application/json", bodyReader)
+}
+
+// NewReportRepoAgentTaskUsageRequestWithBody constructs an http.Request for the ReportRepoAgentTaskUsage method, with any body, and a specified content type
+func NewReportRepoAgentTaskUsageRequestWithBody(server string, owner OwnerParam, repo RepoParam, taskNumber AgentTaskNumberParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "task_number", taskNumber, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/agent-tasks/" + pathParam2 + "/usage"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -65350,6 +66350,103 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /repos/{owner}/{repo}/activity (the `ListRepoActivity` operationId).
 	ListRepoActivityWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListRepoActivityParams, reqEditors ...RequestEditorFn) (*ListRepoActivityResponse, error)
 
+	// ListRepoAgentTasksWithResponse List the repo's agent tasks
+	//
+	// Newest first. A task is a piece of work asked of one of the org's agents: its issue or prompt, who asked, its branch (agent/<login>/<number>), its state and, for whoever asked, the agent's human and the org's owners, what it cost.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/agent-tasks (the `ListRepoAgentTasks` operationId).
+	ListRepoAgentTasksWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListRepoAgentTasksParams, reqEditors ...RequestEditorFn) (*ListRepoAgentTasksResponse, error)
+
+	// CreateRepoAgentTaskWithBodyWithResponse Ask an agent to do something
+	//
+	// Queues a task for one of the org's agents that may push to the repo, about an issue, a prompt, or both. Only people start tasks: not bots or agents. The agent claims it (claimRepoAgentTask), or a workflow runs it. 403 for someone who may not ask; 400 naming the field for an agent, issue or cost the task can't have.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/agent-tasks (the `CreateRepoAgentTask` operationId).
+	CreateRepoAgentTaskWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateRepoAgentTaskResponse, error)
+
+	// CreateRepoAgentTaskWithResponse Ask an agent to do something
+	//
+	// Queues a task for one of the org's agents that may push to the repo, about an issue, a prompt, or both. Only people start tasks: not bots or agents. The agent claims it (claimRepoAgentTask), or a workflow runs it. 403 for someone who may not ask; 400 naming the field for an agent, issue or cost the task can't have.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/agent-tasks (the `CreateRepoAgentTask` operationId).
+	CreateRepoAgentTaskWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, body CreateRepoAgentTaskJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateRepoAgentTaskResponse, error)
+
+	// GetRepoAgentTaskWithResponse Get an agent task
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/agent-tasks/{task_number} (the `GetRepoAgentTask` operationId).
+	GetRepoAgentTaskWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, taskNumber AgentTaskNumberParam, reqEditors ...RequestEditorFn) (*GetRepoAgentTaskResponse, error)
+
+	// CancelRepoAgentTaskWithResponse Cancel an agent task
+	//
+	// For whoever asked for it, the agent's human and the repo's maintainers: a task that hasn't ended is cancelled, and its token revoked. 409 when it has ended.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/agent-tasks/{task_number}/cancel (the `CancelRepoAgentTask` operationId).
+	CancelRepoAgentTaskWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, taskNumber AgentTaskNumberParam, reqEditors ...RequestEditorFn) (*CancelRepoAgentTaskResponse, error)
+
+	// ClaimRepoAgentTaskWithBodyWithResponse Claim a queued agent task
+	//
+	// For the task's agent, with its own token: the task runs, and gets a token of its own (run task:<id>), narrowed to the repo and to what the claiming token may do, for at most 8 hours. Report usage and complete the task with it. 403 for any other caller; 409 when it isn't queued.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/agent-tasks/{task_number}/claim (the `ClaimRepoAgentTask` operationId).
+	ClaimRepoAgentTaskWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, taskNumber AgentTaskNumberParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ClaimRepoAgentTaskResponse, error)
+
+	// ClaimRepoAgentTaskWithResponse Claim a queued agent task
+	//
+	// For the task's agent, with its own token: the task runs, and gets a token of its own (run task:<id>), narrowed to the repo and to what the claiming token may do, for at most 8 hours. Report usage and complete the task with it. 403 for any other caller; 409 when it isn't queued.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/agent-tasks/{task_number}/claim (the `ClaimRepoAgentTask` operationId).
+	ClaimRepoAgentTaskWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, taskNumber AgentTaskNumberParam, body ClaimRepoAgentTaskJSONRequestBody, reqEditors ...RequestEditorFn) (*ClaimRepoAgentTaskResponse, error)
+
+	// CompleteRepoAgentTaskWithBodyWithResponse End an agent task
+	//
+	// With the task's token: the task succeeds or fails, with the agent's summary, and its token is revoked. 403 for any other token; 409 when it isn't running.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/agent-tasks/{task_number}/complete (the `CompleteRepoAgentTask` operationId).
+	CompleteRepoAgentTaskWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, taskNumber AgentTaskNumberParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CompleteRepoAgentTaskResponse, error)
+
+	// CompleteRepoAgentTaskWithResponse End an agent task
+	//
+	// With the task's token: the task succeeds or fails, with the agent's summary, and its token is revoked. 403 for any other token; 409 when it isn't running.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/agent-tasks/{task_number}/complete (the `CompleteRepoAgentTask` operationId).
+	CompleteRepoAgentTaskWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, taskNumber AgentTaskNumberParam, body CompleteRepoAgentTaskJSONRequestBody, reqEditors ...RequestEditorFn) (*CompleteRepoAgentTaskResponse, error)
+
+	// ReportRepoAgentTaskUsageWithBodyWithResponse Report what an agent task spent
+	//
+	// With the task's token: adds model tokens and cost (in millionths of a dollar) for one model. A report that takes the task over its max_cost ends it (failed, budget) and revokes its token; the task returned says so. 403 for any other token; 409 when it isn't running.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/agent-tasks/{task_number}/usage (the `ReportRepoAgentTaskUsage` operationId).
+	ReportRepoAgentTaskUsageWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, taskNumber AgentTaskNumberParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ReportRepoAgentTaskUsageResponse, error)
+
+	// ReportRepoAgentTaskUsageWithResponse Report what an agent task spent
+	//
+	// With the task's token: adds model tokens and cost (in millionths of a dollar) for one model. A report that takes the task over its max_cost ends it (failed, budget) and revokes its token; the task returned says so. 403 for any other token; 409 when it isn't running.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/agent-tasks/{task_number}/usage (the `ReportRepoAgentTaskUsage` operationId).
+	ReportRepoAgentTaskUsageWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, taskNumber AgentTaskNumberParam, body ReportRepoAgentTaskUsageJSONRequestBody, reqEditors ...RequestEditorFn) (*ReportRepoAgentTaskUsageResponse, error)
+
 	// GetArchiveWithResponse Download the source at a ref
 	//
 	// The files of a branch, tag or commit as a tar.gz or zip archive, made
@@ -82062,6 +83159,468 @@ func (r ListRepoActivityResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r ListRepoActivityResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListRepoAgentTasksResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *AgentTaskPage
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListRepoAgentTasksResponse) GetJSON200() *AgentTaskPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ListRepoAgentTasksResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListRepoAgentTasksResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListRepoAgentTasksResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListRepoAgentTasksResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListRepoAgentTasksResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListRepoAgentTasksResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListRepoAgentTasksResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreateRepoAgentTaskResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *AgentTask
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *ErrorResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateRepoAgentTaskResponse) GetJSON201() *AgentTask {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r CreateRepoAgentTaskResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r CreateRepoAgentTaskResponse) GetApplicationproblemJSON403() *ErrorResponse {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r CreateRepoAgentTaskResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CreateRepoAgentTaskResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateRepoAgentTaskResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateRepoAgentTaskResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateRepoAgentTaskResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateRepoAgentTaskResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetRepoAgentTaskResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *AgentTask
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetRepoAgentTaskResponse) GetJSON200() *AgentTask {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetRepoAgentTaskResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetRepoAgentTaskResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetRepoAgentTaskResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetRepoAgentTaskResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetRepoAgentTaskResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetRepoAgentTaskResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CancelRepoAgentTaskResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *AgentTask
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *ErrorResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r CancelRepoAgentTaskResponse) GetJSON200() *AgentTask {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r CancelRepoAgentTaskResponse) GetApplicationproblemJSON403() *ErrorResponse {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r CancelRepoAgentTaskResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r CancelRepoAgentTaskResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CancelRepoAgentTaskResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CancelRepoAgentTaskResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CancelRepoAgentTaskResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CancelRepoAgentTaskResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CancelRepoAgentTaskResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ClaimRepoAgentTaskResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ClaimedAgentTask
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *ErrorResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ClaimRepoAgentTaskResponse) GetJSON200() *ClaimedAgentTask {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r ClaimRepoAgentTaskResponse) GetApplicationproblemJSON403() *ErrorResponse {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ClaimRepoAgentTaskResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r ClaimRepoAgentTaskResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ClaimRepoAgentTaskResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ClaimRepoAgentTaskResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ClaimRepoAgentTaskResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ClaimRepoAgentTaskResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ClaimRepoAgentTaskResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CompleteRepoAgentTaskResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *AgentTask
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *ErrorResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r CompleteRepoAgentTaskResponse) GetJSON200() *AgentTask {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r CompleteRepoAgentTaskResponse) GetApplicationproblemJSON403() *ErrorResponse {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r CompleteRepoAgentTaskResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r CompleteRepoAgentTaskResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CompleteRepoAgentTaskResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CompleteRepoAgentTaskResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CompleteRepoAgentTaskResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CompleteRepoAgentTaskResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CompleteRepoAgentTaskResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ReportRepoAgentTaskUsageResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *AgentTask
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *ErrorResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ReportRepoAgentTaskUsageResponse) GetJSON200() *AgentTask {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r ReportRepoAgentTaskUsageResponse) GetApplicationproblemJSON403() *ErrorResponse {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ReportRepoAgentTaskUsageResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r ReportRepoAgentTaskUsageResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ReportRepoAgentTaskUsageResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ReportRepoAgentTaskUsageResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ReportRepoAgentTaskUsageResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ReportRepoAgentTaskUsageResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ReportRepoAgentTaskUsageResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -103409,6 +104968,169 @@ func (c *ClientWithResponses) ListRepoActivityWithResponse(ctx context.Context, 
 	return ParseListRepoActivityResponse(rsp)
 }
 
+// ListRepoAgentTasksWithResponse List the repo's agent tasks
+//
+// Newest first. A task is a piece of work asked of one of the org's agents: its issue or prompt, who asked, its branch (agent/<login>/<number>), its state and, for whoever asked, the agent's human and the org's owners, what it cost.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/agent-tasks (the `ListRepoAgentTasks` operationId).
+func (c *ClientWithResponses) ListRepoAgentTasksWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListRepoAgentTasksParams, reqEditors ...RequestEditorFn) (*ListRepoAgentTasksResponse, error) {
+	rsp, err := c.ListRepoAgentTasks(ctx, owner, repo, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListRepoAgentTasksResponse(rsp)
+}
+
+// CreateRepoAgentTaskWithBodyWithResponse Ask an agent to do something
+//
+// Queues a task for one of the org's agents that may push to the repo, about an issue, a prompt, or both. Only people start tasks: not bots or agents. The agent claims it (claimRepoAgentTask), or a workflow runs it. 403 for someone who may not ask; 400 naming the field for an agent, issue or cost the task can't have.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/agent-tasks (the `CreateRepoAgentTask` operationId).
+func (c *ClientWithResponses) CreateRepoAgentTaskWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateRepoAgentTaskResponse, error) {
+	rsp, err := c.CreateRepoAgentTaskWithBody(ctx, owner, repo, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateRepoAgentTaskResponse(rsp)
+}
+
+// CreateRepoAgentTaskWithResponse Ask an agent to do something
+//
+// Queues a task for one of the org's agents that may push to the repo, about an issue, a prompt, or both. Only people start tasks: not bots or agents. The agent claims it (claimRepoAgentTask), or a workflow runs it. 403 for someone who may not ask; 400 naming the field for an agent, issue or cost the task can't have.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/agent-tasks (the `CreateRepoAgentTask` operationId).
+func (c *ClientWithResponses) CreateRepoAgentTaskWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, body CreateRepoAgentTaskJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateRepoAgentTaskResponse, error) {
+	rsp, err := c.CreateRepoAgentTask(ctx, owner, repo, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateRepoAgentTaskResponse(rsp)
+}
+
+// GetRepoAgentTaskWithResponse Get an agent task
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/agent-tasks/{task_number} (the `GetRepoAgentTask` operationId).
+func (c *ClientWithResponses) GetRepoAgentTaskWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, taskNumber AgentTaskNumberParam, reqEditors ...RequestEditorFn) (*GetRepoAgentTaskResponse, error) {
+	rsp, err := c.GetRepoAgentTask(ctx, owner, repo, taskNumber, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetRepoAgentTaskResponse(rsp)
+}
+
+// CancelRepoAgentTaskWithResponse Cancel an agent task
+//
+// For whoever asked for it, the agent's human and the repo's maintainers: a task that hasn't ended is cancelled, and its token revoked. 409 when it has ended.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/agent-tasks/{task_number}/cancel (the `CancelRepoAgentTask` operationId).
+func (c *ClientWithResponses) CancelRepoAgentTaskWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, taskNumber AgentTaskNumberParam, reqEditors ...RequestEditorFn) (*CancelRepoAgentTaskResponse, error) {
+	rsp, err := c.CancelRepoAgentTask(ctx, owner, repo, taskNumber, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCancelRepoAgentTaskResponse(rsp)
+}
+
+// ClaimRepoAgentTaskWithBodyWithResponse Claim a queued agent task
+//
+// For the task's agent, with its own token: the task runs, and gets a token of its own (run task:<id>), narrowed to the repo and to what the claiming token may do, for at most 8 hours. Report usage and complete the task with it. 403 for any other caller; 409 when it isn't queued.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/agent-tasks/{task_number}/claim (the `ClaimRepoAgentTask` operationId).
+func (c *ClientWithResponses) ClaimRepoAgentTaskWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, taskNumber AgentTaskNumberParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ClaimRepoAgentTaskResponse, error) {
+	rsp, err := c.ClaimRepoAgentTaskWithBody(ctx, owner, repo, taskNumber, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseClaimRepoAgentTaskResponse(rsp)
+}
+
+// ClaimRepoAgentTaskWithResponse Claim a queued agent task
+//
+// For the task's agent, with its own token: the task runs, and gets a token of its own (run task:<id>), narrowed to the repo and to what the claiming token may do, for at most 8 hours. Report usage and complete the task with it. 403 for any other caller; 409 when it isn't queued.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/agent-tasks/{task_number}/claim (the `ClaimRepoAgentTask` operationId).
+func (c *ClientWithResponses) ClaimRepoAgentTaskWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, taskNumber AgentTaskNumberParam, body ClaimRepoAgentTaskJSONRequestBody, reqEditors ...RequestEditorFn) (*ClaimRepoAgentTaskResponse, error) {
+	rsp, err := c.ClaimRepoAgentTask(ctx, owner, repo, taskNumber, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseClaimRepoAgentTaskResponse(rsp)
+}
+
+// CompleteRepoAgentTaskWithBodyWithResponse End an agent task
+//
+// With the task's token: the task succeeds or fails, with the agent's summary, and its token is revoked. 403 for any other token; 409 when it isn't running.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/agent-tasks/{task_number}/complete (the `CompleteRepoAgentTask` operationId).
+func (c *ClientWithResponses) CompleteRepoAgentTaskWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, taskNumber AgentTaskNumberParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CompleteRepoAgentTaskResponse, error) {
+	rsp, err := c.CompleteRepoAgentTaskWithBody(ctx, owner, repo, taskNumber, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCompleteRepoAgentTaskResponse(rsp)
+}
+
+// CompleteRepoAgentTaskWithResponse End an agent task
+//
+// With the task's token: the task succeeds or fails, with the agent's summary, and its token is revoked. 403 for any other token; 409 when it isn't running.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/agent-tasks/{task_number}/complete (the `CompleteRepoAgentTask` operationId).
+func (c *ClientWithResponses) CompleteRepoAgentTaskWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, taskNumber AgentTaskNumberParam, body CompleteRepoAgentTaskJSONRequestBody, reqEditors ...RequestEditorFn) (*CompleteRepoAgentTaskResponse, error) {
+	rsp, err := c.CompleteRepoAgentTask(ctx, owner, repo, taskNumber, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCompleteRepoAgentTaskResponse(rsp)
+}
+
+// ReportRepoAgentTaskUsageWithBodyWithResponse Report what an agent task spent
+//
+// With the task's token: adds model tokens and cost (in millionths of a dollar) for one model. A report that takes the task over its max_cost ends it (failed, budget) and revokes its token; the task returned says so. 403 for any other token; 409 when it isn't running.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/agent-tasks/{task_number}/usage (the `ReportRepoAgentTaskUsage` operationId).
+func (c *ClientWithResponses) ReportRepoAgentTaskUsageWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, taskNumber AgentTaskNumberParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ReportRepoAgentTaskUsageResponse, error) {
+	rsp, err := c.ReportRepoAgentTaskUsageWithBody(ctx, owner, repo, taskNumber, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseReportRepoAgentTaskUsageResponse(rsp)
+}
+
+// ReportRepoAgentTaskUsageWithResponse Report what an agent task spent
+//
+// With the task's token: adds model tokens and cost (in millionths of a dollar) for one model. A report that takes the task over its max_cost ends it (failed, budget) and revokes its token; the task returned says so. 403 for any other token; 409 when it isn't running.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/agent-tasks/{task_number}/usage (the `ReportRepoAgentTaskUsage` operationId).
+func (c *ClientWithResponses) ReportRepoAgentTaskUsageWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, taskNumber AgentTaskNumberParam, body ReportRepoAgentTaskUsageJSONRequestBody, reqEditors ...RequestEditorFn) (*ReportRepoAgentTaskUsageResponse, error) {
+	rsp, err := c.ReportRepoAgentTaskUsage(ctx, owner, repo, taskNumber, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseReportRepoAgentTaskUsageResponse(rsp)
+}
+
 // GetArchiveWithResponse Download the source at a ref
 //
 // The files of a branch, tag or commit as a tar.gz or zip archive, made
@@ -119036,6 +120758,363 @@ func ParseListRepoActivityResponse(rsp *http.Response) (*ListRepoActivityRespons
 			return nil, err
 		}
 		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListRepoAgentTasksResponse parses an HTTP response from a ListRepoAgentTasksWithResponse call
+func ParseListRepoAgentTasksResponse(rsp *http.Response) (*ListRepoAgentTasksResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListRepoAgentTasksResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AgentTaskPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateRepoAgentTaskResponse parses an HTTP response from a CreateRepoAgentTaskWithResponse call
+func ParseCreateRepoAgentTaskResponse(rsp *http.Response) (*CreateRepoAgentTaskResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateRepoAgentTaskResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest AgentTask
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetRepoAgentTaskResponse parses an HTTP response from a GetRepoAgentTaskWithResponse call
+func ParseGetRepoAgentTaskResponse(rsp *http.Response) (*GetRepoAgentTaskResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetRepoAgentTaskResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AgentTask
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCancelRepoAgentTaskResponse parses an HTTP response from a CancelRepoAgentTaskWithResponse call
+func ParseCancelRepoAgentTaskResponse(rsp *http.Response) (*CancelRepoAgentTaskResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CancelRepoAgentTaskResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AgentTask
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseClaimRepoAgentTaskResponse parses an HTTP response from a ClaimRepoAgentTaskWithResponse call
+func ParseClaimRepoAgentTaskResponse(rsp *http.Response) (*ClaimRepoAgentTaskResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ClaimRepoAgentTaskResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ClaimedAgentTask
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCompleteRepoAgentTaskResponse parses an HTTP response from a CompleteRepoAgentTaskWithResponse call
+func ParseCompleteRepoAgentTaskResponse(rsp *http.Response) (*CompleteRepoAgentTaskResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CompleteRepoAgentTaskResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AgentTask
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseReportRepoAgentTaskUsageResponse parses an HTTP response from a ReportRepoAgentTaskUsageWithResponse call
+func ParseReportRepoAgentTaskUsageResponse(rsp *http.Response) (*ReportRepoAgentTaskUsageResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ReportRepoAgentTaskUsageResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AgentTask
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest ErrorResponse

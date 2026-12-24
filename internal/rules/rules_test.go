@@ -177,3 +177,26 @@ func TestCommitHits(t *testing.T) {
 		t.Error("an agent isn't a bypass actor")
 	}
 }
+
+func TestAgentBranch(t *testing.T) {
+	for _, c := range []struct {
+		ref         string
+		op          Op
+		kind, login string
+		refused     bool
+	}{
+		{"refs/heads/agent/a/1", Create, "agent", "a", false},
+		{"refs/heads/agent/A/1", Update, "agent", "a", false},
+		{"refs/heads/agent/a", Write, "agent", "a", false},
+		{"refs/heads/agent/a/1", Create, "agent", "b", true},
+		{"refs/heads/agent/a/1", Update, "user", "a", true},
+		{"refs/heads/agent/a/1", ForcePush, "", "", true},
+		{"refs/heads/agent/a/1", Delete, "user", "bob", false},
+		{"refs/heads/agents/a", Create, "user", "bob", false},
+		{"refs/heads/main", Create, "agent", "b", false},
+	} {
+		if got := AgentBranch(c.ref, c.op, c.kind, c.login) != ""; got != c.refused {
+			t.Errorf("%s %s by %s %s: refused %v", c.op, c.ref, c.kind, c.login, got)
+		}
+	}
+}

@@ -68,6 +68,42 @@ type ActionsVersion struct {
 	Version      int64
 }
 
+type AgentTask struct {
+	ID           uuid.UUID
+	EnterpriseID uuid.UUID
+	RepoID       uuid.UUID
+	Number       int64
+	AgentID      uuid.UUID
+	RequestedBy  *uuid.UUID
+	Source       string
+	IssueID      *uuid.UUID
+	Prompt       string
+	ParentID     *uuid.UUID
+	Base         string
+	Branch       string
+	PullID       *uuid.UUID
+	Runner       string
+	CredentialID *uuid.UUID
+	State        string
+	Reason       string
+	MaxCost      int64
+	Cost         int64
+	CreatedAt    time.Time
+	StartedAt    *time.Time
+	FinishedAt   *time.Time
+}
+
+type AgentTaskUsage struct {
+	TaskID       uuid.UUID
+	Model        string
+	InputTokens  int64
+	OutputTokens int64
+	CachedTokens int64
+	Cost         int64
+	Reports      int32
+	UpdatedAt    time.Time
+}
+
 type Approval struct {
 	ID            uuid.UUID
 	EnterpriseID  uuid.UUID

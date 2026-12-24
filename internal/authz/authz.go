@@ -147,11 +147,22 @@ func (p *Provider) Check(ctx context.Context, req *authzv1.CheckRequest) (*authz
 	// The caller's address, for IP allowlists (00117). Hagane acting for
 	// someone has none of theirs: the request it came from was checked.
 	ip := req.GetClientIp()
+	viaHagane := false
 	if who != 0 && who == p.forge.Load() {
 		if req.GetActingForPrincipalId() == 0 {
 			return p.allow(), nil
 		}
-		who, ip = req.GetActingForPrincipalId(), ""
+		who, ip, viaHagane = req.GetActingForPrincipalId(), "", true
+	}
+	// Agents write only through Hagane's API (they get no git tokens), and
+	// it checks their branches itself: over git, nobody writes an agent
+	// task's branch.
+	if !viaHagane {
+		if op, ok := p.ruleOp(req.GetOp()); ok {
+			if why := rules.AgentBranch(req.GetRef(), op, "", ""); why != "" {
+				return &authzv1.CheckResponse{Allow: false, Reason: why, Ttl: durationpb.New(p.opt.TTL)}, nil
+			}
+		}
 	}
 	from, err := p.q.GitdbCheckFrom(ctx, db.GitdbCheckFromParams{Principal: who, Repo: req.GetRepositoryId(), Ip: clientIP(ip)})
 	if err != nil {

@@ -38,6 +38,10 @@ func (s *Service) Housekeep(ctx context.Context) (Housekept, error) {
 	if out.Cache, err = s.cacheHousekeep(ctx); err != nil {
 		return out, err
 	}
+	// Agent tasks nobody claimed in a day, or whose token ran out, fail.
+	if _, err := s.q().AgentTasksExpire(ctx, db.AgentTasksExpireParams{Now: s.now(), Lim: HousekeepLimit}); err != nil {
+		return out, err
+	}
 	// Deployments rejected since (or waiting 30 days) fail their jobs.
 	if _, err := s.q().DeploymentsSettle(ctx, db.DeploymentsSettleParams{Now: s.now()}); err != nil {
 		return out, err

@@ -143,6 +143,12 @@ permissions:
   repo.secrets.write:
     resource: repo
     description: Set and remove the repo's Actions secrets (seeing only their names) and variables, and its environments'.
+  repo.agenttasks.read:
+    resource: repo
+    description: See the repo's agent tasks; an agent claims, reports on and ends its own with it.
+  repo.agenttasks.write:
+    resource: repo
+    description: Ask the org's agents to do things in the repo, and cancel the tasks one asked for.
   repo.environments.write:
     resource: repo
     description: Make, change and remove the repo's environments, and say who approves their deployments and from which refs.
@@ -445,6 +451,11 @@ scopes:
     permissions: [repo.actions.write, repo.actions.approve]
   repo:secrets:
     permissions: [repo.secrets.write]
+  tasks:read:
+    permissions: [repo.agenttasks.read, repo.metadata.read]
+  tasks:write:
+    extends: tasks:read
+    permissions: [repo.agenttasks.write]
   org:secrets:
     permissions: [org.secrets.write]
   repo:admin:
@@ -527,12 +538,13 @@ roles:
   repo:
     read:
       permissions: [repo.metadata.read, repo.contents.read, repo.fork, repo.properties.read,
-                    repo.issues.read, repo.issues.create, repo.pulls.read, repo.pulls.create, repo.actions.read, repo.packages.read]
+                    repo.issues.read, repo.issues.create, repo.pulls.read, repo.pulls.create, repo.actions.read, repo.packages.read,
+                    repo.agenttasks.read]
     write:
       extends: read
       permissions: [repo.branches.write, repo.branches.delete, repo.collaborators.read,
                     repo.issues.confidential.read, repo.issues.triage, repo.labels.write, repo.pulls.merge, repo.statuses.write, repo.releases.write, repo.actions.write,
-                    repo.actions.approve, repo.findings.read, repo.findings.write, repo.packages.write]
+                    repo.actions.approve, repo.findings.read, repo.findings.write, repo.packages.write, repo.agenttasks.write]
     maintain:
       extends: write
       permissions: [repo.settings.write, repo.rulesets.read]

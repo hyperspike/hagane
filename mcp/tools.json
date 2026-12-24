@@ -757,6 +757,73 @@
     }
   },
   {
+    "name": "claim_repo_agent_task",
+    "title": "Claim a queued agent task",
+    "description": "Claim a queued agent task. For the task's agent, with its own token: the task runs, and gets a token of its own (run task:\u003cid\u003e), narrowed to the repo and to what the claiming token may do, for at most 8 hours. Report usage and complete the task with it. 403 for any other caller; 409 when it isn't queued.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "properties": {
+            "expires_in": {
+              "description": "Seconds the task's token lives: at most, and by default, 8 hours, and never past the claiming token.",
+              "maximum": 28800,
+              "minimum": 60,
+              "type": "integer"
+            }
+          },
+          "type": "object"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        },
+        "task_number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "body",
+        "owner",
+        "repo",
+        "task_number"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        },
+        "task_number": {
+          "in": "path",
+          "name": "task_number"
+        }
+      },
+      "id": "claimRepoAgentTask",
+      "method": "POST",
+      "path": "/repos/{owner}/{repo}/agent-tasks/{task_number}/claim"
+    }
+  },
+  {
     "name": "commit_files",
     "title": "Commit changes to files",
     "description": "Commit changes to files. One commit on a branch, as the caller, without cloning: files created,\nupdated, moved and deleted, applied in order. With `from`, the branch is\nnew and starts there; an empty repository needs neither. Rulesets\napply as to a push.",
@@ -1052,6 +1119,78 @@
       "id": "compareGraphBranches",
       "method": "GET",
       "path": "/repos/{owner}/{repo}/graph/compare"
+    }
+  },
+  {
+    "name": "complete_repo_agent_task",
+    "title": "End an agent task",
+    "description": "End an agent task. With the task's token: the task succeeds or fails, with the agent's summary, and its token is revoked. 403 for any other token; 409 when it isn't running.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "properties": {
+            "success": {
+              "type": "boolean"
+            },
+            "summary": {
+              "description": "What it did, or why it failed.",
+              "maxLength": 4000,
+              "type": "string"
+            }
+          },
+          "required": [
+            "success"
+          ],
+          "type": "object"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        },
+        "task_number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "body",
+        "owner",
+        "repo",
+        "task_number"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        },
+        "task_number": {
+          "in": "path",
+          "name": "task_number"
+        }
+      },
+      "id": "completeRepoAgentTask",
+      "method": "POST",
+      "path": "/repos/{owner}/{repo}/agent-tasks/{task_number}/complete"
     }
   },
   {
@@ -7708,6 +7847,61 @@
     }
   },
   {
+    "name": "get_repo_agent_task",
+    "title": "Get an agent task",
+    "description": "Get an agent task.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        },
+        "task_number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "owner",
+        "repo",
+        "task_number"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        },
+        "task_number": {
+          "in": "path",
+          "name": "task_number"
+        }
+      },
+      "id": "getRepoAgentTask",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/agent-tasks/{task_number}"
+    }
+  },
+  {
     "name": "get_repo_deployment",
     "title": "Get a deployment",
     "description": "Get a deployment.",
@@ -12748,6 +12942,104 @@
     }
   },
   {
+    "name": "list_repo_agent_tasks",
+    "title": "List the repo's agent tasks",
+    "description": "List the repo's agent tasks. Newest first. A task is a piece of work asked of one of the org's agents: its issue or prompt, who asked, its branch (agent/\u003clogin\u003e/\u003cnumber\u003e), its state and, for whoever asked, the agent's human and the org's owners, what it cost.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "agent": {
+          "description": "One agent's, by login.",
+          "maxLength": 100,
+          "type": "string"
+        },
+        "cursor": {
+          "description": "Opaque cursor from a previous page's `next_cursor`.",
+          "maxLength": 512,
+          "type": "string"
+        },
+        "issue": {
+          "description": "One issue's, by number.",
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "limit": {
+          "default": 30,
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        },
+        "state": {
+          "enum": [
+            "queued",
+            "held",
+            "running",
+            "succeeded",
+            "failed",
+            "cancelled"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "agent": {
+          "in": "query",
+          "name": "agent"
+        },
+        "cursor": {
+          "in": "query",
+          "name": "cursor"
+        },
+        "issue": {
+          "in": "query",
+          "name": "issue"
+        },
+        "limit": {
+          "in": "query",
+          "name": "limit"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        },
+        "state": {
+          "in": "query",
+          "name": "state"
+        }
+      },
+      "id": "listRepoAgentTasks",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/agent-tasks"
+    }
+  },
+  {
     "name": "list_repo_deployments",
     "title": "List the repo's deployments",
     "description": "List the repo's deployments. Newest first; each is a job's attempt to deploy to an environment, with its reviews.",
@@ -15657,6 +15949,100 @@
       "id": "replaceTopics",
       "method": "PUT",
       "path": "/repos/{owner}/{repo}/topics"
+    }
+  },
+  {
+    "name": "report_repo_agent_task_usage",
+    "title": "Report what an agent task spent",
+    "description": "Report what an agent task spent. With the task's token: adds model tokens and cost (in millionths of a dollar) for one model. A report that takes the task over its max_cost ends it (failed, budget) and revokes its token; the task returned says so. 403 for any other token; 409 when it isn't running.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "properties": {
+            "cached_tokens": {
+              "format": "int64",
+              "maximum": 1000000000,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "cost": {
+              "description": "In millionths of a dollar.",
+              "format": "int64",
+              "maximum": 1000000000,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "input_tokens": {
+              "format": "int64",
+              "maximum": 1000000000,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "model": {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            },
+            "output_tokens": {
+              "format": "int64",
+              "maximum": 1000000000,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "model"
+          ],
+          "type": "object"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        },
+        "task_number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "body",
+        "owner",
+        "repo",
+        "task_number"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        },
+        "task_number": {
+          "in": "path",
+          "name": "task_number"
+        }
+      },
+      "id": "reportRepoAgentTaskUsage",
+      "method": "POST",
+      "path": "/repos/{owner}/{repo}/agent-tasks/{task_number}/usage"
     }
   },
   {

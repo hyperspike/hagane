@@ -259,6 +259,11 @@ func TestGitdbAsksHagane(t *testing.T) {
 	if _, err := g.PushAs(t, tokens["alice"], "acme/gadgets", "main", map[string]string{"a": "1\n"}); err != nil {
 		t.Errorf("owner push: %v", err)
 	}
+	// An agent task's branch is the agent's alone, written through Hagane's
+	// API: over git, not even the org's owner pushes there.
+	if _, err := g.PushAs(t, tokens["alice"], "acme/gadgets", "agent/agent-bob/1", map[string]string{"a": "2\n"}); err == nil {
+		t.Error("alice pushed to an agent task's branch")
+	}
 	for _, who := range []string{"bob", "dave"} {
 		if _, err := g.LsRemote(t, tokens[who], "acme/gadgets"); err == nil {
 			t.Errorf("%s reads a private repo without a grant", who)

@@ -1,0 +1,29 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/AgentTaskNumberParam'}
+post:
+  operationId: completeRepoAgentTask
+  summary: End an agent task
+  description: >-
+    With the task's token: the task succeeds or fails, with the agent's summary, and its token is revoked. 403 for any other token; 409 when it isn't running.
+  tags: [workloads]
+  x-permission: repo.agenttasks.read
+  x-surface: both
+  x-agent: allow
+  x-audit: {event: agenttask.completed}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/CompleteAgentTask'}
+  responses:
+    '200':
+      description: Ended.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/AgentTask'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    '403': {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

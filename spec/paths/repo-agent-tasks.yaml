@@ -1,0 +1,63 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+get:
+  operationId: listRepoAgentTasks
+  summary: List the repo's agent tasks
+  description: >-
+    Newest first. A task is a piece of work asked of one of the org's agents: its issue or prompt, who asked, its branch
+    (agent/<login>/<number>), its state and, for whoever asked, the agent's human and the org's owners, what it cost.
+  tags: [workloads]
+  x-permission: repo.agenttasks.read
+  x-surface: both
+  x-agent: allow
+  parameters:
+    - {$ref: '../openapi.yaml#/components/parameters/CursorParam'}
+    - {$ref: '../openapi.yaml#/components/parameters/LimitParam'}
+    - name: state
+      in: query
+      schema: {type: string, enum: [queued, held, running, succeeded, failed, cancelled]}
+    - name: agent
+      in: query
+      description: One agent's, by login.
+      schema: {type: string, maxLength: 100}
+    - name: issue
+      in: query
+      description: One issue's, by number.
+      schema: {type: integer, format: int64, minimum: 1}
+  responses:
+    '200':
+      description: The tasks.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/AgentTaskPage'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+post:
+  operationId: createRepoAgentTask
+  summary: Ask an agent to do something
+  description: >-
+    Queues a task for one of the org's agents that may push to the repo, about an issue, a prompt, or both. Only people start
+    tasks: not bots or agents. The agent claims it (claimRepoAgentTask), or a workflow runs it. 403 for someone who may not ask;
+    400 naming the field for an agent, issue or cost the task can't have.
+  tags: [workloads]
+  x-permission: repo.agenttasks.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: agenttask.created}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/CreateAgentTask'}
+  responses:
+    '201':
+      description: Queued.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/AgentTask'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '403': {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

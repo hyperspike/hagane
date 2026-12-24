@@ -9217,6 +9217,257 @@ paths:
           $ref: '#/components/responses/NotFoundResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/agent-tasks:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+    get:
+      operationId: listRepoAgentTasks
+      summary: List the repo's agent tasks
+      description: 'Newest first. A task is a piece of work asked of one of the org''s agents: its issue or prompt, who asked, its branch (agent/<login>/<number>), its state and, for whoever asked, the agent''s human and the org''s owners, what it cost.'
+      tags:
+        - workloads
+      x-permission: repo.agenttasks.read
+      x-surface: both
+      x-agent: allow
+      parameters:
+        - $ref: '#/components/parameters/CursorParam'
+        - $ref: '#/components/parameters/LimitParam'
+        - name: state
+          in: query
+          schema:
+            type: string
+            enum:
+              - queued
+              - held
+              - running
+              - succeeded
+              - failed
+              - cancelled
+        - name: agent
+          in: query
+          description: One agent's, by login.
+          schema:
+            type: string
+            maxLength: 100
+        - name: issue
+          in: query
+          description: One issue's, by number.
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      responses:
+        '200':
+          description: The tasks.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentTaskPage'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    post:
+      operationId: createRepoAgentTask
+      summary: Ask an agent to do something
+      description: 'Queues a task for one of the org''s agents that may push to the repo, about an issue, a prompt, or both. Only people start tasks: not bots or agents. The agent claims it (claimRepoAgentTask), or a workflow runs it. 403 for someone who may not ask; 400 naming the field for an agent, issue or cost the task can''t have.'
+      tags:
+        - workloads
+      x-permission: repo.agenttasks.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: agenttask.created
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateAgentTask'
+      responses:
+        '201':
+          description: Queued.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentTask'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/agent-tasks/{task_number}:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/AgentTaskNumberParam'
+    get:
+      operationId: getRepoAgentTask
+      summary: Get an agent task
+      tags:
+        - workloads
+      x-permission: repo.agenttasks.read
+      x-surface: both
+      x-agent: allow
+      responses:
+        '200':
+          description: The task.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentTask'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/agent-tasks/{task_number}/cancel:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/AgentTaskNumberParam'
+    post:
+      operationId: cancelRepoAgentTask
+      summary: Cancel an agent task
+      description: 'For whoever asked for it, the agent''s human and the repo''s maintainers: a task that hasn''t ended is cancelled, and its token revoked. 409 when it has ended.'
+      tags:
+        - workloads
+      x-permission: repo.agenttasks.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: agenttask.cancelled
+      responses:
+        '200':
+          description: Cancelled.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentTask'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/agent-tasks/{task_number}/claim:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/AgentTaskNumberParam'
+    post:
+      operationId: claimRepoAgentTask
+      summary: Claim a queued agent task
+      description: 'For the task''s agent, with its own token: the task runs, and gets a token of its own (run task:<id>), narrowed to the repo and to what the claiming token may do, for at most 8 hours. Report usage and complete the task with it. 403 for any other caller; 409 when it isn''t queued.'
+      tags:
+        - workloads
+      x-permission: repo.agenttasks.read
+      x-surface: both
+      x-agent: allow
+      x-audit:
+        event: agenttask.claimed
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ClaimAgentTask'
+      responses:
+        '200':
+          description: 'Claimed: the task''s token, shown once.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClaimedAgentTask'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/agent-tasks/{task_number}/usage:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/AgentTaskNumberParam'
+    post:
+      operationId: reportRepoAgentTaskUsage
+      summary: Report what an agent task spent
+      description: 'With the task''s token: adds model tokens and cost (in millionths of a dollar) for one model. A report that takes the task over its max_cost ends it (failed, budget) and revokes its token; the task returned says so. 403 for any other token; 409 when it isn''t running.'
+      tags:
+        - workloads
+      x-permission: repo.agenttasks.read
+      x-surface: both
+      x-agent: allow
+      x-audit:
+        event: agenttask.usage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AgentTaskUsageReport'
+      responses:
+        '200':
+          description: Added.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentTask'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/agent-tasks/{task_number}/complete:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/AgentTaskNumberParam'
+    post:
+      operationId: completeRepoAgentTask
+      summary: End an agent task
+      description: 'With the task''s token: the task succeeds or fails, with the agent''s summary, and its token is revoked. 403 for any other token; 409 when it isn''t running.'
+      tags:
+        - workloads
+      x-permission: repo.agenttasks.read
+      x-surface: both
+      x-agent: allow
+      x-audit:
+        event: agenttask.completed
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CompleteAgentTask'
+      responses:
+        '200':
+          description: Ended.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentTask'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /repos/{owner}/{repo}/deployments:
     parameters:
       - $ref: '#/components/parameters/OwnerParam'
@@ -16291,6 +16542,8 @@ components:
             actions:read: See repositories' workflow runs, jobs and logs.
             actions:write: Also cancel workflow runs and run them again.
             repo:secrets: Set and remove repositories' Actions secrets and variables.
+            tasks:read: See repositories' agent tasks; agents claim, report on and end their own.
+            tasks:write: Ask agents to do things in repositories, and cancel those tasks.
             org:secrets: Set and remove orgs' Actions secrets and variables.
             org:security: See and change orgs' IP allowlists.
     session:
@@ -16972,6 +17225,14 @@ components:
         minLength: 1
         maxLength: 255
         pattern: ^[^\s,/\\][^,\\]*$
+    AgentTaskNumberParam:
+      name: task_number
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int64
+        minimum: 1
     DeploymentIDParam:
       name: deployment_id
       in: path
@@ -19784,6 +20045,227 @@ components:
             type: string
             minLength: 1
             maxLength: 255
+    AgentTask:
+      type: object
+      required:
+        - id
+        - number
+        - agent
+        - requested_by
+        - source
+        - prompt
+        - base
+        - branch
+        - state
+        - created_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        number:
+          type: integer
+          format: int64
+          description: Per repo, from 1; apart from issues' numbers.
+        agent:
+          type: string
+          description: The agent's login.
+        requested_by:
+          type: string
+          description: Who asked, by login.
+        source:
+          type: string
+          enum:
+            - api
+            - assignment
+            - mention
+            - label
+        issue:
+          type: integer
+          format: int64
+          description: The issue it's about, by number.
+        prompt:
+          type: string
+        parent:
+          type: integer
+          format: int64
+          description: The task it follows up, by number.
+        base:
+          type: string
+          description: The branch it starts from.
+        branch:
+          type: string
+          description: 'agent/<login>/<number>: only the agent writes it.'
+        pull_request:
+          type: integer
+          format: int64
+          description: The pull request it opened from its branch, by number.
+        runner:
+          type: string
+          enum:
+            - actions
+            - external
+          description: What ran it, once it started.
+        state:
+          type: string
+          enum:
+            - queued
+            - held
+            - running
+            - succeeded
+            - failed
+            - cancelled
+        reason:
+          type: string
+          description: 'The agent''s summary, or why Hagane ended it: budget, cancelled or timeout.'
+        max_cost:
+          type: integer
+          format: int64
+          description: The most it may cost, in millionths of a dollar. Only for whoever asked, the agent, its human and the org's owners.
+        cost:
+          type: integer
+          format: int64
+          description: 'What it has cost so far, as its reports say: likewise.'
+        usage:
+          type: array
+          items:
+            $ref: '#/components/schemas/AgentTaskUsage'
+          description: 'Per model: likewise.'
+        created_at:
+          type: string
+          format: date-time
+        started_at:
+          type: string
+          format: date-time
+        finished_at:
+          type: string
+          format: date-time
+    AgentTaskPage:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AgentTask'
+        next_cursor:
+          type: string
+    CreateAgentTask:
+      type: object
+      required:
+        - agent
+      properties:
+        agent:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: One of the org's agents, by login, that may push to the repo.
+        issue:
+          type: integer
+          format: int64
+          minimum: 1
+          description: An issue of the repo, by number.
+        prompt:
+          type: string
+          maxLength: 65536
+          description: 'What to do: with an issue, more on it; without one, all of it.'
+        base:
+          type: string
+          maxLength: 255
+          description: 'The branch to start from: the repo''s default branch if left out.'
+        max_cost:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 20000000
+          description: 'The most it may cost, in millionths of a dollar: at most, and by default, 20000000 ($20).'
+    ClaimAgentTask:
+      type: object
+      properties:
+        expires_in:
+          type: integer
+          minimum: 60
+          maximum: 28800
+          description: 'Seconds the task''s token lives: at most, and by default, 8 hours, and never past the claiming token.'
+    ClaimedAgentTask:
+      type: object
+      required:
+        - task
+        - token
+        - expires_at
+      properties:
+        task:
+          $ref: '#/components/schemas/AgentTask'
+        token:
+          type: string
+          description: The task's token, shown once.
+        expires_at:
+          type: string
+          format: date-time
+    AgentTaskUsageReport:
+      type: object
+      required:
+        - model
+      properties:
+        model:
+          type: string
+          minLength: 1
+          maxLength: 200
+        input_tokens:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 1000000000
+        output_tokens:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 1000000000
+        cached_tokens:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 1000000000
+        cost:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 1000000000
+          description: In millionths of a dollar.
+    AgentTaskUsage:
+      type: object
+      required:
+        - model
+        - input_tokens
+        - output_tokens
+        - cached_tokens
+        - cost
+      properties:
+        model:
+          type: string
+        input_tokens:
+          type: integer
+          format: int64
+        output_tokens:
+          type: integer
+          format: int64
+        cached_tokens:
+          type: integer
+          format: int64
+        cost:
+          type: integer
+          format: int64
+    CompleteAgentTask:
+      type: object
+      required:
+        - success
+      properties:
+        success:
+          type: boolean
+        summary:
+          type: string
+          maxLength: 4000
+          description: What it did, or why it failed.
     Deployment:
       type: object
       required:

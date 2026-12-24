@@ -8,7 +8,7 @@ Roadmap item 7. An **agent task** is one resource for a piece of agent work:
 
 GitHub's cloud agent and GitLab's Duo flows both have such a thing. Ours is the governed version: every step goes through the policy Hagane already enforces on agents, and budgets are enforced, not only shown.
 
-Status: the four questions below were answered on 2026-12-24 (see [Decided](#decided)). Nothing is built.
+Status: the four questions below were answered on 2026-12-24 (see [Decided](#decided)). T1 is built (00152); T2–T5 aren't.
 
 ## What there is today
 
@@ -170,7 +170,7 @@ Months are calendar months in UTC, as GitHub's billing has them.
 - Every refusal and ending for budget is audited (`agent_task.budget`), and counted in a metric with an alert.
 
 **Who sees what:**
-- Cost per task: the requester, the agent's human, and the org's owners.
+- Cost per task: the requester, the agent itself (so it can stop short of its cap), the agent's human, and the org's owners.
 - Totals per org and per agent: the org's owners, and an agent's human for that agent.
 - Readers of the repo see a task's state and links, not its cost.
 
@@ -190,6 +190,16 @@ Months are calendar months in UTC, as GitHub's billing has them.
 | `GET /orgs/{org}/agent-usage` (month, by agent) | `org.agentbudgets.read` | Org owners |
 
 Eleven operations. The agent's own calls (`claim`, `usage`, `complete`) are `x-agent: allow`. Every other write is `x-agent: deny`. Every write is audited, and the task's own records carry run `task:<id>`, so the audit log answers "what did this task do".
+
+## T1 as built (00152)
+
+- Seven operations: list, create, get, cancel, claim, usage and complete. The org-wide list and the budget endpoints come with T4.
+- **Who may ask:** a person with `repo.agenttasks.write` (repo writers; scope `tasks:write`), for an agent that is a member of the repo's org and may push to the repo (`repo.branches.write`, its own role capped by its human's). Bots and agents can't.
+- **Branches:** `rules.AgentBranch`. Over the API, only agent `<login>` creates or moves `agent/<login>/…`. Over git nobody does: agents have no git tokens and write through the API, so a git push there is never theirs. Deleting one is left to the usual permissions and rulesets. Not "with the token of task n": over git there is no credential to check, and over the API the agent's own name is enough for now.
+- **The task's token:** minted at claim with the claiming token's permissions, narrowed to the repo, run `task:<id>`, and never outliving the claiming token (at most 8 hours). It's revoked when the task ends, however it ends.
+- **Usage and cost:** summed per model. The task's own cap is enforced (past it: `failed`, `budget`, token revoked). The agent sees its own cost and cap, so it can stop short of it.
+- **Timeouts:** Actions housekeeping fails tasks nobody claimed in a day, and running ones whose token expired or was revoked (`timeout`).
+- **Audit:** `agenttask.created`, `.claimed`, `.usage`, `.completed` and `.cancelled`. Reports and the end carry run `task:<id>`.
 
 ## Slices
 

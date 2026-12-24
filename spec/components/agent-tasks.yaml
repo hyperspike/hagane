@@ -1,0 +1,74 @@
+AgentTask:
+  type: object
+  required: [id, number, agent, requested_by, source, prompt, base, branch, state, created_at]
+  properties:
+    id: {type: string, format: uuid}
+    number: {type: integer, format: int64, description: "Per repo, from 1; apart from issues' numbers."}
+    agent: {type: string, description: "The agent's login."}
+    requested_by: {type: string, description: 'Who asked, by login.'}
+    source: {type: string, enum: [api, assignment, mention, label]}
+    issue: {type: integer, format: int64, description: "The issue it's about, by number."}
+    prompt: {type: string}
+    parent: {type: integer, format: int64, description: 'The task it follows up, by number.'}
+    base: {type: string, description: 'The branch it starts from.'}
+    branch: {type: string, description: 'agent/<login>/<number>: only the agent writes it.'}
+    pull_request: {type: integer, format: int64, description: 'The pull request it opened from its branch, by number.'}
+    runner: {type: string, enum: [actions, external], description: 'What ran it, once it started.'}
+    state: {type: string, enum: [queued, held, running, succeeded, failed, cancelled]}
+    reason: {type: string, description: "The agent's summary, or why Hagane ended it: budget, cancelled or timeout."}
+    max_cost: {type: integer, format: int64, description: 'The most it may cost, in millionths of a dollar. Only for whoever asked, the agent, its human and the org''s owners.'}
+    cost: {type: integer, format: int64, description: 'What it has cost so far, as its reports say: likewise.'}
+    usage: {type: array, items: {$ref: '#/AgentTaskUsage'}, description: 'Per model: likewise.'}
+    created_at: {type: string, format: date-time}
+    started_at: {type: string, format: date-time}
+    finished_at: {type: string, format: date-time}
+AgentTaskUsage:
+  type: object
+  required: [model, input_tokens, output_tokens, cached_tokens, cost]
+  properties:
+    model: {type: string}
+    input_tokens: {type: integer, format: int64}
+    output_tokens: {type: integer, format: int64}
+    cached_tokens: {type: integer, format: int64}
+    cost: {type: integer, format: int64}
+AgentTaskPage:
+  type: object
+  required: [items]
+  properties:
+    items: {type: array, items: {$ref: '#/AgentTask'}}
+    next_cursor: {type: string}
+CreateAgentTask:
+  type: object
+  required: [agent]
+  properties:
+    agent: {type: string, minLength: 1, maxLength: 100, description: "One of the org's agents, by login, that may push to the repo."}
+    issue: {type: integer, format: int64, minimum: 1, description: 'An issue of the repo, by number.'}
+    prompt: {type: string, maxLength: 65536, description: 'What to do: with an issue, more on it; without one, all of it.'}
+    base: {type: string, maxLength: 255, description: "The branch to start from: the repo's default branch if left out."}
+    max_cost: {type: integer, format: int64, minimum: 1, maximum: 20000000, description: 'The most it may cost, in millionths of a dollar: at most, and by default, 20000000 ($20).'}
+ClaimAgentTask:
+  type: object
+  properties:
+    expires_in: {type: integer, minimum: 60, maximum: 28800, description: 'Seconds the task''s token lives: at most, and by default, 8 hours, and never past the claiming token.'}
+ClaimedAgentTask:
+  type: object
+  required: [task, token, expires_at]
+  properties:
+    task: {$ref: '#/AgentTask'}
+    token: {type: string, description: "The task's token, shown once."}
+    expires_at: {type: string, format: date-time}
+AgentTaskUsageReport:
+  type: object
+  required: [model]
+  properties:
+    model: {type: string, minLength: 1, maxLength: 200}
+    input_tokens: {type: integer, format: int64, minimum: 0, maximum: 1000000000}
+    output_tokens: {type: integer, format: int64, minimum: 0, maximum: 1000000000}
+    cached_tokens: {type: integer, format: int64, minimum: 0, maximum: 1000000000}
+    cost: {type: integer, format: int64, minimum: 0, maximum: 1000000000, description: 'In millionths of a dollar.'}
+CompleteAgentTask:
+  type: object
+  required: [success]
+  properties:
+    success: {type: boolean}
+    summary: {type: string, maxLength: 4000, description: 'What it did, or why it failed.'}

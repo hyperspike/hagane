@@ -523,6 +523,18 @@ paths:
     $ref: paths/repo-environment-variables.yaml
   /repos/{owner}/{repo}/environments/{environment}/variables/{name}:
     $ref: paths/repo-environment-variable.yaml
+  /repos/{owner}/{repo}/agent-tasks:
+    $ref: paths/repo-agent-tasks.yaml
+  /repos/{owner}/{repo}/agent-tasks/{task_number}:
+    $ref: paths/repo-agent-task.yaml
+  /repos/{owner}/{repo}/agent-tasks/{task_number}/cancel:
+    $ref: paths/repo-agent-task-cancel.yaml
+  /repos/{owner}/{repo}/agent-tasks/{task_number}/claim:
+    $ref: paths/repo-agent-task-claim.yaml
+  /repos/{owner}/{repo}/agent-tasks/{task_number}/usage:
+    $ref: paths/repo-agent-task-usage.yaml
+  /repos/{owner}/{repo}/agent-tasks/{task_number}/complete:
+    $ref: paths/repo-agent-task-complete.yaml
   /repos/{owner}/{repo}/deployments:
     $ref: paths/repo-deployments.yaml
   /repos/{owner}/{repo}/deployments/{deployment_id}:
@@ -880,6 +892,8 @@ components:
             actions:read: See repositories' workflow runs, jobs and logs.
             actions:write: Also cancel workflow runs and run them again.
             repo:secrets: Set and remove repositories' Actions secrets and variables.
+            tasks:read: See repositories' agent tasks; agents claim, report on and end their own.
+            tasks:write: Ask agents to do things in repositories, and cancel those tasks.
             org:secrets: Set and remove orgs' Actions secrets and variables.
             org:security: See and change orgs' IP allowlists.
     session:
@@ -1328,6 +1342,11 @@ components:
       required: true
       description: An environment's name, matched without regard to case.
       schema: {type: string, minLength: 1, maxLength: 255, pattern: '^[^\s,/\\][^,\\]*$'}
+    AgentTaskNumberParam:
+      name: task_number
+      in: path
+      required: true
+      schema: {type: integer, format: int64, minimum: 1}
     DeploymentIDParam:
       name: deployment_id
       in: path
@@ -1623,6 +1642,22 @@ components:
       $ref: components/environments.yaml#/EnvironmentPage
     PutEnvironment:
       $ref: components/environments.yaml#/PutEnvironment
+    AgentTask:
+      $ref: components/agent-tasks.yaml#/AgentTask
+    AgentTaskPage:
+      $ref: components/agent-tasks.yaml#/AgentTaskPage
+    CreateAgentTask:
+      $ref: components/agent-tasks.yaml#/CreateAgentTask
+    ClaimAgentTask:
+      $ref: components/agent-tasks.yaml#/ClaimAgentTask
+    ClaimedAgentTask:
+      $ref: components/agent-tasks.yaml#/ClaimedAgentTask
+    AgentTaskUsageReport:
+      $ref: components/agent-tasks.yaml#/AgentTaskUsageReport
+    AgentTaskUsage:
+      $ref: components/agent-tasks.yaml#/AgentTaskUsage
+    CompleteAgentTask:
+      $ref: components/agent-tasks.yaml#/CompleteAgentTask
     Deployment:
       $ref: components/environments.yaml#/Deployment
     DeploymentState:

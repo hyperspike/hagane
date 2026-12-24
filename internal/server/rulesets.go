@@ -861,6 +861,13 @@ func (s *Server) checkRules(ctx context.Context, r *repoRow, ref string, op rule
 	}
 	p := principalFrom(ctx)
 	agent := p != nil && p.Kind == "agent"
+	var kind, login string
+	if p != nil {
+		kind, login = p.Kind, p.Login
+	}
+	if why := rules.AgentBranch(ref, op, kind, login); why != "" {
+		return problem(http.StatusForbidden, "ruleset_violation", "Agent tasks' branches: "+why+".")
+	}
 	blocking, evaluated := rules.Check(repoRulesets(rows), rules.Repo{Name: r.Name, DefaultBranch: r.DefaultBranch}, ref, op, agent)
 	for _, h := range evaluated {
 		if err := s.record(ctx, AuditRecord{Event: "ruleset.evaluated", Operation: operation, Resource: "repo:" + r.ID,

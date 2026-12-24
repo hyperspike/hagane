@@ -1,0 +1,226 @@
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/hyperspike/hagane/internal/api"
+	"github.com/hyperspike/hagane/internal/store/db"
+)
+
+// Agent tasks, T1 (00152, docs/design/agent-tasks.md). The store's
+// hagane_*_agent_task functions decide who may do what; here are the
+// shapes and the messages.
+
+// agentTaskTokenMax is the longest a claimed task's token lives.
+const agentTaskTokenMax = 8 * time.Hour
+
+func agentTaskAPI(r db.AgentTasksRow) api.AgentTask {
+	t := api.AgentTask{Id: r.ID, Number: r.Number, Agent: r.Agent, RequestedBy: r.RequestedBy, Source: api.AgentTaskSource(r.Source),
+		Issue: r.IssueNumber, Prompt: r.Prompt, Parent: r.ParentNumber, Base: r.Base, Branch: r.Branch, PullRequest: r.PullNumber,
+		Runner: api.AgentTaskRunner(r.Runner), State: api.AgentTaskState(r.State), Reason: r.Reason, CreatedAt: r.CreatedAt}
+	if r.StartedAt.Unix() != 0 {
+		t.StartedAt = r.StartedAt
+	}
+	if r.FinishedAt.Unix() != 0 {
+		t.FinishedAt = r.FinishedAt
+	}
+	if r.SeesCost {
+		t.MaxCost, t.Cost = r.MaxCost, r.Cost
+		t.Usage = []api.AgentTaskUsage{}
+		_ = json.Unmarshal(r.Usage, &t.Usage)
+	}
+	return t
+}
+
+func (s *Server) agentTask(ctx context.Context, n int64) (api.AgentTask, error) {
+	rows, err := q(ctx).AgentTasks(ctx, db.AgentTasksParams{Repo: s.repoUUID(ctx), Number: n, Lim: 1})
+	if err != nil {
+		return api.AgentTask{}, internalError(err)
+	}
+	if len(rows) == 0 {
+		return api.AgentTask{}, problem(http.StatusNotFound, "not_found", "The repo has no agent task "+strconv.FormatInt(n, 10)+".")
+	}
+	return agentTaskAPI(rows[0]), nil
+}
+
+// auditTask names the task in the request's audit record.
+func auditTask(ctx context.Context, t api.AgentTask, detail map[string]any) {
+	st := stateFrom(ctx)
+	st.resource = "agent_task:" + t.Id.String()
+	if detail == nil {
+		detail = map[string]any{}
+	}
+	detail["number"], detail["agent"] = t.Number, t.Agent
+	st.detail = detail
+}
+
+// taskProblem is the response to a problem the store named.
+func taskProblem(p string) error {
+	switch p {
+	case "not_found":
+		return problem(http.StatusNotFound, "not_found", "The repo has no such agent task.")
+	case "forbidden":
+		return problem(http.StatusForbidden, "forbidden", "Only whoever asked for the task, the agent's human and the repo's maintainers cancel it.")
+	case "not_yours":
+		return problem(http.StatusForbidden, "forbidden", "Only the task's agent does this, and after claiming it, only with the task's token.")
+	case "state":
+		return problem(http.StatusConflict, "conflict", "The task isn't in a state this applies to.")
+	}
+	return internalError(nil)
+}
+
+func (s *Server) ListRepoAgentTasks(ctx context.Context, req api.ListRepoAgentTasksRequestObject) (api.ListRepoAgentTasksResponseObject, error) {
+	c, err := cursorOr(req.Params.Cursor)
+	if err != nil {
+		return nil, err
+	}
+	var before int64
+	if c != "" {
+		if before, err = strconv.ParseInt(c, 10, 64); err != nil {
+			return nil, problem(http.StatusBadRequest, "invalid_cursor", "The cursor is not one this API issued.")
+		}
+	}
+	n := limitOr(req.Params.Limit)
+	rows, err := q(ctx).AgentTasks(ctx, db.AgentTasksParams{Repo: s.repoUUID(ctx), State: string(req.Params.State),
+		Agent: req.Params.Agent, Issue: req.Params.Issue, Before: before, Lim: int32(n + 1)})
+	if err != nil {
+		return nil, internalError(err)
+	}
+	page := api.AgentTaskPage{Items: []api.AgentTask{}}
+	for i, r := range rows {
+		if i == n {
+			page.NextCursor = encodeCursor(strconv.FormatInt(rows[i-1].Number, 10))
+			break
+		}
+		page.Items = append(page.Items, agentTaskAPI(r))
+	}
+	return api.ListRepoAgentTasks200JSONResponse(page), nil
+}
+
+func (s *Server) GetRepoAgentTask(ctx context.Context, req api.GetRepoAgentTaskRequestObject) (api.GetRepoAgentTaskResponseObject, error) {
+	t, err := s.agentTask(ctx, req.TaskNumber)
+	if err != nil {
+		return nil, err
+	}
+	return api.GetRepoAgentTask200JSONResponse(t), nil
+}
+
+func (s *Server) CreateRepoAgentTask(ctx context.Context, req api.CreateRepoAgentTaskRequestObject) (api.CreateRepoAgentTaskResponseObject, error) {
+	b := req.Body
+	if b.Issue == 0 && strings.TrimSpace(b.Prompt) == "" {
+		return nil, tokenField("prompt", "A task needs an issue, a prompt, or both.")
+	}
+	res, err := q(ctx).CreateAgentTask(ctx, db.CreateAgentTaskParams{Repo: s.repoUUID(ctx), Agent: b.Agent, Issue: b.Issue,
+		Prompt: b.Prompt, Base: b.Base, MaxCost: b.MaxCost, Source: "api", At: s.now()})
+	if err != nil {
+		return nil, internalError(err)
+	}
+	switch res.Problem {
+	case "":
+	case "forbidden":
+		return nil, problem(http.StatusForbidden, "forbidden", "You may not ask agents to do things in this repo.")
+	case "not_a_person":
+		return nil, problem(http.StatusForbidden, "forbidden", "Only people start agent tasks: not bots or agents.")
+	case "agent":
+		return nil, tokenField("agent", "The repo's org has no agent called "+b.Agent+".")
+	case "agent_cannot_write":
+		return nil, tokenField("agent", b.Agent+" may not push to this repo: give it a role here first.")
+	case "issue":
+		return nil, tokenField("issue", "The repo has no issue "+strconv.FormatInt(b.Issue, 10)+".")
+	case "max_cost":
+		return nil, tokenField("max_cost", "A task may cost at most $20 (20000000).")
+	default:
+		return nil, internalError(nil)
+	}
+	t, err := s.agentTask(ctx, res.Number)
+	if err != nil {
+		return nil, err
+	}
+	auditTask(ctx, t, map[string]any{"issue": t.Issue, "source": "api", "max_cost": t.MaxCost})
+	return api.CreateRepoAgentTask201JSONResponse(t), nil
+}
+
+func (s *Server) CancelRepoAgentTask(ctx context.Context, req api.CancelRepoAgentTaskRequestObject) (api.CancelRepoAgentTaskResponseObject, error) {
+	p, err := q(ctx).CancelAgentTask(ctx, db.CancelAgentTaskParams{Repo: s.repoUUID(ctx), Number: req.TaskNumber, At: s.now()})
+	if err != nil {
+		return nil, internalError(err)
+	}
+	if p != "" {
+		return nil, taskProblem(p)
+	}
+	t, err := s.agentTask(ctx, req.TaskNumber)
+	if err != nil {
+		return nil, err
+	}
+	auditTask(ctx, t, nil)
+	return api.CancelRepoAgentTask200JSONResponse(t), nil
+}
+
+func (s *Server) ClaimRepoAgentTask(ctx context.Context, req api.ClaimRepoAgentTaskRequestObject) (api.ClaimRepoAgentTaskResponseObject, error) {
+	life := agentTaskTokenMax
+	if req.Body != nil && req.Body.ExpiresIn != 0 {
+		life = time.Duration(req.Body.ExpiresIn) * time.Second
+	}
+	secret, err := newTokenSecret("agent")
+	if err != nil {
+		return nil, internalError(err)
+	}
+	now := s.now()
+	res, err := q(ctx).ClaimAgentTask(ctx, db.ClaimAgentTaskParams{Repo: s.repoUUID(ctx), Number: req.TaskNumber,
+		SecretHash: hashSecret(secret), ExpiresAt: now.Add(life), At: now})
+	if err != nil {
+		return nil, internalError(err)
+	}
+	if res.Problem != "" {
+		return nil, taskProblem(res.Problem)
+	}
+	t, err := s.agentTask(ctx, req.TaskNumber)
+	if err != nil {
+		return nil, err
+	}
+	expires := res.TokenExpires
+	auditTask(ctx, t, map[string]any{"token_id": res.Credential.String(), "expires_at": expires})
+	return api.ClaimRepoAgentTask200JSONResponse(api.ClaimedAgentTask{Task: t, Token: secret, ExpiresAt: expires}), nil
+}
+
+func (s *Server) ReportRepoAgentTaskUsage(ctx context.Context, req api.ReportRepoAgentTaskUsageRequestObject) (api.ReportRepoAgentTaskUsageResponseObject, error) {
+	b := req.Body
+	p, err := q(ctx).ReportAgentTaskUsage(ctx, db.ReportAgentTaskUsageParams{Repo: s.repoUUID(ctx), Number: req.TaskNumber,
+		Model: b.Model, InputTokens: b.InputTokens, OutputTokens: b.OutputTokens, CachedTokens: b.CachedTokens, Cost: b.Cost, At: s.now()})
+	if err != nil {
+		return nil, internalError(err)
+	}
+	if p != "" && p != "over" {
+		return nil, taskProblem(p)
+	}
+	t, err := s.agentTask(ctx, req.TaskNumber)
+	if err != nil {
+		return nil, err
+	}
+	auditTask(ctx, t, map[string]any{"model": b.Model, "input_tokens": b.InputTokens, "output_tokens": b.OutputTokens,
+		"cached_tokens": b.CachedTokens, "cost": b.Cost, "over_budget": p == "over"})
+	return api.ReportRepoAgentTaskUsage200JSONResponse(t), nil
+}
+
+func (s *Server) CompleteRepoAgentTask(ctx context.Context, req api.CompleteRepoAgentTaskRequestObject) (api.CompleteRepoAgentTaskResponseObject, error) {
+	b := req.Body
+	p, err := q(ctx).CompleteAgentTask(ctx, db.CompleteAgentTaskParams{Repo: s.repoUUID(ctx), Number: req.TaskNumber,
+		Success: b.Success, Summary: strings.TrimSpace(b.Summary), At: s.now()})
+	if err != nil {
+		return nil, internalError(err)
+	}
+	if p != "" {
+		return nil, taskProblem(p)
+	}
+	t, err := s.agentTask(ctx, req.TaskNumber)
+	if err != nil {
+		return nil, err
+	}
+	auditTask(ctx, t, map[string]any{"success": b.Success})
+	return api.CompleteRepoAgentTask200JSONResponse(t), nil
+}

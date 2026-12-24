@@ -5102,6 +5102,156 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/repos/{owner}/{repo}/agent-tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List the repo's agent tasks
+         * @description Newest first. A task is a piece of work asked of one of the org's agents: its issue or prompt, who asked, its branch (agent/<login>/<number>), its state and, for whoever asked, the agent's human and the org's owners, what it cost.
+         */
+        get: operations["listRepoAgentTasks"];
+        put?: never;
+        /**
+         * Ask an agent to do something
+         * @description Queues a task for one of the org's agents that may push to the repo, about an issue, a prompt, or both. Only people start tasks: not bots or agents. The agent claims it (claimRepoAgentTask), or a workflow runs it. 403 for someone who may not ask; 400 naming the field for an agent, issue or cost the task can't have.
+         */
+        post: operations["createRepoAgentTask"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/agent-tasks/{task_number}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                task_number: components["parameters"]["AgentTaskNumberParam"];
+            };
+            cookie?: never;
+        };
+        /** Get an agent task */
+        get: operations["getRepoAgentTask"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/agent-tasks/{task_number}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                task_number: components["parameters"]["AgentTaskNumberParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel an agent task
+         * @description For whoever asked for it, the agent's human and the repo's maintainers: a task that hasn't ended is cancelled, and its token revoked. 409 when it has ended.
+         */
+        post: operations["cancelRepoAgentTask"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/agent-tasks/{task_number}/claim": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                task_number: components["parameters"]["AgentTaskNumberParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Claim a queued agent task
+         * @description For the task's agent, with its own token: the task runs, and gets a token of its own (run task:<id>), narrowed to the repo and to what the claiming token may do, for at most 8 hours. Report usage and complete the task with it. 403 for any other caller; 409 when it isn't queued.
+         */
+        post: operations["claimRepoAgentTask"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/agent-tasks/{task_number}/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                task_number: components["parameters"]["AgentTaskNumberParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Report what an agent task spent
+         * @description With the task's token: adds model tokens and cost (in millionths of a dollar) for one model. A report that takes the task over its max_cost ends it (failed, budget) and revokes its token; the task returned says so. 403 for any other token; 409 when it isn't running.
+         */
+        post: operations["reportRepoAgentTaskUsage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/agent-tasks/{task_number}/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                task_number: components["parameters"]["AgentTaskNumberParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * End an agent task
+         * @description With the task's token: the task succeeds or fails, with the agent's summary, and its token is revoked. 403 for any other token; 409 when it isn't running.
+         */
+        post: operations["completeRepoAgentTask"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/repos/{owner}/{repo}/deployments": {
         parameters: {
             query?: never;
@@ -10176,6 +10326,131 @@ export interface components {
             reviewers?: components["schemas"]["EnvironmentReviewer"][];
             prevent_self_review?: boolean;
             ref_patterns?: string[];
+        };
+        AgentTask: {
+            /** Format: uuid */
+            id: string;
+            /**
+             * Format: int64
+             * @description Per repo, from 1; apart from issues' numbers.
+             */
+            number: number;
+            /** @description The agent's login. */
+            agent: string;
+            /** @description Who asked, by login. */
+            requested_by: string;
+            /** @enum {string} */
+            source: "api" | "assignment" | "mention" | "label";
+            /**
+             * Format: int64
+             * @description The issue it's about, by number.
+             */
+            issue?: number;
+            prompt: string;
+            /**
+             * Format: int64
+             * @description The task it follows up, by number.
+             */
+            parent?: number;
+            /** @description The branch it starts from. */
+            base: string;
+            /** @description agent/<login>/<number>: only the agent writes it. */
+            branch: string;
+            /**
+             * Format: int64
+             * @description The pull request it opened from its branch, by number.
+             */
+            pull_request?: number;
+            /**
+             * @description What ran it, once it started.
+             * @enum {string}
+             */
+            runner?: "actions" | "external";
+            /** @enum {string} */
+            state: "queued" | "held" | "running" | "succeeded" | "failed" | "cancelled";
+            /** @description The agent's summary, or why Hagane ended it: budget, cancelled or timeout. */
+            reason?: string;
+            /**
+             * Format: int64
+             * @description The most it may cost, in millionths of a dollar. Only for whoever asked, the agent, its human and the org's owners.
+             */
+            max_cost?: number;
+            /**
+             * Format: int64
+             * @description What it has cost so far, as its reports say: likewise.
+             */
+            cost?: number;
+            /** @description Per model: likewise. */
+            usage?: components["schemas"]["AgentTaskUsage"][];
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            started_at?: string;
+            /** Format: date-time */
+            finished_at?: string;
+        };
+        AgentTaskPage: {
+            items: components["schemas"]["AgentTask"][];
+            next_cursor?: string;
+        };
+        CreateAgentTask: {
+            /** @description One of the org's agents, by login, that may push to the repo. */
+            agent: string;
+            /**
+             * Format: int64
+             * @description An issue of the repo, by number.
+             */
+            issue?: number;
+            /** @description What to do: with an issue, more on it; without one, all of it. */
+            prompt?: string;
+            /** @description The branch to start from: the repo's default branch if left out. */
+            base?: string;
+            /**
+             * Format: int64
+             * @description The most it may cost, in millionths of a dollar: at most, and by default, 20000000 ($20).
+             */
+            max_cost?: number;
+        };
+        ClaimAgentTask: {
+            /** @description Seconds the task's token lives: at most, and by default, 8 hours, and never past the claiming token. */
+            expires_in?: number;
+        };
+        ClaimedAgentTask: {
+            task: components["schemas"]["AgentTask"];
+            /** @description The task's token, shown once. */
+            token: string;
+            /** Format: date-time */
+            expires_at: string;
+        };
+        AgentTaskUsageReport: {
+            model: string;
+            /** Format: int64 */
+            input_tokens?: number;
+            /** Format: int64 */
+            output_tokens?: number;
+            /** Format: int64 */
+            cached_tokens?: number;
+            /**
+             * Format: int64
+             * @description In millionths of a dollar.
+             */
+            cost?: number;
+        };
+        AgentTaskUsage: {
+            model: string;
+            /** Format: int64 */
+            input_tokens: number;
+            /** Format: int64 */
+            output_tokens: number;
+            /** Format: int64 */
+            cached_tokens: number;
+            /** Format: int64 */
+            cost: number;
+        };
+        CompleteAgentTask: {
+            success: boolean;
+            /** @description What it did, or why it failed. */
+            summary?: string;
         };
         Deployment: {
             /** Format: int64 */
@@ -15332,6 +15607,7 @@ export interface components {
         JobIDParam: number;
         /** @description An environment's name, matched without regard to case. */
         EnvironmentParam: string;
+        AgentTaskNumberParam: number;
         DeploymentIDParam: number;
         /** @description A secret's or variable's name; matched without regard to case, kept uppercase. */
         ActionsNameParam: string;
@@ -24156,6 +24432,229 @@ export interface operations {
                 content?: never;
             };
             404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listRepoAgentTasks: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["CursorParam"];
+                limit?: components["parameters"]["LimitParam"];
+                state?: "queued" | "held" | "running" | "succeeded" | "failed" | "cancelled";
+                /** @description One agent's, by login. */
+                agent?: string;
+                /** @description One issue's, by number. */
+                issue?: number;
+            };
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The tasks. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentTaskPage"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    createRepoAgentTask: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateAgentTask"];
+            };
+        };
+        responses: {
+            /** @description Queued. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentTask"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            403: components["responses"]["ErrorResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getRepoAgentTask: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                task_number: components["parameters"]["AgentTaskNumberParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The task. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentTask"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    cancelRepoAgentTask: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                task_number: components["parameters"]["AgentTaskNumberParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cancelled. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentTask"];
+                };
+            };
+            403: components["responses"]["ErrorResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    claimRepoAgentTask: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                task_number: components["parameters"]["AgentTaskNumberParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClaimAgentTask"];
+            };
+        };
+        responses: {
+            /** @description Claimed: the task's token, shown once. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClaimedAgentTask"];
+                };
+            };
+            403: components["responses"]["ErrorResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    reportRepoAgentTaskUsage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                task_number: components["parameters"]["AgentTaskNumberParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentTaskUsageReport"];
+            };
+        };
+        responses: {
+            /** @description Added. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentTask"];
+                };
+            };
+            403: components["responses"]["ErrorResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    completeRepoAgentTask: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                task_number: components["parameters"]["AgentTaskNumberParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CompleteAgentTask"];
+            };
+        };
+        responses: {
+            /** @description Ended. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentTask"];
+                };
+            };
+            403: components["responses"]["ErrorResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
             default: components["responses"]["ErrorResponse"];
         };
     };

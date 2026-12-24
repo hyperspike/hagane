@@ -1,0 +1,29 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/AgentTaskNumberParam'}
+post:
+  operationId: reportRepoAgentTaskUsage
+  summary: Report what an agent task spent
+  description: >-
+    With the task's token: adds model tokens and cost (in millionths of a dollar) for one model. A report that takes the task over its max_cost ends it (failed, budget) and revokes its token; the task returned says so. 403 for any other token; 409 when it isn't running.
+  tags: [workloads]
+  x-permission: repo.agenttasks.read
+  x-surface: both
+  x-agent: allow
+  x-audit: {event: agenttask.usage}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/AgentTaskUsageReport'}
+  responses:
+    '200':
+      description: Added.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/AgentTask'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    '403': {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

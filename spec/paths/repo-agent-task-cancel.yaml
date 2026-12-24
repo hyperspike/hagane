@@ -1,0 +1,24 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/AgentTaskNumberParam'}
+post:
+  operationId: cancelRepoAgentTask
+  summary: Cancel an agent task
+  description: >-
+    For whoever asked for it, the agent's human and the repo's maintainers: a task that hasn't ended is cancelled, and its token revoked. 409 when it has ended.
+  tags: [workloads]
+  x-permission: repo.agenttasks.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: agenttask.cancelled}
+  responses:
+    '200':
+      description: Cancelled.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/AgentTask'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    '403': {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

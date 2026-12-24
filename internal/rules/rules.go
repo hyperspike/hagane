@@ -984,3 +984,23 @@ func ValidPattern(p string) bool {
 	}
 	return p != "" && !strings.Contains(p, "~") && len(p) <= 255
 }
+
+// AgentBranches is where agent tasks push: refs/heads/agent/<login>/...
+const AgentBranches = "refs/heads/agent/"
+
+// AgentBranch says why op on ref may not go ahead, if it can't: a branch
+// under agent/<login>/ is written only by agent login (kind agent), so
+// another agent's task can't touch it and nobody else can push there.
+// Deleting one is left to the usual permissions and rules. "" when op
+// may go ahead.
+func AgentBranch(ref string, op Op, kind, login string) string {
+	rest, ok := strings.CutPrefix(ref, AgentBranches)
+	if !ok || op == Delete {
+		return ""
+	}
+	owner, _, _ := strings.Cut(rest, "/")
+	if kind == "agent" && strings.EqualFold(owner, login) {
+		return ""
+	}
+	return "only the agent " + owner + " writes branches under agent/" + owner + "/"
+}
