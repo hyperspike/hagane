@@ -281,6 +281,9 @@ func TestVerifyProof(t *testing.T) {
 		return b.Bytes()
 	}
 	e, gk := gpgKey(nil)
+	// OpenPGP counts in whole seconds: check after the key and its
+	// signatures were made, whichever second they fell in.
+	now = time.Now().Add(time.Second)
 	if err := VerifyProof(gk, challenge, gpgSign(e, challenge+"\n", nil), now); err != nil {
 		t.Fatal(err)
 	}

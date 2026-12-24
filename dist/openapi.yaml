@@ -9299,6 +9299,127 @@ paths:
           $ref: '#/components/responses/NotFoundResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/star:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+    get:
+      operationId: getRepoStar
+      summary: See whether you have starred a repository, and how many have
+      tags:
+        - repos
+      x-permission: repo.metadata.read
+      x-surface: both
+      x-agent: allow
+      responses:
+        '200':
+          description: Your star, and the count.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RepoStar'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    put:
+      operationId: starRepo
+      summary: Star a repository
+      description: For yourself; only users star. Starring one you have starred already changes nothing.
+      tags:
+        - repos
+      x-permission: repo.metadata.read
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: user.star.added
+      responses:
+        '200':
+          description: Your star, and the count.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RepoStar'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    delete:
+      operationId: unstarRepo
+      summary: Take your star off a repository
+      tags:
+        - repos
+      x-permission: repo.metadata.read
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: user.star.removed
+      responses:
+        '200':
+          description: Your star, and the count.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RepoStar'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/stargazers:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+    get:
+      operationId: listStargazers
+      summary: List who has starred a repository
+      description: Newest first.
+      tags:
+        - repos
+      x-permission: repo.metadata.read
+      x-surface: both
+      x-agent: allow
+      parameters:
+        - $ref: '#/components/parameters/CursorParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: A page of stargazers.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StargazerPage'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /user/starred:
+    get:
+      operationId: listStarredRepos
+      summary: List the repositories you have starred
+      description: Newest star first; only repositories you can still see.
+      tags:
+        - repos
+      x-permission: user.read
+      x-surface: both
+      x-agent: allow
+      parameters:
+        - $ref: '#/components/parameters/CursorParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: A page of repositories.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RepositoryPage'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /repos/{owner}/{repo}/issues/{number}/subscription:
     parameters:
       - $ref: '#/components/parameters/OwnerParam'
@@ -17902,6 +18023,31 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/WebhookDelivery'
+        next_cursor:
+          type: string
+          nullable: true
+    RepoStar:
+      type: object
+      required:
+        - starred
+        - count
+      properties:
+        starred:
+          type: boolean
+          description: Whether you have starred it.
+        count:
+          type: integer
+          format: int64
+          description: How many users have.
+    StargazerPage:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Stargazer'
         next_cursor:
           type: string
           nullable: true
@@ -27167,3 +27313,14 @@ components:
         or without a trailing newline). For an SSH key, in the namespace
         "hagane": `printf %s TOKEN | ssh-keygen -Y sign -n hagane -f KEY`. For
         an OpenPGP key: `printf %s TOKEN | gpg --armor --detach-sign --local-user KEYID`.
+    Stargazer:
+      type: object
+      required:
+        - user
+        - starred_at
+      properties:
+        user:
+          $ref: '#/components/schemas/PrincipalRef'
+        starred_at:
+          type: string
+          format: date-time

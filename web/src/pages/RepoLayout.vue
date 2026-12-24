@@ -7,6 +7,7 @@ import { api } from "@/api/client";
 import ErrorState from "@/components/ErrorState.vue";
 import Icon from "@/components/Icon.vue";
 import ForkButton from "@/components/ForkButton.vue";
+import StarRepo from "@/components/StarRepo.vue";
 import Loading from "@/components/Loading.vue";
 import WatchRepo from "@/components/WatchRepo.vue";
 import { actionsLink, activityLink, branchesLink, forksLink, graphLink, issuesLink, ownerLink, packagesLink, param, pullsLink, repoLink, settingsLink } from "@/lib/links";
@@ -73,6 +74,7 @@ const activityActive = computed(() => route.name === "repo-activity");
             <span v-else-if="repo.data.fork_of" class="tag tag-outline"><Icon name="repo-forked" :size="12" />Fork</span>
             <span class="spacer" />
             <WatchRepo v-if="session.user?.kind === 'user'" :repo="ref" />
+            <StarRepo :repo="ref" />
             <RouterLink :to="forksLink(ref)" class="btn btn-small" :aria-current="route.name === 'forks' ? 'page' : undefined" title="Forks of this repository">
               <Icon name="repo-forked" />Forks
             </RouterLink>

@@ -525,6 +525,12 @@ paths:
     $ref: paths/user-notification.yaml
   /repos/{owner}/{repo}/subscription:
     $ref: paths/repo-subscription.yaml
+  /repos/{owner}/{repo}/star:
+    $ref: paths/repo-star.yaml
+  /repos/{owner}/{repo}/stargazers:
+    $ref: paths/repo-stargazers.yaml
+  /user/starred:
+    $ref: paths/user-starred.yaml
   /repos/{owner}/{repo}/issues/{number}/subscription:
     $ref: paths/repo-issue-subscription.yaml
   /repos/{owner}/{repo}/attachments:
@@ -1501,6 +1507,10 @@ components:
       $ref: components/webhooks.yaml#/WebhookDelivery
     WebhookDeliveryPage:
       $ref: components/webhooks.yaml#/WebhookDeliveryPage
+    RepoStar:
+      $ref: components/repos.yaml#/RepoStar
+    StargazerPage:
+      $ref: components/repos.yaml#/StargazerPage
     PrincipalRef:
       $ref: components/issues.yaml#/PrincipalRef
     ImportedAccount:

@@ -269,3 +269,21 @@ BypassApproval:
     id: {type: string}
     push_option: {type: string, description: 'What the pusher adds, besides a reason: git push -o gitdb.secret-bypass=<reason> -o <push_option>.'}
     expires_at: {type: string, format: date-time}
+RepoStar:
+  type: object
+  required: [starred, count]
+  properties:
+    starred: {type: boolean, description: Whether you have starred it.}
+    count: {type: integer, format: int64, description: How many users have.}
+Stargazer:
+  type: object
+  required: [user, starred_at]
+  properties:
+    user: {$ref: 'issues.yaml#/PrincipalRef'}
+    starred_at: {type: string, format: date-time}
+StargazerPage:
+  type: object
+  required: [items]
+  properties:
+    items: {type: array, items: {$ref: '#/Stargazer'}}
+    next_cursor: {type: string, nullable: true}

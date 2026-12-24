@@ -51,6 +51,7 @@ async function out() {
         <div v-if="session.user.display_name" class="muted ellipsis">{{ session.user.display_name }}</div>
       </div>
       <RouterLink :to="`/${session.user.login}`" role="menuitem" class="item">Your profile</RouterLink>
+      <RouterLink :to="{ name: 'stars' }" role="menuitem" class="item">Your stars</RouterLink>
       <RouterLink :to="{ name: 'approvals' }" role="menuitem" class="item">Approvals</RouterLink>
       <RouterLink :to="{ name: 'user-settings' }" role="menuitem" class="item">Settings</RouterLink>
       <RouterLink v-if="myEnterprise" :to="{ name: 'enterprise', params: { enterprise: myEnterprise } }" role="menuitem" class="item">Enterprise settings</RouterLink>

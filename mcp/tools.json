@@ -6961,6 +6961,51 @@
     }
   },
   {
+    "name": "get_repo_star",
+    "title": "See whether you have starred a repository, and how many have",
+    "description": "See whether you have starred a repository, and how many have.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "getRepoStar",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/star"
+    }
+  },
+  {
     "name": "get_repo_templates",
     "title": "Get a repo's issue and pull request templates",
     "description": "Get a repo's issue and pull request templates. The default branch's templates. Issue templates are in ISSUE_TEMPLATE and the pull request template is PULL_REQUEST_TEMPLATE.md, each in the\nfirst of .hagane, .forgejo, .gitea, .github, the root and docs that has it. A broken template is listed with its error.",
@@ -11996,6 +12041,113 @@
       "id": "listSimilarIssues",
       "method": "GET",
       "path": "/repos/{owner}/{repo}/issues/{number}/similar"
+    }
+  },
+  {
+    "name": "list_stargazers",
+    "title": "List who has starred a repository",
+    "description": "List who has starred a repository. Newest first.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "cursor": {
+          "description": "Opaque cursor from a previous page's `next_cursor`.",
+          "maxLength": 512,
+          "type": "string"
+        },
+        "limit": {
+          "default": 30,
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "cursor": {
+          "in": "query",
+          "name": "cursor"
+        },
+        "limit": {
+          "in": "query",
+          "name": "limit"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "listStargazers",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/stargazers"
+    }
+  },
+  {
+    "name": "list_starred_repos",
+    "title": "List the repositories you have starred",
+    "description": "List the repositories you have starred. Newest star first; only repositories you can still see.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "cursor": {
+          "description": "Opaque cursor from a previous page's `next_cursor`.",
+          "maxLength": 512,
+          "type": "string"
+        },
+        "limit": {
+          "default": 30,
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "cursor": {
+          "in": "query",
+          "name": "cursor"
+        },
+        "limit": {
+          "in": "query",
+          "name": "limit"
+        }
+      },
+      "id": "listStarredRepos",
+      "method": "GET",
+      "path": "/user/starred"
     }
   },
   {

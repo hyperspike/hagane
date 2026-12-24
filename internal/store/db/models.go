@@ -1156,6 +1156,12 @@ type RepoGrant struct {
 	RoleID      uuid.UUID
 }
 
+type RepoStar struct {
+	PrincipalID uuid.UUID
+	RepoID      uuid.UUID
+	At          time.Time
+}
+
 type RepoSubscription struct {
 	PrincipalID uuid.UUID
 	RepoID      uuid.UUID

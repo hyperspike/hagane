@@ -1,0 +1,20 @@
+get:
+  operationId: listStarredRepos
+  summary: List the repositories you have starred
+  description: Newest star first; only repositories you can still see.
+  tags: [repos]
+  x-permission: user.read
+  x-surface: both
+  x-agent: allow
+  parameters:
+    - $ref: '../openapi.yaml#/components/parameters/CursorParam'
+    - $ref: '../openapi.yaml#/components/parameters/LimitParam'
+  responses:
+    '200':
+      description: A page of repositories.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/RepositoryPage'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '401': {$ref: '../openapi.yaml#/components/responses/UnauthorizedResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
