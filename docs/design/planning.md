@@ -1,6 +1,6 @@
 # Planning: dependencies, sub-issues, issue types, issue fields and projects
 
-*Design, 2026-12-24. PL1 (relationships, migration 00140), PL2 (issue types and fields, 00141) and PL3 (projects' backend and API, 00142) are built; §11 says how they differ from this design. Nothing else is built. Dan decided the same day that planning comes before agent tasks ([roadmap](../roadmap.md) #6), and answered every question (§10): GitHub's conventions with links kept to one owner, types and fields for users too, GitHub-style projects that also go into the code graph (private ones filtered per reader), offer to close a parent, `relates_to` now, iterations now.*
+*Design, 2026-12-24. PL1 (relationships, migration 00140), PL2 (issue types and fields, 00141) and PL3 (projects' backend and API, 00147) are built; §11 says how they differ from this design. Nothing else is built. Dan decided the same day that planning comes before agent tasks ([roadmap](../roadmap.md) #6), and answered every question (§10): GitHub's conventions with links kept to one owner, types and fields for users too, GitHub-style projects that also go into the code graph (private ones filtered per reader), offer to close a parent, `relates_to` now, iterations now.*
 
 Hagane has labels, milestones and issue templates, and nothing else for planning. GitHub has sub-issues, dependencies, issue types, issue fields and Projects. GitLab has work items with types, fields and statuses, and boards. Gitea and Forgejo have dependencies and boards ([gaps](../research/forge-gaps.md)). Anyone moving from those forges expects these, and the [importers](importers.md) will bring the data.
 
@@ -151,7 +151,7 @@ Nothing is open.
 
 ## 11. Build order
 
-Migration numbers are claimed when a slice starts. PL1 has 00140, PL2 00141 and PL3 00142.
+Migration numbers are claimed when a slice starts. PL1 has 00140, PL2 00141 and PL3 00147.
 
 | Slice | What | Exit | Needs |
 |---|---|---|---|
@@ -191,7 +191,7 @@ What it hasn't:
 - A timeline entry when a move to another owner drops a type, or drops a value for want of a same-named field or option.
 - Type and values in the issue a comment's webhook carries.
 
-**PL3 as built** (00142, 29 operations). Where it differs from §4 and §5:
+**PL3 as built** (00147, 29 operations). Where it differs from §4 and §5:
 - Paths: `/orgs/{org}/projects`, `/users/{login}/projects` and `/user/projects` to list and make; a project's own are under `/projects/{owner}/{project_number}` (items, fields, views, workflows, collaborators, teams), whose resource is the project. `GET /repos/{owner}/{repo}/issues/{number}/projects` gives an issue's projects and its status in each.
 - Permissions: `project.read`, `project.write` and `project.admin`, from the project roles read, write and admin. `org.projects.create` is the org member role's; `org.projects.admin` (admin of every project of the org) the owner role's. Scopes `projects:read`, `projects:write` and `projects:admin`. A job's token, and a token kept to some repos, read only public projects.
 - The base role (none, read or write) is the project's own, as on GitHub, and read by default. A user's project has none: only the user and those given a role.

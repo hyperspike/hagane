@@ -15,7 +15,7 @@ import (
 	"github.com/hyperspike/hagane/internal/store/db"
 )
 
-// Projects (00142, docs/design/planning.md §4): GitHub's Projects, an
+// Projects (00147, docs/design/planning.md §4): GitHub's Projects, an
 // org's or a user's. authorize finds the project of a /projects/{owner}/
 // {project_number} path, and what the request may do on it; the policies
 // decide the rest, an item needing its issue's read as well.

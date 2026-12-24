@@ -74,7 +74,7 @@ type AuthorizeProjectRow struct {
 	Sso       string
 }
 
-// Projects (00142). Every read here is under the policies: a project needs
+// Projects (00147). Every read here is under the policies: a project needs
 // project.read, and an item also its issue's read (hagane_reads_project_issue).
 func (q *Queries) AuthorizeProject(ctx context.Context, arg AuthorizeProjectParams) (AuthorizeProjectRow, error) {
 	row := q.db.QueryRow(ctx, authorizeProject, arg.Owner, arg.Number)
