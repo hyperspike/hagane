@@ -15,7 +15,7 @@ mkdir -p "$HOME"
 umask 077
 
 db() {
-	for d in gitdb keycloak codeboard; do
+	for d in gitdb keycloak codeboard hagane_signals; do
 		if ! psql -tAq "$PG/postgres" -c "SELECT 1 FROM pg_database WHERE datname = '$d'" | grep -q 1; then
 			psql -q "$PG/postgres" -c "CREATE DATABASE $d"
 		fi
@@ -31,7 +31,8 @@ DO $$ BEGIN
   END IF;
 END $$;
 SQL
-	# The code graph's database (codeboard) is migrated with Hagane's.
+	# The code graph's database (codeboard) and the security signals'
+	# (hagane_signals, beside hagane) are migrated with Hagane's.
 	HAGANE_MIGRATE_DATABASE_URL="$PG/hagane?sslmode=disable" \
 		HAGANE_GRAPH_MIGRATE_DATABASE_URL="$PG/codeboard?sslmode=disable" hagane migrate
 	psql -q "$PG/hagane" -c "ALTER ROLE hagane_app LOGIN PASSWORD 'dev'"

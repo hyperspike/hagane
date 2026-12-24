@@ -115,7 +115,9 @@ The schema:
 - **Pseudonymous.** Rows hold principal ids, never logins or emails. Names come from Hagane's database at read time, so erasing a person (crypto-shred, legal hold permitting) leaves their signals unattributable without rewriting them.
 - **Retention.** Per enterprise, `signals_retention_days`, default 90, at least 30. A daily job drops whole partitions once every enterprise in them has passed its retention, and deletes the rest by enterprise. Legal hold stops both, as it stops audit pruning.
 
-**Writing.** Signals are batched: each process queues them and copies them in once a second or every 1,000 rows, whichever comes first.
+**Writing.** Signals are batched: each process queues them and writes them once a second or every 1,000 rows, whichever comes first.
+- A batch goes in through `signals_insert(jsonb)`, a SECURITY DEFINER function, not COPY: COPY doesn't work under row-level security, and the app role then needs no INSERT of its own. It can't update or delete.
+- gitdb's stream is written directly, batch by batch, before its cursor moves, so a crash writes a batch twice rather than losing it.
 - A request never waits on the write.
 - If the queue fills (Postgres down), signals are dropped and counted (`hagane_signals_dropped_total{class}`), and an alert fires.
 - Detection doesn't depend on the write: in-line counters are in Valkey (§4.2).
@@ -127,6 +129,8 @@ Signals aren't chained row by row, which is what makes the volume affordable. Ea
 - the hour;
 - the row count per class;
 - a SHA-256 over the hour's rows in id order.
+
+An hour means the rows *recorded* in it (`recorded_at`, the database's clock), not the rows that happened in it. A late row, such as one from a gitdb stream that was behind, lands in the hour it was written, so an hour that's anchored never changes. The job anchors an hour a minute after it ends, and resumes from its cursor (`signals.anchor`) after downtime.
 
 The audit record is chained and anchored to S3 like any other, so tampering with an hour of signals shows up as a mismatch. Verification (`verifyEnterpriseSignals`) recomputes the hashes.
 
@@ -404,6 +408,7 @@ Each slice lands on its own. Hagane migrations are claimed with the peers at the
    - In gitdb: `git_access` (0044), the writer, `StreamGitAccess`, `ListGitAccess`.
    - In Hagane: the signals database and writer, the git-access consumer, the `lfs.download`, `registry.pull` and `archive.download` signals, the hourly anchor and verify, and the stream classes.
    - This closes roadmap #13 and the LFS and registry gaps.
+   - Built on branch `signals` (Hagane) and `git-access` (gitdb), 2026-12-24: everything here but the stream classes, which follow with the OCSF shapes. With it come `hagane migrate` making `hagane_signals` and the `HAGANE_SIGNALS=off` switch. Without the database, `serve` warns and records nothing, and the three operations answer 503.
 2. **Refusals and sightings.** `api.refused`, `git.refused`, `credential.use`, `hagane.refusal`, sightings, and ASN/geo files.
 3. **Findings, freezing, built-in rules.**
    - The rule engine (in-line and streaming), findings, notifications, frozen state, and owners' credential management.
