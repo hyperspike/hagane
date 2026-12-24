@@ -5423,6 +5423,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/rate_limit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get your rate limit
+         * @description The caller's budget of requests (docs/design/token-policy.md), without
+         *     spending any of it: a token bucket that holds `limit` requests and
+         *     refills at `per_hour`. A write costs 5 and anything else 1. People,
+         *     bots and agents each have their own; the SPA's sessions and callers
+         *     without a credential (by their address) have theirs. Every response
+         *     carries the same figures as GitHub's `X-RateLimit-*` headers, and a
+         *     refusal is a 429 with `Retry-After`.
+         */
+        get: operations["getRateLimit"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/search/issues": {
         parameters: {
             query?: never;
@@ -10236,6 +10262,29 @@ export interface components {
              *     allow (enterprise.orgs.create shows "New organization"); sorted.
              */
             enterprise_permissions: string[];
+        };
+        /** @description A caller's budget of requests. */
+        RateLimit: {
+            /** @description False when this Hagane limits no one; the figures are then 0. */
+            limited: boolean;
+            /**
+             * @description Whose budget it is. `job` and `none` (a gitdb token) aren't limited.
+             * @enum {string}
+             */
+            class: "user" | "session" | "bot" | "agent" | "anonymous" | "job" | "none";
+            /** @description The most requests the bucket holds. */
+            limit: number;
+            /** @description What is left in it. */
+            remaining: number;
+            /** @description limit less remaining. */
+            used: number;
+            /** @description How fast it refills. */
+            per_hour: number;
+            /**
+             * Format: date-time
+             * @description When it is full again.
+             */
+            reset: string;
         };
         AvatarRef: {
             /** @description The new avatar's URL, which carries its hash. */
@@ -22761,6 +22810,27 @@ export interface operations {
                 };
             };
             400: components["responses"]["BadRequestResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getRateLimit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The caller's budget. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RateLimit"];
+                };
+            };
             default: components["responses"]["ErrorResponse"];
         };
     };

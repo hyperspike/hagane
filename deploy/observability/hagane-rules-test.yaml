@@ -30,7 +30,25 @@ tests:
         values: '2x30'
       - series: 'hagane_actions_runners_online{class="standard",instance="h1"}'
         values: '2 2 0x28'
+      - series: 'hagane_rate_limited_total{class="agent",instance="h1"}'
+        values: '0+300x30'
+      - series: 'hagane_cache_errors_total{use="ratelimit",instance="h1"}'
+        values: '0+5x30'
     alert_rule_test:
+      - eval_time: 25m
+        alertname: HaganeRateLimiting
+        exp_alerts:
+          - exp_labels: {severity: info, class: agent}
+            exp_annotations:
+              summary: "Hagane refuses 5 agent requests a second for their rate limit"
+              description: "A client is looping, or a class's budget is too small for real use. GET /rate_limit as the caller shows its budget."
+      - eval_time: 20m
+        alertname: HaganeValkeyFailing
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: "Hagane's calls to Valkey fail"
+              description: "Rate limits fall back to each process's own buckets, so a principal gets its budget once per replica. Check Valkey and HAGANE_VALKEY_URL."
       - eval_time: 20m
         alertname: HaganeServerErrors
         exp_alerts:

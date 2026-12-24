@@ -56,6 +56,15 @@ services:
       timeout: 2s
       retries: 30
 
+  # Valkey: the rate limits' buckets, shared by every Hagane.
+  valkey:
+    image: valkey/valkey:8.1-alpine
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+
   # Migrations, roles and keys.
   setup-db:
     <<: *image
@@ -132,6 +141,7 @@ services:
       OTEL_EXPORTER_OTLP_ENDPOINT: ${HAGANE_DEMO_OTLP:-}
       # Prometheus metrics, /healthz and /readyz, inside the compose network.
       HAGANE_METRICS_LISTEN: ":9090"
+      HAGANE_VALKEY_URL: valkey://valkey:6379
     volumes: ["state:/state:ro", "authz:/run/hagane", "blobs:/blobs"]
     ports:
       - "127.0.0.1:${HAGANE_DEMO_PORT:-8090}:${HAGANE_DEMO_PORT:-8090}"
@@ -147,6 +157,7 @@ services:
     depends_on:
       setup-db: {condition: service_completed_successfully}
       setup-embeddings: {condition: service_completed_successfully, required: false}
+      valkey: {condition: service_healthy}
 
   # The door, on HAGANE_DEMO_PORT in Hagane's namespace.
   door:

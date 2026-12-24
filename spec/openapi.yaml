@@ -545,6 +545,8 @@ paths:
     $ref: paths/users-avatar.yaml
   /identity-providers:
     $ref: paths/identity-providers.yaml
+  /rate_limit:
+    $ref: paths/rate-limit.yaml
   /search/issues:
     $ref: paths/search-issues.yaml
   /search/repositories:
@@ -1709,6 +1711,8 @@ components:
       $ref: components/users.yaml#/UserSessionList
     AuthenticatedUser:
       $ref: components/users.yaml#/AuthenticatedUser
+    RateLimit:
+      $ref: components/users.yaml#/RateLimit
     AvatarRef:
       $ref: components/users.yaml#/AvatarRef
     UserProfile:

@@ -182,7 +182,12 @@ func registryCmd(ctx context.Context) error {
 	sv := spiffe.New(pool, spiffe.Options{Audience: aud,
 		HTTP: egress.Client(os.Getenv("HAGANE_SPIFFE_ALLOW_PRIVATE") == "1", 15*time.Second)})
 	go refreshBundles(ctx, sv)
-	srv := server.NewServer(&store.Store{Pool: pool}, nil, server.Options{Issuer: is, SPIFFE: sv, Secrets: seal, BaseURL: base, Registry: o})
+	limiter, stopCache, err := rateLimits(ctx)
+	if err != nil {
+		return err
+	}
+	defer stopCache()
+	srv := server.NewServer(&store.Store{Pool: pool}, nil, server.Options{Issuer: is, SPIFFE: sv, Secrets: seal, BaseURL: base, Registry: o, Limiter: limiter})
 	mux := http.NewServeMux()
 	mux.Handle(server.RegistryTokenPath, srv.RegistryToken())
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
@@ -194,7 +199,7 @@ func registryCmd(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	return listen(ctx, addr, metrics.HTTP(proxies.Middleware(withRegistry(srv, mux))))
+	return listen(ctx, addr, metrics.HTTP(proxies.Middleware(srv.RateLimit(withRegistry(srv, mux)))))
 }
 
 // listen serves h on addr until ctx ends, and then lets requests finish.

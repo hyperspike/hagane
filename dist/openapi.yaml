@@ -9706,6 +9706,32 @@ paths:
           $ref: '#/components/responses/BadRequestResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /rate_limit:
+    get:
+      operationId: getRateLimit
+      summary: Get your rate limit
+      description: |
+        The caller's budget of requests (docs/design/token-policy.md), without
+        spending any of it: a token bucket that holds `limit` requests and
+        refills at `per_hour`. A write costs 5 and anything else 1. People,
+        bots and agents each have their own; the SPA's sessions and callers
+        without a credential (by their address) have theirs. Every response
+        carries the same figures as GitHub's `X-RateLimit-*` headers, and a
+        refusal is a 429 with `Retry-After`.
+      tags:
+        - users
+      x-permission: ratelimit.read
+      x-surface: both
+      x-agent: allow
+      responses:
+        '200':
+          description: The caller's budget.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RateLimit'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /search/issues:
     get:
       operationId: searchIssues
@@ -20308,6 +20334,48 @@ components:
           description: |
             What the caller may do across its enterprise, as the token's scopes
             allow (enterprise.orgs.create shows "New organization"); sorted.
+    RateLimit:
+      type: object
+      description: A caller's budget of requests.
+      required:
+        - limited
+        - class
+        - limit
+        - remaining
+        - used
+        - per_hour
+        - reset
+      properties:
+        limited:
+          type: boolean
+          description: False when this Hagane limits no one; the figures are then 0.
+        class:
+          type: string
+          enum:
+            - user
+            - session
+            - bot
+            - agent
+            - anonymous
+            - job
+            - none
+          description: Whose budget it is. `job` and `none` (a gitdb token) aren't limited.
+        limit:
+          type: integer
+          description: The most requests the bucket holds.
+        remaining:
+          type: integer
+          description: What is left in it.
+        used:
+          type: integer
+          description: limit less remaining.
+        per_hour:
+          type: integer
+          description: How fast it refills.
+        reset:
+          type: string
+          format: date-time
+          description: When it is full again.
     AvatarRef:
       type: object
       required:

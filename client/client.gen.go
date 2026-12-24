@@ -1602,6 +1602,39 @@ func (e PullReviewState) Valid() bool {
 	}
 }
 
+// Defines values for RateLimitClass.
+const (
+	RateLimitClassAgent     RateLimitClass = "agent"
+	RateLimitClassAnonymous RateLimitClass = "anonymous"
+	RateLimitClassBot       RateLimitClass = "bot"
+	RateLimitClassJob       RateLimitClass = "job"
+	RateLimitClassNone      RateLimitClass = "none"
+	RateLimitClassSession   RateLimitClass = "session"
+	RateLimitClassUser      RateLimitClass = "user"
+)
+
+// Valid indicates whether the value is a known member of the RateLimitClass enum.
+func (e RateLimitClass) Valid() bool {
+	switch e {
+	case RateLimitClassAgent:
+		return true
+	case RateLimitClassAnonymous:
+		return true
+	case RateLimitClassBot:
+		return true
+	case RateLimitClassJob:
+		return true
+	case RateLimitClassNone:
+		return true
+	case RateLimitClassSession:
+		return true
+	case RateLimitClassUser:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ReactionContent.
 const (
 	ReactionConfused ReactionContent = "confused"
@@ -8632,6 +8665,33 @@ type PutEnvironment struct {
 	Reviewers         *[]EnvironmentReviewer `json:"reviewers,omitempty"`
 }
 
+// RateLimit A caller's budget of requests.
+type RateLimit struct {
+	// Class Whose budget it is. `job` and `none` (a gitdb token) aren't limited.
+	Class RateLimitClass `json:"class"`
+
+	// Limit The most requests the bucket holds.
+	Limit int `json:"limit"`
+
+	// Limited False when this Hagane limits no one; the figures are then 0.
+	Limited bool `json:"limited"`
+
+	// PerHour How fast it refills.
+	PerHour int `json:"per_hour"`
+
+	// Remaining What is left in it.
+	Remaining int `json:"remaining"`
+
+	// Reset When it is full again.
+	Reset time.Time `json:"reset"`
+
+	// Used limit less remaining.
+	Used int `json:"used"`
+}
+
+// RateLimitClass Whose budget it is. `job` and `none` (a gitdb token) aren't limited.
+type RateLimitClass string
+
 // ReactionContent defines model for ReactionContent.
 type ReactionContent string
 
@@ -14912,6 +14972,19 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /orgs/{org}/transfers/{transfer_id}/reject (the `RejectRepositoryTransfer` operationId).
 	RejectRepositoryTransfer(ctx context.Context, org OrgParam, transferId TransferIDParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetRateLimit Get your rate limit
+	//
+	// The caller's budget of requests (docs/design/token-policy.md), without
+	// spending any of it: a token bucket that holds `limit` requests and
+	// refills at `per_hour`. A write costs 5 and anything else 1. People,
+	// bots and agents each have their own; the SPA's sessions and callers
+	// without a credential (by their address) have theirs. Every response
+	// carries the same figures as GitHub's `X-RateLimit-*` headers, and a
+	// refusal is a 429 with `Retry-After`.
+	//
+	// Corresponds with GET /rate_limit (the `GetRateLimit` operationId).
+	GetRateLimit(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// DeleteRepository Soft-delete a repository
 	//
@@ -22087,6 +22160,29 @@ func (c *Client) AcceptRepositoryTransfer(ctx context.Context, org OrgParam, tra
 // Corresponds with POST /orgs/{org}/transfers/{transfer_id}/reject (the `RejectRepositoryTransfer` operationId).
 func (c *Client) RejectRepositoryTransfer(ctx context.Context, org OrgParam, transferId TransferIDParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewRejectRepositoryTransferRequest(c.Server, org, transferId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetRateLimit Get your rate limit
+//
+// The caller's budget of requests (docs/design/token-policy.md), without
+// spending any of it: a token bucket that holds `limit` requests and
+// refills at `per_hour`. A write costs 5 and anything else 1. People,
+// bots and agents each have their own; the SPA's sessions and callers
+// without a credential (by their address) have theirs. Every response
+// carries the same figures as GitHub's `X-RateLimit-*` headers, and a
+// refusal is a 429 with `Retry-After`.
+//
+// Corresponds with GET /rate_limit (the `GetRateLimit` operationId).
+func (c *Client) GetRateLimit(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetRateLimitRequest(c.Server)
 	if err != nil {
 		return nil, err
 	}
@@ -37089,6 +37185,33 @@ func NewRejectRepositoryTransferRequest(server string, org OrgParam, transferId 
 	}
 
 	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetRateLimitRequest constructs an http.Request for the GetRateLimit method
+func NewGetRateLimitRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/rate_limit"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -57390,6 +57513,21 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /orgs/{org}/transfers/{transfer_id}/reject (the `RejectRepositoryTransfer` operationId).
 	RejectRepositoryTransferWithResponse(ctx context.Context, org OrgParam, transferId TransferIDParam, reqEditors ...RequestEditorFn) (*RejectRepositoryTransferResponse, error)
 
+	// GetRateLimitWithResponse Get your rate limit
+	//
+	// The caller's budget of requests (docs/design/token-policy.md), without
+	// spending any of it: a token bucket that holds `limit` requests and
+	// refills at `per_hour`. A write costs 5 and anything else 1. People,
+	// bots and agents each have their own; the SPA's sessions and callers
+	// without a credential (by their address) have theirs. Every response
+	// carries the same figures as GitHub's `X-RateLimit-*` headers, and a
+	// refusal is a 429 with `Retry-After`.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /rate_limit (the `GetRateLimit` operationId).
+	GetRateLimitWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetRateLimitResponse, error)
+
 	// DeleteRepositoryWithResponse Soft-delete a repository
 	//
 	// The repository becomes restorable until the tenant's retention policy
@@ -70515,6 +70653,54 @@ func (r RejectRepositoryTransferResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r RejectRepositoryTransferResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetRateLimitResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *RateLimit
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetRateLimitResponse) GetJSON200() *RateLimit {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetRateLimitResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetRateLimitResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetRateLimitResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetRateLimitResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetRateLimitResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -90554,6 +90740,27 @@ func (c *ClientWithResponses) RejectRepositoryTransferWithResponse(ctx context.C
 	return ParseRejectRepositoryTransferResponse(rsp)
 }
 
+// GetRateLimitWithResponse Get your rate limit
+//
+// The caller's budget of requests (docs/design/token-policy.md), without
+// spending any of it: a token bucket that holds `limit` requests and
+// refills at `per_hour`. A write costs 5 and anything else 1. People,
+// bots and agents each have their own; the SPA's sessions and callers
+// without a credential (by their address) have theirs. Every response
+// carries the same figures as GitHub's `X-RateLimit-*` headers, and a
+// refusal is a 429 with `Retry-After`.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /rate_limit (the `GetRateLimit` operationId).
+func (c *ClientWithResponses) GetRateLimitWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetRateLimitResponse, error) {
+	rsp, err := c.GetRateLimit(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetRateLimitResponse(rsp)
+}
+
 // DeleteRepositoryWithResponse Soft-delete a repository
 //
 // The repository becomes restorable until the tenant's retention policy
@@ -103410,6 +103617,39 @@ func ParseRejectRepositoryTransferResponse(rsp *http.Response) (*RejectRepositor
 			return nil, err
 		}
 		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetRateLimitResponse parses an HTTP response from a GetRateLimitWithResponse call
+func ParseGetRateLimitResponse(rsp *http.Response) (*GetRateLimitResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetRateLimitResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest RateLimit
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest ErrorResponse

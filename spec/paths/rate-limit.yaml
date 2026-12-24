@@ -1,0 +1,22 @@
+get:
+  operationId: getRateLimit
+  summary: Get your rate limit
+  description: |
+    The caller's budget of requests (docs/design/token-policy.md), without
+    spending any of it: a token bucket that holds `limit` requests and
+    refills at `per_hour`. A write costs 5 and anything else 1. People,
+    bots and agents each have their own; the SPA's sessions and callers
+    without a credential (by their address) have theirs. Every response
+    carries the same figures as GitHub's `X-RateLimit-*` headers, and a
+    refusal is a 429 with `Retry-After`.
+  tags: [users]
+  x-permission: ratelimit.read
+  x-surface: both
+  x-agent: allow
+  responses:
+    '200':
+      description: The caller's budget.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/RateLimit'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

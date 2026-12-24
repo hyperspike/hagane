@@ -337,6 +337,9 @@ permissions:
   search.read:
     resource: anyone
     description: Search issues, pull requests, repos, orgs and code. Results show only what you could read anyway.
+  ratelimit.read:
+    resource: anyone
+    description: See your own rate limit.
   auth.providers.list:
     resource: anyone
     description: See the sign-in providers.

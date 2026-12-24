@@ -27,6 +27,7 @@ import (
 	"github.com/hyperspike/hagane/internal/egress"
 	"github.com/hyperspike/hagane/internal/issuer"
 	"github.com/hyperspike/hagane/internal/mail"
+	"github.com/hyperspike/hagane/internal/ratelimit"
 	"github.com/hyperspike/hagane/internal/search"
 	"github.com/hyperspike/hagane/internal/secrets"
 	"github.com/hyperspike/hagane/internal/specmeta"
@@ -73,6 +74,9 @@ type Server struct {
 	issueSem IssueSemantic
 	imports  ImportOptions
 	registry *registry
+
+	// limiter is the rate limits (RateLimit); nil for none.
+	limiter *ratelimit.Limiter
 }
 
 // Options configure a Server.
@@ -126,6 +130,8 @@ type Options struct {
 	Import ImportOptions
 	// Registry is the OCI registry; without its Storage, there's none.
 	Registry RegistryOptions
+	// Limiter is the rate limits RateLimit applies; without one, none.
+	Limiter *ratelimit.Limiter
 }
 
 // NewServer returns a server on a store (connected as hagane_app) and gitdb.
@@ -146,6 +152,7 @@ func NewServer(st *store.Store, git Git, opts Options) *Server {
 		s.lfsMaxObject = DefaultLFSMaxObject
 	}
 	s.lfsDirect = opts.LFSDirect
+	s.limiter = opts.Limiter
 	if opts.Registry.Storage != nil {
 		s.registry = newRegistry(s, opts.Registry)
 	}
@@ -229,6 +236,10 @@ func validator(prefix string, bodyless bool) func(http.Handler) http.Handler {
 // is nil, as is any store error (logged as a 401 to the caller, not a 500,
 // so a probe learns nothing).
 func (s *Server) authenticate(ctx context.Context, secret string) (*Principal, *Credential, error) {
+	// RateLimit has looked this secret up already.
+	if a, ok := ctx.Value(authKey).(*authResult); ok && a.secret == secret {
+		return a.p, a.c, nil
+	}
 	row, err := s.store.Queries().Authenticate(ctx, db.AuthenticateParams{SecretHash: hashSecret(secret), At: s.now()})
 	if store.NotFound(err) && s.spiffe != nil && spiffe.LooksLikeJWT(secret) {
 		// A JWT-SVID: verified once, then a credential like any other

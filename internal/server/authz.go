@@ -54,6 +54,8 @@ const (
 	asServiceKey
 	viewerKey // the caller's effective permissions on the request's repo or org
 	mountKey  // the API's path prefix: /api/v1 or /api/ui
+	authKey   // the secret RateLimit looked up (authResult)
+	rateKey   // the request's take from its rate limit (rateInfo)
 )
 
 // mountFrom is the prefix the request came in under, for URLs a response

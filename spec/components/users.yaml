@@ -201,3 +201,31 @@ UserSessionList:
   required: [items]
   properties:
     items: {type: array, items: {$ref: '#/UserSession'}}
+RateLimit:
+  type: object
+  description: A caller's budget of requests.
+  required: [limited, class, limit, remaining, used, per_hour, reset]
+  properties:
+    limited:
+      type: boolean
+      description: False when this Hagane limits no one; the figures are then 0.
+    class:
+      type: string
+      enum: [user, session, bot, agent, anonymous, job, none]
+      description: Whose budget it is. `job` and `none` (a gitdb token) aren't limited.
+    limit:
+      type: integer
+      description: The most requests the bucket holds.
+    remaining:
+      type: integer
+      description: What is left in it.
+    used:
+      type: integer
+      description: limit less remaining.
+    per_hour:
+      type: integer
+      description: How fast it refills.
+    reset:
+      type: string
+      format: date-time
+      description: When it is full again.

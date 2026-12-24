@@ -75,6 +75,15 @@
 //	HAGANE_TRACE_WORKERS         1 traces each run of a background worker
 //	                             (webhooks, Actions, mail...) as its own
 //	                             trace; default off, since most runs are idle
+//	HAGANE_VALKEY_URL            Valkey, standalone or a cluster, for state every
+//	                             Hagane process shares: valkey://host:6379, or
+//	                             valkeys:// for TLS, with ?addr=host:port for
+//	                             more of a cluster's nodes; HAGANE_VALKEY_CA_FILE,
+//	                             _CERT_FILE, _KEY_FILE and _PASSWORD_FILE
+//	                             (internal/cache). Unset, there's none
+//	HAGANE_RATE_LIMITS           off for no per-principal rate limits; on by
+//	                             default, shared in Valkey or, without it, per
+//	                             process (internal/ratelimit)
 //	HAGANE_METRICS_LISTEN        the operations listener, such as :9090:
 //	                             Prometheus /metrics, /healthz and /readyz,
 //	                             never behind the ingress; unset, none
@@ -235,6 +244,7 @@ import (
 
 	"github.com/hyperspike/hagane/internal/actions"
 	"github.com/hyperspike/hagane/internal/blobstore"
+	"github.com/hyperspike/hagane/internal/cache"
 	"github.com/hyperspike/hagane/internal/codeboard/codegraph"
 	"github.com/hyperspike/hagane/internal/codeboard/embeddings"
 	"github.com/hyperspike/hagane/internal/codeboard/findings"
@@ -245,6 +255,7 @@ import (
 	"github.com/hyperspike/hagane/internal/codeboard/telemetry"
 	"github.com/hyperspike/hagane/internal/graphsvc"
 	"github.com/hyperspike/hagane/internal/metrics"
+	"github.com/hyperspike/hagane/internal/ratelimit"
 	"github.com/hyperspike/hagane/internal/tracing"
 
 	"github.com/go-jose/go-jose/v4"
@@ -916,8 +927,14 @@ func serve(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
+	limiter, stopCache, err := rateLimits(ctx)
+	if err != nil {
+		return err
+	}
+	defer stopCache()
 	srv := server.NewServer(&store.Store{Pool: pool}, git, server.Options{Import: imports, Issuer: is, SPIFFE: sv, Secrets: seal, GitURL: gitURL, GitSSHURL: sshURL, BaseURL: base,
-		Blobs: blobs, AttachmentQuota: attachmentQuota, ReleaseQuota: releaseQuota, LFSQuota: lfsQuota, LFSMaxObject: lfsMaxObject, LFSDirect: lfsDirect, Mail: mailer, Graph: graph, IssueSemantic: issueSem, IssueIndex: issueIndex, Registry: registry})
+		Blobs: blobs, AttachmentQuota: attachmentQuota, ReleaseQuota: releaseQuota, LFSQuota: lfsQuota, LFSMaxObject: lfsMaxObject, LFSDirect: lfsDirect, Mail: mailer, Graph: graph, IssueSemantic: issueSem, IssueIndex: issueIndex, Registry: registry,
+		Limiter: limiter})
 	if lfsDirect {
 		go srv.CheckLFSUploads(ctx, time.Minute)
 	}
@@ -1036,7 +1053,7 @@ func serve(ctx context.Context, args []string) error {
 		return err
 	}
 	root := giteacompat.OnHost(os.Getenv("HAGANE_GITEA_HOST"), func(r *http.Request) bool { return server.IsGitPath(r) || server.IsLFSPath(r) }, mux)
-	hs := &http.Server{Addr: addr, Handler: metrics.HTTP(proxies.Middleware(withRegistry(srv, root))), ReadHeaderTimeout: 5 * time.Second}
+	hs := &http.Server{Addr: addr, Handler: metrics.HTTP(proxies.Middleware(srv.RateLimit(withRegistry(srv, root)))), ReadHeaderTimeout: 5 * time.Second}
 	go func() {
 		<-ctx.Done()
 		sctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -1350,6 +1367,31 @@ func graphQueue(m *telemetry.Metrics, pool *pgxpool.Pool) {
 		}
 		return out, err
 	})
+}
+
+// rateLimits is the per-principal rate limits, their buckets shared in
+// Valkey when HAGANE_VALKEY_URL names one, and kept in this process
+// otherwise; HAGANE_RATE_LIMITS=off is none. The function closes the
+// connection.
+func rateLimits(ctx context.Context) (*ratelimit.Limiter, func(), error) {
+	switch v := os.Getenv("HAGANE_RATE_LIMITS"); v {
+	case "", "on":
+	case "off":
+		slog.Warn("rate limits: off (HAGANE_RATE_LIMITS)")
+		return nil, func() {}, nil
+	default:
+		return nil, nil, fmt.Errorf("HAGANE_RATE_LIMITS is on or off, not %q", v)
+	}
+	c, err := cache.Open(ctx, cache.ConfigFromEnv())
+	if err != nil {
+		return nil, nil, fmt.Errorf("HAGANE_VALKEY_URL: %w", err)
+	}
+	if c == nil {
+		slog.Info("rate limits: buckets in this process (HAGANE_VALKEY_URL is unset)")
+		return ratelimit.New(nil), func() {}, nil
+	}
+	slog.Info("rate limits: buckets in valkey")
+	return ratelimit.New(c), c.Close, nil
 }
 
 // serveMetrics serves /metrics, /healthz and /readyz on

@@ -87,3 +87,20 @@ groups:
         annotations:
           summary: "{{ $value | humanizePercentage }} of Hagane's calls to gitdb fail"
           description: "gitdb's router is down or overloaded: check its own metrics and readiness."
+
+  - name: hagane.limits
+    rules:
+      - alert: HaganeRateLimiting
+        expr: sum by (class) (rate(hagane_rate_limited_total[5m])) > 1
+        for: 15m
+        labels: {severity: info}
+        annotations:
+          summary: "Hagane refuses {{ $value | humanize }} {{ $labels.class }} requests a second for their rate limit"
+          description: "A client is looping, or a class's budget is too small for real use. GET /rate_limit as the caller shows its budget."
+      - alert: HaganeValkeyFailing
+        expr: sum(rate(hagane_cache_errors_total[5m])) > 0
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: "Hagane's calls to Valkey fail"
+          description: "Rate limits fall back to each process's own buckets, so a principal gets its budget once per replica. Check Valkey and HAGANE_VALKEY_URL."

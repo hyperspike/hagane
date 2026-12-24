@@ -91,13 +91,13 @@ Buckets live in **Valkey** (`HAGANE_VALKEY_URL`), shared by every Hagane process
 
 - **Standalone or cluster:** the client finds out which it's talking to. Several seed addresses can be given for a cluster.
 - **TLS:** `valkeys://` turns it on; `HAGANE_VALKEY_CA_FILE` trusts a private CA, and `HAGANE_VALKEY_CERT_FILE` and `_KEY_FILE` present a client certificate. The password comes from the URL or `HAGANE_VALKEY_PASSWORD_FILE`, re-read when it changes.
-- **One round trip a request:** a Lua script takes from the bucket and refills it in one step. Each bucket is one key (`hagane:rl:{class}:{id}`) that expires once it would be full again, so idle principals cost nothing.
+- **One round trip a request:** a Lua script takes from the bucket and refills it in one step. Each bucket is one key (`hagane:rl:<class>:<id>`, no hash tag, so a cluster spreads them) that expires once it would be full again, so idle principals cost nothing.
 - **Without Valkey** (unset, as in development), each process keeps its own buckets in memory.
 - **When Valkey fails**, a request is counted in its process's own buckets instead, so limits still hold per process and nothing stops. `hagane_cache_errors_total` counts the failures, and an alert fires when they persist.
 
 ### What a client sees
 
-Every API response carries GitHub's headers, which Renovate, Terraform providers and `gh`-style clients already read: `X-RateLimit-Limit`, `-Remaining`, `-Used`, `-Reset` and `-Resource` (`core`, `git`). A refusal is a 429 problem, `rate_limited`, with `Retry-After`. `GET /rate_limit` reports the caller's budget without spending it, as GitHub's does.
+Every API response carries GitHub's headers, which Renovate, Terraform providers and `gh`-style clients already read: `X-RateLimit-Limit` (the bucket's size), `-Remaining`, `-Used` and `-Reset` (when it's full again). There's one budget across the API and git, so no `-Resource`. A refusal is a 429 problem, `rate_limited`, with `Retry-After`. `GET /rate_limit` reports the caller's budget without spending it, as GitHub's does.
 
 ### Who was limited
 
@@ -107,8 +107,8 @@ Every API response carries GitHub's headers, which Renovate, Terraform providers
 
 ## Order of work
 
-1. `internal/cache` (Valkey: standalone, cluster, TLS), then the limiter on it, its headers, the metrics and `GET /rate_limit`, with defaults and no settings (no migration).
-2. Enterprise budgets and exemptions (migration).
+1. `internal/cache` (Valkey: standalone, cluster, TLS), then the limiter on it, its headers, the metrics and `GET /rate_limit`, with defaults and no settings (no migration). Built.
+2. Enterprise budgets and exemptions, and the `rate_limit.exceeded` audit record (migration).
 3. Token policy: lifetime and scopes, enforced at use and at creation (migration).
 4. Approvals and their notifications.
 

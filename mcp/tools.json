@@ -6492,6 +6492,28 @@
     }
   },
   {
+    "name": "get_rate_limit",
+    "title": "Get your rate limit",
+    "description": "Get your rate limit. The caller's budget of requests (docs/design/token-policy.md), without\nspending any of it: a token bucket that holds `limit` requests and\nrefills at `per_hour`. A write costs 5 and anything else 1. People,\nbots and agents each have their own; the SPA's sessions and callers\nwithout a credential (by their address) have theirs. Every response\ncarries the same figures as GitHub's `X-RateLimit-*` headers, and a\nrefusal is a 429 with `Retry-After`.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {},
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {},
+      "id": "getRateLimit",
+      "method": "GET",
+      "path": "/rate_limit"
+    }
+  },
+  {
     "name": "get_raw_blob",
     "title": "Get a file's bytes",
     "description": "Get a file's bytes. Streams the file (gitdb `BlobService.GetBlob`), for downloads and files\nover getBlob's cap. Served with `Content-Disposition: attachment` and a\nsandboxing CSP until the user-content domain exists (README §4.7).",
