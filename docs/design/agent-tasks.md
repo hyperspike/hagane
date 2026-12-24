@@ -205,7 +205,7 @@ Eleven operations. The agent's own calls (`claim`, `usage`, `complete`) are `x-a
 ## T2 as built (00155)
 
 - Making a task emits `agent_task.queued`. The trigger worker runs the default branch's first workflow, by path, with `on: agent_task` whose `agents:` (if any) names the task's agent. The run is the agent's, with trust `agent`, on agent runners, under the repo's `workflow_policy` for agent runs. The task becomes `running`, runner `actions`.
-- `github.event.agent_task` carries its number, agent, requester, prompt, issue, base and branch.
+- `github.event.agent_task` carries its number, agent, requester, prompt, issue, base and branch. For a confidential issue it carries `confidential: true` and no issue number, since the run's payload and logs are for the repo's readers; the agent reads the task and the issue through the API with its token.
 - The first of the run's jobs that a runner takes gets `HAGANE_AGENT_TOKEN`: the task's token (run `task:<id>`, narrowed to the repo, the agent's own permissions as capped by its human, for 6 hours, the longest a job runs). Only one job gets it, so a workflow for agent tasks should run the agent in one job.
 - The run's end ends the task, if the agent hasn't: `succeeded` when the run did, otherwise `failed` with `run <status>`. The token is revoked either way.
 - A task no workflow takes stays `queued`, for its agent to claim. `require_actions` isn't built: with no workflow, a task waits for a claim and times out in a day.

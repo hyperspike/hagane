@@ -30,20 +30,21 @@ func (q *Queries) AgentGitdb(ctx context.Context, arg AgentGitdbParams) error {
 const agentTaskForRun = `-- name: AgentTaskForRun :many
 SELECT repo_id::uuid AS repo_id, number::bigint AS number, agent_id::uuid AS agent_id, agent_login::text AS agent_login,
   coalesce(issue_number, 0)::bigint AS issue_number, prompt::text AS prompt, base::text AS base, branch::text AS branch,
-  requested_by::text AS requested_by
+  requested_by::text AS requested_by, confidential::boolean AS confidential
 FROM hagane_agent_task_for_run($1::uuid)
 `
 
 type AgentTaskForRunRow struct {
-	RepoID      uuid.UUID
-	Number      int64
-	AgentID     uuid.UUID
-	AgentLogin  string
-	IssueNumber int64
-	Prompt      string
-	Base        string
-	Branch      string
-	RequestedBy string
+	RepoID       uuid.UUID
+	Number       int64
+	AgentID      uuid.UUID
+	AgentLogin   string
+	IssueNumber  int64
+	Prompt       string
+	Base         string
+	Branch       string
+	RequestedBy  string
+	Confidential bool
 }
 
 func (q *Queries) AgentTaskForRun(ctx context.Context, task uuid.UUID) ([]AgentTaskForRunRow, error) {
@@ -65,6 +66,7 @@ func (q *Queries) AgentTaskForRun(ctx context.Context, task uuid.UUID) ([]AgentT
 			&i.Base,
 			&i.Branch,
 			&i.RequestedBy,
+			&i.Confidential,
 		); err != nil {
 			return nil, err
 		}

@@ -45,7 +45,7 @@ SELECT hagane_gitdb_is_agent_task_branch(sqlc.arg(repo)::bigint, sqlc.arg(ref)::
 -- name: AgentTaskForRun :many
 SELECT repo_id::uuid AS repo_id, number::bigint AS number, agent_id::uuid AS agent_id, agent_login::text AS agent_login,
   coalesce(issue_number, 0)::bigint AS issue_number, prompt::text AS prompt, base::text AS base, branch::text AS branch,
-  requested_by::text AS requested_by
+  requested_by::text AS requested_by, confidential::boolean AS confidential
 FROM hagane_agent_task_for_run(sqlc.arg(task)::uuid);
 
 -- name: AgentTaskRunStarted :one

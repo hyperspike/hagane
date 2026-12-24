@@ -370,6 +370,7 @@ var checkedFunctions = map[string]string{
 	"hagane_sees_issue":              "checks",
 	"hagane_create_agent_task":       "checks",
 	"hagane_agent_tasks":             "checks",
+	"hagane_agent_task_for_run":      "a worker's: a confidential issue's number isn't given to the run",
 	"hagane_hide_issue_events":       "checks",
 	"hagane_reads_issue":             "checks",
 	"hagane_may_link":                "sees both through hagane_reads_issue, and asks for triage",

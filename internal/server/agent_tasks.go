@@ -259,6 +259,11 @@ func (s *Server) triggerAgentTask(ctx context.Context, svc *actions.Service, ev 
 	if r.IssueNumber != 0 {
 		task["issue"] = r.IssueNumber
 	}
+	if r.Confidential {
+		// Its issue is confidential: the agent reads the task (and the
+		// issue) through the API with HAGANE_AGENT_TOKEN.
+		task["confidential"] = true
+	}
 	var started int64
 	ev.ActorID, ev.ActorKind = r.AgentID, "agent"
 	t := trigger{event: "agent_task", ref: "refs/heads/" + ev.DefaultBranch, sha: tip, nonce: p.Task.String(),

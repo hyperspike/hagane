@@ -19,14 +19,18 @@ ALTER TABLE agent_tasks ADD COLUMN run_id bigint REFERENCES workflow_runs ON DEL
 CREATE UNIQUE INDEX agent_tasks_run ON agent_tasks (run_id) WHERE run_id IS NOT NULL;
 
 -- +goose StatementBegin
--- What the trigger worker needs of a queued task: none when it isn't.
+-- What the trigger worker needs of a queued task: none when it isn't. A
+-- confidential issue's number isn't given (00104): the run's payload and
+-- logs are for the repo's readers, and the agent reads the issue through
+-- the API with its token, as its human may.
 CREATE FUNCTION hagane_agent_task_for_run(task uuid)
 RETURNS TABLE (repo_id uuid, number bigint, agent_id uuid, agent_login text, issue_number bigint, prompt text,
-               base text, branch text, requested_by text)
+               base text, branch text, requested_by text, confidential boolean)
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
 BEGIN
   PERFORM hagane_worker_only();
-  RETURN QUERY SELECT t.repo_id, t.number, t.agent_id, a.login, i.number, t.prompt, t.base, t.branch, coalesce(q.login, '')
+  RETURN QUERY SELECT t.repo_id, t.number, t.agent_id, a.login, CASE WHEN i.confidential THEN NULL ELSE i.number END, t.prompt,
+    t.base, t.branch, coalesce(q.login, ''), coalesce(i.confidential, false)
   FROM agent_tasks t JOIN principals a ON a.id = t.agent_id
     LEFT JOIN issues i ON i.id = t.issue_id LEFT JOIN principals q ON q.id = t.requested_by
   WHERE t.id = task AND t.state = 'queued' AND a.deleted_at IS NULL;
