@@ -918,6 +918,25 @@ func (q *Queries) ImportNodes(ctx context.Context, arg ImportNodesParams) ([]Imp
 	return items, nil
 }
 
+const importNumber = `-- name: ImportNumber :one
+
+SELECT hagane_import_number($1::uuid, $2::uuid, $3::jsonb)::boolean AS held
+`
+
+type ImportNumberParams struct {
+	ID    uuid.UUID
+	Lease uuid.UUID
+	Rows  []byte
+}
+
+// GitLab's old numbers, and the ones here (00128).
+func (q *Queries) ImportNumber(ctx context.Context, arg ImportNumberParams) (bool, error) {
+	row := q.db.QueryRow(ctx, importNumber, arg.ID, arg.Lease, arg.Rows)
+	var held bool
+	err := row.Scan(&held)
+	return held, err
+}
+
 const importNumbers = `-- name: ImportNumbers :one
 SELECT hagane_import_numbers($1::uuid, $2::uuid, $3::bigint[])::bigint[] AS here
 `
@@ -1408,6 +1427,71 @@ func (q *Queries) ImportUnseen(ctx context.Context, arg ImportUnseenParams) ([]I
 	for rows.Next() {
 		var i ImportUnseenRow
 		if err := rows.Scan(&i.SourceID, &i.Number); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const importedFrom = `-- name: ImportedFrom :many
+SELECT f.host::text AS host, f.source::text AS source, f.finished_at::timestamptz AS finished_at FROM hagane_imported_from($1::uuid) f
+`
+
+type ImportedFromRow struct {
+	Host       string
+	Source     string
+	FinishedAt time.Time
+}
+
+func (q *Queries) ImportedFrom(ctx context.Context, repoID uuid.UUID) ([]ImportedFromRow, error) {
+	rows, err := q.db.Query(ctx, importedFrom, repoID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ImportedFromRow{}
+	for rows.Next() {
+		var i ImportedFromRow
+		if err := rows.Scan(&i.Host, &i.Source, &i.FinishedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const importedNumbers = `-- name: ImportedNumbers :many
+SELECT n.iid::bigint AS iid, n.number::bigint AS number FROM hagane_imported_numbers($1::uuid, $2::boolean, $3::bigint[]) n
+`
+
+type ImportedNumbersParams struct {
+	RepoID uuid.UUID
+	Merge  bool
+	Iids   []int64
+}
+
+type ImportedNumbersRow struct {
+	Iid    int64
+	Number int64
+}
+
+func (q *Queries) ImportedNumbers(ctx context.Context, arg ImportedNumbersParams) ([]ImportedNumbersRow, error) {
+	rows, err := q.db.Query(ctx, importedNumbers, arg.RepoID, arg.Merge, arg.Iids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ImportedNumbersRow{}
+	for rows.Next() {
+		var i ImportedNumbersRow
+		if err := rows.Scan(&i.Iid, &i.Number); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

@@ -542,6 +542,13 @@ type ImportItem struct {
 	Lines        int32
 }
 
+type ImportNumber struct {
+	ImportRepoID uuid.UUID
+	Merge        bool
+	Iid          int64
+	Number       int64
+}
+
 type ImportRepo struct {
 	ID            uuid.UUID
 	ImportID      uuid.UUID
@@ -570,6 +577,7 @@ type ImportRepo struct {
 	Run           int32
 	Cursor        string
 	LastNumber    int64
+	FinishedAt    *time.Time
 }
 
 type ImportReviewer struct {

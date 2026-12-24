@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"net/url"
 	"strconv"
@@ -11,6 +12,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/hyperspike/hagane/internal/api"
+	"github.com/hyperspike/hagane/internal/importer/gitlab"
 	"github.com/hyperspike/hagane/internal/markup"
 	mdrefs "github.com/hyperspike/hagane/internal/refs"
 	"github.com/hyperspike/hagane/internal/store/db"
@@ -98,7 +100,11 @@ func (s *Server) commitsClose(ctx context.Context, r *repoRow, base, head string
 	if err != nil {
 		return nil, err
 	}
-	out := []int64{}
+	old, more, err := s.oldCommitsClose(ctx, r, cs, more)
+	if err != nil {
+		return nil, err
+	}
+	out := append([]int64{}, old...)
 	for _, m := range append(messages, more...) {
 		for _, f := range mdrefs.Text(m, s.baseURL).Refs {
 			if f.Closes && (f.Owner == "" || (strings.EqualFold(f.Owner, r.Owner) && strings.EqualFold(f.Repo, r.Name))) {
@@ -107,6 +113,45 @@ func (s *Server) commitsClose(ctx context.Context, r *repoRow, base, head string
 		}
 	}
 	return out, nil
+}
+
+// oldCommitsClose is commitsClose for the commits of a repo from GitLab
+// that were written before it came: they name issues by the numbers those
+// had there (docs/design/importers.md §4), so another's would be closed.
+// It gives the messages that are left. A commit goes by its author's date,
+// which a rebase keeps; to fake it gains nothing, as an issue is closed
+// only for those who may close it.
+func (s *Server) oldCommitsClose(ctx context.Context, r *repoRow, cs []api.GitCommit, messages []string) (numbers []int64, rest []string, err error) {
+	id, err := uuid.Parse(r.ID)
+	if err != nil {
+		return nil, nil, err
+	}
+	qs := s.store.Queries()
+	from, err := qs.ImportedFrom(ctx, id)
+	if err != nil || len(from) == 0 {
+		return nil, messages, err
+	}
+	if len(messages) != len(cs) { // whose is whose?
+		return nil, nil, errors.New("git gave other commits than were asked for")
+	}
+	at := gitlab.Place{Web: from[0].Host, Project: from[0].Source}
+	iids := []int64{}
+	for i, m := range messages {
+		if !cs[i].Author.Date.Before(from[0].FinishedAt) {
+			rest = append(rest, m)
+			continue
+		}
+		for _, n := range gitlab.MessageNames(m, at) {
+			if n.Closes && strings.EqualFold(n.Project, at.Project) {
+				iids = append(iids, n.IID)
+			}
+		}
+	}
+	rows, err := qs.ImportedNumbers(ctx, db.ImportedNumbersParams{RepoID: id, Iids: iids})
+	for _, n := range rows {
+		numbers = append(numbers, n.Number)
+	}
+	return numbers, rest, err
 }
 
 // closeMerged closes, as the caller, the issues that pull request i, just

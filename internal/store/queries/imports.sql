@@ -220,3 +220,14 @@ SELECT hagane_import_events(sqlc.arg(id)::uuid, sqlc.arg(lease)::uuid, sqlc.arg(
 
 -- name: ImportOpenPulls :one
 SELECT hagane_import_open_pulls(sqlc.arg(id)::uuid, sqlc.arg(lease)::uuid)::bigint[] AS numbers;
+
+-- GitLab's old numbers, and the ones here (00128).
+
+-- name: ImportNumber :one
+SELECT hagane_import_number(sqlc.arg(id)::uuid, sqlc.arg(lease)::uuid, sqlc.arg(rows)::jsonb)::boolean AS held;
+
+-- name: ImportedFrom :many
+SELECT f.host::text AS host, f.source::text AS source, f.finished_at::timestamptz AS finished_at FROM hagane_imported_from(sqlc.arg(repo_id)::uuid) f;
+
+-- name: ImportedNumbers :many
+SELECT n.iid::bigint AS iid, n.number::bigint AS number FROM hagane_imported_numbers(sqlc.arg(repo_id)::uuid, sqlc.arg(merge)::boolean, sqlc.arg(iids)::bigint[]) n;

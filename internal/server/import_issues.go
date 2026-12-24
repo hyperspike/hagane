@@ -58,6 +58,7 @@ type (
 		Node        string       `json:"node"`
 		Number      int64        `json:"number"`
 		Pull        bool         `json:"pull"`
+		Secret      bool         `json:"confidential"`
 		Title       string       `json:"title"`
 		Body        string       `json:"body"`
 		State       string       `json:"state"`
@@ -271,7 +272,7 @@ func or(t *time.Time, other time.Time) *time.Time {
 func (m *issueJob) writeIssues(ctx context.Context, is []importer.Issue, cursor string) error {
 	rows := []importIssue{}
 	for _, i := range is {
-		r := importIssue{ID: i.ID, Node: i.Node, Number: i.Number, Pull: i.Pull, Title: line(i.Title, 256, "Untitled"), Body: m.text(i.Body, i.Number),
+		r := importIssue{ID: i.ID, Node: i.Node, Number: i.Number, Pull: i.Pull, Secret: i.Confidential, Title: line(i.Title, 256, "Untitled"), Body: m.text(i.Body, i.Number),
 			State: "open", StateReason: oneOf(i.Reason, importReasons), Author: importWhoOf(i.Author), Labels: append([]string{}, i.Labels...), Assignees: []*importWho{},
 			Locked: i.Locked, CreatedAt: i.Created, UpdatedAt: i.Updated, Comments: i.Comments, Reactions: i.Reactions}
 		if i.Closed {
