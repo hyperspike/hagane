@@ -327,6 +327,7 @@ type Enterprise struct {
 	ActionsBot           *uuid.UUID
 	IpAllowlist          bool
 	RateLimits           []byte
+	SignalsRetentionDays int32
 }
 
 type EnterpriseMember struct {

@@ -2,18 +2,16 @@ package signals_test
 
 import (
 	"context"
-	"fmt"
 	"net/url"
 	"os"
-	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/hyperspike/hagane/internal/signals"
+	"github.com/hyperspike/hagane/internal/signals/signalstest"
 	"github.com/hyperspike/hagane/internal/store/pgtest"
 )
 
@@ -24,55 +22,24 @@ func TestMain(m *testing.M) {
 }
 
 var ctx = context.Background()
-var seq atomic.Int64
-
-// fresh makes an empty database on the test server, migrates it as the
-// superuser (the migrator), and returns a pool as hagane_app and a
-// superuser pool.
+// fresh is a migrated signals database, migrated a second time to show a
+// second migrator finds nothing to do.
 func fresh(t *testing.T) (*signals.Store, *pgxpool.Pool) {
 	t.Helper()
-	srv := pgtest.Shared(t)
-	super, err := url.Parse(srv.SuperDSN())
+	st, super := signalstest.New(t)
+	var dsn string
+	if err := super.QueryRow(ctx, `SELECT current_database()`).Scan(&dsn); err != nil {
+		t.Fatal(err)
+	}
+	u, err := url.Parse(pgtest.Shared(t).SuperDSN())
 	if err != nil {
 		t.Fatal(err)
 	}
-	admin, err := pgx.Connect(ctx, super.String())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = admin.Close(ctx) }()
-	name := fmt.Sprintf("sig%d_%d", os.Getpid(), seq.Add(1))
-	if _, err := admin.Exec(ctx, "CREATE DATABASE "+name); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		c, err := pgx.Connect(ctx, super.String())
-		if err == nil {
-			_, _ = c.Exec(ctx, "DROP DATABASE IF EXISTS "+name+" WITH (FORCE)")
-			_ = c.Close(ctx)
-		}
-	})
-	u := *super
-	u.Path = "/" + name
+	u.Path = "/" + dsn
 	if _, err := signals.Migrate(ctx, u.String()); err != nil {
 		t.Fatal(err)
 	}
-	// Twice: a second migrator finds nothing to do.
-	if _, err := signals.Migrate(ctx, u.String()); err != nil {
-		t.Fatal(err)
-	}
-	sp, err := pgxpool.New(ctx, u.String())
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(sp.Close)
-	u.User = url.UserPassword("hagane_app", pgtest.Password)
-	app, err := pgxpool.New(ctx, u.String())
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(app.Close)
-	return &signals.Store{Pool: app}, sp
+	return st, super
 }
 
 func ptr(u uuid.UUID) *uuid.UUID { return &u }
@@ -146,13 +113,22 @@ func TestDigestAndVerify(t *testing.T) {
 	for i := range 5 {
 		batch = append(batch, signals.Signal{At: hour.Add(time.Duration(i) * time.Minute), EnterpriseID: e1, Class: signals.GitAccess})
 	}
-	batch = append(batch, signals.Signal{At: hour.Add(time.Minute), EnterpriseID: e1, Class: signals.LFSDownload},
-		signals.Signal{At: hour.Add(2 * time.Minute), EnterpriseID: e2, Class: signals.RegistryPull},
-		signals.Signal{At: hour.Add(time.Hour), EnterpriseID: e1, Class: signals.GitAccess}) // the next hour
+	// One that happened long ago, recorded now: digests go by when a row
+	// was recorded.
+	batch = append(batch, signals.Signal{At: hour.AddDate(0, 0, -3), EnterpriseID: e1, Class: signals.LFSDownload},
+		signals.Signal{At: hour.Add(2 * time.Minute), EnterpriseID: e2, Class: signals.RegistryPull})
+	if err := st.Maintain(ctx, hour.AddDate(0, 0, -3), nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	from := time.Now().Add(-time.Minute)
 	if err := st.Insert(ctx, batch); err != nil {
 		t.Fatal(err)
 	}
-	ds, err := st.Digests(ctx, hour, hour.Add(time.Hour))
+	to := time.Now().Add(time.Minute)
+	if none, err := st.Digests(ctx, to, to.Add(time.Hour)); err != nil || len(none) != 0 {
+		t.Fatalf("a later window: %v %+v", err, none)
+	}
+	ds, err := st.Digests(ctx, from, to)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -168,7 +144,7 @@ func TestDigestAndVerify(t *testing.T) {
 	if d1.Rows != 6 || d1.Classes[signals.GitAccess] != 5 || d1.Classes[signals.LFSDownload] != 1 || len(d1.SHA256) != 64 {
 		t.Fatalf("enterprise 1's digest: %+v", d1)
 	}
-	v, err := st.Verify(ctx, e1, hour, hour.Add(time.Hour))
+	v, err := st.Verify(ctx, e1, from, to)
 	if err != nil || v.SHA256 != d1.SHA256 || v.Rows != 6 {
 		t.Fatalf("verify: %v %+v, want %s", err, v, d1.SHA256)
 	}
@@ -177,7 +153,7 @@ func TestDigestAndVerify(t *testing.T) {
 		WHERE id = (SELECT min(id) FROM signals WHERE enterprise_id = $1)`, e1); err != nil {
 		t.Fatal(err)
 	}
-	v, err = st.Verify(ctx, e1, hour, hour.Add(time.Hour))
+	v, err = st.Verify(ctx, e1, from, to)
 	if err != nil || v.SHA256 == d1.SHA256 {
 		t.Fatalf("tampering went unseen: %v %+v", err, v)
 	}

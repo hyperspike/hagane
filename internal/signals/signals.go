@@ -70,6 +70,8 @@ type Signal struct {
 	RequestID     string         `json:"request_id,omitempty"`
 	Outcome       string         `json:"outcome,omitempty"`
 	Detail        map[string]any `json:"detail,omitempty"`
+	// RecordedAt is when the row was written (set by the database).
+	RecordedAt time.Time `json:"-"`
 }
 
 //go:embed migrations/*.sql
@@ -193,7 +195,7 @@ func (s *Store) List(ctx context.Context, q Query) ([]Signal, error) {
 			where = append(where, fmt.Sprintf("(at, id) < ($%d, $%d)", len(args)-1, len(args)))
 		}
 		args = append(args, q.Limit)
-		sql := `SELECT id, ` + strings.Join(columns, ", ") + ` FROM signals WHERE enterprise_id = $1`
+		sql := `SELECT id, ` + strings.Join(columns, ", ") + `, recorded_at FROM signals WHERE enterprise_id = $1`
 		for _, w := range where {
 			sql += " AND " + w
 		}
@@ -213,15 +215,16 @@ func scanSignal(row pgx.CollectableRow) (Signal, error) {
 	var d []byte
 	err := row.Scan(&g.ID, &g.At, &g.EnterpriseID, &g.OrgID, &g.RepoID, &g.Class, &g.PrincipalID, &g.PrincipalKind,
 		&g.OnBehalfOf, &g.CredentialID, &g.Run, &g.SourceIP, &g.ASN, &g.Country, &g.City, &g.UserAgent, &g.RequestID,
-		&g.Outcome, &d)
+		&g.Outcome, &d, &g.RecordedAt)
 	if err == nil && len(d) > 0 {
 		err = json.Unmarshal(d, &g.Detail)
 	}
-	g.At = g.At.UTC()
+	g.At, g.RecordedAt = g.At.UTC(), g.RecordedAt.UTC()
 	return g, err
 }
 
-// Digest is an hour of one enterprise's signals, for the audit chain (§2.5).
+// Digest is an hour of one enterprise's signals, for the audit chain (§2.5):
+// the rows recorded in the hour, whenever they happened.
 type Digest struct {
 	EnterpriseID uuid.UUID      `json:"-"`
 	From, To     time.Time      `json:"-"`
@@ -230,8 +233,8 @@ type Digest struct {
 	SHA256       string         `json:"sha256"`
 }
 
-// Digests computes the digest of [from, to) for every enterprise with
-// signals in it: the row count per class, and a SHA-256 over the rows in id
+// Digests computes the digest of the rows recorded in [from, to), for
+// every enterprise with any: the row count per class, and a SHA-256 over the rows in id
 // order (each row's canonical encoding, as rowHash gives it). Verify
 // recomputes one.
 func (s *Store) Digests(ctx context.Context, from, to time.Time) ([]Digest, error) {
@@ -244,7 +247,7 @@ func (s *Store) Digests(ctx context.Context, from, to time.Time) ([]Digest, erro
 			return err
 		}
 		rows, err := tx.Query(ctx, `SELECT id, `+strings.Join(columns, ", ")+
-			` FROM signals WHERE at >= $1 AND at < $2 ORDER BY enterprise_id, id`, from, to)
+			`, recorded_at FROM signals WHERE recorded_at >= $1 AND recorded_at < $2 ORDER BY enterprise_id, id`, from, to)
 		if err != nil {
 			return err
 		}
@@ -280,7 +283,8 @@ func (s *Store) Digests(ctx context.Context, from, to time.Time) ([]Digest, erro
 	return out, err
 }
 
-// Verify recomputes one enterprise's digest of [from, to).
+// Verify recomputes one enterprise's digest of the rows recorded in
+// [from, to).
 func (s *Store) Verify(ctx context.Context, eid uuid.UUID, from, to time.Time) (Digest, error) {
 	d := Digest{EnterpriseID: eid, From: from, To: to, Classes: map[string]int{}}
 	if s == nil {
@@ -292,7 +296,7 @@ func (s *Store) Verify(ctx context.Context, eid uuid.UUID, from, to time.Time) (
 			return err
 		}
 		rows, err := tx.Query(ctx, `SELECT id, `+strings.Join(columns, ", ")+
-			` FROM signals WHERE enterprise_id = $1 AND at >= $2 AND at < $3 ORDER BY id`, eid, from, to)
+			`, recorded_at FROM signals WHERE enterprise_id = $1 AND recorded_at >= $2 AND recorded_at < $3 ORDER BY id`, eid, from, to)
 		if err != nil {
 			return err
 		}
@@ -350,6 +354,7 @@ func rowHash(g Signal) [32]byte {
 	d, _ := json.Marshal(g.Detail) // map keys marshal sorted
 	field(fmt.Sprint(g.ID))
 	field(g.At.UTC().Format(time.RFC3339Nano))
+	field(g.RecordedAt.UTC().Format(time.RFC3339Nano))
 	field(g.EnterpriseID.String())
 	for _, u := range []*uuid.UUID{g.OrgID, g.RepoID, g.PrincipalID, g.OnBehalfOf, g.CredentialID} {
 		field(id(u))

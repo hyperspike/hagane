@@ -39,6 +39,10 @@ CREATE TABLE signals (
   request_id     text NOT NULL DEFAULT '',
   outcome        text NOT NULL DEFAULT 'allowed' CHECK (outcome IN ('allowed', 'refused', 'error')),
   detail         jsonb NOT NULL DEFAULT '{}',
+  -- When the row was written, by the database's clock. Digests go by it,
+  -- not by at: a signal can arrive long after it happened (a consumer
+  -- catching up), and must not change an hour already anchored.
+  recorded_at    timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (id, at)
 ) PARTITION BY RANGE (at);
 
@@ -51,6 +55,7 @@ CREATE INDEX signals_credential ON signals (enterprise_id, credential_id, at) WH
 CREATE INDEX signals_org ON signals (enterprise_id, org_id, at);
 CREATE INDEX signals_class ON signals (enterprise_id, class, at);
 CREATE INDEX signals_repo ON signals (enterprise_id, repo_id, at) WHERE repo_id IS NOT NULL;
+CREATE INDEX signals_recorded ON signals (recorded_at, enterprise_id);
 
 ALTER TABLE signals ENABLE ROW LEVEL SECURITY;
 -- Readers see the enterprise their transaction names (hagane.enterprise_id);
