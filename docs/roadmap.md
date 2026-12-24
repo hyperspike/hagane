@@ -26,7 +26,7 @@ What Hagane still lacks, and a proposed order for building it. It draws on three
 | 6 | Planning: dependencies, sub-issues, issue types, custom fields, boards | The largest daily-use gap. GitHub and GitLab both have it, and imports from them will bring the data. First, decided 2026-12-24 | L | Designed ([planning](design/planning.md)); all questions answered. PL1 (sub-issues, blocks, related) built (2026-12-24) |
 | 7 | Agent tasks: issue, run, pull request, cost and budget as one resource | GitHub's cloud agent and agentic workflows, and GitLab's Duo flows, made this table stakes in 2026. Ours is the governed version | L | Missing |
 | 8 | Check runs with annotations; test and coverage reports | CI and agents need somewhere to report more than pass or fail. GitHub's tools post check runs | M | Missing (commit statuses only) |
-| 9 | Push rules: file size, paths, commit message pattern | GitLab and GitHub both have them. They fit the rules engine | S | Missing |
+| 9 | Push rules: file size, paths, commit message pattern | GitLab and GitHub both have them. They fit the rules engine | S | Done: size, paths, extensions, path length, message and email patterns |
 | **Before a first enterprise customer** | | | | |
 | 10 | Emergency override: reason, time limit, audit | Decided for v1. Without it, a stuck rule means editing the rule | S | Missing (bypass actors only) |
 | 11 | Consistent backup and restore across Hagane, gitdb and S3 | A buyer's first question, and DORA evidence | M | Missing as one procedure |
@@ -56,7 +56,7 @@ Who else has each one is in the [gap document](research/forge-gaps.md).
 | Iterations, roadmaps, time tracking | M | Later |
 | Wiki | M | Later; a repo plus Markdown |
 | Pull and push mirrors | M | Later; imports already fetch through gitdb |
-| Push rules | S | Next (#9) |
+| Push rules | S | Done (#9); GitLab's "author is a known user" and branch name patterns aren't, though creation rules cover names |
 | AGit (`refs/for/`) | M | Later; needs gitdb |
 | Snippets, Pages, discussions, service desk | M each | When a customer asks |
 | Confidential comments (P3) | S | With importers M5 |
@@ -176,6 +176,7 @@ Who else has each one is in the [gap document](research/forge-gaps.md).
 | Maths in Markdown as MathML from the server; Mermaid diagrams in a sandboxed frame | – |
 | Rate limits per principal, shared in Valkey; enterprise budgets, exemptions and audit | 00137 |
 | Token policy per org and enterprise: lifetime and scopes, enforced at each use | 00145 |
+| Push rules: file size, restricted paths and extensions, path length, commit message and email patterns | – |
 
 Earlier closures are in the git history of this file.
 

@@ -81,7 +81,7 @@ What is left to build, and in what order, is in the [roadmap](../roadmap.md).
 | Pull mirrors | ✓ | ✓ | ✓ (P) | – | – (imports fetch through gitdb) |
 | Push mirrors | ✓ | ✓ | ✓ | – | – |
 | Wiki | ✓ | ✓ | ✓ (group wikis P) | ✓ | – |
-| Push rules: file size, paths, commit message pattern | – | – | ✓ (P) | ✓ push rulesets, path exceptions [2026-08-25](https://blog.github.com/changelog/2026/) | – |
+| Push rules: file size, paths, commit message pattern | – | – | ✓ (P) | ✓ push rulesets, path exceptions [2026-08-25](https://blog.github.com/changelog/2026/) | ✓ ruleset rules, on every commit that reaches the ref |
 | AGit (`refs/for/`) | ✓ | ✓ | – | – | – |
 | Snippets, gists | – | – | ✓ | ✓ | – |
 | Pages | – | – | ✓ | ✓ | – |
