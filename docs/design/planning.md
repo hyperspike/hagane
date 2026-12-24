@@ -1,6 +1,6 @@
 # Planning: dependencies, sub-issues, issue types, issue fields and projects
 
-*Design, 2026-12-24. Nothing is built yet. Dan decided the same day that planning comes before agent tasks ([roadmap](../roadmap.md) #6), and answered the first questions (§10): follow GitHub's conventions, types and fields for users too, GitHub-style projects that also go into the code graph, offer to close a parent, `relates_to` now, iterations now.*
+*Design, 2026-12-24. Nothing is built yet. Dan decided the same day that planning comes before agent tasks ([roadmap](../roadmap.md) #6), and answered every question (§10): GitHub's conventions with links kept to one owner, types and fields for users too, GitHub-style projects that also go into the code graph (private ones filtered per reader), offer to close a parent, `relates_to` now, iterations now.*
 
 Hagane has labels, milestones and issue templates, and nothing else for planning. GitHub has sub-issues, dependencies, issue types, issue fields and Projects. GitLab has work items with types, fields and statuses, and boards. Gitea and Forgejo have dependencies and boards ([gaps](../research/forge-gaps.md)). Anyone moving from those forges expects these, and the [importers](importers.md) will bring the data.
 
@@ -12,7 +12,7 @@ Hagane has labels, milestones and issue templates, and nothing else for planning
 
 **Sub-issues.** `issues.parent_id`, nullable, pointing at another issue.
 - An issue has one parent at most. As in GitHub, a parent has at most 100 children, depth is at most 8, and the order of children is the parent's own (`sub_issue_rank`). A trigger refuses a cycle.
-- **The child can be in any repo the person linking can read,** as in GitHub, whose picker offers other repos. The same check applies to dependencies.
+- **The child can be in any repo of the same owner that the person linking can read** (decided 2026-12-24). GitHub's picker offers other repos, but its docs don't say whether across owners, so Hagane keeps to one owner. The same rule applies to `blocks` and `relates_to`, and a trigger enforces it. A repo moving to another owner drops its links across the new boundary, with a timeline event on each side.
 - A pull request is never a parent or a child. Pull requests are linked to issues by `closes` in `issue_refs` (00102), as they are now.
 - The parent shows its children, and how many are closed (`sub_issues_summary`, as in GitHub's API).
 - **Offer to close.** When the last open child closes, nothing else closes. The parent shows "All N sub-issues are closed" with a *Close* button until someone closes or reopens it. The response to the close says `parent_ready_to_close: {owner, repo, number}`, so an agent closing through MCP is offered it too. The parent's assignees are notified, as participants are for any other event.
@@ -94,7 +94,7 @@ A Hagane addition. **The code graph learns what work touches what code.** An age
   - `child_of`, `blocks` and `relates_to` between issues of the same repo. Edges never cross graphs, so a link to another repo's issue is an attribute that names `owner/repo#N`, as `ExternalRef` names a dependency's symbol.
   - `resolved_by` from an issue to the files and symbols its merged pull requests changed, with a confidence that falls as the change spreads.
   - `in_project` and `in_iteration`.
-- **What never enters:** a graph's readers are the repo's readers, and no node may carry what some of them can't see. So no confidential issue enters, and a project or iteration enters only if the project is public. A link to an issue of a repo that is less visible than this one is left out.
+- **What enters:** a graph's readers are the repo's readers. No confidential issue ever enters. Public projects enter every graph whose repo has items in them. **Private projects of the repo's own org enter too** (decided 2026-12-24). Their `project` and `iteration` nodes, their `in_project` and `in_iteration` edges and the project attributes on issue nodes are filtered for each caller when the graph is read, through `hagane_effective_project_perms`, so a repo reader who can't read the project never sees it. Another owner's private projects never enter. A link to an issue of a less visible repo of the same owner is left out.
 - **When:** issue and project changes come through the change log (00099), and the graph worker rewrites `.hagane/planning` only, without rebuilding the code. A merge rewrites the `resolved_by` edges of the issues it closes.
 - **Queries:** the graph's query language and MCP tools gain `issues_touching(node)`, `code_of(issue)` and `blocked_near(paths)`.
 
@@ -144,9 +144,10 @@ Answered by Dan, 2026-12-24:
 5. `relates_to`: yes, in PL1.
 6. Iterations: now, in projects (§4).
 
-Still open:
-7. **Private projects in the graph.** §6 leaves them out of every graph, because a graph's readers aren't the project's. A private org project could go into the graphs of its own org's private repos when its base role lets every member read it. Is that worth the check, or are public projects enough?
-8. **Links across owners.** GitHub's docs don't say whether a sub-issue can sit under another org's parent. §1 allows any repo the person can read. Should it be limited to the same owner instead?
+7. Private projects in the graph: yes, the org's own, filtered for each caller when read (§6).
+8. Links across owners: no, the same owner only (§1).
+
+Nothing is open.
 
 ## 11. Build order
 
@@ -154,11 +155,11 @@ Migration numbers are claimed when a slice starts. The next free one is 00135.
 
 | Slice | What | Exit | Needs |
 |---|---|---|---|
-| **PL1** | Relationships: sub-issues, `blocks` and `relates_to`, triggers, policies, API, `/compat`, events, webhooks, search, offer to close, and the issue page's part | A child in another repo shows on its parent with progress. A cycle is refused. The word test finds nothing with a confidential parent | §10.8 |
+| **PL1** | Relationships: sub-issues, `blocks` and `relates_to`, triggers, policies, API, `/compat`, events, webhooks, search, offer to close, and the issue page's part | A child in another repo of the owner shows on its parent with progress. A cycle, and a link to another owner, are refused. The word test finds nothing with a confidential parent | – |
 | **PL2** | Issue types and issue fields for orgs and users: defaults, permissions, templates, filters, settings pages | A type is set from a template, and a number field filters and sorts through its index | – |
 | **PL3** | Projects: items and drafts, fields and iterations, views, workflows, permissions, API, events, webhooks | An agent takes an item from Ready through MCP, and *closed sets Done* fires | PL2 |
 | **PL4** | The projects SPA: table, board and roadmap | Two people see the same board with different items. A drag is one write | PL3 |
-| **PL5** | The code graph: `.hagane/planning`, updates from the change log, `resolved_by`, queries and tools | `issues_touching` finds the issue whose pull request changed a function, and never a confidential one | PL1, PL3, §10.7 |
+| **PL5** | The code graph: `.hagane/planning`, updates from the change log, `resolved_by`, queries and tools | `issues_touching` finds the issue whose pull request changed a function, and never a confidential one. A repo reader without access to a private project sees none of it | PL1, PL3 |
 | **PL6** | GitHub-compatible projects in `/compat` | Only if a tool asks for it. GitHub's Projects API is GraphQL, which Hagane won't serve (decided 2026-12-24) | – |
 | **PL7** | Importers: records, GitHub, then GitLab, and the report's counts | A GitHub project arrives with its views and iterations, and a GitLab epic as a parent issue | PL3, importers M5 |
 
