@@ -4,7 +4,7 @@ A **workload authorization grant** (WAG) lets an agent running on another platfo
 
 This design makes Hagane the authorization server and MCP server those agents call. It also ties them into [security signals](security-signals.md): each outside agent is a principal of its own, so its behaviour is mapped, flagged, frozen and refused like any other agent's.
 
-Status: proposed 2026-12-24. Questions under [Open](#open).
+Status: agreed 2026-12-24, with the answers under [Decided](#decided).
 
 ## How a grant works
 
@@ -22,12 +22,14 @@ All sessions of one agent share its token. So a token identifies an **agent**, n
 - **The MCP gateway** (`internal/mcpgw`) serves the generated tools and forwards the caller's bearer token to the API. It has no OAuth metadata.
 - **Hagane is no OAuth authorization server.** It has no token endpoint and no RFC 8414 or RFC 9728 metadata. Its issuers (gitdb, registry, Actions OIDC) sign tokens for others to verify.
 
-## 1. Decisions proposed
+## 1. Decisions
 
-- **An outside agent is a Hagane agent principal,** bound to (issuer, `agent_id`). It is not a bot: it is an AI agent, so `x-agent` policy, never force-pushing, approvals and the trust boundary (security-signals §6) all apply.
-- **Every bound agent has a sponsor,** the person who bound it, as its `on_behalf_of`. Its permissions are its own grants intersected with the sponsor's. Approvals and findings go to the sponsor. If the sponsor leaves or is frozen, the agent stops. Hagane's rule that every agent answers to a person holds for outside agents too.
+- **An outside agent is bound either as an agent or as a bot,** and the binding chooses (`as: agent | bot`, default `agent`). Either way it is a principal of its own, keyed by (issuer, `agent_id`):
+  - **As an agent,** it has a **sponsor**, the person who bound it, as its `on_behalf_of`. Its permissions are its own grants intersected with the sponsor's. `x-agent` policy, approvals, never force-pushing, and findings all go through the sponsor. If the sponsor leaves or is frozen, the agent stops. This is for agents that do a person's or a team's work.
+  - **As a bot,** it has no human. Its permissions are its own grants, and `x-agent` policy doesn't apply: an operation marked `approve` is refused, since there is no one to approve it. Findings go to the org's owners. This is for the agents WAG describes as acting for no one user, such as a triage agent. Binding as a bot takes an org owner, since bots belong to the org.
+  - **Both kinds are held to the trust boundary** (security-signals §6) and the agent signals. The boundary keys on the credential's kind (`wag`), not the principal's, so an AI on another platform is never exempt because it was bound as a bot.
 - **Trusting an issuer is an enterprise act; binding agents is an org act.** This follows SPIFFE: enterprise owners trust domains, and the org that owns a bot binds it.
-- **Tokens are Hagane's ordinary opaque tokens,** of a new credential kind, `wag`. They last 5 minutes, have no refresh, and are accepted on the API and the MCP gateway. The API and the gateway are one authority, so restricting the audience to the gateway adds nothing: the gateway forwards to the same API with the same token.
+- **Tokens are Hagane's ordinary opaque tokens,** of a new credential kind, `wag`. They last 15 minutes, have no refresh, and are accepted on the API and the MCP gateway. The API and the gateway are one authority, so restricting the audience to the gateway adds nothing: the gateway forwards to the same API with the same token.
 - **The issuer and its keys are discovered,** never pasted, for hosted platforms. Self-hosted platforms (a self-hosted Managed Agents deployment) can paste their JWKS instead, as a SPIFFE domain can.
 
 ## 2. Trust
@@ -58,8 +60,13 @@ Deleting an issuer revokes its `wag` credentials at once, as `hagane_revoke_svid
 
 An org binds an outside agent to one of its agent principals: `POST /orgs/{org}/agents` with `wag: {issuer, agent_id}`, or `PATCH` an existing agent.
 - The binding is unique per (issuer, `agent_id`).
-- **The sponsor** is the caller, and must be an org member allowed to manage agents. An owner can move an agent to another sponsor.
-- **A workspace binding** (`wag: {issuer, workspace}`) covers every agent in that workspace, now and later. Each new `agent_id` seen becomes an agent principal of its own, created on first grant with the binding's grants and sponsor. Every agent in a workspace still has its own identity, its own signals and its own freeze.
+- **The sponsor** (agent bindings) is the caller, and must be an org member allowed to manage agents. An owner can move an agent to another sponsor, or rebind it as a bot.
+- **A workspace binding** (`wag: {issuer, workspace}`) covers the agents of that workspace, each with an owner's approval:
+  - The first grant from an `agent_id` not yet bound makes a **pending** principal, with the binding's kind, grants and sponsor. The grant is refused (`invalid_grant`), and the org's owners are notified.
+  - An owner approves or rejects it: `GET /orgs/{org}/agents?state=pending`, `POST /orgs/{org}/agents/{agent}/approve`, `.../reject`, audited as `agent.wag.approved` and `.rejected`. `x-agent: deny`.
+  - After approval, the platform's next grant succeeds. It backs off after a refusal, so the agent may take a little while to arrive.
+  - A rejected `agent_id` stays rejected; its grants are refused without notifying again.
+  - Every agent in a workspace still has its own identity, its own signals and its own freeze.
 - **The binding's limits:** `scopes` (the most a token may carry) and `repo_ids` (the repos it may touch). They narrow further what the agent's grants allow.
 - Audited as `agent.wag.bound` and `.unbound`.
 
@@ -77,12 +84,12 @@ Checks, in this order, each with its own refusal reason:
 5. `nbf ≤ now ≤ exp`, with 5 seconds of skew. A grant whose `exp` is more than 60 seconds after `iat` is refused.
 6. `resource` is Hagane's MCP URL, or its API URL.
 7. If the instance hosts several enterprises, `aud_tenant` is required and must name the issuer's enterprise.
-8. (`iss`, `agent_id`) is bound, or its workspace is. The agent and its sponsor aren't frozen, deleted or deactivated. Not bound: `invalid_grant`.
+8. (`iss`, `agent_id`) is bound and approved. A workspace binding's new agents wait for approval (§2.2). The agent, and its sponsor if it has one, aren't frozen, deleted or deactivated. Otherwise `invalid_grant`.
 9. `scope`, or the binding's default when absent, is within the binding's `scopes`, the agent's grants, and the org's token policy (`allowed_scopes`). Otherwise `invalid_scope`.
 10. `jti` hasn't been seen, which is checked with `SET NX` in Valkey until `exp` plus the skew. Without Valkey, a table `wag_jtis` pruned by `exp` does the same.
 
 **On success,** Hagane mints a credential of kind `wag`:
-- 5 minutes long (`expires_in: 300`), with no refresh token;
+- 15 minutes long (`expires_in: 900`), with no refresh token;
 - with the granted scopes and the binding's `repo_ids`;
 - `run` set to `wag:<agent_id>`, so the audit log's `run` filter finds everything one outside agent did. Its sessions share one token, so there is no finer run to name.
 
@@ -108,13 +115,13 @@ Outside agents get everything the [security signals](security-signals.md) design
 | Rule | Kind, group, window | Default | Response, mode |
 |---|---|---|---|
 | `grant-replay` | any reused `jti` | 1 | freeze the agent, enforce (a replayed grant means a stolen one) |
-| `grant-unbound` | distinct unbound `agent_id`s from a trusted issuer | 5 / 1 h | notify the enterprise's owners |
+| `grant-unbound` | distinct unbound `agent_id`s from a trusted issuer, outside any workspace binding (those wait as pending instead) | 5 / 1 h | notify the enterprise's owners |
 | `grant-refusals` | `auth.grant` refused, per issuer | 50 / 10 min | throttle the issuer, enforce |
 | `grant-new-workspace` | first_seen workspace for a bound agent or issuer | | notify |
 
 - **Freezing an outside agent** refuses its grants (`invalid_grant`) and revokes its live token. The platform backs off after a refused grant, so a frozen agent stops calling soon. The agent's security page shows the platform, the workspace and the issuer, so the sponsor knows where to look.
-- **The trust boundary** (security-signals §6) keys its taint on the agent (`wag:<agent_id>`) and keeps it for 24 hours. All of an agent's sessions share one token, and a 5-minute token must not reset the taint each time it's renewed. This is stricter for outside agents than for Hagane's own runs: one tainted session taints the agent's other sessions for the day. The sponsor can clear the taint from the agent's page, which is audited.
-- **Approvals.** An outside agent's `x-agent: approve` calls go to its sponsor, as for any agent. Managed Agents has its own tool-confirmation step as well. The two don't conflict: the platform's confirmation is the customer's, Hagane's approval is the sponsor's.
+- **The trust boundary** (security-signals §6) keys its taint on the agent (`wag:<agent_id>`) and keeps it for 24 hours. All of an agent's sessions share one token, and a 15-minute token must not reset the taint each time it's renewed. This is stricter for outside agents than for Hagane's own runs: one tainted session taints the agent's other sessions for the day. The sponsor (or, for a bot, an org owner) can clear the taint from the agent's page, which is audited.
+- **Approvals.** An outside agent's `x-agent: approve` calls go to its sponsor, as for any agent; a bot's are refused. Managed Agents has its own tool-confirmation step as well. The two don't conflict: the platform's confirmation is the customer's, Hagane's approval is the sponsor's.
 
 ## 5. What's left out
 
@@ -128,12 +135,13 @@ Outside agents get everything the [security signals](security-signals.md) design
 1. Issuers, key discovery, and bindings (one migration, claimed with the peers).
 2. The token endpoint, `wag` credentials, the metadata, and the gateway's 401 and tool-error mapping. Tested against a fake issuer in `servertest`, then against a real Managed Agents beta organization, which needs Anthropic to grant access ([request form](https://claude.com/form/workload-authorization-grants)).
 3. `auth.grant` signals and the four rules. This lands with security signals' slice 3, since the rule engine comes from there.
-4. Workspace bindings.
+4. Workspace bindings and pending approval.
 
 Slices 1 and 2 don't depend on security signals and can land first.
 
-## Open
+## Decided
 
-1. **Sponsors.** Is a sponsor (the binding person as `on_behalf_of`) right for agents that "don't act for any one user"? The alternative is to make outside agents bots. Bots have no human and aren't under `x-agent` policy, approvals or the trust boundary. Recommended: sponsors, as written.
-2. **Workspace bindings** create principals on first grant. Should that need an owner's approval (the agent waits as `pending`) rather than happen automatically?
-3. **Token lifetime:** 5 minutes, as the Anthropic example shows, or longer (15 minutes) to cut token-endpoint traffic for busy agents?
+Answered 2026-12-24:
+1. **Both:** a binding makes an outside agent either a sponsored agent (the default) or a bot. Both are held to the trust boundary.
+2. **A workspace's new agents wait for an owner's approval** before their grants succeed.
+3. **Tokens last 15 minutes.**
