@@ -23,6 +23,7 @@
 - [Importers](design/importers.md)
 - [Confidential issues](design/confidential-issues.md)
 - [Tools made for Gitea](design/tool-compat.md)
+- [Token policy and rate limits](design/token-policy.md)
 
 # Research
 
