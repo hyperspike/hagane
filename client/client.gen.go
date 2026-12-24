@@ -5074,7 +5074,11 @@ type CreateRepository struct {
 	// ObjectFormat sha256 is refused until gitdb stores SHA-256 repos.
 	ObjectFormat *CreateRepositoryObjectFormat `json:"object_format,omitempty"`
 
-	// Template `owner/name` of a template repo.
+	// Template `owner/name` of a template repo you can read. The new repo's first
+	// commit holds the files of the template's default branch, on the new
+	// repo's default_branch: not the template's history, other branches,
+	// symlinks or Git LFS objects. At most 5000 files and 100 MiB.
+	// Not with auto_init.
 	Template   *string     `json:"template,omitempty"`
 	Visibility *Visibility `json:"visibility,omitempty"`
 }
@@ -8850,7 +8854,10 @@ type Repository struct {
 	FullName string `json:"full_name"`
 
 	// Id Stable id: renames and transfers keep it.
-	Id           openapi_types.UUID     `json:"id"`
+	Id openapi_types.UUID `json:"id"`
+
+	// IsTemplate Others can start a repo from this one's files (CreateRepository.template).
+	IsTemplate   bool                   `json:"is_template"`
 	Name         string                 `json:"name"`
 	ObjectFormat RepositoryObjectFormat `json:"object_format"`
 	Owner        OwnerRef               `json:"owner"`
@@ -10067,6 +10074,7 @@ type UpdateRepository struct {
 	Archived      *bool       `json:"archived,omitempty"`
 	DefaultBranch *string     `json:"default_branch,omitempty"`
 	Description   *string     `json:"description,omitempty"`
+	IsTemplate    *bool       `json:"is_template,omitempty"`
 	Name          *string     `json:"name,omitempty"`
 	Visibility    *Visibility `json:"visibility,omitempty"`
 }

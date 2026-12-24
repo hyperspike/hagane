@@ -19723,6 +19723,7 @@ components:
         - default_branch
         - object_format
         - archived
+        - is_template
         - created_at
         - updated_at
       properties:
@@ -19767,6 +19768,9 @@ components:
             - sha256
         archived:
           type: boolean
+        is_template:
+          type: boolean
+          description: Others can start a repo from this one's files (CreateRepository.template).
         fork_of:
           type: string
           format: uuid
@@ -19834,7 +19838,13 @@ components:
           description: sha256 is refused until gitdb stores SHA-256 repos.
         template:
           type: string
-          description: '`owner/name` of a template repo.'
+          pattern: ^[A-Za-z0-9][A-Za-z0-9._-]{0,99}/[A-Za-z0-9][A-Za-z0-9._-]{0,99}$
+          description: |
+            `owner/name` of a template repo you can read. The new repo's first
+            commit holds the files of the template's default branch, on the new
+            repo's default_branch: not the template's history, other branches,
+            symlinks or Git LFS objects. At most 5000 files and 100 MiB.
+            Not with auto_init.
         auto_init:
           type: boolean
           default: false
@@ -19861,6 +19871,9 @@ components:
           type: string
           x-go-type-skip-optional-pointer: false
         archived:
+          type: boolean
+          x-go-type-skip-optional-pointer: false
+        is_template:
           type: boolean
           x-go-type-skip-optional-pointer: false
     Visibility:

@@ -2,6 +2,7 @@
 // A new repository: the caller's own (createUserRepository), or in one of
 // their orgs where they hold org.repos.create. ?org= picks the owner, as the
 // org page's and the profile's buttons do; the caller's own by default.
+// ?template= starts it from a template repo's files ("Use this template").
 import { computed, reactive, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { api } from "@/api/client";
@@ -21,7 +22,17 @@ const orgs = useLoad(
   () => myOrgs().then((all) => all.filter((o) => o.viewer_permissions.includes("org.repos.create"))),
 );
 const me = computed(() => session.user?.login ?? "");
-const form = reactive({ org: "", name: "", description: "", visibility: "private" as Visibility, auto_init: true, default_branch: "main" });
+const form = reactive({
+  org: "",
+  name: "",
+  description: "",
+  visibility: "private" as Visibility,
+  auto_init: true,
+  default_branch: "main",
+  template: typeof route.query.template === "string" ? route.query.template : "",
+});
+const templatePattern = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}\/[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
+const templateOk = computed(() => !form.template.trim() || templatePattern.test(form.template.trim()));
 watch(
   () => orgs.data,
   (list) => {
@@ -49,7 +60,8 @@ async function create() {
     const body = {
       name: form.name.trim(),
       visibility: form.visibility,
-      auto_init: form.auto_init,
+      auto_init: !form.template.trim() && form.auto_init,
+      ...(form.template.trim() ? { template: form.template.trim() } : {}),
       ...(form.description.trim() ? { description: form.description.trim() } : {}),
       default_branch: form.default_branch.trim() || "main",
       object_format: "sha1" as const,
@@ -106,7 +118,23 @@ async function create() {
           <span><strong>{{ v.label }}</strong> <span class="help">{{ v.help }}</span></span>
         </label>
       </fieldset>
-      <label class="choice">
+      <div class="field">
+        <label for="nr-template">Template <span class="muted">(optional)</span></label>
+        <input
+          id="nr-template"
+          v-model="form.template"
+          class="input"
+          placeholder="owner/name"
+          autocomplete="off"
+          spellcheck="false"
+          aria-describedby="nr-template-help"
+          :aria-invalid="templateOk ? undefined : 'true'"
+        />
+        <span id="nr-template-help" class="help" :class="{ 'text-danger': !templateOk }">
+          A template repository to start from: its default branch's files become the first commit, without its history.
+        </span>
+      </div>
+      <label v-if="!form.template.trim()" class="choice">
         <input v-model="form.auto_init" type="checkbox" />
         <span><strong>Start with a README</strong> <span class="help">So it can be cloned right away.</span></span>
       </label>
@@ -115,7 +143,7 @@ async function create() {
         <input id="nr-branch" v-model="form.default_branch" class="input" autocomplete="off" spellcheck="false" />
       </div>
       <div class="form-actions">
-        <button type="submit" class="btn btn-primary" :disabled="busy || !nameOk || !form.org">Create repository</button>
+        <button type="submit" class="btn btn-primary" :disabled="busy || !nameOk || !templateOk || !form.org">Create repository</button>
         <p v-if="error" class="text-danger" role="alert">{{ error }}</p>
       </div>
     </form>

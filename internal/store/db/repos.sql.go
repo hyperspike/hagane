@@ -225,7 +225,7 @@ func (q *Queries) GetOrg(ctx context.Context, id uuid.UUID) (Org, error) {
 }
 
 const getRepo = `-- name: GetRepo :one
-SELECT r.id, r.enterprise_id, r.org_id, r.name, r.description, r.visibility, r.default_branch, r.object_format, r.archived, r.version, r.created_at, r.updated_at, r.deleted_at, r.gitdb_id, r.deleted_with_org, r.properties, r.topics, r.fork_of, r.fork_root, r.importing, r.import_generation, o.login AS owner_login, o.gitdb_org, o.personal_principal_id AS owner_user
+SELECT r.id, r.enterprise_id, r.org_id, r.name, r.description, r.visibility, r.default_branch, r.object_format, r.archived, r.version, r.created_at, r.updated_at, r.deleted_at, r.gitdb_id, r.deleted_with_org, r.properties, r.topics, r.fork_of, r.fork_root, r.importing, r.import_generation, r.is_template, o.login AS owner_login, o.gitdb_org, o.personal_principal_id AS owner_user
 FROM repos r JOIN orgs o ON o.id = r.org_id
 WHERE r.id = $1
 `
@@ -252,6 +252,7 @@ type GetRepoRow struct {
 	ForkRoot         *uuid.UUID
 	Importing        bool
 	ImportGeneration *int64
+	IsTemplate       bool
 	OwnerLogin       string
 	GitdbOrg         string
 	OwnerUser        *uuid.UUID
@@ -282,6 +283,7 @@ func (q *Queries) GetRepo(ctx context.Context, id uuid.UUID) (GetRepoRow, error)
 		&i.ForkRoot,
 		&i.Importing,
 		&i.ImportGeneration,
+		&i.IsTemplate,
 		&i.OwnerLogin,
 		&i.GitdbOrg,
 		&i.OwnerUser,
@@ -328,7 +330,7 @@ func (q *Queries) ListDeletedBranches(ctx context.Context, arg ListDeletedBranch
 }
 
 const listForks = `-- name: ListForks :many
-SELECT r.id, r.enterprise_id, r.org_id, r.name, r.description, r.visibility, r.default_branch, r.object_format, r.archived, r.version, r.created_at, r.updated_at, r.deleted_at, r.gitdb_id, r.deleted_with_org, r.properties, r.topics, r.fork_of, r.fork_root, r.importing, r.import_generation, o.login AS owner_login, o.gitdb_org, o.personal_principal_id AS owner_user
+SELECT r.id, r.enterprise_id, r.org_id, r.name, r.description, r.visibility, r.default_branch, r.object_format, r.archived, r.version, r.created_at, r.updated_at, r.deleted_at, r.gitdb_id, r.deleted_with_org, r.properties, r.topics, r.fork_of, r.fork_root, r.importing, r.import_generation, r.is_template, o.login AS owner_login, o.gitdb_org, o.personal_principal_id AS owner_user
 FROM repos r JOIN orgs o ON o.id = r.org_id
 WHERE r.fork_of = $1 AND r.deleted_at IS NULL
   AND (o.login, r.name) > ($2::text, $3::text)
@@ -366,6 +368,7 @@ type ListForksRow struct {
 	ForkRoot         *uuid.UUID
 	Importing        bool
 	ImportGeneration *int64
+	IsTemplate       bool
 	OwnerLogin       string
 	GitdbOrg         string
 	OwnerUser        *uuid.UUID
@@ -407,6 +410,7 @@ func (q *Queries) ListForks(ctx context.Context, arg ListForksParams) ([]ListFor
 			&i.ForkRoot,
 			&i.Importing,
 			&i.ImportGeneration,
+			&i.IsTemplate,
 			&i.OwnerLogin,
 			&i.GitdbOrg,
 			&i.OwnerUser,
@@ -422,7 +426,7 @@ func (q *Queries) ListForks(ctx context.Context, arg ListForksParams) ([]ListFor
 }
 
 const listOrgRepos = `-- name: ListOrgRepos :many
-SELECT r.id, r.enterprise_id, r.org_id, r.name, r.description, r.visibility, r.default_branch, r.object_format, r.archived, r.version, r.created_at, r.updated_at, r.deleted_at, r.gitdb_id, r.deleted_with_org, r.properties, r.topics, r.fork_of, r.fork_root, r.importing, r.import_generation, o.login AS owner_login, o.gitdb_org, o.personal_principal_id AS owner_user
+SELECT r.id, r.enterprise_id, r.org_id, r.name, r.description, r.visibility, r.default_branch, r.object_format, r.archived, r.version, r.created_at, r.updated_at, r.deleted_at, r.gitdb_id, r.deleted_with_org, r.properties, r.topics, r.fork_of, r.fork_root, r.importing, r.import_generation, r.is_template, o.login AS owner_login, o.gitdb_org, o.personal_principal_id AS owner_user
 FROM repos r JOIN orgs o ON o.id = r.org_id
 WHERE r.org_id = $1
   AND (r.deleted_at IS NOT NULL) = $2::boolean
@@ -462,6 +466,7 @@ type ListOrgReposRow struct {
 	ForkRoot         *uuid.UUID
 	Importing        bool
 	ImportGeneration *int64
+	IsTemplate       bool
 	OwnerLogin       string
 	GitdbOrg         string
 	OwnerUser        *uuid.UUID
@@ -507,6 +512,7 @@ func (q *Queries) ListOrgRepos(ctx context.Context, arg ListOrgReposParams) ([]L
 			&i.ForkRoot,
 			&i.Importing,
 			&i.ImportGeneration,
+			&i.IsTemplate,
 			&i.OwnerLogin,
 			&i.GitdbOrg,
 			&i.OwnerUser,
@@ -592,7 +598,7 @@ func (q *Queries) PutIdempotencyKey(ctx context.Context, arg PutIdempotencyKeyPa
 }
 
 const repoByName = `-- name: RepoByName :one
-SELECT r.id, r.enterprise_id, r.org_id, r.name, r.description, r.visibility, r.default_branch, r.object_format, r.archived, r.version, r.created_at, r.updated_at, r.deleted_at, r.gitdb_id, r.deleted_with_org, r.properties, r.topics, r.fork_of, r.fork_root, r.importing, r.import_generation, o.login AS owner_login, o.gitdb_org, o.personal_principal_id AS owner_user
+SELECT r.id, r.enterprise_id, r.org_id, r.name, r.description, r.visibility, r.default_branch, r.object_format, r.archived, r.version, r.created_at, r.updated_at, r.deleted_at, r.gitdb_id, r.deleted_with_org, r.properties, r.topics, r.fork_of, r.fork_root, r.importing, r.import_generation, r.is_template, o.login AS owner_login, o.gitdb_org, o.personal_principal_id AS owner_user
 FROM repos r JOIN orgs o ON o.id = r.org_id
 WHERE lower(o.login) = lower($1::text) AND lower(r.name) = lower($2::text) AND r.deleted_at IS NULL
 `
@@ -624,6 +630,7 @@ type RepoByNameRow struct {
 	ForkRoot         *uuid.UUID
 	Importing        bool
 	ImportGeneration *int64
+	IsTemplate       bool
 	OwnerLogin       string
 	GitdbOrg         string
 	OwnerUser        *uuid.UUID
@@ -655,6 +662,7 @@ func (q *Queries) RepoByName(ctx context.Context, arg RepoByNameParams) (RepoByN
 		&i.ForkRoot,
 		&i.Importing,
 		&i.ImportGeneration,
+		&i.IsTemplate,
 		&i.OwnerLogin,
 		&i.GitdbOrg,
 		&i.OwnerUser,
@@ -676,7 +684,7 @@ func (q *Queries) RequestRepoPerms(ctx context.Context, repoID uuid.UUID) ([]str
 const restoreRepo = `-- name: RestoreRepo :one
 UPDATE repos SET deleted_at = NULL, version = version + 1, updated_at = $1
 WHERE id = $2 AND deleted_at IS NOT NULL
-RETURNING id, enterprise_id, org_id, name, description, visibility, default_branch, object_format, archived, version, created_at, updated_at, deleted_at, gitdb_id, deleted_with_org, properties, topics, fork_of, fork_root, importing, import_generation
+RETURNING id, enterprise_id, org_id, name, description, visibility, default_branch, object_format, archived, version, created_at, updated_at, deleted_at, gitdb_id, deleted_with_org, properties, topics, fork_of, fork_root, importing, import_generation, is_template
 `
 
 type RestoreRepoParams struct {
@@ -709,6 +717,7 @@ func (q *Queries) RestoreRepo(ctx context.Context, arg RestoreRepoParams) (Repo,
 		&i.ForkRoot,
 		&i.Importing,
 		&i.ImportGeneration,
+		&i.IsTemplate,
 	)
 	return i, err
 }
@@ -785,10 +794,11 @@ UPDATE repos SET
   visibility     = coalesce($3, visibility),
   default_branch = coalesce($4, default_branch),
   archived       = coalesce($5, archived),
+  is_template    = coalesce($6, is_template),
   version        = version + 1,
-  updated_at     = $6
-WHERE id = $7 AND version = $8
-RETURNING id, enterprise_id, org_id, name, description, visibility, default_branch, object_format, archived, version, created_at, updated_at, deleted_at, gitdb_id, deleted_with_org, properties, topics, fork_of, fork_root, importing, import_generation
+  updated_at     = $7
+WHERE id = $8 AND version = $9
+RETURNING id, enterprise_id, org_id, name, description, visibility, default_branch, object_format, archived, version, created_at, updated_at, deleted_at, gitdb_id, deleted_with_org, properties, topics, fork_of, fork_root, importing, import_generation, is_template
 `
 
 type UpdateRepoParams struct {
@@ -797,6 +807,7 @@ type UpdateRepoParams struct {
 	Visibility    *string
 	DefaultBranch *string
 	Archived      *bool
+	IsTemplate    *bool
 	Now           time.Time
 	ID            uuid.UUID
 	Version       int64
@@ -810,6 +821,7 @@ func (q *Queries) UpdateRepo(ctx context.Context, arg UpdateRepoParams) (Repo, e
 		arg.Visibility,
 		arg.DefaultBranch,
 		arg.Archived,
+		arg.IsTemplate,
 		arg.Now,
 		arg.ID,
 		arg.Version,
@@ -837,6 +849,7 @@ func (q *Queries) UpdateRepo(ctx context.Context, arg UpdateRepoParams) (Repo, e
 		&i.ForkRoot,
 		&i.Importing,
 		&i.ImportGeneration,
+		&i.IsTemplate,
 	)
 	return i, err
 }

@@ -49,6 +49,7 @@ UPDATE repos SET
   visibility     = coalesce(sqlc.narg(visibility), visibility),
   default_branch = coalesce(sqlc.narg(default_branch), default_branch),
   archived       = coalesce(sqlc.narg(archived), archived),
+  is_template    = coalesce(sqlc.narg(is_template), is_template),
   version        = version + 1,
   updated_at     = sqlc.arg(now)
 WHERE id = sqlc.arg(id) AND version = sqlc.arg(version)

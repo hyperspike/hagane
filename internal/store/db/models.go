@@ -1147,6 +1147,7 @@ type Repo struct {
 	ForkRoot         *uuid.UUID
 	Importing        bool
 	ImportGeneration *int64
+	IsTemplate       bool
 }
 
 type RepoGrant struct {

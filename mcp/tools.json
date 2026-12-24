@@ -1467,7 +1467,8 @@
               "type": "string"
             },
             "template": {
-              "description": "`owner/name` of a template repo.",
+              "description": "`owner/name` of a template repo you can read. The new repo's first\ncommit holds the files of the template's default branch, on the new\nrepo's default_branch: not the template's history, other branches,\nsymlinks or Git LFS objects. At most 5000 files and 100 MiB.\nNot with auto_init.\n",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,99}/[A-Za-z0-9][A-Za-z0-9._-]{0,99}$",
               "type": "string"
             },
             "visibility": {
@@ -16013,6 +16014,9 @@
             "description": {
               "maxLength": 2048,
               "type": "string"
+            },
+            "is_template": {
+              "type": "boolean"
             },
             "name": {
               "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$",

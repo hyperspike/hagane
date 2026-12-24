@@ -14,7 +14,7 @@ OwnerRef:
 Repository:
   type: object
   required: [id, enterprise_id, owner, name, full_name, visibility, default_branch,
-             object_format, archived, created_at, updated_at]
+             object_format, archived, is_template, created_at, updated_at]
   properties:
     id: {type: string, format: uuid, description: 'Stable id: renames and transfers keep it.'}
     enterprise_id: {type: string, format: uuid, description: The tenant.}
@@ -45,6 +45,7 @@ Repository:
     default_branch: {type: string}
     object_format: {type: string, enum: [sha1, sha256]}
     archived: {type: boolean}
+    is_template: {type: boolean, description: 'Others can start a repo from this one''s files (CreateRepository.template).'}
     fork_of: {type: string, format: uuid, nullable: true, description: The repo this is a fork of.}
     topics: {type: array, items: {type: string}}
     deleted_at:
@@ -78,7 +79,15 @@ CreateRepository:
       default: private
     default_branch: {type: string, default: main}
     object_format: {type: string, enum: [sha1, sha256], default: sha1, description: 'sha256 is refused until gitdb stores SHA-256 repos.'}
-    template: {type: string, description: '`owner/name` of a template repo.'}
+    template:
+      type: string
+      pattern: '^[A-Za-z0-9][A-Za-z0-9._-]{0,99}/[A-Za-z0-9][A-Za-z0-9._-]{0,99}$'
+      description: |
+        `owner/name` of a template repo you can read. The new repo's first
+        commit holds the files of the template's default branch, on the new
+        repo's default_branch: not the template's history, other branches,
+        symlinks or Git LFS objects. At most 5000 files and 100 MiB.
+        Not with auto_init.
     auto_init: {type: boolean, default: false}
 UpdateRepository:
   type: object
@@ -94,6 +103,7 @@ UpdateRepository:
       x-go-type-skip-optional-pointer: false
     default_branch: {type: string, x-go-type-skip-optional-pointer: false}
     archived: {type: boolean, x-go-type-skip-optional-pointer: false}
+    is_template: {type: boolean, x-go-type-skip-optional-pointer: false}
 Transfer:
   type: object
   description: |

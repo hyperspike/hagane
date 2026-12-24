@@ -25,7 +25,7 @@ var _ api.StrictServerInterface = (*Server)(nil)
 type repoRow struct {
 	ID, Enterprise, OrgID, Owner, GitdbOrg, Name, Description string
 	Visibility, DefaultBranch, ObjectFormat                   string
-	Archived                                                  bool
+	Archived, IsTemplate                                      bool
 	Version                                                   int64
 	GitdbID                                                   int64 // 0 until gitdb has it
 	Topics                                                    []string
@@ -40,7 +40,7 @@ func fromRepo(r db.Repo, owner, gitdbOrg string, ownerUser *uuid.UUID) *repoRow 
 	out := &repoRow{
 		ID: r.ID.String(), Enterprise: r.EnterpriseID.String(), OrgID: r.OrgID.String(), Owner: owner, GitdbOrg: gitdbOrg, OwnerUser: ownerUser,
 		Name: r.Name, Description: r.Description, Visibility: r.Visibility, DefaultBranch: r.DefaultBranch,
-		ObjectFormat: r.ObjectFormat, Archived: r.Archived, Version: r.Version, Created: r.CreatedAt, Updated: r.UpdatedAt,
+		ObjectFormat: r.ObjectFormat, Archived: r.Archived, IsTemplate: r.IsTemplate, Version: r.Version, Created: r.CreatedAt, Updated: r.UpdatedAt,
 		Topics: r.Topics, ForkOf: r.ForkOf, ForkRoot: r.ForkRoot,
 	}
 	if r.DeletedAt != nil {
@@ -75,7 +75,7 @@ const renameRedirect = 30 * 24 * time.Hour
 
 func fromGetRepo(r db.GetRepoRow) *repoRow {
 	return fromRepo(db.Repo{ID: r.ID, EnterpriseID: r.EnterpriseID, OrgID: r.OrgID, Name: r.Name, Description: r.Description,
-		Visibility: r.Visibility, DefaultBranch: r.DefaultBranch, ObjectFormat: r.ObjectFormat, Archived: r.Archived,
+		Visibility: r.Visibility, DefaultBranch: r.DefaultBranch, ObjectFormat: r.ObjectFormat, Archived: r.Archived, IsTemplate: r.IsTemplate,
 		Version: r.Version, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, DeletedAt: r.DeletedAt, GitdbID: r.GitdbID, Topics: r.Topics,
 		ForkOf: r.ForkOf, ForkRoot: r.ForkRoot},
 		r.OwnerLogin, r.GitdbOrg, r.OwnerUser)
@@ -109,6 +109,7 @@ func (s *Server) toAPI(r *repoRow) api.Repository {
 		DefaultBranch: r.DefaultBranch,
 		ObjectFormat:  api.RepositoryObjectFormat(r.ObjectFormat),
 		Archived:      r.Archived,
+		IsTemplate:    r.IsTemplate,
 		Topics:        r.Topics,
 		DeletedAt:     r.DeletedAt,
 		CreatedAt:     r.Created,
@@ -249,6 +250,17 @@ func (s *Server) createRepo(ctx context.Context, op, key string, b api.CreateRep
 	if err != nil {
 		return nil, err
 	}
+	// A template's files are read before anything is made, so a template
+	// too large for one commit leaves nothing behind.
+	var tmpl *templateFiles
+	if b.Template != "" {
+		if b.AutoInit {
+			return nil, invalid("template", "A repo from a template starts with its files, so not with auto_init too.")
+		}
+		if tmpl, err = s.readTemplate(ctx, b.Template); err != nil {
+			return nil, err
+		}
+	}
 	id := uuid.New()
 	err = q(ctx).CreateRepo(ctx, db.CreateRepoParams{
 		ID: id, OrgID: orgID, Name: b.Name, Description: b.Description, Visibility: string(b.Visibility),
@@ -291,8 +303,18 @@ func (s *Server) createRepo(ctx context.Context, op, key string, b api.CreateRep
 		return nil, internalError(err)
 	}
 	created.GitdbID = gid
+	if tmpl != nil && len(tmpl.changes) > 0 {
+		if _, err := s.git.CommitFiles(ctx, created.key(), Commit{Branch: created.DefaultBranch, Author: authorOf(p, s.now()),
+			Message: "Initial commit\n\nFrom the template " + tmpl.name + " at " + tmpl.commit + ".", Changes: tmpl.changes}); err != nil {
+			return nil, gitError(err)
+		}
+	}
 	emitRepo(ctx, "repo.created", created, nil)
-	stateFrom(ctx).resource = "repo:" + created.ID
+	st := stateFrom(ctx)
+	st.resource = "repo:" + created.ID
+	if tmpl != nil {
+		st.detail = map[string]any{"template": tmpl.name, "template_id": tmpl.id, "template_commit": tmpl.commit, "files": len(tmpl.changes)}
+	}
 	return created, nil
 }
 
@@ -319,7 +341,7 @@ func (s *Server) UpdateRepository(ctx context.Context, req api.UpdateRepositoryR
 		}
 	}
 	arg := db.UpdateRepoParams{ID: uuid.MustParse(r.ID), Version: r.Version, Now: s.now(),
-		Name: b.Name, Description: b.Description, DefaultBranch: b.DefaultBranch, Archived: b.Archived}
+		Name: b.Name, Description: b.Description, DefaultBranch: b.DefaultBranch, Archived: b.Archived, IsTemplate: b.IsTemplate}
 	if b.Visibility != nil {
 		v := string(*b.Visibility)
 		arg.Visibility = &v

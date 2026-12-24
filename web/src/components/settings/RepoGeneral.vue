@@ -1,5 +1,6 @@
 <script setup lang="ts">
-// Name, description, topics, visibility and default branch.
+// Name, description, topics, visibility, default branch, and whether it's
+// a template others can start a repo from.
 import { computed, reactive, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { api } from "@/api/client";
@@ -10,14 +11,21 @@ import { useRepo } from "@/lib/repo";
 
 const { ref: repoRef, repo } = useRepo();
 const router = useRouter();
-const form = reactive({ name: "", description: "", topics: "", visibility: "private" as Repository["visibility"], default_branch: "" });
+const form = reactive({ name: "", description: "", topics: "", visibility: "private" as Repository["visibility"], default_branch: "", is_template: false });
 // The form follows the repo as loaded, but a reload of it (the layout
 // refetches) never overwrites what has been typed and not saved.
 let shown = { ...form };
 function reset(r: Repository) {
   const dirty = (Object.keys(form) as (keyof typeof form)[]).some((k) => form[k] !== shown[k]);
   if (dirty) return;
-  Object.assign(form, { name: r.name, description: r.description ?? "", topics: (r.topics ?? []).join(" "), visibility: r.visibility, default_branch: r.default_branch });
+  Object.assign(form, {
+    name: r.name,
+    description: r.description ?? "",
+    topics: (r.topics ?? []).join(" "),
+    visibility: r.visibility,
+    default_branch: r.default_branch,
+    is_template: r.is_template,
+  });
   shown = { ...form };
 }
 watch(() => repo.data, (r) => r && reset(r), { immediate: true });
@@ -46,6 +54,7 @@ async function save() {
   if (form.description !== (r.description ?? "")) body.description = form.description;
   if (form.visibility !== r.visibility) body.visibility = form.visibility;
   if (form.default_branch !== r.default_branch) body.default_branch = form.default_branch;
+  if (form.is_template !== r.is_template) body.is_template = form.is_template;
   const topicsChanged = topicList.value.join(" ") !== (r.topics ?? []).join(" ");
   if (!Object.keys(body).length && !topicsChanged) {
     status.value = "Nothing to save.";
@@ -104,6 +113,13 @@ async function save() {
           <option v-for="b in branches.length ? branches : [form.default_branch]" :key="b" :value="b">{{ b }}</option>
         </select>
       </div>
+      <label class="choice">
+        <input v-model="form.is_template" type="checkbox" />
+        <span>
+          <span class="strong">Template repository</span>
+          <span class="help">Anyone who can read it can start a repository with its default branch's files, not its history.</span>
+        </span>
+      </label>
       <div class="form-actions">
         <button type="submit" class="btn btn-primary" :disabled="busy">{{ busy ? "Saving…" : "Save" }}</button>
         <span v-if="status" class="text-success" role="status">{{ status }}</span>

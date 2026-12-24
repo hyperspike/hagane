@@ -9986,6 +9986,8 @@ export interface components {
             /** @enum {string} */
             object_format: "sha1" | "sha256";
             archived: boolean;
+            /** @description Others can start a repo from this one's files (CreateRepository.template). */
+            is_template: boolean;
             /**
              * Format: uuid
              * @description The repo this is a fork of.
@@ -10025,7 +10027,13 @@ export interface components {
              * @enum {string}
              */
             object_format: "sha1" | "sha256";
-            /** @description `owner/name` of a template repo. */
+            /**
+             * @description `owner/name` of a template repo you can read. The new repo's first
+             *     commit holds the files of the template's default branch, on the new
+             *     repo's default_branch: not the template's history, other branches,
+             *     symlinks or Git LFS objects. At most 5000 files and 100 MiB.
+             *     Not with auto_init.
+             */
             template?: string;
             /** @default false */
             auto_init: boolean;
@@ -10040,6 +10048,7 @@ export interface components {
             visibility?: components["schemas"]["Visibility"];
             default_branch?: string;
             archived?: boolean;
+            is_template?: boolean;
         };
         /**
          * @description public: anyone. limited: any signed-in user in the cell. internal: any

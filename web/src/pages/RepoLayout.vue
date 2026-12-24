@@ -61,6 +61,7 @@ const activityActive = computed(() => route.name === "repo-activity");
           <template v-if="repo.data">
             <span v-if="visibility[repo.data.visibility]" class="tag tag-outline">{{ visibility[repo.data.visibility] }}</span>
             <span v-if="repo.data.archived" class="tag tag-outline">Archived</span>
+            <span v-if="repo.data.is_template" class="tag tag-outline">Template</span>
             <RouterLink
               v-if="upstream.data"
               :to="repoLink({ owner: upstream.data.owner.login, repo: upstream.data.name })"
@@ -74,6 +75,13 @@ const activityActive = computed(() => route.name === "repo-activity");
             <WatchRepo v-if="session.user?.kind === 'user'" :repo="ref" />
             <RouterLink :to="forksLink(ref)" class="btn btn-small" :aria-current="route.name === 'forks' ? 'page' : undefined" title="Forks of this repository">
               <Icon name="repo-forked" />Forks
+            </RouterLink>
+            <RouterLink
+              v-if="repo.data.is_template && session.user?.kind === 'user'"
+              :to="{ name: 'new-repo', query: { template: repo.data.full_name } }"
+              class="btn btn-small btn-primary"
+            >
+              Use this template
             </RouterLink>
             <ForkButton v-if="canFork" :repo="repo.data" />
           </template>
